@@ -677,6 +677,32 @@ fn check_core_method_text_searched(
 		}
 }
 
+/// **A list an eager `map` takes, read by its own lambda, is copied**
+/// (#2995): `xs.map(fn(x) { xs.iter()… })` hands the list over while the
+/// lambda still reads it, so the list handed over is a copy, and only where
+/// the lambda names it (`copied_receivers`).
+fn check_core_method_copied_receiver(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+) sync {
+	if key != "list::ListExt::map" {
+		return
+	}
+	let named = match receiver {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => return,
+	}
+	for arg in args {
+		if reread_mentions(world.words, arg, named) {
+			state.facts.copied_receivers.insert(id_of(receiver) as i64)
+			return
+		}
+	}
+}
+
 /// What `std` resolved the call to: copies, lists of text, counts.
 fn check_core_method_resolved(
 	mut state: CheckState,
@@ -689,6 +715,7 @@ fn check_core_method_resolved(
 	state.flow.last_resolved = null
 	check_core_method_text_searched(state, world, on, receiver, args, last)
 	let key: String = last ?? return
+	check_core_method_copied_receiver(state, world, key, receiver, args)
 	// **A copy of `std`'s is a copy whatever the receiver is** (ADR-collections-v4 D34).
 	let library = key.ends_with("::clone")
 		&& world.library.functions.contains_key(key)
@@ -1008,6 +1035,22 @@ fn check_core_method_called[H: CheckHost](
 	// into `s`, so a change to `s` while it is used is NK2305.
 	if text && views_what_it_is_called_on(name) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
+		// **A view field read is a copy of the view** (ADR-views-v5 D5,
+		// #3529): `self.rest.before(m)` points into what `rest` views, not
+		// into `self`, so a new value of `self.rest` leaves it alone. Marked
+		// by the receiver's node beside the call's.
+		let a_view = match on {
+			Ty::Named { view, .. } => view,
+			else => false,
+		}
+		match receiver {
+			Expr::Field { .. } => {
+				if a_view {
+					state.facts.receiver_views.insert(id_of(receiver) as i64)
+				}
+			},
+			else => {},
+		}
 	}
 	// **A copy of a list or a set** (ADR-collections-v4 D4): `extend` takes its
 	// elements one by one.
@@ -1294,6 +1337,11 @@ fn check_core_method_called[H: CheckHost](
 	}
 	state.flow.walk_lent = false
 	state.flow.receiver_from_text = false
+	// **What `std` resolved is this call's own**: a method called in an
+	// argument (`m.get(parts.join("::"))`) is checked after it and took
+	// `last_resolved`; the callee recorded for this receiver is this call's,
+	// and none is recorded where this call is not `std`'s.
+	state.flow.last_resolved = state.facts.method_callees.get(id_of(receiver) as i64)?.clone()
 	let resolved: String? = state.flow.last_resolved?.clone()
 	check_core_method_resolved(state, world, on, receiver, args)
 	state.flow.receiver_name = outer_named

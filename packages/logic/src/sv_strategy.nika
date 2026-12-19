@@ -930,8 +930,11 @@ fn sv_strategy_turns(
 			if open[i] {
 				searched = true
 				let mut share = budget
-				// Gomory's cases cost more where its cuts leave `i64`.
-				let turn = if i == 0 { limit / 16 } else { limit }
+				// Gomory's cases cost more where its cuts leave `i64`; a
+				// budget within the first round is its whole turn, since one
+				// check can spend past a short share and leave neither family
+				// enough to split on.
+				let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit }
 				share.cases = turn.min(budget.cases - spent)
 				let mut run = sv_smt_search_cnf(arena, facts, goal, share, cnf, families[i], phases)
 				spent += run.work
@@ -1011,11 +1014,16 @@ fn sv_strategy_run(
 	let early = sv_strategy_lineality(arena, facts, goal, rest, cnf, p, phases)
 	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
 	let mut ran = false
+	let mut charged = 0
 	match early {
 		null => {},
 		cut => {
 			match cut.driven {
 				SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
+					// The pass is charged its half at most: a check of a
+					// cut query can spend past its share, and the search
+					// keeps the rest of the budget all the same.
+					charged = cut.work.min(rest.cases / 2)
 					spent += cut.work
 					first = sv_strategy_path(first, cut.path)
 				},
@@ -1028,7 +1036,7 @@ fn sv_strategy_run(
 	}
 	if !ran {
 		let mut left = budget
-		left.cases = budget.cases - spent
+		left.cases = rest.cases - charged
 		run = if p.cut_family == "turns" {
 			sv_strategy_turns(arena, facts, goal, left, cnf, p, phases)
 		} else {

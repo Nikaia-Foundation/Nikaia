@@ -1,0 +1,35 @@
+// Chains over a list joined by `match`, `if` or a list literal are an enum of
+// them (ADR-chain-loop-v2 D7, #2996): counted, collected, walked and stepped
+// further.
+fn pick(n: i64) -> i64 {
+	n % 3
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let ys: Vec[i64] = [10, 20, 30]
+	let f = if xs.len() < 3 { xs.iter().filter(fn(x) { x > 2 }) } else {
+		xs.iter().map(fn(x) { x * 10 }).filter(fn(x) { x > 25 })
+	}
+	let got: Vec[i64] = f.collect()
+	println(f"{got.len()} {got[0]}")
+	let m = match pick(xs.len()) {
+		0 => xs.iter().map(fn(x) { x + 100 }),
+		1 => xs.iter().map(fn(x) { x - 1 }),
+		else => ys.iter().take(2).map(fn(y) { y }),
+	}
+	let stepped: Vec[i64] = m.map(fn(x) { x * 3 }).collect()
+	println(f"{stepped.len()} {stepped[0]}")
+	let r = if xs.len() > 3 { xs.iter().map(fn(x) { x * x }) } else {
+		xs.iter().skip(1).map(fn(x) { x })
+	}
+	println(f"{r.sum()}")
+	let z = if xs.len() > 3 { xs.iter().zip(ys.iter()).map(fn(p) { p.0 + p.1 }) } else {
+		ys.iter().map(fn(y) { y })
+	}
+	for v in z {
+		println(f"{v}")
+	}
+	let both = [xs.iter().map(fn(x) { x * 2 }), xs.iter().map(fn(x) { x + 1 })]
+	println(f"{both.len()}")
+}

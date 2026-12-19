@@ -40,6 +40,10 @@ pub struct BoundsReportFacts {
 	/// Whether the build lets an unproved claim through with a check
 	/// (`unproved-claims = "warn"`, ADR-prover-refusals-v1 D8).
 	pub unproved_warn: bool,
+	/// **The indices a walk proves only with the `pub` fields of `pub` types
+	/// opened to it** (ADR-prover-found-facts-v1 D3 as amended on
+	/// 2026-12-17, #4009), each with the fields its proof would rest on.
+	pub opened: collections::BTreeMap[i64, String],
 }
 
 /// One site a check stands at.
@@ -81,6 +85,19 @@ fn bounds_report_gate(
 	name: ref String,
 ) -> String {
 	return gates[name]?.clone() ?? "a function the derivation does not weigh"
+}
+
+/// **Why an index stays where its proof would rest on what another
+/// package may write** (ADR-prover-found-facts-v1 D3 as amended on
+/// 2026-12-17, #4009): the `pub` fields of `pub` types a rule over which
+/// proves it; `blocked`, the reason read off the site, elsewhere.
+fn bounds_report_opened(
+	facts: ref BoundsReportFacts,
+	key: i64,
+	blocked: String?,
+) -> String? {
+	let fields = facts.opened.get(key) ?? return blocked
+	return f"a rule over {fields} would prove it, but another package may write them, as `pub` fields of a `pub` type (ADR-prover-found-facts-v1 D3): a guard or a handling of the case at the site, or a field narrowed from `pub`, makes it hold"
 }
 
 /// The gate outside a function: a grammar's action has no callers.
@@ -402,6 +419,7 @@ fn bounds_report_lambda(
 /// or no line of this one.
 pub fn bounds_report_trace(source: ref String, path: ref String, asked: ref String) -> Vec[i64] {
 	let mut number = text::parse_i64(asked.trim())
+	let mut line_asked = f"{asked.trim()}"
 	let split = asked.rsplit_once(":")
 	if split != null {
 		let (file, line) = split ?? ("", "")
@@ -409,6 +427,12 @@ pub fn bounds_report_trace(source: ref String, path: ref String, asked: ref Stri
 			return []
 		}
 		number = text::parse_i64(line.trim())
+		line_asked = f"{line.trim()}"
+	}
+	// **`all` asks for every line of the file** (#4014), in one walk, with
+	// the census of each goal: the bytes of the file and a third number.
+	if line_asked == "all" {
+		return [0, source.bytes.len(), 1]
 	}
 	let wanted = number ?? return []
 	if wanted < 1 {
@@ -450,11 +474,48 @@ pub fn bounds_report_trace_rows(
 	if rows.is_empty() {
 		return f"bounds trace {asked}: no goal\n"
 	}
+	if asked.trim() == "all" || asked.trim().ends_with(":all") {
+		return bounds_report_trace_all(source, asked, rows)
+	}
 	let mut lines: Vec[String] = []
 	for row in rows {
 		lines.push(bounds_report_trace_lines(source, row))
 	}
 	return f"bounds trace {asked}:\n{lines.join("\n")}\n"
+}
+
+/// **`--bounds-trace all`'s blocks** (#4014): the rows of each line, under
+/// its own `bounds trace LINE:` (`FILE:LINE` where `FILE:all` was asked),
+/// line by line, as `--bounds-trace LINE` would show them. Each row starts
+/// with `@at:N;`, the first byte of its statement.
+fn bounds_report_trace_all(
+	source: ref String,
+	asked: ref String,
+	rows: ref Vec[String],
+) -> String {
+	let file = asked.trim().strip_suffix("all") ?? ""
+	let mut by_line: collections::BTreeMap[i64, Vec[String]] = collections::BTreeMap()
+	for row in rows {
+		let mut line = 0
+		let mut rest = row.clone()
+		let placed = row.strip_prefix("@at:")
+		if placed != null {
+			let (byte, tail) = (placed ?? "").split_once(";") ?? ("0", placed ?? "")
+			line = bounds_report_line(source, text::parse_i64(byte) ?? 0)
+			rest = f"{tail}"
+		}
+		let text = bounds_report_trace_lines(source, rest)
+		let mut held = by_line.get(line)?.clone() ?? []
+		if !held.contains(text) {
+			held.push(text)
+		}
+		by_line.insert(line, held)
+	}
+	let mut out = String()
+	for (line, held) in by_line {
+		out = f"{out}bounds trace {file}{line}:\n{held.join("\n")}\n"
+	}
+	return out
 }
 
 /// `row` with each `@byte:N;` written as the line number of byte N.
@@ -653,6 +714,7 @@ fn bounds_report_site(
 						source,
 						walk.gate,
 					)
+					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),
@@ -685,6 +747,7 @@ fn bounds_report_site(
 						source,
 						walk.gate,
 					)
+					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),
@@ -727,6 +790,7 @@ fn bounds_report_site(
 						source,
 						walk.gate,
 					)
+					blocked = bounds_report_opened(facts, key, blocked)
 				}
 				walk.sites.push(BoundsReportSite {
 					line: bounds_report_line(source, walk.at.start as i64),

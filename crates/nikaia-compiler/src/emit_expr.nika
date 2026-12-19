@@ -98,6 +98,16 @@ impl EmitState {
 			out.push((walk.held.get(at) ?? "").clone())
 			return
 		}
+		// **A chain over a plain sequence joined by an `if`, a `match` or a
+		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
+		let variant: String? = walk.plain_variants.remove(at)
+		if variant != null {
+			out.push(variant ?? "")
+			out.push("(")
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **The tasks among its parts start before it** (ADR-async-v7 D6,
 		// #2967).
 		if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope) {

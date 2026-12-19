@@ -237,6 +237,7 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
     }
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if check_overflow_widened_inside(world, given, found, want) { state.flow.widened_inside.insert(span.start as i64); }
         if check_overflow_list_into_nullables(state, given, found, want) || a_collect_into_an_option(world, found, want, given) { return None; }
     }
     if check_wrap_undecided(found, want, literal) {
@@ -276,6 +277,114 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
         if state.narrow_by_width(world, given, &widen, span) || state.widen_operands(world, given, &widen, span) { return None; }
     }
     Some(how)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_overflow_widened_inside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, want: &Ty) -> bool {
+    let value = check_peeled(given);
+    match value {
+        Expr::ListLit { items, .. } => {
+            let found_item = match check_overflow_list_item(found) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let want_item = match check_overflow_list_item(want) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { check_overflow_widened_inside(world, item, &found_item, &want_item) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+        },
+        Expr::ListRepeat { value: repeated, .. } => {
+            let repeated = nikaia_std::boxed::open(repeated);
+            let found_item = match check_overflow_list_item(found) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            let want_item = match check_overflow_list_item(want) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            check_overflow_widened_inside(world, repeated, &found_item, &want_item)
+        },
+        Expr::Tuple(items, _) => {
+            let found_parts = match found.unseen() {
+                Ty::Tuple(parts) => parts,
+                _ => return false,
+            };
+            let want_parts = match want.unseen() {
+                Ty::Tuple(parts) => parts,
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+                    Ty::Tuple(parts) => parts,
+                    _ => return false,
+                } },
+                _ => return false,
+            };
+            if (found_parts.len() as i64) != items.len() as i64 || (want_parts.len() as i64) != items.len() as i64 { return false; }
+            let mut any = false;
+            for at in 0..items.len() as i64 { if check_overflow_widened_inside(world, unsafe { nikaia_std::proven::read(&items, (at) as usize) }, unsafe { nikaia_std::proven::read(&found_parts, (at) as usize) }, unsafe { nikaia_std::proven::read(&want_parts, (at) as usize) }) { any = true; } }
+            any
+        },
+        Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) => false,
+        _ => !a_collect_call(world, value) && check_overflow_widens_inside(found, want),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_overflow_list_item(ty: &Ty) -> Option<Ty> {
+    match ty.unseen() {
+        Ty::Named { ref name, ref args, .. } => if (name == "Vec" || name == "Array") && !args.is_empty() { Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()) } else { None },
+        Ty::Pointed { ref item, .. } => { let item = nikaia_std::boxed::open(item); Some(item.clone()) },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_overflow_widens_inside(found: &Ty, want: &Ty) -> bool {
+    let have = found.unseen();
+    let asked = want.unseen();
+    let pairs: Vec<(Ty, Ty)> = match asked {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match have {
+            Ty::Nullable(ref held) => { let held = nikaia_std::boxed::open(held); return check_overflow_widens_inside(held, inner) },
+            _ => return check_overflow_widens_inside(&have, inner),
+        } },
+        Ty::Named { ref name, ref args, .. } => {
+            if a_handle_name(name) { return false; }
+            match have {
+                Ty::Named { name: ref had, args: ref held, .. } => {
+                    if *had != *name || (held.len() as i64) != args.len() as i64 { return false; }
+                    let mut out: Vec<(Ty, Ty)> = vec![];
+                    for at in 0..args.len() as i64 { out.push(((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone())); }
+                    out
+                },
+                _ => {
+                    let item = match check_overflow_list_item(&have) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    let wanted = match check_overflow_list_item(&asked) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    vec![(item, wanted)]
+                },
+            }
+        },
+        Ty::Pointed { ref item, .. } => {
+            let item = nikaia_std::boxed::open(item);
+            let held = match check_overflow_list_item(&have) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            vec![(held, item.clone())]
+        },
+        Ty::Tuple(ref parts) => match have {
+            Ty::Tuple(ref held) => {
+                if (held.len() as i64) != parts.len() as i64 { return false; }
+                let mut out: Vec<(Ty, Ty)> = vec![];
+                for at in 0..parts.len() as i64 { out.push(((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).clone())); }
+                out
+            },
+            _ => return false,
+        },
+        _ => return false,
+    };
+    for pair in pairs.iter() { if check_overflow_a_plain_part(&pair.0, &pair.1) || check_overflow_widens_inside(&pair.0, &pair.1) { return true; } }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_overflow_a_plain_part(found: &Ty, want: &Ty) -> bool {
+    let wanted_nullable = matches!(want.unseen(), Ty::Nullable(_));
+    if !wanted_nullable { return false; }
+    let have = found.unseen();
+    match have {
+        Ty::Named { .. } | Ty::Tuple(_) | Ty::Pointed { .. } => !have.is_open(),
+        Ty::OpenInteger => true,
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

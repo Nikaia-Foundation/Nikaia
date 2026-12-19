@@ -444,6 +444,13 @@ pub fn main_body<T>(body: impl FnOnce() -> T) -> T {
         Ok(outcome) => outcome,
         Err(panic) => {
             crate::io::out_point();
+            // **A full block in `main` ends the program as a panic in `main`
+            // does, with the message of `task::OverBudget`** (ADR-327 D14):
+            // `task_block::full` unwinds past the panic hook, so the sentence
+            // the hook would have written is written here.
+            if let Some(over) = panic.downcast_ref::<task_block::OverBudget>() {
+                eprintln!("the program stopped: {over}");
+            }
             std::panic::resume_unwind(panic)
         }
     }

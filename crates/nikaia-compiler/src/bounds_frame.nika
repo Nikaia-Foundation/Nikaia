@@ -40,7 +40,8 @@ fn frame_rounds() -> i64 {
 /// that take their receiver `mut` (ADR-prover-walk-v1 D3); and every function's frame,
 /// by its name or by `Type::method` (ADR-prover-found-facts-v1 D12). `beside` is what each of
 /// the package's other files says ([`bounds_beside`]): a private function's
-/// call sites may stand there (ADR-prover-found-facts-v1 D11).
+/// call sites may stand there (ADR-prover-found-facts-v1 D11). `opened`
+/// makes the `pub` fields of `pub` types rule candidates (#4009).
 fn bounds_around(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
@@ -49,6 +50,7 @@ fn bounds_around(
 	ledgers: ref Vec[ref Ledger],
 	std_receivers: ref collections::BTreeMap[i64, String],
 	simd_loads: ref collections::BTreeMap[i64, i64],
+	opened: bool,
 	words: ref winnow_grammar::InternerContext,
 ) -> Around {
 	let mut around = Around {
@@ -59,6 +61,7 @@ fn bounds_around(
 		frames: collections::BTreeMap(),
 		rules: [],
 		rules_unread: collections::BTreeSet(),
+		rules_open: collections::BTreeSet(),
 		rule_types: collections::BTreeMap(),
 		held: collections::BTreeMap(),
 		held_reads: collections::BTreeMap(),
@@ -140,10 +143,11 @@ fn bounds_around(
 	}
 	// **The rules between list fields** read with the frames found
 	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
-	let rules = rules_candidates(program, beside, context, words)
+	let rules = rules_candidates(program, beside, context, opened, words)
 	context.around.rules = rules.0
 	context.around.rules_unread = rules.1
 	context.around.rule_types = rules.2
+	context.around.rules_open = rules.3
 	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).
@@ -192,6 +196,7 @@ fn frame_context(
 		whole_arms: collections::BTreeMap(),
 		array_lengths: collections::BTreeMap(),
 		through_loops: false,
+		kani: false,
 		trace: [],
 		decided: collections::BTreeMap(),
 		computed: collections::BTreeMap(),

@@ -375,13 +375,28 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if nikaia_std::index::or(variable_text(receiver, words), || "".into()) == *list && !keeps_length(words.resolve(method)) { tally.count += 1; } else if names_the(args, list, words) { tally.count += 2; }
             },
+            Expr::Call { func, args, .. } if { let func = nikaia_std::boxed::peek(&func); !args.is_empty() && prover_a_pointer_hand_over(func, words) } => {
+                let func = nikaia_std::boxed::open(func);
+                let place = nikaia_std::index::or(written_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words), || "".into());
+                if place != "" && path_within(list, &place) { tally.count += 2; }
+            },
             Expr::Call { func, args, .. } if names_the(args, list, words) => {
                 let func = nikaia_std::boxed::open(func);
                 if !readers.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(variable_text(func, words), || "".into())))) { tally.count += 2; }
             },
             _ => { },
         }; },
-        Ask::Assigned => { },
+        Ask::Assigned => { match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                if !args.is_empty() && prover_a_pointer_hand_over(func, words) {
+                    add_root(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words, &mut tally.names);
+                    let place = written_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words);
+                    if place.is_some() { tally.names.insert(nikaia_std::index::or(place, || "".into())); }
+                }
+            },
+            _ => { },
+        }; },
         Ask::Follows(name, _) => { match expr {
             Expr::Call { args, .. } => { if names_the(args, name, words) { tally.found = true; } },
             Expr::MethodCall { args, .. } => { if names_the(args, name, words) { tally.found = true; } },
@@ -573,5 +588,15 @@ pub(crate) fn changes_length_in(body: &Block, list: &str, readers: &collections:
     let mut changes = tally();
     tally_block(body, &Ask::Changes(nikaia_std::block::Text::from(list.to_string())), readers, false, words, &mut changes);
     changes.count > 0
+}
+
+pub(crate) fn prover_a_pointer_hand_over(func: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match func {
+        Expr::Path(segments, _) => {
+            let name = path_text(segments, words);
+            name == "raw::address_mut" || name == "raw::with_address_mut"
+        },
+        _ => false,
+    }
 }
 

@@ -112,6 +112,9 @@ pub struct EmitState {
 	/// harness (`EmitState::kani_all_proved`). The sites proved, whatever
 	/// the build removes; `null` without the switch.
 	pub kani: EmitContractsProven?,
+	/// **The function whose loop invariants are written weakened**
+	/// (`NIKAIA_KANI_WEAKEN`, #3869), empty for none; read only under `--kani`.
+	pub kani_weaken: String,
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.
@@ -263,6 +266,16 @@ pub struct EmitWalk {
 	/// `*`** (ADR-chain-loop-v2 D6, #2733), by node: `xs.iter()` with no `.copied()`,
 	/// the one form Kani's loop contracts take (ADR-proof-kani-v1 D2).
 	pub dereffed_walks: collections::BTreeSet[i64],
+	/// **Under `--kani`, the loops of the function being written that Kani
+	/// unwinds** (ADR-proof-kani-v1 D5, #3869), each `loop at <place>: why`;
+	/// its harness reports them. `kani_function` is that function's name.
+	pub kani_unwound: Vec[String],
+	pub kani_function: String,
+	/// **Its parameters that are lists of scalars** (#3671): Kani's loop
+	/// contracts take a walk `xs.iter()` only where the element is `Copy`
+	/// (`KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`), and these are
+	/// the walked lists whose element the emitter knows to be one.
+	pub kani_scalar_lists: Vec[String],
 	/// The receiver of the `map` in `fused` being written now, which the
 	/// call's arm hands its body (keyed by the receiver). `-1` for none.
 	pub stepping_receiver: i64,
@@ -448,6 +461,10 @@ pub struct EmitWalk {
 	/// **The enum a pushed chain's variant is of** (#2932), by the same
 	/// node, where it is not `__NikaiaOneOf`: a block's second list.
 	pub stream_enums: collections::BTreeMap[i64, String],
+	/// **The variant a chain over a plain sequence joined by an `if`, a
+	/// `match` or a list is written into** (ADR-chain-loop-v2 D7, #2996),
+	/// by the chain's node: the variant's path, `__NikaiaOneOf::V0`.
+	pub plain_variants: collections::BTreeMap[i64, String],
 	/// **The arms of a value `if` that are a call of both kinds of text
 	/// beside an arm of owned text**: made owned (`.into()`), so the arms
 	/// agree, by node.
@@ -633,6 +650,9 @@ impl EmitWalk {
 			compared_receiver: -1,
 			fused: collections::BTreeSet(),
 			dereffed_walks: collections::BTreeSet(),
+			kani_unwound: [],
+			kani_function: "",
+			kani_scalar_lists: [],
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],
@@ -735,6 +755,7 @@ impl EmitWalk {
 			read_into: null,
 			stream_variants: collections::BTreeMap(),
 			stream_enums: collections::BTreeMap(),
+			plain_variants: collections::BTreeMap(),
 			owned_either_tails: collections::BTreeSet(),
 			either_arms: collections::BTreeMap(),
 			owned_either_arms: collections::BTreeSet(),

@@ -454,12 +454,17 @@ impl SvSat {
             let answer = self.search(limit, budget);
             match answer {
                 SvSatAnswer::Unknown => { },
+                SvSatAnswer::Sat => {
+                    self.xor_extend();
+                    return SvSatAnswer::Sat;
+                },
                 _ => { return answer; },
             }
             if self.stats.conflicts >= budget { return SvSatAnswer::Unknown; }
             self.backjump(0);
             restart += 1;
             self.stats.restarts += 1;
+            if !self.gauss.later.is_empty() { self.xor_build_later(); }
             if self.stats.conflicts >= self.next_reduce { self.reduce(); } else if (self.gauss.reasons.len() as i64) > self.gauss.keep_reasons {
                 self.xor_purge();
                 if self.wasted * 2 > self.arena.len() as i64 { self.compact(); }
@@ -685,6 +690,18 @@ impl SvSat {
         let x = *(&self.activity[nikaia_std::index::at(a as i64)]);
         let y = *(&self.activity[nikaia_std::index::at(b as i64)]);
         x > y || x == y && a < b
+    }
+    pub(crate) fn heap_keep_out(&mut self, out: &[bool]) {
+        let old = self.heap.copy_owned();
+        self.heap.truncate(0);
+        for v in old.iter() {
+            let v = *v;
+            { let __nikaia_stored = -1; (self.place)[nikaia_std::index::at(v as i64)] = __nikaia_stored; }
+        }
+        for v in old.iter() {
+            let v = *v;
+            if !*(&out[nikaia_std::index::at(v as i64)]) { self.heap_insert(v); }
+        }
     }
     pub(crate) fn heap_insert(&mut self, v: u32) {
         { let __nikaia_stored = self.heap.len() as i64; (self.place)[nikaia_std::index::at(v as i64)] = __nikaia_stored; }

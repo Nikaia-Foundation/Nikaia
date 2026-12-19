@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1793 (Draft)
-**Date:** 2026-12-18
+**Version:** 0.0.1795 (Draft)
+**Date:** 2026-12-19
 
 ---
 
@@ -1039,7 +1039,7 @@ finds the first match at or after `from` (default `s.start()`), `s.rfind(needle)
 `m.text()`, the matched text. A needle is a text or one scalar, `s.find(',')`,
 as the pattern of `contains`, `starts_with`, `split` and `replace` is (#877).
 
-**A pattern is searched with `std::regex`** ([ADR-regex-1](adr/adr-regex-1.md)).
+**A pattern is searched with `std::regex`** ([ADR-regex-v2](adr/adr-regex-v2.md)).
 The dialect is RE2's, as Rust's `regex` crate writes it: no backreference, no
 lookaround, a search in time proportional to the text times the pattern. A match
 is the leftmost one, among those the one the pattern prefers. Text is matched by

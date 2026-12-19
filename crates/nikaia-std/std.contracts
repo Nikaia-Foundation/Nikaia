@@ -10311,7 +10311,7 @@ sync = true
 touches = []
 signature = "[T](a: u64) -> raw::PointerMut[T]?"
 
-# --- `regex`: a pattern searched (ADR-regex-1, run-time patterns) ------------
+# --- `regex`: a pattern searched (ADR-regex-v2, run-time patterns) ------------
 #
 # **Everything on `regex::Dynamic`, the floor of D6** (owner, 2026-10-28): a
 # pattern known only when the program runs, compiled by `regex-automata`'s

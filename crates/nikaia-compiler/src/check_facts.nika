@@ -237,6 +237,10 @@ pub struct CheckFacts {
 	pub single_step_errors: collections::BTreeMap[i64, String],
 	pub pausing_walks: collections::BTreeSet[i64],
 	pub pausing_loops: collections::BTreeSet[i64],
+	/// **The `for`s over `std`'s `channel::Receiver`**, by the loop's start
+	/// (ADR-wait-order-v1 D1, Part II 12.5): each step is a `recv` that
+	/// waits, and the walk ends at `null`, once every sender is gone.
+	pub receiver_loops: collections::BTreeSet[i64],
 	/// **The bodies of the loop catch arms after which the walk goes on**
 	/// (ADR-loop-failure-v2 D8), by their nodes: the lowering calls `next`
 	/// again after them.
@@ -788,6 +792,9 @@ pub struct CheckFacts {
 	/// builds that stays (`held_whole`), and the caller reads the name
 	/// again, so the lowering writes `.clone()` and the caller keeps its own.
 	pub held_copies: collections::BTreeSet[i64],
+	/// **A list an eager `map` takes while its lambda reads it** (#2995), by
+	/// the receiver: the list handed over is a copy.
+	pub copied_receivers: collections::BTreeSet[i64],
 	/// **An `or_default()` whose value is a struct of defaults**, by the call:
 	/// the struct's name (ADR-collections-v4 D10). The language below has no `Default`
 	/// for it, so the lowering writes `or_insert_with` and the literal.
@@ -1586,6 +1593,7 @@ impl CheckFacts {
 			single_step_errors: collections::BTreeMap(),
 			pausing_walks: collections::BTreeSet(),
 			pausing_loops: collections::BTreeSet(),
+			receiver_loops: collections::BTreeSet(),
 			resuming_arms: collections::BTreeSet(),
 			resuming_loops: collections::BTreeSet(),
 			lent_stream_loops: collections::BTreeSet(),
@@ -1746,6 +1754,7 @@ impl CheckFacts {
 			kept_paused_steps: collections::BTreeSet(),
 			owned_clones: collections::BTreeSet(),
 			held_copies: collections::BTreeSet(),
+			copied_receivers: collections::BTreeSet(),
 			defaulted_entries: collections::BTreeMap(),
 			filter_patterns: collections::BTreeSet(),
 			moving_lambdas: collections::BTreeSet(),

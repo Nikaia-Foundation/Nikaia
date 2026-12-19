@@ -838,9 +838,14 @@ impl EmitState {
 		}
 		if tight {
 			self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)
-			return
+		} else {
+			self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)
 		}
-		self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)
+		// **A list an eager `map` takes while its lambda reads it is a
+		// copy** (#2995, `copied_receivers`).
+		if self.facts.copied_receivers.contains(node_key(expr)) {
+			out.push(".clone()")
+		}
 	}
 
 	/// **A receiver written as a function's first argument** (#2103):
@@ -866,6 +871,9 @@ impl EmitState {
 			flow
 		}
 		self.emit_expr(world, walk, out, host, expr, depth, inside, scope)
+		if self.facts.copied_receivers.contains(node_key(expr)) {
+			out.push(".clone()")
+		}
 	}
 
 	/// **A call of a field that holds a function**, written through the field:

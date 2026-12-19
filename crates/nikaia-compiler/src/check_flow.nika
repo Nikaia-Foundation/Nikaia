@@ -612,6 +612,10 @@ pub struct CheckFlow {
 	pub widening_casts: collections::BTreeSet[i64],
 	/// Signed values put where an unsigned type is stated, by the statement.
 	pub unsigned_slots: collections::BTreeMap[i64, Vec[CheckUnsignedSlot]],
+	/// **The positions, by the statement, whose value is a place widened
+	/// only inside** (Part I 2.3, #3518): a `Vec[C]` where a `Vec[C?]` is
+	/// wanted. The fit at that position refuses it.
+	pub widened_inside: collections::BTreeSet[i64],
 	/// Whether the lambda being walked is a write door's block (ADR-281 D12).
 	pub at_a_write_door: bool,
 	/// Whether the lambda whose parameters are being bound is handed to a
@@ -889,6 +893,7 @@ impl CheckFlow {
 			mixed_text: collections::BTreeSet(),
 			widening_casts: collections::BTreeSet(),
 			unsigned_slots: collections::BTreeMap(),
+			widened_inside: collections::BTreeSet(),
 			at_a_write_door: false,
 			at_a_std_lambda: false,
 			pushed_into: null,

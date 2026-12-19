@@ -412,13 +412,18 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
     if t.book.is_some() {
         let known = proofs_known(t, &written, !walk);
         if known.is_some() {
+            logic::sv_count("book.text");
             let (asked, held) = nikaia_std::index::or(known, || (ProofsAsked::Unknown.into(), "".into()));
             if walk { t.trail.insert(written, held); }
             return asked;
         }
     }
     let normal = t.normals.remove(nikaia_std::index::as_text(&written));
-    if normal.is_none() && !search && proofs_unrecorded(t, &written, walk) { return ProofsAsked::Unknown; }
+    if normal.is_none() && !search && proofs_unrecorded(t, &written, walk) {
+        logic::sv_count("book.unrecorded");
+        return ProofsAsked::Unknown;
+    }
+    if normal.is_none() { logic::sv_count("book.normalised"); }
     let held = nikaia_std::index::or(normal, || proofs_normal(arena, facts, goal).into());
     let asked = proofs_ask_normal(t, &written, &held.normal, &held.key, walk, search).await;
     if (t.normals.len() as i64) >= PROOFS_NORMALS { t.normals.clear(); }
@@ -471,7 +476,11 @@ pub(crate) fn proofs_normal(arena: &logic::TermArena, facts: &[i64], goal: i64) 
 pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, normal: &logic::LgNormal, key: &str, walk: bool, search: bool) -> ProofsAsked {
     if t.book.is_none() {
         let again = proofs_answered(&t, normal, key);
-        if again.is_some() { return nikaia_std::index::or(again, || ProofsAsked::Unknown); }
+        if again.is_some() {
+            logic::sv_count("book.thread");
+            return nikaia_std::index::or(again, || ProofsAsked::Unknown);
+        }
+        logic::sv_count("book.search");
         let found = proofs_search(normal, key).await;
         proofs_dump(normal, &found.asked);
         proofs_remember(t, key, &found.asked, (found.entry).as_ref());
@@ -496,6 +505,7 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
         }, || ProofsEntry::Unknown(String::from("")));
         let asked = proofs_read(normal, &held);
         if asked.is_some() {
+            logic::sv_count("book.entry");
             t.known.insert(nikaia_std::block::Text::from(written.to_string()), ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: held.clone(), asked: asked.as_ref().unwrap().clone() });
             proofs_dump(normal, asked.as_ref().unwrap());
             proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
@@ -512,7 +522,11 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
         if (t.unrecorded.len() as i64) >= PROOFS_UNRECORDED { t.unrecorded.clear(); }
         t.unrecorded.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string()));
     }
-    if proofs_unsearched(t, key, walk, locked, search) { return ProofsAsked::Unknown; }
+    if proofs_unsearched(t, key, walk, locked, search) {
+        logic::sv_count("book.unsearched");
+        return ProofsAsked::Unknown;
+    }
+    logic::sv_count("book.search");
     let found = proofs_search(normal, key).await;
     proofs_dump(normal, &found.asked);
     proofs_remember(t, key, &found.asked, (found.entry).as_ref());
@@ -727,7 +741,10 @@ pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> Proofs
                 None => None,
             }, || ProofsEntry::Unknown(String::from("")));
             let asked = proofs_read(normal, &read);
-            if asked.is_some() { return ProofsSearch { asked: nikaia_std::index::or(asked, || ProofsAsked::Unknown), entry: std::convert::identity(entry) }; }
+            if asked.is_some() {
+                logic::sv_count("book.cache");
+                return ProofsSearch { asked: nikaia_std::index::or(asked, || ProofsAsked::Unknown), entry: std::convert::identity(entry) };
+            }
         }
     }
     let found = proofs_solve(normal);

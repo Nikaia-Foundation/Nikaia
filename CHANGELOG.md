@@ -8,6 +8,38 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1795] — 2026-12-19
+
+**Builders' changes (#3529, #3536, #3538, #3540, #2554, #3671, #3869, #4038, #4039, #3669, #4054, #2535, #4077, #673, #906)**
+- A cut of a view field is no longer refused when the field gets a new value: `self.rest = self.rest.after(m.end)` keeps `self.rest.before(m.start)` (#3529).
+- Bounds: two lists pushed together in an inner `for` or `while` that a `break` leaves keep their equal length in the outer loop, where each `break` keeps it (#3536)
+- `for x in rx` walks a channel: each step waits for the next value and the loop ends once every sender is gone (ADR-wait-order-v1 D1, D3).
+- Fixed: a `return` in an `async(detached) fn` body no longer draws a false "Unreachable expression" warning.
+- CI: Kani proves the unsafe crates. New job unsafe_kani runs `check-unsafe-crates.sh --kani` before promote. It proves proven-index's operations, ref-or-box's round trip and one-word layout, checked-text's agreement with from_utf8 (check, owned and OnDemand up to 8 bytes, CheckedRun up to 4), and text-key's bytes for each key type. low-bits' bzhi is fuzzed instead, because Kani cannot model it.
+- `nikaia test --kani` verifies each test program with `cargo kani`: the test fails with Kani's report where a harness or a loop invariant does not hold; a walk of a list Kani's loop contracts do not take (not of scalars) is unwound and reported instead of breaking the build.
+- Fixed: a call that can fail in a named argument (`f(x; by: g())`, `p.m(by: g())`) under `catch` no longer ends in an internal compiler error.
+- Kani mode hands each loop its invariant: with `--kani`, a `while`, a range `for` or a walk of a list the prover proved gets `#[cfg_attr(kani, kani::loop_invariant(...))]` from the facts it used, and any other loop is unwound to 9 and reported `// unwound: f: loop at FILE:LINE: why`; `NIKAIA_KANI_WEAKEN=f` weakens f's invariants to show Kani refusing one; without `--kani` nothing changes.
+- Kani mode leaves out the harness of a function whose sites its callers' bounds may prove (`// no harness: f: proved from the caller's room` / `proved from its callers`), and builds a block `Vec` parameter through `Vec::from(kani::vec::any_vec())`, so a crate with a helper that appends into its caller's room builds under `nikaia test --kani` (#4038).
+- Kani mode hands a loop that scales a value by a power of two each turn its bound as `x + c <= (on_entry(x) + c) << turns` instead of the closed constant Kani refuted after a step, and unwinds one scaled by any other factor (#4039).
+- A place handed to `raw::address_mut` inside a lambda, a branch or a loop's turn is known of no more past it: the prover no longer keeps a fact about it through the join or the loop (ADR-prover-walk-v1 D16, #3669).
+- A with copy of a type with a rule is checked against the rule in the type's own package (ADR-369 D2), as a literal is: proved, refused, or checked when the program runs.
+- Benchmark: an unrolled automaton (`@unroll`'s if-chain) counted against a table loop and regex-automata's dense DFA, in benches/unroll-dfa: the chain becomes a jump table and costs 1.41× the table's instructions per byte.
+- Benchmarks: where code per pattern beats a table (#4077): an unrolled automaton pays only as a scan over the bytes a state keeps; elsewhere its per-byte jump table loses to a table and to regex-automata
+- std::regex searches from a position: `re.find(s; from: p)` and `re.captures(s; from: p)` start at a `text::Pos` of `s` (its start by default), seeing the text before it for `\b` and `^`; a group's positions are known as the searched text's, and a position of another text is NK1214.
+- Functions take `comptime` parameters: `fn twice(comptime n: i64)` gets a copy per value it is called with, and a run-time argument is refused at the argument (NK1127).
+
+## [0.0.1794] — 2026-12-19
+
+**Builders' changes (#3518, #3519, #3521, #4013, #4014, #2044, #4023)**
+- A list of plain values handed where a list of `T?` is wanted (`Vec[C]` for `Vec[C?]`, a nested one, an argument, `let`, return, field) is refused with the position's mismatch code instead of an internal compiler error (NK1343); a list written out there still wraps each item.
+- Fixed: a list collected from an untyped range (`(0..n).collect()`) can be walked with `iter()` or `par_iter()` and its items handed to a function taking a number, in place or through a `let`.
+- A `Shared` field of a number, `bool` or `char` (`s.c`, `self.c`, `o.inner.c`) handed to a parameter of that type is copied out of it, as a name already was (Part I 6.2).
+- Bounds: `NIKAIA_BOUNDS_COUNT=1` counts on standard error how a bounds question passes the walk's caches, the book, Fourier-Motzkin and the engine (#4013)
+- Bounds: `check --bounds --bounds-trace all` traces every line of a file in one walk and names for each goal the cheapest form of facts that proves it or the kind of each name an open goal knows nothing of; `tools/bounds-census.nika` totals them per package (#4014)
+- Bounds: `check --bounds --bounds-trace all` traces every line of a file in one walk, and names for each goal the cheapest form of facts that proves it, or the kind of each name an open goal knows nothing of (#4014)
+- std: which environment entries no platform accepts (ADR-243 D7) is decided in Nikaia, `runtime/env.nika`'s `invalid_entries`; the error text is unchanged.
+- The one-variant short form (`Exit(c)` for `Exit::Code(c)`, ADR-347) is rewritten in Nikaia (one_variant.nika); NK1252 unchanged.
+
 ## [0.0.1793] — 2026-12-18
 
 **Builders' changes (#4059, #4060)**

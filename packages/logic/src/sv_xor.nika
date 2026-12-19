@@ -61,6 +61,8 @@ pub struct SvXorStats {
 	pub conflicts: i64,
 	/// XORs gathered from the clauses.
 	pub gathered: i64,
+	/// Variables taken out by concatenating the XORs they occur in.
+	pub eliminated: i64,
 }
 
 /// The XOR engine's state, a part of the solver (`SvSat.gauss`).
@@ -71,6 +73,9 @@ pub struct SvGauss {
 	/// How many explanation clauses a restart lets collect before it drops
 	/// them.
 	pub keep_reasons: i64,
+	/// The longest XOR that concatenating two may give, to take out a
+	/// variable no clause names (*Concatenation*); `0`: none.
+	pub concat: i64,
 	pub stats: SvXorStats,
 	/// Per row: `0` dropped, `1` dense, `2` plain; its parity; its
 	/// component; its two triggers (a dense row's basic variable first).
@@ -132,6 +137,14 @@ pub struct SvGauss {
 	/// Up to three open columns (dense) or variables (plain) of the row
 	/// being checked.
 	opens: Vec[i64],
+	/// The components kept whole but searched in blocks until the first
+	/// restart, each its XORs in walk order, and the query XORs they name.
+	later: Vec[Vec[u32]],
+	later_xors: Vec[SvXor],
+	/// The variables concatenation took out, in order, each with the XOR
+	/// that sets it once the rest is assigned.
+	elim_var: Vec[u32],
+	elim: Vec[SvXor],
 }
 
 /// An engine with no XOR.
@@ -139,6 +152,7 @@ fn sv_gauss() -> SvGauss {
 	return SvGauss {
 		max_rows: 300,
 		keep_reasons: 20000,
+		concat: 0,
 		stats: SvXorStats {
 			dense: 0,
 			plain: 0,
@@ -147,6 +161,7 @@ fn sv_gauss() -> SvGauss {
 			propagations: 0,
 			conflicts: 0,
 			gathered: 0,
+			eliminated: 0,
 		},
 		kind: [],
 		odd: [],
@@ -187,6 +202,10 @@ fn sv_gauss() -> SvGauss {
 		reasons: [],
 		stamp: 0,
 		opens: [],
+		later: [],
+		later_xors: [],
+		elim_var: [],
+		elim: [],
 	}
 }
 
@@ -279,6 +298,30 @@ fn sv_xor_root(mut parent: Vec[i64], v: i64) -> i64 {
 	return x
 }
 
+/// `table[to + x] = table[from + x] ^ src[at + x]` for `x` in `lo..<hi`.
+fn sv_xor_table_row(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], at: i64, lo: i64, hi: i64) {
+	let mut x = lo
+	while x < hi {
+		table[to + x] = table[from + x] ^ src[at + x]
+		x += 1
+	}
+}
+
+/// `dst[at + x] ^= table[from + x]` for `x` in `lo..<hi`.
+fn sv_xor_add_words(mut dst: Vec[u64], at: i64, table: ref Vec[u64], from: i64, lo: i64, hi: i64) {
+	let mut x = lo
+	while x < hi {
+		dst[at + x] = dst[at + x] ^ table[from + x]
+		x += 1
+	}
+}
+
+/// The rows from which `xor_eliminate` tables eight pivots at a time:
+/// below, the table of 256 sums costs more than it saves.
+fn sv_xor_table_rows() -> i64 {
+	return 256
+}
+
 /// The bit of column `col` in its word.
 fn sv_xor_bit(col: i64) -> u64 {
 	return (1 as u64) << ((col % 64) as u64)
@@ -295,6 +338,14 @@ pub fn sv_sat_xor_of(query: ref SvQuery, max_rows: i64) -> SvSat? sync {
 /// `sv_sat_xor_of` gathering the XORs of up to `gather` atoms the clauses
 /// spell out (`0` or `2` and less: none).
 pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat? sync {
+	return sv_sat_xor_tuned(query, max_rows, gather, 0)
+}
+
+/// `sv_sat_xor_with` taking out, before the search, each variable that no
+/// clause names and that occurs in one XOR, or in two whose concatenation
+/// has at most `concat` variables (`0`: none; ADR-solver-xor-v1,
+/// *Concatenation*). A model sets them after the search.
+pub fn sv_sat_xor_tuned(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
 	let mut s = sv_sat(log.atoms, log)
 	let mut clause_entry: Vec[u32] = []
@@ -323,7 +374,14 @@ pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat?
 		xors.push(SvXor { vars: g.vars, odd: g.odd })
 		s.gauss.stats.gathered += 1
 	}
+	if concat > 0 {
+		s.gauss.concat = concat
+		s.xor_concat(xors, entries, query.clauses)
+	}
 	s.xor_setup(xors, entries)
+	if s.gauss.later.len() > 0 {
+		s.gauss.later_xors = xors
+	}
 	return s
 }
 
@@ -662,10 +720,14 @@ impl SvSat {
 					whole = true
 				}
 			}
+			if whole {
+				// Searched in blocks until the first restart: a search
+				// that the clauses all but decide ends before the whole
+				// elimination would have.
+				self.gauss.later.push(all.clone())
+			}
 			if self.gauss.max_rows <= 0 {
 				self.xor_component(xors, all, false)
-			} else if whole {
-				self.xor_component(xors, all, true)
 			} else {
 				let mut from = 0
 				while from < all.len() {
@@ -686,11 +748,65 @@ impl SvSat {
 			}
 			c += 1
 		}
-		// Every row is checked once before the first decision.
+		// The masks take what is assigned already - the units of a CDCL(T)
+		// search come before its XORs - and every row is checked once
+		// before the first decision.
+		let mut d = 0
+		while d < self.gauss.c_col0.len() {
+			if self.gauss.c_dense[d] {
+				self.xor_take_assigned(d)
+			}
+			d += 1
+		}
 		let mut r = 0
 		while r < self.gauss.kind.len() {
 			self.xor_enqueue(r as u32)
 			r += 1
+		}
+	}
+
+	/// Builds the components kept whole at the first restart (level zero),
+	/// beside their blocks: the masks of its columns take the assignment
+	/// so far, and every row is checked.
+	fn xor_build_later(ref mut self) {
+		let later = self.gauss.later.clone()
+		let mut xors: Vec[SvXor] = []
+		for x in self.gauss.later_xors {
+			xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
+		}
+		self.gauss.later = []
+		self.gauss.later_xors = []
+		for all in later {
+			if self.refuted {
+				return
+			}
+			let c = self.gauss.c_col0.len()
+			let row0 = self.gauss.kind.len()
+			self.xor_component(xors, all, true)
+			self.xor_take_assigned(c)
+			let mut r = row0
+			while r < self.gauss.kind.len() {
+				self.xor_enqueue(r as u32)
+				r += 1
+			}
+		}
+	}
+
+	/// Sets the masks of dense component `c` to the assignment.
+	fn xor_take_assigned(ref mut self, c: i64) {
+		let col0 = self.gauss.c_col0[c]
+		let m0 = self.gauss.c_mask0[c]
+		let mut col = 0
+		while col < self.gauss.c_cols[c] {
+			let v = self.value[self.gauss.comp_var[col0 + col] as i64]
+			if v != 0 {
+				let bit = sv_xor_bit(col)
+				self.gauss.unset[m0 + col / 64] = self.gauss.unset[m0 + col / 64] & (bit ^ 18446744073709551615)
+				if v > 0 {
+					self.gauss.val[m0 + col / 64] = self.gauss.val[m0 + col / 64] | bit
+				}
+			}
+			col += 1
 		}
 	}
 
@@ -810,7 +926,10 @@ impl SvSat {
 		let row0 = self.gauss.c_row0[c]
 		let rows = self.gauss.c_rows[c]
 		let words = self.gauss.c_words[c]
-		let mut r = row0
+		if rows >= sv_xor_table_rows() {
+			self.xor_eliminate_table(c)
+		}
+		let mut r = if rows >= sv_xor_table_rows() { row0 + rows } else { row0 }
 		while r < row0 + rows {
 			let at = self.gauss.bits_at[r]
 			let mut pivot = -1
@@ -863,6 +982,227 @@ impl SvSat {
 			}
 			r += 1
 		}
+	}
+
+	/// `xor_eliminate`'s first pass for a large component, with the same
+	/// result: the rows are taken eight pivots at a time, each new pivot
+	/// row cleared of the block's earlier pivots and they of it; then the
+	/// 256 sums of the block's rows are tabled and every other live row
+	/// adds the one its bits in the eight pivot columns select. A row is
+	/// read and written once a block, not once a pivot it holds, which
+	/// takes the elimination of a randomly coupled matrix of 12 000 rows
+	/// from about 6 s to about 1.5 s.
+	fn xor_eliminate_table(ref mut self, c: i64) {
+		let row0 = self.gauss.c_row0[c]
+		let end = row0 + self.gauss.c_rows[c]
+		let words = self.gauss.c_words[c]
+		let cwords = self.gauss.c_cwords[c]
+		let mut table: Vec[u64] = []
+		for _ in 0..<(256 * (words + cwords)) {
+			table.push(0)
+		}
+		let mut tpar: Vec[bool] = []
+		for _ in 0..<256 {
+			tpar.push(false)
+		}
+		let mut r = row0
+		while r < end {
+			let first = r
+			let mut prow: Vec[i64] = []
+			let mut pcol: Vec[i64] = []
+			r = self.xor_block_pivots(c, r, prow, pcol)
+			if prow.len() > 0 {
+				let span = self.xor_block_table(c, prow, table, tpar)
+				self.xor_block_apply(c, first, r, pcol, span, table, tpar)
+			}
+		}
+	}
+
+	/// The next block of `xor_eliminate_table`: from row `r` on, up to eight
+	/// rows of component `c` reduced to pivot rows of one another, their rows
+	/// in `prow` and pivot columns in `pcol`; a row left empty is dropped (and
+	/// refutes where it is odd). Hands back the row after the block.
+	fn xor_block_pivots(ref mut self, c: i64, r0: i64, mut prow: Vec[i64], mut pcol: Vec[i64]) -> i64 {
+		let end = self.gauss.c_row0[c] + self.gauss.c_rows[c]
+		let mut r = r0
+		while r < end && prow.len() < 8 {
+			self.xor_block_clear_new(c, r, prow, pcol)
+			let pivot = self.xor_row_pivot(c, r)
+			if pivot < 0 {
+				self.xor_row_dropped(r)
+			} else {
+				self.xor_block_clear_old(c, r, pivot, prow)
+				self.gauss.t1[r] = self.gauss.comp_var[self.gauss.c_col0[c] + pivot]
+				prow.push(r)
+				pcol.push(pivot)
+			}
+			r += 1
+		}
+		return r
+	}
+
+	/// Clears the block's pivots `pcol` (of rows `prow`) from row `r`.
+	fn xor_block_clear_new(ref mut self, c: i64, r: i64, prow: ref Vec[i64], pcol: ref Vec[i64]) {
+		let at = self.gauss.bits_at[r]
+		let mut j = 0
+		while j < prow.len() {
+			if (self.gauss.bits[at + pcol[j] / 64] & sv_xor_bit(pcol[j])) != 0 {
+				self.xor_add_row(r, prow[j], self.gauss.c_words[c], self.gauss.c_cwords[c])
+			}
+			j += 1
+		}
+	}
+
+	/// Clears row `r`'s pivot column `pivot` from the block's rows `prow`.
+	fn xor_block_clear_old(ref mut self, c: i64, r: i64, pivot: i64, prow: ref Vec[i64]) {
+		let mut j = 0
+		while j < prow.len() {
+			let pat = self.gauss.bits_at[prow[j]]
+			if (self.gauss.bits[pat + pivot / 64] & sv_xor_bit(pivot)) != 0 {
+				self.xor_add_row(prow[j], r, self.gauss.c_words[c], self.gauss.c_cwords[c])
+			}
+			j += 1
+		}
+	}
+
+	/// Row `r`'s first column, or -1 where it has none.
+	fn xor_row_pivot(ref self, c: i64, r: i64) -> i64 {
+		let at = self.gauss.bits_at[r]
+		let mut w = 0
+		while w < self.gauss.c_words[c] {
+			let x = self.gauss.bits[at + w]
+			if x != 0 {
+				return w * 64 + x.trailing_zeros() as i64
+			}
+			w += 1
+		}
+		return -1
+	}
+
+	/// Drops row `r`, left without columns; an odd one is the empty clause.
+	fn xor_row_dropped(ref mut self, r: i64) {
+		self.gauss.kind[r] = 0
+		if self.gauss.odd[r] && !self.refuted {
+			let e = self.xor_row_entry(r)
+			self.book.log.xor_clause([], [e])
+			self.stats.learned += 1
+			self.refuted = true
+		}
+	}
+
+	/// Tables the 2^k sums of the block's rows `prow` in `table` (row bits,
+	/// then combination) and their parities in `tpar`, over the words they
+	/// span; hands back that span: `[lo, hi, clo, chi]`.
+	fn xor_block_table(ref self, c: i64, prow: ref Vec[i64], mut table: Vec[u64], mut tpar: Vec[bool]) -> Vec[i64] {
+		let words = self.gauss.c_words[c]
+		let tw = words + self.gauss.c_cwords[c]
+		let span = self.xor_block_span(c, prow)
+		let size: i64 = 1 << prow.len()
+		let mut i = 1
+		while i < size {
+			let prev = i & (i - 1)
+			let q = prow[i.trailing_zeros() as i64]
+			sv_xor_table_row(table, i * tw, prev * tw, self.gauss.bits, self.gauss.bits_at[q], span[0], span[1])
+			sv_xor_table_row(table, i * tw + words, prev * tw + words, self.gauss.comb, self.gauss.comb_at[q], span[2], span[3])
+			tpar[i] = tpar[prev] != self.gauss.odd[q]
+			i += 1
+		}
+		return span
+	}
+
+	/// The words the rows `prow` span: `[lo, hi, clo, chi]`, of their bits and
+	/// of their combinations.
+	fn xor_block_span(ref self, c: i64, prow: ref Vec[i64]) -> Vec[i64] {
+		let words = self.gauss.c_words[c]
+		let cwords = self.gauss.c_cwords[c]
+		let mut out = [words, 0, cwords, 0]
+		for q in prow {
+			let span = sv_xor_span(self.gauss.bits, self.gauss.bits_at[q], words)
+			let cspan = sv_xor_span(self.gauss.comb, self.gauss.comb_at[q], cwords)
+			out[0] = out[0].min(span[0])
+			out[1] = out[1].max(span[1])
+			out[2] = out[2].min(cspan[0])
+			out[3] = out[3].max(cspan[1])
+		}
+		return out
+	}
+
+	/// Adds to every live row of component `c` outside the block's rows
+	/// `[first, after)` the tabled sum its bits in the pivot columns `pcol`
+	/// select.
+	fn xor_block_apply(
+		ref mut self,
+		c: i64,
+		first: i64,
+		after: i64,
+		pcol: ref Vec[i64],
+		span: ref Vec[i64],
+		table: ref Vec[u64],
+		tpar: ref Vec[bool],
+	) {
+		let row0 = self.gauss.c_row0[c]
+		let words = self.gauss.c_words[c]
+		let tw = words + self.gauss.c_cwords[c]
+		let mut s = row0
+		while s < row0 + self.gauss.c_rows[c] {
+			if (s < first || s >= after) && self.gauss.kind[s] == 1 {
+				let idx = self.xor_block_index(s, pcol)
+				if idx != 0 {
+					sv_xor_add_words(self.gauss.bits, self.gauss.bits_at[s], table, idx * tw, span[0], span[1])
+					sv_xor_add_words(self.gauss.comb, self.gauss.comb_at[s], table, idx * tw + words, span[2], span[3])
+					if tpar[idx] {
+						self.gauss.odd[s] = !self.gauss.odd[s]
+					}
+					self.gauss.entry[s] = -1
+					self.gauss.full_level[s] = -1
+					self.gauss.stats.row_ops += 1
+					self.xor_enqueue(s as u32)
+				}
+			}
+			s += 1
+		}
+	}
+
+	/// Which of the block's pivot columns `pcol` row `s` holds, bit `j` for
+	/// `pcol[j]`.
+	fn xor_block_index(ref self, s: i64, pcol: ref Vec[i64]) -> i64 {
+		let sat = self.gauss.bits_at[s]
+		let mut idx = 0
+		let mut j = 0
+		while j < pcol.len() {
+			if (self.gauss.bits[sat + pcol[j] / 64] & sv_xor_bit(pcol[j])) != 0 {
+				idx += 1 << j
+			}
+			j += 1
+		}
+		return idx
+	}
+
+	/// Adds dense row `r` to dense row `s` of the same component.
+	fn xor_add_row(ref mut self, s: i64, r: i64, words: i64, cwords: i64) {
+		let at = self.gauss.bits_at[r]
+		let sat = self.gauss.bits_at[s]
+		let span = sv_xor_span(self.gauss.bits, at, words)
+		let mut k = span[0]
+		while k < span[1] {
+			self.gauss.bits[sat + k] = self.gauss.bits[sat + k] ^ self.gauss.bits[at + k]
+			k += 1
+		}
+		let cat = self.gauss.comb_at[r]
+		let scat = self.gauss.comb_at[s]
+		let cspan = sv_xor_span(self.gauss.comb, cat, cwords)
+		k = cspan[0]
+		while k < cspan[1] {
+			self.gauss.comb[scat + k] = self.gauss.comb[scat + k] ^ self.gauss.comb[cat + k]
+			k += 1
+		}
+		if self.gauss.odd[r] {
+			self.gauss.odd[s] = !self.gauss.odd[s]
+		}
+		self.gauss.entry[s] = -1
+		self.gauss.full_level[s] = -1
+		self.gauss.stats.row_ops += 1
+		self.xor_enqueue(s as u32)
 	}
 
 	/// Adds dense row `r` to every other live row of its component that
@@ -1047,7 +1387,6 @@ impl SvSat {
 				return if found >= 0 { found } else { -1 }
 			}
 		}
-		return -1
 	}
 
 	/// Whether the queue and the masks have seen everything.
@@ -1335,6 +1674,176 @@ impl SvSat {
 		self.gauss.reasons.truncate(0)
 	}
 
+	/// Takes out each variable that no clause of `clauses` names and that
+	/// occurs in one XOR of `xors`, or in two whose concatenation has at
+	/// most `gauss.concat` variables (ADR-solver-xor-v1, *Concatenation*):
+	/// the one XOR is dropped, the two are replaced by their sum, entered
+	/// in the log as the sum of their entries. `xors` and `entries` keep
+	/// what is left; each variable taken out is recorded with the XOR that
+	/// sets it, and leaves the decision heap.
+	fn xor_concat(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]]) {
+		let limit = self.gauss.concat
+		let nvars = self.value.len()
+		let mut held: Vec[bool] = []
+		let mut queued: Vec[bool] = []
+		let mut out: Vec[bool] = []
+		let mut occurs: Vec[Vec[u32]] = []
+		for _ in 0..<nvars {
+			held.push(true)
+			queued.push(false)
+			out.push(false)
+			occurs.push([])
+		}
+		for clause in clauses {
+			for l in clause {
+				held[(l >> 1) as i64] = false
+			}
+		}
+		let mut active: Vec[bool] = []
+		let mut x: u32 = 0
+		for xor in xors {
+			active.push(true)
+			for v in xor.vars {
+				occurs[v as i64].push(x)
+			}
+			x += 1
+		}
+		let mut work: Vec[u32] = []
+		for v in 0..<nvars {
+			if held[v] && occurs[v].len() > 0 {
+				work.push(v as u32)
+				queued[v] = true
+			}
+		}
+		while work.len() > 0 {
+			let v = work[work.len() - 1]
+			work.pop()
+			let vi = v as i64
+			queued[vi] = false
+			let mut live: Vec[u32] = []
+			for y in occurs[vi] {
+				if active[y as i64] {
+					live.push(y)
+				}
+			}
+			occurs[vi] = live.clone()
+			if live.len() == 0 || live.len() > 2 {
+				continue
+			}
+			let a = live[0] as i64
+			if live.len() == 1 {
+				self.gauss.elim_var.push(v)
+				self.gauss.elim.push(SvXor { vars: xors[a].vars.clone(), odd: xors[a].odd })
+				active[a] = false
+				out[vi] = true
+				self.gauss.stats.eliminated += 1
+				for w in xors[a].vars {
+					if w != v && held[w as i64] && !queued[w as i64] {
+						queued[w as i64] = true
+						work.push(w)
+					}
+				}
+				continue
+			}
+			let b = live[1] as i64
+			let la = xors[a].vars.len()
+			let lb = xors[b].vars.len()
+			if la - lb > limit || lb - la > limit {
+				continue
+			}
+			// The sum: the variables in exactly one of the two, ascending;
+			// those in both drop out.
+			let mut sum: Vec[u32] = []
+			let mut dropped: Vec[u32] = []
+			let mut i = 0
+			let mut j = 0
+			while i < la || j < lb {
+				if j >= lb || (i < la && xors[a].vars[i] < xors[b].vars[j]) {
+					sum.push(xors[a].vars[i])
+					i += 1
+				} else if i >= la || xors[b].vars[j] < xors[a].vars[i] {
+					sum.push(xors[b].vars[j])
+					j += 1
+				} else {
+					dropped.push(xors[a].vars[i])
+					i += 1
+					j += 1
+				}
+			}
+			if sum.len() > limit {
+				continue
+			}
+			let odd = xors[a].odd != xors[b].odd
+			let e = self.book.log.xor_sum([entries[a], entries[b]])
+			self.gauss.elim_var.push(v)
+			self.gauss.elim.push(SvXor { vars: xors[a].vars.clone(), odd: xors[a].odd })
+			active[a] = false
+			active[b] = false
+			out[vi] = true
+			self.gauss.stats.eliminated += 1
+			if sum.len() > 0 || odd {
+				let z = xors.len() as u32
+				for w in sum {
+					occurs[w as i64].push(z)
+				}
+				xors.push(SvXor { vars: sum.clone(), odd: odd })
+				entries.push(e)
+				active.push(true)
+			}
+			for w in sum {
+				if held[w as i64] && !queued[w as i64] {
+					queued[w as i64] = true
+					work.push(w)
+				}
+			}
+			for w in dropped {
+				if w != v && held[w as i64] && !queued[w as i64] {
+					queued[w as i64] = true
+					work.push(w)
+				}
+			}
+		}
+		let mut kept: Vec[SvXor] = []
+		let mut kept_entries: Vec[u32] = []
+		let mut k = 0
+		while k < xors.len() {
+			if active[k] {
+				kept.push(SvXor { vars: xors[k].vars.clone(), odd: xors[k].odd })
+				kept_entries.push(entries[k])
+			}
+			k += 1
+		}
+		xors.truncate(0)
+		entries.truncate(0)
+		k = 0
+		while k < kept.len() {
+			xors.push(SvXor { vars: kept[k].vars.clone(), odd: kept[k].odd })
+			entries.push(kept_entries[k])
+			k += 1
+		}
+		if self.gauss.elim_var.len() > 0 {
+			self.heap_keep_out(out)
+		}
+	}
+
+	/// Sets the variables concatenation took out, the last first, each so
+	/// that the XOR recorded with it holds (ADR-solver-xor-v1,
+	/// *Concatenation*); called on a model, where the rest is assigned.
+	fn xor_extend(ref mut self) {
+		let mut at = self.gauss.elim_var.len()
+		while at > 0 {
+			at -= 1
+			let v = self.gauss.elim_var[at] as i64
+			let mut parity = false
+			for w in self.gauss.elim[at].vars {
+				if w as i64 != v && self.value[w as i64] > 0 {
+					parity = !parity
+				}
+			}
+			self.value[v] = if parity != self.gauss.elim[at].odd { 1 } else { -1 }
+		}
+	}
+
 	/// Whether the model holds every XOR of `xors`.
 	pub fn xor_model_holds(ref self, xors: ref Vec[SvXor]) -> bool sync {
 		for x in xors {
@@ -1586,14 +2095,18 @@ test "a chain of XORs longer than a block is cut into blocks" {
 	assert(answer == SvSatAnswer::Sat)
 }
 
-test "XORs coupled at random are one matrix however many a block holds" {
+test "XORs coupled at random are one matrix from the first restart on" {
 	let mut xors: Vec[Vec[u32]] = []
 	for i in 0..<12 {
 		xors.push([i as u32, ((i + 5) % 12) as u32, ((i * 7 + 2) % 12) as u32])
 	}
 	let mut s = sv_sat_xor_of(sv_xor_test_system(12, xors), 4) ?? return
-	assert(s.gauss.c_rows.len() == 1)
-	assert(s.gauss.c_rows[0] == 12)
+	assert(s.gauss.c_rows.len() == 3)
+	assert(s.gauss.later.len() == 1)
+	s.xor_build_later()
+	assert(s.gauss.later.len() == 0)
+	assert(s.gauss.c_rows.len() == 4)
+	assert(s.gauss.c_rows[3] == 12)
 	let answer = s.solve(100)
 	assert(answer == SvSatAnswer::Sat)
 }
