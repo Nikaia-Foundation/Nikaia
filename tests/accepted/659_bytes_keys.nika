@@ -4,7 +4,7 @@ use std::collections
 
 fn cut(dna: String) -> collections::HashMap[String, i64] {
     let mut counts: collections::HashMap[String, i64] = collections::HashMap()
-    for i in 0..<dna.len() - 1 {
+    for i in 0..<dna.bytes.len() - 1 {
         let two = dna.bytes[i..<i + 2].text() catch {
             continue
         }

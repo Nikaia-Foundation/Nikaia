@@ -327,7 +327,7 @@ for it: the copy for a type holds only the arm it takes.
 ```nika
 fn size[K](k: K) -> i64 sync {
     match K::kind {
-        Text => k.len(),
+        Text => k.bytes.len(),
         I64  => k,
         else => 0,
     }

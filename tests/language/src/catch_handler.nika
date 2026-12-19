@@ -9,7 +9,7 @@ fn catch_handler_read(path: String, mut said: Vec[String]) -> i64 {
         said.push(f"caught {error}")
         return 0
     }
-    return text.len()
+    return text.bytes.len()
 }
 
 // The other half of the polarity: a handler that does read the error still

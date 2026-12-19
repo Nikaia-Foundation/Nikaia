@@ -279,7 +279,7 @@ through the body and no other change to `xs`, leaves `xs.len()` larger by
 
 ```nika
 let mut row = Vec[i64]()
-for i in 0..<line.len() + 1 { row.push(i) }   // line.len() + 1 is proved
+for i in 0..<line.bytes.len() + 1 { row.push(i) }   // line.bytes.len() + 1 is proved
 ```
 
 `len()` of a list, text, `Bytes`, map or set whose elements take at least one
