@@ -105,7 +105,7 @@ pub(crate) fn hands_a_run_view(found: &Ty, want: &Ty) -> bool {
 
 pub(crate) fn hands_bytes(found: &Ty, want: &Ty) -> bool {
     let wanted = match want {
-        Ty::Named { name, args, view } => { let view = *view; !view && name == "Bytes" && args.is_empty() },
+        Ty::Named { name, args, .. } => name == "Bytes" && args.is_empty(),
         _ => false,
     };
     if !wanted { return false; }
