@@ -131,7 +131,8 @@ pub struct Cli {
 
     /// Lower for Kani (#2721): the crate opens Kani's features, and each
     /// function whose every index and operation is proved gets a harness
-    /// `cargo kani -Z function-contracts -Z loop-contracts` checks. Without
+    /// `cargo kani -Z function-contracts -Z loop-contracts` checks; `nikaia
+    /// test --kani` runs it on each test program's crate (#3671). Without
     /// it nothing the lowering writes changes.
     #[arg(long, global = true)]
     pub kani: bool,

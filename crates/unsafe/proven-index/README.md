@@ -42,6 +42,31 @@ call is the proof; this crate holds the one operation the proof licenses.
 | `extend` | `copy_nonoverlapping` of `more.len()` items to `start().add(len)`, then `set_length(len + more.len())` | the caller guarantees `more.len() <= room - len`; `items` is `&mut` and `more` `&`, so they do not overlap; `T: Copy` drops nothing; the items are written before the length grows by exactly their count, so nothing is filled ahead and no unwritten slot is ever readable; a debug build asserts the room |
 | `unsafe trait Room`, `impl Room for Vec` | `set_len` | each method is `Vec`'s own, so `Vec` meets the trait's guarantee; another list type (`task-block`'s `List`) implements it where its own `unsafe` is argued |
 
+## Kani's proofs
+
+`src/proofs.rs`, under `cargo kani` (`cfg(kani)`): under each function's
+stated precondition, the unchecked operation gives what the checked one
+gives, and Kani finds no undefined behaviour on the way (a pointer outside
+its allocation, an `unchecked_*` that overflows, a false
+`assert_unchecked`). Every value is any value Kani can choose, within these
+bounds:
+
+| harness | what it checks | bound |
+| :--- | :--- | :--- |
+| `read_is_the_checked_index` | `read` is `&items[at]` | slices of `u8`, up to 8 long, every `at` inside |
+| `cut_is_the_checked_cut` | `cut` is `&items[start..end]` | up to 8 long, every `start <= end` inside |
+| `array_is_the_checked_run`, `array_mut_is_the_checked_run` | `array`, `array_mut` of 4 is `items[at..at + 4]`, and a store through it lands there | up to 8 long, every `at` with 4 inside |
+| `slot_and_write_are_the_checked_store` | `write` is `items[at] = value`; a store through `slot` lands at `at` | up to 8 long, every `at` inside, every value |
+| `copy_is_the_checked_copy` | `copy` is `copy_from_slice` into `start..end` | up to 8 long, every `start <= end` inside |
+| `text_cut_is_the_checked_cut`, `text_from_is_the_checked_cut` | `text_cut`, `text_from` are `&text[start..end]`, `&text[start..]` | every UTF-8 text up to 8 bytes, every pair of its boundaries |
+| `push_is_the_checked_push`, `extend_is_the_checked_extend` | `push`, `extend` into a `Vec` leave what `Vec::push`, `extend_from_slice` leave | a `Vec<u8>` with room for 4, every length below the room, up to 4 items more |
+| `<width>::add_is_the_checked_add`, `sub_…`, `mul_…` | `add`, `sub`, `mul` are `checked_*` where it is `Some` | every pair of operands, for each of the twelve integer types (no bound) |
+| `<width>::shl_is_the_checked_shl`, `shr_…` | `shl`, `shr` are `checked_sh*` | every operand, every count below the width, each type (no bound) |
+| `neg_<type>` | `neg` is `checked_neg` | every operand but the least, each signed type (no bound) |
+
+The arithmetic harnesses cover every operand; the index harnesses cover
+every length and position up to their bound.
+
 ## How it is checked
 
 Its own workspace, so its lock file and its checks are its own:

@@ -129,13 +129,23 @@ fn rules_rounds() -> i64 {
 /// **Every candidate of the program**, read with the frames `context`
 /// holds, and beside them the fields of the types searched that no
 /// candidate is read over (`Type.field`, `Type.field[]` of its elements,
-/// `Type.` of every field), for `--asserts` (ADR-369 D5).
+/// `Type.` of every field), for `--asserts` (ADR-369 D5). Where `opened`,
+/// a `pub` field of a `pub` type of a library is a candidate too, and named
+/// in the fourth part (`T.f`): the `--bounds` report's second walk, which
+/// finds the sites a proof would rest on what another package may write
+/// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-17, #4009).
 fn rules_candidates(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
 	context: ref BoundsContext,
+	opened: bool,
 	words: ref winnow_grammar::InternerContext,
-) -> (Vec[BoundsRule], collections::BTreeSet[String], collections::BTreeMap[String, String]) {
+) -> (
+	Vec[BoundsRule],
+	collections::BTreeSet[String],
+	collections::BTreeMap[String, String],
+	collections::BTreeSet[String],
+) {
 	// **A `pub` field is a candidate where every write to it is in the
 	// build** (ADR-prover-found-facts-v1 D3): its type is not `pub`, or the package is a
 	// program no other package imports. A field, `pub` or not, is a
@@ -200,6 +210,8 @@ fn rules_candidates(
 	// The program's generic structs: a value written `G[K]` is a `G`, whose
 	// fields are no other type's (`rules_typed`, #3684).
 	let mut generic: collections::BTreeSet[String] = collections::BTreeSet()
+	// The fields only `opened` makes candidates.
+	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
 		match item.node {
 			Item::Struct { name, generics, fields, is_extern, is_public, .. } => {
@@ -221,9 +233,13 @@ fn rules_candidates(
 				held.insert(owner.clone(), places)
 				for field in fields {
 					let ty = words.resolve(field.ty.name)
-					let seen = !lost.contains(words.resolve(field.name))
+					let unlost = !lost.contains(words.resolve(field.name))
 						&& !lost.contains(f"{owner}.{words.resolve(field.name)}")
-						&& (!field.is_public || !is_public || a_program)
+					let outside = field.is_public && is_public && !a_program
+					if opened && unlost && outside {
+						open.insert(f"{owner}.{words.resolve(field.name)}")
+					}
+					let seen = unlost && (!outside || opened)
 					if seen && field.ty.generics.is_empty() && is_whole_number(ty) {
 						let f = words.resolve(field.name).clone()
 						if field.default != null {
@@ -293,7 +309,7 @@ fn rules_candidates(
 		}
 	}
 	if lists.is_empty() {
-		return ([], collections::BTreeSet(), types)
+		return ([], collections::BTreeSet(), types, collections::BTreeSet())
 	}
 	// **What a method of such a type writes, its own type's methods aside**:
 	// they are checked themselves, so a call to one writes nothing here.
@@ -800,7 +816,7 @@ fn rules_candidates(
 			unread.insert(name.clone())
 		}
 	}
-	return (out, unread, types)
+	return (out, unread, types, open)
 }
 
 /// **The positions the program reads into its lists, and off what**

@@ -463,6 +463,7 @@ pub struct CheckState {
     pub variant_owner: collections::BTreeMap<String, String>,
     pub walks_fields: collections::BTreeMap<String, String>,
     pub grammars: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub comptime_params: collections::BTreeMap<String, Vec<i64>>,
     pub scope: Vec<Vec<CheckLocal>>,
     pub std_in_scope: collections::BTreeSet<String>,
     pub std_modules: collections::BTreeSet<String>,

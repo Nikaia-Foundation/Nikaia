@@ -22,4 +22,8 @@ simd = ["dep:simdutf8"]
 memmap2 = { version = "0.9", optional = true }
 simdutf8 = { version = "0.1", optional = true }
 
+# `cfg(kani)` holds under `cargo kani`, which proves `src/proofs.rs`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [workspace]

@@ -3232,7 +3232,7 @@ pub mod bounds_shape {
 }
 pub mod bounds_walk {
     #[allow(unused_imports)]
-    pub use super::{BoundsContext, BoundsReturns, Ensured, BoundsProven, BoundsChanged};
+    pub use super::{BoundsContext, BoundsReturns, Ensured, BoundsProven, BoundsChanged, BoundsKaniLoop, bounds_kani_loop};
 }
 pub mod buffers {
     #[allow(unused_imports)]
@@ -4124,4 +4124,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5c73bbfa074980bf6eaac2ffd674ef9932b8d07261653eaebcb16a153f452910";
+pub const LOWERED_DIGEST: &str = "7b71717db7f58b96dccf6e792529205fb402b6e9e2e7339bf193fa8f96c588b3";

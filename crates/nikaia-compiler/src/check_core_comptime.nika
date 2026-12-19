@@ -333,14 +333,14 @@ fn check_core_comptime_turned(
 		Expr::Field { base, name, id } => {
 			if world.words.resolve(name) == "name"
 				&& check_core_comptime_a_field_local(state, world, base) {
-					Expr::LitStr { text: field.clone(), id: fresh_id() }
-				} else {
-					Expr::Field {
-						base: check_core_comptime_turned(state, world, base, field),
-						name: name,
-						id: id,
-					}
+				Expr::LitStr { text: field.clone(), id: fresh_id() }
+			} else {
+				Expr::Field {
+					base: check_core_comptime_turned(state, world, base, field),
+					name: name,
+					id: id,
 				}
+			}
 		},
 		Expr::Call { func, args, config, id } => Expr::Call {
 			func: func.clone(),
@@ -449,8 +449,8 @@ fn check_core_comptime_binding[H: CheckHost](
 	while at < state.findings.len() {
 		if state.findings[at].code == "NK1117"
 			&& state.findings[at].message.ends_with("` isn't declared anywhere.") {
-				said_a_name = true
-			}
+			said_a_name = true
+		}
 		at = at + 1
 	}
 	let bound = world.words.resolve(name).clone()
@@ -784,4 +784,120 @@ fn check_core_comptime_nullable(ty: ref Ty) -> bool {
 		Ty::Nullable(_) => true,
 		else => false,
 	}
+}
+
+/// **A call of a function with a `comptime` parameter** (ADR-333 D3): each
+/// such argument is held to what a `comptime` binding's initialiser is held to
+/// (a literal, a `comptime`, a call the build may run), refused at the
+/// argument otherwise, and the call goes to the copy of the function made for
+/// the values, one copy per distinct set of them.
+fn check_core_value_copies[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: ref String,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? return
+	let params: Vec[FnArg] = check_core_comptime_fn_args(world, name)
+	let mut values: Vec[(String, String, String)] = []
+	let mut whole = true
+	for slot in slots {
+		if slot >= args.len() as i64 || slot >= params.len() as i64 {
+			whole = false
+			continue
+		}
+		let param: FnArg = params[slot].clone()
+		let parameter = world.here.text(param.name)
+		let at = check_span_at(world, args[slot], span)
+		let key = at.start as i64
+		let outer = state.facts.comptime_values.remove(key)
+		let from = state.findings.len()
+		let bounds: Vec[ConfigArg] = []
+		let want: Type? = param.ty.clone()
+		check_core_comptime_binding(
+			state,
+			world,
+			host,
+			param.name,
+			want,
+			args[slot],
+			bounds,
+			at,
+		)
+		let value = state.facts.comptime_values.remove(key)
+		if outer != null {
+			let kept = outer ?? return
+			state.facts.comptime_values.insert(key, kept)
+		}
+		// **One mistake, one error**: the argument is walked as any other
+		// too, so only what says it is no build-time value, or one a build
+		// can't hold (`NK1166`, `NK1167`), is kept here, and the first names
+		// the parameter rather than the binding it was read as.
+		let mut kept: Vec[CheckFinding] = []
+		let mut i = from
+		while i < state.findings.len() {
+			let one: CheckFinding = state.findings[i].clone()
+			if one.code == "NK1127" || one.code == "NK1152" {
+				let mut said = one
+				said.message = f"The argument of the `comptime` parameter `{parameter}` of `{name}` can't be computed while the program is built."
+				said.help = f"Hand `{parameter}` a literal, a `comptime` or a call the build may run, or drop `comptime` from the parameter to take a value computed while the program runs."
+				kept.push(said)
+			} else if one.code == "NK1166" || one.code == "NK1167" {
+				kept.push(one)
+			}
+			i += 1
+		}
+		state.findings.truncate(from)
+		let refused = kept.len() > 0
+		for one in kept {
+			state.findings.push(one.clone())
+		}
+		if refused {
+			whole = false
+			continue
+		}
+		if value == null {
+			whole = false
+			continue
+		}
+		let (below, written) = value ?? continue
+		values.push((parameter.clone(), below, written))
+	}
+	if !whole {
+		return
+	}
+	// **One copy per value** (ADR-333 D3): a call with the values of an
+	// earlier one goes to its copy.
+	let mut count: i64 = 0
+	for ((function, suffix), made) in state.facts.value_copies {
+		if function == name {
+			if made == values {
+				state.facts.value_copy_calls.insert(node_key(func), suffix.clone())
+				return
+			}
+			count += 1
+		}
+	}
+	let suffix = f"__comptime_{count}"
+	state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
+	state.facts.value_copy_calls.insert(node_key(func), suffix)
+}
+
+/// The parameters of the function of this file called `name`.
+fn check_core_comptime_fn_args(world: ref CheckWorld, name: ref String) -> Vec[FnArg] {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name: written, args, .. } => {
+				let called = written ?? continue
+				if world.here.text(called) == name {
+					return args.clone()
+				}
+			},
+			else => {},
+		}
+	}
+	return []
 }

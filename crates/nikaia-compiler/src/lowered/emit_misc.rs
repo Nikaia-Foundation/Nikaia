@@ -59,6 +59,38 @@ pub(crate) fn emit_field_slot_in(world: &EmitWorld<'_, '_, '_, '_, '_>, item: &I
     -1
 }
 
+pub(crate) fn emit_takes_a_value_in(world: &EmitWorld<'_, '_, '_, '_, '_>, item: &Item) -> bool {
+    match item {
+        Item::Fn { args, .. } => { for each in args.iter() { if emit_a_value_parameter(world, each) { return true; } } },
+        _ => { },
+    }
+    false
+}
+
+pub(crate) fn emit_a_value_parameter(world: &EmitWorld<'_, '_, '_, '_, '_>, each: &FnArg) -> bool { each.is_comptime && emit_text(world, each.ty.name) != "meta::Field" }
+
+pub(crate) fn emit_value_slots_of(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str) -> Vec<i64> {
+    let mut slots: Vec<i64> = vec![];
+    for item in world.items.iter() {
+        match &item.node {
+            Item::Fn { name: written, args, .. } => {
+                let written = *written;
+                let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if emit_text(world, called) == name {
+                    let mut at: i64 = 0;
+                    for each in args.iter() {
+                        if emit_a_value_parameter(world, each) { slots.push(at); }
+                        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                    }
+                    return slots;
+                }
+            },
+            _ => { },
+        }
+    }
+    slots
+}
+
 pub(crate) fn emit_field_slot_of(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str) -> i64 {
     for item in world.items.iter() {
         match &item.node {
