@@ -173,10 +173,16 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   version lines nor the badges, so it does not collide with other sessions.
 * **`main` moves only by `promote`** (owner, 2026-10-26): a `main` that moved
   onto an untested commit is fixed forward on `develop`, and the process that
-  let it move is repaired (#861). CI runs everything on each push to
-  `develop`; when every job passes, the `promote` job fast-forwards `main` to
-  that commit (`.github/workflows/nikaia.yml`) - that commit, not `develop`'s
-  tip, which may have moved on during the run.
+  let it move is repaired (#861). Two stages (owner, 2026-12-19): CI runs the
+  compiler's checks on each push to `develop`; when every job passes, its
+  `promote` job fast-forwards `stage` to that commit - that commit, not
+  `develop`'s tip, which may have moved on during the run - and starts
+  `.github/workflows/stage.yml` there. That runs the heavy checks, each only
+  where the changes since `main` need it: the unsafe crates with Miri, Kani's
+  proofs of them and the tests on 64-bit ARM; on green its own `promote`
+  fast-forwards `main`, deploys the website and closes the issues. Runs on
+  `stage` queue, none is cancelled. A red `stage` run is the red lane's like
+  a red `develop` run.
 * **Every push to `develop` gets its own CI run.** The concurrency group of a
   push contains the run id, so runs overlap and none replaces another. (With one
   shared group GitHub keeps one running and one pending run and cancels every
@@ -895,8 +901,9 @@ own driver run:
   labelled `kani`: the build of ADR-proof-kani-v1, a second check of the
   prover's proofs by Kani (the emitter's Kani mode with loop invariants,
   contracts and frames from the prover, Kani over the tests' crates on `main`)
-  and Kani on the `unsafe` crates; taken from the safety lane. Kani is
-  pinned at its newest release (0.68.0 on 2026-12-18).
+  and Kani on the `unsafe` crates (`unsafe_kani` in `stage.yml`); taken from
+  the safety lane. Kani is pinned at its newest release (0.68.0 on
+  2026-12-18).
 * **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
   labelled `regex`: `std::regex` as ADR-regex-v2 builds it (the steps of
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
