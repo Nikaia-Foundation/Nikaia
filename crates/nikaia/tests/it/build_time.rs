@@ -716,7 +716,7 @@ fn a_string_a_body_built_crosses_as_a_view() {
 #[test]
 fn a_question_about_the_value_is_answered() {
     let source = "comptime SAME: bool = \"\\u{0041}\" == \"A\"\n\
-                  comptime N: i64 = \"\\u{0041}\".len()\n\
+                  comptime N: i64 = \"\\u{0041}\".bytes.len()\n\
                   fn main() throws { println(f\"{SAME} {N}\") }\n";
     assert!(findings(source).is_empty(), "{:#?}", findings(source));
     let rust = lowered(source);

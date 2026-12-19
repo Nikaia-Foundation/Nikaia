@@ -4275,6 +4275,22 @@ pub(crate) fn check_core_kept_text_method(method: &str) -> bool { method == "len
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_counted_view(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, name: &str) -> bool {
+    if !check_core_a_plain_text(state, name) { return false; }
+    match receiver {
+        Expr::Field { base, name: field, .. } => {
+            let base = nikaia_std::boxed::open(base); let field = *field;
+            if !check_core_is_the_name(world, base, name) { return false; }
+            let view = world.words.resolve(field);
+            let called = world.words.resolve(method);
+            return (view == "bytes" || view == "scalars") && (called == "len" || called == "count" || called == "is_empty");
+        },
+        _ => return false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stays_in_stmt(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, name: &str) -> bool {
     match stmt {
         Stmt::Let { value, .. } => check_core_stays_in(state, world, value, name),
@@ -4340,7 +4356,7 @@ pub(crate) fn check_core_stays_in(state: &CheckState, world: &CheckWorld<'_, '_,
                     }, || true)
                 };
                 kept && check_core_stays_in_all(state, world, args, name)
-            } else { check_core_stays_in(state, world, receiver, name) && check_core_stays_in_all(state, world, args, name) }
+            } else if check_core_counted_view(state, world, receiver, method, name) { check_core_stays_in_all(state, world, args, name) } else { check_core_stays_in(state, world, receiver, name) && check_core_stays_in_all(state, world, args, name) }
         },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); (check_core_is_the_name(world, base, name) || check_core_stays_in(state, world, base, name)) && check_core_stays_in(state, world, index, name) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_stays_in(state, world, base, name) },

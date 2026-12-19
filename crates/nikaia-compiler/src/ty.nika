@@ -2433,12 +2433,21 @@ pub struct Notes {
 	pub about_the_crate: Vec[String],
 	/// About one entry, by the key it is written under (D3).
 	pub about_a_function: collections::BTreeMap[String, Vec[String]],
+	/// About a described Rust trait, one of its methods or an `impl` of it,
+	/// by the key it is written under (ADR-rust-traits-v1 D6, D8): what the
+	/// describer read and left out or drafted opaque. A comment, and no
+	/// question the file asks.
+	pub about_a_trait: collections::BTreeMap[String, Vec[String]],
 }
 
 impl Notes {
 	/// Nothing seen.
 	pub fn empty() -> Notes {
-		return Notes { about_the_crate: [], about_a_function: collections::BTreeMap() }
+		return Notes {
+			about_the_crate: [],
+			about_a_function: collections::BTreeMap(),
+			about_a_trait: collections::BTreeMap(),
+		}
 	}
 }
 

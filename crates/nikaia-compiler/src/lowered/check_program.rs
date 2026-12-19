@@ -394,7 +394,10 @@ pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>
     let mut changed = true;
     while changed {
         changed = false;
-        for file in files.iter() { changed = check_function_walks_through(file, &mut walks_fields) || changed; }
+        for file in files.iter() {
+            changed = check_function_walks_through(file, &mut walks_fields) || changed;
+            changed = check_function_methods_through(file, &mut walks_fields) || changed;
+        }
     }
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     item_contain_themselves(files, &mut boxed_members);

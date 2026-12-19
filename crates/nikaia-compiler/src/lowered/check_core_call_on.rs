@@ -186,6 +186,12 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
                         if found.is_some() { return std::convert::identity(found); }
                     }
                 }
+                for (trait_name, types) in world.own.implementations.iter() {
+                    if types.contains(nikaia_std::index::as_text(&name)) && world.library.traits.contains_key(nikaia_std::index::as_text(&trait_name)) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
+                        let key = format!("{}::{}", trait_name, entry);
+                        if world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return resolve_method(world, &key); }
+                    }
+                }
             }
         },
         _ => { },
@@ -1227,6 +1233,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.method_types = vec![];
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
+    check_core_a_method_copy(state, world, key, on);
     let raced_end = shape_raced(on);
     if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {
         let named = world.words.resolve(method);

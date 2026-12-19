@@ -16,7 +16,7 @@ fn main() throws {
     println(t.len())
     println(size(tail(text.bytes)))
     println(NAME)
-    println(NAME.len())
+    println(NAME.bytes.len())
     let names: Vec[String] = [NAME]
     println(names.len())
 }

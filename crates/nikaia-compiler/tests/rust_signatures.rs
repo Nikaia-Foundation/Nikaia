@@ -117,6 +117,7 @@ fn lines(items: &[RustItem<'_>], path: &str, out: &mut Vec<String>) {
             RustItem::Rec(r) => out.push(format!("{} {path}{}", r.what, r.name)),
             RustItem::Export(text) => out.push(format!("use {text}")),
             RustItem::Used(text) => out.push(format!("(use {text})")),
+            RustItem::Assoc(text) => out.push(format!("{path}type {text}")),
             RustItem::Group(g) => {
                 let shut = match g.visible {
                     true => "",

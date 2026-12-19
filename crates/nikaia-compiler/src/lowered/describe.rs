@@ -7,6 +7,19 @@ pub struct Drafted {
     pub types: collections::BTreeMap<String, TypeContract>,
     pub unanswered: Vec<String>,
     pub notes: Notes,
+    pub traits: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub trait_params: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
+    pub trait_supers: collections::BTreeMap<String, Vec<String>>,
+    pub implementations: collections::BTreeMap<String, collections::BTreeSet<String>>,
+}
+
+pub fn describe_into(ledger: &mut Ledger, drafted: &Drafted) {
+    ledger.functions = drafted.functions.copy_owned();
+    ledger.types = drafted.types.copy_owned();
+    ledger.traits = drafted.traits.copy_owned();
+    ledger.trait_params = drafted.trait_params.copy_owned();
+    ledger.trait_supers = drafted.trait_supers.copy_owned();
+    ledger.implementations = drafted.implementations.copy_owned();
 }
 
 pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeSet<String>) -> Drafted {
@@ -14,6 +27,7 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
     #[allow(unused_mut)] let mut unanswered: Vec<String> = vec![];
     let mut named_types: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut unanswered = unanswered;
     for name in wanted.iter() {
+        if offers_a_trait(surface, name) { continue; }
         if !answered(surface, name) {
             unanswered.push(format!("{}::{}", crate_word, name));
             continue;
@@ -23,6 +37,9 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
         functions.insert(format!("{}::{}", crate_word, name), contract_of(function, crate_word, &surface.types, &mut named_types));
     }
     for name in wanted.iter() { if surface.types.contains(nikaia_std::index::as_text(&name)) { named_types.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    let mut notes = notes_on(surface, crate_word, wanted);
+    let traited = traits_of(surface, crate_word, wanted, &mut named_types, &mut notes);
+    for (key, entry) in traited.functions.iter() { functions.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone()); }
     let mut types: collections::BTreeMap<String, TypeContract> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut unanswered = unanswered;
     let no_fields: Vec<String> = vec![];
     let no_derives: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let no_fields = no_fields;
@@ -31,7 +48,155 @@ pub fn drafted(surface: &Surface, crate_word: &str, wanted: &collections::BTreeS
         let derives = nikaia_std::index::or(*nikaia_std::index::get(&surface.derives, name), || &no_derives);
         types.insert(format!("{}::{}", crate_word, name), type_entry(fields, derives));
     }
-    Drafted { functions, types, unanswered, notes: notes_on(surface, crate_word, wanted) }
+    Drafted { functions, types, unanswered, notes, traits: traited.traits, trait_params: traited.trait_params, trait_supers: traited.trait_supers, implementations: traited.implementations }
+}
+
+pub(crate) fn offers_a_trait(surface: &Surface, name: &str) -> bool {
+    let at = match *nikaia_std::index::get(&surface.reachable, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    surface.traits.contains_key(nikaia_std::index::as_text(&at))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Traited {
+    pub(crate) functions: collections::BTreeMap<String, FnContract>,
+    pub(crate) traits: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub(crate) trait_params: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
+    pub(crate) trait_supers: collections::BTreeMap<String, Vec<String>>,
+    pub(crate) implementations: collections::BTreeMap<String, collections::BTreeSet<String>>,
+}
+
+pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collections::BTreeSet<String>, named_types: &mut collections::BTreeSet<String>, notes: &mut Notes) -> Traited {
+    let mut offered_as: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for (name, at) in surface.reachable.iter() { if name == at || !offered_as.contains_key(nikaia_std::index::as_text(&at)) { offered_as.insert(nikaia_std::block::Text::from(at.to_string()), nikaia_std::block::Text::from(name.to_string())); } }
+    #[allow(unused_mut)] let mut queue: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for name in wanted.iter() {
+        let at = match *nikaia_std::index::get(&surface.reachable, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if surface.traits.contains_key(nikaia_std::index::as_text(&at)) { queue.push_in(nikaia_std::block::Text::from(at.to_string()), nikaia_std::block::place::Block); }
+    }
+    let mut drafted_at: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut queue = queue;
+    let mut out = Traited { functions: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), implementations: collections::BTreeMap::new() };
+    while !queue.is_empty() {
+        let at = match queue.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        if drafted_at.contains(nikaia_std::index::as_text(&at)) { continue; }
+        drafted_at.insert(nikaia_std::block::Text::from(at.to_string()));
+        let declared = match *nikaia_std::index::get(&surface.traits, &at) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let key = format!("{}::{}", crate_word, nikaia_std::index::or(*nikaia_std::index::get(&offered_as, &at), || &at));
+        #[allow(unused_mut)] let mut left: Vec<String> = vec![];
+        let mut supers: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
+        for one in declared.supers.iter() {
+            if surface.traits.contains_key(nikaia_std::index::as_text(&one)) && offered_as.contains_key(nikaia_std::index::as_text(&one)) {
+                supers.push(format!("{}::{}", crate_word, nikaia_std::index::or(*nikaia_std::index::get(&offered_as, one), || one)));
+                queue.push_in(nikaia_std::block::Text::from(one.to_string()), nikaia_std::block::place::Block);
+            } else { left.push(format!("supertrait `{}` is not a trait this crate offers: left out", one)); }
+        }
+        let params = trait_params_written(&declared.generics);
+        #[allow(unused_mut)] let mut parameters: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
+        parameters.reserve(params.iter().size_hint().0); for (name, _) in params.iter() { parameters.push(nikaia_std::block::Text::from(name.to_string())); }
+        left.reserve(declared.associated.iter().size_hint().0); for written in declared.associated.iter() { left.push(format!("associated type `{}` is not drafted (ADR-rust-traits-v1 D8)", written)); }
+        let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut left = left; #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
+        for method in declared.methods.iter() {
+            if !method.function.parameters.is_empty() {
+                left.push(format!("generic method `{}` is not drafted (ADR-rust-traits-v1 D8)", method.rust));
+                continue;
+            }
+            let entry_key = format!("{}::{}", key, method.name);
+            let drafted = method_entry(method, &key, crate_word, &parameters, &surface.types, named_types);
+            if !drafted.opaque.is_empty() { notes.about_a_trait.insert(nikaia_std::block::Text::from(entry_key.to_string()), drafted.opaque); }
+            out.functions.insert(entry_key, drafted.entry);
+            methods.insert(nikaia_std::block::Text::from(method.name.to_string()));
+        }
+        if !left.is_empty() { notes.about_a_trait.insert(nikaia_std::block::Text::from(key.to_string()), left); }
+        out.traits.insert(nikaia_std::block::Text::from(key.to_string()), methods);
+        out.trait_params.insert(nikaia_std::block::Text::from(key.to_string()), params);
+        out.trait_supers.insert(key, supers);
+    }
+    for one in surface.impls.iter() {
+        if !drafted_at.contains(nikaia_std::index::as_text(&one.trait_path)) { continue; }
+        let type_name = match *nikaia_std::index::get(&offered_as, &one.type_path) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !surface.types.contains(nikaia_std::index::as_text(&one.type_path)) { continue; }
+        let trait_name = nikaia_std::block::Text::from(match *nikaia_std::index::get(&offered_as, &one.trait_path) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string());
+        let key = format!("{}::{}", crate_word, trait_name);
+        if !one.generics.is_empty() || !one.trait_args.is_empty() || !one.type_args.is_empty() {
+            #[allow(unused_mut)] let mut said: Vec<String> = vec![];
+            let none: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut said = said;
+            for line in nikaia_std::index::or(*nikaia_std::index::get(&notes.about_a_trait, &key), || &none) { said.push(nikaia_std::block::Text::from(line.to_string())); }
+            said.push(format!("generic `impl` for `{}` is not drafted (ADR-rust-traits-v1 D8)", one.type_path));
+            notes.about_a_trait.insert(key, said);
+            continue;
+        }
+        named_types.insert(nikaia_std::block::Text::from(one.type_path.to_string()));
+        let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let mut types = nikaia_std::index::or(*nikaia_std::index::get(&out.implementations, &key), || &none).copy_owned();
+        types.insert(format!("{}::{}", crate_word, type_name));
+        out.implementations.insert(key, types);
+    }
+    out
+}
+
+pub(crate) fn trait_params_written(generics: &str) -> Vec<(String, Vec<String>)> {
+    let mut params: Vec<(String, Vec<String>)> = vec![];
+    for written in split_top_level(generics) {
+        if written.starts_with('\'') { continue; }
+        let name = before_colon(&written);
+        if name.is_empty() { continue; }
+        #[allow(unused_mut)] let mut bounds: Vec<String> = vec![];
+        let (_, after) = nikaia_std::index::or(written.split_once(':'), || ("", "")); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
+        for one in split_bounds(after) { bounds.push(one); }
+        params.push((name, bounds));
+    }
+    params
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct MethodDrafted {
+    pub(crate) entry: FnContract,
+    pub(crate) opaque: Vec<String>,
+}
+
+#[inline(always)]
+pub(crate) fn method_entry(method: &RustMethod, key: &str, crate_word: &str, parameters: &[String], types: &collections::BTreeSet<String>, mentioned: &mut collections::BTreeSet<String>) -> MethodDrafted {
+    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
+    let mut written_types: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    for arg in method.function.args.iter() {
+        names.push(nikaia_std::block::Text::from(arg.name.to_string()));
+        written_types.push(nikaia_std::block::Text::from(arg.ty.to_string()));
+    }
+    let written = WrittenFn { names, types: written_types, result: nikaia_std::block::Text::from(method.function.result.to_string()), pauses: method.function.pauses, parameters: parameters.copy_owned() };
+    let mut entry = contract(&written, crate_word, types, mentioned);
+    #[allow(unused_mut)] let mut opaque: Vec<String> = vec![];
+    let mut signature = nikaia_std::index::or(entry.signature, || Signature::empty());
+    for at in 0..signature.params.len() as i64 {
+        let (name, ty) = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) };
+        if holds_unknown(ty) { opaque.push(format!("`{}: {}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", name, (&method.function.args[(at) as usize]).ty)); }
+    }
+    let result_unknown = match signature.result {
+        None => false,
+        _ => holds_unknown(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown)),
+    };
+    if result_unknown { opaque.push(format!("the result `{}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", method.function.result)); }
+    let receiver = &method.receiver; #[allow(unused_mut, clippy::redundant_locals)] let mut opaque = opaque;
+    if !receiver.is_empty() {
+        let mut params: Vec<(String, Ty)> = vec![];
+        if receiver == "&self" || receiver == "&mut self" { params.push((String::from("self"), Ty::Named { name: nikaia_std::block::Text::from(key.to_string()), args: vec![], view: true })); } else if receiver == "self" || receiver == "mut self" { params.push((String::from("self"), Ty::Named { name: nikaia_std::block::Text::from(key.to_string()), args: vec![], view: false })); } else {
+            params.push((String::from("self"), Ty::Unknown));
+            opaque.push(format!("the receiver `{}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)", receiver));
+        }
+        params.reserve(signature.params.iter().size_hint().0); for one in signature.params.iter() { params.push(one.clone()); }
+        signature.params = params;
+        if receiver == "&mut self" { entry.mutates = true; }
+    }
+    entry.signature = Some(signature);
+    entry.rust_signature = nikaia_std::block::Text::from(method.rust.to_string());
+    entry.default_body = method.default;
+    MethodDrafted { entry, opaque }
+}
+
+pub(crate) fn holds_unknown(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name: _, args, view: _ } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { holds_unknown(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { holds_unknown(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => ty.is_unknown(),
+    }
 }
 
 pub(crate) fn notes_on(surface: &Surface, crate_word: &str, wanted: &collections::BTreeSet<String>) -> Notes {
@@ -233,7 +398,7 @@ pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &s
         }
     }
     let types: collections::BTreeMap<String, TypeContract> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut unanswered = unanswered; #[allow(unused_mut, clippy::redundant_locals)] let mut narrow = narrow;
-    Ok(DescribeOwn { drafted: Drafted { functions, types, unanswered, notes: Notes::empty() }, sources, narrow })
+    Ok(DescribeOwn { drafted: Drafted { functions, types, unanswered, notes: Notes::empty(), traits: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), implementations: collections::BTreeMap::new() }, sources, narrow })
 }
 
 pub(crate) async fn describe_qualified_written<H: DescribeHost>(root: &std::path::Path, contracts: &str, host: &H) -> collections::BTreeSet<String> {

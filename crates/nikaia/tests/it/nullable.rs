@@ -427,11 +427,11 @@ fn reaching_through_a_list_index_is_refused() {
     );
 }
 
-/// **A method through a plain value runs as the plain call** (D13): `s?.len()`
-/// on a `String` is `s.len()`.
+/// **A method through a plain value runs as the plain call** (D13): `s?.bytes.len()`
+/// on a `String` is `s.bytes.len()`.
 #[test]
 fn a_reached_method_on_a_plain_text_runs_as_the_plain_call() {
-    let source = "fn main() throws {\n    let s: String = \"abc\"\n    let n = s?.len()\n    println(f\"{n}\")\n}\n";
+    let source = "fn main() throws {\n    let s: String = \"abc\"\n    let n = s?.bytes.len()\n    println(f\"{n}\")\n}\n";
     let codes: Vec<&str> = findings(source).iter().map(|f| f.code_str()).collect();
     assert_eq!(codes, vec!["NK1217"]);
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -1635,8 +1635,8 @@ fn main() throws {
     let first = p?.0 ?? "none"
     let missing = q?.0 ?? "none"
     println(f"{first} {missing}")
-    let n = p?.1?.len() ?? 0
-    let m = q?.1?.len() ?? 0
+    let n = p?.1?.bytes?.len() ?? 0
+    let m = q?.1?.bytes?.len() ?? 0
     println(f"{n} {m}")
     let (a, b) = q ?? ("", "")
     println(f"[{a}] [{b}]")
@@ -1733,7 +1733,7 @@ fn nested(a: i64?, b: i64?) -> i64 {
     return 0
 }
 fn shout(s: String?) -> String {
-    if s != null && s.len() > 0 {
+    if s != null && !s.is_empty() {
         return f"{s}!"
     }
     return f"-"

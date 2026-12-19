@@ -261,6 +261,19 @@ fn check_core_call_on_fallback(
 						}
 					}
 				}
+				// **A described Rust trait's method on a type this package
+				// implements it for** (ADR-rust-traits-v1 D3): a default one
+				// the `impl` leaves out, `Square { .. }.twice()`, is the
+				// entry `shapes::Area::twice`.
+				for (trait_name, types) in world.own.implementations {
+					if types.contains(name) && world.library.traits.contains_key(trait_name)
+						&& !world.own.traits.contains_key(trait_name) {
+						let key = f"{trait_name}::{entry}"
+						if world.library.functions.contains_key(key) {
+							return resolve_method(world, key)
+						}
+					}
+				}
 			}
 		}
 		else => {}
@@ -2187,6 +2200,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.method_types = []
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
+	check_core_a_method_copy(state, world, key, on)
 	// **A walk made with `race:` ends in `map` or `for_each`, directly
 	// after `par_iter`** (ADR-async-v7 D48): any other step is `NK2130`.
 	let raced_end = shape_raced(on)
