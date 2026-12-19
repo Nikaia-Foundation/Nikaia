@@ -162,20 +162,29 @@ impl SvTh for SvTheory {
     fn propagate(&mut self, book: &SvBook) -> Vec<u32> {
         let mut out: Vec<u32> = vec![];
         let count = match u32::try_from(book.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let mut asserted: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut bounds: Vec<SvBound> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for t in self.trail.iter() {
+            let t = *t;
+            let theirs = match book.lit_bound(t) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            asserted.push_in(t, nikaia_std::block::place::Block);
+            bounds.push_in(theirs, nikaia_std::block::place::Block);
+        }
+        if bounds.is_empty() { return out; }
         let mut a: u32 = 0u32;
         while a < count {
             for l in [sv_lit(a, false), sv_lit(a, true)] {
                 if self.trail.contains(&l) || self.implied.contains(&l) { continue; }
                 let mine = match book.lit_bound(l) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                for t in self.trail.iter() {
-                    let t = *t;
-                    let theirs = match book.lit_bound(t) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if mine.row.cols == theirs.row.cols && mine.row.ks == theirs.row.ks && mine.row.constant <= theirs.row.constant {
+                let mut i: i64 = 0;
+                while ((i) as usize) < bounds.len() {
+                    if mine.row.cols == unsafe { nikaia_std::proven::read(&bounds, (i) as usize) }.row.cols && mine.row.ks == unsafe { nikaia_std::proven::read(&bounds, (i) as usize) }.row.ks && mine.row.constant <= unsafe { nikaia_std::proven::read(&bounds, (i) as usize) }.row.constant {
                         self.implied.push(l);
-                        self.implied_by.push(t);
+                        self.implied_by.push(*unsafe { nikaia_std::proven::read(&asserted, (i) as usize) });
                         out.push(l);
                         break;
                     }
+                    i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 }
             }
             a += 1;
