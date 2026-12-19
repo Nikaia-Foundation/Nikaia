@@ -149,20 +149,22 @@ pub(crate) fn lg_consistent_answer(arena: &TermArena, facts: &[i64], goal: i64, 
     LgAnswer::Refuted { model: nikaia_std::index::or(model, || LgModel { values: collections::BTreeMap::new() }) }
 }
 
-pub(crate) fn lg_bool_value(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, i64>) -> Option<bool> {
+pub(crate) fn lg_bool_known(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, i64>, known: &mut collections::BTreeMap<i64, bool>) -> Option<bool> {
+    let met = known.get(&id);
+    if met.is_some() { return std::convert::identity(met.copied()); }
     let node = (&arena.nodes[nikaia_std::index::at(id)]);
-    match node {
+    let value = match node {
         SolverTerm::Bool(x) => { let x = *x; Some(x) },
         SolverTerm::Not(a) => {
             let a = *a;
-            let x = match lg_bool_value(arena, a, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let x = match lg_bool_known(arena, a, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(!x)
         },
         SolverTerm::And(parts) => {
             let mut all = true;
             for part in parts.iter() {
                 let part = *part;
-                let x = match lg_bool_value(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let x = match lg_bool_known(arena, part, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 all = all && x;
             }
             Some(all)
@@ -171,7 +173,7 @@ pub(crate) fn lg_bool_value(arena: &TermArena, id: i64, values: &collections::BT
             let mut any = false;
             for part in parts.iter() {
                 let part = *part;
-                let x = match lg_bool_value(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let x = match lg_bool_known(arena, part, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 any = any || x;
             }
             Some(any)
@@ -183,7 +185,9 @@ pub(crate) fn lg_bool_value(arena: &TermArena, id: i64, values: &collections::BT
         SolverTerm::Eq(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 4, values) },
         SolverTerm::Ne(a, b) => { let a = *a; let b = *b; lg_compared(arena, a, b, 5, values) },
         _ => None,
-    }
+    };
+    if value.is_some() { known.insert(id, nikaia_std::index::or(value, || false)); }
+    value
 }
 
 pub(crate) fn lg_compared(arena: &TermArena, a: i64, b: i64, op: i64, values: &collections::BTreeMap<String, i64>) -> Option<bool> {
@@ -200,12 +204,13 @@ pub(crate) fn lg_compared(arena: &TermArena, a: i64, b: i64, op: i64, values: &c
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn lg_verify_model(arena: &TermArena, facts: &[i64], goal: i64, model: &LgModel) -> bool {
+    let mut known: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
     for fact in facts.iter() {
         let fact = *fact;
-        let held = lg_bool_value(arena, fact, &model.values);
+        let held = lg_bool_known(arena, fact, &model.values, &mut known);
         if held.is_none() || !nikaia_std::index::or(held, || false) { return false; }
     }
-    let goal_value = lg_bool_value(arena, goal, &model.values);
+    let goal_value = lg_bool_known(arena, goal, &model.values, &mut known);
     goal_value.is_some() && !nikaia_std::index::or(goal_value, || true)
 }
 

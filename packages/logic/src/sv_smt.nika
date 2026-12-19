@@ -73,6 +73,12 @@ pub struct SvSmtStats {
 	/// past it in `BigInt` (#2707).
 	overflows: i64,
 	resumed: i64,
+	/// The XORs gathered from the clauses, and the propagations and
+	/// conflicts Gauss-Jordan elimination found over them
+	/// (ADR-solver-xor-v1 D7).
+	xors: i64,
+	xor_propagations: i64,
+	xor_conflicts: i64,
 }
 
 fn sv_smt_stats_none() -> SvSmtStats {
@@ -85,6 +91,9 @@ fn sv_smt_stats_none() -> SvSmtStats {
 		restarts: 0,
 		overflows: 0,
 		resumed: 0,
+		xors: 0,
+		xor_propagations: 0,
+		xor_conflicts: 0,
 	}
 }
 
@@ -96,6 +105,9 @@ fn sv_smt_stats_text(st: ref SvSmtStats) -> String {
 		if st.resumed > 0 {
 			text = f"{text}, resumed in BigInt"
 		}
+	}
+	if st.xors > 0 {
+		text = f"{text}, xors {st.xors} (propagations {st.xor_propagations}, conflicts {st.xor_conflicts})"
 	}
 	return text
 }
@@ -794,6 +806,29 @@ fn sv_smt_search_cnf(
 	for lemma in pre.lemmas {
 		sat.add_input(lemma.lits, lemma.id)
 	}
+	// The XORs the clauses spell out - `=` and `xor` over formulas, as the
+	// encoding writes them - join the search as rows of Gauss-Jordan
+	// elimination (ADR-solver-xor-v1 D7). With no restart to wait for, the
+	// matrix of a large component is built at once.
+	let mut xors: Vec[SvXor] = []
+	let mut entries: Vec[u32] = []
+	for g in sv_xor_gather(cnf.query.clauses, 5) {
+		let mut gathered: Vec[u32] = []
+		for at in g.clauses {
+			gathered.push(ids[at as i64])
+		}
+		entries.push(sat.book.log.xor_gather(g.vars.clone(), g.odd, gathered))
+		xors.push(SvXor { vars: g.vars, odd: g.odd })
+		sat.gauss.stats.gathered += 1
+	}
+	if xors.len() > 0 {
+		sat.gauss.max_rows = sv_smt_xor_rows()
+		sat.xor_setup(xors, entries)
+		if sat.gauss.later.len() > 0 {
+			sat.gauss.later_xors = xors
+			sat.xor_build_later()
+		}
+	}
 	// What crosses from a walk run first (ADR-270 D14): each atom's truth
 	// where it came closest.
 	let mut v = 0
@@ -848,6 +883,17 @@ fn sv_smt_search_cnf(
 	}
 	run.path = shown
 	return run
+}
+
+/// The most XORs of one component that the CDCL(T) search eliminates as
+/// one matrix (ADR-solver-xor-v1 D7). Its loop does not restart, so a
+/// component cut into blocks never gets the whole matrix the CDCL engine
+/// builds at its first restart, and blocks that share many variables
+/// leave the search to decide them all: two XORs over the same 200 atoms
+/// in different orders end at the case budget in blocks of 300 and are
+/// refuted in one matrix. 4096 rows over as many columns take 4 MiB.
+fn sv_smt_xor_rows() -> i64 {
+	return 4096
 }
 
 /// What the preprocessing rewrote, for the runner's work column: `pre:`
@@ -907,6 +953,9 @@ fn sv_smt_run[T: SvTh](
 		restarts: s.sat.stats.restarts,
 		overflows: s.th.overflows(),
 		resumed: s.th.resumed(),
+		xors: s.sat.gauss.stats.gathered,
+		xor_propagations: s.sat.gauss.stats.propagations,
+		xor_conflicts: s.sat.gauss.stats.conflicts,
 	}
 	return match end {
 		SvSmtEnd::Unsat => SvEngineRun {
@@ -1026,17 +1075,33 @@ fn sv_real_truth(
 	id: i64,
 	values: ref collections::BTreeMap[String, SvRat],
 ) -> bool? {
+	let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+	return sv_real_known(arena, id, values, known)
+}
+
+/// The truth of `id` with the truths of the terms already met in `known`,
+/// so a shared term is evaluated once (ADR-solver-xor-v1 D7).
+fn sv_real_known(
+	arena: ref TermArena,
+	id: i64,
+	values: ref collections::BTreeMap[String, SvRat],
+	mut known: collections::BTreeMap[i64, bool],
+) -> bool? {
+	let met = known.get(id)
+	if met != null {
+		return met
+	}
 	let node = arena.at(id)
-	return match node {
+	let value = match node {
 		SolverTerm::Bool(x) => x,
 		SolverTerm::Not(a) => {
-			let x = sv_real_truth(arena, a, values) ?? return null
+			let x = sv_real_known(arena, a, values, known) ?? return null
 			!x
 		},
 		SolverTerm::And(parts) => {
 			let mut all = true
 			for part in parts {
-				let x = sv_real_truth(arena, part, values) ?? return null
+				let x = sv_real_known(arena, part, values, known) ?? return null
 				all = all && x
 			}
 			all
@@ -1044,7 +1109,7 @@ fn sv_real_truth(
 		SolverTerm::Or(parts) => {
 			let mut any = false
 			for part in parts {
-				let x = sv_real_truth(arena, part, values) ?? return null
+				let x = sv_real_known(arena, part, values, known) ?? return null
 				any = any || x
 			}
 			any
@@ -1057,6 +1122,10 @@ fn sv_real_truth(
 		SolverTerm::Ne(a, b) => (sv_real_order(arena, a, b, values) ?? return null) != 0,
 		else => null,
 	}
+	if value != null {
+		known.insert(id, value ?? false)
+	}
+	return value
 }
 
 /// The order of terms `a` and `b` under `values`, as `sv_rat_cmp` gives it.
@@ -1080,13 +1149,14 @@ fn sv_real_model_holds(
 	goal: i64,
 	values: ref collections::BTreeMap[String, SvRat],
 ) -> bool {
+	let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
 	for fact in facts {
-		let held = sv_real_truth(arena, fact, values) ?? return false
+		let held = sv_real_known(arena, fact, values, known) ?? return false
 		if !held {
 			return false
 		}
 	}
-	let at_goal = sv_real_truth(arena, goal, values) ?? return false
+	let at_goal = sv_real_known(arena, goal, values, known) ?? return false
 	return !at_goal
 }
 
@@ -1177,6 +1247,43 @@ test "a congruence, a deep equality and contradicting bounds are answered before
 		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
 		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",
 		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+// --- Tests: `xor` and `=` over formulas reach the search as XORs
+// (ADR-solver-xor-v1 D7). Two chains over the same `n` Booleans in two
+// orders: of opposite parities they contradict each other, which unit
+// propagation over the clauses finds only after many decisions, and the sum
+// of the two rows that Gauss-Jordan elimination makes at once; of the same
+// parity they have a model. Two arithmetic atoms the Booleans imply keep the
+// theory in the search ---
+
+// The chains over `n` Booleans, of the same parity or of opposite ones. At
+// 200 a chain pair is 397 XORs, more than the CDCL engine's blocks hold.
+fn sv_smt_test_chains(n: i64, same: bool) -> String {
+	let status = if same { "sat" } else { "unsat" }
+	let mut text = f"(set-logic QF_LIA)\n(set-info :status {status})\n(declare-const x Int)\n"
+	let mut first: String = ""
+	let mut second: String = ""
+	for i in 0..<n {
+		text = text + f"(declare-const a{i} Bool)\n"
+		first = first + f" a{i}"
+		second = second + f" a{(i * 17) % n}"
+	}
+	let other = if same { f"(xor{second})" } else { f"(not (xor{second}))" }
+	text = text + f"(assert (xor{first}))\n(assert {other})\n"
+	return text + "(assert (=> a0 (> x 3)))\n(assert (=> a1 (< x 2)))\n(check-sat)\n"
+}
+
+test "xor chains over formulas are summed by Gauss-Jordan elimination in the search" {
+	let files = [("chains-200", sv_smt_test_chains(200, false)), ("chains-200-sat", sv_smt_test_chains(200, true))]
+	let out = sv_smt_test_lines(files)
+	let expected = [
+		"chains-200.smt2: simplex proved 185/pre:l400f0; fm proved 185/pre:l400f0; both proved 185/pre:l400f0",
+		"  stats: conflicts 3, theory conflicts 0, lemmas 1 (repeated 0), decisions 185, restarts 0, xors 397 (propagations 0, conflicts 4)",
+		"chains-200-sat.smt2: simplex refuted 201/pre:l400f0; fm refuted 201/pre:l400f0; both refuted 201/pre:l400f0",
+		"  stats: conflicts 0, theory conflicts 0, lemmas 1 (repeated 0), decisions 198, restarts 0, xors 398 (propagations 0, conflicts 0)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

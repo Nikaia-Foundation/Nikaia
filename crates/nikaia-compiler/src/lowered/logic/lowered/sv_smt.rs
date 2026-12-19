@@ -27,9 +27,12 @@ pub struct SvSmtStats {
     pub(crate) restarts: i64,
     pub(crate) overflows: i64,
     pub(crate) resumed: i64,
+    pub(crate) xors: i64,
+    pub(crate) xor_propagations: i64,
+    pub(crate) xor_conflicts: i64,
 }
 
-pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0 } }
+pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0 } }
 
 pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
     let mut text = format!("conflicts {}, theory conflicts {}, lemmas {} (repeated {}), decisions {}, restarts {}", st.conflicts, st.theory_conflicts, st.lemmas, st.repeated, st.decisions, st.restarts);
@@ -37,6 +40,7 @@ pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
         text = format!("{}, {} overflows", text, st.overflows);
         if st.resumed > 0 { text = format!("{}, resumed in BigInt", text); }
     }
+    if st.xors > 0 { text = format!("{}, xors {} (propagations {}, conflicts {})", text, st.xors, st.xor_propagations, st.xor_conflicts); }
     text
 }
 
@@ -473,6 +477,26 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     for lemma in pre.lemmas.iter() { sat.add_input(&lemma.lits, lemma.id); }
+    let mut xors: Vec<SvXor> = vec![];
+    let mut entries: Vec<u32> = vec![];
+    for g in sv_xor_gather(&cnf.query.clauses, 5) {
+        let mut gathered: Vec<u32> = vec![];
+        gathered.reserve(g.clauses.iter().size_hint().0); for at in g.clauses.iter() {
+            let at = *at;
+            gathered.push(*(&ids[nikaia_std::index::at(at as i64)]));
+        }
+        entries.push(sat.book.log.xor_gather(g.vars.copy_owned(), g.odd, gathered));
+        xors.push(SvXor { vars: g.vars, odd: g.odd });
+        sat.gauss.stats.gathered += 1;
+    }
+    if !xors.is_empty() {
+        sat.gauss.max_rows = sv_smt_xor_rows();
+        sat.xor_setup(&xors, &entries);
+        if !sat.gauss.later.is_empty() {
+            sat.gauss.later_xors = xors;
+            sat.xor_build_later();
+        }
+    }
     let mut v: i64 = 0;
     while v < phases.len() as i64 && v < vars as i64 {
         sat.set_phase(v, *unsafe { nikaia_std::proven::read(&phases, (v) as usize) });
@@ -491,6 +515,8 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     run
 }
 
+pub(crate) fn sv_smt_xor_rows() -> i64 { 4096 }
+
 pub(crate) fn sv_smt_pre_shown(pre: &SvPre) -> String {
     if pre.lemmas.is_empty() && pre.fixed == 0 { return String::from(""); }
     format!("pre:l{}f{}", pre.lemmas.len() as i64, pre.fixed)
@@ -507,7 +533,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, kno
         }
     }
     let end = sv_smt_search(&mut s);
-    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed() };
+    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts };
     match end {
         SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.copy_owned()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() },
         SvSmtEnd::Sat => {
@@ -577,18 +603,25 @@ pub(crate) fn sv_real_value(arena: &TermArena, id: i64, values: &collections::BT
 pub(crate) fn sv_real_named(values: &collections::BTreeMap<String, SvRat>, name: &str) -> SvRat { nikaia_std::index::or(*nikaia_std::index::get(&values, name), || sv_int(0)) }
 
 pub(crate) fn sv_real_truth(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, SvRat>) -> Option<bool> {
+    let mut known: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
+    sv_real_known(arena, id, values, &mut known)
+}
+
+pub(crate) fn sv_real_known(arena: &TermArena, id: i64, values: &collections::BTreeMap<String, SvRat>, known: &mut collections::BTreeMap<i64, bool>) -> Option<bool> {
+    let met = known.get(&id);
+    if met.is_some() { return std::convert::identity(met.copied()); }
     let node = arena.at(id);
-    match node {
+    let value = match node {
         SolverTerm::Bool(x) => Some(x),
         SolverTerm::Not(a) => {
-            let x = match sv_real_truth(arena, a, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let x = match sv_real_known(arena, a, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(!x)
         },
         SolverTerm::And(ref parts) => {
             let mut all = true;
             for part in parts.iter() {
                 let part = *part;
-                let x = match sv_real_truth(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let x = match sv_real_known(arena, part, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 all = all && x;
             }
             Some(all)
@@ -597,7 +630,7 @@ pub(crate) fn sv_real_truth(arena: &TermArena, id: i64, values: &collections::BT
             let mut any = false;
             for part in parts.iter() {
                 let part = *part;
-                let x = match sv_real_truth(arena, part, values) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let x = match sv_real_known(arena, part, values, known) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 any = any || x;
             }
             Some(any)
@@ -609,7 +642,9 @@ pub(crate) fn sv_real_truth(arena: &TermArena, id: i64, values: &collections::BT
         SolverTerm::Eq(a, b) => Some((match sv_real_order(arena, a, b, values) { Some(__nikaia_value) => __nikaia_value, None => return None }) == 0),
         SolverTerm::Ne(a, b) => Some((match sv_real_order(arena, a, b, values) { Some(__nikaia_value) => __nikaia_value, None => return None }) != 0),
         _ => None,
-    }
+    };
+    if value.is_some() { known.insert(id, nikaia_std::index::or(value, || false)); }
+    value
 }
 
 pub(crate) fn sv_real_order(arena: &TermArena, a: i64, b: i64, values: &collections::BTreeMap<String, SvRat>) -> Option<i64> {
@@ -619,12 +654,13 @@ pub(crate) fn sv_real_order(arena: &TermArena, a: i64, b: i64, values: &collecti
 }
 
 pub(crate) fn sv_real_model_holds(arena: &TermArena, facts: &[i64], goal: i64, values: &collections::BTreeMap<String, SvRat>) -> bool {
+    let mut known: collections::BTreeMap<i64, bool> = collections::BTreeMap::new();
     for fact in facts.iter() {
         let fact = *fact;
-        let held = match sv_real_truth(arena, fact, values) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let held = match sv_real_known(arena, fact, values, &mut known) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if !held { return false; }
     }
-    let at_goal = match sv_real_truth(arena, goal, values) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let at_goal = match sv_real_known(arena, goal, values, &mut known) { Some(__nikaia_value) => __nikaia_value, None => return false };
     !at_goal
 }
 
@@ -667,11 +703,35 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn sv_smt_test_chains(n: i64, same: bool) -> String {
+    let status = if same { "sat" } else { "unsat" };
+    let mut text = format!("(set-logic QF_LIA)\n(set-info :status {})\n(declare-const x Int)\n", status);
+    let mut first: String = String::from("");
+    let mut second: String = String::from("");
+    for i in 0..n {
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const a{} Bool)\n", i)));
+        first = nikaia_std::block::Text::from(nikaia_std::concat::plus(first, format!(" a{}", i)));
+        second = nikaia_std::block::Text::from(nikaia_std::concat::plus(second, format!(" a{}", i * 17 % n)));
+    }
+    let other = if same { format!("(xor{})", second) } else { format!("(not (xor{}))", second) };
+    text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (xor{}))\n(assert {})\n", first, other)));
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(text, "(assert (=> a0 (> x 3)))\n(assert (=> a1 (< x 2)))\n(check-sat)\n"))
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let files: Vec<(String, String)> = vec![(String::from("chains-200"), sv_smt_test_chains(200, false)), (String::from("chains-200-sat"), sv_smt_test_chains(200, true))];
+    let out = sv_smt_test_lines(&files);
+    let expected = vec!["chains-200.smt2: simplex proved 185/pre:l400f0; fm proved 185/pre:l400f0; both proved 185/pre:l400f0", "  stats: conflicts 3, theory conflicts 0, lemmas 1 (repeated 0), decisions 185, restarts 0, xors 397 (propagations 0, conflicts 4)", "chains-200-sat.smt2: simplex refuted 201/pre:l400f0; fm refuted 201/pre:l400f0; both refuted 201/pre:l400f0", "  stats: conflicts 0, theory conflicts 0, lemmas 1 (repeated 0), decisions 198, restarts 0, xors 398 (propagations 0, conflicts 0)"];
+    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sv_smt_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sv_smt::two_way_disjunctions_are_searched_with_learned_clauses_over_each_theory", __nikaia_test_0),
         ("sv_smt::a_congruence_a_deep_equality_and_contradicting_bounds_are_answered_before_or_without_search", __nikaia_test_1),
+        ("sv_smt::xor_chains_over_formulas_are_summed_by_gauss_jordan_elimination_in_the_search", __nikaia_test_2),
     ]
 }
