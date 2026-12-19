@@ -383,7 +383,8 @@ fn method_entry(
 	for at in 0..<signature.params.len() {
 		let (name, ty) = signature.params[at]
 		if holds_unknown(ty) {
-			opaque.push(f"`{name}: {method.function.args[at].ty}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)")
+			let arg = method.function.args.get(at) ?? continue
+			opaque.push(f"`{name}: {arg.ty}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)")
 		}
 	}
 	let result_unknown = match signature.result {
