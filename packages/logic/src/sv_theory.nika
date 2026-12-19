@@ -257,9 +257,23 @@ impl SvTh for SvTheory {
 	/// `propagate()`: each literal of the book's atoms, neither asserted nor
 	/// propagated yet, whose bound an asserted bound on the same form
 	/// implies - `F + c <= 0` gives `F + c' <= 0` for every `c' <= c`.
+	///
+	/// The asserted bounds are read once per call: read again per atom, an
+	/// XOR chain's search of 200 variables spent 14 s here
+	/// (ADR-solver-xor-v1 D7).
 	fn propagate(ref mut self, book: ref SvBook) -> Vec[u32] {
 		let mut out: Vec[u32] = []
 		let count = book.atoms.len().checked_u32() ?? return out
+		let mut asserted: Vec[u32] = []
+		let mut bounds: Vec[SvBound] = []
+		for t in self.trail {
+			let theirs = book.lit_bound(t) ?? continue
+			asserted.push(t)
+			bounds.push(theirs)
+		}
+		if bounds.len() == 0 {
+			return out
+		}
 		let mut a: u32 = 0
 		while a < count {
 			for l in [sv_lit(a, false), sv_lit(a, true)] {
@@ -267,16 +281,17 @@ impl SvTh for SvTheory {
 					continue
 				}
 				let mine = book.lit_bound(l) ?? continue
-				for t in self.trail {
-					let theirs = book.lit_bound(t) ?? continue
-					if mine.row.cols == theirs.row.cols
-						&& mine.row.ks == theirs.row.ks
-						&& mine.row.constant <= theirs.row.constant {
+				let mut i = 0
+				while i < bounds.len() {
+					if mine.row.cols == bounds[i].row.cols
+						&& mine.row.ks == bounds[i].row.ks
+						&& mine.row.constant <= bounds[i].row.constant {
 							self.implied.push(l)
-							self.implied_by.push(t)
+							self.implied_by.push(asserted[i])
 							out.push(l)
 							break
 						}
+					i += 1
 				}
 			}
 			a += 1

@@ -56,7 +56,7 @@ memchr = "2"
 # feature `base85n` on, #3660).
 base85n = { version = "=0.5.1", optional = true }
 # **A pattern that arrives at run time runs on Rust's automata crates**
-# (ADR-regex-1 D8, `src/regex.rs`): `regex::Regex[regex::Dynamic]` wraps the
+# (ADR-regex-v2 D8, `src/regex.rs`): `regex::Regex[regex::Dynamic]` wraps the
 # `meta::Regex` of this crate, which brings `regex-syntax` (the dialect, the
 # message of a pattern that does not parse) and `aho-corasick` (its literal
 # prefilter). No type of it appears in a program.

@@ -11,7 +11,7 @@
 //!   the byte keeps it there, so the dispatch runs once per state change;
 //! * `skip`: `loops` where a state keeps most bytes: its exit bytes found
 //!   with `memchr` (at most three) or a 16-byte SSE2 range scan (at most three
-//!   ranges), the `ByteSet` skip ADR-regex-1 D6 S2 names.
+//!   ranges), the `ByteSet` skip ADR-regex-v2 D6 S2 names.
 //!
 //! The search reports the end of the first match (`earliest`), as
 //! `regex-automata` does: state `s` after `i` bytes accepts when the match

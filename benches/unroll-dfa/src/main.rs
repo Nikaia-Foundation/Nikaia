@@ -32,7 +32,7 @@ pub struct Pattern {
 
 /// The first index from `i` whose byte lies in one of `ranges`, else the
 /// line's length: 16 bytes at a time with SSE2 (`x - lo <= hi - lo`,
-/// unsigned), the rest byte by byte. The `ByteSet` skip of ADR-regex-1 D6 S2.
+/// unsigned), the rest byte by byte. The `ByteSet` skip of ADR-regex-v2 D6 S2.
 #[inline(always)]
 fn scan<const K: usize>(line: &[u8], mut i: usize, ranges: [(u8, u8); K]) -> usize {
     #[cfg(target_arch = "x86_64")]
