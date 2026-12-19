@@ -746,7 +746,8 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
         let mut kept: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut i = from;
         while i < state.findings.len() as i64 {
-            let one: CheckFinding = (*(&state.findings[nikaia_std::index::at(i)])).clone();
+            let found = match state.findings.get(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let one: CheckFinding = found.clone();
             if one.code == "NK1127" || one.code == "NK1152" {
                 let mut said = one;
                 said.message = format!("The argument of the `comptime` parameter `{}` of `{}` can't be computed while the program is built.", parameter, key);

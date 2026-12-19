@@ -398,12 +398,13 @@ impl EmitState {
             Expr::Block(block, _) => { self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &EmitTail::Value)?; },
             Expr::Unsafe(block, _) => {
                 let only_checked_assumes = !self.unchecked_assumes && !prover_assumed_in_unsafe(block, world.words).is_empty();
+                let outer_unsafe = walk.in_program_unsafe;
                 if !only_checked_assumes {
                     out.push("unsafe ");
-                    walk.in_program_unsafe += 1;
+                    walk.in_program_unsafe = 1;
                 }
                 self.emit_core_block(world, walk, out, host, block, depth, flow, scope, &EmitTail::Value)?;
-                if !only_checked_assumes { walk.in_program_unsafe -= 1; }
+                if !only_checked_assumes { walk.in_program_unsafe = outer_unsafe; }
             },
             Expr::Select(arms, _, policy, within, limit, raced) => {
                 let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;

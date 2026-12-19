@@ -1021,11 +1021,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             if arm.guard.is_none() && self.facts.taking_arms.contains_key(&key) {
                 let stand_in = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.taking_arms.get(&key), || "").to_string());
                 let boxed = self.looks_inside_a_box(world, &arm.pattern);
-                let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, boxed, depth + 1, flow, scope)?;
+                let inner = depth + 1;
+                let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, boxed, inner, flow, scope)?;
                 for at in 0..nests {
                     out.push(if at == 0 { " if " } else { " && " });
                     out.push(&format!("matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", at));
-                    self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, depth + 1, flow, scope)?;
+                    self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, inner, flow, scope)?;
                     out.push(")");
                 }
                 out.push(" => ");
