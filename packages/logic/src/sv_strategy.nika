@@ -133,6 +133,11 @@ pub struct SvParams {
 	/// is at least `lattice_coefficient`.
 	lattice: bool,
 	lattice_coefficient: i64,
+	/// The pipeline as a value (`SvPipeline`, ADR-solver-reformulation-v1
+	/// D2), as text (`sv_pipeline_read`): `""` for the one `pipeline` and
+	/// the switches above name (`sv_strategy_pipeline`). The table the
+	/// offline search found sets it (`sv_strategy_table.nika`).
+	stages: String,
 }
 
 /// The set's defaults.
@@ -170,6 +175,7 @@ fn sv_params() -> SvParams {
 		pb_watch: 0,
 		lattice: false,
 		lattice_coefficient: 10,
+		stages: "",
 	}
 }
 
@@ -216,6 +222,13 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			return false
 		}
 		p.lineality = value.clone()
+		return true
+	}
+	if name == "stages" {
+		if value != "" && sv_pipeline_read(value) == null {
+			return false
+		}
+		p.stages = value.clone()
 		return true
 	}
 	if name == "fast"
@@ -410,8 +423,77 @@ fn sv_features_shown(f: ref SvFeatures) -> String {
 	return f"columns {f.columns} reals {f.reals} atoms {f.atoms} clauses {f.clauses} disjunctions {f.disjunctions} nonzeros {f.nonzeros} interval {f.interval}‰ difference {f.difference}‰ coefficient {f.max_coefficient} constant {f.max_constant} boolean {f.boolean} two-valued {f.bounded.two_valued} zero-one {f.bounded.zero_one} rows {f.bounded.rows} pseudo-Boolean {f.bounded.pseudo_boolean} widest {f.bounded.widest}"
 }
 
+/// **The class of a query** the table keys its pipelines by
+/// (ADR-solver-reformulation-v1 D2, #4021): `real` for a query with a real
+/// column, else four parts joined by `-`: `c` a conjunction or `d` one with
+/// a disjunction; `pb` where every row is pseudo-Boolean, else `lin`; `big`
+/// where a coefficient is at least `base.lattice_coefficient`, else `small`;
+/// `dense` where the pick's thresholds call the query wide (atoms of
+/// `dense_width` columns on average, at most `dense_share` per mille of
+/// them interval or difference atoms), else `sparse`.
+fn sv_features_class(f: ref SvFeatures, base: ref SvParams) -> String {
+	if f.reals > 0 {
+		return "real"
+	}
+	let joined = if f.disjunctions == 0 { "c" } else { "d" }
+	let rows = if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows { "pb" } else {
+		"lin"
+	}
+	let size = if f.max_coefficient >= base.lattice_coefficient { "big" } else { "small" }
+	let wide = f.atoms > 0
+		&& f.nonzeros >= f.atoms * base.dense_width
+		&& f.interval + f.difference <= base.dense_share
+	let shape = if wide { "dense" } else { "sparse" }
+	return f"{joined}-{rows}-{size}-{shape}"
+}
+
+/// The class of the query of `source`, an SMT-LIB script, for the rod's
+/// engine `class` (`sv_line_stats`): `class CLASS`, or `class none` where
+/// the script reads as no query of the new engine.
+fn sv_class_line(source: String) -> String {
+	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let script = match sv_smtlib_script(source) {
+		SvSmtRead::Script(s, sorts) => {
+			if sorts.nl.len() > 0 {
+				return "class none"
+			}
+			reals = sorts.reals.clone()
+			s.clone()
+		},
+		else => {
+			return "class none"
+		},
+	}
+	let mut arena = script.arena.clone()
+	let goal = arena.boolean(false)
+	let mut why = lg_why()
+	let read = sv_cnf_sorted(arena, script.assertions, goal, reals, why)
+	let cnf = read ?? return "class none"
+	return f"class {sv_features_class(sv_features(cnf), sv_params())}"
+}
+
+/// The pipeline the table (`sv_strategy_table`, written by the offline
+/// search `tools/strategy-search.nika`) holds for `class`, `""` where it
+/// holds none. A row is `CLASS PIPELINE`; a line starting with `#` is a
+/// comment.
+fn sv_strategy_table_row(table: String, class: String) -> String {
+	for line in table.lines() {
+		let row = line.trim()
+		if row.starts_with("#") {
+			continue
+		}
+		let (key, pipeline) = row.split_once(" ") ?? continue
+		if key == class {
+			return f"{pipeline.trim()}"
+		}
+	}
+	return ""
+}
+
 /// **The pick** (ADR-270 D14): the parameters `base` with the pipeline the
-/// features `f` call for.
+/// features `f` call for: the rules below, then the table's pipeline for
+/// the query's class (`sv_features_class`) where it holds one; the stages
+/// run under the switches the rules set.
 ///
 /// * A real column: the simplex alone, no walk (the walk is over the
 ///   integers, D27).
@@ -461,6 +543,10 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
 		p.pipeline = "walk-first"
 	}
+	let found = sv_strategy_table_row(sv_strategy_table(), sv_features_class(f, base))
+	if found != "" && sv_pipeline_read(found) != null {
+		p.stages = found
+	}
 	return p
 }
 
@@ -471,6 +557,166 @@ fn sv_params_shown(p: ref SvParams) -> String {
 	let first = if p.pipeline == "walk-first" { "walk-first, " } else { "" }
 	let after = if p.walk_after { "+walk" } else { "" }
 	return f"{encode}{first}search/{p.theory}{after}"
+}
+
+// --- The pipeline as a value (ADR-solver-reformulation-v1 D2, #4021) ---
+
+/// One stage of a pipeline: its name, the parameters of `SvParams` it sets
+/// (`name=value`, `sv_params_set`), and its share of the pipeline's budget
+/// in per mille, `0` for all that is left.
+pub struct SvStage {
+	name: String,
+	settings: Vec[String],
+	share: i64,
+}
+
+/// **A pipeline**: stages run in order, the first answer kept
+/// (`sv_strategy_run`). A stage that runs is `walk` (the walk, its phases
+/// handed to what follows), `lineality` (the lineality pass, #4016) or
+/// `search` (the CDCL(T) search; under `cut_family` `"turns"` the families'
+/// turns, #4017); its settings hold for it alone. A change of representation
+/// changes the search of every stage after it: `cube` (the unit cube test,
+/// D3 step 1), `hermite`, `gomory` and `turns` (the cut family, D3 step 2),
+/// `encode` (the domain view and order encoding, D3 step 3), `lattice` (the
+/// reduced directions, D3 step 4), `set` (its settings alone).
+pub struct SvPipeline {
+	stages: Vec[SvStage],
+}
+
+/// Whether `name` is a stage that runs.
+fn sv_stage_runs(name: String) -> bool {
+	return name == "walk" || name == "lineality" || name == "search"
+}
+
+/// Whether `name` is a stage at all.
+fn sv_stage_known(name: String) -> bool {
+	return sv_stage_runs(name)
+		|| name == "cube"
+		|| name == "hermite"
+		|| name == "gomory"
+		|| name == "turns"
+		|| name == "encode"
+		|| name == "lattice"
+		|| name == "set"
+}
+
+/// `p` under `stage`: its change of representation, then its settings;
+/// `false` where a setting does not take. A stage does not set the pipeline.
+fn sv_stage_apply(stage: ref SvStage, mut p: SvParams) -> bool {
+	if stage.name == "cube" {
+		p.cube = true
+	} else if stage.name == "hermite" || stage.name == "gomory" || stage.name == "turns" {
+		p.cut_family = stage.name.clone()
+	} else if stage.name == "encode" {
+		p.encode = true
+	} else if stage.name == "lattice" {
+		p.lattice = true
+	}
+	for setting in stage.settings {
+		let (name, value) = setting.split_once("=") ?? return false
+		if name == "stages" || name == "pipeline" {
+			return false
+		}
+		if !sv_params_set(p, name, value) {
+			return false
+		}
+	}
+	return true
+}
+
+/// The stage `text` names: `NAME`, `NAME[a=1;b=2]`, either with `@SHARE`
+/// after it (1 to 1000 per mille); `null` where it is not one.
+fn sv_stage_read(text: String) -> SvStage? {
+	let mut head: String = text.clone()
+	let mut share = 0
+	match text.rfind("@") {
+		null => {},
+		at => {
+			share = text::parse_i64(text.after(at.end)) ?? return null
+			if share < 1 || share > 1000 {
+				return null
+			}
+			head = f"{text.before(at.start)}"
+		},
+	}
+	let mut name: String = head.clone()
+	let mut settings: Vec[String] = []
+	match head.find("[") {
+		null => {},
+		open => {
+			let inner = head.after(open.end).strip_suffix("]") ?? return null
+			name = f"{head.before(open.start)}"
+			for part in inner.split(";") {
+				if !part.contains("=") {
+					return null
+				}
+				settings.push(f"{part}")
+			}
+		},
+	}
+	if !sv_stage_known(name) {
+		return null
+	}
+	let stage = SvStage { name: name, settings: settings, share: share }
+	let mut scratch = sv_params()
+	if !sv_stage_apply(stage, scratch) {
+		return null
+	}
+	return stage
+}
+
+/// The pipeline `text` names, its stages joined by `>`
+/// (`walk@250>lineality>search>walk`); `null` where a stage is not one or
+/// none runs.
+fn sv_pipeline_read(text: String) -> SvPipeline? {
+	let mut stages: Vec[SvStage] = []
+	let mut runs = false
+	for part in text.split(">") {
+		let stage = sv_stage_read(f"{part}") ?? return null
+		if sv_stage_runs(stage.name) {
+			runs = true
+		}
+		stages.push(stage)
+	}
+	if !runs {
+		return null
+	}
+	return SvPipeline { stages: stages }
+}
+
+/// The pipeline as text, as `sv_pipeline_read` reads it.
+fn sv_pipeline_shown(pipeline: ref SvPipeline) -> String {
+	let mut parts: Vec[String] = []
+	for stage in pipeline.stages {
+		let settings = if stage.settings.len() > 0 { f"[{stage.settings.join(";")}]" } else { "" }
+		let share = if stage.share > 0 { f"@{stage.share}" } else { "" }
+		parts.push(f"{stage.name}{settings}{share}")
+	}
+	return parts.join(">")
+}
+
+/// The pipeline `p` runs: its `stages`, else the one `pipeline` and
+/// `walk_after` name: the walk first on `walk_first` per mille, the
+/// lineality pass, the search, the walk after it.
+fn sv_strategy_pipeline(p: ref SvParams) -> SvPipeline {
+	if p.stages != "" {
+		match sv_pipeline_read(p.stages) {
+			null => {},
+			read => {
+				return read ?? SvPipeline { stages: [] }
+			},
+		}
+	}
+	let mut stages: Vec[SvStage] = []
+	if p.pipeline == "walk-first" && p.walk_first > 0 {
+		stages.push(SvStage { name: "walk", settings: [], share: p.walk_first })
+	}
+	stages.push(SvStage { name: "lineality", settings: [], share: 0 })
+	stages.push(SvStage { name: "search", settings: [], share: 0 })
+	if p.walk_after {
+		stages.push(SvStage { name: "walk", settings: [], share: 0 })
+	}
+	return SvPipeline { stages: stages }
 }
 
 /// The simplex of `names` under `p`.
@@ -1027,8 +1273,43 @@ fn sv_strategy_turns(
 	return last
 }
 
-/// **The pipeline** `p` on `cnf`, within `budget`: the walk first where
-/// `p` says so, the search, the walk after an unknown search.
+/// The cases a stage of `share` per mille may spend of `total`, `left` at
+/// most; all of `left` where it has no share.
+fn sv_stage_cases(total: i64, left: i64, share: i64) -> i64 {
+	if share <= 0 {
+		return left
+	}
+	return (total / 1000 * share + total % 1000 * share / 1000).min(left)
+}
+
+/// Whether the pipeline goes on after `run`: an unknown it may close yet.
+/// Outside the theory it cannot, and past the step budget it may not
+/// (#2107).
+fn sv_stage_goes_on(run: ref SvEngineRun) -> bool {
+	return match run.driven {
+		SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::OutsideTheTheory }) => false,
+		SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManySteps }) => false,
+		SvDriven::Answer(LgAnswer::Unknown { .. }) => true,
+		else => false,
+	}
+}
+
+/// **The pipeline** of `p` (`sv_strategy_pipeline`) on `cnf`, within
+/// `budget`: its stages in order, the first answer kept.
+///
+/// * Each stage that runs spends its share of the budget, or all that is
+///   left; a stage is charged what it spent, its share at most (a check can
+///   spend past it), the lineality pass half of its cases at most.
+/// * A walk with a share walks no further than its share of the build-time
+///   budget (#2090); one that finds nothing hands the atoms' truth where it
+///   came closest to the stages after it, as the SAT core's phases. A walk
+///   after a search starts from the search's learned clauses and units. A
+///   query with a real column is not walked (D27).
+/// * A lineality pass that ends the query's own search stands for the
+///   `search` right after it, which is skipped.
+/// * The run where no stage answers is the last search's, with the work
+///   spent up to it (a walk after it that finds nothing adds none); one
+///   without a search is unknown (cases).
 fn sv_strategy_run(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
@@ -1042,99 +1323,119 @@ fn sv_strategy_run(
 		budget.cases = p.cases
 	}
 	let real = cnf.query.reals.len() > 0
+	let pipeline = sv_strategy_pipeline(p)
+	let mut q = p.clone()
 	let mut spent = 0
-	let mut phases: Vec[bool] = []
-	let mut first: String = ""
-	if p.pipeline == "walk-first" && !real {
-		// The walk's share is of the build-time budget at most: under a
-		// larger one (the rod's, #2090) it walks no further, and the search
-		// gets the rest. Under `lg_budget()` the share is as before (D25).
-		let capped = budget.cases.min(lg_budget().cases)
-		let units = capped / 1000 * p.walk_first + capped % 1000 * p.walk_first / 1000
-		let none: Vec[Vec[u32]] = []
-		let moves = units.checked_mul(p.walk.moves_per_unit) ?? 0
-		let walk = sv_walk(cnf.query, none, p.walk, moves)
-		spent = sv_walk_units(walk.moves, p.walk)
-		match sv_strategy_model(arena, facts, goal, cnf, walk) {
-			null => {},
-			answer => {
-				return SvEngineRun {
-					driven: SvDriven::Answer(answer),
-					work: spent,
-					path: "walk",
-					carried: [],
-					stats: sv_smt_stats_none(),
-				}
-			},
-		}
-		phases = walk.phases.clone()
-		first = "walk"
-	}
-	// The lineality reduction after the walk's short share, before the
-	// search (#4016): a model of a cut query, or the search itself ended
-	// early, is the run; else the search goes on with the rest.
-	let mut rest = budget
-	rest.cases = budget.cases - spent
-	let early = sv_strategy_lineality(arena, facts, goal, rest, cnf, p, phases)
-	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
-	let mut ran = false
 	let mut charged = 0
-	match early {
-		null => {},
-		cut => {
-			match cut.driven {
-				SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
-					// The pass is charged its half at most: a check of a
-					// cut query can spend past its share, and the search
-					// keeps the rest of the budget all the same.
-					charged = cut.work.min(rest.cases / 2)
-					spent += cut.work
-					first = sv_strategy_path(first, cut.path)
-				},
-				else => {
-					run = cut
-					ran = true
+	let mut phases: Vec[bool] = []
+	let mut path: String = ""
+	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
+	let mut searched = false
+	let mut ended = false
+	for stage in pipeline.stages {
+		let mut s = q.clone()
+		sv_stage_apply(stage, s)
+		if !sv_stage_runs(stage.name) {
+			q = s
+			continue
+		}
+		let left = budget.cases - charged
+		if left <= 0 {
+			break
+		}
+		if stage.name == "walk" {
+			if real {
+				continue
+			}
+			// The share is of the build-time budget at most: under a larger
+			// one (the rod's, #2090) the walk goes no further, and the stages
+			// after it get the rest. Under `lg_budget()` it is as before (D25).
+			let units = if stage.share > 0 {
+				sv_stage_cases(budget.cases.min(lg_budget().cases), left, stage.share)
+			} else {
+				left
+			}
+			let moves = units.checked_mul(s.walk.moves_per_unit) ?? 0
+			let walk = sv_walk(cnf.query, run.carried, s.walk, moves)
+			let used = sv_walk_units(walk.moves, s.walk)
+			match sv_strategy_model(arena, facts, goal, cnf, walk) {
+				null => {},
+				answer => {
+					return SvEngineRun {
+						driven: SvDriven::Answer(answer),
+						work: spent + used,
+						path: sv_strategy_path(path, "walk"),
+						carried: [],
+						stats: run.stats.clone(),
+					}
 				},
 			}
-		},
-	}
-	if !ran {
-		let mut left = budget
-		left.cases = rest.cases - charged
-		run = if p.cut_family == "turns" {
-			sv_strategy_turns(arena, facts, goal, left, cnf, p, phases)
-		} else {
-			sv_smt_search_cnf(arena, facts, goal, left, cnf, p, phases)
+			spent += used
+			charged += used
+			phases = walk.phases.clone()
+			path = sv_strategy_path(path, "walk")
+			continue
 		}
+		if ended && stage.name == "search" {
+			// The lineality pass ran the query's own search to its end.
+			ended = false
+			continue
+		}
+		ended = false
+		let mut share = budget
+		share.cases = sv_stage_cases(budget.cases, left, stage.share)
+		if stage.name == "lineality" {
+			let early = sv_strategy_lineality(arena, facts, goal, share, cnf, s, phases)
+			match early {
+				null => {},
+				cut => {
+					match cut.driven {
+						SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
+							// Charged its half at most: a check of a cut query
+							// can spend past its share, and the stages after it
+							// keep the rest of the budget all the same.
+							charged += cut.work.min(share.cases / 2)
+							spent += cut.work
+							path = sv_strategy_path(path, cut.path)
+						},
+						else => {
+							run = cut
+							run.work += spent
+							spent = run.work
+							charged += run.work.min(share.cases)
+							run.path = sv_strategy_path(path, run.path)
+							path = run.path.clone()
+							searched = true
+							ended = true
+							if !sv_stage_goes_on(run) {
+								return run
+							}
+						},
+					}
+				},
+			}
+			continue
+		}
+		run = if s.cut_family == "turns" {
+			sv_strategy_turns(arena, facts, goal, share, cnf, s, phases)
+		} else {
+			sv_smt_search_cnf(arena, facts, goal, share, cnf, s, phases)
+		}
+		charged += run.work.min(share.cases)
+		run.work += spent
+		spent = run.work
+		run.path = sv_strategy_path(path, run.path)
+		searched = true
+		if !sv_stage_goes_on(run) {
+			return run
+		}
+		path = run.path.clone()
 	}
-	run.work += spent
-	if first != "" {
-		run.path = sv_strategy_path(first, run.path)
+	if !searched {
+		run.work = spent
+		run.path = path
 	}
-	if !p.walk_after || real {
-		return run
-	}
-	match run.driven {
-		SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::OutsideTheTheory }) => return run,
-		// The step budget is spent: the walk would run past it (#2107).
-		SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManySteps }) => return run,
-		SvDriven::Answer(LgAnswer::Unknown { .. }) => {},
-		else => return run,
-	}
-	let rest = budget.cases - run.work
-	if rest <= 0 {
-		return run
-	}
-	let moves = rest.checked_mul(p.walk.moves_per_unit) ?? return run
-	let walk = sv_walk(cnf.query, run.carried, p.walk, moves)
-	let answer = sv_strategy_model(arena, facts, goal, cnf, walk) ?? return run
-	return SvEngineRun {
-		driven: SvDriven::Answer(answer),
-		work: run.work + sv_walk_units(walk.moves, p.walk),
-		path: sv_strategy_path(run.path, "walk"),
-		carried: [],
-		stats: run.stats.clone(),
-	}
+	return run
 }
 
 // --- Tests: the features of a query and the pipeline they pick, as the
@@ -1227,6 +1528,120 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		"  speed=3: false, noise 50, walk_first 500",
 	]
 	assert(out == expected.join("\n") + "\n")
+}
+
+test "a pipeline is read and shown as text, and one that is none refused" {
+	let mut out: String = ""
+	for text in [
+		"walk@250>lineality>search>walk",
+		"encode[pb=cuts]>cube>search[theory=simplex;cut_rounds=2]@500>hermite>search",
+		"fly",
+		"walk@0",
+		"walk@1001",
+		"cube>lattice",
+		"search[noise=2000]",
+		"search[stages=search]",
+		"search[theory]",
+	] {
+		let shown = match sv_pipeline_read(text) {
+			null => "refused",
+			read => sv_pipeline_shown(read ?? return),
+		}
+		out = out + f"{text}: {shown}\n"
+	}
+	let mut p = sv_params()
+	out = out + f"default: {sv_pipeline_shown(sv_strategy_pipeline(p))}\n"
+	p.pipeline = "walk-first"
+	p.walk_after = false
+	out = out + f"walk-first: {sv_pipeline_shown(sv_strategy_pipeline(p))}\n"
+	out = out
+		+ f"set: {sv_params_set(p, "stages", "cube>search")} {sv_pipeline_shown(sv_strategy_pipeline(p))}\n"
+	out = out + f"set none: {sv_params_set(p, "stages", "cube")} {p.stages}\n"
+	let expected = [
+		"walk@250>lineality>search>walk: walk@250>lineality>search>walk",
+		"encode[pb=cuts]>cube>search[theory=simplex;cut_rounds=2]@500>hermite>search: encode[pb=cuts]>cube>search[theory=simplex;cut_rounds=2]@500>hermite>search",
+		"fly: refused",
+		"walk@0: refused",
+		"walk@1001: refused",
+		"cube>lattice: refused",
+		"search[noise=2000]: refused",
+		"search[stages=search]: refused",
+		"search[theory]: refused",
+		"default: lineality>search>walk",
+		"walk-first: walk@250>lineality>search",
+		"set: true cube>search",
+		"set none: false cube>search",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "the pick's pipeline as a value answers as the pick does, and stages run in order" {
+	// `problem__003` is satisfiable and gets the walk first; `choice` has a
+	// disjunction. Each answers under its pick's pipeline written out as
+	// stages as under the pick, work and path alike; then pipelines that
+	// differ, on the dense file and on an unsatisfiable one.
+	let dense = sv_walk_test_problem003()
+	let choice = sv_walk_test_smt(
+		"sat",
+		"Int",
+		["x", "y"],
+		"(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n",
+	)
+	let unsat = sv_walk_test_smt(
+		"unsat",
+		"Int",
+		["x", "y"],
+		"(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n",
+	)
+	let mut out: String = ""
+	for (name, text) in [("dense", dense.clone()), ("choice", choice), ("unsat", unsat.clone())] {
+		let picked = sv_line(text, "new")
+		let staged = sv_line(text, "new:stages=walk@250>lineality>search>walk")
+		let plain = sv_line(text, "new:stages=lineality>search>walk")
+		out = out + f"{name}: {picked}; {staged}; {plain}\n"
+	}
+	for stages in ["walk", "search", "walk@500>search", "search@1>walk", "cube>gomory>search"] {
+		let a = sv_line(dense, f"new:stages={stages}")
+		let b = sv_line(unsat, f"new:stages={stages}")
+		out = out + f"{stages}: {a}; {b}\n"
+	}
+	// The pick's pipeline, written out, answers alike: the walk first on the
+	// dense file, the rest without it.
+	let expected = [
+		"dense: refuted 2/walk; refuted 2/walk; refuted 2152",
+		"choice: refuted 5; refuted 1/walk; refuted 5",
+		"unsat: proved 0/pre; proved 256/walk+pre; proved 0/pre",
+		"walk: refuted 2/walk; unknown (cases) 1024/walk",
+		"search: refuted 2152; proved 0/pre",
+		"walk@500>search: refuted 2/walk; proved 512/walk+pre",
+		"search@1>walk: refuted 165/walk; proved 0/pre",
+		"cube>gomory>search: refuted 2252; proved 0/pre",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "a query's class keys the table's row" {
+	// `problem__003` is one wide conjunction of large coefficients; `choice`
+	// has a disjunction.
+	let dense = sv_line(sv_walk_test_problem003(), "class")
+	let choice = sv_line(
+		sv_walk_test_smt(
+			"sat",
+			"Int",
+			["x", "y"],
+			"(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n",
+		),
+		"class",
+	)
+	let real = sv_line(sv_walk_test_smt("sat", "Real", ["x"], "(assert (< x 0))\n"), "class")
+	let table = "# a comment\nc-lin-big-dense walk@100>search\nd-lin-small-sparse  search@500 \n"
+	let rows = [
+		sv_strategy_table_row(table, "c-lin-big-dense"),
+		sv_strategy_table_row(table, "d-lin-small-sparse"),
+		sv_strategy_table_row(table, "real"),
+	]
+	let out = f"{dense}; {choice}; {real}; {rows.join("|")}"
+	assert(out == "class c-lin-big-dense; class d-lin-small-sparse; class real; walk@100>search|search@500|")
 }
 
 test "a walk first walks no further under a budget above the build-time one" {

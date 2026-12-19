@@ -4153,6 +4153,13 @@ touches = []
 views = ["query: borrowed", "log: borrowed"]
 signature = "(query: ref SvQuery, log: ref Vec[SvStep]) -> SvVerdict"
 
+[fn."sv_class_line"]
+sync = "inferred"
+panics = true
+places = true
+views = ["source: borrowed"]
+signature = "(source: String) -> String"
+
 [fn."sv_cnf"]
 sync = "inferred"
 panics = true
@@ -4724,6 +4731,13 @@ panics = true
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref SvCnf) -> SvFeatures"
+
+[fn."sv_features_class"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["f: borrowed", "base: borrowed"]
+signature = "(f: ref SvFeatures, base: ref SvParams) -> String"
 
 [fn."sv_features_shown"]
 sync = "inferred"
@@ -5674,6 +5688,22 @@ panics = true
 touches = []
 views = ["x: borrowed", "y: borrowed"]
 signature = "(x: ref Vec[i64], y: ref Vec[i64], width: i64, opposite: bool) -> i64"
+
+[fn."sv_pipeline_read"]
+sync = "inferred"
+mixed = ["text"]
+panics = true
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> SvPipeline?"
+
+[fn."sv_pipeline_shown"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["pipeline: borrowed"]
+signature = "(pipeline: ref SvPipeline) -> String"
 
 [fn."sv_pow2"]
 sync = "inferred"
@@ -6630,6 +6660,48 @@ touches = []
 views = ["srcs: borrowed"]
 signature = "(srcs: ref Vec[SvSrc]) -> String"
 
+[fn."sv_stage_apply"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["stage: borrowed"]
+signature = "(stage: ref SvStage, mut p: SvParams) -> bool"
+
+[fn."sv_stage_cases"]
+sync = "inferred"
+panics = true
+touches = []
+inferred = ["!(share <= 0) || result == left"]
+signature = "(total: i64, left: i64, share: i64) -> i64"
+
+[fn."sv_stage_goes_on"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["run: borrowed"]
+signature = "(run: ref SvEngineRun) -> bool"
+
+[fn."sv_stage_known"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> bool"
+
+[fn."sv_stage_read"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> SvStage?"
+
+[fn."sv_stage_runs"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> bool"
+
 [fn."sv_status"]
 sync = "inferred"
 panics = false
@@ -6711,6 +6783,13 @@ touches = []
 views = ["f: borrowed", "base: borrowed"]
 signature = "(f: ref SvFeatures, base: ref SvParams) -> SvParams"
 
+[fn."sv_strategy_pipeline"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["p: borrowed"]
+signature = "(p: ref SvParams) -> SvPipeline"
+
 [fn."sv_strategy_run"]
 sync = "inferred"
 locks = "?"
@@ -6733,6 +6812,19 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(n: i64) -> i64"
+
+[fn."sv_strategy_table"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."sv_strategy_table_row"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["table: borrowed", "class: borrowed"]
+signature = "(table: String, class: String) -> String"
 
 [fn."sv_strategy_test_each"]
 sync = "inferred"
@@ -8110,7 +8202,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64", "lattice: bool", "lattice_coefficient: i64"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64", "lattice: bool", "lattice_coefficient: i64", "stages: String"]
 compares = true
 equates = true
 hashes = true
@@ -8149,6 +8241,13 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvPipeline"]
+pub = true
+fields = ["stages: Vec[SvStage]"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvPivoted"]
 pub = true
@@ -8336,6 +8435,13 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvStage"]
+pub = true
+fields = ["name: String", "settings: Vec[String]", "share: i64"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvStaged"]
 variants = ["Answer(SvChecked)", "Big(i64, bool)", "Small(i64)"]
