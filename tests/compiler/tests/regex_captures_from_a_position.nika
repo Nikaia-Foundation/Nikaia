@@ -1,4 +1,4 @@
-// `re.captures(s; from: p)` (ADR-regex-1 D3, ADR-text-positions-v3 D2, #673):
+// `re.captures(s; from: p)` (ADR-regex-v2 D3, ADR-text-positions-v3 D2, #673):
 // the groups of the first match at or after a position of `s`, each group's
 // positions those of `s`, so a scan over a multibyte text goes on from the
 // end of the previous match.
