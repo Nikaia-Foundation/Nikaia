@@ -874,12 +874,21 @@ fn check_core_value_copies[H: CheckHost](
 	func: ref Expr,
 	args: ref Vec[Expr],
 	span: ref Span,
+	receiver: ref Expr?,
 ) sync {
-	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? return
+	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? []
 	let params: Vec[FnArg] = check_core_comptime_fn_args(world, name)
 	let mut values: Vec[(String, String, String)] = []
 	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
 	let mut whole = true
+	// **A `comptime? self` on a build-time receiver** (ADR-specialization-1
+	// D1, #4115) is one more value of the copy, named `self`.
+	if receiver != null {
+		let on = receiver ?? return
+		if check_core_receiver_maybe(world, name) && check_core_known_by_rule(state, world, on) {
+			check_core_receiver_value(state, world, host, on, span, values, built)
+		}
+	}
 	for slot in slots {
 		if slot >= args.len() as i64 || slot >= params.len() as i64 {
 			whole = false
@@ -1034,25 +1043,19 @@ fn check_core_record_copy(
 	}
 }
 
-/// **A call of a method with a `comptime? self` on a build-time receiver**
-/// (ADR-specialization-1 D1, #4115): the call goes to the method's copy for
-/// the receiver's value, as a `comptime?` argument goes to its function's.
-/// A receiver the rule does not know, or the build can't hold, goes to the
-/// method as written, and nothing is said.
-fn check_core_receiver_copies[H: CheckHost](
+/// **The value of a `comptime? self`** (ADR-specialization-1 D1, #4115),
+/// read as a `comptime` of its own frame, as an argument of a `comptime?`
+/// parameter is: one the build can't compute or hold goes to the method as
+/// written, and nothing is said.
+fn check_core_receiver_value[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
 	receiver: ref Expr,
 	span: ref Span,
+	mut values: Vec[(String, String, String)],
+	mut built: collections::BTreeMap[String, BuildValue],
 ) sync {
-	if !check_core_receiver_maybe(world, key) {
-		return
-	}
-	if !check_core_known_by_rule(state, world, receiver) {
-		return
-	}
 	let at = check_span_at(world, receiver, span)
 	let start = at.start as i64
 	let outer = state.facts.comptime_values.remove(start)
@@ -1073,12 +1076,10 @@ fn check_core_receiver_copies[H: CheckHost](
 		state.facts.comptime_values.insert(start, kept)
 	}
 	let (below, written) = value ?? return
-	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
+	values.push(("self", below, written))
 	if came_to != null {
 		built.insert("self", came_to ?? return)
 	}
-	let values: Vec[(String, String, String)] = [("self", below, written)]
-	check_core_record_copy(state, key, node_key(receiver), values, built)
 }
 
 /// Whether `key` (`Type::method`) names a method of this file with a
@@ -1115,6 +1116,21 @@ fn check_core_comptime_fn_args(world: ref CheckWorld, name: ref String) -> Vec[F
 				let called = written ?? continue
 				if world.here.text(called) == name {
 					return args.clone()
+				}
+			},
+			// A method's, keyed `Type::method` (#4115).
+			Item::Impl { target, methods, trait_name: null, .. } => {
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, args, .. } => {
+							let called = written ?? continue
+							if f"{owner}::{world.here.text(called)}" == name {
+								return args.clone()
+							}
+						},
+						else => {},
+					}
 				}
 			},
 			else => {},

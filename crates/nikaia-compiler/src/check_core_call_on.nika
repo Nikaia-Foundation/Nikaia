@@ -2129,10 +2129,11 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.method_types = []
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
-	// **A `comptime? self` on a build-time receiver goes to its copy**
-	// (ADR-specialization-1 D1, #4115).
-	if world.own.functions.contains_key(key) {
-		check_core_receiver_copies(state, world, host, key, receiver, span)
+	// **A method's `comptime`, `comptime?` and `comptime? self` values go to
+	// its copy** (ADR-333 D3, ADR-specialization-1 D1, #4115).
+	if state.comptime_params.contains_key(key) {
+		let on: Expr? = receiver.clone()
+		check_core_value_copies(state, world, host, key, receiver, args, span, on)
 	}
 	// **A walk made with `race:` ends in `map` or `for_each`, directly
 	// after `par_iter`** (ADR-async-v7 D48): any other step is `NK2130`.

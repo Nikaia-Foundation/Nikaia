@@ -537,15 +537,20 @@ pub(crate) fn check_core_comptime_nullable(ty: &Ty) -> bool { matches!(ty, Ty::N
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, func: &Expr, args: &[Expr], span: &Span) {
-    let slots: Vec<i64> = match match state.comptime_params.get(nikaia_std::index::as_text(&name)) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, func: &Expr, args: &[Expr], span: &Span, receiver: Option<&Expr>) {
+    let slots: Vec<i64> = nikaia_std::index::or(match state.comptime_params.get(nikaia_std::index::as_text(&name)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    }, || vec![].into());
     let params: Vec<FnArg> = check_core_comptime_fn_args(world, name);
     #[allow(unused_mut)] let mut values: Vec<(String, String, String)> = vec![];
     let mut built: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
     let mut whole = true;
+    if receiver.is_some() {
+        let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
+        if check_core_receiver_maybe(world, name) && check_core_known_by_rule(&state, world, on) { check_core_receiver_value(state, world, host, on, span, &mut values, &mut built); }
+    }
     values.reserve(slots.iter().size_hint().0); for slot in slots.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let slot = *slot;
         if slot >= args.len() as i64 || slot >= params.len() as i64 {
@@ -657,9 +662,7 @@ pub(crate) fn check_core_record_copy(state: &mut CheckState, name: &str, at: i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_receiver_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, receiver: &Expr, span: &Span) {
-    if !check_core_receiver_maybe(world, key) { return; }
-    if !check_core_known_by_rule(&state, world, receiver) { return; }
+pub(crate) fn check_core_receiver_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, span: &Span, values: &mut Vec<(String, String, String)>, built: &mut collections::BTreeMap<String, BuildValue>) {
     let at = check_span_at(world, receiver, span);
     let start = at.start as i64;
     let outer = state.facts.comptime_values.remove(&start);
@@ -686,10 +689,8 @@ pub(crate) fn check_core_receiver_copies<H: CheckHost>(state: &mut CheckState, w
         state.facts.comptime_values.insert(start, kept);
     }
     let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => return };
-    let mut built: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
+    values.push((String::from("self"), below, written));
     if came_to.is_some() { built.insert(String::from("self"), match came_to { Some(__nikaia_value) => __nikaia_value, None => return }); }
-    let values: Vec<(String, String, String)> = vec![(String::from("self"), below, written)];
-    check_core_record_copy(state, key, node_key(receiver), values, built);
 }
 
 pub(crate) fn check_core_receiver_maybe(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool {
@@ -722,6 +723,19 @@ pub(crate) fn check_core_comptime_fn_args(world: &CheckWorld<'_, '_, '_, '_, '_,
                 let written = *written;
                 let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if world.here.text(called) == name { return args.copy_owned(); }
+            },
+            Item::Impl { target, methods, trait_name: None, .. } => {
+                let owner = world.here.text(target.name);
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name: written, args, .. } => {
+                            let written = *written;
+                            let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if ::core::convert::identity(match (AsRef::<str>::as_ref(&(owner)), AsRef::<str>::as_ref(&(world.here.text(called))), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) { return args.copy_owned(); }
+                        },
+                        _ => { },
+                    }
+                }
             },
             _ => { },
         }

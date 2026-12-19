@@ -246,12 +246,15 @@ impl EmitState {
 		declared_by: String?,
 		bridged: bool?,
 	) sync throws {
-		// **The copies of a method with a `comptime? self`**
-		// (ADR-specialization-1 D1, #4115): one per receiver the checker
-		// found it called on, beside the method as written.
+		// **The copies of a method with a `comptime? self`, a `comptime?`
+		// or a `comptime` parameter** (ADR-specialization-1 D1, ADR-333 D3,
+		// #4115): one per set of values the checker found it called with,
+		// beside the method as written - but for a `comptime` parameter,
+		// which only its copies have.
 		if walk.value_copy == null {
-			for copy in self.emit_item_method_copies(world, method, target) {
-				walk.value_copy = copy
+			for (copy, names) in self.emit_item_method_copies(world, method, target) {
+				walk.value_copy = copy.clone()
+				walk.value_bound = names.clone()
 				self.emit_item_method(
 					world,
 					walk,
@@ -265,6 +268,10 @@ impl EmitState {
 				)
 				out.push("\n")
 				walk.value_copy = null
+				walk.value_bound = []
+			}
+			if emit_takes_a_value_in(world, method.node) {
+				return
 			}
 		}
 		let carries = self.emit_item_carries(method.span.start)
@@ -286,36 +293,36 @@ impl EmitState {
 		out.record(method.span, st)
 	}
 
-	/// The copies the checker made of `method` of `target` for its
-	/// `comptime? self` (#4115): the receiver stays `self`, so a copy binds
-	/// only its other parameters.
+	/// The copies the checker made of `method` of `target` (#4115), each
+	/// with the parameters it binds: the receiver stays `self`, so a copy
+	/// binds only its other parameters.
 	fn emit_item_method_copies(
 		ref self,
 		world: ref EmitWorld,
 		method: ref Spanned[Item],
 		target: ref String,
-	) -> Vec[EmitPair] {
+	) -> Vec[(EmitPair, Vec[String])] {
 		let named: winnow_grammar::Symbol? = match method.node {
-			Item::Fn { name, receiver, .. } => {
-				if !(receiver?.maybe_comptime ?? false) {
-					return []
-				}
-				name
-			},
+			Item::Fn { name, .. } => name,
 			else => null,
+		}
+		if self.facts.value_copies.is_empty() {
+			return []
 		}
 		let held = named ?? return []
 		let key = f"{target}::{world.words.resolve(held)}"
-		let mut copies: Vec[EmitPair] = []
+		let mut copies: Vec[(EmitPair, Vec[String])] = []
 		for ((written, suffix), values) in self.facts.value_copies {
 			if written == key {
 				let mut lets: String = ""
+				let mut names: Vec[String] = []
 				for (parameter, below, value) in values {
 					if parameter != "self" {
 						lets.push_str(f"#[allow(unused_variables)] let {escaped_name(parameter)}: {below} = {value}; ")
+						names.push(parameter.clone())
 					}
 				}
-				copies.push(EmitPair { first: suffix.clone(), second: lets })
+				copies.push((EmitPair { first: suffix.clone(), second: lets }, names))
 			}
 		}
 		return copies

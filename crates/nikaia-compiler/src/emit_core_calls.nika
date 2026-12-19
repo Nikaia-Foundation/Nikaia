@@ -2868,6 +2868,20 @@ impl EmitState {
 		return true
 	}
 
+	/// **The copy a method call on `on_node` goes to** (ADR-specialization-1
+	/// D1, #4115): inside a copy, the one for that copy's values.
+	fn emit_call_method_copy(ref self, walk: ref EmitWalk, on_node: i64) -> String? {
+		let mut value_copy: String? = self.facts.value_copy_calls.get(on_node)?.clone()
+		if walk.value_copy != null {
+			let within = (walk.value_copy?.first ?? "").clone()
+			let copied: String? = self.facts.value_copy_calls_in.get(f"{on_node}:{within}")?.clone()
+			if copied != null {
+				value_copy = copied
+			}
+		}
+		return value_copy
+	}
+
 	fn emit_core_method_call_body[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -4138,16 +4152,7 @@ impl EmitState {
 			out.push(f".{written}")
 			// **The copy for a build-time receiver** (ADR-specialization-1
 			// D1, #4115): inside a copy, the one for that copy's values.
-			let mut value_copy: String? = self.facts.value_copy_calls.get(on_node)?.clone()
-			if walk.value_copy != null {
-				let within = (walk.value_copy?.first ?? "").clone()
-				let copied: String? = self.facts.value_copy_calls_in
-					.get(f"{on_node}:{within}")
-					?.clone()
-				if copied != null {
-					value_copy = copied
-				}
-			}
+			let value_copy: String? = self.emit_call_method_copy(walk, on_node)
 			if receiver != null && value_copy != null {
 				out.push(value_copy ?? "")
 			}
@@ -4258,6 +4263,12 @@ impl EmitState {
 			&& self.facts.kept_failure_ends.contains(on_node)
 			&& self.facts.failing_item_receivers.contains_key(on_node)
 		out.push(through_prefix)
+		// **A copy takes no argument it binds** (ADR-333 D3, #4115).
+		let copied: String? = self.emit_call_method_copy(walk, on_node)
+		if receiver != null && copied != null {
+			let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+			walk.comptime_skipped = emit_bound_slots_of(world, self.facts, callee, copied ?? "")
+		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
 		out.push(through_suffix)
 		if grown != "" {

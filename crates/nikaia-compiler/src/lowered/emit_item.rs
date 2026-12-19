@@ -137,15 +137,18 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_item_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, lifetimes: EmitLifetimes, target: &str, declared_by: Option<&str>, bridged: Option<bool>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if walk.value_copy.is_none() {
-            for copy in self.emit_item_method_copies(world, method, target) {
-                walk.value_copy = Some(copy);
+            for (copy, names) in self.emit_item_method_copies(world, method, target) {
+                walk.value_copy = Some(copy.clone());
+                walk.value_bound = names.copy_owned();
                 self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), target, (match declared_by {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
                 }).as_deref(), bridged)?;
                 out.push("\n");
                 walk.value_copy = None;
+                walk.value_bound = vec![];
             }
+            if emit_takes_a_value_in(world, &method.node) { return Ok(()); }
         }
         let carries = self.emit_item_carries(i64::from(method.span.start));
         let st = out.mark();
@@ -155,23 +158,26 @@ impl EmitState {
         Ok(())
     }
     #[inline(always)]
-    pub(crate) fn emit_item_method_copies(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, method: &Spanned<Item>, target: &str) -> Vec<EmitPair> {
+    pub(crate) fn emit_item_method_copies(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, method: &Spanned<Item>, target: &str) -> Vec<(EmitPair, Vec<String>)> {
         let named: Option<winnow_grammar::Symbol> = match &method.node {
-            Item::Fn { name, receiver, .. } => {
-                let name = *name;
-                if !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false) { return vec![]; }
-                name
-            },
+            Item::Fn { name, .. } => { let name = *name; name },
             _ => None,
         };
+        if self.facts.value_copies.is_empty() { return vec![]; }
         let held = match named { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let key = format!("{}::{}", target, world.words.resolve(held));
-        let mut copies: Vec<EmitPair> = vec![];
+        let mut copies: Vec<(EmitPair, Vec<String>)> = vec![];
         for ((written, suffix), values) in self.facts.value_copies.iter() {
             if *written == key {
                 let mut lets: String = String::from("");
-                for (parameter, below, value) in values.iter() { if parameter != "self" { { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("#[allow(unused_variables)] let {}: {} = {}; ", escaped_name(parameter), below, value)); }; } }
-                copies.push(EmitPair { first: nikaia_std::block::Text::from(suffix.to_string()), second: lets });
+                let mut names: Vec<String> = vec![];
+                for (parameter, below, value) in values.iter() {
+                    if parameter != "self" {
+                        { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("#[allow(unused_variables)] let {}: {} = {}; ", escaped_name(parameter), below, value)); };
+                        names.push(nikaia_std::block::Text::from(parameter.to_string()));
+                    }
+                }
+                copies.push((EmitPair { first: nikaia_std::block::Text::from(suffix.to_string()), second: lets }, names));
             }
         }
         copies
