@@ -330,6 +330,24 @@ impl SourceMap {
         self
     }
 
+    /// Its ranges and checks, for `modules_emit_reading` to place (#4160).
+    pub fn into_parts(
+        self,
+    ) -> (
+        Vec<nikaia_compiler::emit_out::EmitMapEntry>,
+        Vec<nikaia_compiler::emit_out::EmitCheck>,
+    ) {
+        (self.entries, self.checks)
+    }
+
+    /// A map of ranges and checks already placed in their file.
+    pub fn from_parts(
+        entries: Vec<nikaia_compiler::emit_out::EmitMapEntry>,
+        checks: Vec<nikaia_compiler::emit_out::EmitCheck>,
+    ) -> SourceMap {
+        SourceMap { entries, checks }
+    }
+
     /// Take everything `other` holds, which is already placed.
     pub fn extend(&mut self, other: SourceMap) {
         self.entries.extend(other.entries);
