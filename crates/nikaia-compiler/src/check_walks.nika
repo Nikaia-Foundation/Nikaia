@@ -810,8 +810,86 @@ fn check_walks_lock_door(
 			}
 			check_walks_resource_door(state, value, receiver, door, config, words, walking)
 		},
+		Expr::Call { func, args, config, .. } => {
+			let called = match func {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => "",
+			}
+			if config.len() != 0 || (called != "update_all" && called != "access_all") {
+				return CheckWalksDoor::NotADoor
+			}
+			check_walks_doors_over_locks(state, value, called == "update_all", args, words, walking)
+		},
 		else => CheckWalksDoor::NotADoor,
 	}
+}
+
+/// **A door over several locks** (ADR-281 D17, D18; ADR-288 D23):
+/// `update_all` writes each lock it is handed and `access_all` reads each,
+/// named by its binding as a door on one lock is, so two such doors meet
+/// where they share a lock and not otherwise. A lock that is not a bare name
+/// of a local or parameter holding one is a lock no name says, which meets
+/// every lock. Its entry in `std`'s ledger has no signature (D17), so the
+/// ledger walk could not name them.
+fn check_walks_doors_over_locks(
+	state: ref CheckState,
+	value: ref Expr,
+	write: bool,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	let mut reaches: Vec[Reached] = []
+	for arg in args {
+		let lambda = match arg {
+			Expr::Closure { .. } => true,
+			else => false,
+		}
+		if !lambda {
+			reaches.push(Reached {
+				kind: "lock",
+				named: check_walks_lock_named(state, arg, words),
+				unknown: false,
+				write: write,
+				how: "",
+			})
+		}
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: if write { "update_all" } else { "access_all" },
+	})
+}
+
+// The binding a door over several locks names a lock by: a bare name whose
+// type is `SharedMut` or `Locked`, else none.
+fn check_walks_lock_named(
+	state: ref CheckState,
+	arg: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	let name = match arg {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return null,
+	}
+	let held = state.lookup(name) ?? return null
+	let lock = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	if lock != "SharedMut" && lock != "Locked" {
+		return null
+	}
+	return name
 }
 
 // A method of a channel's end, a task handle or a child process called on

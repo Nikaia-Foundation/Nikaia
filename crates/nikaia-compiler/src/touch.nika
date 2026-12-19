@@ -883,11 +883,60 @@ fn methods_reach(
 	doors: ref LockDoors,
 	mut reach: Reach,
 ) {
-	let known = resolved ?? return
+	let named = !doors.named.is_empty() && !doors.other
+	// A body that calls no method may still open doors over several locks
+	// (`update_all`), so the named doors below are written either way.
+	match resolved {
+		null => {},
+		known => methods_resolved(known, own, library, doors, named, reach),
+	}
+	if named {
+		// A door over several locks came in through its `std` entry as a
+		// lock no name says (`update_all`, which has no signature, ADR-281
+		// D17); every door the body opens is named here instead.
+		reach.outside.retain(fn(touch) {
+			touch.kind != "lock" || touch.parameter != null || touch.named != null
+		})
+		for touch in doors.named {
+			if !holds_touch(reach.outside, touch) {
+				reach.outside.push(touch.clone())
+			}
+		}
+	}
+	for call in doors.bound_calls {
+		let contract = library.functions[f"{call.owner}::{call.method}"]
+		if !touches_said(contract) {
+			continue
+		}
+		for touch in contract?.touches ?? [] {
+			if of_self(touch) {
+				let mine = Touch {
+					kind: touch.kind.clone(),
+					parameter: call.param.clone(),
+					named: null,
+					write: touch.write,
+					how: touch.how.clone(),
+				}
+				if !holds_touch(reach.outside, mine) {
+					reach.outside.push(mine)
+				}
+			}
+		}
+	}
+}
+
+// What the method calls the type checker resolved reach (`methods_reach`).
+fn methods_resolved(
+	known: ref MethodsCalled,
+	own: ref Ledger,
+	library: ref Ledger,
+	doors: ref LockDoors,
+	named: bool,
+	mut reach: Reach,
+) {
 	if known.unseen {
 		reach.unknown = true
 	}
-	let named = !doors.named.is_empty() && !doors.other
 	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for callee in known.resolved {
 		if own.functions.contains_key(callee) {
@@ -913,33 +962,6 @@ fn methods_reach(
 			}
 		} else {
 			absorb(library.functions[callee], [], none, reach)
-		}
-	}
-	if named {
-		for touch in doors.named {
-			if !holds_touch(reach.outside, touch) {
-				reach.outside.push(touch.clone())
-			}
-		}
-	}
-	for call in doors.bound_calls {
-		let contract = library.functions[f"{call.owner}::{call.method}"]
-		if !touches_said(contract) {
-			continue
-		}
-		for touch in contract?.touches ?? [] {
-			if of_self(touch) {
-				let mine = Touch {
-					kind: touch.kind.clone(),
-					parameter: call.param.clone(),
-					named: null,
-					write: touch.write,
-					how: touch.how.clone(),
-				}
-				if !holds_touch(reach.outside, mine) {
-					reach.outside.push(mine)
-				}
-			}
 		}
 	}
 }
@@ -1165,6 +1187,42 @@ fn door_at(
 					}
 				} else if !doors.values.contains(on) {
 					doors.other = true
+				}
+			}
+		}
+		// A door over several locks (ADR-281 D17, D18) is a door on each
+		// lock it is handed: `update_all` writes them, `access_all` reads
+		// them (ADR-288 D23).
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Variable(name, _) => names.resolve(name).clone(),
+				else => "",
+			}
+			if called == "update_all" || called == "access_all" {
+				for arg in args {
+					match arg {
+						Expr::Closure { .. } => {},
+						Expr::Variable(name, _) => {
+							let on = names.resolve(name).clone()
+							if doors.locks.contains(on) {
+								let touch = Touch {
+									kind: "lock",
+									parameter: on,
+									named: null,
+									write: called == "update_all",
+									how: "",
+								}
+								if !holds_touch(doors.named, touch) {
+									doors.named.push(touch)
+								}
+							} else if !doors.values.contains(on) {
+								doors.other = true
+							}
+						},
+						else => {
+							doors.other = true
+						},
+					}
 				}
 			}
 		}

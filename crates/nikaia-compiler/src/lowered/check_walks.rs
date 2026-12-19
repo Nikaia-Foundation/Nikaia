@@ -481,8 +481,45 @@ pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &wi
             }
             check_walks_resource_door(state, value, receiver, &door, config, words, walking)
         },
+        Expr::Call { func, args, config, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let called = match func {
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                _ => String::from(""),
+            };
+            if !config.is_empty() || called != "update_all" && called != "access_all" { return CheckWalksDoor::NotADoor; }
+            check_walks_doors_over_locks(state, value, called == "update_all", args, words, walking)
+        },
         _ => CheckWalksDoor::NotADoor,
     }
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_doors_over_locks(state: &CheckState, value: &Expr, write: bool, args: &[Expr], words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+    let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in(value, words, &mut mentions);
+    let mut reaches: Vec<Reached> = vec![];
+    for arg in args.iter() {
+        let lambda = matches!(arg, Expr::Closure { .. });
+        if !lambda { reaches.push(Reached { kind: String::from("lock"), named: check_walks_lock_named(state, arg, words), unknown: false, write, how: String::from("") }); }
+        let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
+        for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
+    }
+    CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: if write { String::from("update_all") } else { String::from("access_all") } })
+}
+
+pub(crate) fn check_walks_lock_named(state: &CheckState, arg: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let name = match arg {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+        _ => return None,
+    };
+    let held = match state.lookup(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let lock = match held {
+        Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return None,
+    };
+    if lock != "SharedMut" && lock != "Locked" { return None; }
+    Some(name)
 }
 
 #[inline(always)]

@@ -421,9 +421,30 @@ pub(crate) fn locks_handed(contract: Option<&FnContract>, bindings: &[Option<Str
 }
 
 pub(crate) fn methods_reach(resolved: Option<&MethodsCalled>, own: &Ledger, library: &Ledger, doors: &LockDoors, reach: &mut Reach) {
-    let known = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
-    if known.unseen { reach.unknown = true; }
     let named = !doors.named.is_empty() && !doors.other;
+    match resolved {
+        None => { },
+        Some(known) => { methods_resolved(known, own, library, doors, named, reach); },
+    }
+    if named {
+        reach.outside.retain(|touch| { touch.kind != "lock" || touch.parameter.is_some() || touch.named.is_some() });
+        for touch in doors.named.iter() { if !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } }
+    }
+    for call in doors.bound_calls.iter() {
+        let contract = *nikaia_std::index::get(&library.functions, &(format!("{}::{}", call.owner, call.method)));
+        if !touches_said(contract) { continue; }
+        for touch in nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| &__nikaia_it.touches), || &[][..]) {
+            if of_self(touch) {
+                let mine = Touch { kind: nikaia_std::block::Text::from(touch.kind.to_string()), parameter: Some(nikaia_std::block::Text::from(call.param.to_string())), named: None, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) };
+                if !holds_touch(&reach.outside, &mine) { reach.outside.push(mine); }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn methods_resolved(known: &MethodsCalled, own: &Ledger, library: &Ledger, doors: &LockDoors, named: bool, reach: &mut Reach) {
+    if known.unseen { reach.unknown = true; }
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for callee in known.resolved.iter() {
         if own.functions.contains_key(nikaia_std::index::as_text(&callee)) { reach.calls.insert(nikaia_std::block::Text::from(callee.to_string())); } else if covered_by_bound_calls(callee, *nikaia_std::index::get(&library.functions, callee), doors) { for touch in nikaia_std::index::or((*nikaia_std::index::get(&library.functions, callee)).as_ref().map(|__nikaia_it| &__nikaia_it.touches), || &[][..]) { if !of_self(touch) && !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } } } else if named && (callee.starts_with("SharedMut::") || callee.starts_with("Locked::")) {
@@ -434,17 +455,6 @@ pub(crate) fn methods_reach(resolved: Option<&MethodsCalled>, own: &Ledger, libr
             }
             for touch in nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| &__nikaia_it.touches), || &[][..]) { if touch.kind != "lock" && !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } }
         } else { absorb(*nikaia_std::index::get(&library.functions, callee), &vec![], &none, reach); }
-    }
-    if named { for touch in doors.named.iter() { if !holds_touch(&reach.outside, touch) { reach.outside.push(touch.clone()); } } }
-    for call in doors.bound_calls.iter() {
-        let contract = *nikaia_std::index::get(&library.functions, &(format!("{}::{}", call.owner, call.method)));
-        if !touches_said(contract) { continue; }
-        for touch in nikaia_std::index::or(contract.as_ref().map(|__nikaia_it| &__nikaia_it.touches), || &[][..]) {
-            if of_self(touch) {
-                let mine = Touch { kind: nikaia_std::block::Text::from(touch.kind.to_string()), parameter: Some(nikaia_std::block::Text::from(call.param.to_string())), named: None, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) };
-                if !holds_touch(&reach.outside, &mine) { reach.outside.push(mine); }
-            }
-        }
     }
 }
 
@@ -563,6 +573,29 @@ pub(crate) fn door_at(expr: &Expr, names: &winnow_grammar::InternerContext, hole
                     let touch = Touch { kind: String::from("lock"), parameter: Some(on), named: None, write, how };
                     if !holds_touch(&doors.named, &touch) { doors.named.push(touch); }
                 } else if !doors.values.contains(nikaia_std::index::as_text(&on)) { doors.other = true; }
+            }
+        },
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let called = match func {
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(names.resolve(name).to_string()) },
+                _ => String::from(""),
+            };
+            if called == "update_all" || called == "access_all" {
+                for arg in args.iter() {
+                    match arg {
+                        Expr::Closure { .. } => { },
+                        Expr::Variable(name, _) => {
+                            let name = *name;
+                            let on = nikaia_std::block::Text::from(names.resolve(name).to_string());
+                            if doors.locks.contains(nikaia_std::index::as_text(&on)) {
+                                let touch = Touch { kind: String::from("lock"), parameter: Some(on), named: None, write: called == "update_all", how: String::from("") };
+                                if !holds_touch(&doors.named, &touch) { doors.named.push(touch); }
+                            } else if !doors.values.contains(nikaia_std::index::as_text(&on)) { doors.other = true; }
+                        },
+                        _ => { doors.other = true; },
+                    }
+                }
             }
         },
         Expr::SafeMethod { method, .. } => {
