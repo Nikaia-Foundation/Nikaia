@@ -1,6 +1,16 @@
-// no harness: pairs: its contract waits for its frame
+#[cfg(kani)]
+#[kani::proof_for_contract(pairs)]
+#[kani::stub_verified(inc)]
+#[kani::unwind(9)]
+fn __nikaia_kani_pairs() {
+    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&kani::vec::any_vec::<u8, 8>()); v });
+    let a1 = kani::any::<i64>();
+    let _ = pairs(&mut a0, a1);
+    ::core::mem::forget(a0);
+}
 #[cfg(kani)]
 #[kani::proof_for_contract(inc)]
+#[kani::stub_verified(pairs)]
 #[kani::unwind(9)]
 fn __nikaia_kani_inc() {
     let a0 = kani::any::<i64>();
@@ -9,8 +19,9 @@ fn __nikaia_kani_inc() {
 #[cfg(kani)]
 #[kani::proof]
 #[kani::stub_verified(inc)]
+#[kani::stub_verified(pairs)]
 #[kani::unwind(9)]
 fn __nikaia_kani_bump() {
-    let mut a0 = Vec::<u8>::from(kani::vec::any_vec::<u8, 8>());
+    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&kani::vec::any_vec::<u8, 8>()); v });
     let _ = bump(&mut a0);
 }
