@@ -2430,6 +2430,17 @@ mod order_lowered {
 pub use order_lowered::*;
 
 #[allow(unsafe_code)]
+mod package_plan_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/package_plan.rs");
+}
+#[allow(unused_imports)]
+pub use package_plan_lowered::*;
+
+#[allow(unsafe_code)]
 mod panics_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3767,6 +3778,10 @@ pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
 }
+pub mod package_plan {
+    #[allow(unused_imports)]
+    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_taken};
+}
 pub mod panics {
     #[allow(unused_imports)]
     pub use super::{PanicFacts, PanicReach, PanicsGraph, unit_panics, panics_callees_first, panics_settle, panics_worth, panics_of_task, places_of_task};
@@ -4094,4 +4109,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f4ba0dc637b865dea43b898df816e6f30d53699a433c7f1d4c711a6fe93926f0";
+pub const LOWERED_DIGEST: &str = "f145f108122accc4fa1279d5cdcb0ddf074c070c32194c031b28fa25e436a463";
