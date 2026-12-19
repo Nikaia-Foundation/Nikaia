@@ -6,6 +6,9 @@
 // of glue above two that no analysis read since, writes their deletion
 // into the log, and the log is still checked (`proved`, #4155). Without
 // it the first deletion comes after 2000 conflicts, and none is deleted.
+// Every constraint is watched (`pb_watch=0`, the default): a falsified
+// literal visits only the constraints that watch it. Counted
+// (`pb_watch` above every size), it visits every constraint it occurs in.
 use logic
 
 // The SMT-LIB file of the 3-colouring of the graph of `n` vertices and `m`
@@ -54,5 +57,6 @@ fn colouring(n: i64, m: i64, seed: i64) -> String {
 fn main() throws {
 	let file = colouring(120, 280, 2)
 	println(f"reduced: {logic::sv_line_stats(file.clone(), "new:reduce_first=100", true)}")
-	println(f"default: {logic::sv_line_stats(file, "new", true)}")
+	println(f"default: {logic::sv_line_stats(file.clone(), "new", true)}")
+	println(f"counted: {logic::sv_line_stats(file, "new:pb_watch=1048576", true)}")
 }

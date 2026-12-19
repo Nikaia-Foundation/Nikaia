@@ -34,12 +34,13 @@ pub struct SvSmtStats {
     pub(crate) pb_conflicts: i64,
     pub(crate) cuts: i64,
     pub(crate) cuts_deleted: i64,
+    pub(crate) pb_visits: i64,
     pub(crate) fallbacks: i64,
     pub(crate) clause_reasons: i64,
     pub(crate) too_large: i64,
 }
 
-pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, fallbacks: 0, clause_reasons: 0, too_large: 0 } }
+pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0 } }
 
 pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
     let mut text = format!("conflicts {}, theory conflicts {}, lemmas {} (repeated {}), decisions {}, restarts {}", st.conflicts, st.theory_conflicts, st.lemmas, st.repeated, st.decisions, st.restarts);
@@ -48,7 +49,7 @@ pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
         if st.resumed > 0 { text = format!("{}, resumed in BigInt", text); }
     }
     if st.xors > 0 { text = format!("{}, xors {} (propagations {}, conflicts {})", text, st.xors, st.xor_propagations, st.xor_conflicts); }
-    if st.pb > 0 { text = format!("{}, pseudo-Boolean {} (conflicts {}, cuts {} ({} deleted), fallbacks {}: {} at a clause's literal, {} too large)", text, st.pb, st.pb_conflicts, st.cuts, st.cuts_deleted, st.fallbacks, st.clause_reasons, st.too_large); }
+    if st.pb > 0 { text = format!("{}, pseudo-Boolean {} (conflicts {}, visits {}, cuts {} ({} deleted), fallbacks {}: {} at a clause's literal, {} too large)", text, st.pb, st.pb_conflicts, st.pb_visits, st.cuts, st.cuts_deleted, st.fallbacks, st.clause_reasons, st.too_large); }
     text
 }
 
@@ -509,6 +510,7 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     }
     for lemma in pre.lemmas.iter() { sat.add_input(&lemma.lits, lemma.id); }
     for clause in encoded.clauses.iter() { sat.add_input(&clause.lits, clause.id); }
+    sat.pb.watch_from = p.pb_watch;
     sat.pb_setup(&encoded, p.pb == "cuts" || p.pb == "through");
     if p.reduce_first > 0 {
         sat.reduce_first = p.reduce_first;
@@ -571,7 +573,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, kno
         }
     }
     let end = sv_smt_search(&mut s);
-    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large };
+    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large };
     match end {
         SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() },
         SvSmtEnd::Sat => {

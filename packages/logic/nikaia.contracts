@@ -897,6 +897,12 @@ places = true
 touches = []
 signature = "(ref mut self, k: i64) -> bool"
 
+[fn."SvSat::pb_open"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, l: u32) -> bool"
+
 [fn."SvSat::pb_propagate"]
 sync = "inferred"
 locks = "?"
@@ -931,6 +937,12 @@ panics = true
 touches = []
 views = ["encoded: borrowed"]
 signature = "(ref mut self, encoded: ref SvEncoded, cuts: bool)"
+
+[fn."SvSat::pb_watch_more"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, k: i64)"
 
 [fn."SvSat::pick"]
 sync = "inferred"
@@ -7954,7 +7966,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64"]
 compares = true
 equates = true
 hashes = true
@@ -7975,7 +7987,7 @@ hashes = true
 
 [type."SvPb"]
 pub = true
-fields = ["pub on: bool", "pub cuts: bool", "pub whole: bool", "pub through: bool", "start: Vec[i64]", "size: Vec[i64]", "degree: Vec[i64]", "slack: Vec[i64]", "most: Vec[i64]", "src: Vec[SvSrc]", "sign: Vec[i64]", "lits: Vec[u32]", "coefs: Vec[i64]", "learned: Vec[bool]", "glue: Vec[i64]", "used: Vec[bool]", "occ: Vec[Vec[u32]]", "occ_k: Vec[Vec[i64]]", "nn_lit: Vec[u32]", "nn_k: Vec[i64]", "col_var: Vec[i64]", "col_low: Vec[i64]", "pos: Vec[i64]", "head: i64", "pending: Vec[i64]", "conflict: i64", "mark: Vec[i64]", "pub stats: SvPbStats"]
+fields = ["pub on: bool", "pub cuts: bool", "pub whole: bool", "pub through: bool", "start: Vec[i64]", "size: Vec[i64]", "degree: Vec[i64]", "slack: Vec[i64]", "most: Vec[i64]", "src: Vec[SvSrc]", "sign: Vec[i64]", "lits: Vec[u32]", "coefs: Vec[i64]", "learned: Vec[bool]", "glue: Vec[i64]", "used: Vec[bool]", "occ: Vec[Vec[u32]]", "occ_k: Vec[Vec[i64]]", "watch_from: i64", "wide: Vec[bool]", "next: Vec[i64]", "full: Vec[i64]", "epoch: i64", "watched: Vec[bool]", "watch_k: Vec[Vec[u32]]", "watch_at: Vec[Vec[i64]]", "nn_lit: Vec[u32]", "nn_k: Vec[i64]", "col_var: Vec[i64]", "col_low: Vec[i64]", "pos: Vec[i64]", "head: i64", "pending: Vec[i64]", "conflict: i64", "mark: Vec[i64]", "pub stats: SvPbStats"]
 compares = true
 equates = true
 hashes = true
@@ -7988,7 +8000,7 @@ hashes = true
 
 [type."SvPbStats"]
 pub = true
-fields = ["pub constraints: i64", "pub propagations: i64", "pub conflicts: i64", "pub cuts: i64", "pub fallbacks: i64", "pub steps: i64", "pub clause_reasons: i64", "pub too_large: i64", "pub deleted: i64"]
+fields = ["pub constraints: i64", "pub propagations: i64", "pub conflicts: i64", "pub cuts: i64", "pub fallbacks: i64", "pub steps: i64", "pub clause_reasons: i64", "pub too_large: i64", "pub deleted: i64", "pub visits: i64"]
 compares = true
 equates = true
 hashes = true
@@ -8147,7 +8159,7 @@ hashes = true
 
 [type."SvSmtStats"]
 pub = true
-fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64"]
+fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64"]
 compares = true
 equates = true
 hashes = true
