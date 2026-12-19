@@ -1,0 +1,215 @@
+CI run https://github.com/Nikaia-Foundation/Nikaia/actions/runs/50409168756: failure (cancelled at the first failed job)
+
+What failed in the job suite_arm64 / test (compiler-1), from anywhere in its log:
+2026-12-18T23:29:44.7692095Z program "solver_sample" (tests/solver_sample.nika) ... FAILED
+2026-12-18T23:29:44.7730409Z test result: FAILED. 416 passed; 1 failed
+2026-12-18T23:29:48.6191651Z ##[group]Run grep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true
+2026-12-18T23:29:48.6192508Z [36;1mgrep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true[0m
+2026-12-18T23:29:48.6290103Z ##[error]program "solver_sample" (tests/solver_sample.nika) ... FAILED
+2026-12-18T23:29:48.6291937Z ##[error]test result: FAILED. 416 passed; 1 failed
+2026-12-18T23:29:48.6980244Z ##[group]Run grep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true
+2026-12-18T23:29:48.6981610Z [36;1mgrep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true[0m
+
+Last 200 lines of the job suite_arm64 / test (compiler-1) (https://github.com/Nikaia-Foundation/Nikaia/actions/runs/50409168756/job/155533847753):
+2026-12-18T23:29:45.4118582Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:45.4119099Z ##[endgroup]
+2026-12-18T23:29:45.5086814Z (node:37622) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-18T23:29:45.5088022Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-18T23:29:45.5279981Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/Nikaia/Nikaia --files-from manifest.txt --use-compress-program zstdmt
+2026-12-18T23:29:46.2382265Z (node:37622) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-18T23:29:47.2308528Z Sent 83427328 of 93496324 (89.2%), 79.6 MBs/sec
+2026-12-18T23:29:47.4154708Z Sent 93496324 of 93496324 (100.0%), 75.2 MBs/sec
+2026-12-18T23:29:47.4903579Z Cache saved with key: rustc-arm64-Linux-rustc-1.100.1--20ddd0171-2026-11-25--compiler-1-50409168756-1
+2026-12-18T23:29:47.5144978Z Prepare all required actions
+2026-12-18T23:29:47.5201709Z ##[group]Run ./.github/actions/drop-cache
+2026-12-18T23:29:47.5202191Z with:
+2026-12-18T23:29:47.5202774Z   old: rustc-arm64-Linux-rustc-1.100.1--20ddd0171-2026-11-25--compiler-1-50402314475-1
+2026-12-18T23:29:47.5203471Z   new: rustc-arm64-Linux-rustc-1.100.1--20ddd0171-2026-11-25--compiler-1-50409168756-1
+2026-12-18T23:29:47.5204039Z env:
+2026-12-18T23:29:47.5204364Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:47.5204726Z   SHARD: compiler-1
+2026-12-18T23:29:47.5205022Z   IT_SHARDS: 3
+2026-12-18T23:29:47.5205375Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:47.5206009Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:47.5206863Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:47.5207501Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:47.5208535Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:47.5209376Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:47.5209860Z ##[endgroup]
+2026-12-18T23:29:47.5274425Z ##[start-action display=Run if [ -z "$OLD" %5D || [ "$OLD" = "$NEW" %5D%3B then;id=__self.__run]
+2026-12-18T23:29:47.5307881Z ##[group]Run if [ -z "$OLD" ] || [ "$OLD" = "$NEW" ]; then
+2026-12-18T23:29:47.5308487Z [36;1mif [ -z "$OLD" ] || [ "$OLD" = "$NEW" ]; then[0m
+2026-12-18T23:29:47.5308904Z [36;1m  echo "nothing to drop"; exit 0[0m
+2026-12-18T23:29:47.5309343Z [36;1mfi[0m
+2026-12-18T23:29:47.5309683Z [36;1mapi="repos/$GITHUB_REPOSITORY/actions/caches"[0m
+2026-12-18T23:29:47.5310149Z [36;1muri() { jq -rn --arg k "$1" '$k|@uri'; }[0m
+2026-12-18T23:29:47.5310926Z [36;1m# Saved? A save that failed (another job writing the key, a full[0m
+2026-12-18T23:29:47.5311607Z [36;1m# repository) must not leave the next commit with nothing.[0m
+2026-12-18T23:29:47.5312342Z [36;1mn=$(gh api "$api?key=$(uri "$NEW")&ref=$GITHUB_REF" --jq "[.actions_caches[] | select(.key == \"$NEW\")] | length" 2>/dev/null || echo 0)[0m
+2026-12-18T23:29:47.5313014Z [36;1mif [ "$n" = 0 ]; then[0m
+2026-12-18T23:29:47.5313457Z [36;1m  echo "::warning::$NEW not found after the save; $OLD kept"; exit 0[0m
+2026-12-18T23:29:47.5314066Z [36;1mfi[0m
+2026-12-18T23:29:47.5314484Z [36;1mif gh api -X DELETE "$api?key=$(uri "$OLD")&ref=$GITHUB_REF" >/dev/null 2>&1; then[0m
+2026-12-18T23:29:47.5315005Z [36;1m  echo "dropped $OLD"[0m
+2026-12-18T23:29:47.5315328Z [36;1melse[0m
+2026-12-18T23:29:47.5315820Z [36;1m  echo "::warning::could not drop $OLD (another branch's, or already gone)"[0m
+2026-12-18T23:29:47.5316369Z [36;1mfi[0m
+2026-12-18T23:29:47.5341601Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-18T23:29:47.5342050Z env:
+2026-12-18T23:29:47.5342400Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:47.5342720Z   SHARD: compiler-1
+2026-12-18T23:29:47.5343083Z   IT_SHARDS: 3
+2026-12-18T23:29:47.5343368Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:47.5344004Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:47.5344829Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:47.5345491Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:47.5346311Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:47.5347131Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:47.5350507Z   GH_TOKEN: ***
+2026-12-18T23:29:47.5351652Z   OLD: rustc-arm64-Linux-rustc-1.100.1--20ddd0171-2026-11-25--compiler-1-50402314475-1
+2026-12-18T23:29:47.5352598Z   NEW: rustc-arm64-Linux-rustc-1.100.1--20ddd0171-2026-11-25--compiler-1-50409168756-1
+2026-12-18T23:29:47.5353223Z ##[endgroup]
+2026-12-18T23:29:48.5920575Z dropped rustc-arm64-Linux-rustc-1.100.1--20ddd0171-2026-11-25--compiler-1-50402314475-1
+2026-12-18T23:29:48.5936094Z ##[end-action id=__self.__run;outcome=success;conclusion=success;duration_ms=1066]
+2026-12-18T23:29:48.5977563Z ##[group]Run built=$(find target/nikaia-project-tests/rlib -mindepth 4 -maxdepth 7 -name invoked.timestamp -newer "$RUNNER_TEMP/checked-out" 2>/dev/null |
+2026-12-18T23:29:48.5978685Z [36;1mbuilt=$(find target/nikaia-project-tests/rlib -mindepth 4 -maxdepth 7 -name invoked.timestamp -newer "$RUNNER_TEMP/checked-out" 2>/dev/null |[0m
+2026-12-18T23:29:48.5979433Z [36;1m  grep -E '/(\.fingerprint/nikaia-std-|build/nikaia-std/)' || true)[0m
+2026-12-18T23:29:48.5979819Z [36;1mif [ -n "$built" ]; then[0m
+2026-12-18T23:29:48.5980326Z [36;1m  echo "::warning::this shard compiled nikaia-std; the build job builds no tree of this setting (#2613):"[0m
+2026-12-18T23:29:48.5981023Z [36;1m  echo "$built"[0m
+2026-12-18T23:29:48.5981256Z [36;1melse[0m
+2026-12-18T23:29:48.5981492Z [36;1m  echo "no nikaia-std compiled here"[0m
+2026-12-18T23:29:48.5981784Z [36;1mfi[0m
+2026-12-18T23:29:48.6004777Z shell: /usr/bin/bash -e {0}
+2026-12-18T23:29:48.6005032Z env:
+2026-12-18T23:29:48.6005271Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:48.6005516Z   SHARD: compiler-1
+2026-12-18T23:29:48.6005729Z   IT_SHARDS: 3
+2026-12-18T23:29:48.6005936Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:48.6006457Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:48.6007169Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:48.6007711Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:48.6008433Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:48.6009161Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:48.6009563Z ##[endgroup]
+2026-12-18T23:29:48.6149623Z no nikaia-std compiled here
+2026-12-18T23:29:48.6191651Z ##[group]Run grep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true
+2026-12-18T23:29:48.6192508Z [36;1mgrep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true[0m
+2026-12-18T23:29:48.6193280Z [36;1mawk '/^failures:$/{f=1;next} /^test result/{f=0} f&&/^    /{print "::error::failed: "$1}' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true[0m
+2026-12-18T23:29:48.6216260Z shell: /usr/bin/bash -e {0}
+2026-12-18T23:29:48.6216522Z env:
+2026-12-18T23:29:48.6216756Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:48.6217003Z   SHARD: compiler-1
+2026-12-18T23:29:48.6217219Z   IT_SHARDS: 3
+2026-12-18T23:29:48.6217426Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:48.6217948Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:48.6218699Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:48.6219243Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:48.6219958Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:48.6220896Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:48.6221314Z ##[endgroup]
+2026-12-18T23:29:48.6290103Z ##[error]program "solver_sample" (tests/solver_sample.nika) ... FAILED
+2026-12-18T23:29:48.6291937Z ##[error]test result: FAILED. 416 passed; 1 failed
+2026-12-18T23:29:48.6349946Z ##[group]Run set -o pipefail
+2026-12-18T23:29:48.6350319Z [36;1mset -o pipefail[0m
+2026-12-18T23:29:48.6351091Z [36;1mmkdir -p "$NIKAIA_DUMP_ACCEPTED"[0m
+2026-12-18T23:29:48.6351519Z [36;1mecho "$(ls "$NIKAIA_DUMP_ACCEPTED" | wc -l) dumped programs"[0m
+2026-12-18T23:29:48.6352017Z [36;1mit=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)[0m
+2026-12-18T23:29:48.6352564Z [36;1mitdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)[0m
+2026-12-18T23:29:48.6353131Z [36;1m(cd "$itdir" && "$it" accepted_sweep:: --ignored) 2>&1 | tee "$RUNNER_TEMP/sweep.log"[0m
+2026-12-18T23:29:48.6376199Z shell: /usr/bin/bash -e {0}
+2026-12-18T23:29:48.6376662Z env:
+2026-12-18T23:29:48.6376874Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:48.6377125Z   SHARD: compiler-1
+2026-12-18T23:29:48.6377339Z   IT_SHARDS: 3
+2026-12-18T23:29:48.6377543Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:48.6378117Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:48.6378828Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:48.6379371Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:48.6380082Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:48.6381045Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:48.6381527Z   NIKAIA_DUMP_ACCEPTED: /home/runner/work/_temp/accepted
+2026-12-18T23:29:48.6381934Z   NIKAIA_SWEEP_PART: 1
+2026-12-18T23:29:48.6382251Z   NIKAIA_WORK_LOG: /home/runner/work/Nikaia/Nikaia/target/work.log
+2026-12-18T23:29:48.6382607Z ##[endgroup]
+2026-12-18T23:29:48.6461511Z 0 dumped programs
+2026-12-18T23:29:48.6530324Z 
+2026-12-18T23:29:48.6530840Z running 1 test
+2026-12-18T23:29:48.6942118Z test accepted_sweep::every_program_a_checker_test_accepts_compiles ... ok
+2026-12-18T23:29:48.6942511Z 
+2026-12-18T23:29:48.6942783Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2801 filtered out; finished in 0.04s
+2026-12-18T23:29:48.6943149Z 
+2026-12-18T23:29:48.6980244Z ##[group]Run grep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true
+2026-12-18T23:29:48.6981610Z [36;1mgrep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true[0m
+2026-12-18T23:29:48.7004559Z shell: /usr/bin/bash -e {0}
+2026-12-18T23:29:48.7004825Z env:
+2026-12-18T23:29:48.7005026Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:48.7005272Z   SHARD: compiler-1
+2026-12-18T23:29:48.7005484Z   IT_SHARDS: 3
+2026-12-18T23:29:48.7005693Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:48.7006211Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:48.7006940Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:48.7007518Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:48.7008229Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:48.7008947Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:48.7009346Z ##[endgroup]
+2026-12-18T23:29:48.7099682Z ##[group]Run if [ -s target/work.log ]; then
+2026-12-18T23:29:48.7100075Z [36;1mif [ -s target/work.log ]; then[0m
+2026-12-18T23:29:48.7100501Z [36;1m  ./target/release/nikaia run scripts/workgate.nika -- --log target/work.log[0m
+2026-12-18T23:29:48.7101221Z [36;1melse[0m
+2026-12-18T23:29:48.7101440Z [36;1m  echo "Work: no log"[0m
+2026-12-18T23:29:48.7101978Z [36;1mfi[0m
+2026-12-18T23:29:48.7123043Z shell: /usr/bin/bash -e {0}
+2026-12-18T23:29:48.7123315Z env:
+2026-12-18T23:29:48.7123515Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:48.7123757Z   SHARD: compiler-1
+2026-12-18T23:29:48.7123971Z   IT_SHARDS: 3
+2026-12-18T23:29:48.7124173Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:48.7124690Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:48.7125390Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:48.7126114Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:48.7126991Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:48.7127707Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:48.7128118Z ##[endgroup]
+2026-12-18T23:29:48.7168714Z Work: no log
+2026-12-18T23:29:48.7219222Z ##[group]Run actions/upload-artifact@v4
+2026-12-18T23:29:48.7219551Z with:
+2026-12-18T23:29:48.7219763Z   name: accepted-arm64-compiler-1
+2026-12-18T23:29:48.7220044Z   path: /home/runner/work/_temp/accepted
+2026-12-18T23:29:48.7220325Z   retention-days: 1
+2026-12-18T23:29:48.7220547Z   if-no-files-found: ignore
+2026-12-18T23:29:48.7221265Z   compression-level: 6
+2026-12-18T23:29:48.7221508Z   overwrite: false
+2026-12-18T23:29:48.7221731Z   include-hidden-files: false
+2026-12-18T23:29:48.7221978Z env:
+2026-12-18T23:29:48.7222172Z   CARGO_TERM_COLOR: always
+2026-12-18T23:29:48.7222408Z   SHARD: compiler-1
+2026-12-18T23:29:48.7222623Z   IT_SHARDS: 3
+2026-12-18T23:29:48.7222828Z   COMPILER_SHARDS: 9
+2026-12-18T23:29:48.7223352Z   HEAVY_MAP_TRUST_HTTP: map_trust::the_real_tools_package_lowers_the_same_read_backwards project::the_http_package_serves_its_example
+2026-12-18T23:29:48.7224064Z   HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+2026-12-18T23:29:48.7224670Z   HEAVY_SYSROOT_PAIR: sysroot::the_committed_rust_is_what_this_compiler_lowers
+2026-12-18T23:29:48.7225393Z   HEAVY_CORPUS: sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had language::the_build_time_package_passes_its_own_tests
+2026-12-18T23:29:48.7226115Z   HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+2026-12-18T23:29:48.7226516Z ##[endgroup]
+2026-12-18T23:29:48.8711175Z (node:37685) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-18T23:29:48.8711897Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-18T23:29:48.8763339Z No files were found with the provided path: /home/runner/work/_temp/accepted. No artifacts will be uploaded.
+2026-12-18T23:29:48.8966879Z Post job cleanup.
+2026-12-18T23:29:48.9729512Z [command]/usr/bin/git version
+2026-12-18T23:29:48.9761495Z git version 2.56.1
+2026-12-18T23:29:48.9797355Z Temporarily overriding HOME='/home/runner/work/_temp/ba287dd1-14d4-4f0a-8fcc-cf09ded734ab' before making global git config changes
+2026-12-18T23:29:48.9798260Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T23:29:48.9802661Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Nikaia/Nikaia
+2026-12-18T23:29:48.9845574Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T23:29:48.9885490Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T23:29:49.0172109Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T23:29:49.0204062Z http.https://github.com/.extraheader
+2026-12-18T23:29:49.0217584Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-18T23:29:49.0260341Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T23:29:49.0530422Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T23:29:49.0573673Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T23:29:49.0979963Z Cleaning up orphan processes
+2026-12-18T23:29:49.1380498Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache/restore@v4, actions/cache/save@v4, actions/checkout@v4, actions/download-artifact@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+
+Gate: red suite_arm64_/_test_(compiler-1)
