@@ -317,6 +317,7 @@ pub struct ComptimePiece {
     pub names: Vec<String>,
     pub owner: String,
     pub reads: collections::BTreeSet<String>,
+    pub import: bool,
 }
 
 pub fn comptime_pieces(items: &[Spanned<Item>], words: &winnow_grammar::InternerContext) -> Vec<ComptimePiece> {
@@ -375,6 +376,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     let mut owner: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut reads: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut import = false;
     comptime_reach_attributes(words, &item.attributes, &mut reads);
     match &item.node {
         Item::Fn { name, .. } => {
@@ -457,6 +459,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
         },
         Item::Import { path, alias } => {
             let alias = *alias;
+            import = true;
             let from_std = match path.first().copied() {
                 None => false,
                 Some(head) => comptime_reach_std(words.resolve(head)),
@@ -470,7 +473,14 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             }
         },
     }
-    ComptimePiece { names, owner, reads }
+    ComptimePiece { names, owner, reads, import }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn comptime_unit_carries(pieces: &[ComptimePiece], kept: &[bool]) -> bool {
+    for at in 0..pieces.len() as i64 { if *(&kept[(at) as usize]) && !unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }.import { return true; } }
+    false
 }
 
 #[inline(always)]
@@ -1446,7 +1456,15 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     let pieces: Vec<Vec<ComptimePiece>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |u| { host.unit_pieces(u) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let kept = comptime_reach_kept(&pieces);
     for at in 0..units.len() as i64 { host.keep_items(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }, (&kept[nikaia_std::index::at(at)])); }
-    let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut reached: Vec<i64> = vec![];
+    let mut entry: i64 = 0;
+    for at in 0..units.len() as i64 {
+        if at == here {
+            entry = reached.len() as i64;
+            reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) });
+        } else if comptime_unit_carries((&pieces[nikaia_std::index::at(at)]), unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
+    }
+    let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);
     match comptime_forbidden_because(&derived) {
         None => { },
@@ -1455,7 +1473,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
             return CheckComputed::Forbidden { callee, because };
         },
     }
-    let program = match comptime_driven(host, &units, here, &derived, &packages, ty) {
+    let program = match comptime_driven(host, &reached, entry, &derived, &packages, ty) {
         ComptimeDriven::Program(program) => program,
         ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),
         ComptimeDriven::Refused { message, at } => return CheckComputed::Refused { message, at },
