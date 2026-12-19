@@ -169,7 +169,10 @@
 //    2026-11-06 and 2026-11-19, #2347; drive_named_filters, `LOCAL tests
 //    ...`); anything else the badges and ledgers regenerated, the compiler
 //    built and the named and the changed tests run against the merge base
-//    with `origin/develop` (drive_merge_check). The tests run with the
+//    with `origin/develop` (drive_merge_check). Both add the tests of the
+//    areas the change touches, by scripts/area-tests.txt (#4112,
+//    drive_area_filters: solver, prover and bounds hold `.stdout`s only the
+//    full suite ran). The tests run with the
 //    driver's own copy of the compiler (drive_tests_run, #1722); a run that
 //    loses it to another lane's rebuild prints `SUITE <sha8> local tests
 //    interrupted (compiler rebuilt)` and runs once more. Red: `Gate: red
@@ -4406,10 +4409,39 @@ fn drive_named_filters(paths: Vec[String]) -> Vec[String] throws {
 	return out
 }
 
-// Before a suite goes to CI: the tests named after the changed scripts, run
-// here (a minute instead of a CI round). Red: their output, else "".
+// The `nikaia test --filter`s of the areas the changed paths lie in, by
+// scripts/area-tests.txt (#4112): one area per line, a path prefix and its
+// filters, `#` a comment line; the same list `scripts/pre-push.nika`'s
+// `area-tests` reads. A filter that could leave its quotes is dropped.
+fn drive_area_filters(paths: Vec[String]) -> Vec[String] throws {
+	let list = fs::read_to_string("scripts/area-tests.txt", drive_here()) catch { "" }
+	let mut out: Vec[String] = []
+	for line in list.lines() {
+		let words: Vec[String] = line.split_whitespace().collect()
+		if words.len() < 2 || words[0].starts_with("#") { continue }
+		let mut hit = false
+		for p in paths {
+			if p.starts_with(words[0]) { hit = true }
+		}
+		if !hit { continue }
+		let mut i = 1
+		while i < words.len() {
+			let f = words[i].clone()
+			if process::is_operand(f) && !f.contains("'") && !out.contains(f) { out.push(f) }
+			i += 1
+		}
+	}
+	return out
+}
+
+// Before a suite goes to CI: the tests named after the changed scripts and
+// those of the areas the change touches (scripts/area-tests.txt), run here
+// (a minute instead of a CI round). Red: their output, else "".
 fn drive_local_tests(paths: Vec[String]) -> String throws {
-	let filters = drive_named_filters(paths)
+	let mut filters = drive_named_filters(paths)
+	for f in drive_area_filters(paths) {
+		if !filters.contains(f) { filters.push(f) }
+	}
 	if filters.len() == 0 { return "" }
 	let mut args: String = ""
 	for f in filters { args = args + f" --filter '{f}'" }

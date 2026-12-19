@@ -66,13 +66,20 @@ reports under *Briefs and reports*.
   origin develop` carried two builders' commits past the suite). While a lane's
   `DIR/unpushed.txt` is not empty or a builder runs, `git log
   origin/develop..develop` holds more than the supervisor's commit, so it
-  pushes only its own:
-  `git worktree add --detach ../push-tmp origin/develop`, `git -C ../push-tmp
-  cherry-pick <sha>`, `git -C ../push-tmp push origin HEAD:develop`, `git
-  worktree remove ../push-tmp`. The shared checkout then takes it back with
-  `git fetch origin develop && git merge origin/develop` (the same change, no
-  conflict). The builders' commits reach `develop` only through the driver,
-  after the suite.
+  pushes only its own, to its lane's queue ref:
+  `git worktree add --detach ../push-tmp origin/queue/<lane>` (or
+  `origin/develop` while that ref is not ahead), `git -C ../push-tmp
+  cherry-pick <sha>`, `git -C ../push-tmp push origin HEAD:queue/<lane>`, `git
+  worktree remove ../push-tmp`. The integrator lands it; the shared checkout
+  takes it back with `git fetch origin develop && git merge origin/develop`
+  once it is on `develop` (the same change, no conflict). The builders'
+  commits reach `develop` only through the driver, after the suite.
+* **A session's hand push to `develop` is refused** (owner, 2026-12-19): the
+  Claude Code hook `.claude/hooks/push-guard.sh` (shell by the owner's
+  exception, so the guard needs no compiler) stops a `git push` whose refspec
+  writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
+  `develop`. The integrating driver pushes from
+  its own process, which no hook sees.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
 * **A hand push checks the merge it pushes** (owner, 2026-12-12: a session
@@ -250,7 +257,10 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   ends, the driver lands HEAD (owner, 2026-12-01; before, the whole suite ran
   on a `ci/<lane>` branch first, 38-47 minutes per landing):
   * **its own short checks** here: the compiler built, the tests named after
-    the changed scripts and the changed tests;
+    the changed scripts and the changed tests, and the tests of the areas the
+    change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
+    `area-tests` runs the same list before each commit). When a red run on
+    `develop` shows an area the list lacks, the red lane adds its line;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
     passed; that `develop` is merged in first when HEAD lacks it, and its
     changes are short-checked. Pending, or red from another lane's push:

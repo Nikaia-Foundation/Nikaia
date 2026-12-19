@@ -1,0 +1,10 @@
+a file outside every area staged:
+  area-tests skipped
+  exit 0
+a file of the area staged:
+  area-tests green (pre_push_area_probe)
+  exit 0
+the same with the probe's expected output changed:
+  area-tests red (pre_push_area_probe)
+  fix each test the change turned red in the same commit
+  exit 1
