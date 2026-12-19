@@ -284,6 +284,38 @@ roundings, splits, extensions).
   bound; and `SUMINEQ` loses 2 files because the whole-query mode skips the
   partial check whose linear relaxation refutes them at level 0 (a check
   there costs 0.4-8 s of pivots on the colouring files).
+* **Continued under #4075** (2026-12-19, at 9cad8722, `sv-params-7`).
+  `ClauseBound(entry, literals, guards, multipliers)` reads a clause as the
+  bound `Σ row_i + 1 - k <= 0` (ADR-270 rule 6, each literal's atom row
+  `row_i - 1 <= 0` its guard), replayed by `sv_check`; with `pb=through` a
+  cut goes on through a clause's reason with it. Eleven pigeons in ten
+  holes with unit rows: `through` proved at 32 cases, `cuts` and `clauses`
+  past 1024. On the colouring files at 10 s `through` proved 10/19 and
+  `cuts` 11/19 (one run each, the scratch runner): the cut is not what
+  limits them, the conflicts per second are (about 1500 on
+  `almost3reg-l030`), so the pick keeps `cuts`. A capped level-0 check of
+  the linear relaxation before the first decision recovered no `SUMINEQ`
+  file at 0 or 100000 pivots and was dropped; those files fall to the
+  partial checks of the search (`pb=off` proves `Arity5houseP016` and
+  `Arity5pyramidP0032` in 0.1 s), so the pick sets `cuts` only where no
+  pseudo-Boolean row has coefficients of both signs. At 10 s
+  (`target/research/issue-4075-r3-pb.txt`): ours **66/77**, z3 77/77,
+  0 wrong, every answer checked:
+
+  | family | files | #4018 | #4075 r1 | #4075 r3 |
+  | :--- | ---: | ---: | ---: | ---: |
+  | `3COL` | 11 | 0 | 6 | 6 |
+  | `elffers-Instances3col` | 8 | 0 | 4 | 4 |
+  | `SUMINEQ` | 13 | 11 | 9 | 11 |
+  | others | 45 | 45 | 45 | 45 |
+
+  QF_LIA at 10 s (`target/research/issue-4075-r3-qflia.txt`): ours
+  571/581, z3 572, the same answer as r1 on every file. Left: the 9
+  colouring files z3 proves in 0.3-5 s (`almost3reg-l030`/`l040`,
+  `left3reg-l050` to `l070`, `Instances3col` `almost3reg-l030` to `l045`)
+  end at 10 s; the suspected cost is propagation by counters over every
+  occurrence of every learned cut, none ever deleted, and a book `Combine`
+  per resolution step (not measured).
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 
