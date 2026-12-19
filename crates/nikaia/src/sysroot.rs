@@ -902,8 +902,12 @@ fn lower_package_in_book(
         let (inferred, provenance, found) = match kept_ledger.take() {
             Some(kept) => kept,
             None => {
-                let (inferred, checked) =
-                    crate::contracts::infer_package_parallel(&units, &proved_as, &library);
+                // Each question placed in its file (as `modules`, #2684):
+                // the book's rules seeds are read by their file (#3399).
+                let files = paths.iter().cloned().zip(texts.iter().cloned()).collect();
+                let (inferred, checked) = crate::proofs::with_units(files, || {
+                    crate::contracts::infer_package_parallel(&units, &proved_as, &library)
+                });
                 timer.lap("ledger");
                 // **The package's trust, asked once** (ADR-010 D9, #581): the
                 // join over all its files is one answer, and asking it per
