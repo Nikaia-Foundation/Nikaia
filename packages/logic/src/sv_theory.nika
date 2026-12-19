@@ -286,11 +286,11 @@ impl SvTh for SvTheory {
 					if mine.row.cols == bounds[i].row.cols
 						&& mine.row.ks == bounds[i].row.ks
 						&& mine.row.constant <= bounds[i].row.constant {
-							self.implied.push(l)
-							self.implied_by.push(asserted[i])
-							out.push(l)
-							break
-						}
+						self.implied.push(l)
+						self.implied_by.push(asserted[i])
+						out.push(l)
+						break
+					}
 					i += 1
 				}
 			}
@@ -386,7 +386,9 @@ impl SvTh for SvTheory {
 				if !found {
 					// Consistent over the rationals without integer values:
 					// a branch may still split, a final check cannot tell.
-					if final { SvChecked::Unknown(LgUnknown::NoContradiction) } else { SvChecked::Consistent }
+					if final { SvChecked::Unknown(LgUnknown::NoContradiction) } else {
+						SvChecked::Consistent
+					}
 				} else {
 					match sv_back_substituted(values, solved, self.names) {
 						null => SvChecked::Unknown(LgUnknown::Overflow),
@@ -503,7 +505,9 @@ fn sv_theory_test_both(name: String, source: String) -> String {
 	let new = match run.driven {
 		SvDriven::Proved(query, steps) => {
 			let v = sv_check(query, steps)
-			if v.ok { f"proved, log of {steps.len()} steps checked" } else { f"log rejected: {v.reason}" }
+			if v.ok { f"proved, log of {steps.len()} steps checked" } else {
+				f"log rejected: {v.reason}"
+			}
 		},
 		SvDriven::Answer(answer) => sv_theory_test_answer_kind(answer),
 		SvDriven::RealModel(_) => "refuted",
@@ -564,12 +568,14 @@ fn sv_theory_test_calls() -> String {
 	let x: i64 = theory.model().get("x") ?? -1
 	out = out + f"check: {sv_theory_test_said_by(first)}, model x = {x}\n"
 	theory.push_level()
-	out = out + f"assert x >= 3 at level {theory.level()}: {sv_theory_test_said_by(theory.assert(4, book))}\n"
+	out = out
+		+ f"assert x >= 3 at level {theory.level()}: {sv_theory_test_said_by(theory.assert(4, book))}\n"
 	let conflict = theory.check(true, budget, book)
 	out = out + f"check: {sv_theory_test_said_by(conflict)}\n"
 	theory.backtrack(1)
 	let again = theory.check(true, budget, book)
-	out = out + f"backtrack to 1, check: {sv_theory_test_said_by(again)}, shared {sv_theory_test_lits_text(theory.shared())}\n"
+	out = out
+		+ f"backtrack to 1, check: {sv_theory_test_said_by(again)}, shared {sv_theory_test_lits_text(theory.shared())}\n"
 	match conflict {
 		SvChecked::Conflict(c) => {
 			book.learn([], [c0, c1, c.id])
@@ -610,7 +616,13 @@ fn sv_theory_test_rewound() -> String {
 		SvAtom { row: sv_theory_test_row1([1, 1], -4), rel: SvRel::Le },
 		SvAtom { row: sv_theory_test_row1([-1], 3), rel: SvRel::Le },
 	]
-	let query = SvQuery { atoms: atoms, clauses: [[0], [2], [4], [6]], columns: 2, reals: [], xors: [] }
+	let query = SvQuery {
+		atoms: atoms,
+		clauses: [[0], [2], [4], [6]],
+		columns: 2,
+		reals: [],
+		xors: [],
+	}
 	let mut book = sv_book(query) ?? return "no book"
 	let c0 = book.input(0)
 	let c1 = book.input(1)
@@ -624,7 +636,8 @@ fn sv_theory_test_rewound() -> String {
 	theory.assert(4, book)
 	let steps = book.log.steps.len()
 	let first = theory.check(false, budget, book)
-	out = out + f"check: {sv_theory_test_said_by(first)}, log {steps} to {book.log.steps.len()} steps, {book.bounds.len()} bounds\n"
+	out = out
+		+ f"check: {sv_theory_test_said_by(first)}, log {steps} to {book.log.steps.len()} steps, {book.bounds.len()} bounds\n"
 	theory.assert(6, book)
 	let conflict = theory.check(true, budget, book)
 	out = out + f"check: {sv_theory_test_said_by(conflict)}\n"

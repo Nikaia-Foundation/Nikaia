@@ -947,6 +947,9 @@ impl SvSat {
 			self.stats.deleted += 1
 			going -= 1
 		}
+		if self.pb.cuts {
+			self.pb_reduce()
+		}
 		if self.wasted * 2 > self.arena.len() {
 			self.compact()
 		} else {
