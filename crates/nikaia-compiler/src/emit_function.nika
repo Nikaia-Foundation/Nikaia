@@ -1276,7 +1276,9 @@ impl EmitState {
 						continue
 					}
 					// **Nor is a `comptime` value** (ADR-333 D3): the copy binds it.
-					if emit_a_value_parameter(world, each) {
+					// Nor a `comptime?` one the copy binds (ADR-specialization-1 D1).
+					if emit_a_value_parameter(world, each)
+						|| walk.value_bound.contains(emit_text(world, each.name)) {
 						k += 1
 						continue
 					}

@@ -1335,7 +1335,10 @@ impl EmitState {
         out.push("(");
         let takes = self.takes_a_handle_at(world, func);
         let callee = self.emit_call_callee(world, func);
-        if value_copy.is_some() { walk.comptime_skipped = Some(emit_value_slots_of(world, &callee)); }
+        if value_copy.is_some() {
+            let suffix = nikaia_std::index::or(value_copy, || "".into());
+            walk.comptime_skipped = Some(emit_bound_slots_of(world, &self.facts, &callee, &suffix));
+        }
         self.emit_core_args(world, walk, out, host, &callee, args, &takes, depth, flow, scope)?;
         if read_into.is_some() { out.push(&format!(", {}.take()", nikaia_std::index::or(read_into.as_deref(), || ""))); }
         if !deadline.is_empty() {

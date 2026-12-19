@@ -582,7 +582,7 @@ impl EmitState {
                         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                         continue;
                     }
-                    if emit_a_value_parameter(world, each) {
+                    if emit_a_value_parameter(world, each) || nikaia_std::list::contains(&walk.value_bound, &emit_text(world, each.name)) {
                         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                         continue;
                     }
