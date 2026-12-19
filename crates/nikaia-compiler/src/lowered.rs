@@ -45,6 +45,8 @@ use nikaia_std::path;
 #[allow(unused_imports)]
 use nikaia_std::process;
 #[allow(unused_imports)]
+use nikaia_std::regex;
+#[allow(unused_imports)]
 use nikaia_std::runtime;
 #[allow(unused_imports)]
 use nikaia_std::text;
@@ -2452,6 +2454,17 @@ mod order_lowered {
 pub use order_lowered::*;
 
 #[allow(unsafe_code)]
+mod package_plan_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/package_plan.rs");
+}
+#[allow(unused_imports)]
+pub use package_plan_lowered::*;
+
+#[allow(unsafe_code)]
 mod panics_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3582,7 +3595,7 @@ pub mod emit_exprs {}
 pub mod emit_fold {}
 pub mod emit_function {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig};
+    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, EMIT_KANI_STUBS};
 }
 pub mod emit_function_body {}
 pub mod emit_grammar {}
@@ -3796,6 +3809,10 @@ pub mod one_variant {
 pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
+}
+pub mod package_plan {
+    #[allow(unused_imports)]
+    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_taken};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4125,4 +4142,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "db071a334afa493b01d967babf288f77809a1cc9ed154618657b94f1bfb3efab";
+pub const LOWERED_DIGEST: &str = "d08bb4130f4ffb797d13b3dd63429f9a62997129d5444f33cd07b6cadfb74c13";
