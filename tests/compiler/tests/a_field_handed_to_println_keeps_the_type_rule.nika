@@ -1,0 +1,21 @@
+// ADR-369 D2, D3 (#3665): a field handed to `println` is read, not changed,
+// so the type's rule stays a fact at its methods' entries. `Table::bucket`'s
+// claim is proved from the rule though `main` prints `table.mask`.
+pub struct Table {
+	mask: i64,
+	assert(mask >= 0 && mask < 1024; message: "the mask is below the table's size"),
+}
+
+impl Table {
+	pub fn bucket(ref self, h: i64) -> i64 sync {
+		assert(self.mask < 1024)
+		return h & self.mask
+	}
+}
+
+fn main() throws {
+	let table = Table { mask: 7 }
+	println(table.mask)
+	print(table.mask)
+	println(f" {table.bucket(13)}")
+}

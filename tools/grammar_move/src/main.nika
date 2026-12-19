@@ -1,0 +1,152 @@
+// The migration aid of #4032: the `grammar!` block of the compiler's Rust
+// parser, read with the reader of the package `parser_generator`, written
+// rule for rule in the syntax of `crates/nikaia-compiler/src/parser_grammar.nika`.
+//
+//     nikaia run -- RUST.rs                every rule, in the order of the
+//                                          block; stderr lists each part it
+//                                          could not translate, `rule: what`,
+//                                          which stands as the Rust in a
+//                                          comment
+//     nikaia run -- --new GRAMMAR RUST.rs  only the rules GRAMMAR's block does
+//                                          not hold yet
+//     nikaia run -- --compare GRAMMAR RUST.rs
+//                                          each rule GRAMMAR holds, the
+//                                          tool's text against the hand one
+//                                          (as tokens: layout and comments
+//                                          do not count); the differing ones
+//                                          both ways, then a count
+
+use parser_generator
+use std::cli
+use std::collections
+use std::fs
+
+fn main() throws {
+	let first = cli::args().nth(1) ?? ""
+	if first == "--new" || first == "--compare" {
+		let hand_file = cli::args().nth(2) ?? ""
+		let rust_file = cli::args().nth(3) ?? ""
+		let hand = hand_rules(fs::read_to_string(hand_file, fs::Root::Anywhere))
+		let (written, left) = translate(fs::read_to_string(rust_file, fs::Root::Anywhere))
+		if first == "--new" {
+			for (name, text) in written {
+				if !hand.contains_key(name) {
+					print(text)
+				}
+			}
+			for l in left {
+				eprintln(l)
+			}
+			return
+		}
+		compare(hand, written)
+		return
+	}
+	let (written, left) = translate(fs::read_to_string(first, fs::Root::Anywhere))
+	for (_, text) in written {
+		print(text)
+	}
+	for l in left {
+		eprintln(l)
+	}
+}
+
+// Each rule's name and text, in the block's order, and what was left.
+fn translate(text: String) -> (Vec[(String, String)], Vec[String]) throws {
+	let blocks = parser_generator::macro_blocks(parser_generator::tokens(text))
+	let g = parser_generator::parse_grammar(blocks[0].clone())
+	let mut w = writer(g)
+	let mut out: Vec[(String, String)] = []
+	for r in g.rules {
+		out.push((r.name.clone(), rule_text(w, r)))
+	}
+	return (out, w.left)
+}
+
+// The rules of the `grammar` block of a Nikaia file, by name: each starts
+// at a line `\trule` or `\tentry rule` and runs to the next one.
+fn hand_rules(text: String) -> collections::BTreeMap[String, String] {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut inside = false
+	let mut name = String()
+	let mut body = String()
+	for line in text.split("\n") {
+		if !inside {
+			inside = line.starts_with("grammar ")
+			continue
+		}
+		if line == "}" {
+			break
+		}
+		let rest = line.strip_prefix("\tentry rule ") ?? line.strip_prefix("\trule ")
+		match rest {
+			r => {
+				if name != "" {
+					out.insert(name, body)
+				}
+				name = rule_name_of(r)
+				body = String()
+			}
+			null => {}
+		}
+		if name != "" {
+			body.push_str(line)
+			body.push_str("\n")
+		}
+	}
+	if name != "" {
+		out.insert(name, body)
+	}
+	return out
+}
+
+fn rule_name_of(rest: String) -> String {
+	let mut out = String(capacity: rest.bytes.len())
+	for c in rest.scalars {
+		if c == ' ' || c == '(' || c == '[' {
+			break
+		}
+		out.push(c)
+	}
+	return out
+}
+
+fn same_tokens(a: String, b: String) -> bool {
+	return parser_generator::show(parser_generator::tokens(a))
+		== parser_generator::show(parser_generator::tokens(b))
+}
+
+fn compare(
+	hand: ref collections::BTreeMap[String, String],
+	written: ref Vec[(String, String)],
+) throws {
+	let mut differing = 0
+	let mut same = 0
+	for (name, text) in written {
+		let h = hand.get(name) ?? continue
+		if same_tokens(h, text) {
+			same += 1
+			continue
+		}
+		differing += 1
+		println(f"--- {name}: by hand")
+		print(h)
+		println(f"+++ {name}: by the tool")
+		print(text)
+	}
+	let mut only: Vec[String] = []
+	for (name, _) in hand {
+		let mut found = false
+		for (n, _) in written {
+			if n == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			only.push(name.clone())
+		}
+	}
+	println(f"only by hand: {only.join(" ")}")
+	println(f"{same} rules the same, {differing} differing, {only.len()} only by hand, of {hand.len()} by hand")
+}

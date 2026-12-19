@@ -114,6 +114,14 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
             None => None,
         }, || vec![].into());
         if !types.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("types = [{}]\n", quoted_all(&bounded_names(&types)))); }; }
+        let rust_types: Vec<(String, String)> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.trait_rust_types, name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if !rust_types.is_empty() {
+            let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rust_types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |r| { format!("{}: {}", r.0, r.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("rust_types = [{}]\n", quoted_all(&shown))); };
+        }
     }
     for (trait_name, types) in ledger.implementations.iter() {
         for ty in types.iter() {

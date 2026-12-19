@@ -41,6 +41,7 @@ pub struct RustImpl {
     pub type_path: String,
     pub type_args: String,
     pub generics: String,
+    pub fixed: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -210,7 +211,16 @@ pub(crate) fn walk(surface: &mut Surface, items: &[RustItem<'_>], at: &str, impo
             RustItem::Assoc(_) => { },
             RustItem::Group(g) => {
                 if g.what == "trait" { surface.traits.insert(joined(at, g.name), trait_of(g, at, imports)); }
-                if g.what == "impl" && !g.via.is_empty() { surface.impls.push(RustImpl { trait_path: crate_path_of(&before_generics(g.via), at, imports), trait_args: angled_text(g.via), type_path: crate_path_of(&before_generics(g.name), at, imports), type_args: angled_text(g.name), generics: nikaia_std::block::Text::from(g.generics.to_string()) }); }
+                if g.what == "impl" && !g.via.is_empty() {
+                    let mut fixed: Vec<String> = vec![];
+                    for one in g.items.iter() {
+                        match one {
+                            RustItem::Assoc(text) => { let text = *text; fixed.push(nikaia_std::block::Text::from(text.to_string())); },
+                            _ => { },
+                        }
+                    }
+                    surface.impls.push(RustImpl { trait_path: crate_path_of(&before_generics(g.via), at, imports), trait_args: angled_text(g.via), type_path: crate_path_of(&before_generics(g.name), at, imports), type_args: angled_text(g.name), generics: nikaia_std::block::Text::from(g.generics.to_string()), fixed });
+                }
                 if g.what == "mod" {
                     let path = joined(at, g.name);
                     surface.modules.insert(nikaia_std::block::Text::from(path.to_string()), g.visible);

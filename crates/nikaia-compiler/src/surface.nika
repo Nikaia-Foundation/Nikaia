@@ -75,6 +75,9 @@ pub struct RustImpl {
 	pub type_path: String,
 	pub type_args: String,
 	pub generics: String,
+	/// Each associated type its body fixes, as written after `type`:
+	/// `Item = u8` (ADR-associated-types-v1 D6).
+	pub fixed: Vec[String],
 }
 
 /// What a crate offers, read file by file and then resolved.
@@ -365,12 +368,20 @@ fn walk(
 					surface.traits.insert(joined(at, g.name), trait_of(g, at, imports))
 				}
 				if g.what == "impl" && !g.via.is_empty() {
+					let mut fixed: Vec[String] = []
+					for one in g.items {
+						match one {
+							RustItem::Assoc(text) => fixed.push(text.clone()),
+							else => {},
+						}
+					}
 					surface.impls.push(RustImpl {
 						trait_path: crate_path_of(before_generics(g.via), at, imports),
 						trait_args: angled_text(g.via),
 						type_path: crate_path_of(before_generics(g.name), at, imports),
 						type_args: angled_text(g.name),
 						generics: g.generics.clone(),
+						fixed: fixed,
 					})
 				}
 				if g.what == "mod" {

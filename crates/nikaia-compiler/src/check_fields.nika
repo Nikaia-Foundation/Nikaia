@@ -484,7 +484,14 @@ impl CheckState {
 				if value.negative {
 					written = f"({digits}{ty})"
 				}
-				self.facts.comptime_uses.insert(fact_key(expr), written)
+				// **Once per copy** (#4105): the copies of one body differ here.
+				let copy: CheckValueCopy? = self.flow.value_copy?.clone()
+				if copy != null {
+					let suffix = (copy?.suffix ?? "").clone()
+					self.facts.copy_comptime_uses.insert(f"{fact_key(expr)}:{suffix}", written)
+				} else {
+					self.facts.comptime_uses.insert(fact_key(expr), written)
+				}
 				self.facts.folded_comptimes.insert(world.words.resolve(name).clone())
 			},
 			Expr::Binary { op, lhs, rhs, .. } => {

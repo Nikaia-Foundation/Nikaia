@@ -807,17 +807,32 @@ fn fd(id: usize) -> std::sync::MutexGuard<'static, Fd> {
     fd
 }
 
+/// Standard output's descriptor, as a file of its own (a platform call,
+/// ADR-platform-layer-v1).
+#[cfg(unix)]
+fn stdout_file(out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
+    use std::os::fd::AsFd;
+    Ok(std::fs::File::from(out.as_fd().try_clone_to_owned()?))
+}
+
+/// No descriptor off Unix: the target offers none (ADR-284 D25).
+#[cfg(not(unix))]
+fn stdout_file(_out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 impl Fd {
     /// The descriptor, taken at the first write; `Auto` decided then (D1).
+    /// A target without descriptors (`wasm32-unknown-unknown`) has none to
+    /// take: `Unsupported`.
     fn file(&mut self) -> std::io::Result<&mut std::fs::File> {
-        use std::os::fd::AsFd;
         if self.file.is_none() {
             let out = std::io::stdout();
             by_line();
             // Rust's own buffer is emptied first, so what `std`'s Rust wrote
             // with `print!` keeps its place.
             let _ = std::io::Write::flush(&mut out.lock());
-            self.file = Some(std::fs::File::from(out.as_fd().try_clone_to_owned()?));
+            self.file = Some(stdout_file(&out)?);
         }
         match self.file.as_mut() {
             Some(file) => Ok(file),

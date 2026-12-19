@@ -83,7 +83,8 @@ pub(crate) fn table_of<T, P: raw::Place>(buckets: i64) -> MapTable<T> {
         unsafe { (base).offset((buckets) as isize) }
     };
     unsafe {
-        let control = &mut (*{ let __nikaia_base = (end.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(buckets, 16)) as usize) - __nikaia_from) });
+        let __nikaia_held_0 = end.cast::<u8>();
+        let control = &mut (*{ let __nikaia_base = (__nikaia_held_0).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(buckets, 16)) as usize) - __nikaia_from) });
         control.fill(255)
     };
     {
@@ -770,7 +771,8 @@ impl<T> MapTable<T> {
         } {
             let slots = self.end;
             unsafe {
-                let control = &mut (*{ let __nikaia_base = (slots.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
+                let __nikaia_held_1 = slots.cast::<u8>();
+                let control = &mut (*{ let __nikaia_base = (__nikaia_held_1).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
                 control.fill(255)
             };
         }
@@ -872,7 +874,8 @@ impl<T: Clone> MapTable<T> {
         let into = copy.end;
         unsafe {
             let from = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
-            let to = &mut (*{ let __nikaia_base = (into.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
+            let __nikaia_held_2 = into.cast::<u8>();
+            let to = &mut (*{ let __nikaia_base = (__nikaia_held_2).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
             { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (nikaia_std::proven::add::<i64>(self.mask, 17)) as usize; nikaia_std::proven::copy(&mut *to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored); }
         };
         let buckets = unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) };

@@ -96,3 +96,55 @@ fn way_out_of_a_read(why: ref Denied, path: ref String) -> String {
 		Denied::NotText => "Read a text file here. Other files can't be read at build time yet.",
 	}
 }
+
+/// **`value` with each `asset("path")` replaced by the text read for it**
+/// (ADR-310 D2), as a literal of its own with a new id: what a `comptime` is
+/// compiled with once its reads are allowed. A call of another name, with
+/// another argument, or of a path not read stays as written.
+pub fn assets_read_in(
+	value: ref Expr,
+	read: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) -> Expr {
+	let mut rewritten = value.clone()
+	if read.len() == 0 {
+		return rewritten
+	}
+	// A read was allowed for a call of `asset`, so the name is the file's.
+	let mut job = tier_job(TIER_ASSETS)
+	job.text = words.intern_string("asset")
+	job.read = read.clone()
+	tier_walk_expr(rewritten, job)
+	return rewritten
+}
+
+/// The text read for `expr` where it is `asset("path")` and the path was read.
+fn assets_text_read_for(
+	expr: ref Expr,
+	asset: winnow_grammar::Symbol,
+	read: ref collections::BTreeMap[String, String],
+) -> String? {
+	return match expr {
+		Expr::Call { func, args, .. } => {
+			if args.len() != 1 {
+				return null
+			}
+			match func {
+				Expr::Variable(name, _) => {
+					if name != asset {
+						return null
+					}
+				},
+				else => return null,
+			}
+			match args[0] {
+				Expr::LitStr { text, .. } => {
+					let path = decoded(text) ?? return null
+					read.get(path)?.clone()
+				},
+				else => null,
+			}
+		},
+		else => null,
+	}
+}

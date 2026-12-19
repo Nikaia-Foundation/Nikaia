@@ -815,8 +815,8 @@ impl<K: Eq + Hash, V, S: BuildHasher + Default, const N: usize> From<[(K, V); N]
 }
 
 impl<K: Eq + Hash, V, S: BuildHasher> Extend<(K, V)> for HashMap<K, V, S> {
-    fn extend<T: IntoIterator<Item = (K, V)>>(&mut self, iter: T) {
-        self.extend_in(iter, Asked);
+    fn extend<T: IntoIterator<Item = (K, V)>>(&mut self, pairs: T) {
+        self.extend_in(pairs, Asked);
     }
 }
 
@@ -914,21 +914,21 @@ impl<'a, K: Hash, V, S: BuildHasher, G: Grows> Entry<'a, K, V, S, G> {
     // fold's step is `entry(k).and_modify(..).or_insert_with(..)` and little
     // else (ADR-grammar-lowering-v1 D4), and at 16 codegen units rustc left
     // `or_insert_with` out of line, about 18 instructions a row (#3200).
-    /// The value there, or `default` put there first.
+    /// The value there, or `value` put there first.
     #[inline(always)]
-    pub fn or_insert(self, default: V) -> &'a mut V {
+    pub fn or_insert(self, value: V) -> &'a mut V {
         match self {
             Entry::Occupied(found) => found.into_mut(),
-            Entry::Vacant(empty) => empty.insert(default),
+            Entry::Vacant(empty) => empty.insert(value),
         }
     }
 
-    /// The value there, or what `default` makes put there first.
+    /// The value there, or what `f` makes put there first.
     #[inline(always)]
-    pub fn or_insert_with<F: FnOnce() -> V>(self, default: F) -> &'a mut V {
+    pub fn or_insert_with<F: FnOnce() -> V>(self, f: F) -> &'a mut V {
         match self {
             Entry::Occupied(found) => found.into_mut(),
-            Entry::Vacant(empty) => empty.insert(default()),
+            Entry::Vacant(empty) => empty.insert(f()),
         }
     }
 

@@ -349,6 +349,36 @@ fn arith_library_entry_result(
 	return null
 }
 
+/// **The number type the ledger of `ty`, a library type, asks of the open
+/// number `other` on the side `first` says** (Part I 2.4, #3644): `u32`
+/// for the literal of `span * 4000000000`, whose entry is `* u32`, so the
+/// literal is measured against it and written as one. `null` where `other`
+/// is no open number or no entry for `op` names a number.
+fn arith_library_number_asked(
+	world: ref CheckWorld,
+	op: BinaryOp,
+	ty: ref Ty,
+	other: ref Ty,
+	first: bool,
+) -> Ty? {
+	if !other.is_open() {
+		return null
+	}
+	let contract = world.library.types.get(library_operand_named(ty)) ?? return null
+	let symbol = arith_symbol(op)
+	for entry in contract.operators {
+		let parts: Vec[ref String] = entry.split(" ").collect()
+		if parts.len() < 2 || (parts.len() != 2 && !library_operator_resulting(parts)) {
+			continue
+		}
+		let (said, want) = if first { (parts[0], parts[1]) } else { (parts[1], parts[0]) }
+		if said == symbol && a_number_name(want) {
+			return Ty::Named { name: want.clone(), args: [], view: false }
+		}
+	}
+	return null
+}
+
 /// **Whether `left op right` is a span's arithmetic** (#2144): `+`, `-`,
 /// `*` or `/` with a `time::Duration` on either side, a span's own or an
 /// instant moved by one. The language below's operators stop the program

@@ -302,6 +302,18 @@ jobs:
       - name: No clippy warnings
         run: cargo clippy --all-targets -- -D warnings
 
+      # `std` builds for WebAssembly (ADR-037 D1, #4146): a 64-bit assumption
+      # (a shift past 31, a size claim in bytes, a Unix-only call) is caught
+      # where it is written. Without `async-io` (sockets and the file ring are
+      # not there); `getrandom` 0.3 (winnow-grammar, lasso, ahash) needs its
+      # backend named (#276), and the flag reaches only the wasm build.
+      - name: std checks for wasm32-unknown-unknown
+        env:
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: --cfg getrandom_backend="custom"
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown
+
   # **The suite: build once per architecture, test in shards, sweep**
   # (`suite.yml`, one definition for both). x86-64 on every code change;
   # 64-bit ARM tests on a pull request or `ci/` push only where the runtime,

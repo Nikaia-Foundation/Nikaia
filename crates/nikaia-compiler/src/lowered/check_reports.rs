@@ -73,6 +73,7 @@ impl CheckState {
                     message = format!("`{}` needs a `{}` here, but `{}` isn't one.", key, trait_name, actual);
                     note = format!("`{}` declares `[{}: {}]`, so the type passed has to have `{}`'s methods, and `{}` doesn't implement it.", key, parameter, trait_name, trait_name, actual);
                     way_out = format!("Write `impl {} for {} {{ … }}`, or pass a type that already has one.", trait_name, actual);
+                    if actual.contains("::") && described_trait(world.library, trait_name) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { way_out = format!("Record the crate's impl in its description, `[impl.\"{} for {}\"]`, or pass a type that already has one.", trait_name, actual); }
                 }
                 self.findings.push(check_refusal("NK1164", span, message, vec![note], Some(way_out)));
             }

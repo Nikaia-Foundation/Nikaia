@@ -286,8 +286,10 @@ pub struct Cli {
     /// With `--bounds`, show for each goal the walk asks on line `LINE`
     /// (`FILE:LINE` for `lower-std`, the file named by the end of its path)
     /// the facts it was asked with, how many the cap on facts dropped, and
-    /// the rules between list fields the body uses (#1495). A development
-    /// aid: without it, nothing changes.
+    /// the rules between list fields the body uses (#1495). `all`
+    /// (`FILE:all`) traces every line, with a census of each goal (#4014);
+    /// `asks` (`FILE:asks`) every line, with the record of each walk's asks
+    /// (#4140). A development aid: without it, nothing changes.
     #[arg(long, global = true, value_name = "LINE")]
     pub bounds_trace: Option<String>,
 

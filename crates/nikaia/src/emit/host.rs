@@ -126,16 +126,6 @@ impl EmitHost for Emitter<'_> {
         nikaia_compiler::emit_order::emit_order(block, &self.order_proofs, &self.parsed.interner)
     }
 
-    fn wrap_hole(&self, hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr {
-        let wraps: Vec<(usize, winnow_grammar::Symbol)> = wraps
-            .iter()
-            .map(|(at, name)| (*at as usize, *name))
-            .collect();
-        let mut wrapped = hole.clone();
-        crate::text_tiers::wrap_hole(&mut wrapped, &wraps);
-        wrapped
-    }
-
     fn wants_widening(&self, node: &Expr) -> bool {
         matches!(
             crate::fold::constant_of(node, &crate::fold::nothing_is_known),

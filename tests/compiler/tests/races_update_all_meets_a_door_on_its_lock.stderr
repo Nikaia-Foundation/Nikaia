@@ -1,0 +1,19 @@
+error[NK2104]: These two tasks can't run at the same time.
+  --> tests/races_update_all_meets_a_door_on_its_lock.nika:9:10
+   |
+ 9 | 	let r = async(handle) fn { left.set(5); 1 }
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Both reach the lock `left`, and one writes it.
+   = note: The tasks of a group run at the same time, so they can't depend on each other.
+   = help: If they should run in order, wait for the first before the second starts, or write them without `async`.
+error[NK2104]: These two tasks can't run at the same time.
+   --> tests/races_update_all_meets_a_door_on_its_lock.nika:13:10
+    |
+ 13 | 	let b = async(handle) fn { right.set(5); 1 }
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Both reach the lock `right`, and one writes it.
+    = note: The tasks of a group run at the same time, so they can't depend on each other.
+    = help: If they should run in order, wait for the first before the second starts, or write them without `async`.
+2 branches that cannot run beside the others

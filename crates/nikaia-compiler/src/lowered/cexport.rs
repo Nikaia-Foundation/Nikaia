@@ -63,7 +63,11 @@ pub(crate) fn cx_pauses(contracts: &Ledger, key: &str) -> bool {
 pub(crate) fn cx_lent(contracts: &Ledger, key: &str, position: i64) -> bool {
     let contract = match *nikaia_std::index::get(&contracts.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let copying: Vec<&Ledger> = vec![];
-    lends_in(contract, position, &copying)
+    let mut at = position;
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if position < 0 || ((position) as usize) >= signature.params.len() { return false; }
+    if signature.takes_a_receiver() { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+    lends_in_own(contract, at, &copying)
 }
 
 pub(crate) fn cx_code_at_once(contracts: &Ledger, key: &str, param: &str) -> bool {

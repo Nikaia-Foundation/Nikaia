@@ -662,8 +662,23 @@ struct BoundsWalk {
 	/// body, through every walk past a loop (ADR-prover-loops-v1 D10), so neither
 	/// `bounding_mark` nor `bounding_back` keeps or puts it back. The
 	/// answer is 2 where proved (and kept), 1 where not proved but kept
-	/// (`check`), 0 where neither: a question goes into `kept` once.
+	/// (`check`), 0 where neither: a question goes into `kept` once. The
+	/// value is that state plus four times the question's number in
+	/// `asked` (`bounding_held`), which the answer is read from.
 	answers: collections::HashMap[Vec[i64], i64],
+	/// **The record of the walk's asks** (#4140): each question the walk
+	/// put, once, in the order put, over every pass and round, with the
+	/// facts it assumed, its goal and its answer (`BoundsAsk`). Built while
+	/// the walk runs, apart from what it decides: every decision reads its
+	/// answer from here by the question's number (`bounding_answer`), so a
+	/// fact program (ADR-prover-graph-v1 D1) can run the asks again and feed
+	/// their answers back. Never put back by `bounding_back`.
+	asked: Vec[BoundsAsk],
+	/// **The answers the walk's decisions read** (#4140), by the question's
+	/// number in `asked`, in the order read: a question asked again (by its
+	/// key or its shape) reads the first one's answer again. What an ask
+	/// can depend on is what was read before it (`BoundsAsk.after`).
+	decided: Vec[i64],
 	/// **The work of the walk, counted** (#2897): each `bounding_stmts`
 	/// call and each question handed to `ask`, over every pass and round.
 	/// Never put back by `bounding_back`; `bounds_rounds_settled` hands
@@ -685,6 +700,22 @@ struct BoundsWalk {
 	/// a copy of `asked_shape`, made at its length.
 	asked_shape: Vec[i64],
 	asked_fresh: Vec[i64],
+}
+
+/// **One ask of the walk** (`BoundsWalk.asked`, #4140): the facts it
+/// assumed and its goal, as terms of the walk's arena (which makes equal
+/// terms one, so a term's number is its key and its normal form), whether
+/// it was proved, whether the walk answered it itself (`bounding_obvious`)
+/// rather than `ask`, the statement it was put at (`BoundsWalk.at`), and
+/// `after`: how many answers the walk's decisions had read when it was put
+/// (`BoundsWalk.decided`), the earlier answers it may depend on.
+struct BoundsAsk {
+	facts: Vec[i64],
+	goal: i64,
+	proved: bool,
+	obvious: bool,
+	at: i64,
+	after: i64,
 }
 
 /// **A question the walk keeps** (`BoundsWalk.kept`): its facts and goal,
@@ -953,6 +984,9 @@ fn bounds_rounds_settled(
 	walk.proven.held_reads = found_reads.clone()
 	walk.proven.checked = found_checked.clone()
 	walk.proven.used = rules_used(walk.rules, walk.rule_roots)
+	if bounding_trace_asks_on(walk) {
+		bounding_trace_asks(walk)
+	}
 	walk.proven.walks = walk.walks
 	walk.proven.asks = walk.asks
 	walk.proven.questions = bounding_kept_texts(walk, walk.kept)
@@ -1256,6 +1290,8 @@ fn bounding_new(
 		element_links: collections::BTreeMap(),
 		turn_rows: [],
 		answers: collections::HashMap(),
+		asked: [],
+		decided: [],
 		walks: 0,
 		asks: 0,
 		kept: [],
@@ -2543,7 +2579,7 @@ fn bounding_rule_named(text: ref String, rule: ref BoundsRule) -> bool {
 /// **A row of a loop's invariant search** (#1669), where `--bounds-trace`
 /// asks about the statement at `at`, collecting walks too.
 fn bounding_turn_row(mut walk: BoundsWalk, at: i64, row: String) {
-	let placed = if bounding_census_on(walk) { f"@at:{at};{row}" } else { row }
+	let placed = if bounding_trace_whole(walk) { f"@at:{at};{row}" } else { row }
 	if walk.trace.len() >= 2
 		&& at >= walk.trace[0]
 		&& at < walk.trace[1]
@@ -2564,7 +2600,7 @@ fn bounding_texts(walk: ref BoundsWalk, terms: ref Vec[i64]) -> String {
 fn bounding_trace_row(mut walk: BoundsWalk, row: String) {
 	// **Under `--bounds-trace all` each row names its statement** (#4014),
 	// `@at:N;`, which `bounds_report_trace_rows` turns into its line's block.
-	let placed = if bounding_census_on(walk) && !row.starts_with("@at:") {
+	let placed = if bounding_trace_whole(walk) && !row.starts_with("@at:") {
 		f"@at:{walk.at};{row}"
 	} else {
 		row
@@ -2577,7 +2613,20 @@ fn bounding_trace_row(mut walk: BoundsWalk, row: String) {
 /// Whether `--bounds-trace all` asks for every line of the file, with the
 /// census of each goal (#4014): the bytes asked come with a third number.
 fn bounding_census_on(walk: ref BoundsWalk) -> bool {
+	return walk.trace.len() == 3 && walk.trace[2] == 1
+}
+
+/// Whether `--bounds-trace` asks for every line of the file, `all` or
+/// `asks` (#4140): the bytes asked come with a third number, and each row
+/// names its statement.
+fn bounding_trace_whole(walk: ref BoundsWalk) -> bool {
 	return walk.trace.len() == 3
+}
+
+/// Whether `--bounds-trace asks` asks for the record of the walk's asks
+/// (#4140): the third number is 2.
+fn bounding_trace_asks_on(walk: ref BoundsWalk) -> bool {
+	return walk.trace.len() == 3 && walk.trace[2] == 2
 }
 
 /// A goal left open: where the walk keeps them (ADR-prover-loops-v1 D2), what it read.
@@ -2792,7 +2841,9 @@ fn bounding_proves_asked(
 
 /// **`facts` ⊢ `goal`, asked of `ask` once a body** (`answers`, #2885),
 /// and kept in `kept` where proved or `check` (ADR-270 D19 as amended on
-/// #2977).
+/// #2977). The ask is put and recorded (`bounding_put`) apart from the
+/// decision, which reads its answer from the record (`bounding_answer`,
+/// #4140).
 fn bounding_asked(
 	mut walk: BoundsWalk,
 	facts: Vec[i64],
@@ -2800,27 +2851,57 @@ fn bounding_asked(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	check: bool,
 ) -> bool {
+	let number = bounding_put(walk, facts, goal, ask, check)
+	return bounding_answer(walk, number)
+}
+
+/// **The answer a decision of the walk reads** (#4140): that of the ask
+/// numbered `number` in the record (`BoundsWalk.asked`), logged in
+/// `decided`. Every branch of the walk on an answer goes through here, so
+/// a run that feeds recorded or new answers into the record decides by
+/// them.
+fn bounding_answer(mut walk: BoundsWalk, number: i64) -> bool {
+	walk.decided.push(number)
+	let asked = walk.asked.get(number) ?? return false
+	return asked.proved
+}
+
+/// **`facts` ⊢ `goal` put once a body** (`answers`, #2885): the number of
+/// its ask in the record (`BoundsWalk.asked`, #4140), recorded where the
+/// question is new, else that of the ask it was answered by before, by
+/// its key or its shape. Kept in `kept` where proved or `check`.
+fn bounding_put(
+	mut walk: BoundsWalk,
+	facts: Vec[i64],
+	goal: i64,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	check: bool,
+) -> i64 {
 	let mut key = facts
 	key.push(goal)
 	let held = walk.answers.get(key)
-	if held != null {
+	let value = held ?? -1
+	let number = value / 4
+	// Every answer holds the number of an ask in the record
+	// (`bounding_record`); one that does not is asked anew.
+	if held != null && number >= 0 && number < walk.asked.len() {
 		logic::sv_count("walk.answers")
-		let state = held ?? 0
-		if state == 0 && check {
-			walk.answers.insert(key.clone(), 1)
+		if value % 4 == 0 && check {
+			walk.answers.insert(key.clone(), 1 + 4 * number)
 			key.pop()
 			walk.kept.push(BoundsKept { facts: key, goal: goal })
 		}
-		return state == 2
+		return number
 	}
 	key.pop()
 	if bounding_obvious(walk.arena, key, goal) {
 		// Not a question of the book (#3089): no entry is read or written
 		// for it, and the walk's proof does not rest on one.
 		logic::sv_count("walk.obvious")
+		let number = bounding_record(walk, key, goal, true, true)
 		key.push(goal)
-		walk.answers.insert(key, 2)
-		return true
+		walk.answers.insert(key, 2 + 4 * number)
+		return number
 	}
 	// **A question asked before under other fresh names** (#3111): the
 	// arena makes a node for each term it is handed, and a walk past a loop
@@ -2830,12 +2911,12 @@ fn bounding_asked(
 	bounding_shape_key(walk.arena, key, goal, walk.asked_fresh, walk.asked_shape)
 	let alike = walk.answers.get(walk.asked_shape)
 	if alike != null {
-		let state = alike ?? 0
-		if state > 0 || !check {
+		let value = alike ?? 0
+		if value % 4 > 0 || !check {
 			logic::sv_count("walk.shape")
 			key.push(goal)
-			walk.answers.insert(key, state)
-			return state == 2
+			walk.answers.insert(key, value)
+			return value / 4
 		}
 	}
 	walk.asks += 1
@@ -2850,10 +2931,67 @@ fn bounding_asked(
 	if state > 0 {
 		walk.kept.push(BoundsKept { facts: key.clone(), goal: goal })
 	}
+	let number = bounding_record(walk, key, goal, proved, false)
 	key.push(goal)
-	walk.answers.insert(key, state)
-	walk.answers.insert(walk.asked_shape.clone(), state)
-	return proved
+	walk.answers.insert(key, state + 4 * number)
+	walk.answers.insert(walk.asked_shape.clone(), state + 4 * number)
+	return number
+}
+
+/// **An ask written into the record** (`BoundsWalk.asked`, #4140), at the
+/// statement being walked and after the answers read so far; its number.
+fn bounding_record(
+	mut walk: BoundsWalk,
+	facts: ref Vec[i64],
+	goal: i64,
+	proved: bool,
+	obvious: bool,
+) -> i64 {
+	let number = walk.asked.len()
+	walk.asked.push(BoundsAsk {
+		facts: facts.clone(),
+		goal: goal,
+		proved: proved,
+		obvious: obvious,
+		at: walk.at,
+		after: walk.decided.len(),
+	})
+	return number
+}
+
+/// **The record of the walk's asks, under `--bounds-trace asks`** (#4140):
+/// each ask, by its number, with the facts it assumed, its goal, its
+/// answer (`obvious` where the walk answered it itself), and the earlier
+/// asks whose answers were read before it was put.
+fn bounding_trace_asks(mut walk: BoundsWalk) {
+	let was = walk.at
+	let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut taken = 0
+	for number in 0..<walk.asked.len() {
+		let one = walk.asked[number].clone()
+		while taken < one.after && taken < walk.decided.len() {
+			read.insert(walk.decided[taken])
+			taken += 1
+		}
+		let mut facts: Vec[String] = []
+		for fact in one.facts {
+			facts.push(walk.arena.text(fact))
+		}
+		let mut before: Vec[String] = []
+		for earlier in read {
+			before.push(f"{earlier}")
+		}
+		let held = if facts.is_empty() { "none" } else { facts.join(", ") }
+		let verdict = if one.proved { "proved" } else { "open" }
+		let how = if one.obvious { ", obvious" } else { "" }
+		let after = if before.is_empty() { "none" } else { before.join(", ") }
+		walk.at = one.at
+		bounding_trace_row(
+			walk,
+			f"  ask {number}: {walk.arena.text(one.goal)}: {verdict}{how}\n    assumed: {held}\n    after: {after}",
+		)
+	}
+	walk.at = was
 }
 
 /// **The shape of the question `facts` ⊢ `goal`** (#3111): `-1` (no term
