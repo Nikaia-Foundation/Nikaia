@@ -1,0 +1,4 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 226ec60a)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 226ec60a)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 13078
