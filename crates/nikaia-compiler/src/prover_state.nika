@@ -401,8 +401,61 @@ impl ProverState {
 		base: Vec[i64],
 		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	) -> String? {
-		let mut facts = base
 		let mut texts: Vec[String] = []
+		let facts = self.known_through_loops(arena, scope, base, texts, ask)
+		if texts.is_empty() {
+			return null
+		}
+		self.loop_claims += 1
+		self.loop_queries += 1
+		return match ask(arena, facts, claim) {
+			SolverAnswer::Proved => texts.join("; "),
+			else => null,
+		}
+	}
+
+	/// **A claim shown false every time it is reached, through the loops
+	/// too** (ADR-269 D8, ADR-prover-loops-v1 D2, D3, #3611): `base` rules
+	/// the claim out, and so does `base` with each loop's invariant, of which
+	/// a model gives the values. Where the invariants rule out the point
+	/// itself, it is never reached, and nothing is refuted: `while j <
+	/// xs.len() { s += xs[j] }` on an empty `xs` leaves `j >= 0` out of
+	/// `base`, which `j < 0` alone would refute.
+	fn refuted_through_loops(
+		ref mut self,
+		mut arena: logic::TermArena,
+		scope: ref ProverScope,
+		base: ref Vec[i64],
+		claim: i64,
+		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+		model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+	) -> collections::BTreeMap[String, i64]? {
+		let first = refuting_values(arena, base, claim, ask, model) ?? return null
+		if scope.loops.is_empty() && scope.around.is_empty() {
+			return first
+		}
+		let mut texts: Vec[String] = []
+		let facts = self.known_through_loops(arena, scope, base.clone(), texts, ask)
+		if texts.is_empty() {
+			return first
+		}
+		return refuting_values(arena, facts, claim, ask, model)
+	}
+
+	/// **What is known through the loops before a point, and those it
+	/// stands in** (ADR-prover-loops-v1 D2, D3, D4): `base` with, past each
+	/// loop, what holds past it, and inside one the invariant at the head of
+	/// the turn. Each invariant's text goes into `texts`; none there means no
+	/// loop added a fact.
+	fn known_through_loops(
+		ref mut self,
+		mut arena: logic::TermArena,
+		scope: ref ProverScope,
+		base: Vec[i64],
+		mut texts: Vec[String],
+		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	) -> Vec[i64] {
+		let mut facts = base
 		let mut pasted = false
 		for record in scope.loops {
 			let held = self.loop_invariant(arena, record, ask) ?? continue
@@ -447,15 +500,7 @@ impl ProverState {
 				texts.push(loop_said(arena, record, held, "inside"))
 			}
 		}
-		if texts.is_empty() {
-			return null
-		}
-		self.loop_claims += 1
-		self.loop_queries += 1
-		return match ask(arena, facts, claim) {
-			SolverAnswer::Proved => texts.join("; "),
-			else => null,
-		}
+		return facts
 	}
 
 	/// **A loop's invariant** (ADR-prover-loops-v1 D4): the one found and checked before,
@@ -666,9 +711,16 @@ impl ProverState {
 		if claim != null && !tainted_claim {
 			if with_history != null {
 				let all = copied_path(with_history) ?? []
-				refuted = refuting_values(arena, all, claim ?? 0, ask, model)
+				refuted = self.refuted_through_loops(arena, scope, all, claim ?? 0, ask, model)
 			} else {
-				refuted = refuting_values(arena, scope.facts, claim ?? 0, ask, model)
+				refuted = self.refuted_through_loops(
+					arena,
+					scope,
+					scope.facts,
+					claim ?? 0,
+					ask,
+					model,
+				)
 			}
 		}
 		let mut is_refuted = refuted != null
@@ -992,7 +1044,14 @@ impl ProverState {
 			// parameters', as this call gives them.
 			let mut always: collections::BTreeMap[String, i64]? = null
 			if goal != null {
-				always = refuting_values(arena, scope.facts, goal ?? 0, ask, model)
+				always = self.refuted_through_loops(
+					arena,
+					scope,
+					scope.facts,
+					goal ?? 0,
+					ask,
+					model,
+				)
 			}
 			let broken_always = always != null
 			if broken_always {
@@ -1149,7 +1208,7 @@ impl ProverState {
 	/// a state that reaches the call. Nothing on *unknown*, and no check moves:
 	/// the callee keeps its own.
 	fn unwritten_call(
-		ref self,
+		ref mut self,
 		mut arena: logic::TermArena,
 		words: ref winnow_grammar::InternerContext,
 		callee: ref String,
@@ -1222,7 +1281,7 @@ impl ProverState {
 				holds = arena.text(check.term)
 			}
 			let help = f"Pass `{callee}` arguments for which `{holds}` holds, or check them with a guard before the call."
-			let always = refuting_values(arena, scope.facts, goal, ask, model)
+			let always = self.refuted_through_loops(arena, scope, scope.facts, goal, ask, model)
 			if always != null {
 				let given = values_given(
 					arena,

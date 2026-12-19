@@ -1,4 +1,4 @@
-// Known defect: NK1207 refuses a correct `while` loop whose body is never reached (#3611)
+// A `while` loop whose body is never reached is not refuted by NK1207 (#3611)
 //
 // The counter starts at 0 and only grows, so the loop's invariant holds
 // `j >= 0`; what the walk knows without it, `j < xs.len()` with an empty

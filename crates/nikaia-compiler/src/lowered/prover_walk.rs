@@ -4515,7 +4515,7 @@ pub(crate) fn prover_i64_refuted_check(walk: &mut ProverWalk, goal: i64, term: i
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
-    let mut always = refuting_values(&mut walk.arena, &scope.facts, goal, &mut *ask, &mut *model);
+    let mut always = walk.state.refuted_through_loops(&mut walk.arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
     if always.is_none() { always = forced_overflow_values(&mut walk.arena, &scope.facts, term, &read, &mut *ask, &mut *model); }
     let values = match match always.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4577,7 +4577,7 @@ pub(crate) fn prover_refuted_check(walk: &mut ProverWalk, goal: i64, written: &s
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
-    let always = refuting_values(&mut walk.arena, &scope.facts, goal, &mut *ask, &mut *model);
+    let always = walk.state.refuted_through_loops(&mut walk.arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
     if always.is_some() {
         let values = nikaia_std::index::or(always, || collections::BTreeMap::new().into());
         walk.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` {} every time it is reached.", written, fails), notes: vec![format!("What is known before it rules the check out: {}.", shown(&values))], help: Some(help), warning: false, labels: vec![] });

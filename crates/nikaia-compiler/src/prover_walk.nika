@@ -11286,7 +11286,14 @@ fn prover_i64_refuted_check(
 			return
 		}
 	}
-	let mut always = refuting_values(walk.arena, scope.facts, goal, ask, model)
+	let mut always = walk.state.refuted_through_loops(
+		walk.arena,
+		scope,
+		scope.facts,
+		goal,
+		ask,
+		model,
+	)
 	if always == null {
 		// **Forced values past the solver's reach** (#1810): at the type's
 		// ends the solver answers nothing, so the facts' own values are
@@ -11407,7 +11414,7 @@ fn prover_refuted_check(
 			return
 		}
 	}
-	let always = refuting_values(walk.arena, scope.facts, goal, ask, model)
+	let always = walk.state.refuted_through_loops(walk.arena, scope, scope.facts, goal, ask, model)
 	if always != null {
 		let values = always ?? collections::BTreeMap()
 		walk.findings.push(Finding {

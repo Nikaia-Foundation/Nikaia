@@ -3892,7 +3892,9 @@ fn bounding_range_of(
 			let d = bounding_range(walk, rhs, facts, context, program, words, ask) ?? return null
 			let d1 = d.lo ?? return null
 			let d2 = d.hi ?? return null
-			if d1 < 1 {
+			// An empty range, `d2 < d1`, is a point never reached (#3611):
+			// it says nothing.
+			if d1 < 1 || d2 < d1 {
 				return null
 			}
 			// **A term's type is its range** (ADR-prover-found-facts-v1 D9), where nothing
