@@ -158,6 +158,19 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (key, written) in other.impl_keys.iter() { ledger.impl_keys.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(written.to_string())); }
     for (name, types) in other.trait_types.iter() { ledger.trait_types.insert(key_under(name, &prefix, qualified), types.copy_owned()); }
     for (key, fixed) in other.impl_types.iter() { ledger.impl_types.insert(nikaia_std::block::Text::from(key.to_string()), fixed.copy_owned()); }
+    for (name, bounds) in other.trait_rust_types.iter() { ledger.trait_rust_types.insert(key_under(name, &prefix, qualified), bounds.copy_owned()); }
+}
+
+pub fn described_into(library: &mut Ledger, descriptions: &Ledger) {
+    for (name, contract) in descriptions.functions.iter() { if !library.functions.contains_key(nikaia_std::index::as_text(&name)) { library.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+    for (name, contract) in descriptions.types.iter() { if !library.types.contains_key(nikaia_std::index::as_text(&name)) { library.types.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+    for (name, methods) in descriptions.traits.iter() { if !library.traits.contains_key(nikaia_std::index::as_text(&name)) { library.traits.insert(nikaia_std::block::Text::from(name.to_string()), methods.copy_owned()); } }
+    for (name, params) in descriptions.trait_params.iter() { if !library.trait_params.contains_key(nikaia_std::index::as_text(&name)) { library.trait_params.insert(nikaia_std::block::Text::from(name.to_string()), params.copy_owned()); } }
+    for (name, supers) in descriptions.trait_supers.iter() { if !library.trait_supers.contains_key(nikaia_std::index::as_text(&name)) { library.trait_supers.insert(nikaia_std::block::Text::from(name.to_string()), supers.copy_owned()); } }
+    for (name, types) in descriptions.trait_types.iter() { if !library.trait_types.contains_key(nikaia_std::index::as_text(&name)) { library.trait_types.insert(nikaia_std::block::Text::from(name.to_string()), types.copy_owned()); } }
+    for (name, bounds) in descriptions.trait_rust_types.iter() { if !library.trait_rust_types.contains_key(nikaia_std::index::as_text(&name)) { library.trait_rust_types.insert(nikaia_std::block::Text::from(name.to_string()), bounds.copy_owned()); } }
+    for (key, fixed) in descriptions.impl_types.iter() { if !library.impl_types.contains_key(nikaia_std::index::as_text(&key)) { library.impl_types.insert(nikaia_std::block::Text::from(key.to_string()), fixed.copy_owned()); } }
+    for (name, types) in descriptions.implementations.iter() { widen(library, nikaia_std::block::Text::from(name.to_string()), types); }
 }
 
 pub(crate) fn widen(ledger: &mut Ledger, name: String, types: &collections::BTreeSet<String>) {

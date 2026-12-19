@@ -1,0 +1,11 @@
+6 6 9
+6 8 12
+exit 0
+lower exit 0
+fn plus__comptime_0(&self) -> i64
+fn plus__comptime_1(&self) -> i64
+fn plus__comptime_2(&self) -> i64
+fn scaled__comptime_0(&self) -> i64
+fn scaled__comptime_1(&self) -> i64
+fn scaled__comptime_2(&self, k: i64) -> i64
+fn scaled(&self, k: i64) -> i64

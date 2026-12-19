@@ -1,0 +1,4 @@
+bounds trace 3:
+  ask 0: n * 2 >= -4611686018427387904 && n * 2 <= 4611686018427387904: proved
+    assumed: 0 <= n, n < 8
+    after: none

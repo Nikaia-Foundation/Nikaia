@@ -96,6 +96,7 @@ impl SvReplay {
                 String::from("")
             },
             SvStep::Round(id, d) => { let d = *d; let id = *id; self.round(id, d) },
+            SvStep::ClauseBound(id, lits, guards, ks) => { let id = *id; self.clause_bound(id, lits, guards, ks) },
             SvStep::Split(le, ge) => self.split(le, ge),
             SvStep::Extend(l, m, q) => { let m = *m; let q = *q; self.extend(l, m, q) },
             SvStep::XorInput(k) => { let k = *k; self.xor_input(query, k) },
@@ -353,7 +354,6 @@ impl SvReplay {
             },
         }
     }
-    #[inline(always)]
     pub(crate) fn combination(&self, sources: &[SvSrc], multipliers: &[i64]) -> SvSum {
         if (sources.len() as i64) != multipliers.len() as i64 { return SvSum { bound: None, why: format!("{} multipliers for {} sources", multipliers.len() as i64, sources.len() as i64) }; }
         if sources.is_empty() { return SvSum { bound: None, why: String::from("nothing is combined") }; }
@@ -484,6 +484,37 @@ impl SvReplay {
         let cols = if ks.is_empty() { vec![] } else { b.row.cols.copy_owned() };
         let row = SvRow { cols, ks, constant };
         self.entries.push(SvEntry::Bound(SvBound { row, rel }));
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn clause_bound(&mut self, id: u32, lits: &[u32], guards: &[SvSrc], ks: &[i64]) -> String {
+        let at = id as i64;
+        if at >= self.entries.len() as i64 { return format!("entry {} is no earlier entry", id); }
+        let mut clause = match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
+            SvEntry::Clause(c) => c.copy_owned(),
+            _ => return format!("entry {} is no clause", id),
+        };
+        if (lits.len() as i64) != guards.len() as i64 || (lits.len() as i64) != ks.len() as i64 { return format!("{} literals, {} guards and {} multipliers", lits.len() as i64, guards.len() as i64, ks.len() as i64); }
+        clause.sort();
+        clause.dedup();
+        let mut named = lits.copy_owned();
+        named.sort();
+        named.dedup();
+        if (named.len() as i64) != lits.len() as i64 || named != clause { return format!("the literals are not those of clause {}, once each", id); }
+        let n = lits.len() as i64;
+        let mut row = sv_row_constant(unsafe { nikaia_std::proven::sub::<i64>(1, n) });
+        let mut i: i64 = 0;
+        while i < n {
+            let got = self.source(&SvSrc::Lit(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) }));
+            let b = match got.bound { Some(__nikaia_value) => __nikaia_value, None => return got.why };
+            let need = match sv_row_sum(1, &b.row, 1, &sv_row_constant(-1)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("overflow") };
+            let guard = self.combination(&vec![(*unsafe { nikaia_std::proven::read(&guards, (i) as usize) }).clone()], &vec![*unsafe { nikaia_std::proven::read(&ks, (i) as usize) }]);
+            let g = match guard.bound { Some(__nikaia_value) => __nikaia_value, None => return guard.why };
+            if !sv_row_same(&g.row, &sv_row_reduced(need)) { return format!("guard {} is not the bound that literal {} is at most 1", i, *unsafe { nikaia_std::proven::read(&lits, (i) as usize) }); }
+            row = match sv_row_sum(1, &row, 1, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return String::from("overflow") };
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        self.entries.push(SvEntry::Bound(SvBound { row: sv_row_reduced(row), rel: SvRel::Le }));
         String::from("")
     }
     pub(crate) fn split(&mut self, le: &SvRow, ge: &SvRow) -> String {

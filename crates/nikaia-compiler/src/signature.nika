@@ -105,6 +105,13 @@ pub fn translate(
 			return Translated { ty: Ty::Var { name: text.clone(), view: false }, kept: true }
 		}
 	}
+	// **`Self::Item` of a trait declaring `type Item`** is `Self.Item`
+	// (ADR-associated-types-v1 D3, D6), which the trait's drafting hands in
+	// as a parameter.
+	let (head, member) = text.split_once("::") ?? ("", "")
+	if head == "Self" && parameters.contains(f"Self.{member}") {
+		return Translated { ty: Ty::Var { name: f"Self.{member}", view: false }, kept: true }
+	}
 	if is_plain(text) {
 		return Translated {
 			ty: Ty::Named { name: text.clone(), args: [], view: false },

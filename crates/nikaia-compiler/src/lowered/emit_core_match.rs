@@ -630,7 +630,10 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_copied_bindings(&self, at: i64) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.copied_bindings.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |copied| { copied.0 == at }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::Text::from(copied.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
+    pub(crate) fn emit_copied_bindings(&self, at: i64) -> Vec<String> {
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match self.facts.copied_bindings.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |copied| { copied.0 == at }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::Text::from(copied.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_guard_copies(&self, at: i64) -> Vec<String> {

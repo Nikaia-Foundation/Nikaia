@@ -1,0 +1,25 @@
+error[NK1103]: The fallback of this `??` hands back nothing, but the left side holds `i64`.
+   --> tests/a_fallback_that_hands_back_nothing_is_refused.nika:11:2
+    |
+ 11 | 	let x: i64 = text::parse_i64(s) ?? stop("no")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.
+    = help: Write an `i64` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.
+error[NK1103]: The fallback of this `??` hands back nothing, but the left side holds `(String, String)`.
+   --> tests/a_fallback_that_hands_back_nothing_is_refused.nika:12:2
+    |
+ 12 | 	let (a, b) = s.split_once("/") ?? stop("no")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.
+    = help: Write a `(String, String)` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.
+error[NK1103]: The fallback of this `??` hands back nothing, but the left side holds `i64`.
+   --> tests/a_fallback_that_hands_back_nothing_is_refused.nika:13:2
+    |
+ 13 | 	text::parse_i64(s) ?? stop("no")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.
+    = help: Write an `i64` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.
+3 type errors

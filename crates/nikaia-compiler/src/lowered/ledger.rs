@@ -289,7 +289,14 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Impl && key == "types" {
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "rust_types" {
+                    let mut bounds: Vec<(String, String)> = vec![];
+                    for one in entries(value, n)? {
+                        let (name, bound) = match one.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `rust_types` entry is `Name: Rust bound`, not `{}`", n, one)), &"read")) };
+                        bounds.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(bound.trim().to_string())));
+                    }
+                    ledger.trait_rust_types.insert(nikaia_std::block::Text::from(current.to_string()), bounds);
+                } else if section == Section::Impl && key == "types" {
                     let mut fixed: Vec<(String, String)> = vec![];
                     for one in entries(value, n)? {
                         let (name, ty) = match one.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl`'s `types` entry is `Name = Type`, not `{}`", n, one)), &"read")) };
@@ -616,8 +623,8 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let said = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 1) }, c.len() as i64);
     let access = said.trim();
     let mut write = false;
-    let line = access == "line";
-    if access == "write" || line { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `write` or `line`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
+    let how: String = if access == "line" || access == "add" || access == "max" || access == "min" || access == "insert" { nikaia_std::block::Text::from(access.to_string()) } else { String::from("") };
+    if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
     let before = slice(&c, 0, space);
     let resource = before.trim();
     let r: Vec<scalar> = nikaia_std::list::scalars(resource.chars());
@@ -642,7 +649,7 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
         named = Some(slice(&b, 1, unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, 1) }));
         parameter = None;
     }
-    Ok(Touch { kind, parameter, named, write, line })
+    Ok(Touch { kind, parameter, named, write, how })
 }
 
 pub(crate) fn held_of(written: &str) -> Option<Held> {
@@ -1410,6 +1417,7 @@ pub(crate) fn variables(text: &str) -> Vec<String> {
             let mut end = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             while end < c.len() as i64 && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
             let name = slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, end);
+            if name == "Self" && end < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (end) as usize) } == '.' { continue; }
             if !name.is_empty() && !nikaia_std::list::contains(&out, &name) { out.push(name); }
         }
     }

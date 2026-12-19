@@ -1,0 +1,16 @@
+// Known defect: A span times a literal above `i32`'s range is an internal compiler error (#3644)
+// The ledger's `* u32` and `/ u32` ask the literal for a `u32` (Part I 2.4),
+// on either side, in place and through an open name.
+use std::time
+
+fn main() throws {
+	let a = 1.seconds()
+	println((a * 4000000000).in_nanos())
+	println((3000000000 * a).in_nanos())
+	println((a / 4000000000).in_nanos())
+	let mut c = 1.seconds()
+	c *= 2500000000
+	println(c.in_nanos())
+	let n = 4000000000
+	println((a * n).in_nanos())
+}

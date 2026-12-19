@@ -106,7 +106,8 @@ fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdic
 	if inputs {
 		// Made by no step of the log: a lemma's walk that reaches one
 		// finds no bound step there.
-		let none = log.len().checked_u32() ?? return SvVerdict { ok: false, step: -1, reason: "overflow" }
+		let none = log.len().checked_u32()
+			?? return SvVerdict { ok: false, step: -1, reason: "overflow" }
 		let mut c = 0
 		while c < query.clauses.len() {
 			let why = replay.lits_known(query.clauses[c])
@@ -163,6 +164,7 @@ impl SvReplay {
 				""
 			},
 			SvStep::Round(id, d) => self.round(id, d),
+			SvStep::ClauseBound(id, lits, guards, ks) => self.clause_bound(id, lits, guards, ks),
 			SvStep::Split(le, ge) => self.split(le, ge),
 			SvStep::Extend(l, m, q) => self.extend(l, m, q),
 			SvStep::XorInput(k) => self.xor_input(query, k),
@@ -611,7 +613,8 @@ impl SvReplay {
 		if !contradiction {
 			return f"the combination ends in {c} {sv_rel_text(b.rel)} 0, no contradiction"
 		}
-		let assumed = self.walk.assumed(log, sources, multipliers) ?? return "a source was made by no bound step"
+		let assumed = self.walk.assumed(log, sources, multipliers)
+			?? return "a source was made by no bound step"
 		for l in assumed {
 			let negation = l ^ 1
 			if !lits.contains(negation) {
@@ -748,6 +751,54 @@ impl SvReplay {
 			row: row,
 			rel: rel,
 		}))
+		return ""
+	}
+
+	/// A clause read as a bound (#4075): `lits` are the clause's literals,
+	/// once each, and guard `i` times its multiplier is `rowᵢ - 1 <= 0` for
+	/// the bound `rowᵢ` of literal `i`; the bound `Σ rowᵢ + 1 - k <= 0`.
+	fn clause_bound(
+		ref mut self,
+		id: u32,
+		lits: ref Vec[u32],
+		guards: ref Vec[SvSrc],
+		ks: ref Vec[i64],
+	) -> String {
+		let at = id as i64
+		if at >= self.entries.len() {
+			return f"entry {id} is no earlier entry"
+		}
+		let mut clause = match self.entries[at] {
+			SvEntry::Clause(c) => c.clone(),
+			else => return f"entry {id} is no clause",
+		}
+		if lits.len() != guards.len() || lits.len() != ks.len() {
+			return f"{lits.len()} literals, {guards.len()} guards and {ks.len()} multipliers"
+		}
+		clause.sort()
+		clause.dedup()
+		let mut named = lits.clone()
+		named.sort()
+		named.dedup()
+		if named.len() != lits.len() || named != clause {
+			return f"the literals are not those of clause {id}, once each"
+		}
+		let n = lits.len()
+		let mut row = sv_row_constant(1 - n)
+		let mut i = 0
+		while i < n {
+			let got = self.source(SvSrc::Lit(lits[i]))
+			let b = got.bound ?? return got.why
+			let need = sv_row_sum(1, b.row, 1, sv_row_constant(-1)) ?? return "overflow"
+			let guard = self.combination([guards[i].clone()], [ks[i]])
+			let g = guard.bound ?? return guard.why
+			if !sv_row_same(g.row, sv_row_reduced(need)) {
+				return f"guard {i} is not the bound that literal {lits[i]} is at most 1"
+			}
+			row = sv_row_sum(1, row, 1, b.row) ?? return "overflow"
+			i += 1
+		}
+		self.entries.push(SvEntry::Bound(SvBound { row: sv_row_reduced(row), rel: SvRel::Le }))
 		return ""
 	}
 
@@ -944,7 +995,15 @@ fn sv_check_test_clauses() -> SvQuery {
 
 fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
 	let query = sv_check_test_clauses()
-	let mut log = sv_log(query) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(query)
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let c0 = log.input(0)
 	let c1 = log.input(1)
 	let c2 = log.input(2)
@@ -962,10 +1021,23 @@ fn sv_check_test_bounds() -> SvQuery {
 }
 
 fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec[u32]) -> SvLog {
-	let mut log = sv_log(sv_check_test_bounds()) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(sv_check_test_bounds())
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
-	let f = log.farkas(lits, [SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))], [m, m], den)
+	let f = log.farkas(
+		lits,
+		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
+		[m, m],
+		den,
+	)
 	log.learn([], [a, b, f])
 	return log
 }
@@ -981,10 +1053,23 @@ fn sv_check_test_equal() -> SvQuery {
 }
 
 fn sv_check_test_lemma_log(query: ref SvQuery, m: Vec[i64], den: i64) -> SvLog {
-	let mut log = sv_log(query) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(query)
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
-	let f = log.farkas([sv_check_test_neg(0), sv_check_test_neg(1)], [SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))], m, den)
+	let f = log.farkas(
+		[sv_check_test_neg(0), sv_check_test_neg(1)],
+		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
+		m,
+		den,
+	)
 	log.learn([], [a, b, f])
 	return log
 }
@@ -1004,7 +1089,15 @@ fn sv_check_test_parity_log(divisor: i64, m: i64, q: u32) -> SvLog {
 // entry, so what it assumes is found through the rounding and the
 // combination before it (#2012).
 fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec[u32]) -> SvLog {
-	let mut log = sv_log(sv_check_test_parity()) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(sv_check_test_parity())
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
 	let ext = log.extend(sv_check_test_row([1], 0), m)
@@ -1018,7 +1111,10 @@ fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec[u32]) -> Sv
 	// x - 2q - 1 <= 0 and x = 5: -2q + 4 <= 0.
 	log.combine([SvSrc::Fact(ext + 1), SvSrc::Lit(sv_check_test_pos(1))], [1, -1])
 	// x - 2y = 0 minus x - 5 = 0: -2y + 5 = 0, not even.
-	let odd = log.combine([SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))], [1, -1])
+	let odd = log.combine(
+		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(1))],
+		[1, -1],
+	)
 	let none = log.round(odd, divisor)
 	let f = log.farkas(lits, [SvSrc::Fact(none)], [1], 1)
 	log.learn([], [a, b, f])
@@ -1037,18 +1133,44 @@ fn sv_check_test_half() -> SvQuery {
 
 // Split on x <= 0 or x >= 1 (`ge_constant` 1); each side refuted.
 fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
-	let mut log = sv_log(sv_check_test_half()) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(sv_check_test_half())
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	let a = log.input(0)
 	let b = log.input(1)
 	let s = log.split(sv_check_test_row([1], 0), sv_check_test_row([-1], ge_constant))
-	let low = log.farkas([sv_check_test_neg(1), sv_check_test_neg(2)], [SvSrc::Lit(sv_check_test_pos(1)), SvSrc::Lit(sv_check_test_pos(2))], [1, 2], 1)
-	let high = log.farkas([sv_check_test_neg(0), sv_check_test_neg(3)], [SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(3))], [1, 2], 1)
+	let low = log.farkas(
+		[sv_check_test_neg(1), sv_check_test_neg(2)],
+		[SvSrc::Lit(sv_check_test_pos(1)), SvSrc::Lit(sv_check_test_pos(2))],
+		[1, 2],
+		1,
+	)
+	let high = log.farkas(
+		[sv_check_test_neg(0), sv_check_test_neg(3)],
+		[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(3))],
+		[1, 2],
+		1,
+	)
 	log.learn([], [a, b, low, high, s])
 	return log
 }
 
 fn sv_check_test_single(query: ref SvQuery, steps: Vec[SvStep]) -> SvLog {
-	let mut log = sv_log(query) ?? SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() }
+	let mut log = sv_log(query)
+		?? SvLog {
+			steps: sv_steps(),
+			entries: 0,
+			atoms: 0,
+			columns: 0,
+			limit: 0,
+			walk: sv_assumes(),
+		}
 	log.steps = sv_steps_of(steps)
 	return log
 }
@@ -1056,11 +1178,36 @@ fn sv_check_test_single(query: ref SvQuery, steps: Vec[SvStep]) -> SvLog {
 test "a valid proof of each step kind is accepted" {
 	let mut out: String = ""
 	out = out + "== accepted\n"
-	out = out + sv_check_test_report("clauses (input, learn, delete)", sv_check_test_clauses(), sv_check_test_clause_log(false))
-	out = out + sv_check_test_report("farkas", sv_check_test_bounds(), sv_check_test_farkas_log(1, 1, [sv_check_test_neg(0), sv_check_test_neg(1)]))
-	out = out + sv_check_test_report("farkas, strict, over a denominator", sv_check_test_strict(), sv_check_test_lemma_log(sv_check_test_strict(), [1, 1], 2))
-	out = out + sv_check_test_report("farkas, equality with a negative multiplier", sv_check_test_equal(), sv_check_test_lemma_log(sv_check_test_equal(), [-1, 1], 1))
-	out = out + sv_check_test_report("extension, combine, round and the GCD test", sv_check_test_parity(), sv_check_test_parity_log(2, 2, 2))
+	out = out
+		+ sv_check_test_report(
+			"clauses (input, learn, delete)",
+			sv_check_test_clauses(),
+			sv_check_test_clause_log(false),
+		)
+	out = out
+		+ sv_check_test_report(
+			"farkas",
+			sv_check_test_bounds(),
+			sv_check_test_farkas_log(1, 1, [sv_check_test_neg(0), sv_check_test_neg(1)]),
+		)
+	out = out
+		+ sv_check_test_report(
+			"farkas, strict, over a denominator",
+			sv_check_test_strict(),
+			sv_check_test_lemma_log(sv_check_test_strict(), [1, 1], 2),
+		)
+	out = out
+		+ sv_check_test_report(
+			"farkas, equality with a negative multiplier",
+			sv_check_test_equal(),
+			sv_check_test_lemma_log(sv_check_test_equal(), [-1, 1], 1),
+		)
+	out = out
+		+ sv_check_test_report(
+			"extension, combine, round and the GCD test",
+			sv_check_test_parity(),
+			sv_check_test_parity_log(2, 2, 2),
+		)
 	out = out + sv_check_test_report("split", sv_check_test_half(), sv_check_test_split_log(1))
 
 	let expected = [
@@ -1078,29 +1225,97 @@ test "a valid proof of each step kind is accepted" {
 test "broken proofs are rejected with their reasons" {
 	let mut out: String = ""
 	out = out + "== rejected\n"
-	out = out + sv_check_test_report("negative multiplier on an inequality", sv_check_test_bounds(), sv_check_test_farkas_log(-1, 1, [sv_check_test_neg(0), sv_check_test_neg(1)]))
-	out = out + sv_check_test_report("missing hint", sv_check_test_clauses(), sv_check_test_clause_log(true))
-	out = out + sv_check_test_report("split leaving out an alternative", sv_check_test_half(), sv_check_test_split_log(2))
-	out = out + sv_check_test_report("split with overlapping sides", sv_check_test_half(), sv_check_test_split_log(0))
-	out = out + sv_check_test_report("rounding by zero", sv_check_test_parity(), sv_check_test_parity_log(0, 2, 2))
-	out = out + sv_check_test_report("rounding by an indivisible divisor", sv_check_test_parity(), sv_check_test_parity_log(3, 2, 2))
-	out = out + sv_check_test_report("extension by zero", sv_check_test_parity(), sv_check_test_parity_log(2, 0, 2))
-	out = out + sv_check_test_report("extension on a column in use", sv_check_test_parity(), sv_check_test_parity_log(2, 2, 1))
-	out = out + sv_check_test_report("farkas over a denominator of zero", sv_check_test_bounds(), sv_check_test_farkas_log(1, 0, [sv_check_test_neg(0), sv_check_test_neg(1)]))
-	out = out + sv_check_test_report("farkas leaving a literal out of its clause", sv_check_test_bounds(), sv_check_test_farkas_log(1, 1, [sv_check_test_neg(0)]))
+	out = out
+		+ sv_check_test_report(
+			"negative multiplier on an inequality",
+			sv_check_test_bounds(),
+			sv_check_test_farkas_log(-1, 1, [sv_check_test_neg(0), sv_check_test_neg(1)]),
+		)
+	out = out
+		+ sv_check_test_report(
+			"missing hint",
+			sv_check_test_clauses(),
+			sv_check_test_clause_log(true),
+		)
+	out = out
+		+ sv_check_test_report(
+			"split leaving out an alternative",
+			sv_check_test_half(),
+			sv_check_test_split_log(2),
+		)
+	out = out
+		+ sv_check_test_report(
+			"split with overlapping sides",
+			sv_check_test_half(),
+			sv_check_test_split_log(0),
+		)
+	out = out
+		+ sv_check_test_report(
+			"rounding by zero",
+			sv_check_test_parity(),
+			sv_check_test_parity_log(0, 2, 2),
+		)
+	out = out
+		+ sv_check_test_report(
+			"rounding by an indivisible divisor",
+			sv_check_test_parity(),
+			sv_check_test_parity_log(3, 2, 2),
+		)
+	out = out
+		+ sv_check_test_report(
+			"extension by zero",
+			sv_check_test_parity(),
+			sv_check_test_parity_log(2, 0, 2),
+		)
+	out = out
+		+ sv_check_test_report(
+			"extension on a column in use",
+			sv_check_test_parity(),
+			sv_check_test_parity_log(2, 2, 1),
+		)
+	out = out
+		+ sv_check_test_report(
+			"farkas over a denominator of zero",
+			sv_check_test_bounds(),
+			sv_check_test_farkas_log(1, 0, [sv_check_test_neg(0), sv_check_test_neg(1)]),
+		)
+	out = out
+		+ sv_check_test_report(
+			"farkas leaving a literal out of its clause",
+			sv_check_test_bounds(),
+			sv_check_test_farkas_log(1, 1, [sv_check_test_neg(0)]),
+		)
 	out = out + sv_check_test_report(
 		"farkas leaving out a literal its rounded entry assumed",
 		sv_check_test_parity(),
 		sv_check_test_parity_lits(2, 2, 2, [sv_check_test_neg(1)]),
 	)
-	out = out + sv_check_test_report("farkas without a contradiction", sv_check_test_fits(), sv_check_test_lemma_log(sv_check_test_fits(), [1, 1], 1))
-	out = out + sv_check_test_report("farkas leaving a variable", sv_check_test_equal(), sv_check_test_lemma_log(sv_check_test_equal(), [1, 1], 1))
+	out = out
+		+ sv_check_test_report(
+			"farkas without a contradiction",
+			sv_check_test_fits(),
+			sv_check_test_lemma_log(sv_check_test_fits(), [1, 1], 1),
+		)
+	out = out
+		+ sv_check_test_report(
+			"farkas leaving a variable",
+			sv_check_test_equal(),
+			sv_check_test_lemma_log(sv_check_test_equal(), [1, 1], 1),
+		)
 	out = out + sv_check_test_report(
 		"farkas on a negated equality",
 		sv_check_test_equal(),
-		sv_check_test_single(sv_check_test_equal(), [SvStep::Farkas([], [SvSrc::Lit(sv_check_test_neg(0))], [1], 1)]),
+		sv_check_test_single(
+			sv_check_test_equal(),
+			[SvStep::Farkas([], [SvSrc::Lit(sv_check_test_neg(0))], [1], 1)],
+		),
 	)
-	out = out + sv_check_test_report("input the query does not hold", sv_check_test_bounds(), sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(2)]))
+	out = out
+		+ sv_check_test_report(
+			"input the query does not hold",
+			sv_check_test_bounds(),
+			sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(2)]),
+		)
 	out = out + sv_check_test_report(
 		"learn without hints",
 		sv_check_test_bounds(),
@@ -1109,18 +1324,30 @@ test "broken proofs are rejected with their reasons" {
 	out = out + sv_check_test_report(
 		"hint that is a bound",
 		sv_check_test_parity(),
-		sv_check_test_single(sv_check_test_parity(), [SvStep::Combine([SvSrc::Lit(sv_check_test_pos(0))], [1]), SvStep::Learn([], [0])]),
+		sv_check_test_single(
+			sv_check_test_parity(),
+			[SvStep::Combine([SvSrc::Lit(sv_check_test_pos(0))], [1]), SvStep::Learn([], [0])],
+		),
 	)
 	out = out + sv_check_test_report(
 		"deleting twice",
 		sv_check_test_bounds(),
-		sv_check_test_single(sv_check_test_bounds(), [SvStep::Input(0), SvStep::Delete(0), SvStep::Delete(0)]),
+		sv_check_test_single(
+			sv_check_test_bounds(),
+			[SvStep::Input(0), SvStep::Delete(0), SvStep::Delete(0)],
+		),
 	)
 	let big: i64 = 4611686018427387904
 	out = out + sv_check_test_report(
 		"a combination leaving i64",
 		sv_check_test_bounds(),
-		sv_check_test_single(sv_check_test_bounds(), [SvStep::Combine([SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(0))], [big, big])]),
+		sv_check_test_single(
+			sv_check_test_bounds(),
+			[SvStep::Combine(
+				[SvSrc::Lit(sv_check_test_pos(0)), SvSrc::Lit(sv_check_test_pos(0))],
+				[big, big],
+			)],
+		),
 	)
 	out = out + sv_check_test_report(
 		"a log without the empty clause",
@@ -1207,7 +1434,8 @@ fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
 test "a Farkas lemma past i64 is checked in BigInt" {
 	let mut out: String = ""
 	let chain = sv_check_test_chain()
-	out = out + sv_check_test_report("multipliers up to 2^90", chain, sv_check_test_big_log(0, false))
+	out = out
+		+ sv_check_test_report("multipliers up to 2^90", chain, sv_check_test_big_log(0, false))
 	let too_large = sv_check_test_big_log(1, false)
 	out = out + sv_check_test_report("the last multiplier one too large", chain, too_large)
 	let negative = sv_check_test_big_log(0, true)

@@ -1,11 +1,33 @@
-4 3 2 4 4 2/2
-7 6 2
-fn sum(self)
-fn swapped(self)
-fn both(self)
-fn shown(self)
-fn grow(&mut self)
-fn value(self)
-fn all(&self)
-fn size(&self)
+3 6 6 3 3 false 18 11
+6 3 P(1, 2) 2 1 2 3
+6
+7 5
+nm 2
+2 4 6
+false true
+exit 0
+lower exit 0
+twins false
 fn total(&self)
+pub fn sum(self)
+pub fn twice(self)
+pub fn me(self)
+pub fn swapped(self)
+pub fn both(self)
+pub fn passed(self)
+pub fn same(self, other: &P)
+pub fn over(self, xs: &[i64])
+pub fn mapped(self, xs: &[i64])
+pub fn listed(self)
+pub fn grow(&mut self)
+pub fn shown(self)
+pub fn val(self)
+pub fn val(self)
+pub fn sum(&self)
+pub fn name(&self)
+pub fn size(&self)
+pub fn count(self)
+pub fn first(&self)
+pub fn copied(&self)
+pub fn flip(self)
+pub fn up(self)

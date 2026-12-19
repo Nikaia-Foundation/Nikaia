@@ -107,6 +107,10 @@ fn cx_lent(contracts: ref Ledger, key: ref String, position: i64) -> bool {
 	let copying: Vec[ref Ledger] = []
 	let mut at = position
 	let signature = contract.signature ?? return false
+	// A position past the parameters is lent by none of them.
+	if position < 0 || position >= signature.params.len() {
+		return false
+	}
 	if signature.takes_a_receiver() {
 		at += 1
 	}

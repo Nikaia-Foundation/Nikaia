@@ -114,29 +114,62 @@ pub fn shown(place: &(Option<String>, Option<i64>, Option<String>), root: &Path)
 
 thread_local! {
     static THREAD: RefCell<ProofsThread> = RefCell::new(answers::proofs_thread());
-    static UNITS: RefCell<Vec<(PathBuf, String)>> = const { RefCell::new(Vec::new()) };
+    static UNITS: RefCell<std::sync::Arc<Vec<Unit>>> = RefCell::new(std::sync::Arc::default());
+}
+
+/// A file of the package [`with_units`] names, with its text and that
+/// text's `sha256_hex`, worked out once on the first ask (#4127) and shared
+/// by every worker of [`in_parallel`].
+struct Unit {
+    path: PathBuf,
+    source: String,
+    digest: std::sync::OnceLock<String>,
 }
 
 /// `run` with the files of a package named in order, so that a pass over
 /// the package's units by their place ([`in_unit`]) asks each question in
 /// its file.
 pub fn with_units<R>(units: Vec<(PathBuf, String)>, run: impl FnOnce() -> R) -> R {
+    let units = units
+        .into_iter()
+        .map(|(path, source)| Unit {
+            path,
+            source,
+            digest: std::sync::OnceLock::new(),
+        })
+        .collect();
+    with_held_units(std::sync::Arc::new(units), run)
+}
+
+/// [`with_units`] of units already held, their digests kept.
+fn with_held_units<R>(units: std::sync::Arc<Vec<Unit>>, run: impl FnOnce() -> R) -> R {
     let outer = UNITS.with(|held| held.replace(units));
     let out = run();
     UNITS.with(|held| held.replace(outer));
     out
 }
 
-/// The files [`with_units`] names, in order, with their texts.
-pub fn units_here() -> Vec<(PathBuf, String)> {
-    UNITS.with(|held| held.borrow().clone())
+/// The files [`with_units`] names, in order, each with the `sha256_hex` of
+/// its text, every text hashed once for all the asks (#4127).
+pub fn units_digests_here() -> Vec<(PathBuf, String)> {
+    let units = UNITS.with(|held| held.borrow().clone());
+    units
+        .iter()
+        .map(|unit| {
+            let digest = unit
+                .digest
+                .get_or_init(|| nikaia_std::hash::sha256_hex(unit.source.as_bytes()).to_text());
+            (unit.path.clone(), digest.clone())
+        })
+        .collect()
 }
 
 /// `run` in the file [`with_units`] names at place `at`, or as it is where
 /// it names none.
 pub fn in_unit<R>(at: usize, run: impl FnOnce() -> R) -> R {
-    match UNITS.with(|held| held.borrow().get(at).cloned()) {
-        Some((path, source)) => in_file(&path, &source, run),
+    let units = UNITS.with(|held| held.borrow().clone());
+    match units.get(at) {
+        Some(unit) => in_file(&unit.path, &unit.source, run),
         None => run(),
     }
 }
@@ -257,7 +290,7 @@ pub fn in_parallel<T: Send>(
     let done = crate::sysroot::in_parallel(order, threads, |at| {
         let before = crate::prove::thread_counts();
         let (result, part) = carried.within(|| {
-            with_units(units.clone(), || match &shared {
+            with_held_units(units.clone(), || match &shared {
                 Some(shared) => {
                     let (result, mut part) = with_book(Book(shared.clone()), || work(at));
                     // Only what it found is held until every item is done.
