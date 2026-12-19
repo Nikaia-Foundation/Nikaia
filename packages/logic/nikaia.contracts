@@ -748,6 +748,13 @@ panics = true
 touches = []
 signature = "(ref mut self, v: u32)"
 
+[fn."SvSat::heap_keep_out"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["out: borrowed"]
+signature = "(ref mut self, out: ref Vec[bool])"
+
 [fn."SvSat::heap_pop"]
 sync = "inferred"
 panics = true
@@ -981,6 +988,14 @@ touches = []
 views = ["xors: borrowed", "rows: borrowed"]
 signature = "(ref mut self, xors: ref Vec[SvXor], rows: ref Vec[u32], dense: bool)"
 
+[fn."SvSat::xor_concat"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]])"
+
 [fn."SvSat::xor_eliminate"]
 sync = "inferred"
 panics = true
@@ -998,6 +1013,12 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, r: u32)"
+
+[fn."SvSat::xor_extend"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
 
 [fn."SvSat::xor_false_lits"]
 sync = "inferred"
@@ -4138,6 +4159,15 @@ touches = []
 views = ["source: borrowed"]
 signature = "(source: String, budget: i64, max_rows: i64, stats: bool) -> String"
 
+[fn."sv_dimacs_line_tuned"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["source: borrowed"]
+signature = "(source: String, budget: i64, max_rows: i64, gather: i64, concat: i64, stats: bool) -> String"
+
 [fn."sv_dimacs_line_with"]
 pub = true
 sync = true
@@ -5758,6 +5788,15 @@ places = true
 touches = []
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64) -> SvSat?"
+
+[fn."sv_sat_xor_tuned"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["query: borrowed"]
+signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64) -> SvSat?"
 
 [fn."sv_sat_xor_with"]
 pub = true
@@ -7416,7 +7455,7 @@ hashes = true
 
 [type."SvGauss"]
 pub = true
-fields = ["pub max_rows: i64", "pub keep_reasons: i64", "pub stats: SvXorStats", "kind: Vec[i64]", "odd: Vec[bool]", "comp: Vec[i64]", "t1: Vec[u32]", "t2: Vec[u32]", "bits_at: Vec[i64]", "comb_at: Vec[i64]", "plain_at: Vec[i64]", "plain_len: Vec[i64]", "input_of: Vec[u32]", "entry: Vec[i64]", "full_level: Vec[i64]", "queued: Vec[bool]", "mark: Vec[i64]", "bits: Vec[u64]", "comb: Vec[u64]", "plain: Vec[u32]", "c_col0: Vec[i64]", "c_cols: Vec[i64]", "c_words: Vec[i64]", "c_row0: Vec[i64]", "c_rows: Vec[i64]", "c_cwords: Vec[i64]", "c_mask0: Vec[i64]", "c_dense: Vec[bool]", "comp_var: Vec[u32]", "input_entry: Vec[u32]", "unset: Vec[u64]", "val: Vec[u64]", "var_in: Vec[Vec[i64]]", "watch: Vec[Vec[u32]]", "col_tmp: Vec[i64]", "queue: Vec[u32]", "full: Vec[u32]", "full_at: Vec[i64]", "head: i64", "reasons: Vec[u32]", "stamp: i64", "opens: Vec[i64]", "later: Vec[Vec[u32]]", "later_xors: Vec[SvXor]"]
+fields = ["pub max_rows: i64", "pub keep_reasons: i64", "pub concat: i64", "pub stats: SvXorStats", "kind: Vec[i64]", "odd: Vec[bool]", "comp: Vec[i64]", "t1: Vec[u32]", "t2: Vec[u32]", "bits_at: Vec[i64]", "comb_at: Vec[i64]", "plain_at: Vec[i64]", "plain_len: Vec[i64]", "input_of: Vec[u32]", "entry: Vec[i64]", "full_level: Vec[i64]", "queued: Vec[bool]", "mark: Vec[i64]", "bits: Vec[u64]", "comb: Vec[u64]", "plain: Vec[u32]", "c_col0: Vec[i64]", "c_cols: Vec[i64]", "c_words: Vec[i64]", "c_row0: Vec[i64]", "c_rows: Vec[i64]", "c_cwords: Vec[i64]", "c_mask0: Vec[i64]", "c_dense: Vec[bool]", "comp_var: Vec[u32]", "input_entry: Vec[u32]", "unset: Vec[u64]", "val: Vec[u64]", "var_in: Vec[Vec[i64]]", "watch: Vec[Vec[u32]]", "col_tmp: Vec[i64]", "queue: Vec[u32]", "full: Vec[u32]", "full_at: Vec[i64]", "head: i64", "reasons: Vec[u32]", "stamp: i64", "opens: Vec[i64]", "later: Vec[Vec[u32]]", "later_xors: Vec[SvXor]", "elim_var: Vec[u32]", "elim: Vec[SvXor]"]
 compares = true
 equates = true
 hashes = true
@@ -7869,7 +7908,7 @@ hashes = true
 
 [type."SvXorStats"]
 pub = true
-fields = ["pub dense: i64", "pub plain: i64", "pub pivots: i64", "pub row_ops: i64", "pub propagations: i64", "pub conflicts: i64", "pub gathered: i64"]
+fields = ["pub dense: i64", "pub plain: i64", "pub pivots: i64", "pub row_ops: i64", "pub propagations: i64", "pub conflicts: i64", "pub gathered: i64", "pub eliminated: i64"]
 compares = true
 equates = true
 hashes = true
