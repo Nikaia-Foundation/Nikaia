@@ -809,6 +809,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 			Item::Impl { trait_name, target, trait_args, bounds, methods, generics, types, .. } => {
 				let head = impl_head_bounds(generics, bounds)
 				bounds_counted(world, view, head, item.span, refused)
+				impl_parameters_used(view, generics, trait_args, target, item.span, refused)
 				let own_trait: String = match trait_name {
 					null => "",
 					named => view.text(named),
@@ -903,6 +904,61 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 		}
 	}
 	return refused
+}
+
+// **`NK1403`** (ADR-rust-traits-v1 D4): each parameter of an `impl`'s
+// brackets that neither the trait's arguments nor the target name. No use of
+// the `impl` could tell what it stands for (Rust's E0207).
+fn impl_parameters_used(
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	trait_args: ref Vec[Type],
+	target: ref Type,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	for g in generics {
+		let name = view.text(g.name)
+		if type_names_parameter(view, target, name) {
+			continue
+		}
+		let mut in_arguments = false
+		for a in trait_args {
+			if type_names_parameter(view, a, name) {
+				in_arguments = true
+			}
+		}
+		if in_arguments {
+			continue
+		}
+		let target_text = written_ty(view.words, view.aliases, target).shown()
+		refused.push(check_refusal(
+			"NK1403",
+			span,
+			f"`{name}` is declared in this `impl`'s brackets, but neither the trait's arguments nor the target `{target_text}` name it.",
+			["Each parameter an `impl`'s brackets declare is used in the trait's arguments or the target, so a use of the `impl` tells what it stands for (ADR-rust-traits-v1 D4)."],
+			f"Remove `{name}` from the brackets, or name it in the target or the trait's arguments.",
+		))
+	}
+}
+
+// Whether the written type `ty` names the parameter `name` anywhere: itself,
+// an argument, a part, a projection `name.Item` or the result of code.
+fn type_names_parameter(view: ref ParsedView, ty: ref Type, name: ref String) -> bool {
+	if !ty.is_tuple && ty.count == null {
+		let written = view.text(ty.name)
+		if written == name || written.starts_with(f"{name}.") {
+			return true
+		}
+	}
+	for inner in ty.generics {
+		if type_names_parameter(view, inner, name) {
+			return true
+		}
+	}
+	let code = ty.code ?? return false
+	let result = code.result ?? return false
+	return type_names_parameter(view, result, name)
 }
 
 // `NK1399` for each bound of `generics` that names its trait with another
