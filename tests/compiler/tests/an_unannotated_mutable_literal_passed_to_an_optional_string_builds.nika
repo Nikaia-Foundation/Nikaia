@@ -11,7 +11,7 @@ fn refusal(message: String, help: String?) -> Finding sync {
 }
 
 fn length(help: String?) -> i64 sync {
-	return (help ?? "").len()
+	return (help ?? "").bytes.len()
 }
 
 fn reassigned_literal(c: bool) -> Finding sync {
