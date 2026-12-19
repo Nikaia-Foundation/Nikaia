@@ -1,0 +1,224 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+program "a_write_through_another_index_keeps_an_elements_check" (tests/a_write_through_another_index_keeps_an_elements_check.nika) ... ok
+program "a_zero_divisor_the_checker_folds_is_refused_once" (tests/a_zero_divisor_the_checker_folds_is_refused_once.nika) ... ok
+program "adr_rename" (tests/adr_rename.nika) ... ok
+program "an_append_in_a_helper_is_proved_from_the_room_of_its_caller" (tests/an_append_in_a_helper_is_proved_from_the_room_of_its_caller.nika) ... ok
+program "an_append_proved_within_the_room_has_no_growth_path" (tests/an_append_proved_within_the_room_has_no_growth_path.nika) ... ok
+program "an_argument_of_process_run_is_checked_where_it_runs" (tests/an_argument_of_process_run_is_checked_where_it_runs.nika) ... ok
+program "an_assert_in_a_test_fallback_is_checked_by_the_test" (tests/an_assert_in_a_test_fallback_is_checked_by_the_test.nika) ... ok
+program "an_element_of_a_list_parameter_is_checked_where_it_reaches_process_run" (tests/an_element_of_a_list_parameter_is_checked_where_it_reaches_process_run.nika) ... ok
+program "an_element_of_a_list_parameter_is_not_checked_at_the_call_as_the_whole_list" (tests/an_element_of_a_list_parameter_is_not_checked_at_the_call_as_the_whole_list.nika) ... ok
+program "an_element_of_a_list_that_is_not_mut_is_refused_by_the_checker" (tests/an_element_of_a_list_that_is_not_mut_is_refused_by_the_checker.nika) ... ok
+program "an_element_under_a_guard_is_proved" (tests/an_element_under_a_guard_is_proved.nika) ... ok
+program "an_extend_checks_its_element_type" (tests/an_extend_checks_its_element_type.nika) ... ok
+program "an_extend_of_a_fixed_count_is_followed_through_a_loop" (tests/an_extend_of_a_fixed_count_is_followed_through_a_loop.nika) ... ok
+program "an_index_after_a_loop_that_grew_a_list_is_proved" (tests/an_index_after_a_loop_that_grew_a_list_is_proved.nika) ... ok
+program "an_index_reached_by_outside_data_builds_at_warn_and_is_checked" (tests/an_index_reached_by_outside_data_builds_at_warn_and_is_checked.nika) ... ok
+program "an_inner_scan_from_a_named_start_keeps_its_indexes_proved" (tests/an_inner_scan_from_a_named_start_keeps_its_indexes_proved.nika) ... ok
+program "an_item_that_ends_where_the_input_read_so_far_ends_reaches_the_body_before_the_next_read" (tests/an_item_that_ends_where_the_input_read_so_far_ends_reaches_the_body_before_the_next_read.nika) ... ok
+program "an_outer_counter_set_from_an_inner_scan_keeps_its_index_proved" (tests/an_outer_counter_set_from_an_inner_scan_keeps_its_index_proved.nika) ... ok
+program "an_outside_i64_difference_after_a_guard_is_proved_by_the_prover" (tests/an_outside_i64_difference_after_a_guard_is_proved_by_the_prover.nika) ... ok
+program "an_outside_i64_product_with_no_bound_reads_not_proved" (tests/an_outside_i64_product_with_no_bound_reads_not_proved.nika) ... ok
+program "an_own_strategy_under_a_gate_sees_time_pass" (tests/an_own_strategy_under_a_gate_sees_time_pass.nika) ... ok
+program "an_sql_part_from_outside_through_a_parameter_is_checked_at_the_site" (tests/an_sql_part_from_outside_through_a_parameter_is_checked_at_the_site.nika) ... ok
+program "an_unsafe_block_is_walked_with_what_is_known_where_it_stands" (tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika) ... ok
+program "analysis_cost_names_every_analysis" (tests/analysis_cost_names_every_analysis.nika) ... ok
+program "analysis_cost_per_file_names_every_analysis" (tests/analysis_cost_per_file_names_every_analysis.nika) ... ok
+program "analysis_scale_sums_a_two_file_report" (tests/analysis_scale_sums_a_two_file_report.nika) ... ok
+program "async_a_task_reading_the_clock_is_checked" (tests/async_a_task_reading_the_clock_is_checked.nika) ... ok
+program "async_a_task_reading_the_environment_is_checked" (tests/async_a_task_reading_the_environment_is_checked.nika) ... ok
+program "async_fallback_where_the_channel_holds_no_crash" (tests/async_fallback_where_the_channel_holds_no_crash.nika) ... ok
+program "async_gated_task_in_an_inner_block" (tests/async_gated_task_in_an_inner_block.nika) ... ok
+program "async_group_and_lambda_are_checked" (tests/async_group_and_lambda_are_checked.nika) ... ok
+program "async_handle_window_ends_where_every_branch_takes_it" (tests/async_handle_window_ends_where_every_branch_takes_it.nika) ... ok
+program "async_limit_two_still_checked" (tests/async_limit_two_still_checked.nika) ... ok
+program "bench_brc_tsv" (tests/bench_brc_tsv.nika) ... ok
+program "bench_brc_tsv_disagrees" (tests/bench_brc_tsv_disagrees.nika) ... ok
+program "bench_game_time_rows" (tests/bench_game_time_rows.nika) ... ok
+program "bench_game_tsv" (tests/bench_game_tsv.nika) ... ok
+program "bench_history_append" (tests/bench_history_append.nika) ... ok
+program "bench_history_marks" (tests/bench_history_marks.nika) ... ok
+program "bench_history_page" (tests/bench_history_page.nika) ... ok
+program "bench_history_progress" (tests/bench_history_progress.nika) ... ok
+program "bench_history_time" (tests/bench_history_time.nika) ... ok
+program "bench_yaml_tsv" (tests/bench_yaml_tsv.nika) ... ok
+program "bounds_capped_rules_probe" (tests/bounds_capped_rules_probe.nika) ... ok
+program "bounds_reason_names_where_an_element_comes_from" (tests/bounds_reason_names_where_an_element_comes_from.nika) ... ok
+program "check_constructs" (tests/check_constructs.nika) ... ok
+program "check_of_a_test_program_reports_that_program" (tests/check_of_a_test_program_reports_that_program.nika) ... ok
+program "check_rustc_without_main" (tests/check_rustc_without_main.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "fix_writes_a_file_that_checks_with_its_sibling" (tests/fix_writes_a_file_that_checks_with_its_sibling.nika) ... ok
+program "for_lends_where_the_list_is_read_later" (tests/for_lends_where_the_list_is_read_later.nika) ... ok
+program "format_compared_contains_is_checked_in_place" (tests/format_compared_contains_is_checked_in_place.nika) ... ok
+program "format_compared_ends_with_is_checked_in_place" (tests/format_compared_ends_with_is_checked_in_place.nika) ... ok
+program "format_compared_equal_is_checked_in_place" (tests/format_compared_equal_is_checked_in_place.nika) ... ok
+program "format_compared_starts_with_is_checked_in_place" (tests/format_compared_starts_with_is_checked_in_place.nika) ... ok
+program "fs_a_mapping_is_bytes_and_its_text_is_checked_once" (tests/fs_a_mapping_is_bytes_and_its_text_is_checked_once.nika) ... ok
+program "fs_a_name_is_checked_against_its_root" (tests/fs_a_name_is_checked_against_its_root.nika) ... ok
+program "gate_full_dry_run" (tests/gate_full_dry_run.nika) ... ok
+program "grammar_a_rule_bound_is_checked" (tests/grammar_a_rule_bound_is_checked.nika) ... ok
+program "grammar_a_value_where_a_rule_takes_a_type_is_refused" (tests/grammar_a_value_where_a_rule_takes_a_type_is_refused.nika) ... ok
+program "grammar_action_unproved_precondition_is_refused" (tests/grammar_action_unproved_precondition_is_refused.nika) ... ok
+program "grammar_emit_checked" (tests/grammar_emit_checked.nika) ... ok
+program "grammar_never_tried_not_where_it_is_reached" (tests/grammar_never_tried_not_where_it_is_reached.nika) ... ok
+program "grammar_values_are_checked_where_they_stand" (tests/grammar_values_are_checked_where_they_stand.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "io_a_bad_line_says_where_it_was" (tests/io_a_bad_line_says_where_it_was.nika) ... ok
+program "json_cut_copies_text_without_checking_it_again" (tests/json_cut_copies_text_without_checking_it_again.nika) ... ok
+program "kani_mode_writes_a_harness_for_each_proved_function" (tests/kani_mode_writes_a_harness_for_each_proved_function.nika) ... ok
+program "lambda_result_checked" (tests/lambda_result_checked.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "loop_assert_is_invariant_proved" (tests/loop_assert_is_invariant_proved.nika) ... ok
+program "lower_std_tested_file_proved_once" (tests/lower_std_tested_file_proved_once.nika) ... ok
+program "lsp_lifecycle" (tests/lsp_lifecycle.nika) ... ok
+program "map_get_declared_returned_after_null_check" (tests/map_get_declared_returned_after_null_check.nika) ... ok
+program "map_get_returned_after_null_check" (tests/map_get_returned_after_null_check.nika) ... ok
+program "match_on_a_kind_arm_checked" (tests/match_on_a_kind_arm_checked.nika) ... ok
+program "memory_nobody_checks_touches_everything_and_may_lock" (tests/memory_nobody_checks_touches_everything_and_may_lock.nika) ... ok
+program "mut_list_length_kept_proved" (tests/mut_list_length_kept_proved.nika) ... ok
+program "mutually_recursive_builders_are_placed_as_a_fixed_point" (tests/mutually_recursive_builders_are_placed_as_a_fixed_point.nika) ... ok
+program "nikaia_test_known_moves_the_fixed_defects" (tests/nikaia_test_known_moves_the_fixed_defects.nika) ... ok
+program "outside_data_an_i64_operation_the_ranges_prove_is_proved" (tests/outside_data_an_i64_operation_the_ranges_prove_is_proved.nika) ... ok
+program "outside_data_through_a_result_is_proved_by_a_guard" (tests/outside_data_through_a_result_is_proved_by_a_guard.nika) ... ok
+program "own_text_kept_where_a_view_is_declared" (tests/own_text_kept_where_a_view_is_declared.nika) ... ok
+program "own_text_where_a_from_result_is_declared" (tests/own_text_where_a_from_result_is_declared.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "pausing_cycle_across_files" (tests/pausing_cycle_across_files.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "precondition_carried_proved" (tests/precondition_carried_proved.nika) ... ok
+program "precondition_carried_unproved" (tests/precondition_carried_unproved.nika) ... ok
+program "probe_names_a_stale_binary" (tests/probe_names_a_stale_binary.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "proved_head_bracket" (tests/proved_head_bracket.nika) ... ok
+program "proved_reasons" (tests/proved_reasons.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "quiet_locks_skip_the_waiter_check" (tests/quiet_locks_skip_the_waiter_check.nika) ... ok
+program "races_report_filter_status" (tests/races_report_filter_status.nika) ... ok
+program "reads_at_indexes_proved_equal_are_one_value" (tests/reads_at_indexes_proved_equal_are_one_value.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "rt_a_pausing_task_moves_also_where_it_fails" (tests/rt_a_pausing_task_moves_also_where_it_fails.nika) ... ok
+program "rt_a_pausing_task_moves_only_where_it_shares_nothing" (tests/rt_a_pausing_task_moves_only_where_it_shares_nothing.nika) ... ok
+program "rust_owns_a_list_where_it_was_built" (tests/rust_owns_a_list_where_it_was_built.nika) ... ok
+program "scalar_from_a_proved_code_point" (tests/scalar_from_a_proved_code_point.nika) ... ok
+program "scalar_from_an_unproved_code_point_is_refused" (tests/scalar_from_an_unproved_code_point_is_refused.nika) ... ok
+program "scalar_from_through_a_helper_is_proved_at_its_caller" (tests/scalar_from_through_a_helper_is_proved_at_its_caller.nika) ... ok
+program "self_hosting_share" (tests/self_hosting_share.nika) ... ok
+program "simd_made_where_it_stands" (tests/simd_made_where_it_stands.nika) ... ok
+program "slot_fixed_dir" (tests/slot_fixed_dir.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "spec_coverage_table" (tests/spec_coverage_table.nika) ... ok
+program "task_with_a_proved_index_adds_no_failure" (tests/task_with_a_proved_index_adds_no_failure.nika) ... ok
+program "text_pos_cut_at_proven_positions_has_no_boundary_check" (tests/text_pos_cut_at_proven_positions_has_no_boundary_check.nika) ... ok
+program "the_committed_lsp_uri_path_writes_its_proved_addition" (tests/the_committed_lsp_uri_path_writes_its_proved_addition.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_scratch_root_tool_rewrites_a_temporary_directory" (tests/the_scratch_root_tool_rewrites_a_temporary_directory.nika) ... ok
+program "the_unproved_claims_flag_wins_over_the_manifest" (tests/the_unproved_claims_flag_wins_over_the_manifest.nika) ... ok
+program "tokenspeed_row_formatting" (tests/tokenspeed_row_formatting.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "views_go_where_a_list_of_strings_is_wanted" (tests/views_go_where_a_list_of_strings_is_wanted.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_takes_only_a_fixed_width_integer" (tests/wide_takes_only_a_fixed_width_integer.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+
+failures:
+
+--- program "a_kept_text_parameter_is_proved_once" (tests/a_kept_text_parameter_is_proved_once.nika)
+standard output (- expected, + printed):
+  exit 0
++ warning[NK1383]: `len()` on text does not say what it counts.
++ warning[NK1383]: `len()` on text does not say what it counts.
+  1 units walked through loops
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_kept_text_parameter_is_proved_once.nika:14:5
+    |
+ 14 | \tif exe.len() > 0 { return exe }
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+test result: FAILED. 327 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+829b4f22b Write the views for len() on text in scripts/solver.nika and the solver tests (NK1383)
+c81830081 ledgers: regenerate for the tree under test
+22629c5a9 A line of io::byte_lines() says whether a newline ended it, and a line longer than its cap is an error (ADR-byte-lines-v1)
+ca0932841 A field read of a text parameter reads it, so a renamed parameter handed back stays lent
+949dcdf5c Merge origin/develop: WALK_VERSION 3.5 over 3.3 (the #1608 sweep) and 3.4, lowered files and the logic ledgers regenerated
+fc8485b87 Write the views for len() on text in tests/accepted, tests/language, tests/build-time, page-examples, the guide, the website, the specification and ADRs
+d6e9a1c60 Warn with NK1383 on len() on text, let nikaia fix write the views, and sweep the repository
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/priority/issue-4090.md
+/home/user/Nikaia/docs/briefs/priority/issue-4090.md.report.md
+/home/user/Nikaia/docs/briefs/priority/issue-4068.md
+/home/user/Nikaia/docs/briefs/priority/issue-4068.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
