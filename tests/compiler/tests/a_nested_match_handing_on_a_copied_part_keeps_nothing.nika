@@ -1,4 +1,4 @@
-// Known defect: a nested `match` on a lent enum parameter counts as keeping it (#3716)
+// A nested `match` handing on a copied part of a lent enum parameter keeps nothing of it (#3716)
 // ADR-views-v5 D1: an arm that hands on a copied part (a `bool`, an `i64`)
 // takes nothing of the parameter it takes apart, so `off` is still the
 // caller's after each call.
