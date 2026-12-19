@@ -66,13 +66,20 @@ reports under *Briefs and reports*.
   origin develop` carried two builders' commits past the suite). While a lane's
   `DIR/unpushed.txt` is not empty or a builder runs, `git log
   origin/develop..develop` holds more than the supervisor's commit, so it
-  pushes only its own:
-  `git worktree add --detach ../push-tmp origin/develop`, `git -C ../push-tmp
-  cherry-pick <sha>`, `git -C ../push-tmp push origin HEAD:develop`, `git
-  worktree remove ../push-tmp`. The shared checkout then takes it back with
-  `git fetch origin develop && git merge origin/develop` (the same change, no
-  conflict). The builders' commits reach `develop` only through the driver,
-  after the suite.
+  pushes only its own, to its lane's queue ref:
+  `git worktree add --detach ../push-tmp origin/queue/<lane>` (or
+  `origin/develop` while that ref is not ahead), `git -C ../push-tmp
+  cherry-pick <sha>`, `git -C ../push-tmp push origin HEAD:queue/<lane>`, `git
+  worktree remove ../push-tmp`. The integrator lands it; the shared checkout
+  takes it back with `git fetch origin develop && git merge origin/develop`
+  once it is on `develop` (the same change, no conflict). The builders'
+  commits reach `develop` only through the driver, after the suite.
+* **A session's hand push to `develop` is refused** (owner, 2026-12-19): the
+  Claude Code hook `.claude/hooks/push-guard.sh` (shell by the owner's
+  exception, so the guard needs no compiler) stops a `git push` whose refspec
+  writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
+  `develop`. The integrating driver pushes from
+  its own process, which no hook sees.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
 * **A hand push checks the merge it pushes** (owner, 2026-12-12: a session
