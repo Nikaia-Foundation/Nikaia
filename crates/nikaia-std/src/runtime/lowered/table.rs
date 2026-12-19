@@ -73,7 +73,7 @@ pub(crate) fn table_of<T, P: raw::Place>(buckets: i64) -> MapTable<T> {
     if buckets < 1 || buckets > 1099511627776i64 { return map_table_new(); }
     let slot = raw::size_of::<T>();
     let end: raw::PointerMut<T> = if slot == 0 {
-        let bytes: Option<raw::PointerMut<u8>> = unsafe { { let __room = raw::alloc_in::<u8, P>(unsafe { nikaia_std::proven::add::<i64>(buckets, 16) }); match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = __room.allocate(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } } };
+        let bytes: Option<raw::PointerMut<u8>> = unsafe { { let __room = raw::alloc_in::<u8, P>(nikaia_std::proven::add::<i64>(buckets, 16)); match __room.layout() { None => None, Some((__layout, __offset)) => { let __base = __room.allocate(__layout); if __base.is_null() { None } else { let __first = __base.add(__offset); (__first as *mut usize).sub(1).write(__layout.size()); (__first as *mut usize).sub(2).write(__layout.align()); Some(__room.at(__first)) } } } } };
         let base = match bytes { Some(__nikaia_value) => __nikaia_value, None => return map_table_new() };
         unsafe { base.cast::<T>() }
     } else {
@@ -83,7 +83,7 @@ pub(crate) fn table_of<T, P: raw::Place>(buckets: i64) -> MapTable<T> {
         unsafe { (base).offset((buckets) as isize) }
     };
     unsafe {
-        let control = &mut (*{ let __nikaia_base = (end.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(buckets, 16) }) as usize) - __nikaia_from) });
+        let control = &mut (*{ let __nikaia_base = (end.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(buckets, 16)) as usize) - __nikaia_from) });
         control.fill(255)
     };
     {
@@ -173,9 +173,9 @@ impl<T> MapTable<T> {
         ();
         ();
         unsafe {
-            let ctrl = &mut (*{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) });
-            { let __nikaia_stored = tag; unsafe { nikaia_std::proven::write(&mut *ctrl, (i) as usize, __nikaia_stored) }; }
-            { let __nikaia_stored = tag; unsafe { nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 16) & self.mask, 16)) as usize, __nikaia_stored) }; }
+            let ctrl = &mut (*{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
+            { let __nikaia_stored = tag; nikaia_std::proven::write(&mut *ctrl, (i) as usize, __nikaia_stored); }
+            { let __nikaia_stored = tag; nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 16) & self.mask, 16)) as usize, __nikaia_stored); }
         };
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -187,16 +187,16 @@ impl<T> MapTable<T> {
         let mut pos = (hash & self.mask as u64) as i64;
         let mut stride: i64 = 0;
         unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             loop {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (pos) as usize) });
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (pos) as usize));
                 let bit = group.ge(simd::splat(128u8)).first();
                 if { let weighed: bool = bit.is_some(); if !weighed { nikaia_std::runtime::cold_path(); } weighed } {
-                    let index = unsafe { nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) } & self.mask;
+                    let index = nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) & self.mask;
                     return self.fixed(control, index);
                 }
-                stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
-                pos = unsafe { nikaia_std::proven::add::<i64>(pos, stride) } & self.mask;
+                stride = nikaia_std::proven::add::<i64>(stride, 16) & self.mask;
+                pos = nikaia_std::proven::add::<i64>(pos, stride) & self.mask;
             }
         }
     }
@@ -208,9 +208,9 @@ impl<T> MapTable<T> {
         ();
         ();
         unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            if *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) } < 128 {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (0) as usize) });
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
+            if *nikaia_std::proven::read(&ctrl, (index) as usize) < 128 {
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (0) as usize));
                 return nikaia_std::index::or(group.ge(simd::splat(128u8)).first(), || 0) & self.mask;
             }
         };
@@ -228,17 +228,17 @@ impl<T> MapTable<T> {
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
         unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             loop {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (pos) as usize) });
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (pos) as usize));
                 for bit in group.eq(simd::splat(tag)).positions() {
-                    let index = unsafe { nikaia_std::proven::add::<i64>(pos, bit) } & self.mask;
+                    let index = nikaia_std::proven::add::<i64>(pos, bit) & self.mask;
                     let bucket = self.slot(slots, index);
                     if eq(&(*(bucket).as_ptr().add((0) as usize))) { return Some(bucket); }
                 }
                 if group.eq(simd::splat(255u8)).any() { return None; }
-                stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
-                pos = unsafe { nikaia_std::proven::add::<i64>(pos, stride) } & self.mask;
+                stride = nikaia_std::proven::add::<i64>(stride, 16) & self.mask;
+                pos = nikaia_std::proven::add::<i64>(pos, stride) & self.mask;
             }
         }
     }
@@ -262,11 +262,11 @@ impl<T> MapTable<T> {
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
         unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             loop {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (pos) as usize) });
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (pos) as usize));
                 for bit in group.eq(simd::splat(tag)).positions() {
-                    let index = unsafe { nikaia_std::proven::add::<i64>(pos, bit) } & self.mask;
+                    let index = nikaia_std::proven::add::<i64>(pos, bit) & self.mask;
                     let bucket = {
                         ();
                         ();
@@ -280,7 +280,7 @@ impl<T> MapTable<T> {
                 }
                 if insert < 0 {
                     let bit = group.ge(simd::splat(128u8)).first();
-                    if bit.is_some() { insert = unsafe { nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) } & self.mask; }
+                    if bit.is_some() { insert = nikaia_std::proven::add::<i64>(pos, nikaia_std::index::or(bit, || 0)) & self.mask; }
                 }
                 if insert >= 0 && group.eq(simd::splat(255u8)).any() {
                     let at = insert & self.mask;
@@ -292,8 +292,8 @@ impl<T> MapTable<T> {
                         self.fixed(control, at)
                     });
                 }
-                stride = unsafe { nikaia_std::proven::add::<i64>(stride, 16) } & self.mask;
-                pos = unsafe { nikaia_std::proven::add::<i64>(pos, stride) } & self.mask;
+                stride = nikaia_std::proven::add::<i64>(stride, 16) & self.mask;
+                pos = nikaia_std::proven::add::<i64>(pos, stride) & self.mask;
             }
         }
     }
@@ -311,8 +311,8 @@ impl<T> MapTable<T> {
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
         let was = unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
+            *nikaia_std::proven::read(&ctrl, (index) as usize)
         };
         if was == 255 { self.growth_left -= 1; }
         self.items = unsafe { nikaia_std::proven::add::<i64>(self.items, 1) };
@@ -359,8 +359,8 @@ impl<T> MapTable<T> {
             self.insert_index(control, hash)
         } & self.mask;
         let was = unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
+            *nikaia_std::proven::read(&ctrl, (index) as usize)
         };
         if self.growth_left == 0 && was == 255 {
             index = {
@@ -426,12 +426,12 @@ impl<T> MapTable<T> {
         let control = unsafe { slots.cast::<u8>() };
         self.items = unsafe { nikaia_std::proven::sub::<i64>(self.items, 1) };
         let run = unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            let before: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (back) as usize) });
-            let after: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize) });
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
+            let before: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (back) as usize));
+            let after: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize));
             let empty_before = before.eq(simd::splat(255u8)).last();
-            let leading = if empty_before.is_none() { 16 } else { unsafe { nikaia_std::proven::sub::<i64>(15, nikaia_std::index::or(empty_before, || 0)) } };
-            unsafe { nikaia_std::proven::add::<i64>(leading, nikaia_std::index::or(after.eq(simd::splat(255u8)).first(), || 16)) }
+            let leading = if empty_before.is_none() { 16 } else { nikaia_std::proven::sub::<i64>(15, nikaia_std::index::or(empty_before, || 0)) };
+            nikaia_std::proven::add::<i64>(leading, nikaia_std::index::or(after.eq(simd::splat(255u8)).first(), || 16))
         };
         if run >= 16 {
             {
@@ -560,12 +560,12 @@ impl<T> MapTable<T> {
             let old_ctrl = unsafe { old.cast::<u8>() };
             let buckets = unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) };
             unsafe {
-                let ctrl = { let __nikaia_base = (old_ctrl).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+                let ctrl = { let __nikaia_base = (old_ctrl).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
                 let mut at: i64 = 0;
                 while at < buckets {
-                    let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize) });
+                    let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize));
                     for bit in group.lt(simd::splat(128u8)).positions() {
-                        let i = unsafe { nikaia_std::proven::add::<i64>(at, bit) };
+                        let i = nikaia_std::proven::add::<i64>(at, bit);
                         if i < buckets {
                             let element = ({
                                 ();
@@ -578,7 +578,7 @@ impl<T> MapTable<T> {
                             grown.slot(into, index).write(element);
                         }
                     }
-                    at = unsafe { nikaia_std::proven::add::<i64>(at, 16) };
+                    at = nikaia_std::proven::add::<i64>(at, 16);
                 }
                 { let __block = raw::free({
                     ();
@@ -602,20 +602,20 @@ impl<T> MapTable<T> {
         let control = unsafe { slots.cast::<u8>() };
         let buckets = unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) };
         unsafe {
-            let ctrl = &mut (*{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) });
+            let ctrl = &mut (*{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
             let mut i: i64 = 0;
             while i < buckets {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (i) as usize) });
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (i) as usize));
                 let special = group.ge(simd::splat(128u8));
                 let empty: simd::Fixed<u8, 16> = simd::splat(255u8);
                 let deleted: simd::Fixed<u8, 16> = simd::splat(128u8);
-                simd::store_proven(unsafe { nikaia_std::proven::array_mut::<u8, 16>(&mut *ctrl, (i) as usize) }, simd::select(special, empty, deleted));
-                i = unsafe { nikaia_std::proven::add::<i64>(i, 16) };
+                simd::store_proven(nikaia_std::proven::array_mut::<u8, 16>(&mut *ctrl, (i) as usize), simd::select(special, empty, deleted));
+                i = nikaia_std::proven::add::<i64>(i, 16);
             }
-            if buckets < 16 { for j in 0..buckets { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&ctrl, (j) as usize) }; unsafe { nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(j, 16)) as usize, __nikaia_stored) }; } } } else { for j in 0..16 { { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&ctrl, (j) as usize) }; unsafe { nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(buckets, j)) as usize, __nikaia_stored) }; } } }
+            if buckets < 16 { for j in 0..buckets { { let __nikaia_stored = *nikaia_std::proven::read(&ctrl, (j) as usize); nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(j, 16)) as usize, __nikaia_stored); } } } else { for j in 0..16 { { let __nikaia_stored = *nikaia_std::proven::read(&ctrl, (j) as usize); nikaia_std::proven::write(&mut *ctrl, (nikaia_std::proven::add::<i64>(buckets, j)) as usize, __nikaia_stored); } } }
         };
         for at in 0..buckets {
-            let marked = unsafe { *unsafe { nikaia_std::proven::read(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) }, (at) as usize) } == 128 };
+            let marked = unsafe { *nikaia_std::proven::read(&{ let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) }, (at) as usize) == 128 };
             if !marked { continue; }
             let mut settled = false;
             while !settled {
@@ -641,8 +641,8 @@ impl<T> MapTable<T> {
                     settled = true;
                 } else {
                     let previous = unsafe {
-                        let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-                        *unsafe { nikaia_std::proven::read(&ctrl, (index) as usize) }
+                        let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
+                        *nikaia_std::proven::read(&ctrl, (index) as usize)
                     };
                     {
                         ();
@@ -770,7 +770,7 @@ impl<T> MapTable<T> {
         } {
             let slots = self.end;
             unsafe {
-                let control = &mut (*{ let __nikaia_base = (slots.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) });
+                let control = &mut (*{ let __nikaia_base = (slots.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
                 control.fill(255)
             };
         }
@@ -787,12 +787,12 @@ impl<T> MapTable<T> {
         let control = unsafe { slots.cast::<u8>() };
         let buckets = unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) };
         unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             let mut at: i64 = 0;
             while at < buckets {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize) });
-                for bit in group.lt(simd::splat(128u8)).positions() { if unsafe { nikaia_std::proven::add::<i64>(at, bit) } < buckets { self.slot(slots, unsafe { nikaia_std::proven::add::<i64>(at, bit) }).read(); } }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 16) };
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize));
+                for bit in group.lt(simd::splat(128u8)).positions() { if nikaia_std::proven::add::<i64>(at, bit) < buckets { self.slot(slots, nikaia_std::proven::add::<i64>(at, bit)).read(); } }
+                at = nikaia_std::proven::add::<i64>(at, 16);
             }
         };
     }
@@ -871,18 +871,18 @@ impl<T: Clone> MapTable<T> {
         let control = unsafe { slots.cast::<u8>() };
         let into = copy.end;
         unsafe {
-            let from = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
-            let to = &mut (*{ let __nikaia_base = (into.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) });
-            { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize; unsafe { nikaia_std::proven::copy(&mut *to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored) }; }
+            let from = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
+            let to = &mut (*{ let __nikaia_base = (into.cast::<u8>()).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts_mut(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) });
+            { let __nikaia_stored = &from; let __nikaia_cut_start: usize = (0) as usize; let __nikaia_cut_end: usize = (nikaia_std::proven::add::<i64>(self.mask, 17)) as usize; nikaia_std::proven::copy(&mut *to, __nikaia_cut_start, __nikaia_cut_end, __nikaia_stored); }
         };
         let buckets = unsafe { nikaia_std::proven::add::<i64>(self.mask, 1) };
         unsafe {
-            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((unsafe { nikaia_std::proven::add::<i64>(self.mask, 17) }) as usize) - __nikaia_from) };
+            let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             let mut at: i64 = 0;
             while at < buckets {
-                let group: simd::Fixed<u8, 16> = simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize) });
-                for bit in group.lt(simd::splat(128u8)).positions() { if unsafe { nikaia_std::proven::add::<i64>(at, bit) } < buckets { copy.slot(into, unsafe { nikaia_std::proven::add::<i64>(at, bit) }).write(((*(self.slot(slots, unsafe { nikaia_std::proven::add::<i64>(at, bit) })).as_ptr().add((0) as usize))).clone()); } }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 16) };
+                let group: simd::Fixed<u8, 16> = simd::load_proven(nikaia_std::proven::lanes::<u8, 16>(&ctrl, (at) as usize));
+                for bit in group.lt(simd::splat(128u8)).positions() { if nikaia_std::proven::add::<i64>(at, bit) < buckets { copy.slot(into, nikaia_std::proven::add::<i64>(at, bit)).write(((*(self.slot(slots, nikaia_std::proven::add::<i64>(at, bit))).as_ptr().add((0) as usize))).clone()); } }
+                at = nikaia_std::proven::add::<i64>(at, 16);
             }
         };
         {
@@ -916,7 +916,7 @@ impl MapCursor {
                 if bit.is_some() {
                     let index = self.at + nikaia_std::index::or(bit, || 0);
                     self.at = index + 1;
-                    self.left = unsafe { nikaia_std::proven::sub::<i64>(self.left, 1) };
+                    self.left = nikaia_std::proven::sub::<i64>(self.left, 1);
                     return Some(index);
                 }
                 self.at += 16;

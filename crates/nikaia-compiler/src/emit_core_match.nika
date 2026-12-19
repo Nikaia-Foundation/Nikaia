@@ -2116,6 +2116,7 @@ impl EmitState {
 			if arm.guard == null && self.facts.taking_arms.contains_key(key) {
 				let stand_in = (self.facts.taking_arms.get(key) ?? "").clone()
 				let boxed = self.looks_inside_a_box(world, arm.pattern)
+				let inner = depth + 1
 				let nests = self.emit_core_arm_pattern_written(
 					world,
 					walk,
@@ -2125,7 +2126,7 @@ impl EmitState {
 					true,
 					-1,
 					boxed,
-					depth + 1,
+					inner,
 					flow,
 					scope,
 				)
@@ -2141,7 +2142,7 @@ impl EmitState {
 						at,
 						0,
 						true,
-						depth + 1,
+						inner,
 						flow,
 						scope,
 					)

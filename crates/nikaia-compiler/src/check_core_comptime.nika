@@ -1148,7 +1148,8 @@ fn check_core_known_arguments[H: CheckHost](
 		let mut kept: Vec[CheckFinding] = []
 		let mut i = from
 		while i < state.findings.len() {
-			let one: CheckFinding = state.findings[i].clone()
+			let found = state.findings.get(i) ?? break
+			let one: CheckFinding = found.clone()
 			if one.code == "NK1127" || one.code == "NK1152" {
 				let mut said = one
 				said.message = f"The argument of the `comptime` parameter `{parameter}` of `{key}` can't be computed while the program is built."

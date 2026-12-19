@@ -11,7 +11,7 @@ use std::process
 
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 
@@ -75,7 +75,7 @@ fn main() throws {
     let slice = slice_fn(fs::read_to_string("ledger.nika", tools))
     let ast = fs::read_to_string("ast.nika", tools)
     let mut tree = ""
-    for name in ["Type", "Code", "GenericParam", "Receiver"] {
+    for name in ["Type", "Code", "GenericParam", "FixedType", "Receiver"] {
         tree = f"{tree}{tree_struct(ast, name)}"
     }
     fs::write("main.nika", tmp, f"use std::cli\nuse std::fs\n{rules}\n{numbers}\n{slice}\n{tree}\n{driver()}\n")
@@ -129,7 +129,7 @@ fn main() throws {
     }
     let out = process::run(nikaia.clone(), args; dir: tmp.path().to_text())
     println(out.stdout.trim())
-    if out.stdout.trim().len() == 0 { println(out.stderr) }
+    if out.stdout.trim().is_empty() { println(out.stderr) }
     // What the Rust grammar says of the same refused literals.
     for lit in ["0b1210", "99999999999999999999", "1_", "1__0", "0x", "1E5", "1.5E-4", "1.5G"] {
         fs::write("p.nika", tmp, f"fn main() {{\n    let x = {lit}\n    println(f\"{{x}}\")\n}}\n")

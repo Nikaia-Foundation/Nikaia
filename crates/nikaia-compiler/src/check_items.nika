@@ -88,7 +88,7 @@ fn library_type_without(
 			if parts[0] == op {
 				return null
 			}
-		} else if parts.len() == 2 {
+		} else if parts.len() == 2 || library_operator_resulting(parts) {
 			if first && parts[0] == op && library_operand_fits(parts[1], other) {
 				return null
 			}
@@ -98,6 +98,12 @@ fn library_type_without(
 		}
 	}
 	return name.clone()
+}
+
+/// Whether a ledger's `operators` entry names its result: `"- time::Instant
+/// -> time::Duration"` (#3640). One without it gives the listing type back.
+fn library_operator_resulting(parts: ref Vec[ref String]) -> bool {
+	return parts.len() == 4 && parts[2] == "->"
 }
 
 /// The name of the type `ty` is, or `""`.

@@ -178,7 +178,7 @@ fn a_loop_over_standard_input_binds_a_string_and_still_costs_throws() {
                    fn longest() -> i64 throws {\n\
                    \x20   let mut best = 0\n\
                    \x20   for line in io::lines() {\n\
-                   \x20       if line.len() > best { best = line.len() }\n\
+                   \x20       if line.bytes.len() > best { best = line.bytes.len() }\n\
                    \x20   }\n\
                    \x20   return best\n\
                    }\n\

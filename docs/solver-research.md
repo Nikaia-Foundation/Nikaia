@@ -252,6 +252,38 @@ roundings, splits, extensions).
   budget either way, the 2 `SUMINEQ` past 10 s: graph colouring with
   pseudo-Boolean rows is where resolution needs exponential size, the case
   for cutting-planes learning above, not for more clauses.
+* **Built under #4075** (2026-12-19, `sv_pb.nika`, `SvParams.pb`,
+  `sv-params-6`). Where every row with two or more columns is
+  pseudo-Boolean, the pick sets `pb=cuts`: the encoding hands each row to
+  the SAT core as a constraint (`pb_lits`) in place of its cover clauses,
+  propagated by slack, and a conflict over constraints learns a cut
+  (RoundingSat: weaken, saturate, divide by the reason's coefficient, add);
+  each cut is a `Combine` and `Round` of the book, so the log stays
+  checked. Where the rows are the whole query (`SvPb.whole`) the theory
+  sees only full assignments, conflicts are the work (64 per case) and the
+  core restarts by Luby and reduces. `pb=clauses` keeps the constraints and
+  learns clauses, `pb=off` is #4018. Eleven pigeons in ten holes with rows
+  `2·x0 + 3·x1 + ... >= 2`: cuts 15 conflicts, clauses past 1024 cases.
+  At 10 s (`target/research/issue-4075-pb.txt`): ours **64/77** (56 before),
+  z3 74 (77 at #4018's run); the 19 colouring files **10/19** (0 before),
+  every answer checked:
+
+  | family | files | #4018 | #4075 |
+  | :--- | ---: | ---: | ---: |
+  | `3COL` | 11 | 0 | 6 |
+  | `elffers-Instances3col` | 8 | 0 | 4 |
+  | `SUMINEQ` | 13 | 11 | 9 |
+  | others | 45 | 45 | 45 |
+
+  QF_LIA at 10 s (`target/research/issue-4075-qflia.txt`): ours 571/581,
+  as #4018; `SMPT` +1, `c_inference` −1 (`40_40_11_5_unsat`, the same work
+  93218 and 9.0-9.8 s on a solver of 2026-12-18 and of this change: the
+  machine, 7.4 s at #4018's run). Left: a cut stops at a literal whose
+  reason is a clause (11742 of 11745 fallbacks on `almost3reg-l030`, proved
+  in 12 s at 18033 conflicts), since no proof step turns a clause into a
+  bound; and `SUMINEQ` loses 2 files because the whole-query mode skips the
+  partial check whose linear relaxation refutes them at level 0 (a check
+  there costs 0.4-8 s of pivots on the colouring files).
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 

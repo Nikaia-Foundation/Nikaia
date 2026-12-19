@@ -20,6 +20,28 @@ pub struct Drafted {
 	pub unanswered: Vec[String],
 	/// What the describer saw and did not claim (D8, D10).
 	pub notes: Notes,
+	/// **Each crate trait the program writes, and the crate supertraits
+	/// those name**, by `crate::Trait` (ADR-rust-traits-v1 D8), each with
+	/// its methods' names; the methods are entries in `functions`.
+	pub traits: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// A drafted trait's parameters, each with its bounds as written.
+	pub trait_params: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	/// A drafted trait's supertraits, by `crate::Trait`.
+	pub trait_supers: collections::BTreeMap[String, Vec[String]],
+	/// Each drafted trait's `impl`s for a public type of the crate, by the
+	/// type's `crate::Type`.
+	pub implementations: collections::BTreeMap[String, collections::BTreeSet[String]],
+}
+
+/// **A drafted description into the ledger it is written as**: the entries,
+/// the types, the traits and their `impl`s.
+pub fn describe_into(mut ledger: Ledger, drafted: ref Drafted) {
+	ledger.functions = drafted.functions.clone()
+	ledger.types = drafted.types.clone()
+	ledger.traits = drafted.traits.clone()
+	ledger.trait_params = drafted.trait_params.clone()
+	ledger.trait_supers = drafted.trait_supers.clone()
+	ledger.implementations = drafted.implementations.clone()
 }
 
 /// The description of `crate_word` for the names the program writes of it,
@@ -37,6 +59,9 @@ pub fn drafted(
 		// (D17's own reason for reading them): a `pub fn` inside a private
 		// `mod` is reachable after all when one says so, and refusing such a
 		// call would be Part III C.4.
+		if offers_a_trait(surface, name) {
+			continue
+		}
 		if !answered(surface, name) {
 			unanswered.push(f"{crate_word}::{name}")
 			continue
@@ -57,6 +82,11 @@ pub fn drafted(
 			named_types.insert(name.clone())
 		}
 	}
+	let mut notes = notes_on(surface, crate_word, wanted)
+	let traited = traits_of(surface, crate_word, wanted, named_types, notes)
+	for (key, entry) in traited.functions {
+		functions.insert(key.clone(), entry.clone())
+	}
 	let mut types: collections::BTreeMap[String, TypeContract] = collections::BTreeMap()
 	let no_fields: Vec[String] = []
 	let no_derives: collections::BTreeSet[String] = collections::BTreeSet()
@@ -71,7 +101,252 @@ pub fn drafted(
 		functions: functions,
 		types: types,
 		unanswered: unanswered,
-		notes: notes_on(surface, crate_word, wanted),
+		notes: notes,
+		traits: traited.traits,
+		trait_params: traited.trait_params,
+		trait_supers: traited.trait_supers,
+		implementations: traited.implementations,
+	}
+}
+
+// Whether a name the program writes reaches a crate trait.
+fn offers_a_trait(surface: ref Surface, name: ref String) -> bool {
+	let at = surface.reachable[name] ?? return false
+	return surface.traits.contains_key(at)
+}
+
+// **The traits drafted, and their method entries** (ADR-rust-traits-v1 D8).
+struct Traited {
+	functions: collections::BTreeMap[String, FnContract],
+	traits: collections::BTreeMap[String, collections::BTreeSet[String]],
+	trait_params: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	trait_supers: collections::BTreeMap[String, Vec[String]],
+	implementations: collections::BTreeMap[String, collections::BTreeSet[String]],
+}
+
+// **The crate traits the program writes, with the crate supertraits they
+// name**, each as a `[trait]` table and an entry per method
+// (ADR-rust-traits-v1 D1, D8), and each `impl` of one for a public type of
+// the crate. A trait is drafted under the name the crate offers it by, the
+// way an entry is (ADR-rust-boundary-1 D17); what is left out is a note.
+fn traits_of(
+	surface: ref Surface,
+	crate_word: ref String,
+	wanted: ref collections::BTreeSet[String],
+	mut named_types: collections::BTreeSet[String],
+	mut notes: Notes,
+) -> Traited {
+	// The name each item is offered by, from the path it is defined at: its
+	// own path where that is offered, else the first `pub use` of it.
+	let mut offered_as: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (name, at) in surface.reachable {
+		if name == at || !offered_as.contains_key(at) {
+			offered_as.insert(at.clone(), name.clone())
+		}
+	}
+	// The written traits, then the crate supertraits they name, at every
+	// depth.
+	let mut queue: Vec[String] = []
+	for name in wanted {
+		let at = surface.reachable[name] ?? continue
+		if surface.traits.contains_key(at) {
+			queue.push(at.clone())
+		}
+	}
+	let mut drafted_at: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut out = Traited {
+		functions: collections::BTreeMap(),
+		traits: collections::BTreeMap(),
+		trait_params: collections::BTreeMap(),
+		trait_supers: collections::BTreeMap(),
+		implementations: collections::BTreeMap(),
+	}
+	while queue.len() > 0 {
+		let at = queue.pop() ?? break
+		if drafted_at.contains(at) {
+			continue
+		}
+		drafted_at.insert(at.clone())
+		let declared = surface.traits[at] ?? continue
+		let key = f"{crate_word}::{offered_as[at] ?? at}"
+		let mut left: Vec[String] = []
+		let mut supers: Vec[String] = []
+		for one in declared.supers {
+			if surface.traits.contains_key(one) && offered_as.contains_key(one) {
+				supers.push(f"{crate_word}::{offered_as[one] ?? one}")
+				queue.push(one.clone())
+			} else {
+				left.push(f"supertrait `{one}` is not a trait this crate offers: left out")
+			}
+		}
+		let params = trait_params_written(declared.generics)
+		let mut parameters: Vec[String] = []
+		for (name, _) in params {
+			parameters.push(name.clone())
+		}
+		for written in declared.associated {
+			left.push(f"associated type `{written}` is not drafted (ADR-rust-traits-v1 D8)")
+		}
+		let mut methods: collections::BTreeSet[String] = collections::BTreeSet()
+		for method in declared.methods {
+			if method.function.parameters.len() > 0 {
+				left.push(f"generic method `{method.rust}` is not drafted (ADR-rust-traits-v1 D8)")
+				continue
+			}
+			let entry_key = f"{key}::{method.name}"
+			let drafted = method_entry(
+				method,
+				key,
+				crate_word,
+				parameters,
+				surface.types,
+				named_types,
+			)
+			if drafted.opaque.len() > 0 {
+				notes.about_a_trait.insert(entry_key.clone(), drafted.opaque)
+			}
+			out.functions.insert(entry_key, drafted.entry)
+			methods.insert(method.name.clone())
+		}
+		if left.len() > 0 {
+			notes.about_a_trait.insert(key.clone(), left)
+		}
+		out.traits.insert(key.clone(), methods)
+		out.trait_params.insert(key.clone(), params)
+		out.trait_supers.insert(key, supers)
+	}
+	// **Each `impl` of a drafted trait for a public type of the crate**
+	// (D8): one written with generics or arguments is a note, not an entry.
+	for one in surface.impls {
+		if !drafted_at.contains(one.trait_path) {
+			continue
+		}
+		let type_name = offered_as[one.type_path] ?? continue
+		if !surface.types.contains(one.type_path) {
+			continue
+		}
+		let trait_name = (offered_as[one.trait_path] ?? continue).clone()
+		let key = f"{crate_word}::{trait_name}"
+		if !one.generics.is_empty() || !one.trait_args.is_empty() || !one.type_args.is_empty() {
+			let mut said: Vec[String] = []
+			let none: Vec[String] = []
+			for line in notes.about_a_trait[key] ?? none {
+				said.push(line.clone())
+			}
+			said.push(f"generic `impl` for `{one.type_path}` is not drafted (ADR-rust-traits-v1 D8)")
+			notes.about_a_trait.insert(key, said)
+			continue
+		}
+		named_types.insert(one.type_path.clone())
+		let none: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut types = (out.implementations[key] ?? none).clone()
+		types.insert(f"{crate_word}::{type_name}")
+		out.implementations.insert(key, types)
+	}
+	return out
+}
+
+// A trait's parameters from the text between its angle brackets, each with
+// its bounds as written; a lifetime is none.
+fn trait_params_written(generics: ref String) -> Vec[(String, Vec[String])] {
+	let mut params: Vec[(String, Vec[String])] = []
+	for written in split_top_level(generics) {
+		if written.starts_with("'") {
+			continue
+		}
+		let name = before_colon(written)
+		if name.is_empty() {
+			continue
+		}
+		let mut bounds: Vec[String] = []
+		let (_, after) = written.split_once(":") ?? ("", "")
+		for one in split_bounds(after) {
+			bounds.push(one)
+		}
+		params.push((name, bounds))
+	}
+	return params
+}
+
+// One trait method's entry, and the notes on what in it did not translate.
+struct MethodDrafted {
+	entry: FnContract,
+	opaque: Vec[String],
+}
+
+// **A trait method as an entry** (ADR-rust-traits-v1 D1): the receiver
+// first, as the type that implements the trait; the Rust signature as
+// recorded; `default` where the trait gives a body. A type that does not
+// translate is opaque, `?`, and a note names it (D6).
+fn method_entry(
+	method: ref RustMethod,
+	key: ref String,
+	crate_word: ref String,
+	parameters: ref Vec[String],
+	types: ref collections::BTreeSet[String],
+	mut mentioned: collections::BTreeSet[String],
+) -> MethodDrafted {
+	let mut names: Vec[String] = []
+	let mut written_types: Vec[String] = []
+	for arg in method.function.args {
+		names.push(arg.name.clone())
+		written_types.push(arg.ty.clone())
+	}
+	let written = WrittenFn {
+		names: names,
+		types: written_types,
+		result: method.function.result.clone(),
+		pauses: method.function.pauses,
+		parameters: parameters.clone(),
+	}
+	let mut entry = contract(written, crate_word, types, mentioned)
+	let mut opaque: Vec[String] = []
+	let mut signature = entry.signature ?? Signature::empty()
+	for at in 0..<signature.params.len() {
+		let (name, ty) = signature.params[at]
+		if holds_unknown(ty) {
+			let arg = method.function.args.get(at) ?? continue
+			opaque.push(f"`{name}: {arg.ty}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)")
+		}
+	}
+	let result_unknown = match signature.result {
+		null => false,
+		else => holds_unknown(signature.result ?? Ty::Unknown),
+	}
+	if result_unknown {
+		opaque.push(f"the result `{method.function.result}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)")
+	}
+	let receiver = method.receiver
+	if !receiver.is_empty() {
+		let mut params: Vec[(String, Ty)] = []
+		if receiver == "&self" || receiver == "&mut self" {
+			params.push(("self", Ty::Named { name: key.clone(), args: [], view: true }))
+		} else if receiver == "self" || receiver == "mut self" {
+			params.push(("self", Ty::Named { name: key.clone(), args: [], view: false }))
+		} else {
+			params.push(("self", Ty::Unknown))
+			opaque.push(f"the receiver `{receiver}` does not translate: opaque, `?` (ADR-rust-traits-v1 D6)")
+		}
+		for one in signature.params {
+			params.push(one.clone())
+		}
+		signature.params = params
+		if receiver == "&mut self" {
+			entry.mutates = true
+		}
+	}
+	entry.signature = signature
+	entry.rust_signature = method.rust.clone()
+	entry.default_body = method.default
+	return MethodDrafted { entry: entry, opaque: opaque }
+}
+
+// Whether a type holds no claim anywhere in it.
+fn holds_unknown(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name: _, args, view: _ } => args.iter().any(fn(one) { holds_unknown(one) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(one) { holds_unknown(one) }),
+		else => ty.is_unknown(),
 	}
 }
 
@@ -385,6 +660,10 @@ pub fn describe_own[H: DescribeHost](
 			types: types,
 			unanswered: unanswered,
 			notes: Notes::empty(),
+			traits: collections::BTreeMap(),
+			trait_params: collections::BTreeMap(),
+			trait_supers: collections::BTreeMap(),
+			implementations: collections::BTreeMap(),
 		},
 		sources: sources,
 		narrow: narrow,

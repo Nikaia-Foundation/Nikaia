@@ -3548,7 +3548,7 @@ pub mod declared {
 }
 pub mod describe {
     #[allow(unused_imports)]
-    pub use super::{Drafted, drafted, DescribeHost, describe_adopt_refusal, describe_rust_dependency, describe_unanswered, describe_descriptions_digest, describe_names_the_program_writes, DescribeOwn, describe_own, describe_without_dots, DescribeSources, describe_crate_sources, describe_crate_root};
+    pub use super::{Drafted, describe_into, drafted, DescribeHost, describe_adopt_refusal, describe_rust_dependency, describe_unanswered, describe_descriptions_digest, describe_names_the_program_writes, DescribeOwn, describe_own, describe_without_dots, DescribeSources, describe_crate_sources, describe_crate_root};
 }
 pub mod diagnostics {
     #[allow(unused_imports)]
@@ -3982,7 +3982,7 @@ pub mod spelling {
 }
 pub mod surface {
     #[allow(unused_imports)]
-    pub use super::{Arg, Function, Surface, empty, read_items, resolve, offered, candidates};
+    pub use super::{Arg, Function, RustMethod, RustTrait, RustImpl, Surface, empty, read_items, resolve, offered, candidates};
 }
 pub mod sync {
     #[allow(unused_imports)]
@@ -4142,4 +4142,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b7a1fdd6ed23850fff4a395047d3d7cd68ea218437e7c116fe6642e5facad80f";
+pub const LOWERED_DIGEST: &str = "ac77e1d8ba0c3b50e6de420edb56e1c22179da16b8c36b2cbab9f04669f7688d";

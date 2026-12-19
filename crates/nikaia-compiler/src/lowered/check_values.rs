@@ -264,7 +264,7 @@ pub(crate) fn text_length_renamed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
     let of = match world.here.spans.get(&id_of(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if of.start == whole.start && of.end < whole.end { return Some(CheckEdit { span: Span { start: of.end, end: whole.end }, text: nikaia_std::block::Text::from(written.to_string()), also: vec![] }); }
     let size = if safe { u32::try_from("?.len()".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(".len()".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
-    if of.start > whole.start && of.end + size < whole.end { return Some(CheckEdit { span: Span { start: whole.end - size, end: whole.end }, text: nikaia_std::block::Text::from(written.to_string()), also: vec![] }); }
+    if of.start > whole.start && whole.end > size && of.end < unsafe { nikaia_std::proven::sub::<u32>(whole.end, size) } { return Some(CheckEdit { span: Span { start: unsafe { nikaia_std::proven::sub::<u32>(whole.end, size) }, end: whole.end }, text: nikaia_std::block::Text::from(written.to_string()), also: vec![] }); }
     None
 }
 
