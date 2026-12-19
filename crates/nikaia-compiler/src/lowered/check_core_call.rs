@@ -1085,6 +1085,10 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     let declared_here = have && world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     if declared_here && !key.contains("::") { check_core_field_copies(state, world, &key, (callee).as_ref()); }
     if !key.contains("::") && state.comptime_params.contains_key(nikaia_std::index::as_text(&key)) { check_core_value_copies(state, world, host, &key, func, args, span); }
+    if key.contains("::") && nikaia_std::index::or(match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.comptime_params) {
+        Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+        None => None,
+    }, || 0) > 0 { check_core_known_arguments(state, world, host, &key, (callee).as_ref(), func, args, span); }
     let feeds = declared_here && !key.contains("::") && check_core_call_takes_code((callee).as_ref());
     if feeds { state.stored_frames.push(CheckStoredCode::empty()); }
     let slot = check_core_slot_index(world, name);

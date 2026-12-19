@@ -10602,6 +10602,19 @@ touches = []
 throws = ["regex::Error"]
 signature = "(pattern: ref String) -> regex::Regex[regex::Dynamic]"
 
+# **A pattern the build knows, compiled** (D3, D4): the checker compiles it
+# while the program is built and refuses one that does not compile (`NK1244`,
+# with the engine's message); a value known only while the program runs is
+# refused at the argument, the help naming `regex::dynamic`. On
+# `regex::Dynamic` until the engines of D6 are built (#673). Written in
+# Nikaia, `src/runtime/regex_known.nika`.
+[fn."regex::compile"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(comptime pattern: ref String) -> regex::Regex[regex::Dynamic]"
+
 # Whether the pattern matches anywhere in `s`.
 [fn."regex::Regex::is_match"]
 pub = true
