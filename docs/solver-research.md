@@ -391,3 +391,92 @@ papers were read through their abstracts, journal pages and the solvers'
 repositories, and the competition figures were counted from the results
 repository's raw files. A figure that comes only from a paper's own claim is
 marked as such above.
+
+## 7. Our SAT core against kissat and CaDiCaL (SAT Competition 2025)
+
+Measured 2026-12-19 at `develop` 731a2548 under "Solver: measure our SAT
+core against kissat and CaDiCaL on SAT Competition 2025 files" (#4071):
+`nikaia run scripts/solver.nika -- compare --sat --timeout 60 --jobs 3
+--files target/satcomp`, after `fetch-sat`. The set is the sample of
+`tests/solver/SOURCES.md`: 128 files of 82 families of the main track whose
+`.cnf.xz` is at most 2 MiB, so it leans to the smaller files of the track.
+Ours is the rod's `xor` engine (`sv_dimacs_line_with`: the conflict-driven
+search of `packages/logic` with the XORs of up to five atoms the clauses
+spell out gathered and eliminated over GF(2), no conflict budget); kissat `rel-4.0.5` and CaDiCaL `rel-3.1.1`, built from
+their tags with their default `configure`.
+
+PAR-2 is **wall time on this machine**: four cores, 15 GB of memory, three
+files at once, each solver run one at a time on one core, a limit of 60 s,
+twice the limit (120 s) for a file not solved. Ours has no clock of its own
+and is killed a second past the limit. The peak is each child's maximum
+resident set (`wait4`), the highest of the family's files; the runner's own
+floor is 13 MiB.
+
+| family | files | ours | kissat | CaDiCaL | ours PAR-2 | kissat PAR-2 | CaDiCaL PAR-2 | peak MiB ours / kissat / CaDiCaL |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| argumentation | 2 | 0 | 0 | 1 | 120.0 s | 120.0 s | 67.8 s | 569 / 41 / 52 |
+| battleship | 2 | 0 | 2 | 1 | 120.0 s | 11.9 s | 60.4 s | 1077 / 26 / 56 |
+| belpyramid-puzzle | 2 | 1 | 1 | 2 | 62.5 s | 60.8 s | 26.5 s | 692 / 97 / 168 |
+| bitvector | 1 | 0 | 1 | 1 | 120.0 s | 20.0 s | 19.4 s | 1271 / 16 / 23 |
+| crafted-cec | 2 | 1 | 0 | 1 | 84.1 s | 120.0 s | 73.1 s | 230 / 25 / 34 |
+| cryptography-simon | 2 | 0 | 2 | 2 | 120.0 s | 0.0 s | 0.0 s | 933 / 16 / 16 |
+| diagnosis | 2 | 0 | 1 | 1 | 120.0 s | 75.3 s | 80.7 s | 683 / 108 / 216 |
+| edge-matching | 2 | 0 | 1 | 0 | 120.0 s | 68.3 s | 120.0 s | 892 / 64 / 75 |
+| fixed-shape-random | 2 | 0 | 1 | 2 | 120.0 s | 77.8 s | 4.2 s | 566 / 24 / 16 |
+| hamiltonian | 2 | 1 | 2 | 2 | 60.9 s | 16.4 s | 28.2 s | 353 / 16 / 16 |
+| hardware-model-checking | 2 | 0 | 1 | 1 | 120.0 s | 60.3 s | 62.0 s | 438 / 100 / 214 |
+| hardware-verification | 1 | 0 | 1 | 0 | 120.0 s | 34.4 s | 120.0 s | 1390 / 29 / 90 |
+| hgen | 1 | 0 | 1 | 1 | 120.0 s | 1.9 s | 1.4 s | 419 / 16 / 16 |
+| hidoku | 1 | 0 | 1 | 0 | 120.0 s | 56.8 s | 120.0 s | 1039 / 17 / 20 |
+| influence-maximization | 2 | 0 | 1 | 1 | 120.0 s | 82.2 s | 83.8 s | 305 / 38 / 58 |
+| ktf | 1 | 0 | 1 | 1 | 120.0 s | 20.5 s | 9.2 s | 235 / 55 / 79 |
+| maximum-constraint-partition | 1 | 0 | 1 | 1 | 120.0 s | 13.1 s | 4.7 s | 574 / 26 / 43 |
+| multiplier-circuits | 2 | 1 | 2 | 2 | 73.5 s | 3.5 s | 2.3 s | 1582 / 16 / 24 |
+| multiplier-verification | 2 | 1 | 1 | 1 | 60.5 s | 63.0 s | 60.1 s | 571 / 61 / 94 |
+| oddball-weighing | 2 | 0 | 0 | 2 | 120.0 s | 120.0 s | 37.5 s | 633 / 54 / 93 |
+| p-center | 2 | 2 | 2 | 2 | 0.0 s | 0.0 s | 0.0 s | 16 / 16 / 16 |
+| planning | 2 | 0 | 0 | 1 | 120.0 s | 120.0 s | 78.0 s | 849 / 42 / 77 |
+| polynomial-multiplication | 2 | 0 | 1 | 1 | 120.0 s | 66.8 s | 85.3 s | 775 / 81 / 151 |
+| purdom-instances | 2 | 0 | 2 | 1 | 120.0 s | 30.0 s | 75.0 s | 1397 / 16 / 17 |
+| puzzle | 1 | 0 | 1 | 1 | 120.0 s | 14.1 s | 6.5 s | 1627 / 28 / 172 |
+| pythagorean-triples | 1 | 0 | 0 | 1 | 120.0 s | 120.0 s | 1.3 s | 503 / 19 / 16 |
+| random-circuits | 2 | 0 | 1 | 1 | 120.0 s | 67.9 s | 68.2 s | 763 / 197 / 307 |
+| random-csp | 2 | 1 | 2 | 2 | 80.6 s | 15.7 s | 26.2 s | 775 / 22 / 34 |
+| reg-n | 2 | 0 | 2 | 0 | 120.0 s | 2.6 s | 120.0 s | 1974 / 67 / 251 |
+| scheduling | 2 | 2 | 2 | 2 | 5.3 s | 4.5 s | 10.9 s | 117 / 16 / 31 |
+| school-timetabling | 2 | 0 | 1 | 1 | 120.0 s | 89.6 s | 84.9 s | 537 / 214 / 298 |
+| set-covering | 2 | 0 | 2 | 2 | 120.0 s | 33.0 s | 34.6 s | 242 / 16 / 23 |
+| summle | 1 | 0 | 1 | 1 | 120.0 s | 24.3 s | 16.1 s | 320 / 29 / 56 |
+| termination-analysis | 1 | 0 | 1 | 1 | 120.0 s | 1.4 s | 1.4 s | 528 / 16 / 16 |
+| tseitin-formulas | 2 | 1 | 0 | 0 | 60.0 s | 120.0 s | 120.0 s | 507 / 149 / 206 |
+| the other 47 families | 68 | 0 | 0 | 0 | 120.0 s | 120.0 s | 120.0 s | 1756 / 193 / 523 |
+| **all** | 128 | **11** | **39** | **40** | 110.7 s | 88.5 s | 88.1 s | 1974 / 214 / 523 |
+
+No answer disagrees, with the database's status or between the solvers. Every
+unsat of ours (5) is its proof log replayed by `sv_check`, every sat of ours
+(6) its model evaluated on the clauses. kissat's and CaDiCaL's answers are
+held against the status and each other only: their DRAT proofs are not
+checked. The one file ours alone solves, `tseitin-formulas/42f1311c`, has no
+status in the database; ours answers unsat in 5 ms by its XOR rows, and the
+log is checked.
+
+**Where the winner's lead comes from.** For each family ours loses by more
+than twice the winner's PAR-2, the winner was run again on the files it
+solves with one technique off at a time, once each, three at once (kissat
+`--eliminate=false`, `--vivify=false`, `--forward=false --eagersubsume=0`,
+`--stable=0`; CaDiCaL `--elim=false`, `--vivify=false`, `--subsume=false`,
+`--stabilize=false`). The factor is that run's PAR-2 over the winner's own
+on those files; one run per file, so a factor under about 2 is noise.
+
+| technique off | families where it costs the winner 2x or more |
+| :--- | :--- |
+| mode switching (focused search only) | battleship 10.1x, summle 7.4x, random-csp 5.5x, hamiltonian 3.7x, purdom-instances 2.9x, maximum-constraint-partition 25x |
+| bounded variable elimination | maximum-constraint-partition 25x, fixed-shape-random 9.5x, random-csp 4.3x, purdom-instances 4.0x, oddball-weighing 3.2x, multiplier-circuits 2.5x, belpyramid-puzzle 2.3x |
+| subsumption | maximum-constraint-partition 11x, random-csp 4.4x, oddball-weighing 3.2x, belpyramid-puzzle 2.3x |
+| vivification | maximum-constraint-partition 25x, random-csp 5.0x, fixed-shape-random 3.5x, summle 2.6x, purdom-instances 2.3x, multiplier-circuits 2.3x |
+| none of the four alone | bitvector, cryptography-simon, hardware-verification, hgen, ktf, puzzle, pythagorean-triples, reg-n, termination-analysis; hidoku and set-covering 2.0-2.1x under every one alike |
+
+In the last group the winner keeps its time with any one technique off, and
+ours times out on each file: the gap there is the search core itself, not a
+single inprocessing step. Ours' memory peak is ten to twenty times the
+others' (median of the files 542 MiB against 27 and 40).
