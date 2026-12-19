@@ -304,7 +304,10 @@ fn build_rust(repo: String, work: String) -> Program throws {
 
 // bcftools 1.16 at `work/bin/bcftools`, built once; false, with the reason
 // printed, where it cannot be built.
-fn build_bcftools(work: String) -> bool throws {
+fn build_bcftools(dir: String) -> bool throws {
+	// `dir` may be relative (the performance gate's `{work}`); the build
+	// changes directory.
+	let work = sh(f"mkdir -p {dir} && cd {dir} && pwd").stdout.trim().clone()
 	let bin = f"{work}/bin/bcftools"
 	if sh(f"test -x {bin}").code == 0 { return true }
 	let log = f"{work}/bcftools-build.log"
