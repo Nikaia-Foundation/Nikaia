@@ -1,4 +1,4 @@
-// A literal pattern handed to `regex::dynamic` is allowed (ADR-regex-1 D3):
+// A literal pattern handed to `regex::dynamic` is allowed (ADR-regex-v2 D3):
 // it is compiled while the program runs, as any other.
 use std::regex
 

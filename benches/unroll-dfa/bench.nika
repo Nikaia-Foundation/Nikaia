@@ -1,5 +1,5 @@
 // Issues #2535 and #4077: a DFA written as code (the `@unroll` lowering of
-// ADR-specialization-1, ADR-regex-1 D6 S2) against a table loop and
+// ADR-specialization-1, ADR-regex-v2 D6 S2) against a table loop and
 // `regex-automata`'s dense DFA: where the code loses, why, and where it could
 // win. `src/main.rs` and `build.rs` hold the programs; `src/patterns.rs` the
 // patterns, each written as code from its minimised DFA.
