@@ -2361,6 +2361,12 @@ panics = true
 touches = []
 signature = "(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64])"
 
+[fn."TermArena::both_variables_tree"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
+
 [fn."TermArena::constant"]
 pub = true
 sync = true
@@ -2512,6 +2518,13 @@ touches = []
 views = ["parts: borrowed"]
 signature = "(ref self, parts: ref Vec[i64]) -> i64"
 
+[fn."TermArena::parts_variables_tree"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["parts: borrowed"]
+signature = "(ref self, parts: ref Vec[i64], mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
+
 [fn."TermArena::push"]
 sync = "inferred"
 keeps = ["node"]
@@ -2636,6 +2649,12 @@ panics = true
 touches = []
 signature = "(ref self, id: i64, mut names: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64])"
 
+[fn."TermArena::variables_tree"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, id: i64, mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
+
 [fn."lg_add"]
 sync = "inferred"
 keeps = ["a"]
@@ -2702,6 +2721,13 @@ touches = []
 views = ["arena: borrowed", "values: borrowed"]
 signature = "(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut known: collections::BTreeMap[i64, bool]) -> bool?"
 
+[fn."lg_bool_tree"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed", "values: borrowed"]
+signature = "(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut visits: i64) -> i64"
+
 [fn."lg_bound_term"]
 sync = "inferred"
 panics = true
@@ -2756,6 +2782,12 @@ places = true
 touches = []
 views = ["chosen: borrowed"]
 signature = "(mut arena: TermArena, mut proof: LgProof, chosen: ref Vec[LgPart]) -> LgBelow?"
+
+[fn."lg_code"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(value: bool?) -> i64"
 
 [fn."lg_compare"]
 sync = "inferred"
@@ -3121,6 +3153,13 @@ places = true
 touches = []
 views = ["source: borrowed"]
 signature = "(source: ref String) -> LgParsedSexps"
+
+[fn."lg_parts_tree"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed", "parts: borrowed", "values: borrowed"]
+signature = "(arena: ref TermArena, parts: ref Vec[i64], values: ref collections::BTreeMap[String, i64], mut visits: i64, unit: i64) -> i64"
 
 [fn."lg_place_before"]
 sync = "inferred"

@@ -1,9 +1,10 @@
 at least 50 files checked: true
 undecided `Shared` values:
   examples/fortunes/src/main.nika: atomic  `db` (Shared[postgres::Connection])
-tethered positions: 2
+tethered positions: 3
   benches/brc/brc.nika: tethered  `<result>`
   benches/brc/brc.nika: tethered  `<result>`
+  benches/unroll-dfa/bench.nika: tethered  `<result>`
 refused:
   benches/brc/fast-unsafe.nika: error[NK1302]
   benches/brc/fast.nika: error[NK1302]
