@@ -5667,6 +5667,11 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let mut k = 0
+		// **Each lambda after the first starts a generated line of its own**
+		// (Part III A.2, #3649): a stop is named by the `.nika` line of the
+		// first place recorded on its generated line, and the whole chain on
+		// one line named the first lambda's for an overflow in any step.
+		let mut lambdas = 0
 		for step in steps {
 			k += 1
 			if k <= first || k > last {
@@ -5675,6 +5680,12 @@ impl EmitState {
 			match step {
 				Expr::MethodCall { receiver: before, method, args, .. } => {
 					let named = emit_text(world, method)
+					if !["take", "skip", "step_by", "enumerate", "zip"].contains(named) {
+						if lambdas > 0 {
+							body.push("\n")
+						}
+						lambdas += 1
+					}
 					// **A step takes the argument the checker settled**
 					// (#2946): `enumerate` none, every other step one.
 					if named != "enumerate" && args.len() != 1 {
