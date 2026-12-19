@@ -1057,7 +1057,14 @@ impl EmitState {
 			for a in trait_args {
 				given.push(self.emit_item_ty(world, walk, host, a, EmitLifetimes::Elided))
 			}
-			out.push(f"impl{declares} {trait_text}{emit_angled(given)} for {target_name}{applied} {{\n")
+			// A described Rust trait is named by its crate path,
+			// `impl ::shapes::Area for Square` (ADR-rust-traits-v1 D7).
+			let rust_trait = if self.described.traits.contains_key(trait_text) {
+				f"::{trait_text}"
+			} else {
+				trait_text.clone()
+			}
+			out.push(f"impl{declares} {rust_trait}{emit_angled(given)} for {target_name}{applied} {{\n")
 			// `type Item = i64` is `type Item = i64;` (ADR-associated-types-v1 D7).
 			for fixed in types {
 				let ty = self.emit_item_ty(world, walk, host, fixed.ty, EmitLifetimes::Elided)

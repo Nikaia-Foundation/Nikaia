@@ -2725,6 +2725,27 @@ pub fn foreign_library(foreign: &Foreign) -> Result<Ledger> {
             .entry(name.clone())
             .or_insert_with(|| contract.clone());
     }
+    // **A described Rust trait, with its parameters and supertraits**
+    // (ADR-rust-traits-v1 D2, D3): an `impl` of it is checked against it,
+    // and its default methods are called on the type that implements it.
+    for (name, methods) in &foreign.descriptions.traits {
+        library
+            .traits
+            .entry(name.clone())
+            .or_insert_with(|| methods.clone());
+    }
+    for (name, params) in &foreign.descriptions.trait_params {
+        library
+            .trait_params
+            .entry(name.clone())
+            .or_insert_with(|| params.clone());
+    }
+    for (name, supers) in &foreign.descriptions.trait_supers {
+        library
+            .trait_supers
+            .entry(name.clone())
+            .or_insert_with(|| supers.clone());
+    }
     Ok(library)
 }
 

@@ -186,6 +186,12 @@ pub(crate) fn check_core_call_on_fallback<'r>(state: &CheckState, world: &CheckW
                         if found.is_some() { return std::convert::identity(found); }
                     }
                 }
+                for (trait_name, types) in world.own.implementations.iter() {
+                    if types.contains(nikaia_std::index::as_text(&name)) && world.library.traits.contains_key(nikaia_std::index::as_text(&trait_name)) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
+                        let key = format!("{}::{}", trait_name, entry);
+                        if world.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return resolve_method(world, &key); }
+                    }
+                }
             }
         },
         _ => { },
