@@ -952,6 +952,13 @@ impl EmitState {
                     out.push("#[allow(unused_braces)]\n");
                     out.push(&pad);
                 }
+                let mut signed: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                for each in params.iter() {
+                    let named = nikaia_std::block::Text::from(nikaia_std::index::or(each.split(": ").next(), || "").to_string());
+                    let mut bare = nikaia_std::block::Text::from(named.to_string());
+                    if named.starts_with("mut ") { bare = nikaia_std::block::Text::from(nikaia_std::index::or(named.strip_prefix("mut "), || "").to_string()); }
+                    if copy && host.block_mentions(body, &bare) { signed.push(format!("#[allow(unused_variables)] {}", each)); } else { signed.push(nikaia_std::block::Text::from(each.to_string())); }
+                }
                 if lent_twin {
                     let mut taken = params.copy_owned();
                     { let __nikaia_stored = String::from("self"); unsafe { nikaia_std::proven::write(&mut taken, (0) as usize, __nikaia_stored) }; }
@@ -970,9 +977,9 @@ impl EmitState {
                     forwarded.push_in(String::from("__here"), nikaia_std::block::place::Block);
                     out.push("#[allow(dead_code)]\n");
                     out.push(&pad);
-                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &signed, &ret));
                     out.push(&format!("{{ nikaia_std::block::here(move |__here| {}__here({})) }}\n{}", emitted, nikaia_std::block::Text::from(forwarded.join(", ")), pad));
-                    let mut handed = params.copy_owned();
+                    let mut handed = signed.copy_owned();
                     handed.push(String::from("__here: &nikaia_std::block::Block"));
                     if handed.len() > 7 {
                         out.push("#[allow(clippy::too_many_arguments)]\n");
@@ -981,7 +988,7 @@ impl EmitState {
                     out.push(&emit_fn_signature("", &pausing, &format!("{}__here", emitted), &declared, &handed, &ret));
                     walk.here_block = true;
                 } else {
-                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &params, &ret));
+                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &signed, &ret));
                     walk.here_block = false;
                 }
                 if !checks.is_empty() && copy || value_lets != "" {
