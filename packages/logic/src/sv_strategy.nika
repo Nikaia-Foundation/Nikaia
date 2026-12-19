@@ -837,7 +837,7 @@ fn sv_strategy_lineality(
 	if cuts.len() == 0 {
 		return null
 	}
-	let cap = (budget.cases / 2).min(p.lineality_cases)
+	let cap = sv_lineality_cap(budget, p)
 	// Turn `i` is the cut query `i`, the last turn the query itself.
 	let mut open: Vec[bool] = []
 	for _ in cuts {
@@ -846,21 +846,29 @@ fn sv_strategy_lineality(
 	open.push(true)
 	let own = cuts.len()
 	let none: Vec[bool] = []
+	// `charged`: the case limits the turns were given, against `cap`;
+	// `spent`: the work they did. A search checks its limit between theory
+	// checks, and one check splits up to the limit, so its work runs past
+	// it; charging that overshoot ended the pass after one turn and starved
+	// the query's own search.
+	let mut charged = 0
 	let mut spent = 0
 	let mut limit: i64 = 1024
-	while spent < cap {
+	while charged < cap {
 		let mut searched = false
-		let mut i = 0
-		while i < open.len() && spent < cap {
+		let mut j = 0
+		while j < open.len() && charged < cap {
+			let i = (j + own) % open.len()
 			if open[i] {
 				searched = true
 				let mut share = budget
-				share.cases = limit.min(cap - spent)
+				share.cases = limit.min(cap - charged)
 				let run = if i == own {
 					sv_smt_search_cnf(arena, facts, goal, share, cnf, p, phases)
 				} else {
 					sv_smt_search_cnf(arena, facts, goal, share, cuts[i], p, none)
 				}
+				charged += run.work.min(share.cases)
 				spent += run.work
 				let more = match run.driven {
 					SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => true,
@@ -883,7 +891,7 @@ fn sv_strategy_lineality(
 					open[i] = false
 				}
 			}
-			i += 1
+			j += 1
 		}
 		if !searched {
 			break
@@ -893,6 +901,12 @@ fn sv_strategy_lineality(
 	let mut tried = sv_engine_unknown(LgUnknown::TooManyCases, spent)
 	tried.path = "lineality"
 	return tried
+}
+
+/// What the lineality pre-pass may charge of `budget`: half of it, at most
+/// `p.lineality_cases`.
+fn sv_lineality_cap(budget: ref LgBudget, p: ref SvParams) -> i64 {
+	return (budget.cases / 2).min(p.lineality_cases)
 }
 
 /// **The cut families' turns** (#4017): the search of `cnf` under the
@@ -1008,6 +1022,9 @@ fn sv_strategy_run(
 	// early, is the run; else the search goes on with the rest.
 	let mut rest = budget
 	rest.cases = budget.cases - spent
+	// The pass's charge against the budget is its case limits (at most its
+	// cap), not the work they ran to (`sv_strategy_lineality`).
+	let mut charged = spent
 	let early = sv_strategy_lineality(arena, facts, goal, rest, cnf, p, phases)
 	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
 	let mut ran = false
@@ -1017,6 +1034,7 @@ fn sv_strategy_run(
 			match cut.driven {
 				SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
 					spent += cut.work
+					charged += cut.work.min(sv_lineality_cap(rest, p))
 					first = sv_strategy_path(first, cut.path)
 				},
 				else => {
@@ -1028,7 +1046,7 @@ fn sv_strategy_run(
 	}
 	if !ran {
 		let mut left = budget
-		left.cases = budget.cases - spent
+		left.cases = budget.cases - charged
 		run = if p.cut_family == "turns" {
 			sv_strategy_turns(arena, facts, goal, left, cnf, p, phases)
 		} else {

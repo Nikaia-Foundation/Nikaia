@@ -4593,6 +4593,13 @@ touches = []
 views = ["rows: borrowed"]
 signature = "(rows: ref Vec[logic::SvRow], columns: i64) -> logic::SvRow?"
 
+[fn."logic::sv_lineality_cap"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["budget: borrowed", "p: borrowed"]
+signature = "(budget: ref logic::LgBudget, p: ref logic::SvParams) -> i64"
+
 [fn."logic::sv_lineality_cut"]
 sync = "inferred"
 panics = true
