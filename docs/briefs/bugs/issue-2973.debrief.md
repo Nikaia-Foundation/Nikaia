@@ -1,0 +1,12 @@
+1. **Most time:** my first probe script, which took about 9 minutes and showed nothing. It counted `NIKAIA_DUMP_QUERIES` files, but those come from book reads as well as searches. Its full-book control run hit the project's lowering cache, so it counted 0. Two short probes then settled it: count the files in `$NIKAIA_CACHE_DIR/proofs`, which only a real search writes, after clearing `target/nikaia/cache`.
+2. **Looked up:** that `ProofsBook.locked` already exists (grep in `proofs_answers.nika`), and which commit added it (`git log -S`). I also had to find a signal that shows a search happened at all.
+3. **Checks run:** three probe scripts (the first wasted), the new test with `--bless` and with `--both-settings`, `fmt`, and `pre-push` twice. The first `pre-push` was half wasted because `tail` cut off the red line. No build or `lower-std`, since I changed no compiler code.
+4. **Change that would save the most:** the driver should check the Found's claimed cause against HEAD before it queues the issue. One `git log -S` (here on `locked = book.locked`) shows whether the brief is "pin with a test" or "fix".
+5. **The issue:**
+   - `wrong I7`: it says the book has no locked flag, but 5cf382667 (2026-11-30) added one, and a `--locked` build with a missing entry searches nothing.
+   - `broke I5`: it gives no probe program and no way to see that a search happened.
+   - `knowledge: Ledger and bounds proofs | a solver search shows as a new file under $NIKAIA_CACHE_DIR/proofs/ (none when CI is set); NIKAIA_DUMP_QUERIES also dumps book reads.`
+   - Not followed up, and possibly a defect I did not file: with one particular entry dropped, `--locked` refused with "it holds entries no question asked", and a plain build from that book did not write the book back whole.
+6. Fact: Ledger and bounds proofs | A `--locked` or plain rebuild of a project hits `PROJECT/target/nikaia/cache` and asks the prover nothing, so a probe that counts searches must delete that cache first.
+7. Fact: Ledger and bounds proofs | Locked mode lives in `proofs_answers.nika` (`proofs_ask_normal`, `if locked || !search`; `proofs_trace_adopted`); the test that pins it is `tests/compiler/tests/a_locked_build_with_missing_entries_searches_nothing.nika`.
+   Fact: Ledger and bounds proofs | On 2026-12-14 at 753bd93d9, a small project (one assert, one while loop) with one book entry dropped: a plain build searched 9 questions, `--locked` searched 0 and exited 1.
