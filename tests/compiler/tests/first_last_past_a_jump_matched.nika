@@ -45,7 +45,7 @@ struct Spanned[T] { node: T, at: i64 }
 fn last_inner(v: Vec[Spanned[E]]) -> i64 {
     let last = v.last() ?? return -1
     return match last.node {
-        E::A { text, n } => match text.len() {
+        E::A { text, n } => match text.bytes.len() {
             0 => 0,
             else => n,
         },

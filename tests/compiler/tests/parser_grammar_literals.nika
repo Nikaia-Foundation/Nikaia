@@ -10,7 +10,7 @@ use std::process
 
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 
@@ -117,5 +117,5 @@ fn main() throws {
     }
     let out = process::run(nikaia, args; dir: tmp.path().to_text())
     println(out.stdout.trim())
-    if out.stdout.trim().len() == 0 { println(out.stderr) }
+    if out.stdout.trim().is_empty() { println(out.stderr) }
 }

@@ -13,7 +13,7 @@ struct Act {
 
 fn eat(keep a: String) -> i64 {
     let v: Vec[String] = [a]
-    return v[0].len()
+    return v[0].bytes.len()
 }
 
 fn main() throws {

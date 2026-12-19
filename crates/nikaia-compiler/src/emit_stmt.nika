@@ -2997,7 +2997,7 @@ impl EmitState {
 		if indent.trim().is_empty() {
 			attribute = f"#[cfg_attr(kani, kani::loop_invariant({joined}))]\n{indent}"
 		}
-		out.insert_at(mark + written.len() - head.len(), attribute)
+		out.insert_at(mark + written.bytes.len() - head.bytes.len(), attribute)
 	}
 
 	fn emit_stmt_for[H: EmitHost](

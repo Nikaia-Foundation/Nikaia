@@ -10,7 +10,7 @@ pub struct F {
 pub fn make(names: ref collections::HashSet[String]) -> F {
 	let mut m: collections::HashMap[String, i64] = collections::HashMap()
 	for n in names {
-		m.insert(n.clone(), n.len())
+		m.insert(n.clone(), n.bytes.len())
 	}
 	return F { m: m }
 }

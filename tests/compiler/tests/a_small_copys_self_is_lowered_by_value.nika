@@ -68,7 +68,7 @@ impl Wide {
 
 impl Named {
 	fn size(self) -> i64 sync {
-		return self.name.len()
+		return self.name.bytes.len()
 	}
 }
 
@@ -84,7 +84,7 @@ fn add(p: Pair) -> i64 sync {
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"

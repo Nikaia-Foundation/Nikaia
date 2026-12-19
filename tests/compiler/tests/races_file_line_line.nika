@@ -16,6 +16,6 @@ fn main() throws {
 		}
 	}
 	let text = fs::read_to_string("log.txt", root)
-	println(text.len())
+	println(text.bytes.len())
 	println(text.contains("a\n") && text.contains("b\n"))
 }

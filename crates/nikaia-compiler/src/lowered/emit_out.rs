@@ -128,7 +128,7 @@ impl EmitOut {
             };
             let ended = match nikaia_std::text::find_first(&tail, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return };
             let line = ended.start.bytes();
-            let own: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(EMIT_KANI_STUBS.len() as i64..line))) {
+            let own: &str = match nikaia_std::bytes::text_of_a_cut(&*tail, nikaia_std::index::get(&tail.as_bytes(), nikaia_std::index::at(EMIT_KANI_STUBS.as_bytes().len() as i64..line))) {
                 Ok(value) => value,
                 Err(_error) => { return; },
             };
@@ -143,8 +143,8 @@ impl EmitOut {
                 Err(_error) => { return; },
             };
             self.buf = format!("{}{}{}", head, stubs, after);
-            self.shift_entries(at + line + 1, stubs.len() as i64 - line - 1);
-            from = at + stubs.len() as i64;
+            self.shift_entries(at + line + 1, stubs.as_bytes().len() as i64 - line - 1);
+            from = at + stubs.as_bytes().len() as i64;
         }
     }
     pub(crate) fn shift_entries(&mut self, at: i64, by: i64) {

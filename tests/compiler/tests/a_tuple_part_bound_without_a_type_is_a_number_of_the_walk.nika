@@ -4,8 +4,8 @@
 fn line_at(lines: Vec[String], offset: i64) -> (i64, i64) {
 	let mut line = 0
 	let mut start = 0
-	while line + 1 < lines.len() && start + lines[line].len() < offset {
-		start += lines[line].len() + 1
+	while line + 1 < lines.len() && start + lines[line].bytes.len() < offset {
+		start += lines[line].bytes.len() + 1
 		line += 1
 	}
 	return (line, start)

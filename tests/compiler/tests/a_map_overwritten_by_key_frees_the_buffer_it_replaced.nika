@@ -15,8 +15,8 @@ fn main() throws {
 	for i in 0..<4000 {
 		let text = make(i)
 		for w in text.split(" ") {
-			if w.len() > 0 {
-				total += recent.get(i % 64)?.len() ?? 0
+			if !w.is_empty() {
+				total += recent.get(i % 64)?.bytes?.len() ?? 0
 				recent.insert(i % 64, w)
 				break
 			}

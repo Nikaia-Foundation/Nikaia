@@ -27,7 +27,7 @@ fn of(n: Named) -> String {
 fn twice(s: String) -> String {
 	let a = text::escape_control(s)
 	let b = text::escape_control(s)
-	return f"{a} {b} {s.len()}"
+	return f"{a} {b} {s.bytes.len()}"
 }
 
 fn main() throws {
@@ -37,5 +37,5 @@ fn main() throws {
 	println(twice("h\ti"))
 	let own = "j\tk"
 	println(text::escape_control(own))
-	println(own.len())
+	println(own.bytes.len())
 }

@@ -12,7 +12,7 @@ impl C {
 	fn compute_index(ref self) -> collections::HashMap[String, i64] {
 		let mut out: collections::HashMap[String, i64] = collections::HashMap()
 		for n in self.names {
-			out.insert(n.clone(), n.len())
+			out.insert(n.clone(), n.bytes.len())
 		}
 		return out
 	}

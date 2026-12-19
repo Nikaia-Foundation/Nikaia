@@ -1,7 +1,7 @@
 // A result that points into either parameter, written `from a | b`, is
 // accepted (ADR-views-v5 D8).
 fn longest(a: String, b: String) -> String from a | b {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a.trim()
     }
     return b.trim()

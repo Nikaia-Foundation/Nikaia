@@ -9,7 +9,7 @@ enum Item { F { ret: T?, n: i64 }, G }
 fn named(t: ref T?) -> i64 {
 	return match t {
 		null => 0,
-		x => x.name.len() as i64,
+		x => x.name.bytes.len() as i64,
 	}
 }
 

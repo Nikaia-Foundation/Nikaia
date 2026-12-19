@@ -16,9 +16,9 @@ fn toolchain() -> String throws {
 // The user cache `nikaia` uses (`Layout::user_cache_dir`).
 fn cache() -> String throws {
 	let given = env::var("NIKAIA_CACHE_DIR") ?? ""
-	if given.len() > 0 { return given }
+	if !given.is_empty() { return given }
 	let xdg = env::var("XDG_CACHE_HOME") ?? ""
-	if xdg.len() > 0 { return f"{xdg}/nikaia" }
+	if !xdg.is_empty() { return f"{xdg}/nikaia" }
 	let home = env::var("HOME") ?? ""
 	return f"{home}/.cache/nikaia"
 }

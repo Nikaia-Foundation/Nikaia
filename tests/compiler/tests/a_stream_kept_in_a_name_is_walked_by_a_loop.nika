@@ -4,7 +4,7 @@
 use std::io
 
 fn main() throws {
-    let s = io::lines().map(fn(l) { l.len() })
+    let s = io::lines().map(fn(l) { l.bytes.len() })
     println(f"{s.fold(0, fn(a, n) { a + n })}")
     let t = io::lines()
     println(f"{t.any(fn(l) { l == "f" })}")

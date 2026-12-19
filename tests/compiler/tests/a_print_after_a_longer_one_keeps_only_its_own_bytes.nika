@@ -11,12 +11,12 @@ fn line(n: i64) -> String {
 
 fn main() throws {
     let long = line(300)
-    println(f"{long.len()} {long}")
+    println(f"{long.bytes.len()} {long}")
     println(f"short {1}")
     print(f"{line(12)}")
     print(f"|{line(3)}")
     println("")
     let longer = line(1000)
-    println(f"{longer.len()} {longer.len() == 1000}")
+    println(f"{longer.bytes.len()} {longer.bytes.len() == 1000}")
     println(f"after {2}")
 }

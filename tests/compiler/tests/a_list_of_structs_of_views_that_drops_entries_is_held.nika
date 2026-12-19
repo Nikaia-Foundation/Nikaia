@@ -31,7 +31,7 @@ fn main() throws {
             let text = fs::read_to_string(path, root)
             for line in text.lines() {
                 let name = line.trim()
-                kept.push(Record { name: name, size: line.len() as i64 })
+                kept.push(Record { name: name, size: line.bytes.len() as i64 })
             }
             while kept.len() > 3 { kept.remove(0) }
         }

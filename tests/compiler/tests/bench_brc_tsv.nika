@@ -14,7 +14,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -37,9 +37,9 @@ fn main() throws {
 		"human-automataia-v16",
 		"human-lehuyduc",
 	] {
-		rows.push_str(f"brc\t1\t{program}\t{program.len() * 1000}\t{program.len()}\n")
+		rows.push_str(f"brc\t1\t{program}\t{program.bytes.len() * 1000}\t{program.bytes.len()}\n")
 		if program.starts_with("human-") {
-			rows.push_str(f"brc\tsize\tsize:{program}\t{program.len() * 100}\t{program.len()}\n")
+			rows.push_str(f"brc\tsize\tsize:{program}\t{program.bytes.len() * 100}\t{program.bytes.len()}\n")
 		}
 	}
 	fs::write("rust.tsv", tmp, rows)

@@ -15,7 +15,7 @@ fn turns() -> (i64, i64) {
 			numbers.push(i + k)
 		}
 		let text = f"turn {i} of {numbers.len()}"
-		built = built + numbers.len() + text.len()
+		built = built + numbers.len() + text.bytes.len()
 	}
 	return (mem::usage() - before, built)
 }

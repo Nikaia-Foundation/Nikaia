@@ -9,7 +9,7 @@ struct P { x: i64 }
 
 struct Maybe { f: fn(i64?) -> i64 }
 
-fn eat(a: String) -> i64 { return a.len() }
+fn eat(a: String) -> i64 { return a.bytes.len() }
 
 fn opt(a: i64?) -> i64 { return a ?? 0 }
 

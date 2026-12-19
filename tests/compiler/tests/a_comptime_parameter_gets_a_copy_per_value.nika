@@ -15,7 +15,7 @@ fn main() throws {
 	println(f"{twice(3) + twice(FIVE)}")
 	let mut k = 0
 	for word in ["a", "bb"] {
-		k += word.len() as i64
+		k += word.bytes.len() as i64
 	}
 	println(f"{add(4, k)}")
 }

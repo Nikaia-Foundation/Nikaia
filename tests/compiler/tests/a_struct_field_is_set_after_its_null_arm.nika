@@ -10,22 +10,22 @@ struct G { name: String?, c: Color }
 struct H { c: Color?, n: i64 }
 
 fn len(v: F) -> i64 {
-    match v { F { name: null, .. } => 0, F { name, .. } => name.len() }
+    match v { F { name: null, .. } => 0, F { name, .. } => name.bytes.len() }
 }
 
 fn renamed(v: F) -> i64 {
     match v {
         F { name: null, n } => n,
-        F { name: x, n } => x.len() + n,
+        F { name: x, n } => x.bytes.len() + n,
     }
 }
 
 fn same_variant(v: G) -> i64 {
     match v {
         G { name: null, c: Color::Red } => 0,
-        G { name, c: Color::Red } => name.len(),
+        G { name, c: Color::Red } => name.bytes.len(),
         G { name: null, .. } => 1,
-        G { name, .. } => name.len() + 10,
+        G { name, .. } => name.bytes.len() + 10,
     }
 }
 

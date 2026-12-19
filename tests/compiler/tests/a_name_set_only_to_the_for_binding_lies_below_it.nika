@@ -9,10 +9,10 @@ fn gap(lines: Vec[String]) -> i64 sync {
     let mut prev = -1
     let mut t = 0
     for i in 0..<n {
-        if lines[i].len() == 0 {
+        if lines[i].is_empty() {
             continue
         }
-        if prev >= 0 && lines[prev].len() == 0 {
+        if prev >= 0 && lines[prev].is_empty() {
             t = i - prev
         }
         prev = i
@@ -25,7 +25,7 @@ fn closed(lines: Vec[String]) -> i64 sync {
     let mut prev = -1
     for i in
         0..n - 1 {
-        if prev >= 0 && lines[prev].len() > 0 {
+        if prev >= 0 && !lines[prev].is_empty() {
             prev = i
         }
     }
@@ -36,7 +36,7 @@ fn reset(lines: Vec[String]) -> i64 sync {
     let n = lines.len() as i64
     let mut prev = -1
     for i in 0..<n {
-        if prev >= 0 && lines[prev].len() > 0 {
+        if prev >= 0 && !lines[prev].is_empty() {
             prev = n
         }
         prev = i
@@ -50,7 +50,7 @@ fn handed(lines: Vec[String]) -> i64 sync {
     let n = lines.len() as i64
     let mut prev = -1
     for i in 0..<n {
-        if prev >= 0 && lines[prev].len() > 0 {
+        if prev >= 0 && !lines[prev].is_empty() {
             look(prev)
         }
         prev = i

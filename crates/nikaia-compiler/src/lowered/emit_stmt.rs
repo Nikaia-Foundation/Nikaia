@@ -1493,7 +1493,7 @@ impl EmitState {
         let joined = nikaia_std::block::Text::from(facts.join(" && "));
         let mut attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))] ", joined);
         if indent.trim().is_empty() { attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))]\n{}", joined, indent); }
-        out.insert_at(unsafe { nikaia_std::proven::sub::<i64>(mark + written.len() as i64, head.len() as i64) }, &attribute);
+        out.insert_at(unsafe { nikaia_std::proven::sub::<i64>(mark + written.as_bytes().len() as i64, head.as_bytes().len() as i64) }, &attribute);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

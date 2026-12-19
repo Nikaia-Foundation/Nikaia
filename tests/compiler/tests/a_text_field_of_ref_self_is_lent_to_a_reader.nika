@@ -5,7 +5,7 @@ struct S {
     pub p: String,
 }
 
-fn size(p: String) -> i64 { return p.len() as i64 }
+fn size(p: String) -> i64 { return p.bytes.len() as i64 }
 
 impl S {
     fn has(self, n: String) -> bool {

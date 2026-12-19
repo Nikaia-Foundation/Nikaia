@@ -10,7 +10,7 @@ fn checksum(name: String, rounds: i64) -> i64 {
 	let mut round = 0
 	while round < rounds {
 		time::sleep(1.millis())
-		sum = sum + round * name.len() as i64
+		sum = sum + round * name.bytes.len() as i64
 		round += 1
 	}
 	return sum

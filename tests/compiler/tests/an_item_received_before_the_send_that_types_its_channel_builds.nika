@@ -7,7 +7,7 @@
 // `??`.
 use std::channel
 
-fn takes(s: String) -> i64 { return s.len() }
+fn takes(s: String) -> i64 { return s.bytes.len() }
 
 fn main() throws {
 	let (tx, rx) = channel::bounded(8)

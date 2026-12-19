@@ -57,7 +57,7 @@ fn main() throws {
 		["run", "scratch-root.nika", "--", "old.nika"]; dir: dir.path().to_text(),
 	)
 	println(out.stdout.trim())
-	if out.stderr.trim().len() > 0 {
+	if !out.stderr.trim().is_empty() {
 		println(out.stderr.trim())
 	}
 	println(f"exit {out.code}")

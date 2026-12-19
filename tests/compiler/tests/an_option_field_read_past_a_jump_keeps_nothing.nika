@@ -5,7 +5,7 @@ struct C { signature: Sig? }
 
 fn count(c: C) -> i64 {
 	let s = c.signature ?? return -1
-	return s.name.len() as i64
+	return s.name.bytes.len() as i64
 }
 
 fn make() -> String {

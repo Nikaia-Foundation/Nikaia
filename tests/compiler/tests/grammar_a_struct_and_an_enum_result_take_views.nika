@@ -18,7 +18,7 @@ grammar Pairs {
 
 grammar Entries {
     rule WS = "" -> { }
-    rule E -> Entry = b:until(line_ending) line_ending -> { if b.len() == 0 { Entry::Blank } else { Entry::Word(b) } }
+    rule E -> Entry = b:until(line_ending) line_ending -> { if b.is_empty() { Entry::Blank } else { Entry::Word(b) } }
     entry rule doc -> Vec[Entry] = es:E* eof -> { es }
 }
 

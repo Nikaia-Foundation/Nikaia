@@ -207,7 +207,7 @@ impl EmitOut {
 			let tail: String = self.buf.bytes[at..].text() catch { return }
 			let ended = tail.find("\n") ?? return
 			let line = ended.start.bytes()
-			let own: String = tail.bytes[EMIT_KANI_STUBS.len()..<line].text() catch { return }
+			let own: String = tail.bytes[EMIT_KANI_STUBS.bytes.len()..<line].text() catch { return }
 			let mut stubs: String = ""
 			for each in contracted {
 				if each != own {
@@ -217,8 +217,8 @@ impl EmitOut {
 			let head: String = self.buf.bytes[..<at].text() catch { return }
 			let after: String = tail.bytes[line + 1..].text() catch { return }
 			self.buf = f"{head}{stubs}{after}"
-			self.shift_entries(at + line + 1, stubs.len() - line - 1)
-			from = at + stubs.len()
+			self.shift_entries(at + line + 1, stubs.bytes.len() - line - 1)
+			from = at + stubs.bytes.len()
 		}
 	}
 

@@ -17,7 +17,7 @@ struct State { count: i64 }
 
 impl State {
 	fn frame_of(self, item: Item) -> i64 {
-		return self.count + item.name.len()
+		return self.count + item.name.bytes.len()
 	}
 
 	fn twice(self, name: String) -> i64 {

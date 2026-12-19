@@ -47,7 +47,7 @@ fn main() throws {
 	println(f"drained {show(drained)}")
 	let mut total = 0
 	for x in drained {
-		total += x.len()
+		total += x.bytes.len()
 		if total > 6 {
 			break
 		}
@@ -69,5 +69,5 @@ fn main() throws {
 	println(t)
 	t.insert_str(0, "<")
 	t.push_str(">")
-	println(f"{t} {t.len()}")
+	println(f"{t} {t.bytes.len()}")
 }

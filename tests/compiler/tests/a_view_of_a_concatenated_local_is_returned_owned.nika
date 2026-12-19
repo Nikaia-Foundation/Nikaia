@@ -11,7 +11,7 @@ fn through_a_name(t: String, u: String) -> String {
 
 fn cut(t: String) -> String throws {
     let s = "<" + t
-    let n = s.len()
+    let n = s.bytes.len()
     return s.bytes[0..<n].text()
 }
 
