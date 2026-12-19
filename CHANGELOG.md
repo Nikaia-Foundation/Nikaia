@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1796] — 2026-12-19
+
+**Builders' changes (#4009, #4040, #2537, #3933, #4025, #4026, #4027, #4031)**
+- `unproved-checks = "warn"`: a library built at `warn` gets a warning (NK1316) at each index whose proof would rest on a `pub` field of a `pub` type another package may write, naming the field and the three ways out (a guard, a handling, a narrower field); at `error` the same site is refused as NK1316 (ADR-prover-found-facts-v1 D3, ADR-prover-refusals-v1 D5).
+- The package's bounds proof plan (which files are walked for found returns, which are proved, the waves and their order, what each file takes from the others) is now decided in Nikaia (`package_plan.nika`); the Rust driver only follows it. Nothing proved changes.
+- A `comptime?` parameter (ADR-specialization-1 D1, D3): a call with a build-time value runs a copy made for that value, a call with a run-time value runs the function as written, and in that function the parameter is refused (NK1305) where only a build-time value is allowed.
+- A proved word read compiles to the checked cut with a hint, not a pointer cast | `proven_index::array` tells the optimiser the run is inside, then cuts it with the ordinary checks, which fold away. The pointer cast kept a word loop's length in two registers. winnow-grammar's ASCII class scan, written in Nikaia, now takes 3.4 % fewer instructions than its Rust (6.8 % more before); its span functions take 26 % fewer, through inlining in std that does not come from this change (#3933)
+- The system libraries of a package (`[library.x]`, `pkg-config`, NK1224-NK1226) are checked and found in Nikaia; `libraries.rs` is gone.
+- Fixed | A part of a lent tuple that copies (`for (n, k) in xs.iter()`, `let k = each.1`) is its value, not a borrow; lower-std's kept ledger and phase times are Nikaia (sysroot_cache.nika)
+- `nikaia fmt` finds, checks and writes its files in Nikaia (`fmt_run` in `fmt.nika`); the Rust adapter keeps only the parse and the guard.
+- A `throw` of a value no path or literal names (`errs[0].clone()`, a local) in a function that also fails with `io::IoError` no longer fails in rustc (NK1343).
+
 ## [0.0.1795] — 2026-12-19
 
 **Builders' changes (#3529, #3536, #3538, #3540, #2554, #3671, #3869, #4038, #4039, #3669, #4054, #2535, #4077, #673, #906)**
