@@ -3690,7 +3690,7 @@ pub mod fold_bound {
 }
 pub mod foreign {
     #[allow(unused_imports)]
-    pub use super::{Seen, written_in, foreign_own_published, foreign_own_refused};
+    pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_own_refused};
 }
 pub mod grammar_decode {
     #[allow(unused_imports)]
@@ -4125,4 +4125,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6d4ae8846c2732f32155b7d66203709725c1c9aea2e28bff6f6d49e0f7fb3562";
+pub const LOWERED_DIGEST: &str = "b956b7c2ba790d1539f3ccbd8a87cbb6c8f7cb2457583d8ced20d5a494e29fa0";

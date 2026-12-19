@@ -38,6 +38,10 @@ pub(crate) fn seen_in_expression(expr: &Expr, names: &winnow_grammar::InternerCo
 }
 
 pub(crate) fn item_names(item: &Item, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn FnMut(&str) -> i64, found: &mut Walked) {
+    for name in trait_paths(item, names) {
+        let unaliased_name = unaliased(&name);
+        if unaliased_name.contains("::") { found.seen.push(named_at(unaliased_name, span)); }
+    }
     match item {
         Item::Fn { args, ret_type, body, .. } => {
             for arg in args.iter() { type_names(&arg.ty, span, names, &mut &mut *unaliased, found); }
@@ -48,6 +52,57 @@ pub(crate) fn item_names(item: &Item, span: &Span, names: &winnow_grammar::Inter
         Item::Impl { methods, .. } => { for method in methods.iter() { item_names(&method.node, &method.span, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); } },
         _ => { },
     }
+}
+
+pub(crate) fn trait_paths(item: &Item, names: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    match item {
+        Item::Fn { generics, .. } => { bounds_into(generics, names, &mut out); },
+        Item::Trait { generics, .. } => { bounds_into(generics, names, &mut out); },
+        Item::Impl { trait_name, bounds, .. } => {
+            let trait_name = *trait_name;
+            match trait_name {
+                None => { },
+                Some(written) => { out.push(nikaia_std::block::Text::from(names.resolve(written).to_string())); },
+            }
+            bounds_into(bounds, names, &mut out);
+        },
+        _ => { },
+    }
+    out
+}
+
+pub(crate) fn bounds_into(generics: &[GenericParam], names: &winnow_grammar::InternerContext, out: &mut Vec<String>) {
+    for generic in generics.iter() {
+        out.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
+            let bound = *bound;
+            out.push(nikaia_std::block::Text::from(names.resolve(bound).to_string()));
+        }
+    }
+}
+
+pub fn foreign_traits_refused(program: &Program, names: &winnow_grammar::InternerContext, declared: &collections::BTreeSet<String>, described: &collections::BTreeSet<String>, descriptions: &Ledger) -> Vec<CheckFinding> {
+    let mut out: Vec<CheckFinding> = vec![];
+    let mut met: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut written: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for name in trait_paths(&item.node, names) { written.push_in((name, item.span.clone()), nikaia_std::block::place::Block); }
+        match &item.node {
+            Item::Impl { methods, .. } => { for method in methods.iter() { for name in trait_paths(&method.node, names) { written.push_in((name, method.span.clone()), nikaia_std::block::place::Block); } } },
+            _ => { },
+        }
+        out.reserve(written.iter().size_hint().0); for (name, span) in written.iter() {
+            let span = *span;
+            let (head, _) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !declared.contains(nikaia_std::index::as_text(&head)) || !described.contains(nikaia_std::index::as_text(&head)) || met.contains(nikaia_std::index::as_text(&name)) { continue; }
+            met.insert(nikaia_std::block::Text::from(name.to_string()));
+            if descriptions.traits.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+            let notes: Vec<String> = vec![format!("`contracts/{}.contracts` describes `{}`, but holds no `[trait.\"{}\"]` entry.", head, head, name), String::from("Nikaia needs a Rust trait's parameters, supertraits and methods, each method with its signature, before an `impl` or a bound can name it.")];
+            out.push(check_refusal("NK2504", &span, format!("`{}` is a trait of `{}` that its description does not hold.", name, head), notes, Some(format!("Run `nikaia describe {}`, and add the trait's entry to `contracts/{}.contracts` where the draft lacks it.", head, head))));
+        }
+    }
+    out
 }
 
 pub(crate) fn type_names(ty: &Type, span: &Span, names: &winnow_grammar::InternerContext, unaliased: &mut dyn FnMut(&str) -> String, found: &mut Walked) {

@@ -152,6 +152,7 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
         }
         ledger.trait_params.insert(key_under(name, &prefix, qualified), named);
     }
+    for (name, supers) in other.trait_supers.iter() { ledger.trait_supers.insert(key_under(name, &prefix, qualified), supers.copy_owned()); }
     for (key, written) in other.impl_keys.iter() { ledger.impl_keys.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(written.to_string())); }
 }
 

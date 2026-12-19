@@ -283,6 +283,11 @@ pub fn absorb_into(
 		}
 		ledger.trait_params.insert(key_under(name, prefix, qualified), named)
 	}
+	// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1): its
+	// names are crate paths already, so only the key is put under `module::`.
+	for (name, supers) in other.trait_supers {
+		ledger.trait_supers.insert(key_under(name, prefix, qualified), supers.clone())
+	}
 	for (key, written) in other.impl_keys {
 		ledger.impl_keys.insert(key.clone(), written.clone())
 	}

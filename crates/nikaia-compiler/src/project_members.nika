@@ -1071,6 +1071,11 @@ fn project_members_own_rust[H: ProjectMembersForeignHost](
 	for (name, _) in ledger.types {
 		own.described.insert(name.clone())
 	}
+	// **And its traits** (ADR-rust-traits-v1 D1): an `impl` naming one is a
+	// reach that its entry answers.
+	for (name, _) in ledger.traits {
+		own.described.insert(name.clone())
+	}
 	// The files' paths are the crate root's: the directory holding
 	// `rust_root` (D23).
 	let from = hand.parent() ?? root.clone()

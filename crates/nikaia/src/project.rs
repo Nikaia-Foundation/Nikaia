@@ -2938,6 +2938,14 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
             &self.foreign.moved,
         );
         found.extend(crate::foreign::own_rust(self.parsed, &self.foreign.own));
+        // A trait of a described crate its description lacks (ADR-rust-traits-v1 D2).
+        found.extend(nikaia_compiler::foreign::foreign_traits_refused(
+            &self.parsed.program,
+            &self.parsed.interner,
+            &self.foreign.declared,
+            &self.foreign.described,
+            &self.foreign.descriptions,
+        ));
         found
     }
 
