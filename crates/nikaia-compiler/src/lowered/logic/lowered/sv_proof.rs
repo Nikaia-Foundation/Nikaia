@@ -103,11 +103,156 @@ pub enum SvStep {
     XorGather(Vec<u32>, bool, Vec<u32>),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvSteps {
+    pub(crate) kinds: Vec<u8>,
+    pub(crate) starts: Vec<i64>,
+    pub(crate) words: Vec<u32>,
+    pub(crate) rich: Vec<SvStep>,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_steps() -> SvSteps { SvSteps { kinds: vec![], starts: vec![], words: vec![], rich: vec![] } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_steps_of(list: &[SvStep]) -> SvSteps {
+    let mut out = sv_steps();
+    for step in list.iter() { out.push(step.clone()); }
+    out
+}
+
+impl SvSteps {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn len(&self) -> i64 { self.kinds.len() as i64 }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn is_empty(&self) -> bool { self.kinds.is_empty() }
+    pub(crate) fn put(&mut self, items: Vec<u32>) {
+        self.words.push(nikaia_std::index::or(u32::try_from(items.len() as i64).ok(), || 0u32));
+        self.words.extend(items);
+    }
+    pub(crate) fn got(&self, at: i64) -> (Vec<u32>, i64) {
+        let n = *(&self.words[nikaia_std::index::at(at)]) as i64;
+        (nikaia_std::index::get(&self.words, nikaia_std::index::at(at + 1..at + 1 + n)).copy_owned(), at + 1 + n)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn push(&mut self, step: SvStep) {
+        self.starts.push(self.words.len() as i64);
+        match step {
+            SvStep::Input(c) => {
+                self.kinds.push(0);
+                self.words.push(c);
+            },
+            SvStep::Learn(lits, hints) => {
+                self.kinds.push(1);
+                self.put(lits);
+                self.put(hints);
+            },
+            SvStep::Delete(id) => {
+                self.kinds.push(2);
+                self.words.push(id);
+            },
+            SvStep::XorInput(k) => {
+                self.kinds.push(3);
+                self.words.push(k);
+            },
+            SvStep::XorSum(ids) => {
+                self.kinds.push(4);
+                self.put(ids);
+            },
+            SvStep::XorClause(lits, ids) => {
+                self.kinds.push(5);
+                self.put(lits);
+                self.put(ids);
+            },
+            SvStep::XorGather(vars, odd, ids) => {
+                self.kinds.push(6);
+                self.put(vars);
+                self.words.push(if odd { 1 } else { 0 });
+                self.put(ids);
+            },
+            _ => {
+                self.kinds.push(7);
+                self.words.push(nikaia_std::index::or(u32::try_from(self.rich.len() as i64).ok(), || 0u32));
+                self.rich.push(step);
+            },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn at(&self, i: i64) -> SvStep {
+        let s = *(&self.starts[nikaia_std::index::at(i)]);
+        let k = *(&self.kinds[nikaia_std::index::at(i)]);
+        if k == 0 { return SvStep::Input(*(&self.words[nikaia_std::index::at(s)])); }
+        if k == 1 {
+            let (lits, next) = self.got(s);
+            let (hints, _) = self.got(next);
+            return SvStep::Learn(lits, hints);
+        }
+        if k == 2 { return SvStep::Delete(*(&self.words[nikaia_std::index::at(s)])); }
+        if k == 3 { return SvStep::XorInput(*(&self.words[nikaia_std::index::at(s)])); }
+        if k == 4 {
+            let (ids, _) = self.got(s);
+            return SvStep::XorSum(ids);
+        }
+        if k == 5 {
+            let (lits, next) = self.got(s);
+            let (ids, _) = self.got(next);
+            return SvStep::XorClause(lits, ids);
+        }
+        if k == 6 {
+            let (vars, next) = self.got(s);
+            let (ids, _) = self.got(next + 1);
+            return SvStep::XorGather(vars, *(&self.words[nikaia_std::index::at(next)]) == 1u32, ids);
+        }
+        (*(&self.rich[nikaia_std::index::at(*(&self.words[nikaia_std::index::at(s)]) as i64)])).clone()
+    }
+    pub(crate) fn rich_at(&self, i: i64) -> i64 {
+        if *(&self.kinds[nikaia_std::index::at(i)]) != 7 { return -1; }
+        *(&self.words[nikaia_std::index::at(*(&self.starts[nikaia_std::index::at(i)]))]) as i64
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn truncate(&mut self, n: i64) {
+        if n >= self.kinds.len() as i64 { return; }
+        let mut i = n;
+        while i < self.kinds.len() as i64 {
+            let r = self.rich_at(i);
+            if r >= 0 {
+                self.rich.truncate(nikaia_std::count::of(r));
+                break;
+            }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        self.words.truncate(nikaia_std::count::of(*(&self.starts[nikaia_std::index::at(n)])));
+        self.kinds.truncate(nikaia_std::count::of(n));
+        self.starts.truncate(nikaia_std::count::of(n));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn pop(&mut self) { if !self.kinds.is_empty() { self.truncate(unsafe { nikaia_std::proven::sub::<i64>(self.kinds.len() as i64, 1) }); } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn list(&self) -> Vec<SvStep> {
+        let mut out: Vec<SvStep> = vec![];
+        let mut i: i64 = 0;
+        while i < self.len() as i64 {
+            out.push(self.at(i));
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        out
+    }
+}
+
 pub(crate) fn sv_lit(a: u32, negated: bool) -> u32 { if negated { 2u32 * a + 1u32 } else { 2u32 * a } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvLog {
-    pub(crate) steps: Vec<SvStep>,
+    pub(crate) steps: SvSteps,
     pub(crate) entries: u32,
     pub(crate) atoms: u32,
     pub(crate) columns: u32,
@@ -117,7 +262,7 @@ pub struct SvLog {
 
 pub(crate) fn sv_log(query: &SvQuery) -> Option<SvLog> {
     let atoms = match u32::try_from(query.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(SvLog { steps: vec![], entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes() })
+    Some(SvLog { steps: sv_steps(), entries: 0, atoms, columns: query.columns, limit: 0, walk: sv_assumes() })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -138,7 +283,7 @@ impl SvAssumes {
             k = unsafe { nikaia_std::proven::add::<u32>(k, 1) };
         }
     }
-    pub(crate) fn assumed(&mut self, steps: &[SvStep], sources: &[SvSrc], multipliers: &[i64]) -> Option<Vec<u32>> {
+    pub(crate) fn assumed(&mut self, steps: &SvSteps, sources: &[SvSrc], multipliers: &[i64]) -> Option<Vec<u32>> {
         self.stamp += 1;
         let mut lits: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut queue: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -164,7 +309,9 @@ impl SvAssumes {
             let step = *(&self.made_by[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (next) as usize) } as i64)]) as i64;
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
             if step >= steps.len() as i64 { return None; }
-            match (&steps[nikaia_std::index::at(step)]) {
+            let r = steps.rich_at(step);
+            if r < 0 { return None; }
+            match (&steps.rich[nikaia_std::index::at(r)]) {
                 SvStep::Combine(srcs, ms) => {
                     let mut j: i64 = 0;
                     while ((j) as usize) < srcs.len() {
@@ -209,7 +356,7 @@ impl SvAssumes {
 
 impl SvLog {
     pub(crate) fn rewind(&mut self, mark: &SvMark) {
-        self.steps.truncate(nikaia_std::count::of(mark.steps));
+        self.steps.truncate(mark.steps);
         self.walk.made_by.truncate(nikaia_std::count::of(mark.entries as i64));
         self.walk.seen.truncate(nikaia_std::count::of(mark.entries as i64));
         self.entries = mark.entries;

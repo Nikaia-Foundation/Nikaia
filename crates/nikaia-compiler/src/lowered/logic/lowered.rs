@@ -457,7 +457,7 @@ pub mod sv_cnf {
 }
 pub mod sv_dimacs {
     #[allow(unused_imports)]
-    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned};
+    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited};
 }
 pub mod sv_elim {}
 pub mod sv_encode {
@@ -490,7 +490,7 @@ pub mod sv_pre {
 }
 pub mod sv_proof {
     #[allow(unused_imports)]
-    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
+    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
@@ -598,4 +598,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8d18d7e052e76c7ed5c94dab94cae962b9b609be4ce78a2720e299c69d015ab0";
+pub const LOWERED_DIGEST: &str = "b17166832f443c3ec4d45ee629fd691d305a631377c57a769e88c37990f9eb90";
