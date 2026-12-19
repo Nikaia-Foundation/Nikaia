@@ -26,16 +26,16 @@ pub fn is<S: Copy + 'static, K: ?Sized>() -> bool {
     text_key::same::<K, S>()
 }
 
-/// The value of `x` as the scalar `S`, where `K` is `S`.
+/// The value of `value` as the scalar `S`, where `K` is `S`.
 #[inline(always)]
-pub fn scalar<S: Copy + 'static, K: ?Sized>(x: &K) -> Option<S> {
-    text_key::cast_ref::<S, K>(x).copied()
+pub fn scalar<S: Copy + 'static, K: ?Sized>(value: &K) -> Option<S> {
+    text_key::cast_ref::<S, K>(value).copied()
 }
 
 /// A scalar `S` an arm made, as the `K` it is, where `K` is `S`.
 #[inline(always)]
-pub fn hand<S: Copy + 'static, K>(x: S) -> Option<K> {
-    text_key::hand::<S, K>(x)
+pub fn hand<S: Copy + 'static, K>(value: S) -> Option<K> {
+    text_key::hand::<S, K>(value)
 }
 
 /// Whether `K` is text: `str`, `&str`, `String`, `block::Text` or a
@@ -49,12 +49,12 @@ pub fn is_text<K: ?Sized>() -> bool {
         || text_key::same::<K, Held<Turn>>()
 }
 
-/// The text of `x`, where `K` is text.
+/// The text of `value`, where `K` is text.
 #[inline(always)]
-pub fn text<K: ?Sized>(x: &K) -> Option<&str> {
-    text_key::text(x)
-        .or_else(|| text_key::cast_ref::<Text, K>(x).map(Text::as_str))
-        .or_else(|| crate::tether::held_text(x))
+pub fn text<K: ?Sized>(value: &K) -> Option<&str> {
+    text_key::text(value)
+        .or_else(|| text_key::cast_ref::<Text, K>(value).map(Text::as_str))
+        .or_else(|| crate::tether::held_text(value))
 }
 
 /// Whether `K` is bytes: `[u8]`, `&[u8]` or `Bytes`.
@@ -63,11 +63,11 @@ pub fn is_bytes<K: ?Sized>() -> bool {
     text_key::same::<K, [u8]>() || text_key::same::<K, &[u8]>() || text_key::same::<K, Bytes>()
 }
 
-/// The bytes of `x`, where `K` is bytes.
+/// The bytes of `value`, where `K` is bytes.
 #[inline(always)]
-pub fn bytes<K: ?Sized>(x: &K) -> Option<&[u8]> {
+pub fn bytes<K: ?Sized>(value: &K) -> Option<&[u8]> {
     if text_key::same::<K, [u8]>() || text_key::same::<K, &[u8]>() {
-        return text_key::slice_bytes(x);
+        return text_key::slice_bytes(value);
     }
-    text_key::cast_ref::<Bytes, K>(x).map(Bytes::as_slice)
+    text_key::cast_ref::<Bytes, K>(value).map(Bytes::as_slice)
 }

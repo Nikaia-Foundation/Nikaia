@@ -1,0 +1,27 @@
+// A door over several locks names each lock it is handed (ADR-281 D17, D18;
+// ADR-288 D23): `update_all(a, b)` in a called function writes `lock(a)` and
+// `lock(b)` in its ledger, not every lock, so a task moving between `left`
+// and `right` runs beside one that sets a third lock, called or written in
+// place; so does an `access_all` of two other locks.
+fn move(a: SharedMut[i64], b: SharedMut[i64]) -> i64 {
+	update_all(a, b) fn(mut from, mut to) {
+		from -= 1
+		to += 1
+	}
+	return 1
+}
+
+fn main() throws {
+	let left = SharedMut(1000)
+	let right = SharedMut(1000)
+	let other = SharedMut(0)
+	let more = SharedMut(1)
+	let l = async(handle) fn { move(left, right) }
+	let r = async(handle) fn { other.set(3); 1 }
+	let moved = l.join() + r.join()
+	println(f"total {left.get() + right.get()}, other {other.get()} ({moved})")
+
+	let m = async(handle) fn { update_all(left, right) fn(mut f, mut t) { f -= 1; t += 1 }; 1 }
+	let s = async(handle) fn { access_all(other, more) fn(x, y) { x + y } }
+	println(f"{m.join()} {s.join()}")
+}

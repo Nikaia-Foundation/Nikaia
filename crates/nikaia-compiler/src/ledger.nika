@@ -937,12 +937,24 @@ pub fn touch_of(written: ref String) -> Touch throws {
 	let said = slice(c, space + 1, c.len())
 	let access = said.trim()
 	let mut write = false
-	// **`line` writes whole lines only** (ADR-races-v1 D1), a write.
-	let line = access == "line"
-	if access == "write" || line {
+	// **`line` writes whole lines only** (ADR-races-v1 D1), a write; `add`,
+	// `max`, `min` and `insert` are a lock's update of that commuting family
+	// (D3, #3676), a write.
+	let how: String = if access == "line"
+		|| access == "add"
+		|| access == "max"
+		|| access == "min"
+		|| access == "insert" {
+		access.clone()
+	} else {
+		""
+	}
+	if access == "write" || !how.is_empty() {
 		write = true
 	} else if access != "read" {
-		throw Refused::Because(f"a touch is `read`, `write` or `line`, not `{access}` (in `{whole}`)")
+		throw Refused::Because(
+			f"a touch is `read`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{access}` (in `{whole}`)",
+		)
 	}
 	let before = slice(c, 0, space)
 	let resource = before.trim()
@@ -969,7 +981,7 @@ pub fn touch_of(written: ref String) -> Touch throws {
 		named = slice(b, 1, b.len() - 1)
 		parameter = null
 	}
-	return Touch { kind: kind, parameter: parameter, named: named, write: write, line: line }
+	return Touch { kind: kind, parameter: parameter, named: named, write: write, how: how }
 }
 
 /// `position: borrowed` or `position: tethered`, or nothing.

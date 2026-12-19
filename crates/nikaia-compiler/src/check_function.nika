@@ -1496,9 +1496,13 @@ fn check_function_tail_checks[H: CheckHost](
 				&& check_core_a_text_option_into_a_view(shown, expected) {
 				state.facts.text_option_results.insert(node_key(value))
 			}
-			if lending && nullable && tail_nullable && check_core_a_field(value) {
+			if lending && nullable && tail_nullable && check_core_a_part_read(state, value) {
 				// A `T?` lent into a `ref T?` is the option of a view (#1486).
 				state.facts.lent_option_results.insert(node_key(value))
+				// An element's lend cancels its `*` (#3655).
+				if check_core_an_element_read(state, value) {
+					state.facts.lent_reads.insert(id_of(value) as i64)
+				}
 			} else if lending && nullable {
 				state.facts.lent_reads.insert(id_of(value) as i64)
 			} else if lending {

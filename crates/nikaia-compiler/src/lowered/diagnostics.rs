@@ -81,7 +81,8 @@ pub fn diagnostics_placed(read: &[DiagnosticsRead], sources: &[&str]) -> Vec<Dia
             None => None,
             Some(written) => Some(in_this_language(written)),
         };
-        let notes: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match one.children.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&c| { diagnostics_a_note(c) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { in_this_language(nikaia_std::index::or(c.message.as_deref(), || "")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let notes: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match one.children.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&c| { diagnostics_a_note(c) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { in_this_language(nikaia_std::index::or(c.message.as_deref(), || "")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let mut placed = DiagnosticsPlaced { level: nikaia_std::block::Text::from(one.level.to_string()), message, located: false, line: 0, column: 0, span: Span::nowhere(), unit: 0, generated_line: one.generated_line, notes, internal, label, about_the_program: false };
         if one.located && one.unit >= 0 && one.unit < starts.len() as i64 {
             let at = one.span.start as i64;

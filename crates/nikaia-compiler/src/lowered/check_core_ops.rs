@@ -424,7 +424,9 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     state.divisor_is_not_zero(world, &op, rhs, span);
     state.shift_count_fits(world, &op, lhs, &value_of_a_copy(&left.unseen()), rhs, span);
     state.an_operation_that_overflows(world, &op, lhs, rhs, (reach).as_deref(), span);
-    state.a_literal_beside_fits(world, &op, lhs, &left, rhs, &right, span);
+    let asked_left: Ty = nikaia_std::index::or(arith_library_number_asked(world, &op, &left, &right, true), || left.clone().into());
+    let asked_right: Ty = nikaia_std::index::or(arith_library_number_asked(world, &op, &right, &left, false), || right.clone().into());
+    state.a_literal_beside_fits(world, &op, lhs, &asked_left, rhs, &asked_right, span);
     let stamped = left.is_seen() || right.is_seen();
     if !check_core_ops_equality(&op) && !check_core_ops_logical(&op) {
         let before = state.findings.len() as i64;
@@ -442,12 +444,12 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     let ask_left = common.is_none();
     let ask_right = common.is_none();
     if !check_core_ops_logical(&op) {
-        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &right, false); }
-        if ask_right { check_core_ops_literal_beside(state, &op, rhs, &left, true); }
+        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &asked_right, false); }
+        if ask_right { check_core_ops_literal_beside(state, &op, rhs, &asked_left, true); }
     }
     if !check_core_ops_logical(&op) && !check_core_ops_shift(&op) {
-        if ask_left { state.number_asked(world, lhs, &right, at, true); }
-        if ask_right { state.number_asked(world, rhs, &left, at, true); }
+        if ask_left { state.number_asked(world, lhs, &asked_right, at, true); }
+        if ask_right { state.number_asked(world, rhs, &asked_left, at, true); }
         let mut both: Vec<i64> = state.open_numbers_in(world, lhs);
         let more: Vec<i64> = state.open_numbers_in(world, rhs);
         both.reserve(more.iter().size_hint().0); for n in more.iter() {
@@ -750,6 +752,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && inner.is_open() && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
+    }
+    if nullable && other == Ty::Tuple(vec![]) && inner != Ty::Tuple(vec![]) && !inner.is_unknown() && !inner.is_open() && !leaves && !state.jumps(world, fallback) {
+        let held = inner.shown();
+        state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` hands back nothing, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(format!("Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", held))));
+        return inner;
     }
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }

@@ -1,0 +1,65 @@
+// An overflow in a later step of a fused chain names the line of the
+// operation that overflowed, not the line of the chain's first lambda
+// (Part III A.2, #3649): a kept list's `map` of a `map` (#2172) and a
+// chain over a list's `iter` (#595) both run their steps element by
+// element in one loop, and each step keeps its own line.
+
+fn numbers(n: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 1..<n + 1 {
+		xs.push(i)
+	}
+	return xs
+}
+
+fn kept(big: i64) -> i64 throws {
+	let ys = numbers(3).map(fn(x) {
+		x * 2
+	}).map(fn(y) {
+		y + big
+	})
+	println(f"never reached: {ys.len()}")
+	return ys[0]
+}
+
+fn walked(big: i64) -> i64 throws {
+	let total = numbers(3).iter().map(fn(x) {
+		x * 2
+	}).filter(fn(x) {
+		x > 0
+	}).map(fn(y) {
+		y + big
+	}).sum()
+	println(f"never reached: {total}")
+	return total
+}
+
+fn first() -> i64 throws {
+	let a = async kept(i64::MAX - 1)
+	let b = async numbers(1).len()
+	return a + b
+}
+
+fn second() -> i64 throws {
+	let a = async walked(i64::MAX - 1)
+	let b = async numbers(1).len()
+	return a + b
+}
+
+fn main() throws {
+	let m = first() catch {
+		match error {
+			task::Crashed { .. } => println("the kept chain's second step stopped its task"),
+			else => println(f"caught: {error}"),
+		}
+		0
+	}
+	let n = second() catch {
+		match error {
+			task::Crashed { .. } => println("the walked chain's third step stopped its task"),
+			else => println(f"caught: {error}"),
+		}
+		0
+	}
+	println(f"after: {m} {n}")
+}

@@ -890,18 +890,19 @@ pub struct Touch {
     pub parameter: Option<String>,
     pub named: Option<String>,
     pub write: bool,
-    pub line: bool,
+    pub how: String,
 }
 
 impl Touch {
     pub(crate) fn names_a_lock(&self) -> bool { self.kind == "lock" }
     pub fn text(&self) -> String {
-        let access = if self.line { "line" } else if self.write { "write" } else { "read" };
+        let mut access: String = nikaia_std::block::Text::from(self.how.to_string());
+        if access.is_empty() { access = if self.write { String::from("write") } else { String::from("read") }; }
         if self.named.is_some() {
             let named_text = nikaia_std::index::or(self.named.as_deref(), || "");
             return format!("{}('{}') {}", self.kind, named_text, access);
         }
-        touched(&self.kind, (self.parameter).as_deref(), access)
+        touched(&self.kind, (self.parameter).as_deref(), &access)
     }
 }
 
