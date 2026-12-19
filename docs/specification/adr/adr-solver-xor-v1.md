@@ -273,20 +273,26 @@ now reads the asserted bounds once per call: 1.0 s at 200, the same answers.
 * The log grows by one `XorClause` per explanation used and one `XorSum` per
   changed row used. The cost is accepted: it buys the certificate.
 * A query without XORs pays one length test per propagation call.
+* A dense matrix is never switched off (decided 2026-12-19). A rule tried
+  on 2026-12-18 turned a matrix into plain rows at the next restart when
+  fewer than 1 in 100 of at least 20 000 checks found an implication or a
+  conflict. It cost the most where it struck: on a 1 200-row instance the
+  conflicts rose from 1 690 to 47 912 (1.4 s to 29.9 s), and it saved
+  nothing measurable elsewhere. A matrix that rarely implies can still be
+  the one that implies what matters. Against plain rows (`xor:rows=0`) on
+  the measuring set the matrix lost only where it implied nothing:
+  `p_0.2`, 0.14 s against 0.09 s (23 550 row additions, no implication).
+  It won on every instance whose XORs carry the answer: `r_120` took
+  0.02 s against 7.4 s, `t100` 1.6 s against 19.3 s, and `r_180`,
+  `r_240`, `t500`-`t1500`, `k10`, `k10u`, `p_0`, `pu_0` and `pu_0.05`
+  took 0.01-3.4 s where plain rows passed their 120-300 s limit. The
+  worst loss is a fraction of a second; the gains are orders of magnitude.
 
 ## 6. What this does not decide
 
 * Recovering XORs cut by variables that clauses also name (D6 joins only
   those no clause names), and XORs a CNF spells out beyond D5's groups and
   their subsumed clauses.
-* Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
-  matrix whose checks found an implication or a conflict in fewer than 1 in
-  100 of at least 20 000 was turned into plain rows at the next restart. It
-  cost the most where it struck: on a 1 200-row instance the conflicts rose
-  from 1 690 to 47 912 (1.4 s to 29.9 s), on a shuffled 9 800-row one from
-  8 678 to 11 513, and it saved nothing measurable elsewhere. A matrix that
-  rarely implies can still be the one that implies what matters, so the
-  count of its implications is not the rule; a better one is open.
 * Native XORs from the bit-vector encoding (D7 gathers them from its
   clauses; handing them over directly waits for the bit-blasting of ADR-270
   D13).
