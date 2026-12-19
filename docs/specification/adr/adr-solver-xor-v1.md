@@ -212,6 +212,55 @@ the unsatisfiable variant takes 101, 102, 4 985 and 2 (1 127 eliminated). 12
 is the smallest limit that took out every cut variable on these. Instances
 without free variables are unchanged (nothing eliminated).
 
+### D7 — The CDCL(T) engine gathers the XORs its encoding writes.
+
+SMT-LIB `xor` and `=` over formulas reach the encoding of `sv_cnf.nika` as
+`(p ∧ q) ∨ (¬p ∧ ¬q)` (a chain of `xor` nests it, each level over the one
+before). The encoding writes such a disjunction over two literals of distinct
+atoms as one definition atom `d` and the four clauses that forbid the
+assignments of `d, p, q` with an even number true: the XOR `d ⊕ p ⊕ q = 1`,
+in place of a definition for each conjunction and a third over them.
+Constants, one atom twice and every other shape keep the old encoding.
+
+Before the search, `sv_smt_search_cnf` runs the gather of D5 (groups of at
+most 5 atoms) over the encoded clauses and hands what it finds to the matrix
+of D3, logged as `XorGather` of the clause entries, so a refutation of the
+engine stays checkable with the rules of D2 and D5. The clauses stay; the
+theory sees only arithmetic atoms, and the definition atoms are Boolean. The
+engine does not restart, so blocks would never get their whole matrix: it
+keeps a component of up to 4 096 XORs as one matrix (`sv_smt_xor_rows`, 4
+MiB at most), and a larger one that D3 keeps whole is built at once
+(`xor_build_later`), not at a first restart. The masks of every matrix take
+what is assigned when it is built, since the units of the encoding come
+first. The statistics line names the
+XORs and their propagations and conflicts where there are any, so the outputs
+of queries without XORs do not change.
+
+This is the route for bit-vector theories too: a bit-blasted `bvxor` or an
+adder writes the same shape, and an encoding that knows its XORs can hand
+them over in `SvQuery.xors` without the gather.
+
+Measured on two XORs over the same `n` Booleans in two orders, with two
+arithmetic atoms the Booleans imply (`sv_smt_test_chains`; 2026-12-19, the
+measuring rod, engine `new`). Of opposite parities: `n` = 40 proved in 0.008
+s (3 conflicts, 25 decisions, 4 of the conflicts found by the matrix), 200 in
+0.02 s, 1 000 in 0.19 s. Cut into blocks of 300, the pairs of 200 and 1 000
+(397 and 1 997 XORs) ended at the case budget (1 024) with no conflict of the
+matrix, as the blocks share the variables the permutation spreads. Of the same
+parity: the models of 200 and 1 000 in 0.03 and 0.22 s.
+
+The models were what took long: the check of a model walked the term DAG of
+the query as a tree, and a chain of `xor` names each level twice, so
+`TermArena::variables`, the Boolean values of `lg_verify_model` and
+`sv_real_truth` took 2^n steps (1.1 s at `n` = 22, 4.5 s at 24, over 60 s from
+28, with 20 decisions of the search). Each walk now visits a shared term once.
+
+The theory of Fourier-Motzkin (engine `new-fm`) took 14 s on the pairs of
+200 where the simplex took 0.02 s: its propagation after each partial check
+recomputed the bound of every asserted literal once per atom, a sum of rows
+each time, which grows as `n`^3 with the decisions an XOR chain makes. It
+now reads the asserted bounds once per call: 1.0 s at 200, the same answers.
+
 ## 5. Consequences
 
 * The SAT core takes CNF-XOR input from the API, from DIMACS with `x` lines and
@@ -238,4 +287,6 @@ without free variables are unchanged (nothing eliminated).
   8 678 to 11 513, and it saved nothing measurable elsewhere. A matrix that
   rarely implies can still be the one that implies what matters, so the
   count of its implications is not the rule; a better one is open.
-* XOR reasoning in the CDCL(T) engine of `sv_smt.nika` (bit-vector theories).
+* Native XORs from the bit-vector encoding (D7 gathers them from its
+  clauses; handing them over directly waits for the bit-blasting of ADR-270
+  D13).
