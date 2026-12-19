@@ -3371,6 +3371,13 @@ impl EmitState {
 			let pool = self.stream_pool(walk, scope.function, at)
 			let mut stepped = "next"
 			let mut opened = ""
+			// **A walk of a receiver is its `recv`** (ADR-wait-order-v1 D1,
+			// D3): the receiver is lent to the loop, and the walk ends at
+			// the `null` a closed channel hands back.
+			let received = self.facts.receiver_loops.contains(at)
+			if received {
+				stepped = "recv"
+			}
 			if pool != null {
 				stepped = "next_line"
 				// **Counted with the loop's step** (D5): one cursor where
@@ -3557,7 +3564,9 @@ impl EmitState {
 			}
 			out.push("{\n")
 			out.push(inner)
-			out.push("let mut __nikaia_sequence = ")
+			out.push(if received { "let __nikaia_sequence = &" } else {
+				"let mut __nikaia_sequence = "
+			})
 			self.emit_expr(world, walk, out, host, walked, deeper, flow, scope)
 			// A produced sequence is walked by value (ADR-105 D2).
 			out.push(f"{opened};\n")

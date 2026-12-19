@@ -508,7 +508,7 @@ pub(crate) fn sv_strategy_turns(arena: &TermArena, facts: &[i64], goal: i64, bud
             if *(&open[(i) as usize]) {
                 searched = true;
                 let mut share = *budget;
-                let turn = if i == 0 { limit / 16 } else { limit };
+                let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit };
                 share.cases = turn.min(budget.cases - spent);
                 let mut run = sv_smt_search_cnf(arena, facts, goal, &share, cnf, unsafe { nikaia_std::proven::read(&families, (i) as usize) }, phases);
                 spent += run.work;
@@ -559,11 +559,13 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
     let early = sv_strategy_lineality(arena, facts, goal, &rest, cnf, p, &phases);
     let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0);
     let mut ran = false;
+    let mut charged: i64 = 0;
     match early {
         None => { },
         Some(cut) => {
             match cut.driven {
                 SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
+                    charged = cut.work.min(rest.cases / 2);
                     spent += cut.work;
                     first = sv_strategy_path(&first, &cut.path);
                 },
@@ -576,7 +578,7 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
     }
     if !ran {
         let mut left = budget;
-        left.cases = budget.cases - spent;
+        left.cases = rest.cases - charged;
         run = if p.cut_family == "turns" { sv_strategy_turns(arena, facts, goal, &left, cnf, p, &phases) } else { sv_smt_search_cnf(arena, facts, goal, &left, cnf, p, &phases) };
     }
     run.work += spent;

@@ -732,6 +732,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if ask.names.resolve(method) == "get" { return vc_got_view(at, name, value, outer, ask); }
             if !ask.receiver_views.contains(&(id_of(value) as i64)) { return None; }
+            if ask.receiver_views.contains(&(id_of(receiver) as i64)) { return vc_field_view(at, name, receiver, outer, ask); }
             return vc_place_view(at, name, receiver, outer, ask);
         },
         Expr::StructLit { fields, .. } => {
@@ -785,6 +786,16 @@ pub(crate) fn vc_place_view(at: &Span, name: &str, place: &Expr, outer: &[VcView
     let root = match root_of(ask.names, place) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let (roots, parts) = vc_through(&root, vc_path_of(place, ask), outer);
     Some(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots, parts, made: at.clone(), from: format!("`{}` is a view into `{}`", name, root), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: None, looped: false, exclusive: false, lent_only: false, pointer: false, into_a_part: false, writes: false })
+}
+
+pub(crate) fn vc_field_view(at: &Span, name: &str, place: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
+    let root = match root_of(ask.names, place) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let held = vc_last_named(outer, &root);
+    if held < 0 { return None; }
+    let mut view = match vc_place_view(at, name, place, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    view.roots = unsafe { nikaia_std::proven::read(&outer, (held) as usize) }.roots.copy_owned();
+    view.parts = unsafe { nikaia_std::proven::read(&outer, (held) as usize) }.parts.copy_owned();
+    Some(view)
 }
 
 pub(crate) fn vc_mut_view(at: &Span, name: &str, place: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
@@ -1200,7 +1211,7 @@ pub(crate) fn vc_got_view(at: &Span, name: &str, value: &Expr, outer: &[VcView],
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if ask.names.resolve(method) != "get" && !ask.receiver_views.contains(&(id_of(value) as i64)) { return None; }
-            let mut view = match vc_place_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut view = if ask.receiver_views.contains(&(id_of(receiver) as i64)) { match vc_field_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None } } else { match vc_place_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None } };
             view.lent_only = true;
             return Some(view);
         },

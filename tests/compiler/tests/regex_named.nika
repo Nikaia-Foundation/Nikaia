@@ -1,4 +1,4 @@
-// `c.named(name)` (ADR-regex-1 D3): the group of that name, `null` where it
+// `c.named(name)` (ADR-regex-v2 D3): the group of that name, `null` where it
 // did not take part or no group has the name.
 use std::regex
 

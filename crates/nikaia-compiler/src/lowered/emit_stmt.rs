@@ -1671,6 +1671,8 @@ impl EmitState {
             let pool = self.stream_pool(&walk, &scope.function, at);
             let mut stepped = "next";
             let mut opened = String::from("");
+            let received = self.facts.receiver_loops.contains(&at);
+            if received { stepped = "recv"; }
             if pool.is_some() {
                 stepped = "next_line";
                 let counting = self.stream_counting_at(&walk, &scope.function, at);
@@ -1740,7 +1742,7 @@ impl EmitState {
             }
             out.push("{\n");
             out.push(&inner);
-            out.push("let mut __nikaia_sequence = ");
+            out.push(if received { "let __nikaia_sequence = &" } else { "let mut __nikaia_sequence = " });
             self.emit_expr(world, walk, out, host, &walked, deeper, flow, scope)?;
             out.push(&format!("{};\n", opened));
             out.push(&inner);

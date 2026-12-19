@@ -61,6 +61,8 @@ pub struct SvXorStats {
 	pub conflicts: i64,
 	/// XORs gathered from the clauses.
 	pub gathered: i64,
+	/// Variables taken out by concatenating the XORs they occur in.
+	pub eliminated: i64,
 }
 
 /// The XOR engine's state, a part of the solver (`SvSat.gauss`).
@@ -71,6 +73,9 @@ pub struct SvGauss {
 	/// How many explanation clauses a restart lets collect before it drops
 	/// them.
 	pub keep_reasons: i64,
+	/// The longest XOR that concatenating two may give, to take out a
+	/// variable no clause names (*Concatenation*); `0`: none.
+	pub concat: i64,
 	pub stats: SvXorStats,
 	/// Per row: `0` dropped, `1` dense, `2` plain; its parity; its
 	/// component; its two triggers (a dense row's basic variable first).
@@ -136,6 +141,10 @@ pub struct SvGauss {
 	/// restart, each its XORs in walk order, and the query XORs they name.
 	later: Vec[Vec[u32]],
 	later_xors: Vec[SvXor],
+	/// The variables concatenation took out, in order, each with the XOR
+	/// that sets it once the rest is assigned.
+	elim_var: Vec[u32],
+	elim: Vec[SvXor],
 }
 
 /// An engine with no XOR.
@@ -143,6 +152,7 @@ fn sv_gauss() -> SvGauss {
 	return SvGauss {
 		max_rows: 300,
 		keep_reasons: 20000,
+		concat: 0,
 		stats: SvXorStats {
 			dense: 0,
 			plain: 0,
@@ -151,6 +161,7 @@ fn sv_gauss() -> SvGauss {
 			propagations: 0,
 			conflicts: 0,
 			gathered: 0,
+			eliminated: 0,
 		},
 		kind: [],
 		odd: [],
@@ -193,6 +204,8 @@ fn sv_gauss() -> SvGauss {
 		opens: [],
 		later: [],
 		later_xors: [],
+		elim_var: [],
+		elim: [],
 	}
 }
 
@@ -325,6 +338,14 @@ pub fn sv_sat_xor_of(query: ref SvQuery, max_rows: i64) -> SvSat? sync {
 /// `sv_sat_xor_of` gathering the XORs of up to `gather` atoms the clauses
 /// spell out (`0` or `2` and less: none).
 pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat? sync {
+	return sv_sat_xor_tuned(query, max_rows, gather, 0)
+}
+
+/// `sv_sat_xor_with` taking out, before the search, each variable that no
+/// clause names and that occurs in one XOR, or in two whose concatenation
+/// has at most `concat` variables (`0`: none; ADR-solver-xor-v1,
+/// *Concatenation*). A model sets them after the search.
+pub fn sv_sat_xor_tuned(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
 	let mut s = sv_sat(log.atoms, log)
 	let mut clause_entry: Vec[u32] = []
@@ -352,6 +373,10 @@ pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat?
 		entries.push(s.book.log.xor_gather(g.vars.clone(), g.odd, ids))
 		xors.push(SvXor { vars: g.vars, odd: g.odd })
 		s.gauss.stats.gathered += 1
+	}
+	if concat > 0 {
+		s.gauss.concat = concat
+		s.xor_concat(xors, entries, query.clauses)
 	}
 	s.xor_setup(xors, entries)
 	if s.gauss.later.len() > 0 {
@@ -723,7 +748,16 @@ impl SvSat {
 			}
 			c += 1
 		}
-		// Every row is checked once before the first decision.
+		// The masks take what is assigned already - the units of a CDCL(T)
+		// search come before its XORs - and every row is checked once
+		// before the first decision.
+		let mut d = 0
+		while d < self.gauss.c_col0.len() {
+			if self.gauss.c_dense[d] {
+				self.xor_take_assigned(d)
+			}
+			d += 1
+		}
 		let mut r = 0
 		while r < self.gauss.kind.len() {
 			self.xor_enqueue(r as u32)
@@ -1353,7 +1387,6 @@ impl SvSat {
 				return if found >= 0 { found } else { -1 }
 			}
 		}
-		return -1
 	}
 
 	/// Whether the queue and the masks have seen everything.
@@ -1639,6 +1672,176 @@ impl SvSat {
 			}
 		}
 		self.gauss.reasons.truncate(0)
+	}
+
+	/// Takes out each variable that no clause of `clauses` names and that
+	/// occurs in one XOR of `xors`, or in two whose concatenation has at
+	/// most `gauss.concat` variables (ADR-solver-xor-v1, *Concatenation*):
+	/// the one XOR is dropped, the two are replaced by their sum, entered
+	/// in the log as the sum of their entries. `xors` and `entries` keep
+	/// what is left; each variable taken out is recorded with the XOR that
+	/// sets it, and leaves the decision heap.
+	fn xor_concat(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]]) {
+		let limit = self.gauss.concat
+		let nvars = self.value.len()
+		let mut held: Vec[bool] = []
+		let mut queued: Vec[bool] = []
+		let mut out: Vec[bool] = []
+		let mut occurs: Vec[Vec[u32]] = []
+		for _ in 0..<nvars {
+			held.push(true)
+			queued.push(false)
+			out.push(false)
+			occurs.push([])
+		}
+		for clause in clauses {
+			for l in clause {
+				held[(l >> 1) as i64] = false
+			}
+		}
+		let mut active: Vec[bool] = []
+		let mut x: u32 = 0
+		for xor in xors {
+			active.push(true)
+			for v in xor.vars {
+				occurs[v as i64].push(x)
+			}
+			x += 1
+		}
+		let mut work: Vec[u32] = []
+		for v in 0..<nvars {
+			if held[v] && occurs[v].len() > 0 {
+				work.push(v as u32)
+				queued[v] = true
+			}
+		}
+		while work.len() > 0 {
+			let v = work[work.len() - 1]
+			work.pop()
+			let vi = v as i64
+			queued[vi] = false
+			let mut live: Vec[u32] = []
+			for y in occurs[vi] {
+				if active[y as i64] {
+					live.push(y)
+				}
+			}
+			occurs[vi] = live.clone()
+			if live.len() == 0 || live.len() > 2 {
+				continue
+			}
+			let a = live[0] as i64
+			if live.len() == 1 {
+				self.gauss.elim_var.push(v)
+				self.gauss.elim.push(SvXor { vars: xors[a].vars.clone(), odd: xors[a].odd })
+				active[a] = false
+				out[vi] = true
+				self.gauss.stats.eliminated += 1
+				for w in xors[a].vars {
+					if w != v && held[w as i64] && !queued[w as i64] {
+						queued[w as i64] = true
+						work.push(w)
+					}
+				}
+				continue
+			}
+			let b = live[1] as i64
+			let la = xors[a].vars.len()
+			let lb = xors[b].vars.len()
+			if la - lb > limit || lb - la > limit {
+				continue
+			}
+			// The sum: the variables in exactly one of the two, ascending;
+			// those in both drop out.
+			let mut sum: Vec[u32] = []
+			let mut dropped: Vec[u32] = []
+			let mut i = 0
+			let mut j = 0
+			while i < la || j < lb {
+				if j >= lb || (i < la && xors[a].vars[i] < xors[b].vars[j]) {
+					sum.push(xors[a].vars[i])
+					i += 1
+				} else if i >= la || xors[b].vars[j] < xors[a].vars[i] {
+					sum.push(xors[b].vars[j])
+					j += 1
+				} else {
+					dropped.push(xors[a].vars[i])
+					i += 1
+					j += 1
+				}
+			}
+			if sum.len() > limit {
+				continue
+			}
+			let odd = xors[a].odd != xors[b].odd
+			let e = self.book.log.xor_sum([entries[a], entries[b]])
+			self.gauss.elim_var.push(v)
+			self.gauss.elim.push(SvXor { vars: xors[a].vars.clone(), odd: xors[a].odd })
+			active[a] = false
+			active[b] = false
+			out[vi] = true
+			self.gauss.stats.eliminated += 1
+			if sum.len() > 0 || odd {
+				let z = xors.len() as u32
+				for w in sum {
+					occurs[w as i64].push(z)
+				}
+				xors.push(SvXor { vars: sum.clone(), odd: odd })
+				entries.push(e)
+				active.push(true)
+			}
+			for w in sum {
+				if held[w as i64] && !queued[w as i64] {
+					queued[w as i64] = true
+					work.push(w)
+				}
+			}
+			for w in dropped {
+				if w != v && held[w as i64] && !queued[w as i64] {
+					queued[w as i64] = true
+					work.push(w)
+				}
+			}
+		}
+		let mut kept: Vec[SvXor] = []
+		let mut kept_entries: Vec[u32] = []
+		let mut k = 0
+		while k < xors.len() {
+			if active[k] {
+				kept.push(SvXor { vars: xors[k].vars.clone(), odd: xors[k].odd })
+				kept_entries.push(entries[k])
+			}
+			k += 1
+		}
+		xors.truncate(0)
+		entries.truncate(0)
+		k = 0
+		while k < kept.len() {
+			xors.push(SvXor { vars: kept[k].vars.clone(), odd: kept[k].odd })
+			entries.push(kept_entries[k])
+			k += 1
+		}
+		if self.gauss.elim_var.len() > 0 {
+			self.heap_keep_out(out)
+		}
+	}
+
+	/// Sets the variables concatenation took out, the last first, each so
+	/// that the XOR recorded with it holds (ADR-solver-xor-v1,
+	/// *Concatenation*); called on a model, where the rest is assigned.
+	fn xor_extend(ref mut self) {
+		let mut at = self.gauss.elim_var.len()
+		while at > 0 {
+			at -= 1
+			let v = self.gauss.elim_var[at] as i64
+			let mut parity = false
+			for w in self.gauss.elim[at].vars {
+				if w as i64 != v && self.value[w as i64] > 0 {
+					parity = !parity
+				}
+			}
+			self.value[v] = if parity != self.gauss.elim[at].odd { 1 } else { -1 }
+		}
 	}
 
 	/// Whether the model holds every XOR of `xors`.

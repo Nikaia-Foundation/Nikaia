@@ -886,7 +886,7 @@ own driver run:
   and Kani on the `unsafe` crates; taken from the safety lane. Kani is
   pinned at its newest release (0.68.0 on 2026-12-18).
 * **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
-  labelled `regex`: `std::regex` as ADR-regex-1 builds it (the steps of
+  labelled `regex`: `std::regex` as ADR-regex-v2 builds it (the steps of
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
   its split). First usable (`from:`, `regex::compile` on `regex::Dynamic`),
   then the engines, each counted against the crate (`benches/regex/`).

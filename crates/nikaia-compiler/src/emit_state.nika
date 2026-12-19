@@ -375,6 +375,13 @@ pub struct EmitWalk {
 	/// (Part II 10.3): the parameter, which the copy does not take, and the
 	/// field it is made for.
 	pub field_copy: EmitPair?,
+	/// **The copy of a function with a `comptime` parameter being written**
+	/// (ADR-333 D3): the suffix of its name, and the `let`s that bind each
+	/// such parameter, which the copy does not take, to its value.
+	pub value_copy: EmitPair?,
+	/// **The arguments the next `emit_core_args` leaves out**: those of the
+	/// `comptime` parameters of a call that goes to a copy (ADR-333 D3).
+	pub comptime_skipped: Vec[i64]?,
 	/// **The names that stand for a type in this copy** (ADR-type-kinds-v1 D4): what
 	/// an arm of a `match` on a kind binds, `Struct(s)`, `List(it)`.
 	pub type_names: collections::BTreeMap[String, String],
@@ -680,6 +687,8 @@ impl EmitWalk {
 			field_types: collections::BTreeMap(),
 			field_owners: collections::BTreeMap(),
 			field_copy: null,
+			value_copy: null,
+			comptime_skipped: null,
 			type_names: collections::BTreeMap(),
 			code_parameter_runs: false,
 			held: collections::BTreeMap(),

@@ -10311,7 +10311,7 @@ sync = true
 touches = []
 signature = "[T](a: u64) -> raw::PointerMut[T]?"
 
-# --- `regex`: a pattern searched (ADR-regex-1, run-time patterns) ------------
+# --- `regex`: a pattern searched (ADR-regex-v2, run-time patterns) ------------
 #
 # **Everything on `regex::Dynamic`, the floor of D6** (owner, 2026-10-28): a
 # pattern known only when the program runs, compiled by `regex-automata`'s
@@ -10500,15 +10500,18 @@ sync = true
 touches = []
 signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> bool"
 
-# The leftmost match in `s`, among those the one the pattern prefers, or
-# `null`.
+# The leftmost match in `s` at or after `from`, among those the one the pattern
+# prefers, or `null`. `from` is a position of `s`, its start where none is
+# written (ADR-text-positions-v3 D2): the search sees the text before it, so
+# `\b` and `^` there read what precedes; a position of another text stops
+# the program as the cut `s.after(from)` would.
 [fn."regex::Regex::find"]
 pub = true
-panics = false
+panics = true
 sync = true
 touches = []
 returns = "from s"
-signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> text::Match?"
+signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String; from: text::Pos = s.start()) -> text::Match?"
 
 # Every match in `s`, left to right, not overlapping.
 [fn."regex::Regex::find_all"]
@@ -10519,14 +10522,15 @@ touches = []
 returns = "from self | s"
 signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> Seq[text::Match] sync"
 
-# The groups of the match `find` finds, or `null` where there is none.
+# The groups of the match `find` finds from `from` on, or `null` where there
+# is none.
 [fn."regex::Regex::captures"]
 pub = true
-panics = false
+panics = true
 sync = true
 touches = []
 returns = "from s"
-signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String) -> regex::Captures?"
+signature = "(self: ref regex::Regex[regex::Dynamic], s: ref String; from: text::Pos = s.start()) -> regex::Captures?"
 
 # `s` with every match replaced by `with`, in which `$1` stands for group 1's
 # text and `${name}` for the group called `name`'s (`$$` is a `$`).

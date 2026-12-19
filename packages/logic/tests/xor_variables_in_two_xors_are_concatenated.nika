@@ -1,0 +1,104 @@
+// ADR-solver-xor-v1, *Concatenation*: a variable no clause names that
+// occurs in one XOR, or in two whose sum is short, is taken out before the
+// search and set from its XOR in the model; every answer checked - a model
+// on every clause and XOR, a refutation by the proof checker.
+use logic
+
+// A chain `x1 + x2 = 1, x2 + x3 = 1, ..., x(n-1) + xn = 1` closed by
+// `x1 + xn = c`: unsatisfiable where `n` and `c` disagree, which no row
+// alone shows; the sum of all of them is `0 = 1`.
+fn chain(n: i64, close: i64) -> String {
+    let mut text = f"p cnf {n} 0\n"
+    let mut i = 1
+    while i < n {
+        text = text + f"x{i} {i + 1} 0\n"
+        i += 1
+    }
+    text = text + if close == 1 { f"x1 {n} 0\n" } else { f"x-1 {n} 0\n" }
+    return text
+}
+
+// `m` random XORs of `k` variables of `n` from `seed`, with the parity of
+// a hidden assignment (satisfiable), and `extra` clauses that the hidden
+// assignment satisfies.
+fn planted(n: i64, m: i64, k: i64, extra: i64, seed: i64) -> String {
+    let mut state = seed
+    let mut hidden: Vec[bool] = []
+    for _ in 0..<n {
+        state = (state * 1103515245 + 12345) % 2147483648
+        hidden.push((state / 65536) % 2 == 1)
+    }
+    let mut text = f"p cnf {n} {extra}\n"
+    for _ in 0..<m {
+        let mut vars: Vec[i64] = []
+        while vars.len() < k {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n
+            if !vars.contains(v) {
+                vars.push(v)
+            }
+        }
+        let mut parity = false
+        let mut words: Vec[String] = []
+        for v in vars {
+            if hidden[v] {
+                parity = !parity
+            }
+            words.push(f"{v + 1}")
+        }
+        // The XOR of the literals is true: negate the first where the
+        // hidden parity is even.
+        if !parity {
+            words[0] = f"-{words[0]}"
+        }
+        text = text + f"x{words.join(" ")} 0\n"
+    }
+    for _ in 0..<extra {
+        let mut words: Vec[String] = []
+        let mut satisfied = false
+        for _ in 0..<3 {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n
+            state = (state * 1103515245 + 12345) % 2147483648
+            let negated = (state / 65536) % 2 == 1
+            if hidden[v] != negated {
+                satisfied = true
+            }
+            words.push(if negated { f"-{v + 1}" } else { f"{v + 1}" })
+        }
+        if !satisfied {
+            words[0] = if words[0].starts_with("-") { (words[0].strip_prefix("-") ?? "").clone() } else { f"-{words[0]}" }
+        }
+        text = text + f"{words.join(" ")} 0\n"
+    }
+    return text
+}
+
+fn main() throws {
+    // Chains name no variable in a clause: every inner variable is taken
+    // out by summing its two XORs, down to one XOR of the ends and the
+    // closing XOR, which decide the answer without a matrix.
+    println("chain of 200, odd closing: " + logic::sv_dimacs_line_tuned(chain(200, 1), 100000, 3000, 5, 12, true))
+    println("chain of 200, even closing: " + logic::sv_dimacs_line_tuned(chain(200, 0), 100000, 3000, 5, 12, true))
+    println("chain of 201, even closing: " + logic::sv_dimacs_line_tuned(chain(201, 0), 100000, 3000, 5, 12, true))
+    println("chain of 200, odd closing, no elimination: " + logic::sv_dimacs_line_tuned(chain(200, 1), 100000, 0, 5, 12, true))
+    // Planted XORs with clauses: only the variables no clause names go;
+    // the model sets them afterwards and is checked on every XOR.
+    let random = planted(120, 100, 4, 60, 11)
+    println("planted 120 variables, 100 XORs of 4, 60 clauses: " + logic::sv_dimacs_line_tuned(random, 100000, 3000, 5, 8, true))
+    println("the same, no concatenation: " + logic::sv_dimacs_line_tuned(random, 100000, 3000, 5, 0, true))
+    println("the same, no elimination: " + logic::sv_dimacs_line_tuned(random, 100000, 0, 5, 8, true))
+    let sparse = planted(400, 200, 3, 0, 7)
+    println("planted 400 variables, 200 XORs of 3, no clause: " + logic::sv_dimacs_line_tuned(sparse, 100000, 3000, 5, 6, true))
+    let over = planted(60, 60, 3, 0, 5) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
+    println("planted, a contradicting triangle added: " + logic::sv_dimacs_line_tuned(over, 100000, 3000, 5, 6, true))
+    println("the same, no elimination: " + logic::sv_dimacs_line_tuned(over, 100000, 0, 5, 6, true))
+    // A variable in one XOR only: the XOR goes, the model sets it.
+    println("a lone XOR beside a clause: " + logic::sv_dimacs_line_tuned("p cnf 3 1\n1 2 0\nx1 2 3 0\n", 100, 3000, 5, 4, true))
+    // A sum longer than the limit is not made: only 6 is free of the
+    // clauses, and the sum would hold ten variables.
+    let wide = "p cnf 11 2\n1 2 3 4 5 0\n7 8 9 10 11 0\nx1 2 3 4 5 6 0\nx6 7 8 9 10 11 0\n"
+    println("two XORs of 6 sharing one free variable, limit 4: " + logic::sv_dimacs_line_tuned(wide, 100, 3000, 5, 4, true))
+    println("the same, limit 10: " + logic::sv_dimacs_line_tuned(wide, 100, 3000, 5, 10, true))
+    println("an empty odd XOR: " + logic::sv_dimacs_line_tuned("p cnf 1 0\nx 0\n", 100, 3000, 5, 4, false))
+}

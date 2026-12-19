@@ -216,9 +216,13 @@ impl SvTseitin {
 				conjunction: true,
 				lits: self.lits(arena, items, why) ?? return null,
 			},
-			SolverTerm::Or(items) => SvParts {
-				conjunction: false,
-				lits: self.lits(arena, items, why) ?? return null,
+			SolverTerm::Or(items) => {
+				let same = self.equivalence(arena, items, why) ?? return null
+				if same >= 0 {
+					SvParts { conjunction: true, lits: [same] }
+				} else {
+					SvParts { conjunction: false, lits: self.lits(arena, items, why) ?? return null }
+				}
 			},
 			SolverTerm::Le(a, b) => {
 				let d = self.difference(arena, a, b, why) ?? return null
@@ -255,6 +259,55 @@ impl SvTseitin {
 				null
 			},
 		}
+	}
+
+	/// The literal `d ⇔ (p ⇔ q)` where `items` is `(p ∧ q) ∨ (¬p ∧ ¬q)`,
+	/// the shape `=` and `xor` over formulas take (ADR-solver-xor-v1 D7);
+	/// `-1` where they are not, or where `p` and `q` are a constant or one
+	/// atom. Its four clauses forbid the assignments of `d, p, q` with an
+	/// even number true: the XOR `d ⊕ p ⊕ q = 1` that `sv_xor_gather` finds,
+	/// in place of two definitions and a third over them.
+	fn equivalence(ref mut self, arena: ref TermArena, items: ref Vec[i64], mut why: LgWhy) -> i64? {
+		if items.len() != 2 {
+			return -1
+		}
+		let first = match arena.at(items[0]) {
+			SolverTerm::And(xs) => xs,
+			else => return -1,
+		}
+		let second = match arena.at(items[1]) {
+			SolverTerm::And(ys) => ys,
+			else => return -1,
+		}
+		if first.len() != 2 || second.len() != 2 {
+			return -1
+		}
+		let p = self.lit(arena, first[0], why) ?? return null
+		let q = self.lit(arena, first[1], why) ?? return null
+		if p < 0 || q < 0 || p / 2 == q / 2 {
+			return -1
+		}
+		let r = self.lit(arena, second[0], why) ?? return null
+		let s = self.lit(arena, second[1], why) ?? return null
+		let np = sv_cnf_not(p)
+		let nq = sv_cnf_not(q)
+		if !(r == np && s == nq) && !(r == nq && s == np) {
+			return -1
+		}
+		let col = self.vars.column(f"def#{self.definitions}") ?? return null
+		self.definitions += 1
+		let a = self.atoms.len().checked_u32() ?? return null
+		self.atoms.push(SvAtom { row: SvRow { cols: [col], ks: [1], constant: 0 }, rel: SvRel::Le })
+		self.definition.push(true)
+		let d = sv_lit(a, false)
+		let lp = p as u32
+		let lq = q as u32
+		for wrong in [[d, lp, lq], [d ^ 1, lp ^ 1, lq], [d ^ 1, lp, lq ^ 1], [d, lp ^ 1, lq ^ 1]] {
+			let mut clause = wrong
+			clause.sort()
+			self.clauses.push(clause)
+		}
+		return d as i64
 	}
 
 	/// The one atom `row REL 0` as a conjunction of it.

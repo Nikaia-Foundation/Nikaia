@@ -78,6 +78,11 @@ pub struct BoundsAllProven {
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
 	/// D5, `rules_report`), where `--asserts` asked for them; empty else.
 	pub rules: Vec[String],
+	/// **What each index proved only by opening `pub` fields rests on**
+	/// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-17, #4009): of
+	/// a walk asked `opened`, the index node and the `pub` fields of the
+	/// rules its body read (`T.f`, joined with `, `); empty else.
+	pub opened: collections::BTreeMap[i64, String],
 	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
 	/// the loop's node, where `--kani` asked (`BoundsProven::kani_loops`).
 	pub kani_loops: collections::BTreeMap[i64, String],
@@ -110,6 +115,7 @@ pub fn bounds_proven(
 	kani: bool,
 	trace: ref Vec[i64],
 	rules_asked: bool,
+	opened: bool,
 	file: ref String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -141,6 +147,7 @@ pub fn bounds_proven(
 		kani,
 		trace,
 		rules_asked,
+		opened,
 		file,
 		seeds,
 		read,
@@ -169,6 +176,7 @@ pub fn bounds_proven(
 			kani,
 			trace,
 			rules_asked,
+			opened,
 			file,
 			more,
 			read,
@@ -213,6 +221,7 @@ fn bp_proven_run(
 	kani: bool,
 	trace: ref Vec[i64],
 	rules_asked: bool,
+	opened: bool,
 	file: ref String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -235,7 +244,14 @@ fn bp_proven_run(
 		across: collections::BTreeMap(),
 		trace: [],
 		rules: [],
+		opened: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
+	}
+	// **Opened, nothing to walk in a program or a library without a
+	// `pub` field of a `pub` type** (#4009), known before the frames.
+	if opened && !rules_may_open(program, beside, words) {
+		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
 	}
 	let mut context = bp_context(
 		program,
@@ -249,14 +265,21 @@ fn bp_proven_run(
 		through_loops,
 		kani,
 		trace,
+		opened,
 		read,
 	)
+	// **Opened, a walk only where a `pub` field became a candidate**
+	// (#4009): else it would prove what the first walk proved.
+	if opened && context.around.rules_open.is_empty() {
+		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
+	}
 	// **The list fields' bounds and what each function returns, found
 	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
 	// kept in the book as a body's walk is; handed where the package's
 	// files were walked so first (#3840).
 	context.around.rule_seeds = seeds.clone()
-	if handed {
+	if handed && !opened {
 		context.around.field_bounds = found.field_bounds.clone()
 		context.around.returning = found.returning.clone()
 		context.returns = found.returns.clone()
@@ -337,6 +360,7 @@ fn bp_proven_run(
 					rules_held_drop(context, changed ?? 0)
 				}
 				bp_add(out, walked)
+				bp_opened(out, walked, context.around.rules_open)
 			},
 			else => {},
 		}
@@ -803,6 +827,7 @@ pub fn bounds_found(
 		true,
 		false,
 		lines,
+		false,
 		read,
 	)
 	context.around.rule_seeds = seeds.clone()
@@ -887,6 +912,7 @@ fn bp_context(
 	through_loops: bool,
 	kani: bool,
 	trace: ref Vec[i64],
+	opened: bool,
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> BoundsContext {
 	// What each call may change, each function's frame among it (ADR-prover-walk-v1
@@ -899,6 +925,7 @@ fn bp_context(
 		ledgers,
 		facts.std_receivers,
 		facts.simd_loads,
+		opened,
 		words,
 	)
 	let mut context = BoundsContext {
@@ -1123,6 +1150,7 @@ fn bp_rules_again(
 				rules_checked_keep(context, walked.checked)
 				derived_renote(context.around, walked)
 				bp_add(out, walked)
+				bp_opened(out, walked, context.around.rules_open)
 			},
 			else => {},
 		}
@@ -1411,6 +1439,39 @@ fn bp_add(mut out: BoundsAllProven, walked: ref BoundsProven) {
 	}
 	for (at, invariant) in walked.kani_loops {
 		out.kani_loops.insert(at, invariant.clone())
+	}
+}
+
+/// **What an opened walk's indices rest on** (#4009): each index `walked`
+/// proved, with the fields of `open` its body's rules read, sorted. A
+/// body that read none of them gets no row: what it proved, the first
+/// walk proved too.
+fn bp_opened(
+	mut out: BoundsAllProven,
+	walked: ref BoundsProven,
+	open: ref collections::BTreeSet[String],
+) {
+	if open.is_empty() {
+		return
+	}
+	let mut fields: collections::BTreeSet[String] = collections::BTreeSet()
+	for (owner, keys) in walked.used {
+		for key in keys {
+			for part in key.split("|") {
+				let name = f"{owner}.{part}"
+				if open.contains(name) {
+					fields.insert(name)
+				}
+			}
+		}
+	}
+	if fields.is_empty() {
+		return
+	}
+	let names: Vec[String] = fields.iter().map(fn(f) { f"`{f}`" }).collect()
+	let joined = names.join(", ")
+	for at in walked.indices {
+		out.opened.insert(at, joined.clone())
 	}
 }
 
