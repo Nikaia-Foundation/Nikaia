@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-compiler/src/bounds_proven.nika crates/nikaia-compiler/src/sysroot_cache.nika crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_proven.rs crates/nikaia-compiler/src/lowered/cexport.rs crates/nikaia-compiler/src/lowered/check_core_call_on.rs crates/nikaia-compiler/src/lowered/locks.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_simplex.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_smt.rs crates/nikaia-compiler/src/lowered/migrate_print_throws.rs crates/nikaia-compiler/src/lowered/parse_errors.rs crates/nikaia-compiler/src/lowered/paths.rs crates/nikaia-compiler/src/lowered/rustc_words.rs crates/nikaia-compiler/src/lowered/signature.rs crates/nikaia-compiler/src/lowered/sysroot_cache.rs crates/nikaia/src/bounds.rs crates/nikaia/src/contracts/panics.rs crates/nikaia/src/sysroot.rs tests/compiler/nikaia.contracts tests/compiler/nikaia.proofs tests/compiler/tests/known/found_returns_cross_the_files_of_a_package.nika tests/compiler/tests/known/found_returns_cross_the_files_of_a_package.stdout tests/compiler/tests/found_returns_cross_the_files_of_a_package.nika tests/compiler/tests/found_returns_cross_the_files_of_a_package.stdout
+Commit: bounds: found returns cross a package's files, worked out for every file before any is proved
+Body: Option (b) as decided 2026-12-15. bounds_proven.nika: the context build is bp_context; the new pub bounds_found runs the walks over fields and returns (bp_pre_walks) alone; bounds_proven takes `handed`/`found` (its own pre-walk, not walked again) and `returned` (the other files' found returns, merged by bp_returned: own names win, `each` ones join `returning`). panics.rs: with 2+ units, before the waves, every proved unit and every unit whose free function another file names gets bounds::found in parallel under in_unit(at), so the questions stay in the callee's book; a name two files find is dropped; Across carries own + returns to every later proof (report, check, proven_taken), and question_of digests both; summed facts are worked out once per unit (OnceLock) for the pre-pass and the proof. sysroot.rs/sysroot_cache.nika: the lowering cache keys a file on `found returns NAME ROW` rows (bounds::found_rows), and the dependency ledger cache (key package-ledger-v2) keeps those rows so a cached ledger gives the same keys. Effect: 13 lowered files lose checks proved through another file's returns (e.g. locks.rs `dot + 1` via find_text); tests/compiler's list_beside_* now panics = false.
+Fixes: #3840
+Tests: known test found_returns_cross_the_files_of_a_package failed on HEAD before the fix (both reads `checked`), passes after and was moved by `nikaia test --known`; tests/compiler filters beside (75), file (48), found (42), derived (25) all pass; cargo test --lib sysroot:: bounds:: contracts:: pass; clippy -D warnings clean; lower-std fixpoint held twice; pre-push green incl. expectations (891 tests); ledgers.nika --check with NIKAIA_WORK_LOG then workgate: Work green (benches/work.baseline not raised)
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: Found returns cross files: what a function is found to return (ADR-prover-found-facts-v1 D4, D9, D10) now holds at a call from another file of its package; each file's walks over fields and returns run once, before any file is proved.
+Issue: complete
+Friction: none
+Disk freed: none (target/nikaia-project-tests 2.1G, 35G free)
+Reviewed: 781b1e13d8b1cec36a24cb6f01a2a8a3cec7c8e725b404d5f1490f262dd8b6e0
+Pushed: local 7b022b40443187eaa545154e38590907a86ac93f
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwk9ubq9teP7QCErff
