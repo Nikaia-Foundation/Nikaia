@@ -1,0 +1,12 @@
+1. **Most time:** waiting on Kani runs. The `unwind(17)` symbolic execution of the whole map hit my 25-minute cap, and two wait loops were killed at the 10-minute background limit. The probe itself cost only a few turns: one to rebuild a stand-alone harness crate from a test program's emitted Rust, one for the `kmap` beside-crate reference, one for the missing `charon` submodule.
+2. **Looked up:** how to get a Kani-checkable crate from a Nikaia program (the emitted file in the user cache under `test-places/.../gen/program_test/program_test.rs`). I also looked up the map's `mut v` loop syntax, `for (_, mut v) in m` (a `*v` write does not parse), and that a test project needs a `src/*.nika`.
+3. **Checks:** `nikaia test --kani` on the probe, cargo kani 0.68.0 on the map crate and on a `catch_unwind`-only crate, and Kani `main` on both. Wasted: the first `nikaia test --kani`, since no harness was emitted so Kani checked nothing, and the `unwind(17)` run, which was beyond the issue's scope (a compile panic).
+4. **Brief change:** name the 5-line `catch_unwind` crate as the issue's probe. That would have skipped the map crate and gone straight to checking Kani `main`.
+5. **Issue judgement:**
+   - `wrong I7`: the issue blamed the map loop; any `std::panic::catch_unwind` reached from a harness causes the same panic.
+   - `broke I5`: the issue gave no harness, crate or command for its probe.
+   - `rules-gap`: an upstream fault has no rule asking the issue to search the tool's `main` or its issue tracker for an existing fix.
+   - `knowledge: Probes | a program's Kani crate is the emitted program_test.rs in ~/.cache/nikaia/test-places/<hash>/<n>-NAME/project/target/nikaia/gen/; standing alone it needs its __NIKAIA_PLACES beside-crate reference removed.`
+6. Fact: Core | Kani 0.68.0 crashes at intrinsics.rs:243 on any reached `catch_unwind` (stale `i32` return-type check); fixed in model-checking/kani f51993f, which no release holds as of 2026-12-19.
+   Fact: Core | Kani builds from source with `git submodule update --init --depth 1 charon`, then `cargo build-dev` (1.5 min), and runs with `PATH=<kani>/scripts:~/.kani/kani-0.68.0/bin:$PATH cargo kani`, reusing CBMC 6.11.0.
+7. Fact: Kani | On Kani main 9bf41c8, a harness over a two-insert TrustedMap with a `values_mut` bump verifies in 17.9 s at unwind(3), failing only the 16-lane `Fixed<u8, 16>::from_bytes` unwind check; at unwind(17) it still did not finish in 25 min (2026-12-19, develop 157f85e44).
