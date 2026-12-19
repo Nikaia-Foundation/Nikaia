@@ -873,7 +873,8 @@ fn sv_smt_search_cnf(
 	for clause in encoded.clauses {
 		sat.add_input(clause.lits, clause.id)
 	}
-	sat.pb_setup(encoded, p.pb == "cuts")
+	sat.pb_setup(encoded, p.pb == "cuts" || p.pb == "through")
+	sat.pb.through = p.pb == "through"
 	// The XORs the clauses spell out - `=` and `xor` over formulas, as the
 	// encoding writes them - join the search as rows of Gauss-Jordan
 	// elimination (ADR-solver-xor-v1 D7). With no restart to wait for, the

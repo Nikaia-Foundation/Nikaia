@@ -33,7 +33,7 @@ pub struct SvParams {
     pub(crate) cases: i64,
 }
 
-pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-6", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_family: String::from("turns"), hermite_period: 1, cube: false, lineality: String::from("both"), lineality_cases: 1048576, encode: false, pb: String::from("off"), encode_width: 16, encode_per_row: 512, encode_total: 50000, dense_width: 4, dense_share: 100, steps: 0, cases: 0 } }
+pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-7", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_family: String::from("turns"), hermite_period: 1, cube: false, lineality: String::from("both"), lineality_cases: 1048576, encode: false, pb: String::from("off"), encode_width: 16, encode_per_row: 512, encode_total: 50000, dense_width: 4, dense_share: 100, steps: 0, cases: 0 } }
 
 pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
     if name == "pipeline" {
@@ -57,7 +57,7 @@ pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
         return true;
     }
     if name == "pb" {
-        if value != "off" && value != "clauses" && value != "cuts" { return false; }
+        if value != "off" && value != "clauses" && value != "cuts" && value != "through" { return false; }
         p.pb = nikaia_std::block::Text::from(value.to_string());
         return true;
     }
@@ -162,7 +162,7 @@ pub(crate) fn sv_strategy_pick(f: &SvFeatures, base: &SvParams) -> SvParams {
     if p.cut_family == "turns" && f.disjunctions > 0 { p.cut_family = String::from("gomory"); }
     if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
         p.encode = true;
-        p.pb = String::from("cuts");
+        if f.bounded.mixed == 0 { p.pb = String::from("cuts"); }
     }
     let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width;
     if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share { p.pipeline = String::from("walk-first"); }
@@ -648,7 +648,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         let took = sv_params_set_all(&mut p, setting);
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: {}, noise {}, walk_first {}\n", setting, took, p.walk.noise, p.walk_first)));
     }
-    let expected = vec!["parameters sv-params-6", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
+    let expected = vec!["parameters sv-params-7", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

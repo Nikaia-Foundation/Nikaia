@@ -62,7 +62,12 @@ pub comptime SV_LOG_PREFIX: ref String = "sv:"
 /// one, else the new engine's: a proof is its log (`SvDriven::Proved`), a
 /// model or an unknown an `LgAnswer` as `lg_check` gives them. Nothing here
 /// is checked yet: the caller checks what it keeps.
-pub fn sv_ask(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvDriven sync {
+pub fn sv_ask(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvDriven sync {
 	let fm = lg_check(arena, facts, goal, budget)
 	if env::var(SV_ASK_COMPARE) != null {
 		return sv_ask_compared(arena, facts, goal, budget, fm)
@@ -109,7 +114,13 @@ fn sv_ask_counted(
 
 /// The debug mode: the new engine run beside Fourier-Motzkin's answer `fm`,
 /// each answer checked, the two compared; the answer `sv_ask` gives.
-fn sv_ask_compared(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, fm: LgAnswer) -> SvDriven sync {
+fn sv_ask_compared(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	fm: LgAnswer,
+) -> SvDriven sync {
 	let new = sv_smt_engine(arena, facts, goal, budget, "both").driven
 	let fm_kind = sv_ask_fm_kind(arena, facts, goal, fm)
 	let new_kind = sv_ask_new_kind(arena, facts, goal, new)
@@ -124,7 +135,12 @@ fn sv_ask_compared(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget:
 
 /// What Fourier-Motzkin's answer comes to once checked: `proved`,
 /// `refuted` or `unknown`; one that does not check stops the compiler.
-fn sv_ask_fm_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fm: ref LgAnswer) -> String {
+fn sv_ask_fm_kind(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	fm: ref LgAnswer,
+) -> String {
 	match fm {
 		LgAnswer::Proved { certificate } => {
 			let why = lg_verify(arena, facts, goal, certificate)
@@ -146,10 +162,16 @@ fn sv_ask_fm_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fm: ref 
 /// What the new engine's answer comes to once checked, as
 /// `sv_ask_fm_kind`; its log is replayed through its text, as the book
 /// reads it.
-fn sv_ask_new_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, new: ref SvDriven) -> String {
+fn sv_ask_new_kind(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	new: ref SvDriven,
+) -> String {
 	match new {
 		SvDriven::Proved(_, steps) => {
-			let read = sv_log_of(sv_log_text(steps.list())) ?? panic("sv_ask: the new engine's log does not read back")
+			let read = sv_log_of(sv_log_text(steps.list()))
+				?? panic("sv_ask: the new engine's log does not read back")
 			if !sv_log_verified(arena, facts, goal, read) {
 				panic("sv_ask: the new engine's log does not check")
 			}
@@ -173,7 +195,12 @@ fn sv_ask_new_kind(arena: ref TermArena, facts: ref Vec[i64], goal: i64, new: re
 
 /// **Whether `log` refutes the query of `facts` and `goal`'s negation**:
 /// the clauses `sv_cnf` makes of them, the log replayed by `sv_check`.
-pub fn sv_log_verified(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> bool sync {
+pub fn sv_log_verified(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	log: ref Vec[SvStep],
+) -> bool sync {
 	let mut why = lg_why()
 	let cnf = sv_cnf(arena, facts, goal, why) ?? return false
 	return sv_check(cnf.query, sv_steps_of(log)).ok
@@ -214,6 +241,9 @@ fn sv_step_text(step: ref SvStep) -> String {
 		},
 		SvStep::Combine(srcs, ks) => f"c{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}",
 		SvStep::Round(entry, d) => f"r{entry}/{d}",
+		SvStep::ClauseBound(entry, lits, srcs, ks) => {
+			f"b{entry}/{sv_u32s_text(lits)}/{sv_srcs_text(srcs)}/{sv_i64s_text(ks)}"
+		},
 		SvStep::Split(a, b) => f"s{sv_row_word(a)}/{sv_row_word(b)}",
 		SvStep::Extend(row, m, entry) => f"x{sv_row_word(row)}/{m}/{entry}",
 		SvStep::XorInput(k) => f"X{k}",
@@ -279,7 +309,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x", "X", "S", "C", "G"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -293,7 +323,10 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 		return SvStep::Input(sv_u32_of(fields[0]) ?? return null)
 	}
 	if kind == "l" && fields.len() == 2 {
-		return SvStep::Learn(sv_u32s_of(fields[0]) ?? return null, sv_u32s_of(fields[1]) ?? return null)
+		return SvStep::Learn(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
 	}
 	if kind == "d" && fields.len() == 1 {
 		return SvStep::Delete(sv_u32_of(fields[0]) ?? return null)
@@ -315,13 +348,30 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 		)
 	}
 	if kind == "c" && fields.len() == 2 {
-		return SvStep::Combine(sv_srcs_of(fields[0]) ?? return null, sv_i64s_of(fields[1]) ?? return null)
+		return SvStep::Combine(
+			sv_srcs_of(fields[0]) ?? return null,
+			sv_i64s_of(fields[1]) ?? return null,
+		)
 	}
 	if kind == "r" && fields.len() == 2 {
-		return SvStep::Round(sv_u32_of(fields[0]) ?? return null, text::parse_i64(fields[1]) ?? return null)
+		return SvStep::Round(
+			sv_u32_of(fields[0]) ?? return null,
+			text::parse_i64(fields[1]) ?? return null,
+		)
+	}
+	if kind == "b" && fields.len() == 4 {
+		return SvStep::ClauseBound(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+			sv_srcs_of(fields[2]) ?? return null,
+			sv_i64s_of(fields[3]) ?? return null,
+		)
 	}
 	if kind == "s" && fields.len() == 2 {
-		return SvStep::Split(sv_row_from(fields[0]) ?? return null, sv_row_from(fields[1]) ?? return null)
+		return SvStep::Split(
+			sv_row_from(fields[0]) ?? return null,
+			sv_row_from(fields[1]) ?? return null,
+		)
 	}
 	if kind == "X" && fields.len() == 1 {
 		return SvStep::XorInput(sv_u32_of(fields[0]) ?? return null)
@@ -434,7 +484,12 @@ pub comptime SV_TRIMMED_PREFIX: ref String = "st:"
 /// back from the empty clause to the steps it reaches, renumbered, the
 /// query's clauses not listed; `null` where `log` is no refutation of the
 /// query of `facts` and `goal`'s negation as `sv_cnf` makes it.
-pub fn sv_log_trimmed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref SvSteps) -> Vec[SvStep]? sync {
+pub fn sv_log_trimmed(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	log: ref SvSteps,
+) -> Vec[SvStep]? sync {
 	let mut why = lg_why()
 	let cnf = sv_cnf(arena, facts, goal, why) ?? return null
 	return sv_trim(cnf.query, log)
@@ -442,7 +497,12 @@ pub fn sv_log_trimmed(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log:
 
 /// **Whether a trimmed `log` refutes the query of `facts` and `goal`'s
 /// negation**, replayed by `sv_check_trimmed`.
-pub fn sv_trimmed_verified(arena: ref TermArena, facts: ref Vec[i64], goal: i64, log: ref Vec[SvStep]) -> bool sync {
+pub fn sv_trimmed_verified(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	log: ref Vec[SvStep],
+) -> bool sync {
 	let mut why = lg_why()
 	let cnf = sv_cnf(arena, facts, goal, why) ?? return false
 	return sv_check_trimmed(cnf.query, log).ok

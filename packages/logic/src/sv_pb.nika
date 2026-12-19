@@ -24,9 +24,13 @@
 //   coefficient `c = a_p` does not divide (`ℓ <= 1`), raised on each false
 //   one to a multiple of `c` (`ℓ >= 0`), and divided by `c` (`Round`), until
 //   it asserts a literal at a lower level. Every step is a bound entry the
-//   checker replays (`Combine`, `Round`). A reason that is a clause, a
-//   step that leaves `i64` or a conflict that does not stay at the current
-//   level falls back to clause learning.
+//   checker replays (`Combine`, `Round`). With `through`, a reason that is
+//   a clause is read as the bound `l1 + ... + lk >= 1` (`ClauseBound`, each literal's
+//   domain bound its guard; a two-literal clause linking two atoms of one
+//   column is followed to the reason of the other); without it, and for a
+//   clause with a literal over no two-valued column, a step that leaves
+//   `i64` or a conflict that does not stay at the current level, the
+//   conflict falls back to clause learning.
 use std::collections
 
 /// What the constraints did.
@@ -59,6 +63,9 @@ pub struct SvPb {
 	/// Whether the constraints are the whole query (`SvEncoded.pb_all`,
 	/// each made): the search then leaves out its partial theory checks.
 	pub whole: bool,
+	/// Whether a cut goes on through a clause's reason, read as a bound
+	/// (`SvParams.pb` `"through"`), rather than learning a clause there.
+	pub through: bool,
 	/// Per constraint: where its literals start in `lits`, how many, its
 	/// degree, its slack over the trail up to `head`, its largest
 	/// coefficient, its source and the source's multiplier.
@@ -100,6 +107,7 @@ fn sv_pb() -> SvPb {
 		on: false,
 		cuts: false,
 		whole: false,
+		through: false,
 		start: [],
 		size: [],
 		degree: [],
@@ -452,6 +460,103 @@ impl SvSat {
 		return name
 	}
 
+	/// The reason clause of variable `v` read as the bound `Σ ℓ >= 1`
+	/// (`ClauseBound`), each literal guarded by its column's domain bound
+	/// `ℓ >= 0`; its bound entry, or `-1` where `v` is a decision or at level
+	/// zero, or a literal is no constraint's.
+	fn pb_clause_bound(ref mut self, v: i64) -> i64 {
+		let mut at = v
+		let mut c: i64 = -1
+		let mut lits: Vec[u32] = []
+		// A two-literal reason over the column of `at` alone links two
+		// atoms of one meaning (an order literal and the query's atom):
+		// over the columns it is `0 >= 0`, so the reason of the other
+		// literal's variable is read instead, a few links at most.
+		let mut hops = 0
+		while true {
+			c = self.reason[at]
+			if c == -1 || self.level[at] == 0 || c <= sv_pb_reason() {
+				return -1
+			}
+			if c < -1 {
+				// Implied by an XOR row: its clause is written now.
+				c = self.xor_reason(at)
+			}
+			let size = self.arena[c] as i64
+			lits = []
+			for k in 0..<size {
+				lits.push(self.arena[c + 3 + k])
+			}
+			if size != 2 || hops >= 4 {
+				break
+			}
+			let first = self.book.lit_bound(lits[0]) ?? return -1
+			let second = self.book.lit_bound(lits[1]) ?? return -1
+			if first.row.cols.len() != 1 || first.row.cols != second.row.cols {
+				break
+			}
+			let p = if sv_sat_var(lits[0]) == at { lits[1] } else { lits[0] }
+			at = sv_sat_var(p)
+			hops += 1
+		}
+		lits.sort()
+		lits.dedup()
+		// The literals false at level zero leave first, by reverse unit
+		// propagation over their units: a guard's or a row's atom, which a
+		// constraint's clause carries, is over no one two-valued column.
+		let mut kept: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		for l in lits {
+			let u = sv_sat_var(l)
+			if self.level[u] == 0 && self.lit_value(l) != 0 {
+				if self.lit_value(l) > 0 || self.unit[u] < 0 {
+					return -1
+				}
+				hints.push(self.unit[u] as u32)
+			} else {
+				kept.push(l)
+			}
+		}
+		let mut entry = self.clause_id(c)
+		if hints.len() > 0 {
+			hints.push(entry)
+			entry = self.book.log.learn(kept.clone(), hints)
+		}
+		lits = kept
+		let mut guards: Vec[SvSrc] = []
+		let mut ks: Vec[i64] = []
+		for l in lits {
+			// The guard `row_l - 1 <= 0`: an order literal's domain bound,
+			// else the domain bound of the one two-valued column of the
+			// literal's row, `x - high <= 0` where the row rises with `x`
+			// and `low - x <= 0` where it falls.
+			if (l as i64) < self.pb.nn_k.len() && self.pb.nn_k[l as i64] != 0 {
+				guards.push(SvSrc::Lit(self.pb.nn_lit[l as i64]))
+				ks.push(self.pb.nn_k[l as i64])
+				continue
+			}
+			let b = self.book.lit_bound(l) ?? return -1
+			if b.row.cols.len() != 1 {
+				return -1
+			}
+			let x = b.row.cols[0] as i64
+			if x >= self.pb.col_var.len() || self.pb.col_var[x] < 0 {
+				return -1
+			}
+			let o = self.pb.col_var[x]
+			let k = b.row.ks[0]
+			let n = if k > 0 { 2 * o } else { 2 * o + 1 }
+			let m = self.pb.nn_k[n].checked_mul(if k > 0 { k } else { 0 - k }) ?? return -1
+			if m == 0 {
+				return -1
+			}
+			guards.push(SvSrc::Lit(self.pb.nn_lit[n]))
+			ks.push(m)
+		}
+		let made = self.book.clause_bound(entry, lits, guards, ks) ?? return -1
+		return made as i64
+	}
+
 	/// The level bound `form` asserts a literal at once the levels above it
 	/// are undone, the lowest there is; `-1` where it asserts none yet, `-2`
 	/// where it does not conflict or conflicts below the current level.
@@ -574,8 +679,18 @@ impl SvSat {
 				}
 			}
 			if self.reason[v] > sv_pb_reason() {
-				self.pb.stats.clause_reasons += 1
-				return false
+				// A clause's reason, read as the bound `Σ ℓ >= 1`.
+				let cb = if self.pb.through { self.pb_clause_bound(v) } else { -1 }
+				if cb < 0 {
+					self.pb.stats.clause_reasons += 1
+					return false
+				}
+				id = self.book.combine([SvSrc::Fact(id), SvSrc::Fact(cb as u32)], [1, weight])
+					?? return false
+				self.bump_var(v)
+				steps += 1
+				resolved = true
+				continue
 			}
 			let r = sv_pb_reason() - self.reason[v]
 			let at = self.pb.start[r]

@@ -508,7 +508,8 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     }
     for lemma in pre.lemmas.iter() { sat.add_input(&lemma.lits, lemma.id); }
     for clause in encoded.clauses.iter() { sat.add_input(&clause.lits, clause.id); }
-    sat.pb_setup(&encoded, p.pb == "cuts");
+    sat.pb_setup(&encoded, p.pb == "cuts" || p.pb == "through");
+    sat.pb.through = p.pb == "through";
     let mut xors: Vec<SvXor> = vec![];
     let mut entries: Vec<u32> = vec![];
     for g in sv_xor_gather(&cnf.query.clauses, 5) {

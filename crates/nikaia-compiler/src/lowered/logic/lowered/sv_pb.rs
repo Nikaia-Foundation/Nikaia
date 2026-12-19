@@ -25,6 +25,7 @@ pub struct SvPb {
     pub on: bool,
     pub cuts: bool,
     pub whole: bool,
+    pub through: bool,
     pub(crate) start: Vec<i64>,
     pub(crate) size: Vec<i64>,
     pub(crate) degree: Vec<i64>,
@@ -48,7 +49,7 @@ pub struct SvPb {
     pub stats: SvPbStats,
 }
 
-pub(crate) fn sv_pb() -> SvPb { SvPb { on: false, cuts: false, whole: false, start: vec![], size: vec![], degree: vec![], slack: vec![], most: vec![], src: vec![], sign: vec![], lits: vec![], coefs: vec![], occ: vec![], occ_k: vec![], nn_lit: vec![], nn_k: vec![], col_var: vec![], col_low: vec![], pos: vec![], head: 0, pending: vec![], conflict: -1, mark: vec![], stats: SvPbStats { constraints: 0, propagations: 0, conflicts: 0, cuts: 0, fallbacks: 0, steps: 0, clause_reasons: 0, too_large: 0 } } }
+pub(crate) fn sv_pb() -> SvPb { SvPb { on: false, cuts: false, whole: false, through: false, start: vec![], size: vec![], degree: vec![], slack: vec![], most: vec![], src: vec![], sign: vec![], lits: vec![], coefs: vec![], occ: vec![], occ_k: vec![], nn_lit: vec![], nn_k: vec![], col_var: vec![], col_low: vec![], pos: vec![], head: 0, pending: vec![], conflict: -1, mark: vec![], stats: SvPbStats { constraints: 0, propagations: 0, conflicts: 0, cuts: 0, fallbacks: 0, steps: 0, clause_reasons: 0, too_large: 0 } } }
 
 pub(crate) fn sv_pb_reason() -> i64 { -4294967296i64 }
 
@@ -280,6 +281,68 @@ impl SvSat {
         { let __nikaia_stored = name; (self.reason)[nikaia_std::index::at(v)] = __nikaia_stored; }
         name
     }
+    pub(crate) fn pb_clause_bound(&mut self, v: i64) -> i64 {
+        let mut at = v;
+        let mut c: i64 = -1;
+        let mut lits: Vec<u32> = vec![];
+        let mut hops = 0;
+        loop {
+            c = *(&self.reason[nikaia_std::index::at(at)]);
+            if c == -1 || *(&self.level[nikaia_std::index::at(at)]) == 0 || c <= sv_pb_reason() { return -1; }
+            if c < -1 { c = self.xor_reason(at); }
+            let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
+            lits = vec![];
+            for k in 0..size { lits.push(*(&self.arena[nikaia_std::index::at(c + 3 + k)])); }
+            if size != 2 || hops >= 4 { break; }
+            let first = match self.book.lit_bound(*unsafe { nikaia_std::proven::read(&lits, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+            let second = match self.book.lit_bound(*unsafe { nikaia_std::proven::read(&lits, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+            if first.row.cols.len() != 1 || first.row.cols != second.row.cols { break; }
+            let p = if sv_sat_var(*unsafe { nikaia_std::proven::read(&lits, (0) as usize) }) == at { *unsafe { nikaia_std::proven::read(&lits, (1) as usize) } } else { *unsafe { nikaia_std::proven::read(&lits, (0) as usize) } };
+            at = sv_sat_var(p);
+            hops += 1;
+        }
+        lits.sort();
+        lits.dedup();
+        let mut kept: Vec<u32> = vec![];
+        let mut hints: Vec<u32> = vec![];
+        for l in lits.iter() {
+            let l = *l;
+            let u = sv_sat_var(l);
+            if *(&self.level[nikaia_std::index::at(u)]) == 0 && self.lit_value(l) != 0 {
+                if self.lit_value(l) > 0 || *(&self.unit[nikaia_std::index::at(u)]) < 0 { return -1; }
+                hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(u)])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            } else { kept.push(l); }
+        }
+        let mut entry = self.clause_id(c);
+        if !hints.is_empty() {
+            hints.push(entry);
+            entry = self.book.log.learn(kept.copy_owned(), hints);
+        }
+        lits = kept;
+        let mut guards: Vec<SvSrc> = vec![];
+        let mut ks: Vec<i64> = vec![];
+        for l in lits.iter() {
+            let l = *l;
+            if (l as i64) < self.pb.nn_k.len() as i64 && *unsafe { nikaia_std::proven::read(&self.pb.nn_k, (l as i64) as usize) } != 0 {
+                guards.push(SvSrc::Lit(*(&self.pb.nn_lit[nikaia_std::index::at(l as i64)])));
+                ks.push(*unsafe { nikaia_std::proven::read(&self.pb.nn_k, (l as i64) as usize) });
+                continue;
+            }
+            let b = match self.book.lit_bound(l) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+            if b.row.cols.len() != 1 { return -1; }
+            let x = *unsafe { nikaia_std::proven::read(&b.row.cols, (0) as usize) } as i64;
+            if x >= self.pb.col_var.len() as i64 || *unsafe { nikaia_std::proven::read(&self.pb.col_var, (x) as usize) } < 0 { return -1; }
+            let o = *unsafe { nikaia_std::proven::read(&self.pb.col_var, (x) as usize) };
+            let k = *(&b.row.ks[0]);
+            let n = if k > 0 { 2 * o } else { 2 * o + 1 };
+            let m = match (*(&self.pb.nn_k[nikaia_std::index::at(n)])).checked_mul(if k > 0 { k } else { 0 - k }) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+            if m == 0 { return -1; }
+            guards.push(SvSrc::Lit(*(&self.pb.nn_lit[nikaia_std::index::at(n)])));
+            ks.push(m);
+        }
+        let made = match self.book.clause_bound(entry, lits, guards, ks) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        made as i64
+    }
     pub(crate) fn pb_asserting(&self, form: &SvPbForm) -> i64 {
         let current = self.decision_level();
         let mut slack = 0 - form.degree;
@@ -359,8 +422,16 @@ impl SvSat {
             let mut weight: i64 = 0;
             for i in 0..form.lits.len() as i64 { if *unsafe { nikaia_std::proven::read(&form.lits, (i) as usize) } == p ^ 1u32 { weight = *(&form.coefs[(i) as usize]); } }
             if *(&self.reason[nikaia_std::index::at(v)]) > sv_pb_reason() {
-                self.pb.stats.clause_reasons += 1;
-                return false;
+                let cb = if self.pb.through { self.pb_clause_bound(v) } else { -1 };
+                if cb < 0 {
+                    self.pb.stats.clause_reasons += 1;
+                    return false;
+                }
+                id = { let __nikaia_value = match self.book.combine(vec![SvSrc::Fact(id), SvSrc::Fact(u32::try_from(cb).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))], vec![1, weight]) { Some(__nikaia_value) => __nikaia_value, None => return false }; __nikaia_value };
+                self.bump_var(v);
+                steps = unsafe { nikaia_std::proven::add::<i64>(steps, 1) };
+                resolved = true;
+                continue;
             }
             let r = sv_pb_reason() - *unsafe { nikaia_std::proven::read(&self.reason, (v) as usize) };
             let at = *(&self.pb.start[nikaia_std::index::at(r)]);
