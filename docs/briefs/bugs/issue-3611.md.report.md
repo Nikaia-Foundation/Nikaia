@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-compiler/src/bounds_walk.nika crates/nikaia-compiler/src/prover_state.nika crates/nikaia-compiler/src/prover_walk.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/prover_state.rs crates/nikaia-compiler/src/lowered/prover_walk.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/a_while_body_never_reached_is_not_refuted.nika tests/compiler/tests/a_while_body_never_reached_is_not_refuted.stdout tests/compiler/tests/known/a_while_body_never_reached_is_not_refuted.nika tests/compiler/tests/known/a_while_body_never_reached_is_not_refuted.stdout crates/nikaia-compiler/src/bounds_proven.nika crates/nikaia-compiler/src/lowered/bounds_proven.rs
+Commit: A loop body its invariants never reach is not refuted, and an empty divisor range bounds nothing
+Body: Cause traced: every NK1207 refutation (prover_refuted_check, prover_i64_refuted_check in prover_walk.nika; an_assert, precondition_call, unwritten_call in prover_state.nika) asked refuting_values on scope.facts alone, which lack the loop invariant (j >= 0 sits only in the LoopRecord that through_loops reads), so `while j < xs.len()` on an empty xs refuted `xs[j]` with j = -1. New ProverState::refuted_through_loops asks again with the invariants (known_through_loops, split out of through_loops); facts the invariants make unsat have no model, so a never-reached point is not refuted. unwritten_call became `ref mut self` for it. Second defect on the same path, fixed here: `s += 100 / (j + 1)` in that loop panicked the compiler (divide by zero, bounding_range BinaryOp::Div in bounds_walk.nika on the empty range d1 = 1, d2 = 0); an empty range now bounds nothing. WALK_VERSION 5.0 -> 6.0 (a kept walk may hold a false refutation). Formatting of bounds_walk.nika and prover_state.nika committed alone first.
+Fixes: #3611
+Tests: tests/compiler/tests/a_while_body_never_reached_is_not_refuted (6 shapes: the issue's 4 index forms, an assert, a division) committed first as a known defect, failed on the unfixed compiler (compiler panic in bounds_walk.rs), moved by `nikaia test --known`, passes --both-settings; probes `[5]` still prints 5, `xs[j-1]`/`xs[j+5]` in `while j < 3` behave as on $NIKAIA_OLD (runtime stop, no refusal); pre-push green incl. expectations (946 tests) and walk-version; clippy -p nikaia-compiler clean; lower-std fixpoint stable
+Gate: green
+Deviation: none
+Found: A write through `ref self` passes the checker and stops in rustc as NK1343, where a plain `ref` parameter draws NK1138: `struct C {\n\tn: i64,\n}\nimpl C {\n\tfn bump(ref mut self) -> i64 {\n\t\tself.n += 1\n\t\treturn self.n\n\t}\n\tfn look(ref self) -> i64 {\n\t\treturn self.bump()\n\t}\n}\nfn main() throws {\n\tlet mut c = C { n: 1 }\n\tprintln(f"{c.look()}")\n}` gives `error[NK1343]: Internal compiler error ... cannot borrow self as mutable, as it is not declared as mutable` at `self.bump()`; `self.n += 1` inside `look(ref self)` gives the same NK1343; `fn f(c: ref C) { c.n += 1 }` gives NK1138 (ADR-views-v5 D3). Should be refused by the checker like NK1138. Cause traced: check_function_frame in check_function.nika binds `self` with CheckLocal::free and never sets without_mut for a `ref self` receiver, so a_changed_binding_says_mut (check_reports.nika) says nothing; NK1138's message and help name a parameter list, so the receiver wording needs choosing
+Needs: none
+Changelog: A `while` loop whose body is never reached is no longer refused with NK1207, and a division in such a body no longer crashes the compiler
+Issue: complete
+Friction: none
+Reviewed: 381d3f0af9ad4da0f01c70ac5dca4841dc38501e97f463be82c5cd3655971a59
+Pushed: local 8195f4a87eeae5f88da73d585a7192d51256819c
+Disk freed: none (cache 567M, / 45G free)
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9
