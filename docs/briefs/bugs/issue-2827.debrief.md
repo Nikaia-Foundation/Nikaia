@@ -1,0 +1,15 @@
+1. **Most turns:** judging whether this was a fix that fits one run or a redesign. That meant reading ADR-321 D3, D4 and D11, then `comptime_value_computed`, `comptime_computed` and the Rust `compute` that calls them, to see that the checker asks for values one at a time. The reproduction itself took one call. The whole run was about 15 calls and about $0.60.
+2. **Looked up:** where in `comptime_run.rs` the checker calls into the computation, and the text of ADR-321 D4, D5, D11 and D13. Neither the issue nor the facts gave these. The brief could have named `comptime_run.rs` `compute` as the entry point and quoted D4 and D11.
+3. **Checks run:** the binary's age against HEAD, `where.nika` on two names, the file outline, and a three-value scratch package with its directory timestamps. None was wasted. I chose not to rerun the Found's 116 s cold `tests/build-time` probe, because the small package showed the same thing in 1 s.
+4. **One change:** the driver should not file `ready` from a `Found:` that says the fix is "a redesign that does not fit this run". It should file it as `decision`, or as a request for a planning brief. The builder's run then becomes only a reproduction.
+5. **What the issue lacked:**
+   - `broke I9`: it has only the generic reproduce/fix/test items for a redesign over several passes. There are no items, one per pass, that settle the batch's choices (fallback for one bad value, how a stop works in a shared run, ordering, cache key, one crate per home package).
+   - `broke I8a`: it gives no estimate of what a batch saves (a rustc compile and link per crate against the shared library) compared with 116 s for 37 values.
+   - `knowledge: Core | A comptime's directory under target/nikaia/build-time/comptime/ is written only on a miss in the per-value cache, so a reproduction needs function bodies changed from the last run (a constant made from date +%s works), not a fresh NIKAIA_CACHE_DIR.`
+6. Fact: Core | A `Found:` that says its own fix "does not fit this run" still arrives as a `ready` bug brief; check that sentence first and report blocked with the open choices, rather than starting the redesign.
+7. Topic section (new, "Build-time runs"):
+   - Fact: Build-time runs | Values are computed one at a time: `crates/nikaia/src/comptime_run.rs` `compute` → `comptime_tree.nika` `comptime_value_computed` (per-value cache, #2149) → `comptime_computed` (`sub_program`, `comptime_driven`, `cr_with_driver`, `host.run_comptime`); `comptime_bundle.nika` builds the shared library (ADR-321 D3).
+   - Fact: Build-time runs | 2026-12-01, HEAD 69e21888d: a three-comptime scratch package gave 3 crates (main.rs, run, answer each) in about 1 s in total; the measure is `find target/nikaia/build-time/comptime -name main.rs | wc -l` after `nikaia run`.
+   - Fact: Build-time runs | The Found's figure (116 s, 37 crates, cold `tests/build-time`, commit 60d45569c) is the cost a batch would cut.
+
+One slip of mine: the large constant in the report's `Body:` snippet was typed in afterwards, not copied from the file that ran (the real file used `$(date +%s)`). The report says so.
