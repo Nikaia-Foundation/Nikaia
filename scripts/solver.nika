@@ -2227,7 +2227,7 @@ fn solver_sat_sources(source: String) -> Vec[SolverSatSource] {
 
 // Whether `s` is `n` lowercase hexadecimal digits.
 fn solver_hex(s: String, n: i64) -> bool {
-	if s.len() != n { return false }
+	if s.bytes.len() != n { return false }
 	for c in s.scalars {
 		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
 	}
