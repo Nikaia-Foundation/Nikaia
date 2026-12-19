@@ -2380,6 +2380,13 @@ panics = true
 touches = []
 signature = "(ref self, id: i64, mut out: Vec[SolverTerm]) -> i64"
 
+[fn."TermArena::counted"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, id: i64) -> bool"
+
 [fn."TermArena::empty"]
 pub = true
 sync = true
@@ -2604,6 +2611,13 @@ panics = true
 touches = []
 views = ["name: borrowed"]
 signature = "(ref mut self, name: ref String) -> i64"
+
+[fn."TermArena::var_number"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> i64"
 
 [fn."TermArena::variable_count"]
 pub = true

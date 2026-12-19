@@ -2898,8 +2898,10 @@ fn bounding_shape(arena: ref logic::TermArena, id: i64, mut fresh: Vec[i64], mut
 		},
 		logic::SolverTerm::Bool(v) => out.push(if v { 12 } else { 11 }),
 		logic::SolverTerm::Var(name) => {
-			let n = arena.variable_id(name) ?? -1
-			if name.contains("#") || name.contains("@") {
+			// By the node, not the name: a question's every name was sought
+			// in the arena's map (#3399).
+			let n = arena.var_number(id)
+			if name.contains('#') || name.contains('@') {
 				let at = match fresh.iter().position(fn(seen) { seen == n }) {
 					null => {
 						fresh.push(n)
@@ -4787,6 +4789,17 @@ fn bounding_reads_other(walk: ref BoundsWalk, term: i64, own: ref String) -> boo
 
 /// Whether `term` reads `name`, its length or a path of fields from it.
 fn bounding_touches(walk: ref BoundsWalk, term: i64, name: ref String) -> bool {
+	// By the numbers the term reads where they are counted: no set of its
+	// names is made per question (#3399).
+	if walk.arena.counted(term) {
+		for n in walk.arena.variable_ids(term) {
+			let v = walk.arena.variable_name(n)
+			if path_within(v, name) || bounding_in_elements(v, name) {
+				return true
+			}
+		}
+		return false
+	}
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	walk.arena.variables(term, read)
 	for v in read {
@@ -4800,6 +4813,11 @@ fn bounding_touches(walk: ref BoundsWalk, term: i64, name: ref String) -> bool {
 /// **A path through an element** (`t.slots[at].sum`) is part of the list it
 /// indexes and reads the name it is indexed by: it moves when either does.
 fn bounding_in_elements(path: ref String, name: ref String) -> bool {
+	// A path that indexes nothing is in no element: the two texts below
+	// are not made for it (#3399).
+	if !path.contains('[') {
+		return false
+	}
 	return path.starts_with(f"{name}[") || path.contains(f"[{name}]")
 }
 
