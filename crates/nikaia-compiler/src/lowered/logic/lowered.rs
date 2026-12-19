@@ -224,6 +224,17 @@ mod sv_hermite_lowered {
 pub use sv_hermite_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_lattice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_lattice.rs");
+}
+#[allow(unused_imports)]
+pub use sv_lattice_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_lemma_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -483,6 +494,10 @@ pub mod sv_hermite {
     #[allow(unused_imports)]
     pub use super::{SvHnf};
 }
+pub mod sv_lattice {
+    #[allow(unused_imports)]
+    pub use super::{SvLattice, SvLll};
+}
 pub mod sv_lemma {
     #[allow(unused_imports)]
     pub use super::{SvLemma, sv_lemma_alethe};
@@ -562,6 +577,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_lattice_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_num_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_row_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -613,4 +629,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f63c200ce0ff3c3b0a444fae5cb368228614b3dcf7a9d5cb28da74144a71f024";
+pub const LOWERED_DIGEST: &str = "ed35240bee62763d2c0b5e7d397f547f3da8050221e49fa5e7a3aeddd0806419";
