@@ -1,0 +1,29 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 226ec60a)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 226ec60a)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 13078
+BACKUP 30ba84d5 and docs/briefs/lowering pushed to drive-backup/lowering
+QUEUED #2831 lowering
+QUEUED #3091 lowering
+QUEUED #3252 lowering
+QUEUED #3399 lowering
+QUEUED #3570 lowering
+QUEUED #3575 lowering
+QUEUED #3600 lowering
+QUEUED #3995 lowering
+QUEUED-FLAG +#2831
+QUEUED-FLAG +#3091
+QUEUED-FLAG +#3252
+QUEUED-FLAG +#3399
+QUEUED-FLAG +#3570
+QUEUED-FLAG +#3575
+QUEUED-FLAG +#3600
+QUEUED-FLAG +#3995
+BINS 30ba84d5154d made
+builder done c6534d77 report /home/user/Nikaia/docs/briefs/lowering/issue-2831.md.report.md cost 0.9544229999999999 turns 30
+BACKUP c6534d77 and docs/briefs/lowering pushed to drive-backup/lowering
+BACKUP c6534d77 and docs/briefs/lowering pushed to drive-backup/lowering
+MERGE skipped before the next issue: develop red at 84c38e6b
+BINS c6534d77f598 made
+builder done 07930c15 report /home/user/Nikaia/docs/briefs/lowering/issue-3091.md.report.md cost 2.3224617999999992 turns 64
+COMMENT #3092 issue-3091
