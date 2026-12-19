@@ -8243,6 +8243,10 @@ fn items_kinds(items: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) -> Ki
 }
 
 fn field_kinds(expr: ref Expr, base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
+	// **A field read reads its base**, as a method's receiver and a cut do
+	// (ADR-views-v5 D5, ADR-320 D11, #4090): `a.bytes` names `a` for no
+	// keeping, so `let n = a.bytes; let t = a; return t` still lends `a`.
+	walk.read_here = true
 	let whole = tier_expr(base, ask, walk)
 	let place = place_of(expr, ask, walk)
 	if place == null {

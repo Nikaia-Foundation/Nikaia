@@ -5170,6 +5170,7 @@ pub(crate) fn items_kinds(items: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn field_kinds(expr: &Expr, base: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+    walk.read_here = true;
     let whole = tier_expr(base, ask, walk);
     let place = place_of(expr, ask, walk);
     if place.is_none() {
