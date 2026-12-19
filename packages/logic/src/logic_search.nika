@@ -265,8 +265,78 @@ fn lg_compared(arena: ref TermArena, a: i64, b: i64, op: i64, values: ref collec
     return x != y
 }
 
+/// A Boolean term's value under `values` by a walk of the term as a tree,
+/// counting its nodes in `visits`: 1 true, 0 false, 2 no value, 3 the walk
+/// passed 512 nodes. Most queries are small trees, where a walk
+/// without the memo of `lg_bool_known` is cheaper; a shared DAG (an XOR
+/// chain) stops at the budget and is evaluated with the memo.
+fn lg_bool_tree(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut visits: i64) -> i64 {
+    visits += 1
+    if visits > 512 {
+        return 3
+    }
+    let node = arena.nodes[id]
+    return match node {
+        SolverTerm::Bool(x) => if x { 1 } else { 0 },
+        SolverTerm::Not(a) => {
+            let x = lg_bool_tree(arena, a, values, visits)
+            if x < 2 { 1 - x } else { x }
+        },
+        SolverTerm::And(parts) => lg_parts_tree(arena, parts, values, visits, 1),
+        SolverTerm::Or(parts) => lg_parts_tree(arena, parts, values, visits, 0),
+        SolverTerm::Le(a, b) => lg_code(lg_compared(arena, a, b, 1, values)),
+        SolverTerm::Lt(a, b) => lg_code(lg_compared(arena, a, b, 0, values)),
+        SolverTerm::Ge(a, b) => lg_code(lg_compared(arena, a, b, 3, values)),
+        SolverTerm::Gt(a, b) => lg_code(lg_compared(arena, a, b, 2, values)),
+        SolverTerm::Eq(a, b) => lg_code(lg_compared(arena, a, b, 4, values)),
+        SolverTerm::Ne(a, b) => lg_code(lg_compared(arena, a, b, 5, values)),
+        else => 2,
+    }
+}
+
+/// The conjunction (`unit` 1) or disjunction (`unit` 0) of `parts` as a code
+/// of `lg_bool_tree`; no value or the budget ends the walk at once.
+fn lg_parts_tree(arena: ref TermArena, parts: ref Vec[i64], values: ref collections::BTreeMap[String, i64], mut visits: i64, unit: i64) -> i64 {
+    let mut result = unit
+    for part in parts {
+        let x = lg_bool_tree(arena, part, values, visits)
+        if x >= 2 {
+            return x
+        }
+        if x != unit {
+            result = x
+        }
+    }
+    return result
+}
+
+fn lg_code(value: bool?) -> i64 {
+    let x = value ?? return 2
+    return if x { 1 } else { 0 }
+}
+
 /// Whether `model` makes every fact of the query true and its goal false.
+/// The facts and the goal are walked as trees first (`lg_bool_tree`); past
+/// its budget the walk starts again with the memo.
 pub fn lg_verify_model(arena: ref TermArena, facts: ref Vec[i64], goal: i64, model: ref LgModel) -> bool sync {
+    let mut visits: i64 = 0
+    let mut walked = true
+    for fact in facts {
+        let held = lg_bool_tree(arena, fact, model.values, visits)
+        if held == 3 {
+            walked = false
+            break
+        }
+        if held != 1 {
+            return false
+        }
+    }
+    if walked {
+        let goal_code = lg_bool_tree(arena, goal, model.values, visits)
+        if goal_code != 3 {
+            return goal_code == 0
+        }
+    }
     let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
     for fact in facts {
         let held = lg_bool_known(arena, fact, model.values, known)
