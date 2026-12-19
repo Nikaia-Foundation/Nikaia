@@ -162,7 +162,8 @@ impl CheckState {
         match ret_type {
             Some(written) => {
                 let result = host.type_of(written);
-                if !a_copied_part(&result, &self.copies_in_the_package) || self.copy_holds_a_view(&result, 0) { return false; }
+                if self.copy_holds_a_view(&result, 0) { return false; }
+                if !a_copied_part(&result, &self.copies_in_the_package) && self.copy_holds_a_view(&Ty::Named { name: nikaia_std::block::Text::from(owner.to_string()), args: vec![], view: false }, 0) { return false; }
             },
             None => { },
         }
