@@ -8590,6 +8590,78 @@ sync = true
 touches = []
 signature = "(self: ref Connection) -> String"
 
+# Who is on the other end, as an address and a port
+# ([ADR-ip-address-v1](../../docs/specification/adr/adr-ip-address-v1.md) D3):
+# the one conversion from the host's socket address, with no decision in it
+# (ADR-platform-layer-v1 D2, D5).
+[fn."net::Connection::peer_addr"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref Connection) -> (net::IpAddr, i64)"
+
+# **An IP address** ([ADR-ip-address-v1](../../docs/specification/adr/adr-ip-address-v1.md)
+# D1, D2): its four or sixteen bytes, compared and hashed by them, a map's key.
+# Written in Nikaia, `src/runtime/ip_address.nika`; its Rust has the layout of
+# `std::net::IpAddr`.
+[type."net::IpAddr"]
+pub = true
+crosses = true
+compares = true
+copies = true
+equates = true
+hashes = true
+variants = ["V4(Array[u8, 4])", "V6(Array[u8, 16])"]
+
+# The address `text` writes (D2): a dotted quad, each part 0 to 255 with no
+# leading zero, or an IPv6 address in RFC 4291 text (`::`, an embedded
+# dotted quad); `null` where it is not one. `text` is a whole `Bytes`, a
+# text's `bytes` or a piece of either.
+[fn."net::IpAddr::parse"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(text: ref Bytes) -> net::IpAddr?"
+
+# The address with its first `bits` bits kept and the rest zero (D2): 0 to
+# 32 for an IPv4 address, 0 to 128 for an IPv6 one. Outside that it panics,
+# and a constant outside it is refused (`NK1401`).
+[fn."net::IpAddr::mask"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr, bits: i64) -> net::IpAddr"
+
+# Whether it is an IPv4 address.
+[fn."net::IpAddr::is_v4"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr) -> bool"
+
+# Whether it is an IPv6 address.
+[fn."net::IpAddr::is_v6"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr) -> bool"
+
+# Its text (D2): the dotted quad, or RFC 5952's form of an IPv6 address
+# (lower case, the longest run of two or more zero groups as `::`, the first
+# where runs tie, an IPv4-mapped address as `::ffff:a.b.c.d`). A hole of an
+# `f"…"` writes the same.
+[fn."net::IpAddr::to_text"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr) -> String"
+
 # **The one place a protocol accepts** ([ADR-326](../../docs/specification/adr/adr-326.md)
 # D1): `handler` is kept, because each connection's task calls it after this
 # call has gone on accepting. It ends only where the address cannot be bound
