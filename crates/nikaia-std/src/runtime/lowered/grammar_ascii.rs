@@ -147,7 +147,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
                 { let __nikaia_stored = u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); (buf)[(offset) as usize] = __nikaia_stored; }
                 let scanned = class.run(&Bytes(buf.copy_owned()));
                 let defined = by_byte(&class, &buf);
-                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: byte {byte} at offset {offset}\")", Some(&(format!("{}: byte {} at offset {}", nikaia_std::text::escape_control(&format!("{}", name)), nikaia_std::text::escape_control(&format!("{}", byte)), nikaia_std::text::escape_control(&format!("{}", offset))))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
+                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: byte {byte} at offset {offset}\")", Some(&(format!("{}: byte {} at offset {}", nikaia_std::text::escape_control(&format!("{}", name)), byte, offset))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
             }
         }
     }
@@ -161,7 +161,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
                 let buf: Vec<u8> = vec![u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); nikaia_std::count::of(len)];
                 let scanned = class.run(&Bytes(buf.copy_owned()));
                 let defined = by_byte(&class, &buf);
-                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: {len} x {byte}\")", Some(&(format!("{}: {} x {}", nikaia_std::text::escape_control(&format!("{}", name)), nikaia_std::text::escape_control(&format!("{}", len)), nikaia_std::text::escape_control(&format!("{}", byte))))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
+                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: {len} x {byte}\")", Some(&(format!("{}: {} x {}", nikaia_std::text::escape_control(&format!("{}", name)), len, byte))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
             }
         }
     }
@@ -182,7 +182,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     for (input, expect) in cases.iter() {
         let expect = *expect;let input = *input;
         let n = IDENT.run_or_wide(input, &mut |c| { c.is_alphanumeric() });
-        if !(n == expect) { nikaia_std::abort::assertion_failed("assert(n == expect; message: f\"{input}: {n}\")", Some(&(format!("{}: {}", nikaia_std::text::escape_control(&format!("{}", input)), nikaia_std::text::escape_control(&format!("{}", n))))), &[("n", (&&nikaia_std::abort::Operand(&(n))).shown()), ("expect", (&&nikaia_std::abort::Operand(&(expect))).shown()), ]) };
+        if !(n == expect) { nikaia_std::abort::assertion_failed("assert(n == expect; message: f\"{input}: {n}\")", Some(&(format!("{}: {}", input, nikaia_std::text::escape_control(&format!("{}", n))))), &[("n", (&&nikaia_std::abort::Operand(&(n))).shown()), ("expect", (&&nikaia_std::abort::Operand(&(expect))).shown()), ]) };
         if !(is_boundary(input, n)) { nikaia_std::abort::assertion_failed("assert(is_boundary(input, n))", None, &[]) };
     }
     Ok(())
@@ -193,7 +193,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     for input in inputs.iter() {
         let taken: String = input.chars().take_while(|&c| { c.is_alphanumeric() || c == '_' }).collect();
         let n = IDENT.run_or_wide(input, &mut |c| { c.is_alphanumeric() });
-        if !(n == taken.len() as i64) { nikaia_std::abort::assertion_failed("assert(n == taken.len(); message: f\"{input}: {n}\")", Some(&(format!("{}: {}", nikaia_std::text::escape_control(&format!("{}", input)), nikaia_std::text::escape_control(&format!("{}", n))))), &[("n", (&&nikaia_std::abort::Operand(&(n))).shown()), ("taken.len()", (&&nikaia_std::abort::Operand(&(taken.len() as i64))).shown()), ]) };
+        if !(n == taken.len() as i64) { nikaia_std::abort::assertion_failed("assert(n == taken.len(); message: f\"{input}: {n}\")", Some(&(format!("{}: {}", input, nikaia_std::text::escape_control(&format!("{}", n))))), &[("n", (&&nikaia_std::abort::Operand(&(n))).shown()), ("taken.len()", (&&nikaia_std::abort::Operand(&(taken.len() as i64))).shown()), ]) };
     }
     Ok(())
 }
@@ -207,7 +207,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
                 { let __nikaia_stored = u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); (buf)[(offset) as usize] = __nikaia_stored; }
                 let scanned = class.run_not(&Bytes(buf.copy_owned()));
                 let defined = by_byte_not(&class, &buf);
-                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: byte {byte} at offset {offset}\")", Some(&(format!("{}: byte {} at offset {}", nikaia_std::text::escape_control(&format!("{}", name)), nikaia_std::text::escape_control(&format!("{}", byte)), nikaia_std::text::escape_control(&format!("{}", offset))))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
+                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: byte {byte} at offset {offset}\")", Some(&(format!("{}: byte {} at offset {}", nikaia_std::text::escape_control(&format!("{}", name)), byte, offset))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
             }
         }
         for len in 0..9 {
@@ -215,7 +215,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
                 let buf: Vec<u8> = vec![u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); nikaia_std::count::of(len)];
                 let scanned = class.run_not(&Bytes(buf.copy_owned()));
                 let defined = by_byte_not(&class, &buf);
-                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: {len} x {byte}\")", Some(&(format!("{}: {} x {}", nikaia_std::text::escape_control(&format!("{}", name)), nikaia_std::text::escape_control(&format!("{}", len)), nikaia_std::text::escape_control(&format!("{}", byte))))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
+                if !(scanned == defined) { nikaia_std::abort::assertion_failed("assert(scanned == defined; message: f\"{name}: {len} x {byte}\")", Some(&(format!("{}: {} x {}", nikaia_std::text::escape_control(&format!("{}", name)), len, byte))), &[("scanned", (&&nikaia_std::abort::Operand(&(scanned))).shown()), ("defined", (&&nikaia_std::abort::Operand(&(defined))).shown()), ]) };
             }
         }
     }
