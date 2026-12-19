@@ -46,6 +46,11 @@ pub struct BodyShape {
 	/// (`Around.returning`, `returning_call`), each with the answer it got:
 	/// a walk's roots depend on these alone of `returning` (#3351).
 	pub returning: collections::BTreeMap[String, bool],
+	/// **How each name is bound** (#4014): `parameter`, `loop counter`,
+	/// `pattern binding`, `call's result` (a `let` of a call) or `other`,
+	/// by the first binding; what `--bounds-trace all`'s census calls a
+	/// name no fact speaks of.
+	pub kinds: collections::BTreeMap[String, String],
 }
 
 /// **What the program around a body says about a call**: each free
@@ -100,6 +105,11 @@ pub struct Around {
 	/// The fields of the types searched for rules that no candidate is
 	/// read over (`rules_candidates`), for `--asserts` (ADR-369 D5).
 	pub rules_unread: collections::BTreeSet[String],
+	/// **The `pub` fields of `pub` types searched only because the walk was
+	/// asked to open them** (ADR-prover-found-facts-v1 D3 as amended on
+	/// 2026-12-17, #4009), `T.f`: what another package may write. Empty but
+	/// in the `--bounds` report's second walk (`bounds_proven`'s `opened`).
+	pub rules_open: collections::BTreeSet[String],
 	/// **The field types of the package** (`fields_types` of every file,
 	/// #3974): `T.f` of a plain field, `T.f[]` of a list's items, by which
 	/// a proof walk tells the type of a value a body reads out of a list
@@ -167,6 +177,8 @@ struct ShapeSeen {
 	shape: BodyShape,
 	lost: collections::BTreeSet[String],
 	returning: collections::BTreeSet[String],
+	/// The kind `bind_name` gives the names it is handed (#4014).
+	binding: String,
 }
 
 /// **How often each name of `body` is bound**, its parameters `args`
@@ -190,9 +202,11 @@ fn shape_bound_counts(
 			twice: collections::BTreeSet(),
 			fields: collections::BTreeSet(),
 			returning: collections::BTreeMap(),
+			kinds: collections::BTreeMap(),
 		},
 		lost: collections::BTreeSet(),
 		returning: collections::BTreeSet(),
+		binding: "parameter",
 	}
 	for arg in args {
 		bind_name(words.resolve(arg.name), seen)
@@ -222,9 +236,11 @@ fn shape_of(
 			twice: collections::BTreeSet(),
 			fields: around.fields.clone(),
 			returning: collections::BTreeMap(),
+			kinds: collections::BTreeMap(),
 		},
 		lost: collections::BTreeSet(),
 		returning: around.returning.clone(),
+		binding: "parameter",
 	}
 	for arg in args {
 		bind_name(words.resolve(arg.name), seen)
@@ -374,6 +390,19 @@ fn plain_name(ty: ref Type, words: ref winnow_grammar::InternerContext) -> Strin
 fn bind_name(name: ref String, mut seen: ShapeSeen) {
 	let before = seen.bound.get(name) ?? 0
 	seen.bound.insert(name.clone(), before + 1)
+	if !seen.shape.kinds.contains_key(name) {
+		seen.shape.kinds.insert(name.clone(), seen.binding.clone())
+	}
+}
+
+/// The kind of a `let`'s names (#4014): `call's result` where its value is
+/// a call, else `other`.
+fn bind_let_kind(value: ref Expr) -> String {
+	return match value {
+		Expr::Call { .. } => "call's result",
+		Expr::MethodCall { .. } => "call's result",
+		else => "other",
+	}
 }
 
 fn bind_all(
@@ -659,9 +688,18 @@ fn look_statement_here(
 ) {
 	match look {
 		Look::Bound => match stmt {
-			Stmt::Let { names, .. } => bind_all(names, words, seen),
-			Stmt::Comptime { name, .. } => bind_name(words.resolve(name), seen),
-			Stmt::For { bindings, .. } => bind_all(bindings, words, seen),
+			Stmt::Let { names, value, .. } => {
+				seen.binding = bind_let_kind(value)
+				bind_all(names, words, seen)
+			},
+			Stmt::Comptime { name, .. } => {
+				seen.binding = "other"
+				bind_name(words.resolve(name), seen)
+			},
+			Stmt::For { bindings, .. } => {
+				seen.binding = "loop counter"
+				bind_all(bindings, words, seen)
+			},
 			else => {},
 		},
 		Look::Lets => match stmt {
@@ -710,20 +748,28 @@ fn look_expr_here(
 ) {
 	match look {
 		Look::Bound => match expr {
-			Expr::Closure { params, .. } => bind_all(params, words, seen),
+			Expr::Closure { params, .. } => {
+				seen.binding = "other"
+				bind_all(params, words, seen)
+			},
 			Expr::Match { arms, .. } => {
+				seen.binding = "pattern binding"
 				for arm in arms {
 					bind_pattern(arm.pattern, words, seen)
 				}
 			},
 			Expr::Select(arms, _, _, _, _, _) => {
+				seen.binding = "pattern binding"
 				for arm in arms {
 					let n = arm.binding ?? continue
 					bind_name(words.resolve(n), seen)
 				}
 			},
 			// A `catch` block names the failure `error`.
-			Expr::TryCatch { .. } => bind_name("error", seen),
+			Expr::TryCatch { .. } => {
+				seen.binding = "pattern binding"
+				bind_name("error", seen)
+			},
 			else => {},
 		},
 		Look::Lost => {

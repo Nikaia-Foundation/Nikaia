@@ -979,6 +979,8 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             negations: proven.negations.into_iter().collect(),
             conversions: proven.conversions.into_iter().collect(),
             calls: proven.calls,
+            loops: proven.kani_loops,
+            derived: proven.derived,
         }
     }
 

@@ -281,6 +281,23 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 				}
 				state.grammars.insert(world.here.text(def.name), entries)
 			}
+			Item::Fn { name, args, .. } => {
+				// **A `comptime` value parameter** (ADR-333 D3); a reflected
+				// field is `comptime` by its type and has copies of its own
+				// (Part II 10.3).
+				let called = name ?? continue
+				let mut slots: Vec[i64] = []
+				let mut at: i64 = 0
+				for each in args {
+					if each.is_comptime && world.here.text(each.ty.name) != "meta::Field" {
+						slots.push(at)
+					}
+					at += 1
+				}
+				if slots.len() > 0 {
+					state.comptime_params.insert(world.here.text(called), slots)
+				}
+			}
 			Item::Import { path, .. } => {
 				if path.len() == 2 && world.here.text(path[0]) == "std" {
 					state.std_in_scope.insert(world.here.text(path[1]))
@@ -314,8 +331,8 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 			&& !world.library.functions.contains_key(f"{prefix}::new")
 			&& prefix != "scalar"
 			&& !check_numeric(prefix) {
-				state.std_modules.insert(prefix.clone())
-			}
+			state.std_modules.insert(prefix.clone())
+		}
 	}
 }
 

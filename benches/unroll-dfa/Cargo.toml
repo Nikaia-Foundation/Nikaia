@@ -1,0 +1,16 @@
+[package]
+name = "unroll-dfa-bench"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "unroll-dfa"
+path = "src/main.rs"
+
+[dependencies]
+memchr = "2"
+regex-automata = "0.4"
+
+[build-dependencies]
+regex-automata = "0.4"

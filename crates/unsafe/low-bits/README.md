@@ -27,6 +27,16 @@ at run time.
 `_bzhi_u64` and `_bzhi_u32` touch no memory: the only condition is the
 instruction's presence.
 
+## No Kani proof: the equality fuzzed
+
+Kani (0.68) does not model `bzhi` ("call to LLVM intrinsic
+`llvm.x86.bmi.bzhi.64` is not currently supported"), so the equality of
+`bzhi` with `x & ((1 << n) - 1)` (all of `x` at the width and past it) is a
+test instead: `bzhi_is_the_definition_on_fuzzed_words` checks both widths on
+4096 words from xorshift64, plus all ones, all zeros and every word with one
+bit set or one bit clear, each at every index `0..=255`, where the host has
+BMI2.
+
 ## How it is checked
 
 Its own workspace, so its lock file and its checks are its own:

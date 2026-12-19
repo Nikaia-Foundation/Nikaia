@@ -15,6 +15,7 @@ pub struct BoundsReportFacts {
     pub gates: collections::BTreeMap<String, String>,
     pub outside: collections::BTreeMap<(i64, String), OutsideIndex>,
     pub unproved_warn: bool,
+    pub opened: collections::BTreeMap<i64, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -43,6 +44,11 @@ pub(crate) fn bounds_report_gate(gates: &collections::BTreeMap<String, String>, 
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "a function the derivation does not weigh".into())
+}
+
+pub(crate) fn bounds_report_opened(facts: &BoundsReportFacts, key: i64, blocked: Option<String>) -> Option<String> {
+    let fields = match facts.opened.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return blocked };
+    Some(format!("a rule over {} would prove it, but another package may write them, as `pub` fields of a `pub` type (ADR-prover-found-facts-v1 D3): a guard or a handling of the case at the site, or a field narrowed from `pub`, makes it hold", fields))
 }
 
 pub(crate) fn bounds_report_no_function() -> String { String::from("a grammar's action") }
@@ -193,12 +199,15 @@ pub(crate) fn bounds_report_lambda(lambda: &Expr, args: &[FnArg], words: &winnow
 
 pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
     let mut number = text::parse_i64(asked.trim());
+    let mut line_asked = format!("{}", asked.trim());
     let split = asked.rsplit_once(':');
     if split.is_some() {
         let (file, line) = nikaia_std::index::or(split, || ("", ""));
         if !path.ends_with(AsRef::<str>::as_ref(file)) { return vec![]; }
         number = text::parse_i64(line.trim());
+        line_asked = format!("{}", line.trim());
     }
+    if line_asked == "all" { return vec![0, source.as_bytes().len() as i64, 1]; }
     let wanted = match number { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     if wanted < 1 { return vec![]; }
     let mut seen: i64 = 1;
@@ -219,9 +228,38 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
 
 pub fn bounds_report_trace_rows(source: &str, asked: &str, rows: &[String]) -> String {
     if rows.is_empty() { return format!("bounds trace {}: no goal\n", asked); }
+    if asked.trim() == "all" || asked.trim().ends_with(":all") { return bounds_report_trace_all(source, asked, rows); }
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lines.reserve_in(rows.iter().size_hint().0, nikaia_std::block::place::Block); for row in rows.iter() { lines.push_in(bounds_report_trace_lines(source, row), nikaia_std::block::place::Block); }
     format!("bounds trace {}:\n{}\n", asked, nikaia_std::block::Text::from(lines.join("\n")))
+}
+
+pub(crate) fn bounds_report_trace_all(source: &str, asked: &str, rows: &[String]) -> String {
+    let file = nikaia_std::index::or(asked.trim().strip_suffix("all"), || "");
+    let mut by_line: collections::BTreeMap<i64, Vec<String>> = collections::BTreeMap::new();
+    for row in rows.iter() {
+        let mut line: i64 = 0;
+        let mut rest = nikaia_std::block::Text::from(row.to_string());
+        let placed = row.strip_prefix("@at:");
+        if placed.is_some() {
+            let (byte, tail) = nikaia_std::index::or(nikaia_std::index::or(placed, || "").split_once(';'), || ("0", nikaia_std::index::or(placed, || "")));
+            line = bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0));
+            rest = format!("{}", tail);
+        }
+        let text = bounds_report_trace_lines(source, &rest);
+        let mut held = nikaia_std::index::or(match by_line.get(&line) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if !nikaia_std::list::contains(&held, &text) { held.push(text); }
+        by_line.insert(line, held);
+    }
+    let mut out = String::new();
+    for (line, held) in by_line.iter() {
+        let line = *line;
+        out = format!("{}bounds trace {}{}:\n{}\n", out, file, line, nikaia_std::block::Text::from(held.join("\n")));
+    }
+    out
 }
 
 #[inline(always)]
@@ -326,7 +364,10 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 walk.seen.insert(key);
                 let proved = facts.proven_indices.contains(&key);
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(blocked_index(base, index, args, body, &walk.holders, words, source, &walk.gate)); }
+                if !proved {
+                    blocked = Some(blocked_index(base, index, args, body, &walk.holders, words, source, &walk.gate));
+                    blocked = bounds_report_opened(facts, key, blocked);
+                }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, base, index) });
             }
         },
@@ -337,7 +378,10 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 walk.seen.insert(key);
                 let proved = facts.proven_indices.contains(&key);
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(blocked_index(unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }, args, body, &walk.holders, words, source, &walk.gate)); }
+                if !proved {
+                    blocked = Some(blocked_index(unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }, args, body, &walk.holders, words, source, &walk.gate));
+                    blocked = bounds_report_opened(facts, key, blocked);
+                }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, unsafe { nikaia_std::proven::read(&given, (1) as usize) }) });
             }
         },
@@ -350,7 +394,10 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 let appends = words.resolve(method) == "push" || words.resolve(method) == "extend";
                 if appends && !proved && !facts.open_appends.contains(&key) { return; }
                 let mut blocked: Option<String> = None;
-                if appends && !proved { blocked = Some(String::from("the room the list had does not hold here")); } else if !proved { blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, &walk.holders, words, source, &walk.gate)); }
+                if appends && !proved { blocked = Some(String::from("the room the list had does not hold here")); } else if !proved {
+                    blocked = Some(blocked_index(receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }, args, body, &walk.holders, words, source, &walk.gate));
+                    blocked = bounds_report_opened(facts, key, blocked);
+                }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, walk.at.start as i64), text: written_expression(words, expr), index: true, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "in bounds", guard: bounds_report_index_guard(words, receiver, unsafe { nikaia_std::proven::read(&given, (0) as usize) }) });
             }
         },

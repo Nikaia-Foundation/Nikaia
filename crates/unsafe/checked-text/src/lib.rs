@@ -515,6 +515,10 @@ fn char_boundaries(bytes: &[u8], n: usize) -> Vec<usize> {
     cuts
 }
 
+/// Kani's bounded proofs of the check (`cargo kani`, #2554).
+#[cfg(kani)]
+mod proofs;
+
 #[cfg(test)]
 mod tests {
     #[cfg(feature = "threads")]

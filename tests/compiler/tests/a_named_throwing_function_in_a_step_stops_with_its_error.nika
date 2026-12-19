@@ -1,0 +1,50 @@
+// A function of the program handed to a step by its name is the lambda that
+// calls it (#2985): `map(f)` with an `f` that throws stops with its error, as
+// `map(fn(x) { f(x) })` does, and so does `filter(g)`; `fold(0, add)` hands
+// its two parameters on.
+enum Bad { Neg }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"neg"
+	}
+}
+
+fn f(x: i64) -> i64 throws {
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn g(x: i64) -> bool throws {
+	if x < 0 { throw Bad::Neg }
+	return x % 2 == 1
+}
+
+fn add(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn doubled(xs: Vec[i64]) -> Vec[i64] throws {
+	return xs.iter().map(f).collect()
+}
+
+fn odd(xs: Vec[i64]) -> i64 throws {
+	return xs.iter().filter(g).count()
+}
+
+fn total(xs: Vec[i64]) -> i64 {
+	return xs.iter().fold(0, add)
+}
+
+fn main() throws {
+	let good = doubled([1, 2, 3]) catch { [] }
+	println(f"{good.len()}")
+	let bad = doubled([1, -2, 3]) catch {
+		println(f"map stopped: {error.message()}")
+		[]
+	}
+	println(f"{bad.len()}")
+	println(f"{odd([1, 2, 3]) catch { -1 }}")
+	println(f"{odd([1, -2, 3]) catch { -1 }}")
+	println(f"{total([1, -2, 3])}")
+}

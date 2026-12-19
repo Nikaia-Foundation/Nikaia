@@ -785,6 +785,14 @@ fn sv_smt_search_cnf(
 	if !sv_smt_congruences(cnf, ids, book, units, unit_ids, known) {
 		return sv_engine_unknown(LgUnknown::Overflow, 0)
 	}
+	// The order encoding (`sv_encode.nika`, #4018): its atoms are made
+	// before the SAT core counts its variables, its clauses go in below.
+	let encoded = if p.encode {
+		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total)
+			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
+	} else {
+		SvEncoded { clauses: [], literals: 0, axioms: 0, covers: 0 }
+	}
 	let vars = book.atoms.len().checked_u32() ?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	let mut theory_atom: Vec[bool] = []
 	let mut a = 0
@@ -805,6 +813,9 @@ fn sv_smt_search_cnf(
 	}
 	for lemma in pre.lemmas {
 		sat.add_input(lemma.lits, lemma.id)
+	}
+	for clause in encoded.clauses {
+		sat.add_input(clause.lits, clause.id)
 	}
 	// The XORs the clauses spell out - `=` and `xor` over formulas, as the
 	// encoding writes them - join the search as rows of Gauss-Jordan
@@ -881,7 +892,7 @@ fn sv_smt_search_cnf(
 			budget,
 		)
 	}
-	run.path = shown
+	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
 	return run
 }
 

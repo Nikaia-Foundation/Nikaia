@@ -1,4 +1,4 @@
-// `re.captures(s)` and `c.group(i)` (ADR-regex-1 D3): group 0 is the whole
+// `re.captures(s)` and `c.group(i)` (ADR-regex-v2 D3): group 0 is the whole
 // match, a group that did not take part is `null`, and so is one past the
 // groups.
 use std::regex

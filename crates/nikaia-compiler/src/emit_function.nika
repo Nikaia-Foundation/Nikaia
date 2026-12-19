@@ -1275,6 +1275,11 @@ impl EmitState {
 						k += 1
 						continue
 					}
+					// **Nor is a `comptime` value** (ADR-333 D3): the copy binds it.
+					if emit_a_value_parameter(world, each) {
+						k += 1
+						continue
+					}
 					let is_source = (source_at ?? -1) == k || several_at.contains(k)
 					let pname = emit_text(world, each.name)
 					let at = k + recv
@@ -1939,6 +1944,13 @@ impl EmitState {
 					},
 					null => {},
 				}
+				// **One copy per value of its `comptime` parameters**
+				// (ADR-333 D3).
+				let value_lets: String = (walk.value_copy?.second ?? "").clone()
+				match walk.value_copy {
+					pair => { emitted = f"{emitted}{pair.first}" },
+					null => {},
+				}
 				// **The atomic instance of a function both kinds reach**
 				// (ADR-threads-v3 D4).
 				if walk.instance {
@@ -1970,7 +1982,7 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.specialising != null || walk.instance {
+				if walk.specialising != null || walk.instance || walk.value_copy != null {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				}
@@ -2031,7 +2043,9 @@ impl EmitState {
 				// **The harness `cargo kani` checks** (#2721): with `--kani`, a
 				// free function whose every index and operation is proved gets
 				// a harness that runs it on any arguments. One a caller's
-				// precondition proves waits for its contract (#2725).
+				// precondition proves waits for its contract (#2725), and so
+				// does one whose sites its callers' bounds may prove: a line
+				// says so in its place (#4038).
 				let mut harness: String? = null
 				if self.kani != null
 					&& depth == 0
@@ -2045,8 +2059,18 @@ impl EmitState {
 					&& checks.is_empty()
 					&& params.len() == args.len()
 					&& self.kani_all_proved(written, body) {
-					harness = emit_kani_harness(world, emitted, params, args)
+					harness = match self.kani_from_callers(own_name) {
+						why => f"// no harness: {emitted}: {why}\n",
+						null => emit_kani_harness(world, emitted, params, args),
+					}
 				}
+				// The loops of its body Kani unwinds, reported by its harness
+				// (ADR-proof-kani-v1 D5, #3869).
+				let kani_outer = walk.kani_function.clone()
+				let kani_before = walk.kani_unwound.len()
+				walk.kani_function = emitted.clone()
+				let kani_lists_outer = walk.kani_scalar_lists.clone()
+				walk.kani_scalar_lists = emit_kani_scalar_lists(world, params, args)
 				let mut pending: String? = null
 				// **A function that cuts boxes reads the running block once**
 				// (#3865, `emit_here_functions`): under its name it hands the
@@ -2086,6 +2110,12 @@ impl EmitState {
 					&& params[0] == "&self"
 					&& !returns_a_view
 					&& self.small_copy_receiver(world, target, has_declared_by || is_bridged)
+				// A value copy's body is a block after its `let`s, which Rust
+				// would call needless braces.
+				if value_lets != "" {
+					out.push("#[allow(unused_braces)]\n")
+					out.push(pad)
+				}
 				if lent_twin {
 					let mut taken = params.clone()
 					taken[0] = "self"
@@ -2142,9 +2172,12 @@ impl EmitState {
 					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
 					walk.here_block = false
 				}
-				if !checks.is_empty() && copy {
+				if (!checks.is_empty() && copy) || value_lets != "" {
 					out.push("{ ")
-					out.push(check_lines)
+					if copy {
+						out.push(check_lines)
+					}
+					out.push(value_lets)
 					pending = "}"
 				}
 				// **The parameters a call has to await** (ADR-277 D11): those
@@ -2248,8 +2281,22 @@ impl EmitState {
 						out.push("\n")
 					},
 				}
+				let mut unwound: Vec[String] = []
+				for at in kani_before..<walk.kani_unwound.len() {
+					unwound.push(walk.kani_unwound[at].clone())
+				}
+				walk.kani_unwound.truncate(kani_before)
+				walk.kani_function = kani_outer
+				walk.kani_scalar_lists = kani_lists_outer
 				match harness {
-					text => out.push(text),
+					text => {
+						if text.starts_with("#[cfg(kani)]") {
+							for line in unwound {
+								out.push(f"// unwound: {emitted}: {line}\n")
+							}
+						}
+						out.push(text)
+					},
 					null => {},
 				}
 			},
@@ -3372,6 +3419,31 @@ impl EmitState {
 		}
 		return sites > 0
 	}
+
+	/// **Why a function's sites may be proved from its callers** (#4038):
+	/// the prover derived a precondition for it from every call
+	/// (ADR-prover-found-facts-v1 D11), and a harness on any arguments does
+	/// not hold it. `proved from the caller's room` where a claim is a
+	/// list's room (ADR-prover-checks-v2 D13), `proved from its callers`
+	/// otherwise; `null` where nothing was derived. Read only under
+	/// `--kani`; the precondition turns into its contract with #2725.
+	fn kani_from_callers(ref self, name: ref String) -> String? sync {
+		let proven = self.kani ?? return null
+		for row in proven.derived {
+			if (row.split("\t").nth(0) ?? "") != name {
+				continue
+			}
+			let claims = row.split("\t").nth(1) ?? ""
+			if claims == "" {
+				continue
+			}
+			if claims.contains(".capacity()") {
+				return "proved from the caller's room"
+			}
+			return "proved from its callers"
+		}
+		return null
+	}
 }
 
 /// **The harness of a function `cargo kani` checks** (#2721), after the
@@ -3402,12 +3474,34 @@ fn emit_kani_harness(
 		}
 	}
 	let call = handed.join(", ")
-	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(10)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+	return f"#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n}}\n"
+}
+
+/// **The parameters that are lists of scalars**, by their Rust spelling
+/// (#3671): the lists whose walk `xs.iter()` Kani's loop contracts take,
+/// since its element is `Copy`.
+fn emit_kani_scalar_lists(
+	world: ref EmitWorld,
+	params: ref Vec[String],
+	args: ref Vec[FnArg],
+) -> Vec[String] sync {
+	let mut lists: Vec[String] = []
+	if params.len() != args.len() {
+		return lists
+	}
+	for at in 0..<params.len() {
+		let spelled = params[at].split(": ").nth(1) ?? continue
+		if emit_kani_argument(spelled) != null && !emit_kani_scalar(spelled) {
+			lists.push(world.words.resolve(args[at].name).clone())
+		}
+	}
+	return lists
 }
 
 /// **Kani's value of one argument and how it is handed**, by the type's
 /// Rust spelling (#2721): a scalar is `kani::any`, a list of scalars at
-/// most eight long `kani::vec::any_vec`, lent as the parameter takes it.
+/// most eight long `kani::vec::any_vec`, made the program's `Vec` where the
+/// parameter is one (#4038), lent as the parameter takes it.
 /// `null` where Kani has no `Arbitrary` for it.
 fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
 	if emit_kani_scalar(spelled) {
@@ -3423,9 +3517,17 @@ fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
 	for form in forms {
 		let rest = spelled.strip_prefix(form.0) ?? continue
 		let element = rest.strip_suffix(form.1) ?? continue
-		if emit_kani_scalar(element) {
-			return (f"kani::vec::any_vec::<{element}, 8>()", form.2.clone())
+		if !emit_kani_scalar(element) {
+			continue
 		}
+		let any = f"kani::vec::any_vec::<{element}, 8>()"
+		// A list the parameter spells `Vec` is the program's own `Vec`, the
+		// block's list where the crate names it so (#4038): built from
+		// Kani's `std` `Vec` through its `From`, which takes it over as it is.
+		if form.0.ends_with("Vec<") {
+			return (f"Vec::<{element}>::from({any})", form.2.clone())
+		}
+		return (any, form.2.clone())
 	}
 	return null
 }

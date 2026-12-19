@@ -1,0 +1,14 @@
+// A `with` copy is checked against its type's rule (ADR-369 D2, #4054), and
+// a plain `let` of a ruled literal is read through its fields as a `let mut`
+// is, so this copy is proved and runs without a check.
+struct T {
+	mask: i64,
+	items: i64,
+	assert(items >= 0 && items <= mask + 1; message: "items")
+}
+
+fn main() throws {
+	let s = T { mask: 3, items: 0 }
+	let t = s with { items: 2 }
+	println(t.items)
+}

@@ -12,6 +12,7 @@ pub struct BodyShape {
     pub twice: collections::BTreeSet<String>,
     pub fields: collections::BTreeSet<String>,
     pub returning: collections::BTreeMap<String, bool>,
+    pub kinds: collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -35,6 +36,7 @@ pub struct Around {
     pub frames: collections::BTreeMap<String, BoundsChanged>,
     pub rules: Vec<BoundsRule>,
     pub rules_unread: collections::BTreeSet<String>,
+    pub rules_open: collections::BTreeSet<String>,
     pub rule_types: collections::BTreeMap<String, String>,
     pub held: collections::BTreeMap<String, Vec<BoundsRule>>,
     pub held_reads: collections::BTreeMap<String, collections::BTreeSet<i64>>,
@@ -64,17 +66,18 @@ pub(crate) struct ShapeSeen {
     pub(crate) shape: BodyShape,
     pub(crate) lost: collections::BTreeSet<String>,
     pub(crate) returning: collections::BTreeSet<String>,
+    pub(crate) binding: &'static str,
 }
 
 pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, i64> {
-    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new() };
+    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new(), binding: "parameter" };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     seen.bound
 }
 
 pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &winnow_grammar::InternerContext) -> BodyShape {
-    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned() };
+    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned(), binding: "parameter" };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     for (name, times) in seen.bound.iter() {
@@ -186,6 +189,15 @@ pub(crate) fn plain_name(ty: &Type, words: &winnow_grammar::InternerContext) -> 
 pub(crate) fn bind_name(name: &str, seen: &mut ShapeSeen) {
     let before = nikaia_std::index::or(seen.bound.get(nikaia_std::index::as_text(&name)), || 0);
     seen.bound.insert(nikaia_std::block::Text::from(name.to_string()), before + 1);
+    if !seen.shape.kinds.contains_key(nikaia_std::index::as_text(&name)) { seen.shape.kinds.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(seen.binding.to_string())); }
+}
+
+pub(crate) fn bind_let_kind(value: &Expr) -> &'static str {
+    match value {
+        Expr::Call { .. } => "call's result",
+        Expr::MethodCall { .. } => "call's result",
+        _ => "other",
+    }
 }
 
 pub(crate) fn bind_all(names: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
@@ -346,9 +358,19 @@ pub(crate) fn hands_on(params: Option<&Vec<bool>>, at: i64) -> bool {
 pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     match look {
         Look::Bound => { match stmt {
-            Stmt::Let { names, .. } => { bind_all(names, words, seen); },
-            Stmt::Comptime { name, .. } => { let name = *name; bind_name(words.resolve(name), seen); },
-            Stmt::For { bindings, .. } => { bind_all(bindings, words, seen); },
+            Stmt::Let { names, value, .. } => {
+                seen.binding = bind_let_kind(value);
+                bind_all(names, words, seen);
+            },
+            Stmt::Comptime { name, .. } => {
+                let name = *name;
+                seen.binding = "other";
+                bind_name(words.resolve(name), seen);
+            },
+            Stmt::For { bindings, .. } => {
+                seen.binding = "loop counter";
+                bind_all(bindings, words, seen);
+            },
             _ => { },
         }; },
         Look::Lets => { match stmt {
@@ -380,15 +402,25 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_gramm
 pub(crate) fn look_expr_here(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     match look {
         Look::Bound => { match expr {
-            Expr::Closure { params, .. } => { bind_all(params, words, seen); },
-            Expr::Match { arms, .. } => { for arm in arms.iter() { bind_pattern(&arm.pattern, words, seen); } },
+            Expr::Closure { params, .. } => {
+                seen.binding = "other";
+                bind_all(params, words, seen);
+            },
+            Expr::Match { arms, .. } => {
+                seen.binding = "pattern binding";
+                for arm in arms.iter() { bind_pattern(&arm.pattern, words, seen); }
+            },
             Expr::Select(arms, _, _, _, _, _) => {
+                seen.binding = "pattern binding";
                 for arm in arms.iter() {
                     let n = match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue };
                     bind_name(words.resolve(n), seen);
                 }
             },
-            Expr::TryCatch { .. } => { bind_name("error", seen); },
+            Expr::TryCatch { .. } => {
+                seen.binding = "pattern binding";
+                bind_name("error", seen);
+            },
             _ => { },
         }; },
         Look::Lost => {

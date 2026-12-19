@@ -1,0 +1,20 @@
+// A `with` copy of a ruled type is checked against its rule in its own package (#4054)
+//
+// ADR-369 D2: every construction establishes the type's rule, a `with` copy
+// as a literal does. The copy's `items` breaks it for any `mask` the base
+// may hold, and nothing shows the base's `mask`, so the claim is not proved.
+struct T {
+	mask: i64,
+	items: i64,
+	assert(items >= 0 && items <= mask + 1; message: "items")
+}
+
+fn give(m: i64) -> T {
+	return T { mask: m, items: 0 }
+}
+
+fn main() throws {
+	let s = give(4)
+	let t = s with { items: 9 }
+	println(t.items)
+}

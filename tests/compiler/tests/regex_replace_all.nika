@@ -1,4 +1,4 @@
-// `re.replace_all(s, with)` (ADR-regex-1 D3): every match replaced, `$1` and
+// `re.replace_all(s, with)` (ADR-regex-v2 D3): every match replaced, `$1` and
 // `${name}` standing for a group's text, `$$` for a `$`.
 use std::regex
 

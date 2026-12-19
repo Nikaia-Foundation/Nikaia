@@ -1,0 +1,9 @@
+// no harness: pairs: proved from the caller's room
+// no harness: inc: proved from its callers
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(9)]
+fn __nikaia_kani_bump() {
+    let mut a0 = Vec::<u8>::from(kani::vec::any_vec::<u8, 8>());
+    let _ = bump(&mut a0);
+}

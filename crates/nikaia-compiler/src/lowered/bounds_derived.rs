@@ -1095,7 +1095,7 @@ pub(crate) fn derived_counted_of(args: &[FnArg], body: &Block, counts: &collecti
         let mut by_param: i64 = -1;
         let mut by_signed = false;
         if most.by != "" {
-            let at = match args.iter().position(|a| { words.resolve(a.name) == most.by }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let at = match args.iter().position(|a| { words.resolve(a.name) == most.by }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue };
             by_param = at as i64;
             by_signed = !words.resolve((&args[nikaia_std::index::at(at)]).ty.name).starts_with('u');
         }

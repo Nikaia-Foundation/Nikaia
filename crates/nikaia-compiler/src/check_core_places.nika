@@ -1575,8 +1575,14 @@ fn check_pos_text_of(
 				|| key == "str::rfind" {
 					return check_pos_text_placed(state, world, receiver)
 				}
-			if key == "regex::Regex::find" && args.len() == 1 {
+			// **A regex match, and the groups of one, are of the text
+			// searched** (ADR-regex-v2 D3, #673): a group's positions are the
+			// captures', which are its argument's.
+			if (key == "regex::Regex::find" || key == "regex::Regex::captures") && args.len() == 1 {
 				return check_pos_text_placed(state, world, args[0])
+			}
+			if key == "regex::Captures::group" || key == "regex::Captures::named" {
+				return check_pos_text_of(state, world, receiver)
 			}
 			if key == "text::Pos::forward" || key == "text::Pos::back" {
 				return check_pos_text_of(state, world, receiver)
@@ -2345,6 +2351,14 @@ fn check_pos_call(
 		for option in config {
 			if world.words.resolve(option.name) == "from" {
 				check_pos_in_text(state, world, receiver, option.value, "searched", span)
+			}
+		}
+	}
+	// **A regex searches its argument from a position of it** (#673).
+	if (key == "regex::Regex::find" || key == "regex::Regex::captures") && args.len() == 1 {
+		for option in config {
+			if world.words.resolve(option.name) == "from" {
+				check_pos_in_text(state, world, args[0], option.value, "searched", span)
 			}
 		}
 	}

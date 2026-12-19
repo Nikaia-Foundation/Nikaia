@@ -205,6 +205,7 @@ impl CheckState {
             Expr::Closure { .. } => { if !world.own.functions.contains_key(nikaia_std::index::as_text(&written)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", written)))) && world.library.functions.contains_key(nikaia_std::index::as_text(&written)) { return false; } },
             _ => { },
         }
+        if check_overflow_widened_inside(world, given_expr, found, want) { return false; }
         let wrote_a_reference = check_reference_written(given_expr);
         if self.an_open_hull(world, given_expr) {
             let through: Option<Ty> = self.seen_through(world, found);

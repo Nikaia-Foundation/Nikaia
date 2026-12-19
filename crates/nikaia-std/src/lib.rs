@@ -299,6 +299,11 @@ pub mod meta {
     // the empty cold function on the rare side (`runtime/table.nika`'s
     // `@likely`, #3920).
     clippy::blocks_in_conditions,
+    // A local a `null` test proved is read as `.as_ref().unwrap()` after the
+    // test (ADR-382, Consequences), which rustc checks again: the test is the
+    // program's, the unwrap the lowering's (`runtime/env.nika`'s
+    // `invalid_entries`, #2044), as in the compiler crate's list.
+    clippy::unnecessary_unwrap,
     // A literal of a type with rules (ADR-369) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case
@@ -415,7 +420,7 @@ pub mod prelude {
     // reason: a module reached through its prefix has to be in scope in the
     // generated file.
     pub use crate::process;
-    // **A pattern searched** (ADR-regex-1). Here for `net`'s reason: a module
+    // **A pattern searched** (ADR-regex-v2). Here for `net`'s reason: a module
     // reached through its prefix has to be in scope in the generated file.
     pub use crate::regex;
     // **What a parse fails with**
