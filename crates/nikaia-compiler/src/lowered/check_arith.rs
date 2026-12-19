@@ -158,6 +158,27 @@ pub(crate) fn arith_library_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     library_type_without(world.library, &symbol, right, left, false)
 }
 
+pub(crate) fn arith_library_result(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, left: &Ty, right: &Ty) -> Option<Ty> {
+    if left.is_unknown() || right.is_unknown() { return None; }
+    let symbol = arith_symbol(&op);
+    let named = library_operand_named(left);
+    let found = arith_library_entry_result(world, &named, &symbol, right, true);
+    if found.is_some() { return std::convert::identity(found); }
+    arith_library_entry_result(world, &library_operand_named(right), &symbol, left, false)
+}
+
+pub(crate) fn arith_library_entry_result(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, symbol: &str, other: &Ty, first: bool) -> Option<Ty> {
+    let contract = match world.library.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    for entry in contract.operators.iter() {
+        let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
+        if parts.len() != 2 && !library_operator_resulting(&parts) { continue; }
+        let takes = if first { *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == symbol && library_operand_fits(*(&parts[1]), other) } else { *(&parts[1]) == symbol && library_operand_fits(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, other) };
+        if takes && parts.len() == 4 { return Some(Ty::Named { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (3) as usize) }).to_string()), args: vec![], view: false }); }
+        if takes { return Some(Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false }); }
+    }
+    None
+}
+
 pub(crate) fn arith_on_a_span(op: &BinaryOp, left: &Ty, right: &Ty) -> bool {
     let spelled = matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div);
     spelled && (library_operand_named(left) == "time::Duration" || library_operand_named(right) == "time::Duration")
@@ -168,7 +189,10 @@ pub(crate) fn arith_library_listed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for entry in contract.operators.iter() {
         let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
-        if parts.len() == 2 && a_number_name(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { said.push_in(format!("`{}` after a `{}`", *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), nikaia_std::block::place::Block); } else if parts.len() == 2 { said.push_in(format!("`{}` with {} `{}`", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), nikaia_std::block::place::Block); } else if entry == "neg" { said.push_in(String::from("`-` in front"), nikaia_std::block::place::Block); } else if entry == "not" { said.push_in(String::from("`!` in front"), nikaia_std::block::place::Block); } else { said.push_in(format!("`{}`", entry), nikaia_std::block::place::Block); }
+        if library_operator_resulting(&parts) {
+            let giving = format!("giving {} `{}`", an_or_a_named(*(&parts[3])), *unsafe { nikaia_std::proven::read(&parts, (3) as usize) });
+            said.push_in(format!("`{}` with {} `{}`, {}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, giving), nikaia_std::block::place::Block);
+        } else if parts.len() == 2 && a_number_name(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { said.push_in(format!("`{}` after a `{}`", *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), nikaia_std::block::place::Block); } else if parts.len() == 2 { said.push_in(format!("`{}` with {} `{}`", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), nikaia_std::block::place::Block); } else if entry == "neg" { said.push_in(String::from("`-` in front"), nikaia_std::block::place::Block); } else if entry == "not" { said.push_in(String::from("`!` in front"), nikaia_std::block::place::Block); } else { said.push_in(format!("`{}`", entry), nikaia_std::block::place::Block); }
     }
     let mut out: String = String::from("");
     let mut at: i64 = 0;
