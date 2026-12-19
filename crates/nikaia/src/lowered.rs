@@ -43,8 +43,10 @@ pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{parses};
 }
+#[allow(unused_imports)]
+pub use nikaia_compiler as compiler;
 
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ca2b2bdc7c23c9a265083340b9910ee0e0d483382355ef5e65a20211f3bb00bc";
+pub const LOWERED_DIGEST: &str = "58c69cf4eea7096f422eccd154228e5051b3f07036e19cb18dab4c5d2cfdb197";

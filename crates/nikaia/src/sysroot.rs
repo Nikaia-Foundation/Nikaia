@@ -435,7 +435,7 @@ struct ToolsManifest {
     path: Option<PathBuf>,
     /// The packages it depends on (#1163), by the name its files `use`, with
     /// the directory each stands in, resolved against the manifest's.
-    dependencies: Vec<(String, PathBuf)>,
+    dependencies: Vec<ToolsDependency>,
     /// `[package] within = "std"`: checked as `std` is.
     within_std: bool,
     /// `[package] described`, resolved: the ledger it is checked against.
@@ -453,7 +453,11 @@ impl ToolsManifest {
             .dependencies()
             .iter()
             .map(|(name, dependency)| match dependency {
-                crate::manifest::Dependency::Path(path) => Ok((name.clone(), dir.join(path))),
+                crate::manifest::Dependency::Path(path) => Ok(ToolsDependency {
+                    name: name.clone(),
+                    root: dir.join(path),
+                    lowered: read.dependency_crate(name),
+                }),
                 _ => Err(anyhow::anyhow!(
                     "{}: `{name}` is not a Nikaia package named by `path`, the only kind the \
                      toolchain's package depends on",
@@ -489,6 +493,37 @@ impl ToolsManifest {
     }
 }
 
+/// **A package a toolchain package depends on** (#1163), by the name its
+/// files `use`.
+#[derive(Debug, Clone)]
+struct ToolsDependency {
+    /// The name its files `use`.
+    name: String,
+    /// The directory the manifest names, resolved against the manifest's.
+    root: PathBuf,
+    /// `crate = "…"`: the Cargo crate its Nikaia is already lowered into
+    /// (ADR-toolchain-package-reach-v1 D1). Such a package is a toolchain
+    /// package, its manifest beside its files in `root`, as `lower-std`
+    /// lowers it first.
+    lowered: Option<String>,
+}
+
+impl ToolsDependency {
+    /// Its manifest's directory: `root`.
+    fn manifest(&self) -> Result<ToolsManifest> {
+        ToolsManifest::of(&self.root)
+    }
+
+    /// Its files: `root/src`, or `root` itself for a package lowered
+    /// elsewhere, whose manifest stands beside them.
+    fn sources(&self) -> Result<Vec<PathBuf>> {
+        match self.lowered {
+            Some(_) => tools_sources(&self.root),
+            None => tools_sources(&self.root.join("src")),
+        }
+    }
+}
+
 /// **Each dependency's ledger as its own package infers it** (#1163), by
 /// name, and the names: what a file of the package that `use`s one is checked
 /// against, without lowering it.
@@ -498,9 +533,10 @@ fn dependency_ledgers(
 ) -> Result<(BTreeSet<String>, Vec<(String, crate::contracts::Ledger)>)> {
     let mut names = BTreeSet::new();
     let mut ledgers = Vec::new();
-    for (name, root) in ToolsManifest::of(dir)?.dependencies {
-        let (_, _, parsed, _) = read_tools_package(&tools_sources(&root.join("src"))?)?;
-        let (_, library, _) = tools_library(&ToolsManifest::of(&root)?)?;
+    for dependency in ToolsManifest::of(dir)?.dependencies {
+        let (_, _, parsed, _) = read_tools_package(&dependency.sources()?)?;
+        let (_, library, _) = tools_library(&dependency.manifest()?)?;
+        let name = dependency.name;
         let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
         let (own, _) = crate::contracts::Ledger::infer_package_checked(&units, &library);
         names.insert(name.clone());
@@ -523,11 +559,18 @@ fn tools_inputs(dir: &Path, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let manifest = ToolsManifest::of(dir)?;
     inputs.extend(manifest.path.clone());
     inputs.extend(manifest.described.clone());
-    for (_, root) in manifest.dependencies {
-        let theirs = ToolsManifest::of(&root)?;
+    for dependency in manifest.dependencies {
+        // **A package lowered elsewhere is read for its ledger** (ADR-toolchain-
+        // package-reach-v1 D2): what that ledger is follows from all it is
+        // lowered from, its book and its own dependencies too.
+        if dependency.lowered.is_some() {
+            inputs.extend(tools_inputs(&dependency.root, &dependency.sources()?)?);
+            continue;
+        }
+        let theirs = dependency.manifest()?;
         inputs.extend(theirs.path.clone());
         inputs.extend(theirs.described.clone());
-        inputs.extend(tools_sources(&root.join("src"))?);
+        inputs.extend(dependency.sources()?);
     }
     Ok(inputs)
 }
@@ -838,6 +881,38 @@ fn lower_package(
     })
 }
 
+/// **The ledger of a package lowered elsewhere** (ADR-toolchain-package-reach-v1
+/// D2): the one [`lower_package`] infers of it as its own manifest says, with
+/// its own dependencies, kept in the cache under everything it is lowered
+/// from (`tools_inputs`), so a dependent changed alone reads it back and
+/// infers nothing of it again. Its files are not kept: they are its crate's.
+fn lowered_elsewhere_ledger(
+    dependency: &ToolsDependency,
+    build: crate::emit::Build,
+    threads: Option<usize>,
+    cache: &LoweredBefore,
+) -> Result<crate::contracts::Ledger> {
+    let sources = dependency.sources()?;
+    let key = tools_inputs(&dependency.root, &sources)
+        .ok()
+        .and_then(|inputs| cache.key("lowered-elsewhere-ledger-v1", &inputs));
+    if let Some(kept) = cache
+        .get(key.as_deref())
+        .and_then(|text| sysroot_cache::sysroot_ledger_read(&text))
+    {
+        return Ok(kept.ledger);
+    }
+    let manifest = dependency.manifest()?;
+    let (_, ledger) = lower_package(&sources, &manifest, build, threads, cache, &mut 0, false)?;
+    // Only the ledger is read back: the trust the text says is not this
+    // entry's.
+    let trust = nikaia_compiler::ty::Provenance::Trusted;
+    if let Some(text) = sysroot_cache::sysroot_ledger_text(&ledger, &trust, &[]) {
+        cache.put(key.as_deref(), &text);
+    }
+    Ok(ledger)
+}
+
 /// [`lower_package`] on the book this thread has open; `writes` where it is the
 /// book `lower-std` writes, whose answers a file the cache answers keeps.
 fn lower_package_in_book(
@@ -851,14 +926,25 @@ fn lower_package_in_book(
 ) -> Result<(Package, crate::contracts::Ledger)> {
     let mut theirs: Vec<(String, Vec<(String, String)>)> = Vec::new();
     let mut ledgers: Vec<(String, crate::contracts::Ledger)> = Vec::new();
-    for (name, root) in &manifest.dependencies {
-        let sources = tools_sources(&root.join("src"))?;
+    let mut elsewhere: Vec<(String, String)> = Vec::new();
+    for dependency in &manifest.dependencies {
+        let (name, root) = (&dependency.name, &dependency.root);
+        // **A package lowered elsewhere** (ADR-toolchain-package-reach-v1 D2,
+        // D3): only its ledger is read, and its files are its crate's.
+        if let Some(lowered) = &dependency.lowered {
+            let ledger = lowered_elsewhere_ledger(dependency, build, threads, cache)
+                .with_context(|| format!("the ledger of `{name}` ({})", root.display()))?;
+            elsewhere.push((name.clone(), lowered.clone()));
+            ledgers.push((name.clone(), ledger));
+            continue;
+        }
+        let sources = dependency.sources()?;
         // Its files are not the package's: `reused` counts the package's own.
         // It is lowered as its own manifest says, and its dependencies are
         // its own build's.
         let theirs_said = ToolsManifest {
             dependencies: Vec::new(),
-            ..ToolsManifest::of(root)?
+            ..dependency.manifest()?
         };
         let (package, ledger) =
             lower_package(&sources, &theirs_said, build, threads, cache, &mut 0, false)
@@ -1211,9 +1297,10 @@ fn lower_package_in_book(
         .map(|unit| crate::check::parsed_view_of(unit))
         .collect();
     let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
-    let files =
-        nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs)
-            .ok_or_else(|| anyhow::anyhow!("the package has no lowered files, so no index"))?;
+    let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
+        &files, &theirs, &elsewhere,
+    )
+    .ok_or_else(|| anyhow::anyhow!("the package has no lowered files, so no index"))?;
     timer.lap("assemble");
     timer.report();
     let proofs = None;
