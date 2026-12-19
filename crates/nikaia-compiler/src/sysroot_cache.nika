@@ -35,6 +35,10 @@ comptime SYSROOT_COMPILER: ref String = "nikaia-compiler"
 /// the compiler runs, in the crate `SYSROOT_COMPILER`.
 comptime SYSROOT_RUNTIME: ref String = "runtime"
 
+/// **The compiler's own crate** (ADR-294 D23): the command line and the Rust
+/// not moved yet, with the Nikaia moved out of it beside.
+comptime SYSROOT_NIKAIA: ref String = "nikaia"
+
 /// **The toolchain's Nikaia is one package** (ADR-294), lowered into this one
 /// index file beside its sources.
 comptime SYSROOT_COMPILER_PACKAGE: ref String = "lowered.rs"
@@ -88,6 +92,25 @@ pub fn sysroot_tools_dir(root: ref fs::Path) -> fs::Path sync {
 /// like the tools, but compiled into every program.
 pub fn sysroot_runtime_dir(root: ref fs::Path) -> fs::Path sync {
 	return sysroot_std_dir(root).join("src").join(SYSROOT_RUNTIME)
+}
+
+/// **The compiler's own crate as a package** (ADR-294 D23, #4182): the `src`
+/// of `crates/nikaia`, where the slices moved out of its Rust stand as
+/// `.nika` and call the Rust left there plainly.
+pub fn sysroot_nikaia_dir(root: ref fs::Path) -> fs::Path sync {
+	return root.join(SYSROOT_NIKAIA).join("src")
+}
+
+/// **The toolchain's packages `lower-std` lowers, in order**: the compiler's,
+/// `std`'s run-time one, and `crates/nikaia`'s where it has a manifest
+/// (ADR-294 D23); a sysroot copied without it lowers the first two.
+pub fn sysroot_toolchain_packages(root: ref fs::Path) -> Vec[fs::Path] sync {
+	let mut packages: Vec[fs::Path] = [sysroot_tools_dir(root), sysroot_runtime_dir(root)]
+	let nikaia = sysroot_nikaia_dir(root)
+	if fs::exists(nikaia.join("nikaia.toml"), fs::Root::Anywhere) catch { false } {
+		packages.push(nikaia)
+	}
+	return packages
 }
 
 /// `std`'s Nikaia half, in a fixed order.

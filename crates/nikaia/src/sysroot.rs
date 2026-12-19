@@ -124,6 +124,12 @@ impl Sysroot {
         sysroot_cache::sysroot_runtime_dir(&self.root)
     }
 
+    /// The toolchain's packages `lower-std` lowers (`sysroot_toolchain_packages`):
+    /// the compiler's, the run-time one and `crates/nikaia`'s (ADR-294 D23).
+    pub fn toolchain_packages(&self) -> Vec<PathBuf> {
+        sysroot_cache::sysroot_toolchain_packages(&self.root)
+    }
+
     /// The toolchain's Nikaia modules, sorted (`sysroot_tool_modules`).
     pub fn tool_modules(&self) -> Result<Vec<PathBuf>> {
         listed(sysroot_cache::sysroot_tool_modules(&self.root), || {
@@ -461,6 +467,15 @@ impl ToolsManifest {
             described: read.described(),
             path: Some(manifest),
         })
+    }
+
+    /// Whether the described ledger is the crate's own Rust: the file
+    /// ADR-rust-boundary-1 D25 names `crate.contracts` (ADR-294 D23).
+    fn described_is_own_rust(&self) -> bool {
+        self.described
+            .as_deref()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name == "crate.contracts")
     }
 
     /// The text of the described ledger, empty where it names none.
@@ -853,11 +868,30 @@ fn lower_package_in_book(
         theirs.push((name.clone(), package.files));
         ledgers.push((name.clone(), ledger));
     }
-    let packages: BTreeSet<String> = ledgers.iter().map(|(name, _)| name.clone()).collect();
+    let mut packages: BTreeSet<String> = ledgers.iter().map(|(name, _)| name.clone()).collect();
     let mut timer = sysroot_cache::sysroot_phases_from_env();
     let (sizes, texts, parsed, beside) = read_tools_package(paths)?;
     timer.lap("parse");
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
+    // **A path into the crate's own Rust** (ADR-294 D23, ADR-rust-boundary-1
+    // D24): where the described ledger is `crate.contracts` (D25), the first
+    // word of each entry is a head a file calls without a `use`, and
+    // `pub = false` keeps an entry from dependents, not from its own package
+    // (D26), as `project_members_own_rust` reads it.
+    if manifest.described_is_own_rust() {
+        packages.extend(
+            described
+                .functions
+                .keys()
+                .chain(described.types.keys())
+                .filter_map(|name| name.split_once("::").map(|(head, _)| head.to_text())),
+        );
+        for name in described.functions.keys() {
+            if let Some(contract) = library.functions.get_mut(name) {
+                contract.public = true;
+            }
+        }
+    }
     // What the manifest says is part of each file's key: the described
     // ledger is read, not compiled into this binary (#1976).
     let said = format!("{}{}", manifest.within_std, manifest.described_text()?);
@@ -1424,10 +1458,11 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
         };
         lowered.push((lowered_path(&nika), rust));
     }
-    // **Two packages, each lowered alone** (#723): the compiler's and the
-    // one every program runs; neither sees the other's names. Each says
-    // what it is in its manifest (#1976), read as a project's is.
-    for package in [sysroot.tools_dir(), sysroot.runtime_dir()] {
+    // **The packages, each lowered alone** (#723): the compiler's, the one
+    // every program runs and `crates/nikaia`'s (ADR-294 D23); none sees the
+    // others' names. Each says what it is in its manifest (#1976), read as a
+    // project's is.
+    for package in sysroot.toolchain_packages() {
         if !package.is_dir() {
             continue;
         }
