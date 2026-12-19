@@ -1,0 +1,53 @@
+// tools/bench-history.nika -- page over suite `vcf` (#4145, the rows of
+// `benches/vcf/vcf.nika -- --tsv`): a panel of three lines, nikaia-vcf, the
+// same algorithm in Rust and bcftools stats, and a section of the table with
+// each program's counts and its instructions over the Rust control's and
+// bcftools'; nikaia-vcf's ratios marked. bcftools is C, so it is no Rust
+// program the Nikaia ratio is divided by.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	let mut history = String()
+	for day in [["2026-12-18", "225000000"], ["2026-12-19", "88189535"]] {
+		let head = f"{day[0]}\t123456789\t0.0.1800\tvcf\tstats"
+		history.push_str(f"{head}\tnikaia\t{day[1]}\t807566\n")
+		history.push_str(f"{head}\trust\t98543159\t1138919\n")
+		history.push_str(f"{head}\tbcftools\t1120312852\t8097988\n")
+	}
+	fs::write("history.tsv", tmp, history)
+	fs::create_dir("out", tmp)
+	let r = process::run(
+		nikaia,
+		[
+			"run",
+			f"{repo}/tools/bench-history.nika",
+			"--",
+			"page",
+			"--history",
+			"history.tsv",
+			"--out",
+			"out",
+		]; dir: dir,
+	)
+	if !r.ok { println(f"page failed: {r.stderr}") }
+	println("table.md:")
+	print(fs::read_to_string("out/table.md", tmp))
+	println("chart.html:")
+	print(fs::read_to_string("out/chart.html", tmp))
+}

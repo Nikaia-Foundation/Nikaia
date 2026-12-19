@@ -316,7 +316,7 @@ fn build_bcftools(dir: String) -> bool throws {
 	)
 	if r.code != 0 {
 		let tail = sh(f"tail -5 {log}").stdout
-		println(f"bcftools: could not be built (exit {r.code}; the end of {log}):\n{tail}")
+		eprintln(f"bcftools: could not be built (exit {r.code}; the end of {log}):\n{tail}")
 		return false
 	}
 	return true
