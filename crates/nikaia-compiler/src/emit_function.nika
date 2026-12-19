@@ -1925,9 +1925,13 @@ impl EmitState {
 				}
 				// **One copy per type this was used with** (ADR-304 D6).
 				let mut copy = false
+				// A method's copy keeps its name: it stands in an `impl` of its
+				// own type, which tells the copies apart (#3575).
 				match walk.specialising {
 					pair => {
-						emitted = check_specialised(emitted, pair.second)
+						if !has_owner {
+							emitted = check_specialised(emitted, pair.second)
+						}
 						copy = true
 					},
 					null => {},

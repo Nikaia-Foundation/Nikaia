@@ -299,8 +299,12 @@ impl CheckState {
 				let mut changed = true
 				while changed {
 					changed = check_function_walks_through(world.here, self.walks_fields)
+					changed = check_function_methods_through(world.here, self.walks_fields)
+						|| changed
 					for other in world.beside {
 						changed = check_function_walks_through(other, self.walks_fields) || changed
+						changed = check_function_methods_through(other, self.walks_fields)
+							|| changed
 					}
 				}
 			},
@@ -2308,6 +2312,171 @@ fn check_function_walks_through(
 		}
 	}
 	return added
+}
+
+/// **The methods of a generic type that need its parameter's shape**
+/// (ADR-type-kinds-v1 D11, #3575), added to `walks` under `Type::method`:
+/// one that asks the parameter its kind or name, or hands a value of it, a
+/// parameter or a field of the type read through `self`, to a shape walk. Such
+/// a method is copied per type as a free function is, and `$slot
+/// Type::method` holds the place of the parameter in the type's brackets, for
+/// the call to find the type its receiver gives. Whether one was added.
+fn check_function_methods_through(
+	file: ref ParsedView,
+	mut walks: collections::BTreeMap[String, String],
+) -> bool sync {
+	let declared = types_declared_in(file.items, file.words)
+	let mut added = false
+	for item in file.items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, .. } => {
+				if trait_name != null {
+					continue
+				}
+				let parameters = impl_parameters(file.words, target, declared)
+				if parameters.len() == 0 {
+					continue
+				}
+				let owner = file.text(target.name)
+				let held = check_function_fields_of_parameters(file, owner, target)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, .. } => {
+							let called = name ?? continue
+							let key = f"{owner}::{file.text(called)}"
+							if walks.contains_key(key) {
+								continue
+							}
+							let mut through: String? = null
+							for parameter in parameters {
+								if through == null
+									&& check_function_reflects_on(file, body, parameter) {
+									through = parameter.clone()
+								}
+							}
+							if through == null {
+								let mut typed: collections::BTreeMap[String, String] = collections::BTreeMap()
+								for parameter in parameters {
+									typed.insert(parameter.clone(), parameter.clone())
+								}
+								for arg in args {
+									let written = file.text(arg.ty.name)
+									if arg.ty.generics.len() == 0 && typed.contains_key(written) {
+										typed.insert(file.text(arg.name).clone(), written.clone())
+									}
+								}
+								through = check_function_handed_to_a_walk(
+									file,
+									body,
+									typed,
+									held,
+									walks,
+								)
+							}
+							let parameter = through ?? continue
+							let mut slot = 0
+							for g in target.generics {
+								if file.text(g.name) == parameter {
+									break
+								}
+								slot += 1
+							}
+							walks.insert(f"$slot {key}", f"{slot}")
+							walks.insert(key, parameter)
+							added = true
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return added
+}
+
+/// **The fields of a generic type that hold one of its parameters**
+/// (ADR-type-kinds-v1 D11), by the field's name, each with the parameter as
+/// the `impl` head `target` names it: `struct Box[T] { item: T }` under `impl
+/// Box[U]` is `item` holding `U`. Empty where this file does not declare it.
+fn check_function_fields_of_parameters(
+	file: ref ParsedView,
+	owner: ref String,
+	target: ref Type,
+) -> collections::BTreeMap[String, String] {
+	let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in file.items {
+		match item.node {
+			Item::Struct { name, generics, fields, .. } => {
+				if file.text(name) != owner || generics.len() != target.generics.len() {
+					continue
+				}
+				for field in fields {
+					if field.ty.generics.len() != 0 || field.ty.is_nullable || field.ty.is_tuple {
+						continue
+					}
+					let written = file.text(field.ty.name)
+					let mut at = 0
+					for g in generics {
+						if file.text(g.name) == written {
+							held.insert(
+								file.text(field.name).clone(),
+								file.text(target.generics[at].name).clone(),
+							)
+						}
+						at += 1
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return held
+}
+
+/// **The type parameter a body hands to a shape walk** (ADR-type-kinds-v1
+/// D11), `null` where it hands none: an argument of a call of a shape walk
+/// that is a name `typed` holds, or a field of `self` that `held` holds.
+fn check_function_handed_to_a_walk(
+	file: ref ParsedView,
+	body: ref Block,
+	typed: ref collections::BTreeMap[String, String],
+	held: ref collections::BTreeMap[String, String],
+	walks: ref collections::BTreeMap[String, String],
+) -> String? sync {
+	let mut through: String? = null
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Call { func, args: given, .. } => {
+				let callee: String = match func {
+					Expr::Variable(symbol, _) => file.text(symbol).clone(),
+					else => continue,
+				}
+				if !walks.contains_key(callee) {
+					continue
+				}
+				for arg in given {
+					let parameter: String = match arg {
+						Expr::Variable(symbol, _) => typed.get(file.text(symbol))?.clone()
+							?? continue,
+						Expr::Field { base, name, .. } => match base {
+							Expr::Variable(symbol, _) => {
+								if file.text(symbol) != "self" {
+									continue
+								}
+								held.get(file.text(name))?.clone() ?? continue
+							},
+							else => continue,
+						},
+						else => continue,
+					}
+					through = parameter
+				}
+			},
+			else => {},
+		}
+	}
+	return through
 }
 
 /// **A `pub` generic of `std` is no shape walk** (ADR-type-kinds-v1 D11,

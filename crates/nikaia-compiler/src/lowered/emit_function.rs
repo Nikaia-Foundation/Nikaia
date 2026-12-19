@@ -863,7 +863,7 @@ impl EmitState {
                 let mut copy = false;
                 match walk.specialising {
                     Some(ref pair) => {
-                        emitted = check_specialised(&emitted, &pair.second);
+                        if !has_owner { emitted = check_specialised(&emitted, &pair.second); }
                         copy = true;
                     },
                     None => { },
