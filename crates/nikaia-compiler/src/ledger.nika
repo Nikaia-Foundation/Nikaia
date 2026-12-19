@@ -195,14 +195,16 @@ enum Section {
 	Function,
 	Kind,
 	Sources,
-	/// `[trait."X"]` and `[impl."A for T"]`: a table whose whole content is
-	/// its name, so a key inside one is a mistake and says so rather than
-	/// being filed under the table before it.
-	Nothing,
 	/// `[trait."X"]`, whose keys are a generic trait's `params`
 	/// (ADR-generic-traits-v1 D8) and a described Rust trait's
-	/// `supertraits` (ADR-rust-traits-v1 D1).
+	/// `supertraits` (ADR-rust-traits-v1 D1), and its associated `types`
+	/// (ADR-associated-types-v1 D5).
 	Trait,
+	/// `[impl."A for T"]`, whose one key is the associated `types` it fixes
+	/// (ADR-associated-types-v1 D5). Any other key in a `trait` or an `impl`
+	/// table is a mistake and says so rather than being filed under the
+	/// table before it.
+	Impl,
 }
 
 /// **A ledger read back from its text**: the file's shape by `lines`, and
@@ -211,6 +213,8 @@ pub fn read(written: ref String) -> Ledger throws {
 	let mut ledger = Ledger::blank()
 	let mut section = Section::Header
 	let mut current: String = ""
+	// The key `[impl."…"]`'s fixed types are filed under: `Source for Digits`.
+	let mut impl_key: String = ""
 	let mut function = FnContract::empty()
 	let mut a_type = TypeContract::empty()
 	let mut traits: Vec[String] = []
@@ -265,8 +269,9 @@ pub fn read(written: ref String) -> Ledger throws {
 					if current.contains("[") {
 						ledger.impl_keys.insert(f"{trait_name} for {answering}", current.clone())
 					}
+					impl_key = f"{trait_name} for {answering}"
 					answers.push((trait_name, answering))
-					section = Section::Nothing
+					section = Section::Impl
 				}
 			}
 			LedgerLine::Sources => {
@@ -296,6 +301,17 @@ pub fn read(written: ref String) -> Ledger throws {
 					type_key(a_type, key, value, n)
 				} else if section == Section::Trait && key == "params" {
 					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Trait && key == "types" {
+					ledger.trait_types.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Impl && key == "types" {
+					// `types = ["Item = i64"]` (ADR-associated-types-v1 D5).
+					let mut fixed: Vec[(String, String)] = []
+					for one in entries(value, n) {
+						let (name, ty) = one.split_once("=")
+							?? throw Refused::Because(f"line {n}: an `impl`'s `types` entry is `Name = Type`, not `{one}`")
+						fixed.push((name.trim().clone(), ty.trim().clone()))
+					}
+					ledger.impl_types.insert(impl_key.clone(), fixed)
 				} else if section == Section::Trait && key == "supertraits" {
 					// **A described Rust trait's supertraits** (ADR-rust-traits-v1
 					// D1), by their crate paths; none is no entry.
@@ -756,12 +772,12 @@ fn sync_of(value: ref String, n: i64) -> Sync throws {
 	if value.ends_with(")\"")
 		&& (value.starts_with("\"sync(") || value.starts_with("\"from("))
 		&& c.len() >= 8 {
-			let inside = slice(c, 6, c.len() - 2)
-			let name = inside.trim()
-			if name.len() > 0 {
-				return Sync::From(name.clone())
-			}
+		let inside = slice(c, 6, c.len() - 2)
+		let name = inside.trim()
+		if name.len() > 0 {
+			return Sync::From(name.clone())
 		}
+	}
 	throw Refused::Because(f"line {n}: `sync` is `true` (the source says so), `\"inferred\"` (the body implies it) or `\"sync(f)\"` (its lambda decides), not `{value}`")
 }
 
@@ -1723,8 +1739,8 @@ fn whole_view(result: ref String) -> String? {
 		|| rest.starts_with("fn(")
 		|| rest.starts_with("fn (")
 		|| top_level_from(rest) >= 0 {
-			return null
-		}
+		return null
+	}
 	return f"{slice(c, 0, starts[0])}{rest}"
 }
 

@@ -151,12 +151,16 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		}
 		// **And a generic trait's parameters, each with its bounds, in
 		// order** (ADR-generic-traits-v1 D8): `params = ["T", "K: Ord"]`.
-		let params = ledger.trait_params[name] ?? continue
-		let written: Vec[String] = params.iter().map(fn(p) {
-			let (param, bounds) = p
-			if bounds.len() == 0 { param.clone() } else { f"{param}: {bounds.join(" + ")}" }
-		}).collect()
-		out.push_str(f"params = [{quoted_all(written)}]\n")
+		let params: Vec[(String, Vec[String])] = ledger.trait_params[name]?.clone() ?? []
+		if params.len() > 0 {
+			out.push_str(f"params = [{quoted_all(bounded_names(params))}]\n")
+		}
+		// **And its associated types, each with its bounds**
+		// (ADR-associated-types-v1 D5): `types = ["Item", "Slice: Eq"]`.
+		let types: Vec[(String, Vec[String])] = ledger.trait_types[name]?.clone() ?? []
+		if types.len() > 0 {
+			out.push_str(f"types = [{quoted_all(bounded_names(types))}]\n")
+		}
 	}
 	// **And each `impl`, in the ledger of the package that wrote it**
 	// (ADR-295 D13): each ledger says only what it wrote.
@@ -166,6 +170,13 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 			let key = f"{trait_name} for {ty}"
 			let written = ledger.impl_keys[key] ?? key
 			out.push_str(f"\n[impl.\"{written}\"]\n")
+			// **The associated types it fixes** (ADR-associated-types-v1
+			// D5): `types = ["Item = i64"]`.
+			let fixed: Vec[(String, String)] = ledger.impl_types[key]?.clone() ?? []
+			if fixed.len() > 0 {
+				let shown: Vec[String] = fixed.iter().map(fn(f) { f"{f.0} = {f.1}" }).collect()
+				out.push_str(f"types = [{quoted_all(shown)}]\n")
+			}
 		}
 	}
 	for (name, contract) in ledger.types {
@@ -173,6 +184,14 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		out.push_str(type_text(contract))
 	}
 	return out
+}
+
+// Names each with its bounds, as a trait table writes them: `["T", "K: Ord"]`.
+fn bounded_names(named: ref Vec[(String, Vec[String])]) -> Vec[String] {
+	return named.iter().map(fn(p) {
+		let (param, bounds) = p
+		if bounds.len() == 0 { param.clone() } else { f"{param}: {bounds.join(" + ")}" }
+	}).collect()
 }
 
 fn function_text(name: ref String, contract: ref FnContract) -> String {

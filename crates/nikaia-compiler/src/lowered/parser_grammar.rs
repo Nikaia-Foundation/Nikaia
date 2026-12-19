@@ -710,7 +710,7 @@ grammar! {
                     names.push(bound);
                     args.push(of);
                 }
-                GenericParam { name, bounds: names, bound_args: args }
+                GenericParam { name, bounds: names, bound_args: args, fixes: vec![] }
             }
 
         rule generic_bound -> Vec<(winnow_grammar::Symbol, Vec<Type>)> =
@@ -1544,7 +1544,7 @@ grammar! {
                     names.push(bound);
                     args.push(of);
                 }
-                GenericParam { name, bounds: names, bound_args: args }
+                GenericParam { name, bounds: names, bound_args: args, fixes: vec![] }
             }
 
         rule generic_bound -> Vec<(winnow_grammar::Symbol, Vec<Type>)> =

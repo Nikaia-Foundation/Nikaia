@@ -597,7 +597,7 @@ fn declare_items(
 					computed_defaults(defaults, entry.key, u, i, null, view, item.node)
 					ledger.functions.insert(entry.key, entry.contract)
 				},
-				Item::Impl { trait_name, target, methods, trait_args, generics, .. } => {
+				Item::Impl { trait_name, target, methods, trait_args, generics, types, .. } => {
 					// `impl Stack[T]` puts `T` in scope for every method in it,
 					// so it is a name that stands for a type there too, and so
 					// does `impl[T]` (ADR-rust-traits-v1 D4).
@@ -638,6 +638,17 @@ fn declare_items(
 									f"{head}{trait_text}[{args.join(", ")}] for {as_written}",
 								)
 							}
+							// **The associated types it fixes, by name**
+							// (ADR-associated-types-v1 D5).
+							if types.len() > 0 {
+								let fixed: Vec[(String, String)] = types.iter().map(fn(t) {
+									(
+										view.text(t.name),
+										written_ty(view.words, view.aliases, t.ty).shown(),
+									)
+								}).collect()
+								ledger.impl_types.insert(f"{trait_text} for {target}", fixed)
+							}
 							ledger.implementations
 								.entry(trait_text)
 								.or_default()
@@ -669,7 +680,7 @@ fn declare_items(
 				// Kap 4.7: a trait's methods are recorded under the trait's own
 				// name - `Summarize::summary` - which is what lets a bound be
 				// looked up (ADR-295 D3).
-				Item::Trait { name, methods, is_public, generics } => {
+				Item::Trait { name, methods, is_public, generics, types } => {
 					let own = view.text(name)
 					// **A generic trait's parameters, each with its bounds**
 					// (ADR-generic-traits-v1 D8).
@@ -681,6 +692,17 @@ fn declare_items(
 							(view.text(g.name), bounds)
 						}).collect()
 						ledger.trait_params.insert(own.clone(), params)
+					}
+					// **Its associated types, each with its bounds**
+					// (ADR-associated-types-v1 D5).
+					if types.len() > 0 {
+						let declared_types: Vec[(String, Vec[String])] = types.iter().map(fn(t) {
+							let bounds: Vec[String] = t.bounds.iter().map(fn(b) {
+								view.text(b)
+							}).collect()
+							(view.text(t.name), bounds)
+						}).collect()
+						ledger.trait_types.insert(own.clone(), declared_types)
 					}
 					for method in methods {
 						let entry = declared_trait_method(

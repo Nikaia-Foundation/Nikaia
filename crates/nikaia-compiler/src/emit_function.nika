@@ -620,6 +620,8 @@ impl EmitState {
 		match written.node {
 			Item::Fn { name, generics, receiver, args: written_args, config, spread, ret_type, body, is_sync, is_public, can_throw, .. } => {
 				let throws_ = can_throw
+				let projections = self.emit_item_projections(world, walk, host, generics)
+				walk.projections = projections
 				// **A type in the parameter list is no parameter of a copy**
 				// (ADR-type-kinds-v1 D1): the call names the copy, and hands the rest.
 				let mut args: Vec[FnArg] = []
@@ -1561,6 +1563,7 @@ impl EmitState {
 				// copy has no type parameter left (ADR-304 D6), and a length a
 				// parameter left open is a `const` parameter (ADR-184 D3).
 				let mut declared: Vec[String] = []
+				let mut projected_bounds: Vec[String] = []
 				if walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
 					if has_dsl {
@@ -1572,6 +1575,19 @@ impl EmitState {
 				} else {
 					for each in generics {
 						let mut bounded = self.emit_item_bounded(world, walk, host, each)
+						// **A bounded projection stands in the `where` clause**
+						// (ADR-associated-types-v1 D7): `[I: Stream, I.Token:
+						// AsChar]` is `<I: Stream> … where <I as Stream>::Token: AsChar`.
+						let parameter = emit_text(world, each.name)
+						if parameter.contains(".") {
+							let projected = walk.projections[parameter]?.clone()
+								?? parameter.replace(".", "::")
+							let rest = bounded.strip_prefix(parameter) ?? ""
+							if rest != "" {
+								projected_bounds.push(f"{projected}{rest}")
+							}
+							continue
+						}
 						// A copy that makes `T()` asks for `T`'s empty value
 						// (ADR-grammar-typed-read-v2 D14).
 						if walk.specialising != null
@@ -1851,11 +1867,13 @@ impl EmitState {
 				let a_copy = walk.specialising != null
 					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
 				let weighed = self.facts.weighed_of(key)
-				if !a_copy && !weighed.is_empty() {
-					let mut clauses: Vec[String] = []
+				let mut clauses: Vec[String] = projected_bounds.clone()
+				if !a_copy {
 					for each in weighed {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
 					}
+				}
+				if !clauses.is_empty() {
 					let joined = clauses.join(", ")
 					ret = f"{ret} where {joined}"
 				}

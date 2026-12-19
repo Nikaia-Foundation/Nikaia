@@ -210,14 +210,15 @@ pub(crate) enum Section {
     Function,
     Kind,
     Sources,
-    Nothing,
     Trait,
+    Impl,
 }
 
 pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>> {
     let mut ledger = Ledger::blank();
     let mut section = Section::Header;
     let mut current: String = String::from("");
+    let mut impl_key: String = String::from("");
     let mut function = FnContract::empty();
     let mut a_type = TypeContract::empty();
     #[allow(unused_mut)] let mut traits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -268,8 +269,9 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 } else {
                     let (trait_name, answering) = implemented(&current, n)?;
                     if current.contains('[') { ledger.impl_keys.insert(format!("{} for {}", trait_name, answering), nikaia_std::block::Text::from(current.to_string())); }
+                    impl_key = format!("{} for {}", trait_name, answering);
                     answers.push_in((trait_name, answering), nikaia_std::block::place::Block);
-                    section = Section::Nothing;
+                    section = Section::Impl;
                 }
             },
             LedgerLine::Sources => {
@@ -287,7 +289,14 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "supertraits" {
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Impl && key == "types" {
+                    let mut fixed: Vec<(String, String)> = vec![];
+                    for one in entries(value, n)? {
+                        let (name, ty) = match one.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl`'s `types` entry is `Name = Type`, not `{}`", n, one)), &"read")) };
+                        fixed.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(ty.trim().to_string())));
+                    }
+                    ledger.impl_types.insert(nikaia_std::block::Text::from(impl_key.to_string()), fixed);
+                } else if section == Section::Trait && key == "supertraits" {
                     let supers = entries(value, n)?;
                     if !supers.is_empty() { ledger.trait_supers.insert(nikaia_std::block::Text::from(current.to_string()), supers); }
                 } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }

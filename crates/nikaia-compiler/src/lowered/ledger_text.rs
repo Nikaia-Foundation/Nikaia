@@ -91,18 +91,30 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
             None => None,
         }, || vec![].into());
         if !supers.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("supertraits = [{}]\n", quoted_all(&supers))); }; }
-        let params = match *nikaia_std::index::get(&ledger.trait_params, name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let written: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| {
-            let (param, bounds) = p;
-            if bounds.is_empty() { nikaia_std::block::Text::from(param.to_string()) } else { format!("{}: {}", param, nikaia_std::block::Text::from(bounds.join(" + "))) }
-        }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("params = [{}]\n", quoted_all(&written))); };
+        let params: Vec<(String, Vec<String>)> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.trait_params, name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if !params.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("params = [{}]\n", quoted_all(&bounded_names(&params)))); }; }
+        let types: Vec<(String, Vec<String>)> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.trait_types, name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if !types.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("types = [{}]\n", quoted_all(&bounded_names(&types)))); }; }
     }
     for (trait_name, types) in ledger.implementations.iter() {
         for ty in types.iter() {
             let key = format!("{} for {}", trait_name, ty);
             let written = nikaia_std::index::or(*nikaia_std::index::get(&ledger.impl_keys, &key), || &key);
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[impl.\"{}\"]\n", written)); };
+            let fixed: Vec<(String, String)> = nikaia_std::index::or(match *nikaia_std::index::get(&ledger.impl_types, &key) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            if !fixed.is_empty() {
+                let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |f| { format!("{} = {}", f.0, f.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("types = [{}]\n", quoted_all(&shown))); };
+            }
         }
     }
     for (name, contract) in ledger.types.iter() {
@@ -110,6 +122,13 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
         out.push_str(&type_text(contract));
     }
     out
+}
+
+pub(crate) fn bounded_names(named: &[(String, Vec<String>)]) -> Vec<String> {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| {
+        let (param, bounds) = p;
+        if bounds.is_empty() { nikaia_std::block::Text::from(param.to_string()) } else { format!("{}: {}", param, nikaia_std::block::Text::from(bounds.join(" + "))) }
+    }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 #[inline(always)]

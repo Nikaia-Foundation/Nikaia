@@ -102,6 +102,38 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>
         } } } }
     }
     for g in generics.iter() {
+        let own = view.text(g.name);
+        let held: Ty = match *nikaia_std::index::get(&bound, &own) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
+        for b in g.bounds.iter() {
+            let b = *b;
+            let fixed = match impl_fixed_types(world, &view.text(b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            for (name, ty) in fixed.iter() {
+                let projection = format!("{}.{}", own, name);
+                if bound.get(nikaia_std::index::as_text(&projection)).is_none() { bound.insert(projection, ty.clone()); }
+            }
+        }
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
+            if at >= g.fixes.len() as i64 || (*(&g.fixes[nikaia_std::index::at(at)])).is_empty() { continue; }
+            let fixed = match impl_fixed_types(world, &view.text(*b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            #[allow(unused_mut)] let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let fixed = fixed;
+            let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let fixed = fixed; #[allow(unused_mut, clippy::redundant_locals)] let mut wanted = wanted;
+            let mut differs = false;
+            for f in (*(&g.fixes[nikaia_std::index::at(at)])).iter() {
+                let name = view.text(f.name);
+                let one = substitute(&written_ty(view.words, view.aliases, &f.ty).parameterise(&parameters), &bound);
+                let written = nikaia_std::index::or(match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match fixed.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |p| { p.0 == name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }).map(|__nikaia_it| &__nikaia_it.1) {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                }, || Ty::Unknown);
+                if !written.is_unknown() && !one.is_unknown() && ty_shown(&one) != ty_shown(&written) { differs = true; }
+                wanted.push_in(format!("{} = {}", name, ty_shown(&one)), nikaia_std::block::place::Block);
+                given.push_in(format!("{} = {}", name, ty_shown(&written)), nikaia_std::block::place::Block);
+            }
+            if differs { unmet.push((nikaia_std::block::Text::from(own.to_string()), view.text(*b), nikaia_std::block::Text::from(wanted.join(", ")), nikaia_std::block::Text::from(given.join(", ")))); }
+        } } } }
+    }
+    for g in generics.iter() {
         let held: Ty = match *nikaia_std::index::get(&bound, &(view.text(g.name))) { Some(__nikaia_value) => __nikaia_value, None => continue }.clone();
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
@@ -139,6 +171,57 @@ pub(crate) fn impl_arguments(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>,
     let short = format!("{} for {}", type_last_segment(trait_name), type_last_segment(&base));
     let written = match *nikaia_std::index::get(&world.own.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     impl_arguments_written(written, &base, held)
+}
+
+#[inline(always)]
+pub(crate) fn impl_fixed_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
+    let base = match held {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return None,
+    };
+    let here = impl_fixed_types_in(&world.here, trait_name, &base, held);
+    if here.is_some() { return std::convert::identity(here); }
+    for view in world.beside.iter() {
+        let found = impl_fixed_types_in(view, trait_name, &base, held);
+        if found.is_some() { return std::convert::identity(found); }
+    }
+    let short = format!("{} for {}", type_last_segment(trait_name), type_last_segment(&base));
+    let written = match *nikaia_std::index::get(&world.own.impl_types, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_types, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    let mut out: Vec<(String, Ty)> = vec![];
+    out.reserve(written.iter().size_hint().0); for (name, text) in written.iter() {
+        let ty = if text == "Self" { held.clone() } else { typed(text, &collections::BTreeSet::new()) };
+        out.push((nikaia_std::block::Text::from(name.to_string()), ty));
+    }
+    Some(out)
+}
+
+pub(crate) fn impl_fixed_types_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<(String, Ty)>> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Impl { trait_name: written, target, types, generics, .. } => {
+                let written = *written;
+                let named = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if type_last_segment(&view.text(named)) != type_last_segment(trait_name) { continue; }
+                let head = written_ty(view.words, view.aliases, target);
+                let head_base = match head {
+                    Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
+                    _ => continue,
+                };
+                if head_base != base { continue; }
+                let parameters: collections::BTreeSet<String> = impl_declared_parameters(view.words, generics, target, &collections::BTreeSet::new()).iter().cloned().collect();
+                let mut slots: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+                bind(&head.parameterise(&parameters), held, &mut slots);
+                let mut out: Vec<(String, Ty)> = vec![];
+                out.reserve(types.iter().size_hint().0); for t in types.iter() {
+                    let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() { held.clone() } else { substitute(&written_ty(view.words, view.aliases, &t.ty).parameterise(&parameters), &slots) };
+                    out.push((view.text(t.name), ty));
+                }
+                return Some(out);
+            },
+            _ => { },
+        }
+    }
+    None
 }
 
 pub(crate) fn impl_arguments_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, base: &str, held: &Ty) -> Option<Vec<Ty>> {

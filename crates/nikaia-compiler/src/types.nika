@@ -1226,16 +1226,16 @@ fn written_at_the_boundary(
 		&& ty.count == null
 		&& ty.generics.len() == 1
 		&& name == "Array" {
-			let element = names.resolve(ty.generics[0].name).clone()
-			out.push(refusal(
-				"NK1182",
-				span.clone(),
-				f"`Array[{element}]` needs a length here.",
-				[f"`Array[{element}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from."],
-				f"Use `Vec[{element}]` for a list that can grow, or `Array[{element}, N]` to write the length down.",
-			))
-			return
-		}
+		let element = names.resolve(ty.generics[0].name).clone()
+		out.push(refusal(
+			"NK1182",
+			span.clone(),
+			f"`Array[{element}]` needs a length here.",
+			[f"`Array[{element}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from."],
+			f"Use `Vec[{element}]` for a list that can grow, or `Array[{element}, N]` to write the length down.",
+		))
+		return
+	}
 	if ty.count != null {
 		return
 	}
@@ -1245,7 +1245,7 @@ fn written_at_the_boundary(
 		}
 		return
 	}
-	if !ty.is_tuple && ty.code == null && !known.contains(name) {
+	if !ty.is_tuple && ty.code == null && !known.contains(name) && !a_projection(name, known) {
 		if !name.contains("::") {
 			out.push(nothing_declares(name, known, span))
 		} else {
@@ -1263,6 +1263,17 @@ fn written_at_the_boundary(
 		written_at(names, argument, known, false, span, out)
 	}
 	result_written(names, ty.code?.result, known, span, out)
+}
+
+// **A projection `I.Name` or `Self.Name`** (ADR-associated-types-v1 D3)
+// names a type parameter's associated type: whether a bound declares the
+// name is `NK1402`'s (`traits.nika`, `projections_declared`).
+fn a_projection(name: ref String, known: ref collections::BTreeSet[String]) -> bool {
+	if name.contains("::") {
+		return false
+	}
+	let (prefix, _) = name.split_once(".") ?? return false
+	return prefix == "Self" || known.contains(prefix)
 }
 
 // `NK1135` for a type, and where a module of `std` has one by the name, the
@@ -1359,8 +1370,8 @@ fn nobody_knows(name: ref String, own: ref Ledger, library: ref Ledger) -> bool 
 		for (key, _) in ledger.types {
 			if (last < 0 && key.ends_with(ref wanted))
 				|| (last >= 0 && key.starts_with(ref wanted)) {
-					return false
-				}
+				return false
+			}
 		}
 		for (key, _) in ledger.functions {
 			if last >= 0 && key.starts_with(ref wanted) {

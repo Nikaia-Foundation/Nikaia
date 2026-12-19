@@ -200,6 +200,10 @@ pub enum Item {
 		/// of `impl[I: Stream] Parser[I] for Fixed`, each with its bounds, in
 		/// source order. Empty where the `impl` writes no brackets.
 		generics: Vec[GenericParam],
+		/// **The associated types it fixes**
+		/// ([ADR-associated-types-v1](../../../docs/specification/adr/adr-associated-types-v1.md)
+		/// D2): `type Item = i64`, in source order. Empty where it fixes none.
+		types: Vec[FixedType],
 	},
 
 	// Kap 4.7: trait Summarize { fn summary(&self) -> String }
@@ -216,6 +220,10 @@ pub enum Item {
 		/// **`[T]` of `trait Store[T]`** (ADR-generic-traits-v1 D1): in its
 		/// signatures a parameter is a type. Empty for a trait without brackets.
 		generics: Vec[GenericParam],
+		/// **The associated types it declares**
+		/// ([ADR-associated-types-v1](../../../docs/specification/adr/adr-associated-types-v1.md)
+		/// D1): `type Slice: Eq`, a name with its bounds, in source order.
+		types: Vec[GenericParam],
 	},
 
 	/// Part III 15.1: `extern { fn getpid() -> i32 }`, and
@@ -1284,6 +1292,19 @@ pub struct GenericParam {
 	/// list per entry of `bounds`, in order, empty where the bound has none;
 	/// a parameter built by the compiler itself may leave the whole list empty.
 	pub bound_args: Vec[Vec[Type]],
+	/// **The associated types its bounds fix**
+	/// ([ADR-associated-types-v1](../../../docs/specification/adr/adr-associated-types-v1.md)
+	/// D4): `Item = i64` of `[S: Source[Item = i64]]`. One list per entry
+	/// of `bounds`, as `bound_args`; the whole list may be empty.
+	pub fixes: Vec[Vec[FixedType]],
+}
+
+/// **An associated type fixed by name**
+/// ([ADR-associated-types-v1](../../../docs/specification/adr/adr-associated-types-v1.md)
+/// D2, D4): `type Item = i64` in an `impl`, `Item = i64` in a bound.
+pub struct FixedType {
+	pub name: winnow_grammar::Symbol,
+	pub ty: Type,
 }
 
 /// One method of a `trait` declaration: a signature, with no body (Kap 4.7).
