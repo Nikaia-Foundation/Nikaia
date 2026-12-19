@@ -81,11 +81,23 @@ fn main() throws {
     let random = planted(120, 100, 4, 200, 11)
     println("planted 120 variables, 100 XORs of 4, 200 clauses: " + logic::sv_dimacs_line(random, 100000, 3000, true))
     println("the same, no elimination: " + logic::sv_dimacs_line(random, 100000, 0, true))
-    println("the same, at most 30 XORs a matrix (randomly coupled, kept whole): " + logic::sv_dimacs_line(random, 100000, 30, true))
+    println("the same, at most 30 XORs a matrix (randomly coupled, whole from the first restart): " + logic::sv_dimacs_line(random, 100000, 30, true))
+    // Clauses that decide the query before the first restart: it ends on
+    // the blocks, the whole matrix is never built.
+    let tight = planted(120, 100, 4, 3000, 11)
+    println("planted, 3000 clauses, at most 30 XORs a matrix (decided on the blocks): " + logic::sv_dimacs_line(tight, 100000, 30, true))
     // One more XOR than variables on a closed system: the sum of a cycle.
     let over = planted(60, 60, 3, 0, 5) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
     println("planted, a contradicting triangle added: " + logic::sv_dimacs_line(over, 100000, 3000, true))
     println("the same, no elimination: " + logic::sv_dimacs_line(over, 100000, 0, true))
+    // From 256 rows a component is eliminated eight pivots at a time
+    // through a table of their sums: the same answers, fewer row additions.
+    println("chain of 403, odd closing (tabled): " + logic::sv_dimacs_line(chain(403, 1), 100000, 3000, true))
+    println("chain of 402, odd closing (tabled): " + logic::sv_dimacs_line(chain(402, 1), 100000, 3000, true))
+    let big = planted(330, 300, 5, 0, 23)
+    println("planted 330 variables, 300 XORs of 5 (tabled): " + logic::sv_dimacs_line(big, 100000, 3000, true))
+    let big_over = planted(300, 300, 3, 0, 29) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
+    println("planted 300 XORs, a contradicting triangle added (tabled): " + logic::sv_dimacs_line(big_over, 100000, 3000, true))
     println("a clause and an XOR that disagree: " + logic::sv_dimacs_line("p cnf 2 2\n1 0\n2 0\nx1 2 0\n", 100, 3000, false))
     println("an empty odd XOR: " + logic::sv_dimacs_line("p cnf 1 0\nx 0\n", 100, 3000, false))
     println("not DIMACS: " + logic::sv_dimacs_line("p cnf 1 0\nx1 a 0\n", 100, 3000, false))
