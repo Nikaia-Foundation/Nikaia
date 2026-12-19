@@ -460,6 +460,7 @@ impl SvSat {
             self.backjump(0);
             restart += 1;
             self.stats.restarts += 1;
+            if !self.gauss.later.is_empty() { self.xor_build_later(); }
             if self.stats.conflicts >= self.next_reduce { self.reduce(); } else if (self.gauss.reasons.len() as i64) > self.gauss.keep_reasons {
                 self.xor_purge();
                 if self.wasted * 2 > self.arena.len() as i64 { self.compact(); }
