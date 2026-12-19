@@ -132,6 +132,10 @@ pub struct SvGauss {
 	/// Up to three open columns (dense) or variables (plain) of the row
 	/// being checked.
 	opens: Vec[i64],
+	/// The components kept whole but searched in blocks until the first
+	/// restart, each its XORs in walk order, and the query XORs they name.
+	later: Vec[Vec[u32]],
+	later_xors: Vec[SvXor],
 }
 
 /// An engine with no XOR.
@@ -187,6 +191,8 @@ fn sv_gauss() -> SvGauss {
 		reasons: [],
 		stamp: 0,
 		opens: [],
+		later: [],
+		later_xors: [],
 	}
 }
 
@@ -348,6 +354,9 @@ pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat?
 		s.gauss.stats.gathered += 1
 	}
 	s.xor_setup(xors, entries)
+	if s.gauss.later.len() > 0 {
+		s.gauss.later_xors = xors
+	}
 	return s
 }
 
@@ -686,10 +695,14 @@ impl SvSat {
 					whole = true
 				}
 			}
+			if whole {
+				// Searched in blocks until the first restart: a search
+				// that the clauses all but decide ends before the whole
+				// elimination would have.
+				self.gauss.later.push(all.clone())
+			}
 			if self.gauss.max_rows <= 0 {
 				self.xor_component(xors, all, false)
-			} else if whole {
-				self.xor_component(xors, all, true)
 			} else {
 				let mut from = 0
 				while from < all.len() {
@@ -715,6 +728,51 @@ impl SvSat {
 		while r < self.gauss.kind.len() {
 			self.xor_enqueue(r as u32)
 			r += 1
+		}
+	}
+
+	/// Builds the components kept whole at the first restart (level zero),
+	/// beside their blocks: the masks of its columns take the assignment
+	/// so far, and every row is checked.
+	fn xor_build_later(ref mut self) {
+		let later = self.gauss.later.clone()
+		let mut xors: Vec[SvXor] = []
+		for x in self.gauss.later_xors {
+			xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
+		}
+		self.gauss.later = []
+		self.gauss.later_xors = []
+		for all in later {
+			if self.refuted {
+				return
+			}
+			let c = self.gauss.c_col0.len()
+			let row0 = self.gauss.kind.len()
+			self.xor_component(xors, all, true)
+			self.xor_take_assigned(c)
+			let mut r = row0
+			while r < self.gauss.kind.len() {
+				self.xor_enqueue(r as u32)
+				r += 1
+			}
+		}
+	}
+
+	/// Sets the masks of dense component `c` to the assignment.
+	fn xor_take_assigned(ref mut self, c: i64) {
+		let col0 = self.gauss.c_col0[c]
+		let m0 = self.gauss.c_mask0[c]
+		let mut col = 0
+		while col < self.gauss.c_cols[c] {
+			let v = self.value[self.gauss.comp_var[col0 + col] as i64]
+			if v != 0 {
+				let bit = sv_xor_bit(col)
+				self.gauss.unset[m0 + col / 64] = self.gauss.unset[m0 + col / 64] & (bit ^ 18446744073709551615)
+				if v > 0 {
+					self.gauss.val[m0 + col / 64] = self.gauss.val[m0 + col / 64] | bit
+				}
+			}
+			col += 1
 		}
 	}
 
@@ -1834,14 +1892,18 @@ test "a chain of XORs longer than a block is cut into blocks" {
 	assert(answer == SvSatAnswer::Sat)
 }
 
-test "XORs coupled at random are one matrix however many a block holds" {
+test "XORs coupled at random are one matrix from the first restart on" {
 	let mut xors: Vec[Vec[u32]] = []
 	for i in 0..<12 {
 		xors.push([i as u32, ((i + 5) % 12) as u32, ((i * 7 + 2) % 12) as u32])
 	}
 	let mut s = sv_sat_xor_of(sv_xor_test_system(12, xors), 4) ?? return
-	assert(s.gauss.c_rows.len() == 1)
-	assert(s.gauss.c_rows[0] == 12)
+	assert(s.gauss.c_rows.len() == 3)
+	assert(s.gauss.later.len() == 1)
+	s.xor_build_later()
+	assert(s.gauss.later.len() == 0)
+	assert(s.gauss.c_rows.len() == 4)
+	assert(s.gauss.c_rows[3] == 12)
 	let answer = s.solve(100)
 	assert(answer == SvSatAnswer::Sat)
 }

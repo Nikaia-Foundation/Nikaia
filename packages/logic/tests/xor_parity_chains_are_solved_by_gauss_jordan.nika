@@ -81,7 +81,11 @@ fn main() throws {
     let random = planted(120, 100, 4, 200, 11)
     println("planted 120 variables, 100 XORs of 4, 200 clauses: " + logic::sv_dimacs_line(random, 100000, 3000, true))
     println("the same, no elimination: " + logic::sv_dimacs_line(random, 100000, 0, true))
-    println("the same, at most 30 XORs a matrix (randomly coupled, kept whole): " + logic::sv_dimacs_line(random, 100000, 30, true))
+    println("the same, at most 30 XORs a matrix (randomly coupled, whole from the first restart): " + logic::sv_dimacs_line(random, 100000, 30, true))
+    // Clauses that decide the query before the first restart: it ends on
+    // the blocks, the whole matrix is never built.
+    let tight = planted(120, 100, 4, 3000, 11)
+    println("planted, 3000 clauses, at most 30 XORs a matrix (decided on the blocks): " + logic::sv_dimacs_line(tight, 100000, 30, true))
     // One more XOR than variables on a closed system: the sum of a cycle.
     let over = planted(60, 60, 3, 0, 5) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
     println("planted, a contradicting triangle added: " + logic::sv_dimacs_line(over, 100000, 3000, true))

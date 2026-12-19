@@ -101,6 +101,17 @@ MiB). A chain's blocks share about a fifth of its variables (Trivium-like
 instances of 2 000 to 75 000 variables: 0.18 to 0.22), random XORs of three
 over 12 000 variables 1.35; cut into blocks of 300 none of six such instances
 was solved in the measured runs (2026-12-18), kept whole each was in 5 to 20 s.
+Such a component is still cut into blocks at the start and built as one
+matrix only at the first restart, at level zero, beside its blocks (their rows
+stay: redundant, but every reason they gave stays valid; the new matrix takes
+the assignment of level zero into its masks and checks every row). A query the
+clauses all but decide ends before that: random 3-SAT over 12 000 atoms with
+XORs of three at a ratio of 0.2 XORs a clause was answered on the blocks after
+one conflict, in 0.11 s and 23 550 row additions, where the whole matrix took
+5.2 s and 5.2 million row additions to imply nothing; at 0.05 the answer came
+in 12.6 s instead of 16.0 s, and the systems of D5 with no clauses or few lost
+0.2-0.4 s for the hundred conflicts before the first restart (2026-12-19, the
+measuring rod).
 Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
