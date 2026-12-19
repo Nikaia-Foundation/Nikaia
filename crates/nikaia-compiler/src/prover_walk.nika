@@ -944,8 +944,8 @@ fn prover_block(
 			let mut next = index + 1
 			while next + 1 < block.stmts.len()
 				&& prover_a_claim_stmt(block.stmts[next].node, words) {
-					next += 1
-				}
+				next += 1
+			}
 			let returned = prover_returned_name(block.stmts[next].node, words)
 			if returned != null {
 				walk.state.before_return.insert(stmt.span.start as i64, returned ?? "")
@@ -1225,28 +1225,28 @@ fn prover_stmt(
 					|| given == BinaryOp::Mul
 					|| given == BinaryOp::Div
 					|| given == BinaryOp::Rem {
-						let written_out = Expr::Binary {
-							op: given,
-							lhs: target.clone(),
-							rhs: value.clone(),
-							span: span,
-							grouped: false,
-							id: fresh_id(),
-						}
-						prover_unwritten_check(
-							walk,
-							written_out,
-							span,
-							scope,
-							nested,
-							words,
-							library,
-							holes_of,
-							ask,
-							model,
-							written_of,
-						)
+					let written_out = Expr::Binary {
+						op: given,
+						lhs: target.clone(),
+						rhs: value.clone(),
+						span: span,
+						grouped: false,
+						id: fresh_id(),
 					}
+					prover_unwritten_check(
+						walk,
+						written_out,
+						span,
+						scope,
+						nested,
+						words,
+						library,
+						holes_of,
+						ask,
+						model,
+						written_of,
+					)
+				}
 			}
 			match target {
 				Expr::Variable(name, _) => {
@@ -1410,8 +1410,8 @@ fn prover_stmt(
 					&& scope.ints.contains(n)
 					&& !moved.contains(n)
 					&& prover_length_follows(n, cond, body, walk.state.readers, words) {
-						state.push(n.clone())
-					}
+					state.push(n.clone())
+				}
 			}
 			let mut records: Vec[LoopRecord] = []
 			if !state.is_empty() {
@@ -1901,8 +1901,8 @@ fn prover_kept_lengths(
 					let path = f"self.{words.resolve(field.name)}"
 					if !has_a_length(words.resolve(field.ty.name))
 						|| elements_stay(body, path, words) {
-							continue
-						}
+						continue
+					}
 					if !length_stays(body, path, words) {
 						continue
 					}
@@ -2050,7 +2050,8 @@ fn prover_mutable_literal(
 	if names.len() != 1 {
 		return
 	}
-	let fields = match value {
+	let built = prover_built_literal(value, words) ?? return
+	let fields = match built {
 		Expr::StructLit { fields, .. } => fields,
 		else => return,
 	}
@@ -2076,6 +2077,67 @@ fn prover_mutable_literal(
 		}
 	}
 	prover_literal_fields(walk, scope, name, staying, words)
+}
+
+/// **The struct literal a value builds**: the literal itself, or the one
+/// a type's rule checks where it is built (ADR-369 D2, #3674), which
+/// `type_rules.nika` (`tr_checked_literal`) writes as `{ assert(..); T {
+/// .. } }` or `{ let t = T { .. }; assert(..); t }`. A block that does more
+/// than claim builds no literal the walk reads: a name it binds may stand
+/// in the literal's fields.
+fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerContext) -> ref Expr? {
+	return match value {
+		Expr::StructLit { .. } => value,
+		Expr::Block(block, _) => {
+			let count = block.stmts.len()
+			if count == 0 {
+				return null
+			}
+			let last = match block.stmts[count - 1].node {
+				Stmt::Expr(e) => e,
+				else => return null,
+			}
+			let mut first = 0
+			let mut bound: winnow_grammar::Symbol? = null
+			match block.stmts[0].node {
+				Stmt::Let { names, mutable, value: v, .. } => {
+					match v {
+						Expr::StructLit { .. } => {},
+						else => return null,
+					}
+					if mutable || names.len() != 1 || count < 2 {
+						return null
+					}
+					first = 1
+					bound = names[0]
+				},
+				else => {},
+			}
+			for at in first..<(count - 1) {
+				if !prover_a_claim_stmt(block.stmts[at].node, words) {
+					return null
+				}
+			}
+			if bound == null {
+				return match last {
+					Expr::StructLit { .. } => last,
+					else => null,
+				}
+			}
+			let handed = match last {
+				Expr::Variable(name, _) => name,
+				else => return null,
+			}
+			if handed != (bound ?? return null) {
+				return null
+			}
+			return match block.stmts[0].node {
+				Stmt::Let { value: v, .. } => v,
+				else => null,
+			}
+		},
+		else => null,
+	}
 }
 
 /// **A literal's fields are names of the binding** (ADR-prover-walk-v1 D3): `let p =
@@ -2444,6 +2506,21 @@ fn prover_let(
 	prover_bind_condition(walk, name, value, scope, words)
 	match value {
 		Expr::StructLit { fields, .. } => prover_literal_fields(walk, scope, name, fields, words),
+		// So is one a type's rule checks where it is built
+		// (`prover_built_literal`, #4054), as a `let mut`'s is.
+		Expr::Block(..) => match prover_built_literal(value, words) {
+			null => {},
+			built => match built {
+				Expr::StructLit { fields, .. } => prover_literal_fields(
+					walk,
+					scope,
+					name,
+					fields,
+					words,
+				),
+				else => {},
+			},
+		},
 		// **A call's result is read through its fields** (supervisor
 		// decision, 2026-11-12, for ADR-prover-refusals-v1 D9), as a parameter is (ADR-prover-walk-v1
 		// D3): `shape.code.len()` of `let shape = where_shape(lines)`.
@@ -2747,8 +2824,8 @@ fn prover_chosen_value(
 							if walk.arena.mentions(c, name)
 								|| walk.arena.mentions(x, name)
 								|| walk.arena.mentions(y, name) {
-									return
-								}
+								return
+							}
 							let named = walk.arena.var(name)
 							let is_x = walk.arena.equal(named, x)
 							let is_y = walk.arena.equal(named, y)
@@ -3738,8 +3815,8 @@ fn prover_for(
 						&& scope.ints.contains(n)
 						&& !moved.contains(n)
 						&& prover_length_follows(n, iter, body, walk.state.readers, words) {
-							state.push(n.clone())
-						}
+						state.push(n.clone())
+					}
 				}
 				let low = lin_term(
 					start,
@@ -3812,8 +3889,8 @@ fn prover_for(
 							&& scope.ints.contains(n)
 							&& !moved.contains(n)
 							&& prover_length_follows(n, iter, body, walk.state.readers, words) {
-								state.push(n.clone())
-							}
+							state.push(n.clone())
+						}
 					}
 					let high = length ?? 0
 					let turn = f"turn@{span.start}"
@@ -4419,26 +4496,26 @@ fn prover_expr_stmt(
 			// `process::exit`, may come back (#2485).
 			if prover_leaving_spelled(func, words)
 				&& walk.leaving.leaves(func, scope.locals, words) {
-					prover_expr(
-						walk,
-						expr,
-						span,
-						scope,
-						nested,
-						program,
-						words,
-						own,
-						library,
-						ask,
-						model,
-						escape,
-						holes_of,
-						unaliased,
-						written_of,
-						condition,
-					)
-					return true
-				}
+				prover_expr(
+					walk,
+					expr,
+					span,
+					scope,
+					nested,
+					program,
+					words,
+					own,
+					library,
+					ask,
+					model,
+					escape,
+					holes_of,
+					unaliased,
+					written_of,
+					condition,
+				)
+				return true
+			}
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			return prover_if(
@@ -5199,8 +5276,8 @@ fn prover_join(
 	}
 	if !prover_changes_followed(scope, then_assigns)
 		&& !prover_changes_followed(scope, else_assigns) {
-			return
-		}
+		return
+	}
 	let sides = [
 		ProverArm {
 			scope: then_scope,
@@ -6058,8 +6135,8 @@ fn prover_carried_loops(
 				|| name.contains("^")
 				|| name.contains("'")
 				|| name.contains("~") {
-					continue
-				}
+				continue
+			}
 			if dropped.contains(name) || own.contains(name) || !outer.contains(name) {
 				stays = false
 			}
@@ -7273,63 +7350,63 @@ fn prover_unwritten_check(
 				// recorded for `--bounds`, not refused yet (D8).
 				if !walk.state.collecting
 					&& walk.state.arithmetic.contains_key(op_at.start as i64) {
-						let left = from_outside(
-							lhs,
+					let left = from_outside(
+						lhs,
+						scope.tainted,
+						words,
+						library,
+						walk.state,
+						holes_of,
+					)
+					if left
+						|| from_outside(
+							rhs,
 							scope.tainted,
 							words,
 							library,
 							walk.state,
 							holes_of,
-						)
-						if left
-							|| from_outside(
-								rhs,
-								scope.tainted,
+						) {
+							let goal = prover_overflow_goal(
+								walk,
+								expr,
+								op_at.start as i64,
+								scope,
 								words,
-								library,
-								walk.state,
-								holes_of,
-							) {
-								let goal = prover_overflow_goal(
+							)
+							if left {
+								prover_outside_operation(
 									walk,
 									expr,
+									lhs,
+									goal,
 									op_at.start as i64,
+									span,
 									scope,
 									words,
+									library,
+									holes_of,
+									ask,
+									written_of,
 								)
-								if left {
-									prover_outside_operation(
-										walk,
-										expr,
-										lhs,
-										goal,
-										op_at.start as i64,
-										span,
-										scope,
-										words,
-										library,
-										holes_of,
-										ask,
-										written_of,
-									)
-								} else {
-									prover_outside_operation(
-										walk,
-										expr,
-										rhs,
-										goal,
-										op_at.start as i64,
-										span,
-										scope,
-										words,
-										library,
-										holes_of,
-										ask,
-										written_of,
-									)
-								}
+							} else {
+								prover_outside_operation(
+									walk,
+									expr,
+									rhs,
+									goal,
+									op_at.start as i64,
+									span,
+									scope,
+									words,
+									library,
+									holes_of,
+									ask,
+									written_of,
+								)
 							}
-					}
+						}
+				}
 				prover_overflow_check(
 					walk,
 					expr,
@@ -7354,29 +7431,29 @@ fn prover_unwritten_check(
 			// **Data from outside reaches the divisor** (ADR-prover-refusals-v1 D12).
 			if !walk.state.collecting
 				&& from_outside(rhs, scope.tainted, words, library, walk.state, holes_of) {
-					let goal = prover_division_goal(
-						walk,
-						lhs,
-						rhs,
-						op_at.start as i64,
-						scope,
-						words,
-					)
-					prover_outside_operation(
-						walk,
-						expr,
-						rhs,
-						goal,
-						op_at.start as i64,
-						span,
-						scope,
-						words,
-						library,
-						holes_of,
-						ask,
-						written_of,
-					)
-				}
+				let goal = prover_division_goal(
+					walk,
+					lhs,
+					rhs,
+					op_at.start as i64,
+					scope,
+					words,
+				)
+				prover_outside_operation(
+					walk,
+					expr,
+					rhs,
+					goal,
+					op_at.start as i64,
+					span,
+					scope,
+					words,
+					library,
+					holes_of,
+					ask,
+					written_of,
+				)
+			}
 			let d = lin_term(
 				rhs,
 				words,
@@ -7795,8 +7872,8 @@ fn prover_raw_sink(
 			let mut whole = raw_sink_operation(callee, first, config, words, written_of)
 			if i - first > 1
 				&& raw_sink_operation(callee, first + 1, config, words, written_of) != whole {
-					whole = "anywhere"
-				}
+				whole = "anywhere"
+			}
 			let root_sink = ParamSink {
 				index: -1,
 				kind: "path",
@@ -7847,8 +7924,8 @@ fn prover_raw_sink(
 					for part in parts {
 						if raw_sink_outside(part, scope, words, library, walk.state, holes_of)
 							&& !raw_sink_passes(walk, join_sink.guard, part, scope, words, ask) {
-								root_outside = true
-							}
+							root_outside = true
+						}
 						raw_sink_part(
 							walk,
 							join_sink,
@@ -8276,8 +8353,8 @@ fn raw_sink_root_through(
 		null => {
 			if !raw_sink_scratch(arg, words)
 				&& raw_sink_carried_root(arg, scope, words, library, walk.state, holes_of) {
-					root_parts.push(arg.clone())
-				}
+				root_parts.push(arg.clone())
+			}
 		},
 	}
 	let mut root_outside = false
@@ -8565,8 +8642,8 @@ fn raw_sink_carried_param(
 	if !at.free
 		|| raw_sink_worded(part, scope, program, words)
 		|| raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
-			return null
-		}
+		return null
+	}
 	match part {
 		Expr::Variable(name, _) => {
 			if scope.ints.contains(words.resolve(name)) {
@@ -8690,9 +8767,9 @@ fn raw_sink_part(
 	// passes where every value pushed into it was proved (D18 item 3).
 	if raw_sink_worded(part, scope, program, words)
 		|| ((sink.kind == "options" || sink.kind == "element")
-			&& raw_sink_proved_list(walk, part, words)) {
-			return
-		}
+				&& raw_sink_proved_list(walk, part, words)) {
+					return
+				}
 	if raw_sink_outside(part, scope, words, library, walk.state, holes_of) {
 		if walk.state.collecting || raw_sink_passes(walk, sink.guard, part, scope, words, ask) {
 			return
@@ -8724,8 +8801,8 @@ fn raw_sink_part(
 		if !walk.state.collecting
 			|| !at.public
 			|| !raw_sink_stated(walk.state, at, sink.guard, part, from, words) {
-				return
-			}
+			return
+		}
 		stated = true
 	}
 	// **A `pub` function's parameter at a raw sink is data from outside**
@@ -8845,8 +8922,8 @@ fn raw_sink_stated(
 		if claim.computed == null
 			&& claim.origin == null
 			&& raw_sink_states_guard(guard, claim.written, from) {
-				return true
-			}
+			return true
+		}
 	}
 	return false
 }
@@ -8875,8 +8952,8 @@ fn carried_param(
 ) -> String? {
 	if scope.carried.is_empty()
 		|| !from_outside(expr, scope.carried, words, library, state, holes_of) {
-			return null
-		}
+		return null
+	}
 	return outside_source(expr, scope.carried, scope.carried_from, words, library, state, holes_of)
 }
 
@@ -8902,8 +8979,8 @@ fn raw_sink_passes(
 	}
 	if guard == "process::is_operand"
 		&& (raw_sink_operand_call(walk, part, words) || raw_sink_proved_list(walk, part, words)) {
-			return true
-		}
+		return true
+	}
 	return raw_sink_guarded(walk, part, guard, scope, words, ask)
 }
 
@@ -9424,8 +9501,8 @@ fn raw_sink_option_judged(
 	let first = raw_sink_first_part_seen(walk, item, scope, words, written_of) ?? return null
 	if raw_sink_name(first, words) != null
 		&& raw_sink_guarded(walk, first, "process::is_operand", scope, words, ask) {
-			return null
-		}
+		return null
+	}
 	return raw_sink_option_start(walk, item, scope, words, written_of)
 }
 
@@ -9685,8 +9762,8 @@ fn mut_scan_wanted(
 			&& !taken.contains(read)
 			&& !scan.muts.contains(read)
 			&& !scan.let_values.contains_key(read) {
-				wanted.insert(read)
-			}
+			wanted.insert(read)
+		}
 	}
 }
 
@@ -9918,8 +9995,8 @@ fn mut_plan_of(
 		if !scan.muts.contains(lent.name)
 			&& !scan.lets.contains_key(lent.name)
 			&& !taken.contains(lent.name) {
-				continue
-			}
+			continue
+		}
 		if prover_mut_param_in(mut_params, lent.callee, lent.index) {
 			scan.bad.insert(lent.name.clone())
 		}
@@ -9959,8 +10036,8 @@ fn mut_plan_of(
 			&& !scan.lets.contains_key(name)
 			&& !scan.values.contains_key(name)
 			&& !scan.bad.contains(name) {
-				params.insert(name)
-			}
+			params.insert(name)
+		}
 	}
 	plan.names = names
 	plan.scan = scan
@@ -10324,8 +10401,8 @@ fn raw_sink_option_pushed(
 	let first = raw_sink_option_judged(walk, item, scope, words, ask, written_of) ?? return 0
 	if raw_sink_outside(first, scope, words, library, walk.state, holes_of)
 		&& !raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
-			return 2
-		}
+		return 2
+	}
 	if carried_param(first, scope, words, library, walk.state, holes_of) != null {
 		let mut kept = walk.state.option_carried.remove(list) ?? []
 		kept.push(item.clone())
@@ -10596,8 +10673,8 @@ fn raw_sink_operation(
 			let named = words.resolve(option.name)
 			if (named == "write" || named == "append" || named == "create" || named == "truncate")
 				&& written_of(option.value) != "false" {
-					return "write"
-				}
+				return "write"
+			}
 		}
 	}
 	return "read"
@@ -10727,15 +10804,15 @@ fn raw_sink_proved_join(
 	}
 	if !raw_sink_joined_name(value, scope, words)
 		&& !raw_sink_clean_lead(value, scope, words, library, walk.state, holes_of) {
-			return false
-		}
+		return false
+	}
 	let mut parts: Vec[Expr] = []
 	raw_sink_parts(value, holes_of, parts)
 	for part in parts {
 		if raw_sink_outside(part, scope, words, library, walk.state, holes_of)
 			&& !raw_sink_passes(walk, "path", part, scope, words, ask) {
-				return false
-			}
+			return false
+		}
 	}
 	return true
 }
@@ -12136,9 +12213,10 @@ fn prover_unsafe_join(
 /// **A place handed to `raw::address_mut` is known of no more** past the
 /// statement (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5): the pointer may
 /// change it, as a call handed it to change does (D3). Asked of the
-/// statement's own calls and of every statement of an `unsafe` block it
-/// holds, where alone a pointer is taken (ADR-pointers-v1 D2); a block of
-/// another kind is walked statement by statement and asks its own.
+/// statement's own calls and of every statement of an `unsafe` block or a
+/// lambda it holds; a block of another kind is walked statement by
+/// statement and asks its own, and what it hands on counts as assigned
+/// where its branches or turns are joined (`assigned_in`).
 fn prover_pointed_here(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for expr in check_visit_stmt(stmt) {
@@ -12151,6 +12229,14 @@ fn prover_pointed_here(stmt: ref Stmt, words: ref winnow_grammar::InternerContex
 			},
 			Expr::Unsafe(block, _) => {
 				for inner in block.stmts {
+					out.extend(prover_pointed_in(inner.node, words))
+				}
+			},
+			// **A lambda that hands a place on** may run at any call past
+			// here: its places are known of no more from where it is made
+			// (#3669).
+			Expr::Closure { body, .. } => {
+				for inner in body.stmts {
 					out.extend(prover_pointed_in(inner.node, words))
 				}
 			},
@@ -12181,18 +12267,6 @@ fn prover_pointed_in(stmt: ref Stmt, words: ref winnow_grammar::InternerContext)
 		}
 	}
 	return out
-}
-
-/// Whether `func` is `raw::address_mut` or `raw::with_address_mut`
-/// (ADR-pointers-v1 D3, D5).
-fn prover_a_pointer_hand_over(func: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
-	return match func {
-		Expr::Path(segments, _) => {
-			let name = path_text(segments, words)
-			name == "raw::address_mut" || name == "raw::with_address_mut"
-		},
-		else => false,
-	}
 }
 
 /// **A call by name**: an edge of the call graph, what the call shows of
@@ -12306,20 +12380,20 @@ fn prover_a_call(
 	if walk.findings.len() == told
 		&& !walk.state.collecting
 		&& walk.state.unwritten.contains_key(callee) {
-			let function = free_function(program, words, callee) ?? return
-			let all = arguments_in_order(function, args, config, words)
-			prover_unwritten_call(
-				walk,
-				callee,
-				function.params,
-				all,
-				span,
-				scope,
-				words,
-				ask,
-				model,
-			)
-		}
+		let function = free_function(program, words, callee) ?? return
+		let all = arguments_in_order(function, args, config, words)
+		prover_unwritten_call(
+			walk,
+			callee,
+			function.params,
+			all,
+			span,
+			scope,
+			words,
+			ask,
+			model,
+		)
+	}
 }
 
 /// Whether an argument holds a call, in the arithmetic the prover reads.
@@ -12868,6 +12942,43 @@ fn prover_ruled_type(
 	return contract
 }
 
+/// **A type this program declares with a rule**, read from its `struct` as
+/// the ledger publishes a `pub` one (ADR-369 D1): the rules as written and
+/// the fields. `null` for one with no rule, and for a type declared elsewhere.
+/// Only a `with` copy asks it (#4054): the program's own literals are checked
+/// by the rewrite of `type_rules`, which cannot see a copy's type.
+fn prover_own_ruled_type(
+	owner: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> TypeContract? {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name, generics, fields, is_extern, rules, .. } => {
+				if words.resolve(name) == owner {
+					if rules.is_empty() {
+						return null
+					}
+					let mut contract = TypeContract::empty()
+					contract.rules = rules.iter().map(fn(r) {
+						written_expression(words, r.node)
+					}).collect()
+					contract.fields = declared_fields(
+						words,
+						collections::BTreeMap(),
+						generics,
+						fields,
+						is_extern,
+					)
+					return contract
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
 /// The claim and the `message:` of a published rule,
 /// `assert(claim; message: "…")`; the message only where it is text.
 fn prover_rule_parts(rule: ref String) -> (String, String?) {
@@ -12959,8 +13070,8 @@ fn prover_path_changed(
 		}
 		if !lent
 			&& prover_changes_here(expr, seek, path, state.mut_params, state.code_params, words) {
-				return true
-			}
+			return true
+		}
 	}
 	for block in check_visit_stmt_blocks(stmt) {
 		for inner in block.stmts {
@@ -13199,8 +13310,8 @@ fn prover_field_write(
 	)
 }
 
-/// **A `with` copy of another package's type keeps the type's rule**
-/// (ADR-369 D2, #714): each rule with the fields the copy gives as given and
+/// **A `with` copy keeps the type's rule** (ADR-369 D2, #714, #4054),
+/// another package's type and the program's own alike: each rule with the fields the copy gives as given and
 /// every other field as the base's own.
 fn prover_rule_with(
 	mut walk: ProverWalk,
@@ -13220,7 +13331,9 @@ fn prover_rule_with(
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
 	let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? return
-	let contract = prover_ruled_type(owner, program, words, own, library) ?? return
+	let contract = prover_ruled_type(owner, program, words, own, library)
+		?? prover_own_ruled_type(owner, program, words)
+		?? return
 	let mut params: Vec[String] = ["self"]
 	let mut args: Vec[Expr] = [base.clone()]
 	let mut given: collections::BTreeSet[String] = collections::BTreeSet()
@@ -13382,8 +13495,8 @@ fn prover_rule_kept(
 		if term >= 0
 			&& changed != null
 			&& !prover_rule_reads_any(walk.arena, term, changed ?? continue) {
-				continue
-			}
+			continue
+		}
 		conditions.push(claim.clone())
 		if term < 0 {
 			unread = true
@@ -14258,8 +14371,8 @@ fn prover_properties_in(
 			let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
 			if !state.std_properties.contains(callee)
 				&& !prover_a_method_property(program, words, words.resolve(method)) {
-					return
-				}
+				return
+			}
 			let name = property_name(expr, words) ?? return
 			let on = path_of(receiver, words) ?? return
 			out.push((name, on))
@@ -14536,8 +14649,8 @@ fn prover_std_properties(library: ref Ledger) -> collections::BTreeSet[String] {
 			|| !contract.fails_with.is_empty()
 			|| !contract.touches_known
 			|| !contract.touches.is_empty() {
-				continue
-			}
+			continue
+		}
 		let pure = match contract.sync_claim {
 			Sync::No => false,
 			Sync::Unpromised => false,
@@ -14657,8 +14770,8 @@ fn prover_a_method_property(
 								|| can_throw
 								|| words.resolve(ty.name) != "bool"
 								|| !ty.generics.is_empty() {
-									return false
-								}
+								return false
+							}
 							found = true
 						},
 						else => {},
@@ -14697,8 +14810,8 @@ fn prover_property_changed(
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			if prover_condition_changes(cond, base, scope, state, program, words)
 				|| prover_block_changes(then_branch, base, state, words) {
-					return true
-				}
+				return true
+			}
 			let other = else_branch ?? return false
 			prover_block_changes(other, base, state, words)
 		},
@@ -14834,8 +14947,8 @@ fn prover_changes_here(
 				let whole = is_variable(arg, base, words) || (path_of(arg, words) ?? "") == base
 				if holds_path(arg, base, words)
 					&& (!whole || prover_arg_may_change(params, code, callee, i as i64)) {
-						return true
-					}
+					return true
+				}
 			}
 			false
 		},
@@ -14876,8 +14989,8 @@ fn prover_condition_changes(
 		Expr::Call { func, .. } => {
 			if prover_a_property_callee(func, scope, state, program, words)
 				&& property_name(cond, words) != null {
-					return false
-				}
+				return false
+			}
 		},
 		// **A property in method form changes nothing either** (ADR-381
 		// D1): `return if !xs.is_sorted()` keeps `xs.is_sorted()` known.
@@ -15207,9 +15320,15 @@ fn prover_follow_mutables(
 				}
 				// **So is a struct literal's** (#3428): its fields start at
 				// what is written (`prover_mutable_literal`).
-				let literal: String? = match value {
-					Expr::StructLit { name: struct_name, .. } => words.resolve(struct_name).clone(),
-					else => null,
+				// A type's rule checks it where it is built (#3674).
+				let literal: String? = match prover_built_literal(value, words) {
+					null => null,
+					built => match built {
+						Expr::StructLit { name: struct_name, .. } => words
+							.resolve(struct_name)
+							.clone(),
+						else => null,
+					},
 				}
 				if (of_a_call || literal != null) && !pinned.contains(n) {
 					prover_mutable_fields(walk, scope, n, ty, literal, span, program, words)
@@ -15308,9 +15427,9 @@ fn prover_follow_elements(
 				prover_mut_params_ready(walk, program, words)
 				if prover_property_changed(stmt, base, scope, walk.state, program, words)
 					|| rebinds_in_statement(stmt, path_root(base), words) {
-						gone.push(n.clone())
-						break
-					}
+					gone.push(n.clone())
+					break
+				}
 			}
 		}
 	}
@@ -15393,9 +15512,9 @@ fn prover_loop_elements(
 			}
 			if (!scope.fixed.contains(root) && prover_block_changes(body, base, walk.state, words))
 				|| rebinds(body, root, words) {
-					gone.push(n.clone())
-					break
-				}
+				gone.push(n.clone())
+				break
+			}
 		}
 	}
 	for n in scope.ints {
@@ -15407,8 +15526,8 @@ fn prover_loop_elements(
 		if !elements_stay(body, parts[0], words)
 			|| rebinds(body, parts[1], words)
 			|| any_symbol(counters, parts[1], words) {
-				gone.push(n.clone())
-			}
+			gone.push(n.clone())
+		}
 	}
 	for n in gone {
 		scope.rebind(walk.arena, n)
@@ -15477,10 +15596,10 @@ fn prover_list_length(
 	if term != null
 		&& !walk.arena.mentions(term ?? 0, n)
 		&& !walk.arena.mentions(term ?? 0, length) {
-			let named = walk.arena.var(length)
-			scope.facts.push(walk.arena.equal(named, term ?? 0))
-			scope.loose.remove(length)
-		}
+		let named = walk.arena.var(length)
+		scope.facts.push(walk.arena.equal(named, term ?? 0))
+		scope.loose.remove(length)
+	}
 	return true
 }
 
@@ -16778,8 +16897,8 @@ fn prover_rule_bindings(
 						let n = words.resolve(name).clone()
 						if !out.contains_key(n)
 							&& !prover_own_rules(owner, program, words).1.is_empty() {
-								out.insert(n, owner)
-							}
+							out.insert(n, owner)
+						}
 					},
 					else => {},
 				}
@@ -16835,8 +16954,8 @@ fn prover_keeps_rule(
 			}
 			if !lent
 				&& prover_changes_here(expr, seek, p, state.mut_params, state.code_params, words) {
-					return false
-				}
+				return false
+			}
 		}
 	}
 	for block in check_visit_stmt_blocks(stmt) {

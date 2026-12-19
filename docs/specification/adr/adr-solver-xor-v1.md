@@ -175,11 +175,49 @@ the search does not end in 200 s; with them it gathers 11 595 and answers in
 7.6 s, nearly all of it the setup elimination; with the tabled elimination of
 D3 in 2.9 s.
 
+### D6 — Variables no clause names are taken out by concatenating their XORs.
+
+A CNF-XOR file often cuts a long XOR into short ones joined by fresh variables
+(`a ⊕ b ⊕ t = 0`, `t ⊕ c ⊕ d = 1`); a fresh variable is named by no clause. After
+the gather of D5, `sv_sat_xor_tuned(query, max_rows, gather, concat)` takes such
+variables out before the search, while `concat > 0`:
+
+* A variable no clause names that is in exactly one live XOR: the XOR is
+  dropped. Whatever the other variables hold, it can be satisfied by that
+  variable.
+* One in exactly two live XORs: both are replaced by their sum (the symmetric
+  difference of their variables, the parities added), provided the sum has at
+  most `concat` variables. The sum is logged as an `XorSum` of the two entries,
+  so the refutation stays checkable without a new rule.
+* An empty odd sum is kept, so that the setup refutes it.
+
+The eliminated variables leave the decision heap. On a model, `xor_extend`
+sets them in the reverse order of their elimination, each so that its recorded
+XOR holds. The order is sound: the other variables of a recorded XOR are either
+never eliminated or eliminated later, so they are set when the variable is; and
+of two XORs replaced by their sum, the sum holds and the first is made to hold,
+so the second does. `xor_extend` writes the values without trail entries; it
+runs once, on the final model of a one-shot solve.
+
+The limit is the rod's `concat` (12 by default); the APIs that existed before
+(`sv_sat_xor_of`, `sv_sat_xor_with`, `sv_dimacs_line_with`) keep 0, so their
+matrices see the query as written. Measured with the rod on random XOR systems
+of 3-variable pieces cut from longer XORs, beside random 3-clauses (conflicts;
+`concat=0` against `concat=12`, the counts the same for 6 and 24): 120
+variables 54 701 against 395 (312 eliminated), 180 variables 606 774 against
+5 567 (56.7 s against 0.25 s), 240 variables 86 510 against 48 973 (68 s
+against 3.5 s). On XORs of 10 cut into pieces, the limit matters: 1 802
+conflicts without, 3 329 at 4, 170 at 8 and 964 from 12 up (980 eliminated);
+the unsatisfiable variant takes 101, 102, 4 985 and 2 (1 127 eliminated). 12
+is the smallest limit that took out every cut variable on these. Instances
+without free variables are unchanged (nothing eliminated).
+
 ## 5. Consequences
 
 * The SAT core takes CNF-XOR input from the API, from DIMACS with `x` lines and
-  from the measuring rod (`xor[:rows=N,budget=N,gather=N]`), and recovers the
-  short XORs a plain CNF spells out as clauses. Each answer is checked: a
+  from the measuring rod (`xor[:rows=N,budget=N,gather=N,concat=N]`), recovers the
+  short XORs a plain CNF spells out as clauses and joins XORs cut by
+  variables no clause names. Each answer is checked: a
   model on every clause and XOR, a refutation by `sv_check`.
 * The checker grows by four rules and one entry kind (an XOR); it stays under
   ADR-270 D5's 1 500 lines.
@@ -189,9 +227,9 @@ D3 in 2.9 s.
 
 ## 6. What this does not decide
 
-* Recovering XORs that a CNF file encodes with cut variables
-  (CryptoMiniSat's XOR finding beyond D5's groups and their subsumed
-  clauses).
+* Recovering XORs cut by variables that clauses also name (D6 joins only
+  those no clause names), and XORs a CNF spells out beyond D5's groups and
+  their subsumed clauses.
 * Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
   matrix whose checks found an implication or a conflict in fewer than 1 in
   100 of at least 20 000 was turned into plain rows at the next restart. It

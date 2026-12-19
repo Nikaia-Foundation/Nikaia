@@ -58,6 +58,8 @@ pub(crate) fn visited_in_maybe_block_into<'a>(block: Option<&'a Block>, out: &mu
 
 pub(crate) fn visited_in_all_into<'a>(all: &'a Vec<Expr>, out: &mut Vec<&'a Expr>) { for each in all.iter() { visited_in_expr_into(each, out); } }
 
+pub(crate) fn visited_in_config_into<'a>(config: &'a Vec<ConfigArg>, out: &mut Vec<&'a Expr>) { for each in config.iter() { visited_in_expr_into(&each.value, out); } }
+
 pub(crate) fn visited_in_expr(expr: &Expr) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     visited_in_expr_into(expr, &mut out);
@@ -82,20 +84,23 @@ pub(crate) fn visited_in_expr_into<'a>(expr: &'a Expr, out: &mut Vec<&'a Expr>) 
             visited_in_block_into(then_branch, out);
             visited_in_maybe_block_into((else_branch).as_ref(), out);
         },
-        Expr::Call { func, args, .. } => {
+        Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             visited_in_expr_into(func, out);
             visited_in_all_into(args, out);
+            visited_in_config_into(config, out);
         },
-        Expr::MethodCall { receiver, args, .. } => {
+        Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             visited_in_expr_into(receiver, out);
             visited_in_all_into(args, out);
+            visited_in_config_into(config, out);
         },
-        Expr::SafeMethod { receiver, args, .. } => {
+        Expr::SafeMethod { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             visited_in_expr_into(receiver, out);
             visited_in_all_into(args, out);
+            visited_in_config_into(config, out);
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);

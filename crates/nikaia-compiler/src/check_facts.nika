@@ -157,6 +157,14 @@ pub struct CheckFacts {
 	/// 10.3, ADR-grammar-typed-read-v2 D4): keyed by the function and the struct whose
 	/// fields it is called with, one copy per field.
 	pub field_copies: collections::BTreeMap[(String, String), Vec[FieldContract]],
+	/// **The copies of a function with a `comptime` parameter** (ADR-333 D3):
+	/// keyed by the function and the copy's suffix (`__comptime_0`), each
+	/// `comptime` parameter with the type and the value its copy binds it to,
+	/// spelled in the language below.
+	pub value_copies: collections::BTreeMap[(String, String), Vec[(String, String, String)]],
+	/// The copy's suffix each call of such a function goes to, keyed by the
+	/// callee's node.
+	pub value_copy_calls: collections::BTreeMap[i64, String],
 	/// **The kind of each type a copy is made for, or a path names**
 	/// (ADR-type-kinds-v1 D3): `Vec[i64]` is `List`, keyed by the type as written.
 	pub type_kinds: collections::BTreeMap[String, String],
@@ -1561,6 +1569,8 @@ impl CheckFacts {
 			walks_fields: collections::BTreeMap(),
 			unrolled_calls: collections::BTreeMap(),
 			field_copies: collections::BTreeMap(),
+			value_copies: collections::BTreeMap(),
+			value_copy_calls: collections::BTreeMap(),
 			type_kinds: collections::BTreeMap(),
 			type_parts: collections::BTreeMap(),
 			type_fields: collections::BTreeMap(),
@@ -2254,8 +2264,8 @@ fn check_claim_paint(how: ref String, held: bool) -> String {
 	if how == "proved"
 		|| how.starts_with("proved")
 		|| (how.starts_with("precondition") && how.contains("proved at every call")) {
-			return "\x1b[32m"
-		}
+		return "\x1b[32m"
+	}
 	if how.starts_with("precondition of `main`") {
 		return "\x1b[94m"
 	}

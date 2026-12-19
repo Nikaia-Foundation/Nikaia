@@ -174,7 +174,8 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let root = if crate_root == "crate" { String::from("") } else { format!("/root:{}", crate_root) };
     let heap = if counts_heap { "" } else { "/dependency" };
     let open = if every_item_public { "/every-item-pub" } else { "" };
-    let kani = if words.kani { "/kani" } else { "" };
+    let weakened = nikaia_std::index::or(env::var("NIKAIA_KANI_WEAKEN"), || "".into());
+    let kani = if !words.kani { String::from("") } else if weakened.is_empty() { String::from("/kani") } else { format!("/kani:weaken={}", weakened) };
     let view = if words.task_view == "yes" { "/task-view" } else { "" };
     format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, view, tests, refuted, unproved, checks, sinks, environment, trust, races, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open, kani)
 }

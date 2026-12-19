@@ -302,6 +302,7 @@ pub struct FnArg {
     pub ty: Type,
     pub mutable: bool,
     pub keep: bool,
+    pub is_comptime: bool,
     pub from_param: Option<winnow_grammar::Symbol>,
     pub span: Span,
     pub attributes: Vec<Attribute>,
