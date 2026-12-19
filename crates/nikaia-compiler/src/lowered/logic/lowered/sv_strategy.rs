@@ -457,30 +457,33 @@ pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64,
     let mut cuts: Vec<SvCnf> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for kind in sv_lineality_kinds(&p.lineality) { cuts.push_in(match sv_lineality_query(cnf, kind) { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block); }
     if cuts.is_empty() { return None; }
-    let cap = (budget.cases / 2).min(p.lineality_cases);
+    let cap = sv_lineality_cap(budget, p);
     let mut open: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
     open.reserve_in(cuts.iter().size_hint().0, nikaia_std::block::place::Block); for _ in cuts.iter() { open.push_in(true, nikaia_std::block::place::Block); }
     open.push_in(true, nikaia_std::block::place::Block);
     let own = cuts.len() as i64;
     let none: Vec<bool> = vec![];
+    let mut charged: i64 = 0;
     let mut spent: i64 = 0;
     let mut limit: i64 = 1024;
-    while spent < cap {
+    while charged < cap {
         let mut searched = false;
-        let mut i: i64 = 0;
-        while ((i) as usize) < open.len() && spent < cap {
+        let mut j: i64 = 0;
+        while ((j) as usize) < open.len() && charged < cap {
+            let i = (unsafe { nikaia_std::proven::add::<i64>(j, own) }) % open.len() as i64;
             if *unsafe { nikaia_std::proven::read(&open, (i) as usize) } {
                 searched = true;
                 let mut share = *budget;
-                share.cases = limit.min(cap - spent);
+                share.cases = limit.min(cap - charged);
                 let run = if i == own { sv_smt_search_cnf(arena, facts, goal, &share, cnf, p, phases) } else { sv_smt_search_cnf(arena, facts, goal, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none) };
+                charged += run.work.min(share.cases);
                 spent += run.work;
                 let more = matches!(run.driven, SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }));
                 let found = matches!(run.driven, SvDriven::Answer(LgAnswer::Refuted { .. }));
                 if i == own && !more || found { return Some(SvEngineRun { driven: run.driven, work: spent, path: sv_strategy_path(&if i == own { "" } else { "lineality" }, &run.path), carried: run.carried, stats: run.stats }); }
                 if !more { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut open, (i) as usize, __nikaia_stored) }; } }
             }
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
         }
         if !searched { break; }
         limit = match limit.checked_mul(4) { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -489,6 +492,8 @@ pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64,
     tried.path = String::from("lineality");
     Some(tried)
 }
+
+pub(crate) fn sv_lineality_cap(budget: &LgBudget, p: &SvParams) -> i64 { (budget.cases / 2).min(p.lineality_cases) }
 
 pub(crate) fn sv_strategy_turns(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, phases: &[bool]) -> SvEngineRun {
     let mut families: Vec<SvParams> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -556,6 +561,7 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
     }
     let mut rest = budget;
     rest.cases = budget.cases - spent;
+    let mut charged: i64 = spent;
     let early = sv_strategy_lineality(arena, facts, goal, &rest, cnf, p, &phases);
     let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0);
     let mut ran = false;
@@ -565,6 +571,7 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
             match cut.driven {
                 SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
                     spent += cut.work;
+                    charged += cut.work.min(sv_lineality_cap(&rest, p));
                     first = sv_strategy_path(&first, &cut.path);
                 },
                 _ => {
@@ -576,7 +583,7 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
     }
     if !ran {
         let mut left = budget;
-        left.cases = budget.cases - spent;
+        left.cases = budget.cases - charged;
         run = if p.cut_family == "turns" { sv_strategy_turns(arena, facts, goal, &left, cnf, p, &phases) } else { sv_smt_search_cnf(arena, facts, goal, &left, cnf, p, &phases) };
     }
     run.work += spent;
