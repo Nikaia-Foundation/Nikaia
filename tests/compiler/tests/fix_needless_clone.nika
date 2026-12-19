@@ -9,7 +9,7 @@ struct P { x: i64, y: i64 }
 fn take(s: String) -> i64 {
     let mut held: Vec[String] = []
     held.push(s)
-    return held[0].len() as i64
+    return held[0].bytes.len() as i64
 }
 
 fn make() -> String {

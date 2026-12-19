@@ -14,7 +14,7 @@ pub(crate) fn reserved_elsewhere(name: &str) -> Option<String> {
 pub(crate) fn nearest_name(name: &str, among: &[String]) -> Option<String> {
     let mut best: Option<String> = None;
     let mut best_distance: i64 = -1;
-    let mut longest = name.len() as i64;
+    let mut longest = name.as_bytes().len() as i64;
     if longest < 1 { longest = 1; }
     for candidate in among.iter() {
         let d = distance(name, candidate);

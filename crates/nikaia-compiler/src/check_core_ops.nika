@@ -780,8 +780,8 @@ fn check_core_ops_binary[H: CheckHost](
 			right = byte.clone()
 		}
 	// **An operator on a vector or a mask** (ADR-377 D3, D4).
-	if check_simd_kind(value_of_a_copy(left.unseen())).len() > 0
-		|| check_simd_kind(value_of_a_copy(right.unseen())).len() > 0 {
+	if !check_simd_kind(value_of_a_copy(left.unseen())).is_empty()
+		|| !check_simd_kind(value_of_a_copy(right.unseen())).is_empty() {
 			let lanes = state.a_lane_operation(
 				op,
 				value_of_a_copy(left.unseen()),

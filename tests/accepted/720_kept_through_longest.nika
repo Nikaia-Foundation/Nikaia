@@ -2,7 +2,7 @@
 // `show` keeps `s` and hands it on; no `ref` is written anywhere.
 
 fn longest(keep a: String, keep b: String) -> String {
-    if a.len() >= b.len() { return a }
+    if a.bytes.len() >= b.bytes.len() { return a }
     return b
 }
 

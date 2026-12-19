@@ -594,7 +594,7 @@ pub(crate) fn rsrc_unknown_named(unit: &Unit, asked: &Asked<'_, '_, '_>, ty: &Ty
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return true };
             if !described.tethered.is_empty() { return true; }
-        } else if name.len() > 1 { return true; }
+        } else if name.as_bytes().len() > 1 { return true; }
     }
     for inner in ty.generics.iter() { if rsrc_unknown_named(unit, asked, inner) { return true; } }
     false

@@ -607,7 +607,7 @@ fn bt_interpolated[H: BtHost](
 
 /// The literal text collected so far, decoded and written out.
 fn bt_flush[H: BtHost](chunk: ref String, mut out: String, host: ref H) sync throws {
-	if chunk.len() == 0 {
+	if chunk.is_empty() {
 		return
 	}
 	let decoded = decoded(chunk)

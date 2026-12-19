@@ -3596,6 +3596,10 @@ pub(crate) fn raw_sink_first_part_seen(walk: &ProverWalk, expr: &Expr, scope: &P
 
 pub(crate) fn raw_sink_may_be_empty(walk: &ProverWalk, expr: &Expr, scope: &ProverScope, words: &winnow_grammar::InternerContext, written_of: &mut dyn FnMut(&Expr) -> String, depth: i64) -> bool {
     if written_of(expr) == "\"\"" { return true; }
+    match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); return walk.state.outside.empties.contains(nikaia_std::index::as_text(&(nikaia_std::index::or(outside_source_named(func, words), || "".into())))); },
+        _ => { },
+    }
     let name = match raw_sink_name(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if walk.state.mut_empty.contains(nikaia_std::index::as_text(&name)) { return true; }
     if depth > 16 { return false; }
@@ -4511,7 +4515,7 @@ pub(crate) fn prover_i64_refuted_check(walk: &mut ProverWalk, goal: i64, term: i
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
-    let mut always = refuting_values(&mut walk.arena, &scope.facts, goal, &mut *ask, &mut *model);
+    let mut always = walk.state.refuted_through_loops(&mut walk.arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
     if always.is_none() { always = forced_overflow_values(&mut walk.arena, &scope.facts, term, &read, &mut *ask, &mut *model); }
     let values = match match always.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -4573,7 +4577,7 @@ pub(crate) fn prover_refuted_check(walk: &mut ProverWalk, goal: i64, written: &s
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(goal, &mut read);
     for name in read.iter() { if scope.tainted.contains(nikaia_std::index::as_text(&name)) { return; } }
-    let always = refuting_values(&mut walk.arena, &scope.facts, goal, &mut *ask, &mut *model);
+    let always = walk.state.refuted_through_loops(&mut walk.arena, scope, &scope.facts, goal, &mut *ask, &mut *model);
     if always.is_some() {
         let values = nikaia_std::index::or(always, || collections::BTreeMap::new().into());
         walk.findings.push(Finding { code: String::from("NK1207"), span, message: format!("`{}` {} every time it is reached.", written, fails), notes: vec![format!("What is known before it rules the check out: {}.", shown(&values))], help: Some(help), warning: false, labels: vec![] });
@@ -5039,7 +5043,7 @@ pub(crate) fn prover_rule_parts(rule: &str) -> (String, Option<String>) {
     let cut = match nikaia_std::text::rfind(&inner, &"; message:") { Some(__nikaia_value) => __nikaia_value, None => return (nikaia_std::block::Text::from(inner.trim().to_string()), None) };
     let claim = nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&inner, 0, __nikaia_at) } }.trim().to_string());
     let said = nikaia_std::block::Text::from({ let __nikaia_at = (cut.end).byte(); unsafe { nikaia_std::proven::text_from(&inner, __nikaia_at) } }.trim().to_string());
-    if said.len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") { return (claim, None); }
+    if said.as_bytes().len() < 2 || !said.starts_with("\"") || !said.ends_with("\"") { return (claim, None); }
     let quoted = nikaia_std::block::Text::from(nikaia_std::index::or(said.strip_prefix("\""), || "").to_string());
     let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(nikaia_std::index::or(quoted.strip_suffix("\""), || "").replace("\\\"", "\"")), &"\\\\", &"\\");
     (claim, Some(text))
@@ -6732,7 +6736,7 @@ pub(crate) fn prover_typed(ty: Option<&Type>, words: &winnow_grammar::InternerCo
 pub(crate) fn prover_a_test_function(name: Option<&str>) -> bool {
     let text = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
     let prefix = "__nikaia_test_";
-    if !text.starts_with(AsRef::<str>::as_ref(prefix)) || (text.len() as i64) == prefix.len() as i64 { return false; }
+    if !text.starts_with(AsRef::<str>::as_ref(prefix)) || (text.as_bytes().len() as i64) == prefix.as_bytes().len() as i64 { return false; }
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     for k in 14..c.len() as i64 { if *unsafe { nikaia_std::proven::read(&c, (k) as usize) } < '0' || *unsafe { nikaia_std::proven::read(&c, (k) as usize) } > '9' { return false; } }
     true

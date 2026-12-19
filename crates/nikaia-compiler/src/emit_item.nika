@@ -189,8 +189,8 @@ impl EmitState {
 			&& ty.generics.len() == 1
 			&& !ty.is_nullable
 			&& !ty.is_slice {
-				return a_list_read_as_a_slice(written)
-			}
+			return a_list_read_as_a_slice(written)
+		}
 		return written
 	}
 
@@ -205,14 +205,60 @@ impl EmitState {
 		param: ref GenericParam,
 	) -> String sync {
 		let mut spelled: Vec[String] = []
-		for written in param.bound_args {
+		for (at, written) in param.bound_args.iter().enumerate() {
 			let mut parts: Vec[String] = []
 			for t in written {
 				parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
 			}
+			// **A bound that fixes an associated type** (ADR-associated-types-v1
+			// D7): `Source<Item = i64>`, after the trait's arguments.
+			if at < param.fixes.len() {
+				for f in param.fixes[at] {
+					let fixed = self.emit_item_ty(world, walk, host, f.ty, EmitLifetimes::Elided)
+					parts.push(f"{emit_text(world, f.name)} = {fixed}")
+				}
+			}
 			spelled.push(emit_angled(parts))
 		}
 		return emit_bounded_with(world, param, spelled)
+	}
+
+	/// **Each projection a function's parameters allow, as Rust writes it**
+	/// (ADR-associated-types-v1 D7): `S.Item` is `<S as Source>::Item` for
+	/// each associated type a trait bounding `S` declares. Always the
+	/// qualified form, so a second trait in scope cannot change the meaning.
+	fn emit_item_projections[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		generics: ref Vec[GenericParam],
+	) -> collections::BTreeMap[String, String] sync {
+		let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+		for g in generics {
+			let name = emit_text(world, g.name)
+			if name.contains(".") {
+				continue
+			}
+			for (at, b) in g.bounds.iter().enumerate() {
+				let trait_text = emit_text(world, b)
+				let members = emit_item_trait_types(world, trait_text) ?? continue
+				let mut parts: Vec[String] = []
+				if at < g.bound_args.len() {
+					for t in g.bound_args[at] {
+						parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
+					}
+				}
+				let written = escaped_name(trait_text)
+				for member in members {
+					let key = f"{name}.{member}"
+					if !out.contains_key(key) {
+						out.insert(key, f"<{name} as {written}{emit_angled(parts)}>::{member}")
+					}
+				}
+			}
+		}
+		return out
 	}
 
 	fn emit_item_ty[H: EmitHost](
@@ -496,8 +542,8 @@ impl EmitState {
 					&& generics.is_empty()
 					&& hidden == 0
 					&& !is_extern {
-						out.push(emit_item_owned(escaped_name(text), slots.len(), lowered_fields))
-					}
+					out.push(emit_item_owned(escaped_name(text), slots.len(), lowered_fields))
+				}
 				// The packages `lower-std` lowers are units of their own too
 				// (#4011): a file that copies or raises such a struct calls
 				// its `__copied` or `__owned`, so the file that declares it
@@ -508,13 +554,13 @@ impl EmitState {
 					&& generics.is_empty()
 					&& !is_extern
 					&& copied_by {
-						walk.copied.push(EmitCopied {
-							name: escaped_name(text),
-							lifetimes: slots.len(),
-							fields: lowered_fields,
-							public: vis != "",
-						})
-					}
+					walk.copied.push(EmitCopied {
+						name: escaped_name(text),
+						lifetimes: slots.len(),
+						fields: lowered_fields,
+						public: vis != "",
+					})
+				}
 				if by_hand {
 					let declares = emit_angled(emit_seeds_declared(0, hidden, false))
 					let applied = emit_angled(emit_seeds_applied(0, hidden))
@@ -586,7 +632,7 @@ impl EmitState {
 					null,
 				)
 			},
-			Item::Impl { trait_name, target, methods, words, bounds, trait_args } => {
+			Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics, types } => {
 				self.emit_item_impl(
 					world,
 					walk,
@@ -596,14 +642,16 @@ impl EmitState {
 					target,
 					methods,
 					words,
-					bounds,
+					impl_head_bounds(generics, bounds),
 					trait_args,
+					generics,
+					types,
 				)
 			},
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
 			// (ADR-295 D6). No method here is `async` (ADR-295 D9, #253).
-			Item::Trait { name, methods, is_public, generics } => {
+			Item::Trait { name, methods, is_public, generics, types } => {
 				let vis = if is_public || self.every_item_public { "pub " } else { "" }
 				// `trait Store[T]` is `trait Store<T>` (ADR-generic-traits-v1 D9).
 				let mut declared: Vec[String] = []
@@ -611,6 +659,10 @@ impl EmitState {
 					declared.push(self.emit_item_bounded(world, walk, host, g))
 				}
 				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)} {{\n")
+				// `type Slice: Eq` is `type Slice: Eq;` (ADR-associated-types-v1 D7).
+				for t in types {
+					out.push(f"    type {self.emit_item_bounded(world, walk, host, t)};\n")
+				}
 				for method in methods {
 					let st = out.mark()
 					out.push("    ")
@@ -724,6 +776,8 @@ impl EmitState {
 		words: ref Vec[String],
 		bounds: ref Vec[GenericParam],
 		trait_args: ref Vec[Type],
+		generics: ref Vec[GenericParam],
+		types: ref Vec[FixedType],
 	) sync throws {
 		// A type that holds a view carries the input lifetime, and the impl
 		// has to declare the lifetime its methods are written with.
@@ -765,14 +819,16 @@ impl EmitState {
 		// `impl Stack[T]` declares `T` and writes `Stack<T>`; the lifetime
 		// stands in front of it (ADR-295 D4).
 		let declared = types_declared_in(world.items, world.words)
-		let generics = impl_parameters(world.words, target, declared)
+		// The impl's own brackets first (ADR-rust-traits-v1 D4): `impl[T]
+		// Store[T] for Shelf` is `impl<T> Store<T> for Shelf`.
+		let declares_names = impl_declared_parameters(world.words, generics, target, declared)
 		let mut head_parts: Vec[String] = []
 		if borrows {
 			head_parts.push("'a")
 		}
 		// **A bounded slot declares its bounds** (ADR-295 D20):
 		// `impl Table[K: Hash, V]` is `impl<K: Hash + Eq, V> Table<K, V>`.
-		for g in generics {
+		for g in declares_names {
 			let mut slot = g.clone()
 			for written in bounds {
 				if world.words.resolve(written.name) == g {
@@ -835,35 +891,35 @@ impl EmitState {
 		if has_trait
 			&& (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash")
 			&& !emit_item_declares_trait(world, trait_text) {
-				// The methods are callable as `a.compare(b)` (Part I, Ord), so a
-				// public type's are `pub`: a caller outside its crate reaches
-				// them (#2832).
-				let public = emit_item_public_type(world, target_name)
-				out.push(f"impl{declares} {target_name}{applied} {{\n")
-				for method in methods {
-					self.emit_item_method(
-						world,
-						walk,
-						out,
-						host,
-						method,
-						lifetimes.clone(),
-						target_name,
-						null,
-						public,
-					)
-				}
-				out.push("}\n")
-				let me = f"{target_name}{applied}"
-				if trait_text == "Eq" {
-					out.push(f"impl{declares} PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} Eq for {me} {{}}\n")
-				} else if trait_text == "Hash" {
-					out.push(f"impl{declares} std::hash::Hash for {me} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {target_name}::hash(self, state) }}\n}}\n")
-				} else {
-					out.push(f"impl{declares} PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
-				}
-				return
+			// The methods are callable as `a.compare(b)` (Part I, Ord), so a
+			// public type's are `pub`: a caller outside its crate reaches
+			// them (#2832).
+			let public = emit_item_public_type(world, target_name)
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			for method in methods {
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes.clone(),
+					target_name,
+					null,
+					public,
+				)
 			}
+			out.push("}\n")
+			let me = f"{target_name}{applied}"
+			if trait_text == "Eq" {
+				out.push(f"impl{declares} PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} Eq for {me} {{}}\n")
+			} else if trait_text == "Hash" {
+				out.push(f"impl{declares} std::hash::Hash for {me} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {target_name}::hash(self, state) }}\n}}\n")
+			} else {
+				out.push(f"impl{declares} PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
+			}
+			return
+		}
 		// **`impl Iterator` is the language's** (ADR-iterator-v2 D1, D6): the
 		// methods are the type's own, and std's traits reach them through a
 		// bridge, `DoubleEndedIterator` where the head says `ends` and
@@ -1002,6 +1058,11 @@ impl EmitState {
 				given.push(self.emit_item_ty(world, walk, host, a, EmitLifetimes::Elided))
 			}
 			out.push(f"impl{declares} {trait_text}{emit_angled(given)} for {target_name}{applied} {{\n")
+			// `type Item = i64` is `type Item = i64;` (ADR-associated-types-v1 D7).
+			for fixed in types {
+				let ty = self.emit_item_ty(world, walk, host, fixed.ty, EmitLifetimes::Elided)
+				out.push(f"    type {escaped_name(emit_text(world, fixed.name))} = {ty};\n")
+			}
 		} else {
 			out.push(f"impl{declares} {target_name}{applied} {{\n")
 		}
@@ -1255,17 +1316,17 @@ impl EmitState {
 					&& reference == "&"
 					&& !arg.ty.is_nullable
 					&& !self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
-						written = emit_fn_code_that_changes(written)
-						reference = "&mut "
-					}
+					written = emit_fn_code_that_changes(written)
+					reference = "&mut "
+				}
 				// **Run from tasks at once, it is shared between threads**
 				// where user code overlaps, as the impls' is (ADR-292 D6).
 				if walk_runs
 					&& !arg.ty.is_nullable
 					&& host.overlaps_user_code()
 					&& self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
-						written = emit_fn_code_that_crosses(written)
-					}
+					written = emit_fn_code_that_crosses(written)
+				}
 			} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
 				key,
 				at) {
@@ -1607,7 +1668,7 @@ fn emit_item_copied_field(
 		return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
 	}
 	let inner = emit_item_copied_inner(ty, "Option<") ?? emit_item_copied_inner(ty, "Vec<") ?? ""
-	if inner.len() > 0 {
+	if !inner.is_empty() {
 		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
 		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }
 		let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
@@ -1693,4 +1754,20 @@ fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
 		}
 	}
 	return out.join("\n")
+}
+
+/// The associated types a trait this file declares names
+/// (ADR-associated-types-v1 D1), or null for a trait it does not declare.
+fn emit_item_trait_types(world: ref EmitWorld, trait_text: ref String) -> Vec[String]? {
+	for item in world.items {
+		match item.node {
+			Item::Trait { name, types, .. } => {
+				if world.words.resolve(name) == trait_text {
+					return types.iter().map(fn(t) { world.words.resolve(t.name).clone() }).collect()
+				}
+			},
+			else => {},
+		}
+	}
+	return null
 }

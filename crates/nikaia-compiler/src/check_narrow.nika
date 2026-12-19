@@ -766,7 +766,7 @@ fn check_narrow_label(lost: ref CheckLost) -> CheckLabel {
 		"assigned here, after the test"
 	}
 	return CheckLabel {
-		span: Span { start: lost.at as u32, end: lost.at as u32 + lost.written.len() as u32 },
+		span: Span { start: lost.at as u32, end: lost.at as u32 + lost.written.bytes.len() as u32 },
 		word: lost.written.clone(),
 		text: text,
 		main: false,

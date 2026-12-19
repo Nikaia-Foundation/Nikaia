@@ -12,7 +12,7 @@ fn by_id(e: Entry) -> i64 sync {
 }
 
 fn by_length(e: Entry) -> i64 sync {
-    return e.name.len()
+    return e.name.bytes.len()
 }
 
 fn main() throws {

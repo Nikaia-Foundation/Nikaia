@@ -175,7 +175,8 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
                 let mut slots: Vec<i64> = vec![];
                 let mut at: i64 = 0;
                 for each in args.iter() {
-                    if each.is_comptime && world.here.text(each.ty.name) != "meta::Field" { slots.push(at); }
+                    let marked = each.is_comptime || each.maybe_comptime;
+                    if marked && world.here.text(each.ty.name) != "meta::Field" { slots.push(at); }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
                 if !slots.is_empty() { state.comptime_params.insert(world.here.text(called), slots); }

@@ -1,0 +1,18 @@
+// A trait's argument the impl's brackets do not declare stays NK1135
+// (ADR-rust-traits-v1 D4, #4108): `[T]` declares `T`, not `U`.
+trait Store[T] {
+	fn put(ref mut self, item: T)
+}
+struct Shelf {
+	n: i64,
+}
+impl[T] Store[U] for Shelf {
+	fn put(ref mut self, item: U) {
+		self.n += 1
+	}
+}
+fn main() throws {
+	let mut s = Shelf { n: 0 }
+	s.put(3)
+	println(s.n)
+}

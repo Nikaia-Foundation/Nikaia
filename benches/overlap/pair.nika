@@ -19,7 +19,7 @@ fn pair() -> i64 throws {
 		async fs::read_to_string("eins.txt", fs::Root::Anywhere) catch { "" },
 		async fs::read_to_string("zwei.txt", fs::Root::Anywhere) catch { "" },
 	)
-	return a.len() + b.len()
+	return a.bytes.len() + b.bytes.len()
 }
 
 fn main() throws {

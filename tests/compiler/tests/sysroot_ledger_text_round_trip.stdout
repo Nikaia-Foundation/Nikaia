@@ -1,0 +1,2 @@
+exit 0
+test sysroot_cache::a_kept_ledger_reads_back_as_it_was_written ... ok

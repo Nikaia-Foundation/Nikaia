@@ -9,7 +9,7 @@ struct E {
 }
 
 fn many(n: ref N, mut seen: Vec[E]) -> Vec[E] sync {
-	return if n.name.len() > 0 {
+	return if n.name.bytes.len() > 0 {
 		seen.push(E { name: n.name })
 		[E { name: n.name }]
 	} else {

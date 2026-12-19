@@ -556,8 +556,8 @@ fn a_parameter_call(
 	}
 	let name = subject ?? return
 	let declared = bound[name] ?? return
-	if callee.len() == 0 || !takers.contains(callee) {
-		let shown: String = if callee.len() == 0 { "this call" } else { callee.clone() }
+	if callee.is_empty() || !takers.contains(callee) {
+		let shown: String = if callee.is_empty() { "this call" } else { callee.clone() }
 		let first: String = if passed.len() > 0 { passed[0].clone() } else { "" }
 		let reached = parameter_list(passed)
 		found.push(refusal(

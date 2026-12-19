@@ -424,10 +424,10 @@ fn reread_compares(op: ref BinaryOp) -> bool sync {
 fn reread_ascii_char(expr: ref Expr) -> bool sync {
 	match expr {
 		Expr::LitChar(text, _) => {
-			if text.len() == 1 {
+			if text.bytes.len() == 1 {
 				return text.bytes[0] < 128
 			}
-			return text.len() == 2 && text.starts_with("\\")
+			return text.bytes.len() == 2 && text.starts_with("\\")
 		},
 		else => {},
 	}
@@ -443,7 +443,7 @@ fn reread_ascii_text(expr: ref Expr) -> i64 sync {
 					return -1
 				}
 			}
-			return text.len() as i64
+			return text.bytes.len() as i64
 		},
 		else => {},
 	}

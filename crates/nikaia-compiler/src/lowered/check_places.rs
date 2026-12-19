@@ -199,7 +199,7 @@ pub(crate) fn select_rewritten(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
     }
     if gives > 0 && drops > 0 { return None; }
     also.push(CheckEditPart { span: Span { start: at.end - 1u32, end: at.end - 1u32 }, text: String::from(""), line: 0 });
-    Some(CheckEdit { span: Span { start: at.start, end: at.start + u32::try_from("select".len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, text: String::from("async(race)"), also })
+    Some(CheckEdit { span: Span { start: at.start, end: at.start + u32::try_from("select".as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, text: String::from("async(race)"), also })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

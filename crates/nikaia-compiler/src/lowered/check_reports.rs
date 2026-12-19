@@ -268,6 +268,13 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_known_pattern_that_does_not_compile(&mut self, function: &str, said: &str, span: &Span) {
+        let mut engine: String = String::from("The engine says:");
+        for line in nikaia_std::text::text_lines(&said) { engine.push_str(&format!("\n    {}", line)); }
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: format!("The pattern handed to `{}` doesn't compile while the program is built.", function), notes: vec![engine], help: Some(String::from("Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.")), labels: vec![], edit: None });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_build_time_run_that_stopped_at(&mut self, bound: &str, why: &str, at: i64, function: Option<&str>, span: &Span) {
         let mut labels: Vec<CheckLabel> = vec![];
         if at >= 0 {

@@ -1093,16 +1093,24 @@ signature = "(; numbered: bool = true) -> Seq[ref String] pauses throws"
 # read from, so the four can be mixed, and counts the lines it hands out in
 # their count, so a later `NotText` still says its line. The lines are owned,
 # for the reason `io::lines`'s are: a stream's bytes are gone once consumed.
-# A step fails with `io::IoError` only where the input cannot be read, never
-# on encoding: there is no `NotText` to resume after and no `numbered:`. The
+# A step fails with `io::IoError` where the input cannot be read, never on
+# encoding: there is no `NotText` to resume after and no `numbered:`. The
 # lines are **untrusted** unless `[trust]` says `stdin = true` (ADR-trust-v1).
+#
+# **Each step hands out an `io::ByteLine`** (ADR-byte-lines-v1 D1): the line
+# and whether a `\n` ended it. **A line longer than `line_cap` bytes** (1 MiB
+# unless the option says otherwise, D2) fails its step with `io::LineTooLong`
+# once the reader has read it to its end, holding only its first `line_cap`
+# bytes; the step resumes at the next line (D3). A `line_cap` below 1 stops
+# the program at the call; a constant one is refused, `NK1400`.
 [fn."io::byte_lines"]
 pub = true
-panics = false
+panics = true
 provenance = "untrusted"
-step_throws = ["io::IoError"]
+step_throws = ["io::IoError", "io::LineTooLong"]
+resumes = ["io::LineTooLong"]
 touches = ["stdin write"]
-signature = "() -> Seq[Bytes] pauses throws"
+signature = "(; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 # Standard input in chunks as they arrive (Part III 17.1, ADR-019 D1, #3457),
 # written in Nikaia over `io::Stream::stdin()` (`src/runtime/bytes.nika`) and
@@ -1142,12 +1150,12 @@ signature = "(within: time::Duration; numbered: bool = true) -> Seq[ref String] 
 
 [fn."io::byte_lines(within)"]
 pub = true
-panics = false
+panics = true
 provenance = "untrusted"
-step_throws = ["io::IoError", "task::TimedOut"]
-resumes = ["task::TimedOut"]
+step_throws = ["io::IoError", "task::TimedOut", "io::LineTooLong"]
+resumes = ["task::TimedOut", "io::LineTooLong"]
 touches = ["stdin write"]
-signature = "(within: time::Duration) -> Seq[Bytes] pauses throws"
+signature = "(within: time::Duration; line_cap: i64 = 1048576) -> Seq[io::ByteLine] pauses throws"
 
 [fn."io::bytes(within)"]
 pub = true
@@ -7093,6 +7101,36 @@ iterates = "throws"
 pub = true
 iterates = "throws"
 
+# A step of `io::byte_lines()` (ADR-byte-lines-v1 D1): `bytes` the line
+# without its `\n`, owned, and `ended` whether a `\n` ended it, `false` only
+# for a last line the input's end ended.
+[type."io::ByteLine"]
+pub = true
+crosses = true
+compares = true
+fields = ["pub bytes: Bytes", "pub ended: bool"]
+
+# **A line of `io::byte_lines()` longer than its cap** (ADR-byte-lines-v1 D3):
+# an error of its own, not a variant of the closed `io::IoError` (ADR-023 D4).
+# Its step resumes, so a `catch` at the loop's end that handles it reads on
+# with the next line: `io::LineTooLong(t) => …` names its record.
+[type."io::LineTooLong"]
+pub = true
+crosses = true
+compares = true
+variants = ["Line(io::LongLine)"]
+
+# What `io::LineTooLong` carries (ADR-byte-lines-v1 D3): `head` the line's
+# first `line_cap` bytes, `length` its full length without its `\n`, `ended`
+# whether a `\n` ended it, and `line` its line, counted from 1 in the
+# reader's count (ADR-not-text-v1 D4; 0 once a program asked for none to be
+# counted).
+[type."io::LongLine"]
+pub = true
+crosses = true
+compares = true
+fields = ["pub head: Bytes", "pub length: i64", "pub ended: bool", "pub line: i64"]
+
 # Standard input, a chunk at a time, as bytes (`io::bytes`). A step of it can
 # fail, because a step reads the pipe, so a `for` over it is a place the
 # function around it can fail from.
@@ -8551,6 +8589,78 @@ panics = false
 sync = true
 touches = []
 signature = "(self: ref Connection) -> String"
+
+# Who is on the other end, as an address and a port
+# ([ADR-ip-address-v1](../../docs/specification/adr/adr-ip-address-v1.md) D3):
+# the one conversion from the host's socket address, with no decision in it
+# (ADR-platform-layer-v1 D2, D5).
+[fn."net::Connection::peer_addr"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref Connection) -> (net::IpAddr, i64)"
+
+# **An IP address** ([ADR-ip-address-v1](../../docs/specification/adr/adr-ip-address-v1.md)
+# D1, D2): its four or sixteen bytes, compared and hashed by them, a map's key.
+# Written in Nikaia, `src/runtime/ip_address.nika`; its Rust has the layout of
+# `std::net::IpAddr`.
+[type."net::IpAddr"]
+pub = true
+crosses = true
+compares = true
+copies = true
+equates = true
+hashes = true
+variants = ["V4(Array[u8, 4])", "V6(Array[u8, 16])"]
+
+# The address `text` writes (D2): a dotted quad, each part 0 to 255 with no
+# leading zero, or an IPv6 address in RFC 4291 text (`::`, an embedded
+# dotted quad); `null` where it is not one. `text` is a whole `Bytes`, a
+# text's `bytes` or a piece of either.
+[fn."net::IpAddr::parse"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(text: ref Bytes) -> net::IpAddr?"
+
+# The address with its first `bits` bits kept and the rest zero (D2): 0 to
+# 32 for an IPv4 address, 0 to 128 for an IPv6 one. Outside that it panics,
+# and a constant outside it is refused (`NK1401`).
+[fn."net::IpAddr::mask"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr, bits: i64) -> net::IpAddr"
+
+# Whether it is an IPv4 address.
+[fn."net::IpAddr::is_v4"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr) -> bool"
+
+# Whether it is an IPv6 address.
+[fn."net::IpAddr::is_v6"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr) -> bool"
+
+# Its text (D2): the dotted quad, or RFC 5952's form of an IPv6 address
+# (lower case, the longest run of two or more zero groups as `::`, the first
+# where runs tie, an IPv4-mapped address as `::ffff:a.b.c.d`). A hole of an
+# `f"…"` writes the same.
+[fn."net::IpAddr::to_text"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self: ref net::IpAddr) -> String"
 
 # **The one place a protocol accepts** ([ADR-326](../../docs/specification/adr/adr-326.md)
 # D1): `handler` is kept, because each connection's task calls it after this
@@ -10491,6 +10601,19 @@ sync = true
 touches = []
 throws = ["regex::Error"]
 signature = "(pattern: ref String) -> regex::Regex[regex::Dynamic]"
+
+# **A pattern the build knows, compiled** (D3, D4): the checker compiles it
+# while the program is built and refuses one that does not compile (`NK1244`,
+# with the engine's message); a value known only while the program runs is
+# refused at the argument, the help naming `regex::dynamic`. On
+# `regex::Dynamic` until the engines of D6 are built (#673). Written in
+# Nikaia, `src/runtime/regex_known.nika`.
+[fn."regex::compile"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(comptime pattern: ref String) -> regex::Regex[regex::Dynamic]"
 
 # Whether the pattern matches anywhere in `s`.
 [fn."regex::Regex::is_match"]

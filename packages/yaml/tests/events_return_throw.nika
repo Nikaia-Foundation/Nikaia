@@ -37,7 +37,7 @@ fn first_long(text: String, n: i64) -> String throws {
 	let input = Bytes(text.bytes().collect())
 	for e in yaml::Yaml::events(input) {
 		for i in 0..<n {
-			if e.value.len() > i + 2 {
+			if e.value.bytes.len() > i + 2 {
 				return f"{e.value} at {i}"
 			}
 		}

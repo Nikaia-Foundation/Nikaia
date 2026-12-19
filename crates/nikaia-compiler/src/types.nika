@@ -231,7 +231,7 @@ fn before_last_segment(key: ref String) -> String {
 // is named with a trailing `::`, so the mark meets no written type.
 fn library_module(key: ref String, mut known: collections::BTreeSet[String]) {
 	let module = before_last_segment(key)
-	if module.len() > 0 {
+	if !module.is_empty() {
 		known.insert(f"{module}::")
 	}
 }
@@ -257,6 +257,13 @@ fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> 
 				out.push(names.resolve(parameter.name).clone())
 			}
 		}
+		// **An impl's own brackets declare its parameters**
+		// (ADR-rust-traits-v1 D4): `[T]` of `impl[T] Store[T] for Shelf`.
+		Item::Impl { generics, .. } => {
+			for parameter in generics {
+				out.push(names.resolve(parameter.name).clone())
+			}
+		}
 		else => {}
 	}
 	return out
@@ -274,6 +281,7 @@ fn bounds_of(
 		Item::Fn { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Struct { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Trait { generics, .. } => bounds_in(names, generics, traits, span, out),
+		Item::Impl { generics, .. } => bounds_in(names, generics, traits, span, out),
 		else => {},
 	}
 }
@@ -357,11 +365,11 @@ fn declared_once_in(
 	let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in items {
 		let kind = kind_declared(item.node)
-		if kind.len() == 0 {
+		if kind.is_empty() {
 			continue
 		}
 		let name = name_declared(names, item.node)
-		if name.len() == 0 {
+		if name.is_empty() {
 			continue
 		}
 		let earlier: String? = seen[name]?.clone()
@@ -800,7 +808,7 @@ fn types_word_by_ref_maybe(
 // A label at the declaration's own name tells them apart; a position with
 // no name of its own (a result, a `let`) passes `""` and gets none.
 fn declared_label(at: ref Span, word: String, text: String) -> Vec[CheckLabel] {
-	if word.len() == 0 {
+	if word.is_empty() {
 		return []
 	}
 	return [CheckLabel { span: at.clone(), word: word.clone(), text: text.clone(), main: true }]
@@ -1218,16 +1226,16 @@ fn written_at_the_boundary(
 		&& ty.count == null
 		&& ty.generics.len() == 1
 		&& name == "Array" {
-			let element = names.resolve(ty.generics[0].name).clone()
-			out.push(refusal(
-				"NK1182",
-				span.clone(),
-				f"`Array[{element}]` needs a length here.",
-				[f"`Array[{element}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from."],
-				f"Use `Vec[{element}]` for a list that can grow, or `Array[{element}, N]` to write the length down.",
-			))
-			return
-		}
+		let element = names.resolve(ty.generics[0].name).clone()
+		out.push(refusal(
+			"NK1182",
+			span.clone(),
+			f"`Array[{element}]` needs a length here.",
+			[f"`Array[{element}]` without a length only works for a parameter, where each call supplies the length. A field or a result has no call to take it from."],
+			f"Use `Vec[{element}]` for a list that can grow, or `Array[{element}, N]` to write the length down.",
+		))
+		return
+	}
 	if ty.count != null {
 		return
 	}
@@ -1237,7 +1245,7 @@ fn written_at_the_boundary(
 		}
 		return
 	}
-	if !ty.is_tuple && ty.code == null && !known.contains(name) {
+	if !ty.is_tuple && ty.code == null && !known.contains(name) && !a_projection(name, known) {
 		if !name.contains("::") {
 			out.push(nothing_declares(name, known, span))
 		} else {
@@ -1257,6 +1265,17 @@ fn written_at_the_boundary(
 	result_written(names, ty.code?.result, known, span, out)
 }
 
+// **A projection `I.Name` or `Self.Name`** (ADR-associated-types-v1 D3)
+// names a type parameter's associated type: whether a bound declares the
+// name is `NK1402`'s (`traits.nika`, `projections_declared`).
+fn a_projection(name: ref String, known: ref collections::BTreeSet[String]) -> bool {
+	if name.contains("::") {
+		return false
+	}
+	let (prefix, _) = name.split_once(".") ?? return false
+	return prefix == "Self" || known.contains(prefix)
+}
+
 // `NK1135` for a type, and where a module of `std` has one by the name, the
 // module it is in.
 fn nothing_declares(
@@ -1265,7 +1284,7 @@ fn nothing_declares(
 	span: ref Span,
 ) -> Finding {
 	let module = std_module_of(name, known)
-	if module.len() > 0 {
+	if !module.is_empty() {
 		return refusal(
 			"NK1135",
 			span.clone(),
@@ -1302,7 +1321,7 @@ fn nothing_in_its_module(
 	let mut offered: Vec[String] = []
 	let prefix = f"{module}::"
 	for key in known {
-		if key.starts_with(ref prefix) && key.len() > prefix.len() {
+		if key.starts_with(ref prefix) && key.bytes.len() > prefix.bytes.len() {
 			let rest = key.strip_prefix(ref prefix) ?? ""
 			let c: Vec[scalar] = rest.scalars.collect()
 			if !rest.contains("::") && c.len() > 0 && c[0] >= 'A' && c[0] <= 'Z' {
@@ -1351,8 +1370,8 @@ fn nobody_knows(name: ref String, own: ref Ledger, library: ref Ledger) -> bool 
 		for (key, _) in ledger.types {
 			if (last < 0 && key.ends_with(ref wanted))
 				|| (last >= 0 && key.starts_with(ref wanted)) {
-					return false
-				}
+				return false
+			}
 		}
 		for (key, _) in ledger.functions {
 			if last >= 0 && key.starts_with(ref wanted) {

@@ -43,7 +43,7 @@ fn root() -> String throws {
 // The compiler: `$NIKAIA`, else a release build of the repository's own.
 fn toolchain(repo: String) -> String throws {
 	let exe = sh("echo ${NIKAIA:-}").stdout.trim().clone()
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	must(
 		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
 		"the compiler's release build",
@@ -179,7 +179,7 @@ fn build_nikaia(nikaia: String, work: String, units: String, b: Build) throws {
 	let proj = f"{work}/project"
 	must(f"mkdir -p {proj}/src && cp {b.source} {proj}/src/main.nika", "copy")
 	write(f"{proj}/nikaia.toml", nikaia_toml(b.optimization, units))
-	let cpu = if b.cpu.len() > 0 { f" --cpu={b.cpu}" } else { "" }
+	let cpu = if !b.cpu.is_empty() { f" --cpu={b.cpu}" } else { "" }
 	must(
 		f"cd {proj} && {nikaia} build{cpu} >{work}/build.log 2>&1 && cp target/nikaia/bin/brc {work}/nikaia.{b.name}.cu{units}",
 		f"nikaia build of {b.name} ({units} units, log in {work}/build.log)",
@@ -867,16 +867,16 @@ fn history_rows(
 	let mut lacking = false
 	for c in history_cases() {
 		for (_, variant) in humans() {
-			if rust_row(from, c, variant).len() == 0 {
+			if rust_row(from, c, variant).is_empty() {
 				lacking = true
 			}
 		}
-		if rust_row(from, c, "human-lehuyduc").len() == 0 {
+		if rust_row(from, c, "human-lehuyduc").is_empty() {
 			lacking = true
 		}
 	}
 	for (variant, _) in sized(repo) {
-		if foreign(variant) && rust_row(from, "size", f"size:{variant}").len() == 0 {
+		if foreign(variant) && rust_row(from, "size", f"size:{variant}").is_empty() {
 			lacking = true
 		}
 	}
@@ -922,7 +922,7 @@ fn history_rows(
 		}
 		for (variant, path, env) in others {
 			let taken = rust_row(from, c, variant)
-			if taken.len() > 0 {
+			if !taken.is_empty() {
 				out.push_str(taken)
 			} else if dry {
 				out.push_str(history_row(
@@ -941,7 +941,7 @@ fn history_rows(
 		// lehuyduc builds at `x86-64-v3` only and has no codegen units: its
 		// one count stands in every case.
 		let taken = rust_row(from, c, "human-lehuyduc")
-		if taken.len() > 0 {
+		if !taken.is_empty() {
 			out.push_str(taken)
 		} else if dry {
 			out.push_str(history_row(
@@ -965,7 +965,7 @@ fn history_rows(
 		let taken = if foreign(variant) { rust_row(from, "size", f"size:{variant}") } else {
 			String()
 		}
-		if taken.len() > 0 {
+		if !taken.is_empty() {
 			out.push_str(taken)
 		} else if dry {
 			out.push_str(tsv_row(
@@ -1021,7 +1021,7 @@ fn main() throws {
 	}
 	if tsv {
 		let mut from = String()
-		if rust_from.len() > 0 {
+		if !rust_from.is_empty() {
 			from = fs::read_to_string(rust_from, fs::Root::Dir("."))
 		}
 		print(history_rows(repo, work, rows, from, dry, disagree))

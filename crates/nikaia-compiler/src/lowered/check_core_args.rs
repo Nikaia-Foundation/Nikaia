@@ -131,7 +131,7 @@ pub(crate) fn check_core_args_what_a_lambda_changes(state: &mut CheckState, id: 
     while at < state.changed.len() as i64 {
         let name = nikaia_std::block::Text::from((*(&state.changed[nikaia_std::index::at(at)])).to_string());
         if state.binding(&name).is_some() && !nikaia_std::list::contains(&changes, &name) { changes.push(name); }
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if !changes.is_empty() {
         state.facts.changing_lambdas.insert(id, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&changes, (0) as usize) }).to_string()));

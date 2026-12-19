@@ -257,7 +257,7 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 /// first one that does not take.
 fn sv_params_set_all(mut p: SvParams, settings: String) -> bool {
 	for part in settings.split(",") {
-		if part.len() == 0 {
+		if part.is_empty() {
 			continue
 		}
 		let (name, value) = part.split_once("=") ?? return false

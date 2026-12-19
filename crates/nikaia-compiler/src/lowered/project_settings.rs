@@ -60,8 +60,8 @@ pub fn unproved_claims(word: String) -> Result<String, nikaia_std::error::Thrown
 
 pub fn unproved_checks(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
-        "allow" | "error" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`unproved-checks` is `allow` or `error`, not `{}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `error` refuses the program until each is proved or guarded.", word)), &"unproved_checks")),
+        "allow" | "warn" | "error" => word,
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`unproved-checks` is `allow`, `warn` or `error`, not `{}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn`, the default, does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded.", word)), &"unproved_checks")),
     })
 }
 
@@ -153,7 +153,7 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let tests = if words.tests { "/tests" } else { "" };
     let refuted = if words.refuted_claims == "warn" { "/refuted-claims:warn" } else { "" };
     let unproved = if words.unproved_claims == "warn" { "/unproved-claims:warn" } else { "" };
-    let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else { "" };
+    let checks = if words.unproved_checks == "error" { "/unproved-checks:error" } else if words.unproved_checks == "warn" { "/unproved-checks:warn" } else { "" };
     let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" };
     let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" };
     let trusted = nikaia_std::block::Text::from(words.trust.join(","));
@@ -270,7 +270,7 @@ pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String,
     let proven_checks = manifest("checks", "");
     let refuted = manifest("refuted-claims", "error");
     let unproved = manifest("unproved-claims", "error");
-    let checks = manifest("unproved-checks", "allow");
+    let checks = manifest("unproved-checks", "warn");
     let sinks = manifest("raw-sinks", "warn");
     let environment = manifest("environment", "operator");
     let made = manifest("artifact", "program");
@@ -287,7 +287,7 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     let proven_checks = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_CHECKS_VAR), || "".into());
     let refuted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_REFUTED_VAR), || "error".into());
     let unproved = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_UNPROVED_VAR), || "error".into());
-    let checks = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR), || "allow".into());
+    let checks = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR), || "warn".into());
     let sinks = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_RAW_SINKS_VAR), || "warn".into());
     let environment = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_ENVIRONMENT_VAR), || "operator".into());
     let made = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_ARTIFACT_VAR), || "program".into());

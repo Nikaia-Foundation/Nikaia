@@ -7,6 +7,7 @@
 // through the hub `check_core_expr`.
 
 use std::collections
+use std::regex
 
 /// Which shape a computed value has: 0 none, 1 an integer, 2 a float, 3 a
 /// `bool`, 4 a list, 5 text, 6 a tuple, 7 a struct, 8 a variant, 9 a `std`
@@ -531,6 +532,15 @@ fn check_core_comptime_binding[H: CheckHost](
 			state.flow.raised = kept
 		}
 	}
+	// **The text a library's `comptime` parameter is handed** (ADR-333 D3).
+	if state.flow.wants_known_text {
+		match evaluated?.clone() ?? BuildValue::Bool(false) {
+			BuildValue::Text(text) => {
+				state.flow.known_text = text.clone()
+			},
+			else => {},
+		}
+	}
 	// Counted rather than returned, so that every refusal below suppresses
 	// `NK1127` the same way: one mistake, one error.
 	let before = state.findings.len()
@@ -657,7 +667,18 @@ fn check_core_comptime_binding[H: CheckHost](
 			state.facts.comptime_values.insert(span.start as i64, (spelled, text))
 		}
 	} else {
-		if !(said || said_a_type || said_a_table || said_a_part || said_a_name) {
+		// **A `comptime?` parameter is a run-time value in the function as
+		// written** (ADR-specialization-1 D3): `NK1305` names it.
+		let maybe_read: String? = check_core_a_maybe_comptime_read(state, world, value)
+		let quiet = !(said || said_a_type || said_a_table || said_a_part || said_a_name)
+		if maybe_read != null && quiet {
+			let read = maybe_read ?? ""
+			state.findings.push(check_core_maybe_comptime_refusal(
+				read,
+				f"the `comptime` `{bound}`",
+				span,
+			))
+		} else if quiet {
 			let notes: Vec[String] = [
 				"A `comptime` has to be computed while the program is built.",
 				"At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f\"…\"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.",
@@ -811,12 +832,23 @@ fn check_core_value_copies[H: CheckHost](
 		}
 		let param: FnArg = params[slot].clone()
 		let parameter = world.here.text(param.name)
+		// **A `comptime?` argument the rule does not know goes to the
+		// function as written** (ADR-specialization-1 D1): a `let` the
+		// compiler happens to fold is no build-time value.
+		let maybe = param.maybe_comptime
+		if maybe && !check_core_known_by_rule(state, world, args[slot]) {
+			continue
+		}
 		let at = check_span_at(world, args[slot], span)
 		let key = at.start as i64
 		let outer = state.facts.comptime_values.remove(key)
 		let from = state.findings.len()
 		let bounds: Vec[ConfigArg] = []
 		let want: Type? = param.ty.clone()
+		let maybe_read: String? = check_core_a_maybe_comptime_read(state, world, args[slot])
+		// **The argument is read as a `comptime` of its own frame**: the
+		// parameter's name is no local of the caller after the call.
+		state.scope.push([])
 		check_core_comptime_binding(
 			state,
 			world,
@@ -827,6 +859,7 @@ fn check_core_value_copies[H: CheckHost](
 			bounds,
 			at,
 		)
+		state.scope.pop()
 		let value = state.facts.comptime_values.remove(key)
 		if outer != null {
 			let kept = outer ?? return
@@ -836,11 +869,29 @@ fn check_core_value_copies[H: CheckHost](
 		// too, so only what says it is no build-time value, or one a build
 		// can't hold (`NK1166`, `NK1167`), is kept here, and the first names
 		// the parameter rather than the binding it was read as.
+		// **A `comptime?` argument the build can't compute or hold** goes
+		// to the function as written, and nothing is said.
+		if maybe {
+			state.findings.truncate(from)
+			let (below, written) = value ?? continue
+			values.push((parameter.clone(), below, written))
+			continue
+		}
 		let mut kept: Vec[CheckFinding] = []
 		let mut i = from
 		while i < state.findings.len() {
 			let one: CheckFinding = state.findings[i].clone()
-			if one.code == "NK1127" || one.code == "NK1152" {
+			let unknown = one.code == "NK1127" || one.code == "NK1152" || one.code == "NK1305"
+			if unknown && maybe_read != null {
+				// **A `comptime?` parameter is a run-time value in the
+				// function as written** (ADR-specialization-1 D3).
+				let read: String = maybe_read?.clone() ?? ""
+				kept.push(check_core_maybe_comptime_refusal(
+					read,
+					f"the argument of the `comptime` parameter `{parameter}` of `{name}`",
+					at,
+				))
+			} else if one.code == "NK1127" || one.code == "NK1152" {
 				let mut said = one
 				said.message = f"The argument of the `comptime` parameter `{parameter}` of `{name}` can't be computed while the program is built."
 				said.help = f"Hand `{parameter}` a literal, a `comptime` or a call the build may run, or drop `comptime` from the parameter to take a value computed while the program runs."
@@ -866,7 +917,9 @@ fn check_core_value_copies[H: CheckHost](
 		let (below, written) = value ?? continue
 		values.push((parameter.clone(), below, written))
 	}
-	if !whole {
+	// **No build-time value for any**: the function as written
+	// (ADR-specialization-1 D1).
+	if !whole || values.len() == 0 {
 		return
 	}
 	// **One copy per value** (ADR-333 D3): a call with the values of an
@@ -900,4 +953,226 @@ fn check_core_comptime_fn_args(world: ref CheckWorld, name: ref String) -> Vec[F
 		}
 	}
 	return []
+}
+
+/// **Whether `expr` is a build-time value by rule** (ADR-specialization-1
+/// D1): a literal, a `comptime`, a part of one, an operator over such values
+/// and a call over them the build may run. A `let`, folded or not, and a
+/// parameter are not.
+fn check_core_known_by_rule(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::Variable(name, _) => check_core_a_comptime_named(state, world, name),
+		Expr::Unary { expr: inner, .. } => check_core_known_by_rule(state, world, inner),
+		Expr::Binary { lhs, rhs, .. } => {
+			check_core_known_by_rule(state, world, lhs)
+				&& check_core_known_by_rule(state, world, rhs)
+		},
+		Expr::Field { base, .. } => check_core_known_by_rule(state, world, base),
+		Expr::Index { base, index, .. } => {
+			check_core_known_by_rule(state, world, base)
+				&& check_core_known_by_rule(state, world, index)
+		},
+		Expr::Tuple(items, _) => check_core_all_known_by_rule(state, world, items),
+		Expr::ListLit { items, .. } => check_core_all_known_by_rule(state, world, items),
+		Expr::Call { func, args, .. } => {
+			match func {
+				Expr::Variable(_, _) => check_core_all_known_by_rule(state, world, args),
+				Expr::Path(_, _) => check_core_all_known_by_rule(state, world, args),
+				else => false,
+			}
+		},
+		else => false,
+	}
+}
+
+fn check_core_all_known_by_rule(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	items: ref Vec[Expr],
+) -> bool sync {
+	for each in items {
+		if !check_core_known_by_rule(state, world, each) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether `name` is a `comptime` here: a binding in scope, or one of the
+/// file's when no binding of that name is in scope.
+fn check_core_a_comptime_named(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: winnow_grammar::Symbol,
+) -> bool sync {
+	let written = world.words.resolve(name)
+	let local: CheckLocal? = state.binding(written)
+	if local != null {
+		let held = local ?? return false
+		let kept = held.without_mut ?? return false
+		return match kept.kind {
+			CheckKind::Comptime => true,
+			else => false,
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Comptime { name: bound, .. } => {
+				if world.here.text(bound) == written {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The first `comptime?` parameter of the function being walked that
+/// `expr` reads** (ADR-specialization-1 D3), by name: in the function as
+/// written it is a run-time value.
+fn check_core_a_maybe_comptime_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> String? sync {
+	let current: String = state.current?.clone() ?? return null
+	let params: Vec[FnArg] = check_core_comptime_fn_args(world, current)
+	let mut marked: Vec[String] = []
+	for each in params {
+		if each.maybe_comptime {
+			marked.push(world.here.text(each.name))
+		}
+	}
+	if marked.len() == 0 {
+		return null
+	}
+	for read in check_visit_preorder(expr) {
+		match read {
+			Expr::Variable(read_name, _) => {
+				let written = world.words.resolve(read_name).clone()
+				if marked.contains(written) {
+					let held: CheckLocal = state.binding(written) ?? continue
+					let kept = held.without_mut ?? continue
+					match kept.kind {
+						CheckKind::Parameter => return written,
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// `NK1305`: a `comptime?` parameter where only a build-time value is
+/// allowed (ADR-specialization-1 D1, D3).
+fn check_core_maybe_comptime_refusal(
+	parameter: ref String,
+	place: ref String,
+	span: ref Span,
+) -> CheckFinding {
+	return check_refusal(
+		"NK1305",
+		span,
+		f"`{parameter}` is a `comptime?` parameter, and {place} has to be known while the program is built.",
+		[
+			f"A call that hands `{parameter}` a run-time value runs the function as written, where `{parameter}` is a run-time value.",
+		],
+		f"Mark `{parameter}` `comptime` to take only build-time values, or compute this with `let` while the program runs.",
+	)
+}
+
+/// **A call of a library's function with a `comptime` parameter** (ADR-333
+/// D3): each such argument is held to what a `comptime` binding's initialiser
+/// is held to and refused at the argument otherwise. The function is the
+/// library's, not a copy per value: what knowing the value buys is the
+/// library's to say, and `regex::compile` says it (ADR-regex-v2 D3, D4): its
+/// pattern is compiled while the program is built, by the engine the program
+/// runs, and one that does not compile stops the build (`NK1244`).
+fn check_core_known_arguments[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: ref String,
+	callee: ref FnContract?,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	let signature: Signature = callee?.signature?.clone() ?? return
+	let symbol: winnow_grammar::Symbol = match func {
+		Expr::Path(path, _) => path.last()?.clone() ?? return,
+		Expr::Variable(written, _) => written.clone(),
+		else => return,
+	}
+	let mut slot: i64 = 0
+	for (parameter, _) in signature.params {
+		if parameter == "self" {
+			continue
+		}
+		let at_slot = slot
+		slot += 1
+		if !signature.comptime_params.contains(parameter) || at_slot >= args.len() as i64 {
+			continue
+		}
+		let at = check_span_at(world, args[at_slot], span)
+		let key_at = at.start as i64
+		let outer = state.facts.comptime_values.remove(key_at)
+		let from = state.findings.len()
+		let bounds: Vec[ConfigArg] = []
+		let want: Type? = null
+		let wanted_before = state.flow.wants_known_text
+		state.flow.wants_known_text = true
+		state.flow.known_text = null
+		check_core_comptime_binding(state, world, host, symbol, want, args[at_slot], bounds, at)
+		state.flow.wants_known_text = wanted_before
+		let known: String? = state.flow.known_text?.clone()
+		state.flow.known_text = null
+		state.facts.comptime_values.remove(key_at)
+		if outer != null {
+			let kept = outer ?? return
+			state.facts.comptime_values.insert(key_at, kept)
+		}
+		// **One mistake, one error**, as for a function of this file.
+		let mut kept: Vec[CheckFinding] = []
+		let mut i = from
+		while i < state.findings.len() {
+			let one: CheckFinding = state.findings[i].clone()
+			if one.code == "NK1127" || one.code == "NK1152" {
+				let mut said = one
+				said.message = f"The argument of the `comptime` parameter `{parameter}` of `{key}` can't be computed while the program is built."
+				said.help = f"Hand `{parameter}` a literal, a `comptime` or a call the build may run."
+				if key == "regex::compile" {
+					said.help = "Hand the pattern as a literal or a `comptime`, or compile a pattern known only while the program runs with `regex::dynamic`, which throws `regex::Error` where it does not compile."
+				}
+				kept.push(said)
+			} else if one.code == "NK1166" || one.code == "NK1167" {
+				kept.push(one)
+			}
+			i += 1
+		}
+		state.findings.truncate(from)
+		let refused = kept.len() > 0
+		for one in kept {
+			state.findings.push(one.clone())
+		}
+		if refused || key != "regex::compile" {
+			continue
+		}
+		let pattern = known ?? continue
+		regex::dynamic(pattern) catch {
+			state.a_known_pattern_that_does_not_compile(key, f"{error}", at)
+		}
+	}
 }

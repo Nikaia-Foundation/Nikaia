@@ -163,12 +163,12 @@ fn times(digits: ref String, by: u64) -> String {
 	let mut at = out.len()
 	while at > 0 {
 		at -= 1
-		if text.len() == 0 && out[at] == 0 {
+		if text.is_empty() && out[at] == 0 {
 			continue
 		}
 		text.push(((out[at] + ('0' as u64)) as u8) as scalar)
 	}
-	if text.len() == 0 {
+	if text.is_empty() {
 		return "0"
 	}
 	return text
@@ -176,8 +176,8 @@ fn times(digits: ref String, by: u64) -> String {
 
 // Whether the digits, without leading zeros, say a number past the limit's.
 fn past(digits: ref String, limit: ref String) -> bool {
-	if digits.len() != limit.len() {
-		return digits.len() > limit.len()
+	if digits.bytes.len() != limit.bytes.len() {
+		return digits.bytes.len() > limit.bytes.len()
 	}
 	let a: Vec[scalar] = digits.scalars.collect()
 	let b: Vec[scalar] = limit.scalars.collect()
@@ -255,7 +255,7 @@ pub fn number_at(text: ref String, signed: bool) -> Number {
 			continue
 		}
 		if c[at] == '_' {
-			if value.len() == 0 || after_separator {
+			if value.is_empty() || after_separator {
 				wrong = "an underscore in a number goes between two digits, like `1_000_000`"
 				break
 			}
@@ -265,8 +265,8 @@ pub fn number_at(text: ref String, signed: bool) -> Number {
 		}
 		break
 	}
-	if wrong.len() == 0 {
-		if value.len() == 0 {
+	if wrong.is_empty() {
+		if value.is_empty() {
 			if prefix == 0 {
 				return Number::Not
 			}
@@ -288,7 +288,7 @@ pub fn number_at(text: ref String, signed: bool) -> Number {
 		return Number::Not
 	}
 	let mut scale: Scale? = null
-	if wrong.len() == 0 && radix == 10 {
+	if wrong.is_empty() && radix == 10 {
 		let mut fraction = 0
 		if at < c.len() && c[at] == '.' {
 			while at + 1 + fraction < c.len()
@@ -311,7 +311,7 @@ pub fn number_at(text: ref String, signed: bool) -> Number {
 		}
 	}
 	let mut magnitude: u64 = 0
-	if wrong.len() == 0 {
+	if wrong.is_empty() {
 		// As wide as a `u64` holds, and as low as an `i64` does.
 		let mut limit = "18446744073709551615"
 		if signed {
@@ -351,7 +351,7 @@ pub fn number_at(text: ref String, signed: bool) -> Number {
 					wrong = too_big()
 				}
 			}
-			if wrong.len() == 0 {
+			if wrong.is_empty() {
 				at += scale_len
 			}
 		} else {
@@ -382,7 +382,7 @@ pub fn number_at(text: ref String, signed: bool) -> Number {
 		}
 	}
 	let consumed = at + first
-	if wrong.len() > 0 {
+	if !wrong.is_empty() {
 		return Number::Refused { message: wrong, consumed: consumed }
 	}
 	return Number::Taken { magnitude: magnitude, negative: signed, consumed: consumed }

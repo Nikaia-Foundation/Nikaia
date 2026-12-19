@@ -1,7 +1,7 @@
 // **The sysroot's paths, the tools package as files, and `lower-std`'s cache
 // keys** (S2, #125): what `crates/nikaia/src/sysroot.rs` did with the file
 // system and SHA-256, moved. `sysroot.rs` keeps the driver (`lower_std`, the
-// runs of `lower_compiler*`, `in_parallel`, `Phases`), `Sysroot::resolve`, the
+// runs of `lower_compiler*`, `in_parallel`), `Sysroot::resolve`, the
 // compiled `std`'s directory and the `ASKED` memo of `native_cpu`, and calls
 // these; what `std` cannot say yet (the user cache, a `rustc`
 // process) it answers as the `SysrootHost`.
@@ -14,6 +14,7 @@ use std::collections
 use std::env
 use std::fs
 use std::hash
+use std::time
 
 /// `std`'s directory inside a sysroot. The same name it has in the checkout, so
 /// that `crates/` *is* a sysroot and the in-tree flow needs no special case.
@@ -173,7 +174,7 @@ fn sysroot_length(mut read: Vec[u8], n: i64) sync {
 
 /// One part of a key: the length of `text` in bytes, then its bytes.
 fn sysroot_part(mut read: Vec[u8], text: ref String) sync {
-	sysroot_length(read, text.len())
+	sysroot_length(read, text.bytes.len())
 	for b in text.bytes() {
 		read.push(b)
 	}
@@ -411,6 +412,10 @@ pub fn sysroot_names(
 	// only where one stands, so no key without one changes.
 	if own.trait_params.len() > 0 || own.impl_keys.len() > 0 {
 		sysroot_part(read, f"{own.trait_params:?} {own.impl_keys:?}")
+	}
+	// Associated types (ADR-associated-types-v1 D5), only where one stands.
+	if own.trait_types.len() > 0 || own.impl_types.len() > 0 {
+		sysroot_part(read, f"{own.trait_types:?} {own.impl_types:?}")
 	}
 	for at in 0..<names.len() {
 		sysroot_part(read, names[at])
@@ -792,7 +797,7 @@ pub fn sysroot_seed_var() -> String {
 /// cold build, and its runs hand their own cache, as before.
 pub fn sysroot_seed_handed(own: ref fs::Path) -> fs::Path sync {
 	let named = env::var(sysroot_seed_var()) ?? return own.clone()
-	if named.len() == 0 {
+	if named.is_empty() {
 		return own.clone()
 	}
 	let seed: fs::Path = named
@@ -810,7 +815,7 @@ comptime SYSROOT_LOWER_STD: ref String = "lower-std"
 /// named, or where it is `own`, the directory the build reads anyway.
 fn sysroot_seed_dir(part: ref String, own: ref fs::Path) -> fs::Path? sync {
 	let named = env::var(sysroot_seed_var()) ?? return null
-	if named.len() == 0 {
+	if named.is_empty() {
 		return null
 	}
 	let seed: fs::Path = named
@@ -921,4 +926,223 @@ fn sysroot_seed_takes(name: ref fs::Path, tags: ref Vec[String]) -> bool sync {
 		}
 	}
 	return true
+}
+
+/// **A package's ledger, trust and found returns, as the cache keeps them**
+/// (#3758, #3840): `sysroot_ledger_text` written, `sysroot_ledger_read`
+/// read back.
+pub struct SysrootKeptLedger {
+	pub ledger: Ledger,
+	pub provenance: Provenance,
+	pub found: Vec[(String, String)],
+}
+
+/// **A package's ledger as the lowering's cache keeps it** (#3758): the
+/// trust on the first line; then the ledger as its file and the record
+/// beside it say it (`ledger_text`, `derived_text`), then what the two do
+/// not hold, one entry a line: the parameters a function takes by value
+/// (`v`, `FnContract.by_value`), a function field's lock (`l`, `code_locks`)
+/// and what it throws (`t`, `code_throws`); the three split by a NUL; then,
+/// after one more, what each function is found to return (`found`, #3840),
+/// a name and its row a line. `null` where a name holds a tab, a newline or
+/// a NUL, or a row a newline or a NUL, and where reading the text back does
+/// not give the same ledger and rows: kept only where it reads back.
+pub fn sysroot_ledger_text(
+	ledger: ref Ledger,
+	provenance: Provenance,
+	found: ref Vec[(String, String)],
+) -> String? {
+	let mut by_value = ""
+	for (name, contract) in ledger.functions {
+		if !contract.by_value.is_empty() {
+			by_value += f"v\t{name}\t{contract.by_value.join(",")}\n"
+		}
+	}
+	for (name, lock) in ledger.code_locks {
+		let said = match lock {
+			Lock::No => "no",
+			Lock::Holds => "holds",
+			Lock::Undecided => "undecided",
+		}
+		by_value += f"l\t{name}\t{said}\n"
+	}
+	for (name, failing) in ledger.code_throws {
+		by_value += f"t\t{name}\t{failing.join(",")}\n"
+	}
+	let mut rows = ""
+	for (name, row) in found {
+		if name.contains("\t") || name.contains("\n") || name.contains("\0")
+			|| row.contains("\n") || row.contains("\0") {
+			return null
+		}
+		rows += f"{name}\t{row}\n"
+	}
+	let text = f"{provenance.as_str()}\n{ledger_text(ledger)}\0{derived_text(ledger)}\0{by_value}\0{rows}"
+	let back = sysroot_ledger_read(text) ?? return null
+	if back.ledger == ledger && back.found == found {
+		return text
+	}
+	return null
+}
+
+/// `sysroot_ledger_text` read back; `null` for a text it did not write.
+pub fn sysroot_ledger_read(text: ref String) -> SysrootKeptLedger? {
+	let (trust, rest) = text.split_once("\n") ?? return null
+	let provenance = match trust {
+		"trusted" => Provenance::Trusted,
+		"untrusted" => Provenance::Untrusted,
+		else => return null,
+	}
+	let parts: Vec[ref String] = rest.split("\0").collect()
+	if parts.len() < 4 {
+		return null
+	}
+	let mut found: Vec[(String, String)] = []
+	for line in parts[3].lines() {
+		let (name, row) = line.split_once("\t") ?? return null
+		found.push((name.clone(), row.clone()))
+	}
+	let mut ledger = contracts_read_beside(parts[0], parts[1].clone()) ?? return null
+	for line in parts[2].lines() {
+		let (kind, after) = line.split_once("\t") ?? return null
+		let (name, said) = after.split_once("\t") ?? return null
+		let list: Vec[String] = said.split(",").filter(fn(one) { !one.is_empty() }).map(fn(one) {
+			one.clone()
+		}).collect()
+		match kind {
+			"v" => {
+				let mut contract = ledger.functions[name] ?? return null
+				contract.by_value = list
+			},
+			"l" => {
+				let lock = match said {
+					"no" => Lock::No,
+					"holds" => Lock::Holds,
+					"undecided" => Lock::Undecided,
+					else => return null,
+				}
+				ledger.code_locks.insert(name.clone(), lock)
+			},
+			"t" => ledger.code_throws.insert(name.clone(), list),
+			else => return null,
+		}
+	}
+	return SysrootKeptLedger { ledger: ledger, provenance: provenance, found: found }
+}
+
+/// **Where `lower-std`'s time goes** (#667): with `NIKAIA_LOWER_TIMES` set,
+/// each phase's total and the slowest files of the per-file phases go to
+/// stderr, and each phase's end as a `lower-std~` line the moment it ends.
+/// Unset, it reads no clock.
+pub struct SysrootPhases {
+	on: bool,
+	last: time::Instant?,
+	totals: Vec[(String, time::Duration)],
+	files: Vec[(String, String, time::Duration)],
+}
+
+/// The phases' clock, on where `NIKAIA_LOWER_TIMES` is set.
+pub fn sysroot_phases_from_env() -> SysrootPhases {
+	let on = env::var("NIKAIA_LOWER_TIMES") != null
+	return SysrootPhases {
+		on: on,
+		last: if on { time::now() } else { null },
+		totals: [],
+		files: [],
+	}
+}
+
+/// A span in seconds, as the lines print it.
+fn sysroot_seconds(spent: time::Duration) -> f64 sync {
+	return (spent.in_nanos() as f64) / 1000000000.0
+}
+
+impl SysrootPhases {
+	/// The time since the last lap, and the clock set to now; `null` off.
+	fn take(mut self) -> time::Duration? {
+		let last = self.last ?? return null
+		let now = time::now()
+		self.last = now
+		return now.since(last)
+	}
+
+	fn add(mut self, phase: String, spent: time::Duration) {
+		match self.totals.iter().position(fn(total) { total.0 == phase }) {
+			null => self.totals.push((phase, spent)),
+			at => self.totals[at].1 = self.totals[at].1 + spent,
+		}
+	}
+
+	/// The end of `phase`: its time added to its total, and said at once.
+	pub fn lap(mut self, phase: ref String) {
+		let spent = self.take() ?? return
+		// The phase's end, as it happens (#1979): a mark to take a
+		// profiler's dump at (`callgrind_control -d`), where `report`
+		// prints only at the end. `gate.nika` logs no `lower-std~` line.
+		eprintln(f"lower-std~ {phase} ended ({sysroot_seconds(spent):.3}s)") catch {}
+		self.add(phase.clone(), spent)
+	}
+
+	/// A file's check and emit time, by the file's name.
+	pub fn file(mut self, path: String, checking: time::Duration, emitting: time::Duration) {
+		if !self.on {
+			return
+		}
+		let name: String = match path.rsplit_once("/") {
+			null => path.clone(),
+			cut => cut.1.clone(),
+		}
+		self.add("check", checking)
+		self.files.push(("check", name.clone(), checking))
+		self.add("emit", emitting)
+		self.files.push(("emit", name, emitting))
+	}
+
+	/// Each phase's total, then the 25 slowest files.
+	pub fn report(mut self) {
+		if !self.on {
+			return
+		}
+		for (phase, total) in self.totals {
+			eprintln(f"lower-std: {phase:<10} {sysroot_seconds(total):>9.3}s") catch {}
+		}
+		if self.totals.iter().any(fn(total) { total.0 == "check" }) {
+			eprintln(
+				"lower-std: (check and emit are summed over the threads; files is the wall clock)",
+			) catch {}
+		}
+		self.files.sort_by(fn(a, b) { b.2.compare(a.2) })
+		for (phase, file, spent) in self.files.iter().take(25) {
+			eprintln(f"lower-std:   {phase:<6} {file:<32} {sysroot_seconds(spent):>8.3}s") catch {}
+		}
+	}
+}
+
+test "a kept ledger reads back as it was written" {
+	let entry = "[fn.\"take\"]\nsignature = \"(a: String, b: i64) -> i64\"\n"
+	let mut ledger = contracts_read_beside(f"{ledger_text(Ledger::blank())}\n{entry}", null)
+		?? Ledger::blank()
+	assert(ledger.functions.contains_key("take"))
+	let mut take = ledger.functions["take"] ?? return
+	take.by_value = ["a"]
+	ledger.code_locks.insert("Pool.run", Lock::No)
+	ledger.code_locks.insert("Pool.stop", Lock::Holds)
+	ledger.code_locks.insert("Pool.wait", Lock::Undecided)
+	ledger.code_throws.insert("Pool.run", ["IoError", "ParseError"])
+	let found: Vec[(String, String)] = [("parse", "0..10"), ("size", "1..2")]
+	let text = sysroot_ledger_text(ledger, Provenance::Untrusted, found) ?? ""
+	assert(text.starts_with("untrusted\n"))
+	let back = sysroot_ledger_read(text)
+	assert(back != null)
+	let kept = back
+		?? SysrootKeptLedger { ledger: Ledger::blank(), provenance: Provenance::Trusted, found: [] }
+	assert(kept.ledger == ledger)
+	assert(kept.provenance == Provenance::Untrusted)
+	assert(kept.found == found)
+	let tabbed: Vec[(String, String)] = [("a\tb", "row")]
+	assert(sysroot_ledger_text(ledger, Provenance::Trusted, tabbed) == null)
+	assert(text.contains("v\ttake\ta\n"))
+	let unknown = text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n")
+	assert(unknown != text)
+	assert(sysroot_ledger_read(unknown) == null)
 }

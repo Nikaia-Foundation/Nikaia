@@ -401,8 +401,61 @@ impl ProverState {
 		base: Vec[i64],
 		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
 	) -> String? {
-		let mut facts = base
 		let mut texts: Vec[String] = []
+		let facts = self.known_through_loops(arena, scope, base, texts, ask)
+		if texts.is_empty() {
+			return null
+		}
+		self.loop_claims += 1
+		self.loop_queries += 1
+		return match ask(arena, facts, claim) {
+			SolverAnswer::Proved => texts.join("; "),
+			else => null,
+		}
+	}
+
+	/// **A claim shown false every time it is reached, through the loops
+	/// too** (ADR-269 D8, ADR-prover-loops-v1 D2, D3, #3611): `base` rules
+	/// the claim out, and so does `base` with each loop's invariant, of which
+	/// a model gives the values. Where the invariants rule out the point
+	/// itself, it is never reached, and nothing is refuted: `while j <
+	/// xs.len() { s += xs[j] }` on an empty `xs` leaves `j >= 0` out of
+	/// `base`, which `j < 0` alone would refute.
+	fn refuted_through_loops(
+		ref mut self,
+		mut arena: logic::TermArena,
+		scope: ref ProverScope,
+		base: ref Vec[i64],
+		claim: i64,
+		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+		model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
+	) -> collections::BTreeMap[String, i64]? {
+		let first = refuting_values(arena, base, claim, ask, model) ?? return null
+		if scope.loops.is_empty() && scope.around.is_empty() {
+			return first
+		}
+		let mut texts: Vec[String] = []
+		let facts = self.known_through_loops(arena, scope, base.clone(), texts, ask)
+		if texts.is_empty() {
+			return first
+		}
+		return refuting_values(arena, facts, claim, ask, model)
+	}
+
+	/// **What is known through the loops before a point, and those it
+	/// stands in** (ADR-prover-loops-v1 D2, D3, D4): `base` with, past each
+	/// loop, what holds past it, and inside one the invariant at the head of
+	/// the turn. Each invariant's text goes into `texts`; none there means no
+	/// loop added a fact.
+	fn known_through_loops(
+		ref mut self,
+		mut arena: logic::TermArena,
+		scope: ref ProverScope,
+		base: Vec[i64],
+		mut texts: Vec[String],
+		ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	) -> Vec[i64] {
+		let mut facts = base
 		let mut pasted = false
 		for record in scope.loops {
 			let held = self.loop_invariant(arena, record, ask) ?? continue
@@ -447,15 +500,7 @@ impl ProverState {
 				texts.push(loop_said(arena, record, held, "inside"))
 			}
 		}
-		if texts.is_empty() {
-			return null
-		}
-		self.loop_claims += 1
-		self.loop_queries += 1
-		return match ask(arena, facts, claim) {
-			SolverAnswer::Proved => texts.join("; "),
-			else => null,
-		}
+		return facts
 	}
 
 	/// **A loop's invariant** (ADR-prover-loops-v1 D4): the one found and checked before,
@@ -478,7 +523,7 @@ impl ProverState {
 			let recorded: String = (self.loops_recorded[record.start] ?? "").clone()
 			let mut found: LoopFound? = null
 			let mut kept: String = ""
-			if recorded.len() > 0 {
+			if !recorded.is_empty() {
 				// A loop the walk states more than once may have one
 				// invariant for each statement: the first that passes.
 				for alternative in recorded.split("|") {
@@ -516,11 +561,11 @@ impl ProverState {
 				self.loops_failed.insert(key.clone())
 				return null
 			}
-			if kept.len() == 0 {
+			if kept.is_empty() {
 				kept = loop_parts_text(arena, held)
 			}
 			let used: String = (self.loops_used[record.start] ?? "").clone()
-			if used.len() == 0 {
+			if used.is_empty() {
 				self.loops_used.insert(record.start, kept)
 			} else {
 				let mut known = false
@@ -666,9 +711,16 @@ impl ProverState {
 		if claim != null && !tainted_claim {
 			if with_history != null {
 				let all = copied_path(with_history) ?? []
-				refuted = refuting_values(arena, all, claim ?? 0, ask, model)
+				refuted = self.refuted_through_loops(arena, scope, all, claim ?? 0, ask, model)
 			} else {
-				refuted = refuting_values(arena, scope.facts, claim ?? 0, ask, model)
+				refuted = self.refuted_through_loops(
+					arena,
+					scope,
+					scope.facts,
+					claim ?? 0,
+					ask,
+					model,
+				)
 			}
 		}
 		let mut is_refuted = refuted != null
@@ -706,19 +758,19 @@ impl ProverState {
 			&& !is_refuted
 			&& !tainted_claim
 			&& (!scope.loops.is_empty() || !scope.around.is_empty()) {
-				let base = loop_base ?? scope.facts.clone()
-				let mut asked_through = scope.loops.clone()
-				asked_through.extend(scope.around.clone())
-				if loop_reads(arena, base, claim ?? 0, asked_through) {
-					let through = self.through_loops(arena, scope, claim ?? 0, base, ask)
-					if through != null {
-						scope.facts.push(claim ?? 0)
-						outcome.held = ClaimHeld::ProvedThrough(through ?? "")
-						return outcome
-					}
-					loop_open = true
+			let base = loop_base ?? scope.facts.clone()
+			let mut asked_through = scope.loops.clone()
+			asked_through.extend(scope.around.clone())
+			if loop_reads(arena, base, claim ?? 0, asked_through) {
+				let through = self.through_loops(arena, scope, claim ?? 0, base, ask)
+				if through != null {
+					scope.facts.push(claim ?? 0)
+					outcome.held = ClaimHeld::ProvedThrough(through ?? "")
+					return outcome
 				}
+				loop_open = true
 			}
+		}
 		let owner = carrying_function(at.function)
 		if claim != null && at.no_precondition == null && owner != null && !is_refuted {
 			let term = scope.precondition_at(arena, claim ?? 0, at.params)
@@ -946,11 +998,11 @@ impl ProverState {
 				asked_through.extend(scope.around.clone())
 				if loop_reads(arena, base, goal ?? 0, asked_through)
 					&& self.through_loops(arena, scope, goal ?? 0, base, ask) != null {
-						if of_std {
-							outcome.held.push(ClaimHeld::Proved)
-						}
-						continue
+					if of_std {
+						outcome.held.push(ClaimHeld::Proved)
 					}
+					continue
+				}
 			}
 			let site = CarriedFrom { at: span.start as i64, callee: callee.clone(), place: index }
 			if of_std && self.in_test {
@@ -992,7 +1044,14 @@ impl ProverState {
 			// parameters', as this call gives them.
 			let mut always: collections::BTreeMap[String, i64]? = null
 			if goal != null {
-				always = refuting_values(arena, scope.facts, goal ?? 0, ask, model)
+				always = self.refuted_through_loops(
+					arena,
+					scope,
+					scope.facts,
+					goal ?? 0,
+					ask,
+					model,
+				)
 			}
 			let broken_always = always != null
 			if broken_always {
@@ -1149,7 +1208,7 @@ impl ProverState {
 	/// a state that reaches the call. Nothing on *unknown*, and no check moves:
 	/// the callee keeps its own.
 	fn unwritten_call(
-		ref self,
+		ref mut self,
 		mut arena: logic::TermArena,
 		words: ref winnow_grammar::InternerContext,
 		callee: ref String,
@@ -1222,7 +1281,7 @@ impl ProverState {
 				holds = arena.text(check.term)
 			}
 			let help = f"Pass `{callee}` arguments for which `{holds}` holds, or check them with a guard before the call."
-			let always = refuting_values(arena, scope.facts, goal, ask, model)
+			let always = self.refuted_through_loops(arena, scope, scope.facts, goal, ask, model)
 			if always != null {
 				let given = values_given(
 					arena,
@@ -1387,8 +1446,8 @@ impl ProverState {
 		}
 		if is_proved(ask(arena, scope.facts, check.term))
 			|| refuting_values(arena, scope.facts, check.term, ask, model) != null {
-				return
-			}
+			return
+		}
 		let term = carried ?? {
 			let claim = scope.claim_at_entry(arena, check.term, at.params) ?? return
 			let mut open = self.unstated.remove(owner) ?? []
@@ -1530,8 +1589,8 @@ fn unread_path(
 				if path != root
 					&& path_root(path) == root
 					&& !scope.ints.contains(length_of(path)) {
-						return length_of(path)
-					}
+					return length_of(path)
+				}
 			}
 			let inner = unread_path(receiver, root, scope, words)
 			if inner != null {
@@ -1549,8 +1608,8 @@ fn unread_path(
 			let path = path_of(expr, words) ?? return null
 			if path_root(path) == root && !scope.ints.contains(path)
 				&& !scope.ints.contains(length_of(path)) {
-					return path
-				}
+				return path
+			}
 			return null
 		},
 		Expr::Binary { lhs, rhs, .. } => return unread_path(lhs, root, scope, words)
@@ -1568,8 +1627,8 @@ fn unread_name(names: ref collections::BTreeSet[String], scope: ref ProverScope)
 		if scope.locals.contains(n)
 			&& !scope.ints.contains(n)
 			&& !scope.ints.contains(length_of(n)) {
-				return n.clone()
-			}
+			return n.clone()
+		}
 	}
 	return null
 }
@@ -1898,8 +1957,8 @@ fn prover_pinned(
 	if !name.starts_with("result@")
 		&& !name.starts_with("divisor@")
 		&& scope.locals.contains(name) {
-			return null
-		}
+		return null
+	}
 	return pinned[name]
 }
 

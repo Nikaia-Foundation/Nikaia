@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1795 (Draft)
+**Version:** 0.0.1796 (Draft)
 **Date:** 2026-12-19
 
 ---
@@ -327,7 +327,7 @@ for it: the copy for a type holds only the arm it takes.
 ```nika
 fn size[K](k: K) -> i64 sync {
     match K::kind {
-        Text => k.len(),
+        Text => k.bytes.len(),
         I64  => k,
         else => 0,
     }

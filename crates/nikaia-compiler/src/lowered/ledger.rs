@@ -166,7 +166,7 @@ grammar! {
 }
 
 pub(crate) fn unquote_at(value: &str, at: &str) -> Result<String, nikaia_std::error::Thrown<Refused>> {
-    if value.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}expected a quoted string, found `{}`", at, value)), &"unquote_at")); }
+    if value.as_bytes().len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") { return Err(nikaia_std::error::throwing(Refused::Because(format!("{}expected a quoted string, found `{}`", at, value)), &"unquote_at")); }
     let opened: String = nikaia_std::block::Text::from(nikaia_std::index::or(value.strip_prefix("\""), || "").to_string());
     Ok(unescaped(&nikaia_std::block::Text::from(nikaia_std::index::or(opened.strip_suffix("\""), || "").to_string())))
 }
@@ -175,6 +175,7 @@ pub fn list(value: &str) -> Result<Vec<String>, nikaia_std::error::Thrown<Refuse
     Ok(list_at(value, "")?)
 }
 
+#[inline(always)]
 pub(crate) fn list_at(value: &str, at: &str) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
     if value == "[]" { return Ok(vec![]); }
     let entries = match nikaia_std::grammar::parse(&*value, LedgerValue::parse_list()) {
@@ -209,14 +210,15 @@ pub(crate) enum Section {
     Function,
     Kind,
     Sources,
-    Nothing,
     Trait,
+    Impl,
 }
 
 pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>> {
     let mut ledger = Ledger::blank();
     let mut section = Section::Header;
     let mut current: String = String::from("");
+    let mut impl_key: String = String::from("");
     let mut function = FnContract::empty();
     let mut a_type = TypeContract::empty();
     #[allow(unused_mut)] let mut traits: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -267,8 +269,9 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 } else {
                     let (trait_name, answering) = implemented(&current, n)?;
                     if current.contains('[') { ledger.impl_keys.insert(format!("{} for {}", trait_name, answering), nikaia_std::block::Text::from(current.to_string())); }
+                    impl_key = format!("{} for {}", trait_name, answering);
                     answers.push_in((trait_name, answering), nikaia_std::block::place::Block);
-                    section = Section::Nothing;
+                    section = Section::Impl;
                 }
             },
             LedgerLine::Sources => {
@@ -286,7 +289,17 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
             },
             LedgerLine::Pair { key, value } => {
                 let key = *key; let value = *value;
-                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
+                if section == Section::Header { header(&mut ledger, key, value, n)?; } else if section == Section::Sources { ledger.sources.insert(unquoted(key, n)?, unquoted(value, n)?); } else if section == Section::Function { function_key(&mut function, &current, key, value, n)?; } else if section == Section::Kind { type_key(&mut a_type, key, value, n)?; } else if section == Section::Trait && key == "params" { ledger.trait_params.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Trait && key == "types" { ledger.trait_types.insert(nikaia_std::block::Text::from(current.to_string()), trait_params_of(value, n)?); } else if section == Section::Impl && key == "types" {
+                    let mut fixed: Vec<(String, String)> = vec![];
+                    for one in entries(value, n)? {
+                        let (name, ty) = match one.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl`'s `types` entry is `Name = Type`, not `{}`", n, one)), &"read")) };
+                        fixed.push((nikaia_std::block::Text::from(name.trim().to_string()), nikaia_std::block::Text::from(ty.trim().to_string())));
+                    }
+                    ledger.impl_types.insert(nikaia_std::block::Text::from(impl_key.to_string()), fixed);
+                } else if section == Section::Trait && key == "supertraits" {
+                    let supers = entries(value, n)?;
+                    if !supers.is_empty() { ledger.trait_supers.insert(nikaia_std::block::Text::from(current.to_string()), supers); }
+                } else { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: a `trait` or an `impl` table has no keys, and this has `{}`", n, key)), &"read")); }
             },
             LedgerLine::Unterminated => { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: unterminated section header", n)), &"read")); },
             LedgerLine::Bad(text) => {
@@ -355,10 +368,18 @@ pub(crate) fn header(ledger: &mut Ledger, key: &str, value: &str, n: i64) -> Res
 }
 
 pub(crate) fn implemented(name: &str, n: i64) -> Result<(String, String), nikaia_std::error::Thrown<Refused>> {
-    let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
+    let (_, rest) = impl_key_brackets(name);
+    let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let at = find_text(&c, 0, " for ");
     if at < 0 { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: an `impl` entry is `A for T`: {}", n, name)), &"implemented")); }
     Ok((without_arguments(trimmed(&slice(&c, 0, at))), without_arguments(trimmed(&slice(&c, unsafe { nikaia_std::proven::add::<i64>(at, 5) }, c.len() as i64)))))
+}
+
+pub fn impl_key_brackets(written: &str) -> (Vec<String>, String) {
+    if !written.starts_with('[') { return (vec![], nikaia_std::block::Text::from(written.to_string())); }
+    let (inside, rest) = match written.split_once("] ") { Some(__nikaia_value) => __nikaia_value, None => return (vec![], nikaia_std::block::Text::from(written.to_string())) };
+    let names: Vec<String> = nikaia_std::index::or(inside.strip_prefix('['), || std::convert::AsRef::<str>::as_ref(inside)).split(',').map(|one| { nikaia_std::block::Text::from(one.trim().to_string()) }).collect::<Vec<_>>();
+    (names, nikaia_std::block::Text::from(rest.to_string()))
 }
 
 pub(crate) fn without_arguments(written: String) -> String {
@@ -382,7 +403,11 @@ pub(crate) fn trait_params_of(value: &str, n: i64) -> Result<Vec<(String, Vec<St
 
 #[inline(always)]
 pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value: &str, n: i64) -> Result<(), nikaia_std::error::Thrown<Refused>> {
-    if key == "pub" { entry.public = value == "true"; } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
+    if key == "pub" { entry.public = value == "true"; } else if key == "rust" { entry.rust_signature = unquoted(value, n)?; } else if key == "default" {
+        let said = value.trim();
+        if said != "true" && said != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `default` is `true` or `false`, not `{}`", n, said)), &"function_key")); }
+        entry.default_body = said == "true";
+    } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
     } else if key == "returns" {
@@ -612,7 +637,7 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if between.len() >= 2 && between.starts_with('\'') && between.ends_with('\'') {
+    if between.as_bytes().len() >= 2 && between.starts_with('\'') && between.ends_with('\'') {
         let b: Vec<scalar> = nikaia_std::list::scalars(between.chars());
         named = Some(slice(&b, 1, unsafe { nikaia_std::proven::sub::<i64>(b.len() as i64, 1) }));
         parameter = None;
@@ -720,7 +745,7 @@ pub struct Spelling {
 pub(crate) enum Piece<'a> {
     Owner { view: bool, mutates: bool, kept: bool },
     Typed { ty: &'a str, mutates: bool, kept: bool },
-    Named { name: &'a str, ty: &'a str, mutable: bool, kept: bool },
+    Named { name: &'a str, ty: &'a str, mutable: bool, kept: bool, known: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -793,11 +818,13 @@ grammar! {
           | SELF
             -> { Piece::Owner { view: false, mutates: false, kept: false } }
           | MUT n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: true, kept: false } }
+            -> { Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false } }
           | KEEP n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: false, kept: true } }
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false } }
+          | COMPTIME n:raw_ident COLON t:TYPE
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true } }
           | n:raw_ident COLON t:TYPE
-            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false } }
+            -> { Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false } }
           | t:TYPE
             -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -859,6 +886,10 @@ grammar! {
 
         rule KEEP =
             "keep" not(WORD_CHAR)
+            -> { }
+
+        rule COMPTIME =
+            "comptime" not(WORD_CHAR)
             -> { }
 
         rule SELF =
@@ -1014,6 +1045,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut receiver_changes = false;
     #[allow(unused_mut)] let mut keeps: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
     #[allow(unused_mut)] let mut sourced: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps;
+    #[allow(unused_mut)] let mut known: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced;
     let mut first = true;
     for part in parts.parts.iter() {
         match part {
@@ -1033,9 +1065,10 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
                 if mutates { receiver_changes = true; }
                 if first { order.push(a_receiver()); }
             },
-            Piece::Named { name, ty, mutable, kept } => {
-                let kept = *kept; let mutable = *mutable; let name = *name; let ty = *ty;
+            Piece::Named { name, ty, mutable, kept, known: at_build } => {
+                let at_build = *at_build; let kept = *kept; let mutable = *mutable; let name = *name; let ty = *ty;
                 if kept { keeps.push(nikaia_std::block::Text::from(name.to_string())); }
+                if at_build { known.push(nikaia_std::block::Text::from(name.to_string())); }
                 let mut param_ty = typed(ty, &variables);
                 let (head, source) = nikaia_std::index::or(ty.split_once(" from "), || ("", ""));
                 if !source.is_empty() {
@@ -1055,7 +1088,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
     let mut config: Vec<ConfigContract> = vec![];
     config.reserve(parts.settings.iter().size_hint().0); for setting in parts.settings.iter() { config.push(ConfigContract { name: nikaia_std::block::Text::from(setting.name.to_string()), ty: typed(setting.ty, &variables), default: nikaia_std::block::Text::from(setting.default.to_string()) }); }
     let mut result: Option<Ty> = None;
-    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced;
+    let mut borrows: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed; #[allow(unused_mut, clippy::redundant_locals)] let mut order = order; #[allow(unused_mut, clippy::redundant_locals)] let mut keeps = keeps; #[allow(unused_mut, clippy::redundant_locals)] let mut sourced = sourced; #[allow(unused_mut, clippy::redundant_locals)] let mut known = known;
     if parts.result.is_some() {
         let result_text = from_as_pointed(nikaia_std::index::or(parts.result, || ""));
         result = Some(typed(&result_text, &variables));
@@ -1067,7 +1100,7 @@ pub(crate) fn spelled_signature(written: &str, key: &str) -> Result<Spelling, ni
         for param in params.iter() { named = named || a_variable_in(&param.1, declared.name); }
         if !named { bounds.push(a_bound(declared.name, vec![])); }
     }
-    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result, pos_from: sourced }, borrows, mutates: receiver_changes, keeps })
+    Ok(Spelling { signature: Signature { bounds, params, mutable: changed, config, result, pos_from: sourced, comptime_params: known }, borrows, mutates: receiver_changes, keeps })
 }
 
 pub(crate) fn a_variable_in(ty: &Ty, name: &str) -> bool {

@@ -42,7 +42,7 @@ fn must(script: String, what: String) -> String throws {
 // checkout's release build.
 fn toolchain(repo: String) -> String throws {
 	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
-	if exe.len() > 0 { return must(f"realpath {exe}", "the compiler's path") }
+	if !exe.is_empty() { return must(f"realpath {exe}", "the compiler's path") }
 	must(
 		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
 		"the compiler's release build",
@@ -109,7 +109,7 @@ fn grouped(n: i64) -> String {
 	let mut out = String()
 	let mut at = 0
 	for c in digits.scalars {
-		if at > 0 && (digits.len() - at) % 3 == 0 { out.push(',') }
+		if at > 0 && (digits.bytes.len() - at) % 3 == 0 { out.push(',') }
 		out.push(c)
 		at += 1
 	}
@@ -146,7 +146,7 @@ fn total(dir: String) -> Count throws {
 	}
 	let mut by_program = String()
 	for tally in tallies {
-		if by_program.len() > 0 { by_program.push_str(", ") }
+		if !by_program.is_empty() { by_program.push_str(", ") }
 		by_program.push_str(f"{tally.name} {grouped(tally.instructions)}")
 	}
 	return Count { instructions: instructions, mispredicted: mispredicted, by_program: by_program }
@@ -163,14 +163,14 @@ fn count(dir: String, command: String, expected: String) -> Count throws {
 		f"cd {dir} && echo $$ > root.pid && exec valgrind --tool=callgrind --branch-sim=yes --trace-children=yes --dump-before=execve --dump-before=execvp --log-file={dir}/valgrind.%p.log --callgrind-out-file={dir}/cg.%p {command} > {dir}/stdout 2> {dir}/stderr",
 	)
 	let errors = fs::read_to_string(f"{dir}/stderr", fs::Root::Anywhere)
-	if r.code != 0 || errors.len() > 0 {
+	if r.code != 0 || !errors.is_empty() {
 		println(f"callgrind of `{command}` failed (exit {r.code}) or said this on standard error:\n{errors}")
 		println(sh(f"tail -5 {dir}/valgrind.*.log").stdout)
 		process::exit(1)
 	}
 	let said = fs::read_to_string(f"{dir}/stdout", fs::Root::Anywhere)
 	if said != expected {
-		println(f"`{command}` printed {said.len()} bytes, not what Python printed:\n{said}")
+		println(f"`{command}` printed {said.bytes.len()} bytes, not what Python printed:\n{said}")
 		process::exit(1)
 	}
 	return total(dir)
@@ -304,7 +304,7 @@ fn main() throws {
 	let py = must(f"{python_bin} --version", "Python's version")
 	let cpu = must("grep -m1 'model name' /proc/cpuinfo | cut -d: -f2", "the CPU")
 	println(f"{version} ({nikaia}), {rustc}, {py}, {cpu}")
-	println(f"callgrind --branch-sim=yes --trace-children=yes; every row prints {expected.len()} bytes, as Python does")
+	println(f"callgrind --branch-sim=yes --trace-children=yes; every row prints {expected.bytes.len()} bytes, as Python does")
 	println("")
 	println("| scenario | instructions | mispredicted | / Python | instructions by program |")
 	println("|---|---:|---:|---:|---|")

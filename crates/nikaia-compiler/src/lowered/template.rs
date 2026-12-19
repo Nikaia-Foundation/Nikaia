@@ -56,7 +56,7 @@ pub fn literal_length(segments: &[Segment]) -> i64 {
     let mut total: i64 = 0;
     for segment in segments.iter() {
         match segment {
-            Segment::Text(text) => { total += text.len() as i64; },
+            Segment::Text(text) => { total += text.as_bytes().len() as i64; },
             Segment::For { body, .. } => { total += literal_length(body); },
             _ => { },
         }

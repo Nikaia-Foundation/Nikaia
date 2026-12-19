@@ -37,7 +37,7 @@ fn main() throws {
         println(f"{p.name} {p.age}")
     }
     let mut words: Vec[String] = ["pear", "fig", "apple"]
-    words.sort_by(fn(a, b) { a.len().compare(b.len()) })
+    words.sort_by(fn(a, b) { a.bytes.len().compare(b.bytes.len()) })
     for w in words {
         println(w)
     }

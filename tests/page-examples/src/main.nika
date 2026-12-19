@@ -136,7 +136,7 @@ fn readings(code: String) -> Vec[Reading] {
 fn wrapped(body: String) -> String {
     let mut out: String = "fn main() throws {\n"
     for line in body.trim_end().split("\n") {
-        if line.trim().len() > 0 {
+        if !line.trim().is_empty() {
             out.push_str("    ")
             out.push_str(line)
         }
@@ -159,7 +159,7 @@ fn split_at_the_first_statement(code: String) -> Vec[String] {
     for at in 0..<lines.len() {
         let trimmed = lines[at].trim()
         if depth == 0 {
-            if !(trimmed.len() == 0 || trimmed.starts_with("//") || an_item(trimmed)) {
+            if !(trimmed.is_empty() || trimmed.starts_with("//") || an_item(trimmed)) {
                 break
             }
             head = at + 1
@@ -238,7 +238,7 @@ fn word(stage: i64) -> String {
 fn opening(code: String) -> String {
     for line in code.split("\n") {
         let trimmed = line.trim()
-        if trimmed.len() == 0 {
+        if trimmed.is_empty() {
             continue
         }
         let c: Vec[scalar] = trimmed.scalars.collect()

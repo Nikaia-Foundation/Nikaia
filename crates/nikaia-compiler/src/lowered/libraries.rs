@@ -2,6 +2,59 @@
 // Edit libraries.nika in the directory above, not this file.
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum LibrariesRefusal {
+    Refused(String),
+}
+
+impl LibrariesRefusal {
+    pub fn message(&self) -> String {
+        match self {
+            LibrariesRefusal::Refused(why) => nikaia_std::block::Text::from(why.to_string()),
+        }
+    }
+}
+impl std::fmt::Display for LibrariesRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message())
+    }
+}
+impl std::error::Error for LibrariesRefusal {}
+
+pub fn libraries_checked(package: &str, manifest: &std::path::Path, entries: &collections::BTreeMap<String, String>, declared: &collections::BTreeMap<String, fs::Path>) -> Result<(), nikaia_std::error::Thrown<LibrariesRefusal>> {
+    for (name, file) in declared.iter() { if !entries.contains_key(nikaia_std::index::as_text(&name)) { return Err(nikaia_std::error::throwing(LibrariesRefusal::Refused(format!("error[NK1226]: `{}` names the library `{}`, and {} has no `[library.{}]` for it.\n  = help: Add\n\n    [library.{}]\n    pkg-config = \"{}\"\n\n  to package `{}`'s manifest, with the name `pkg-config` knows the library by.", nikaia_std::fs::path::display(&(file)), name, nikaia_std::fs::path::display(&(manifest)), name, name, name, package)), &"libraries_checked")); } }
+    for (name, found_by) in entries.iter() { if !declared.contains_key(nikaia_std::index::as_text(&name)) { return Err(nikaia_std::error::throwing(LibrariesRefusal::Refused(format!("error[NK1226]: {} has `[library.{}]`, and no `extern(library: \"{}\")` block of package `{}` names it.\n  = help: Remove the entry, or name the library on the `extern` block whose functions come from it.", nikaia_std::fs::path::display(&(manifest)), name, name, package)), &"libraries_checked")); } }
+    Ok(())
+}
+
+pub async fn libraries_link_flags(package: &str, entries: &collections::BTreeMap<String, String>, on_macos: bool) -> Result<Vec<String>, nikaia_std::error::Thrown<LibrariesRefusal>> {
+    let mut out: Vec<String> = vec![];
+    for (name, found_by) in entries.iter() {
+        let said = match process::run("pkg-config", vec![String::from("--libs"), nikaia_std::block::Text::from(found_by.to_string())], ".", vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+            Ok(value) => value,
+            Err(error) => {
+                let note = match error {
+                    io::IoError::NotFound(_) => return Err(nikaia_std::error::throwing(LibrariesRefusal::Refused(format!("error[NK1224]: package `{}` needs the system library `{}`, and this machine has no `pkg-config` to find `{}` with.\n  = help: Install `pkg-config`: a library is found only through it (Part III 13.4).", package, name, found_by)), &"libraries_link_flags")),
+                    _ => error.message(),
+                };
+                return Err(nikaia_std::error::throwing(libraries_not_found(package, name, found_by, &note), &"libraries_link_flags"))
+            },
+        };
+        if !said.ok { return Err(nikaia_std::error::throwing(libraries_not_found(package, name, found_by, said.stderr.trim()), &"libraries_link_flags")); }
+        for flag in libraries_taken(package, found_by, &said.stdout, on_macos)? { if !nikaia_std::list::contains(&out, &flag) { out.push(nikaia_std::block::Text::from(flag.to_string())); } }
+    }
+    Ok(out)
+}
+
+pub(crate) fn libraries_not_found(package: &str, name: &str, found_by: &str, note: &str) -> LibrariesRefusal { LibrariesRefusal::Refused(format!("error[NK1224]: package `{}` needs the system library `{}`, and `pkg-config` does not find `{}`.\n  = note: {}\n  = help: Install the library's development files, or set `PKG_CONFIG_PATH` to the directory of its `{}.pc`.", package, name, found_by, note, found_by)) }
+
+pub fn libraries_taken(package: &str, found_by: &str, said: &str, on_macos: bool) -> Result<Vec<String>, nikaia_std::error::Thrown<LibrariesRefusal>> {
+    Ok(match filtered(said, on_macos) {
+        Flags::Taken { ref flags } => flags.copy_owned(),
+        Flags::Refused { ref word } => return Err(nikaia_std::error::throwing(LibrariesRefusal::Refused(format!("error[NK1225]: `pkg-config --libs {}` for package `{}` says `{}`, which is not a flag the build hands the linker.\n  = note: Only `-l`, `-L`, `-pthread`, and on macOS `-framework` and `-F`, are taken (Part III 13.4).\n  = help: Check `{}.pc`: a library's linker flags may not run anything.", found_by, package, word, found_by)), &"libraries_taken")),
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Flags {
     Taken { flags: Vec<String> },
     Refused { word: String },
@@ -14,7 +67,7 @@ pub fn filtered(said: &str, on_macos: bool) -> Flags {
         if framework {
             out.push(format!("-framework {}", word));
             framework = false;
-        } else if on_macos && AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("-framework")) { framework = true; } else if word.starts_with("-l") && word.len() > 2 || word.starts_with("-L") && word.len() > 2 || AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("-pthread")) || on_macos && word.starts_with("-F") && word.len() > 2 { out.push(nikaia_std::block::Text::from(word.to_string())); } else { return Flags::Refused { word: nikaia_std::block::Text::from(word.to_string()) }; }
+        } else if on_macos && AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("-framework")) { framework = true; } else if word.starts_with("-l") && word.as_bytes().len() > 2 || word.starts_with("-L") && word.as_bytes().len() > 2 || AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&("-pthread")) || on_macos && word.starts_with("-F") && word.as_bytes().len() > 2 { out.push(nikaia_std::block::Text::from(word.to_string())); } else { return Flags::Refused { word: nikaia_std::block::Text::from(word.to_string()) }; }
     }
     if framework { return Flags::Refused { word: String::from("-framework") }; }
     Flags::Taken { flags: out }

@@ -469,7 +469,7 @@ impl CxNode {
 			promised = f"{function}_async"
 		}
 		let name = entry.name.clone()
-		if promised.len() > 0 {
+		if !promised.is_empty() {
 			let property = f"{name}_async"
 			if owner_name == null {
 				self.exported.push((property, promised))

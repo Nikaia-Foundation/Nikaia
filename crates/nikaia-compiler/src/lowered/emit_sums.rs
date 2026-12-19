@@ -263,6 +263,12 @@ impl EmitState {
                     out.push(&format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{\n        match error {{\n            {}::io_IoError(e) => e.into(),\n            {}::task_TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, from, name, params, from, name, params, from, from));
                 }
             }
+            let mut too_long = false;
+            for member in members.iter() { if member == "io::LineTooLong" { too_long = true; } }
+            if io_failed && too_long {
+                out.push(&format!("impl{} From<nikaia_std::io::LineFailed> for {}{} {{\n    fn from(error: nikaia_std::io::LineFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::LineFailed::Io(e) => e.into(),\n            nikaia_std::io::LineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params));
+                if timed_out { out.push(&format!("impl{} From<nikaia_std::io::TimedLineFailed> for {}{} {{\n    fn from(error: nikaia_std::io::TimedLineFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::TimedLineFailed::Io(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TimedOut(e) => e.into(),\n            nikaia_std::io::TimedLineFailed::TooLong(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+            }
             if crashed && timed_out { out.push(&format!("impl{} From<nikaia_std::task::Late> for {}{} {{\n    fn from(error: nikaia_std::task::Late) -> {}{} {{\n        match error {{\n            nikaia_std::task::Late::Crashed(e) => e.into(),\n            nikaia_std::task::Late::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             out.push(&format!("impl{} std::fmt::Display for {}{} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        match self {{\n", decl, name, params));
             for member in members.iter() {

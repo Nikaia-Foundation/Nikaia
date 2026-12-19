@@ -839,8 +839,8 @@ fn article_of(written: ref String) -> String {
 		|| first == 'i'
 		|| first == 'o'
 		|| first == 'u' {
-			return "an"
-		}
+		return "an"
+	}
 	return "a"
 }
 
@@ -1011,7 +1011,7 @@ fn shown_in(message: ref String, first: ref Ty, second: ref Ty?) -> String {
 /// read as a name, which is what a type this compiler does not know is.
 pub fn parse(written: ref String) -> Ty {
 	let trimmed = written.trim()
-	if trimmed.len() == 0 || trimmed == "?" {
+	if trimmed.is_empty() || trimmed == "?" {
 		return Ty::Unknown
 	}
 	// What a function that never comes back hands back (ADR-never-v1 D7).
@@ -1098,7 +1098,7 @@ pub fn split_args(written: ref String) -> Vec[String] {
 			current.push(c)
 		}
 	}
-	if current.trim().len() > 0 {
+	if !current.trim().is_empty() {
 		parts.push(current.trim().clone())
 	}
 	return parts
@@ -1189,7 +1189,7 @@ fn word_off(tail: ref String, word: ref String) -> String? {
 	let c: Vec[scalar] = tail.scalars.collect()
 	let w: Vec[scalar] = word.scalars.collect()
 	let shorter = between(c, 0, c.len() - w.len())
-	if shorter.len() == 0 {
+	if shorter.is_empty() {
 		return shorter
 	}
 	if c[c.len() - w.len() - 1].is_whitespace() {
@@ -1257,7 +1257,7 @@ fn a_function(written: ref String) -> Ty? {
 	let mut tail: String = after.trim().clone()
 	let mut is_sync = false
 	let mut can_throw = false
-	while tail.len() > 0 {
+	while !tail.is_empty() {
 		let without_throws = word_off(tail, "throws")
 		if without_throws != null {
 			can_throw = true
@@ -1327,7 +1327,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 	let mut ends = false
 	let mut sized = false
 	let mut replays = false
-	while tail.len() > 0 {
+	while !tail.is_empty() {
 		let without_ends = word_off(tail, ENDS)
 		if without_ends != null {
 			ends = true
@@ -1369,7 +1369,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 	if is_sync && pauses {
 		return null
 	}
-	if tail.len() > 0 {
+	if !tail.is_empty() {
 		return null
 	}
 	let item = parse(between(c, 1, close))
@@ -1398,7 +1398,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 /// is a view of what `$V` binds to. **A view of `String` is a view of text**
 /// (ADR-184 D2), read back as the compiler's own noun for one.
 fn a_name(rest: ref String, view: bool) -> Ty {
-	if rest.starts_with("$") && rest.len() > 1 {
+	if rest.starts_with("$") && rest.bytes.len() > 1 {
 		return Ty::Var { name: cut(rest, 1, 0), view: view }
 	}
 	if view && rest == TEXT {
@@ -1813,6 +1813,10 @@ pub struct Signature {
 	/// it a position of the text it hands for that one, and the ledger
 	/// writes it `p: text::Pos from a` (ADR-037 D8).
 	pub pos_from: Vec[(String, String)],
+	/// **The parameters written `comptime`** (ADR-333 D3): a caller hands
+	/// each a value the build knows, `regex::compile(comptime pattern: ref
+	/// String)`.
+	pub comptime_params: Vec[String],
 }
 
 impl Signature {
@@ -1825,6 +1829,7 @@ impl Signature {
 			config: [],
 			result: null,
 			pos_from: [],
+			comptime_params: [],
 		}
 	}
 
@@ -1870,6 +1875,9 @@ impl Signature {
 			} else if name == "self" {
 				inside.push_str(ref ty.text())
 			} else {
+				if self.comptime_params.contains(name) {
+					inside.push_str("comptime ")
+				}
 				if self.mutable.contains(name) {
 					inside.push_str("mut ")
 				} else if said && keeps.contains(name) && marked_keep(ty) {
@@ -1949,6 +1957,15 @@ pub struct FnContract {
 	/// twin's `twin_of`; never written into a ledger. Empty where it has
 	/// none.
 	pub twin: String,
+	/// **A described Rust trait method's Rust signature, as recorded**
+	/// (ADR-rust-traits-v1 D1): `rust = "fn area(&self) -> f64"` on
+	/// `shapes::Area::area`, which the emitter writes the Rust impl from
+	/// (D7). Empty for every other function.
+	pub rust_signature: String,
+	/// **The Rust trait gives this method a body** (ADR-rust-traits-v1 D1,
+	/// D3): `default = true`, so an impl may leave it out. `false` for every
+	/// other function.
+	pub default_body: bool,
 	/// What the entry claims about `sync` (Part II 12.1). `sync` is a word
 	/// this language reserves, so it cannot name the field.
 	pub sync_claim: Sync,
@@ -2139,6 +2156,8 @@ impl FnContract {
 			public: false,
 			twin_of: "",
 			twin: "",
+			rust_signature: "",
+			default_body: false,
 			sync_claim: Sync::No,
 			fails_with: [],
 			throws_from: [],
@@ -2350,11 +2369,26 @@ pub struct Ledger {
 	/// trait table's `params` (Part III 13.5); a consumer reads it to put a
 	/// bound's arguments in place of the trait's parameters (D7).
 	pub trait_params: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	/// **A described Rust trait's supertraits, as written**
+	/// (ADR-rust-traits-v1 D1): `supertraits = ["shapes::Named"]` of
+	/// `[trait."shapes::Area"]`. Absent for a trait that names none, and for
+	/// every Nikaia trait.
+	pub trait_supers: collections::BTreeMap[String, Vec[String]],
 	/// **An `impl` of a generic trait, keyed with its arguments as written**
 	/// (ADR-generic-traits-v1 D8): `Store[T] for Shelf[T]` under `Store for
 	/// Shelf`, the pair `implementations` holds. Absent for an `impl` of a
 	/// trait named without arguments, whose key stays `A for T`.
 	pub impl_keys: collections::BTreeMap[String, String],
+	/// **A trait's associated types, each with its bounds, in order**
+	/// (ADR-associated-types-v1 D5): `[("Item", [])]` under `Source` for
+	/// `trait Source { type Item }`. Absent for a trait that declares none.
+	/// Written as the trait table's `types`.
+	pub trait_types: collections::BTreeMap[String, Vec[(String, Vec[String])]],
+	/// **The associated types an `impl` fixes, by name** (D5): `[("Item",
+	/// "i64")]` under `Source for Digits`, the pair `implementations` holds.
+	/// Absent for an `impl` that fixes none. Written as the impl table's
+	/// `types`.
+	pub impl_types: collections::BTreeMap[String, Vec[(String, String)]],
 }
 
 impl Ledger {
@@ -2373,7 +2407,10 @@ impl Ledger {
 			traits: collections::BTreeMap(),
 			implementations: collections::BTreeMap(),
 			trait_params: collections::BTreeMap(),
+			trait_supers: collections::BTreeMap(),
 			impl_keys: collections::BTreeMap(),
+			trait_types: collections::BTreeMap(),
+			impl_types: collections::BTreeMap(),
 		}
 	}
 }
@@ -3004,6 +3041,15 @@ fn parameterised_name(
 ) -> Ty {
 	if args.len() == 0 && parameters.contains(name) {
 		return Ty::Var { name: name.clone(), view: view }
+	}
+	// **A projection of a parameter is a variable too**
+	// (ADR-associated-types-v1 D3): `S.Item` is bound at each call to the
+	// type the `impl` of `S`'s bound fixes.
+	if args.len() == 0 {
+		let (prefix, _) = name.split_once(".") ?? ("", "")
+		if prefix != "" && parameters.contains(prefix) {
+			return Ty::Var { name: name.clone(), view: view }
+		}
 	}
 	return Ty::Named { name: name.clone(), args: parameterised_each(args, parameters), view: view }
 }

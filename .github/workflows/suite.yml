@@ -1157,6 +1157,14 @@ jobs:
           # Their bounds walks' work goes into the work gate's log (#2897).
           env -u NIKAIA_DUMP_ACCEPTED NIKAIA_WORK_LOG="$PWD/target/work.log" nikaia run scripts/ledgers.nika -- --check --exe "$PWD/target/release/nikaia"
 
+      # The ratchet of the unproved checks of std and the toolchain (#4102,
+      # ADR-prover-refusals-v1 D5): they are lowered at `allow`, so lower-std
+      # names none; this check counts them by kind against each package's
+      # `nikaia.unproved` and fails when a count grows.
+      - name: The unproved checks of std and the toolchain do not grow
+        if: matrix.shard == 'ledgers'
+        run: ./target/release/nikaia run scripts/unproved.nika -- --check
+
       # The accepted-programs sweep (#705) of this shard's own dump, right
       # after its tests: no job waits for the slowest shard to sweep them all.
       - name: Accepted-programs sweep of this shard (accepted-sweep)

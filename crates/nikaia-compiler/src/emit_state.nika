@@ -115,6 +115,9 @@ pub struct EmitState {
 	/// **The function whose loop invariants are written weakened**
 	/// (`NIKAIA_KANI_WEAKEN`, #3869), empty for none; read only under `--kani`.
 	pub kani_weaken: String,
+	/// **What the prover published each function ensures** (#2725), by its
+	/// key: `--kani` writes them as `kani::ensures`; empty without the switch.
+	pub kani_ensures: collections::BTreeMap[String, Vec[String]],
 	/// **The method calls whose callee's precondition the bounds walk proved
 	/// where they stand** (ADR-269 D20, #776), by the receiver's node, with
 	/// the callee's key: each calls the entry that does not check it.
@@ -276,6 +279,10 @@ pub struct EmitWalk {
 	/// (`KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`), and these are
 	/// the walked lists whose element the emitter knows to be one.
 	pub kani_scalar_lists: Vec[String],
+	/// **The functions of this unit whose harness checks their contract**
+	/// (#2725, ADR-proof-kani-v1 D3): each other harness takes them by
+	/// their contract, `kani::stub_verified`, once the unit is written.
+	pub kani_contracted: collections::BTreeSet[String],
 	/// The receiver of the `map` in `fused` being written now, which the
 	/// call's arm hands its body (keyed by the receiver). `-1` for none.
 	pub stepping_receiver: i64,
@@ -379,12 +386,20 @@ pub struct EmitWalk {
 	/// (ADR-333 D3): the suffix of its name, and the `let`s that bind each
 	/// such parameter, which the copy does not take, to its value.
 	pub value_copy: EmitPair?,
+	/// The parameters that copy binds: its `comptime` ones, and the
+	/// `comptime?` ones its call handed a build-time value
+	/// (ADR-specialization-1 D1).
+	pub value_bound: Vec[String],
 	/// **The arguments the next `emit_core_args` leaves out**: those of the
 	/// `comptime` parameters of a call that goes to a copy (ADR-333 D3).
 	pub comptime_skipped: Vec[i64]?,
 	/// **The names that stand for a type in this copy** (ADR-type-kinds-v1 D4): what
 	/// an arm of a `match` on a kind binds, `Struct(s)`, `List(it)`.
 	pub type_names: collections::BTreeMap[String, String],
+	/// **The projections the function being written names, as Rust writes
+	/// them** (ADR-associated-types-v1 D7): `S.Item` is `<S as
+	/// Source>::Item`, by the bound of `S` that declares `Item`.
+	pub projections: collections::BTreeMap[String, String],
 	/// A parameter that is code runs.
 	pub code_parameter_runs: bool,
 	/// The held values of the statement, by node, and the name each is bound to.
@@ -649,6 +664,7 @@ impl EmitWalk {
 			kani_unwound: [],
 			kani_function: "",
 			kani_scalar_lists: [],
+			kani_contracted: collections::BTreeSet(),
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],
@@ -688,8 +704,10 @@ impl EmitWalk {
 			field_owners: collections::BTreeMap(),
 			field_copy: null,
 			value_copy: null,
+			value_bound: [],
 			comptime_skipped: null,
 			type_names: collections::BTreeMap(),
+			projections: collections::BTreeMap(),
 			code_parameter_runs: false,
 			held: collections::BTreeMap(),
 			held_options: collections::BTreeSet(),

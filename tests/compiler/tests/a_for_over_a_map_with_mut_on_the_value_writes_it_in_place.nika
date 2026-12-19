@@ -11,7 +11,7 @@ fn main() throws {
     println(f"{m["a"] ?? 0}")
     m.insert("bcd", 10)
     for (k, mut v) in m {
-        v += k.len()
+        v += k.bytes.len()
     }
     println(f"{m["a"] ?? 0} {m["bcd"] ?? 0}")
     let mut h: collections::HashMap[i64, String] = collections::HashMap()

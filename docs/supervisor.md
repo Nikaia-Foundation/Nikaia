@@ -66,13 +66,20 @@ reports under *Briefs and reports*.
   origin develop` carried two builders' commits past the suite). While a lane's
   `DIR/unpushed.txt` is not empty or a builder runs, `git log
   origin/develop..develop` holds more than the supervisor's commit, so it
-  pushes only its own:
-  `git worktree add --detach ../push-tmp origin/develop`, `git -C ../push-tmp
-  cherry-pick <sha>`, `git -C ../push-tmp push origin HEAD:develop`, `git
-  worktree remove ../push-tmp`. The shared checkout then takes it back with
-  `git fetch origin develop && git merge origin/develop` (the same change, no
-  conflict). The builders' commits reach `develop` only through the driver,
-  after the suite.
+  pushes only its own, to its lane's queue ref:
+  `git worktree add --detach ../push-tmp origin/queue/<lane>` (or
+  `origin/develop` while that ref is not ahead), `git -C ../push-tmp
+  cherry-pick <sha>`, `git -C ../push-tmp push origin HEAD:queue/<lane>`, `git
+  worktree remove ../push-tmp`. The integrator lands it; the shared checkout
+  takes it back with `git fetch origin develop && git merge origin/develop`
+  once it is on `develop` (the same change, no conflict). The builders'
+  commits reach `develop` only through the driver, after the suite.
+* **A session's hand push to `develop` is refused** (owner, 2026-12-19): the
+  Claude Code hook `.claude/hooks/push-guard.sh` (shell by the owner's
+  exception, so the guard needs no compiler) stops a `git push` whose refspec
+  writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
+  `develop`. The integrating driver pushes from
+  its own process, which no hook sees.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
 * **A hand push checks the merge it pushes** (owner, 2026-12-12: a session
@@ -214,7 +221,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   for `docs/briefs`) and its builder reports due for it to
   `queue-reports/<lane>`, releases nothing and goes on with the next issue.
   Only the red lane's driver, run with `--integrate`, pushes `develop` and
-  releases; the priority lane lands its own work directly (*Lanes*). The red session is the integrator: a model that decides, not an
+  releases; the priority lane queues as well, and its ref is landed first (*Lanes*). The red session is the integrator: a model that decides, not an
   automatism. It decides what goes into a batch, in which order, what to do
   with a ref that conflicts or turns the checks red (find the guilty change
   its own way, land the rest, hand a ref back to its lane with a reason, or
@@ -256,7 +263,10 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   ends, the driver lands HEAD (owner, 2026-12-01; before, the whole suite ran
   on a `ci/<lane>` branch first, 38-47 minutes per landing):
   * **its own short checks** here: the compiler built, the tests named after
-    the changed scripts and the changed tests;
+    the changed scripts and the changed tests, and the tests of the areas the
+    change touches by `scripts/area-tests.txt` (#4112; `pre-push.nika`'s
+    `area-tests` runs the same list before each commit). When a red run on
+    `develop` shows an area the list lacks, the red lane adds its line;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
     passed; that `develop` is merged in first when HEAD lacks it, and its
     changes are short-checked. Pending, or red from another lane's push:
@@ -858,8 +868,7 @@ own driver run:
   red session, is the only one that files and repairs them (*Watching CI*);
   its driver runs with `--ignore-ci-red` (and integrates by its `DIR`, or
   with `--integrate`), so a red `develop` does
-  not stop its own fix-forward, and it alone pushes `develop` and releases,
-  besides the priority lane's own landings (*Priority lane*).
+  not stop its own fix-forward, and it alone pushes `develop` and releases.
   Since 2026-12-14 (#3826) it is also the integrator: it lands the other
   lanes' queue refs (*Trunk, CI and issues*, *The lanes queue*), checking
   `--queue-list` each round of its own work, and asks the guilty lane's
@@ -878,11 +887,12 @@ own driver run:
   labelled `priority`: what the owner wants fixed first, because a user's
   criticism showed it. It starts with reading input that is not UTF-8
   (`io::lines()`, ADR-loop-failure-v2 D8).
-  **Its rights** (owner, 2026-12-18): unlike the other lanes, it
-  lands on `develop` directly (`drive.nika -- --land DIR`), not through a
-  queue ref. To integrate its work faster and undisturbed, it may stop the
-  other lanes' queues; it agrees this with the red session, and in that
-  agreement the priority lane decides.
+  **Its rights** (owner, 2026-12-18; changed 2026-12-19): it pushes to its
+  queue ref `queue/priority` like every lane, never to `develop` (owner,
+  2026-12-19: direct landings made too much work for the other lanes), and
+  the red session lands that ref before the others. To have its work
+  integrated faster and undisturbed, it may ask the red session to hold the
+  other lanes' queues; in that agreement the priority lane decides.
 * **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
   count less than its Rust entry #1 (#3471), with the cause attributed with

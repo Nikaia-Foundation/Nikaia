@@ -60,7 +60,7 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
     }
     let mut gutter: i64 = 1;
     for one in placed.iter() {
-        let digits = format!("{}", one.line).len() as i64;
+        let digits = format!("{}", one.line).as_bytes().len() as i64;
         if digits > gutter { gutter = digits; }
     }
     let mut bar = spaces(gutter + 1);
@@ -137,8 +137,8 @@ pub(crate) fn line_of(lines: &[&str], line: i64) -> String {
 pub(crate) fn line_at(lines: &[&str], offset: i64) -> (i64, i64) {
     let mut line: i64 = 0;
     let mut start: i64 = 0;
-    while ((unsafe { nikaia_std::proven::add::<i64>(line, 1) }) as usize) < lines.len() && (start + (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64) < offset {
-        start += unsafe { nikaia_std::proven::add::<i64>((*nikaia_std::proven::read(&lines, (line) as usize)).len() as i64, 1) };
+    while ((unsafe { nikaia_std::proven::add::<i64>(line, 1) }) as usize) < lines.len() && (start + (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).as_bytes().len() as i64) < offset {
+        start += unsafe { nikaia_std::proven::add::<i64>((*nikaia_std::proven::read(&lines, (line) as usize)).as_bytes().len() as i64, 1) };
         line = unsafe { nikaia_std::proven::add::<i64>(line, 1) };
     }
     (line, start)
@@ -186,7 +186,7 @@ pub(crate) fn utf8_width(c: scalar) -> i64 {
 pub(crate) fn spaces(n: i64) -> String { nikaia_std::block::Text::from(" ".repeat(nikaia_std::count::of(n))) }
 
 pub(crate) fn right_aligned(text: &str, width: i64) -> String {
-    let mut out = spaces(width - text.len() as i64);
+    let mut out = spaces(width - text.as_bytes().len() as i64);
     out.push_str(&text);
     out
 }

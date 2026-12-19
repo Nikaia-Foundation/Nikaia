@@ -40,6 +40,12 @@ pub fn published_entries(ledger: ref Ledger, foreign: ref collections::BTreeSet[
 			out.trait_params.insert(key.clone(), params.clone())
 		}
 	}
+	out.trait_types.clear()
+	for (key, types) in ledger.trait_types {
+		if !of_another(key, foreign) {
+			out.trait_types.insert(key.clone(), types.clone())
+		}
+	}
 	return out
 }
 
@@ -283,8 +289,21 @@ pub fn absorb_into(
 		}
 		ledger.trait_params.insert(key_under(name, prefix, qualified), named)
 	}
+	// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1): its
+	// names are crate paths already, so only the key is put under `module::`.
+	for (name, supers) in other.trait_supers {
+		ledger.trait_supers.insert(key_under(name, prefix, qualified), supers.clone())
+	}
 	for (key, written) in other.impl_keys {
 		ledger.impl_keys.insert(key.clone(), written.clone())
+	}
+	// **A trait's associated types and an `impl`'s fixed ones**
+	// (ADR-associated-types-v1 D5), the trait under the name a caller writes.
+	for (name, types) in other.trait_types {
+		ledger.trait_types.insert(key_under(name, prefix, qualified), types.clone())
+	}
+	for (key, fixed) in other.impl_types {
+		ledger.impl_types.insert(key.clone(), fixed.clone())
 	}
 }
 

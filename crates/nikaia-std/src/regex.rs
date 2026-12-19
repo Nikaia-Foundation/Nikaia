@@ -121,6 +121,13 @@ fn searched(s: &str, from: crate::text::Pos) -> regex_automata::Input<'_> {
     regex_automata::Input::new(s).span(at..s.len())
 }
 
+/// **A pattern the build knows, compiled** (D3, D4): `runtime/regex_known.nika`.
+/// The checker compiled it while the program was built, and refused it there
+/// where it does not compile.
+pub fn compile(pattern: &str) -> Regex<Dynamic> {
+    crate::runtime::compiled_known(pattern)
+}
+
 /// **A pattern known only at run time, compiled** (D3, D8), or the crate's
 /// message where it does not compile.
 pub fn dynamic(pattern: &str) -> Result<Regex<Dynamic>, Error> {

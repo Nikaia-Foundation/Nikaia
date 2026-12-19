@@ -3025,11 +3025,11 @@ fn let_statement(
 ) {
 	// What it makes is asked inside the arm, where `ty` is still the field.
 	let (names, value, ty, made) = match stmt {
-		Stmt::Let { names, value, ty, .. } => (
+		Stmt::Let { names, value, ty, mutable, .. } => (
 			names,
 			value,
 			ty,
-			made_here(names, value, ty, span.start as i64, ask, unaliased, walk),
+			made_here(names, value, ty, mutable, span.start as i64, ask, unaliased, walk),
 		),
 		else => return,
 	}
@@ -3094,6 +3094,25 @@ fn let_statement(
 			walk.held_bases = held_receivers(value, ask)
 			origins = origins_of(value, ask, holes_of, unaliased, walk)
 			walk.held_bases.clear()
+			// **A plain `let` over a text field of a struct of its own is a
+			// view of it** (ADR-views-v5 D5, #3603): `let x = d.tag` is lowered
+			// `&d.tag`, so a view of `x` handed back points into `d`, as one of
+			// `d.tag` itself does. A field moved out is a buffer (`made_here`).
+			let fixed_let = match stmt {
+				Stmt::Let { mutable, .. } => !mutable,
+				else => false,
+			}
+			let a_field = match value {
+				Expr::Field { .. } => true,
+				else => false,
+			}
+			if fixed_let && a_field && names.len() == 1 {
+				let held = lent_text_field(value, ask, walk)
+				if held != null {
+					let no_callee: String = ""
+					origins.insert((held ?? 0, no_callee))
+				}
+			}
 			// **A struct of its own a call hands back holds text a view can
 			// point into**: `from_dump(res.out)` returned points into this
 			// frame's `res`, which then lives in the keep that view needs. Only
@@ -3174,6 +3193,7 @@ fn made_here(
 	names: ref Vec[winnow_grammar::Symbol],
 	value: ref Expr,
 	ty: ref Type?,
+	mutable: bool,
 	at: i64,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -3226,6 +3246,13 @@ fn made_here(
 	let field_text = text_field_of_a_call(value, ask, unaliased)
 	if field_text != null {
 		return Buffer::Named(field_text ?? "")
+	}
+	// **And one moved out of a struct of its own** (#3603): `let s = d.tag ??
+	// return null` and `let mut x = d.tag` take the text out of `d`, so the
+	// name owns it, and a view of it that leaves lives in the caller's keep.
+	let moved_text = text_moved_out_of_a_holder(value, mutable, ask, walk)
+	if moved_text != null {
+		return Buffer::Named(moved_text ?? "")
 	}
 	let found = makes_a_buffer(
 		value,
@@ -3311,7 +3338,7 @@ fn tails_made_here(
 			Expr::If { .. } => tails_made_here(names, tail, at, ask, unaliased, walk),
 			Expr::Match { .. } => tails_made_here(names, tail, at, ask, unaliased, walk),
 			Expr::Block(_, _) => tails_made_here(names, tail, at, ask, unaliased, walk),
-			else => match made_here(names, tail, null, at, ask, unaliased, walk) {
+			else => match made_here(names, tail, null, false, at, ask, unaliased, walk) {
 				Buffer::Named(buffer) => buffer.clone(),
 				else => null,
 			},
@@ -3543,6 +3570,49 @@ fn text_field_of_a_call(
 				Ty::Named { .. } => text_of_a_field(one.ty),
 				else => null,
 			}
+		}
+	}
+	return null
+}
+
+// The text type of a `base.field` a `let` moves out of the struct of its own
+// `base` holds (`walk.holders`): the value of a `??` over it, or the field
+// whole under a `let mut` (a plain `let` over it is a view, `let_statement`).
+fn text_moved_out_of_a_holder(
+	value: ref Expr,
+	mutable: bool,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> String? {
+	let (field, whole) = match value {
+		Expr::Coalesce { value: inner, .. } => (inner, false),
+		Expr::Field { .. } => match mutable {
+			true => (value, true),
+			false => return null,
+		},
+		else => return null,
+	}
+	let (base, name) = match field {
+		Expr::Field { base, name, .. } => (base, ask.names.resolve(name)),
+		else => return null,
+	}
+	let local = match base {
+		Expr::Variable(bound, _) => local_of(ask.names.resolve(bound), walk) ?? return null,
+		else => return null,
+	}
+	let held = walk.holders[local.at] ?? return null
+	let found = ask.own.types[held] ?? ask.library.types[held] ?? return null
+	for one in found.fields {
+		if one.name == name {
+			// An optional field taken whole is no buffer of one type.
+			let optional = match one.ty {
+				Ty::Nullable(_) => true,
+				else => false,
+			}
+			if whole && optional {
+				return null
+			}
+			return text_of_a_field(one.ty)
 		}
 	}
 	return null

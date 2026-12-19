@@ -36,7 +36,7 @@ pub fn lg_smtlib_write(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> 
 /// A name as an SMT-LIB symbol: bare where it may be, quoted otherwise -
 /// `xs.len()` is `|xs.len()|`.
 fn lg_symbol(name: ref String) -> String {
-    let mut simple = name.len() > 0
+    let mut simple = !name.is_empty()
     let mut first = true
     for c in name.scalars {
         if first && c >= '0' && c <= '9' {
@@ -156,7 +156,7 @@ fn lg_show(sexp: ref LgSexp) -> String {
 }
 
 fn lg_unquoted(name: ref String) -> String {
-    if name.len() >= 2 && name.starts_with("|") && name.ends_with("|") {
+    if name.bytes.len() >= 2 && name.starts_with("|") && name.ends_with("|") {
         let opened: String = (name.strip_prefix("|") ?? "").clone()
         return (opened.strip_suffix("|") ?? "").clone()
     }
@@ -285,7 +285,7 @@ impl LgReader {
         if a == "false" {
             return LgTermRead::Term(self.arena.boolean(false))
         }
-        let mut digits = a.len() > 0
+        let mut digits = !a.is_empty()
         for c in a.scalars {
             if c < '0' || c > '9' {
                 digits = false

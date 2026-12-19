@@ -109,7 +109,7 @@ pub fn literal_length(segments: ref Array[Segment]) -> i64 sync {
 	for segment in segments {
 		match segment {
 			Segment::Text(text) => {
-				total += text.len()
+				total += text.bytes.len()
 			}
 			Segment::For { body, .. } => {
 				total += literal_length(body)
@@ -194,7 +194,7 @@ impl Splitter {
 			if self.here("</for>") {
 				if inside {
 					self.at += 6
-					if text.len() > 0 {
+					if !text.is_empty() {
 						segments.push(Segment::Text(text))
 					}
 					return segments
@@ -203,7 +203,7 @@ impl Splitter {
 			}
 			if self.here("<for") && self.at + 4 < self.c.len() && blank(self.c[self.at + 4]) {
 				let (binding, collection) = self.loop_header()
-				if text.len() > 0 {
+				if !text.is_empty() {
 					segments.push(Segment::Text(text))
 					text = ""
 				}
@@ -233,7 +233,7 @@ impl Splitter {
 				for k in self.at + 1..<close {
 					expr.push(self.c[k])
 				}
-				if text.len() > 0 {
+				if !text.is_empty() {
 					segments.push(Segment::Text(text))
 					text = ""
 				}
@@ -248,7 +248,7 @@ impl Splitter {
 		if inside {
 			throw Refused::Because("a `<for …>` in the template is never closed")
 		}
-		if text.len() > 0 {
+		if !text.is_empty() {
 			segments.push(Segment::Text(text))
 		}
 		return segments

@@ -181,9 +181,22 @@ impl CheckState {
 	) sync {
 		let mut order: Vec[String] = []
 		let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+		// **A struct's own bounds, for its literal** (#3619): kept under
+		// `Name {}`, a key no call spells.
+		let mut bounds: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 		for generic in generics {
 			order.push(world.here.text(generic.name))
 			parameters.insert(world.here.text(generic.name))
+			if generic.bounds.len() > 0 {
+				let mut traits: Vec[String] = []
+				for bound in generic.bounds {
+					traits.push(world.words.resolve(bound).clone())
+				}
+				bounds.insert(world.here.text(generic.name), traits)
+			}
+		}
+		if bounds.len() > 0 {
+			self.declared_bounds.insert(f"{world.here.text(name)} {{}}", bounds)
 		}
 		for field in fields {
 			self.nameable(world.here.text(field.name), field.span, "a field")
@@ -317,10 +330,11 @@ impl CheckState {
 		for item in world.here.items {
 			match item.node {
 				Item::Fn { .. } => self.bounds_declared_by(world, item.node, null, []),
-				Item::Impl { target, methods, bounds, .. } => {
+				Item::Impl { target, methods, bounds, generics, .. } => {
 					let named = world.here.text(target.name)
+					let head = impl_head_bounds(generics, bounds)
 					for method in methods {
-						self.bounds_declared_by(world, method.node, named, bounds)
+						self.bounds_declared_by(world, method.node, named, head)
 					}
 				},
 				else => {},

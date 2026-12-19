@@ -11,6 +11,7 @@
 // manifests, the generated workspace and what reads Cargo's JSON stay Rust,
 // behind `ProjectDriveHost`; members are named by index.
 
+use std::collections
 use std::env
 use std::fs
 use std::hash
@@ -64,10 +65,16 @@ pub trait ProjectDriveHost {
 		writes: bool,
 		crate_root: ref String,
 	) -> ProjectDriveLowered sync throws
-	/// **The libraries member `at` names in `own`, its own sources**, checked
-	/// both ways (ADR-324 D2-D4): the linker flags `pkg-config` gives for
-	/// them; a library named one way and not the other is thrown.
-	fn check_libraries(ref self, at: i64, own: ref Vec[fs::Path]) -> Vec[String] sync throws
+	/// **The libraries the `extern` blocks of `own` name** (ADR-324 D2), each
+	/// with the first file naming it; a file that does not read or parse
+	/// names nothing here, since its lowering says why in its own words.
+	fn extern_libraries(
+		ref self,
+		own: ref Vec[fs::Path],
+	) -> collections::BTreeMap[String, fs::Path] sync
+	/// **Member `at`'s `[library.<name>]` entries**: each library's name and
+	/// its `pkg-config` name (ADR-324 D2).
+	fn library_entries(ref self, at: i64) -> collections::BTreeMap[String, String] sync
 	/// Writes member `at`'s ledger and derived file, and its proofs, or under
 	/// `locked` compares them.
 	fn write_ledgers(ref self, at: i64, locked: bool) sync throws
@@ -402,7 +409,20 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 						&& s.starts_with(other.root)
 				})
 		}).map(fn(s) { s.clone() }).collect()
-		for flag in host.check_libraries(at, own) {
+		let entries = host.library_entries(at)
+		libraries_checked(
+			member.name,
+			member.root.join("nikaia.toml"),
+			entries,
+			host.extern_libraries(own),
+		) catch {
+			throw ProjectDriveRefusal::Refused(error.message())
+		}
+		let on_macos = (host.host_triple() ?? "").contains("-apple-darwin")
+		let flags = libraries_link_flags(member.name, entries, on_macos) catch {
+			throw ProjectDriveRefusal::Refused(error.message())
+		}
+		for flag in flags {
 			if !link_flags.contains(flag) {
 				link_flags.push(flag.clone())
 			}
@@ -1014,7 +1034,7 @@ fn project_drive_record(
 		// The generated Rust is not listed: the wrapper writes a program's
 		// crate while Cargo runs, from the sources listed here, and a batch's
 		// differs from what was written before; the rest is in the key.
-		if word.len() == 0 || (word.starts_with(within) && word.ends_with(".rs")) {
+		if word.is_empty() || (word.starts_with(within) && word.ends_with(".rs")) {
 			continue
 		}
 		let path: fs::Path = word.replace("\u{1f}", " ")
@@ -1074,7 +1094,7 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 	env.push(("NIKAIA_LINK_FLAGS", link_flags.join("\u{1f}")))
 	// Where Cargo put each package by version (ADR-286 D25): the wrapper
 	// reads this build's resolution rather than asking Cargo from inside it.
-	if fetched.len() > 0 {
+	if !fetched.is_empty() {
 		env.push((project_members_fetched_variable(), fetched))
 	}
 	if no_cache {
@@ -1199,7 +1219,7 @@ fn project_drive_sweep_programs(tree: ref fs::Path, tag: ref String, project: re
 	let subs: Vec[String] = ["", "deps", ".fingerprint", "incremental", "build"]
 	for dir in project_drive_profile_dirs(tree) {
 		for sub in subs {
-			let at = if sub.len() == 0 { dir.clone() } else { dir.join(sub) }
+			let at = if sub.is_empty() { dir.clone() } else { dir.join(sub) }
 			let entries = fs::read_dir(at, fs::Root::Anywhere) catch { continue }
 			for entry in entries {
 				// The crate is `<name>_<tag>`; the binary Cargo lifts out of
@@ -1393,8 +1413,9 @@ fn project_drive_kani_verify_asked(cargo: ref ProjectDriveCargo) -> bool sync {
 		&& cargo.env.iter().any(fn(pair) { pair.0 == "NIKAIA_KANI" })
 }
 
-/// **`cargo kani -Z function-contracts -Z loop-contracts`** on the crate
-/// just built (ADR-proof-kani-v1 D7), with this compiler as the wrapper and
+/// **`cargo kani -Z function-contracts -Z loop-contracts -Z stubbing`** on
+/// the crate just built (ADR-proof-kani-v1 D7; `stubbing` for the
+/// harnesses that take a callee by its contract, #2725), with this compiler as the wrapper and
 /// the build's environment, in a `kani-target` beside `manifest`: never the
 /// shared tree, where Kani's `kani/` holds one `program_test` for every
 /// test program, which two places checked at once overwrite: its exit code, and
@@ -1419,6 +1440,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		"function-contracts",
 		"-Z",
 		"loop-contracts",
+		"-Z",
+		"stubbing",
 	]
 	let more: Vec[(String, String)] = []
 	let ran = process::run(
@@ -1717,10 +1740,10 @@ fn project_drive_rust_library[H: ProjectDriveHost](
 		if code == 0 { continue }
 		// A feature alone is that feature's; the core or all together is the
 		// feature whose item rustc names, else the table's.
-		let blamed = if run.0.len() > 0 && run.0 != "*" { run.0.clone() } else {
+		let blamed = if !run.0.is_empty() && run.0 != "*" { run.0.clone() } else {
 			features_blamed(said, applied, "")
 		}
-		let alone = if run.0.len() == 0 {
+		let alone = if run.0.is_empty() {
 			"the core alone"
 		} else if run.0 == "*" { "all the features together" } else {
 			f"the feature `{run.0}` alone"
@@ -1731,7 +1754,7 @@ fn project_drive_rust_library[H: ProjectDriveHost](
 				entry = feature.entries[0].clone()
 			}
 		}
-		let help = if blamed.len() > 0 {
+		let help = if !blamed.is_empty() {
 			f"What `{blamed}` reaches is derived from its roots, and rustc found something the derivation missed: name the item it lacks as a root of `{blamed}`."
 		} else {
 			"The items no root reaches are the core, and rustc refuses them before any feature is added: fix the core first."
@@ -1768,7 +1791,7 @@ fn project_drive_splice_checked[H: ProjectDriveHost](host: ref H, rust_library: 
 		let manifest: fs::Path = path.clone()
 		let package = manifest.parent() ?? { return 0 }
 		let meta = fs::metadata(package.join(written), fs::Root::Anywhere) catch { null }
-		if written.len() == 0 {
+		if written.is_empty() {
 			message = "`[rust-library]` needs `root`, the hand-written Rust file that becomes the crate root."
 			help = "Write `root = \"rust/lib.rs\"` under `[rust-library]`, naming a file of the package."
 		} else if !(meta?.is_file() ?? false) {
@@ -1777,7 +1800,7 @@ fn project_drive_splice_checked[H: ProjectDriveHost](host: ref H, rust_library: 
 			key = "root"
 		}
 	}
-	if message.len() == 0 {
+	if message.is_empty() {
 		return 0
 	}
 	let span = project_drive_splice_span(toml, key)
@@ -1806,14 +1829,14 @@ fn project_drive_splice_span(toml: ref String, key: ref String) -> Span {
 		if trimmed.starts_with("[") {
 			inside = trimmed == "[rust-library]"
 			if inside { header = offset }
-		} else if inside && key.len() > 0 {
+		} else if inside && !key.is_empty() {
 			let name = trimmed.split("=").next() ?? ""
 			if name.trim() == key {
-				let start = offset + line.len() - line.trim_start().len()
-				return Span { start: start as u32, end: (start + key.len()) as u32 }
+				let start = offset + line.bytes.len() - line.trim_start().bytes.len()
+				return Span { start: start as u32, end: (start + key.bytes.len()) as u32 }
 			}
 		}
-		offset += line.len() + 1
+		offset += line.bytes.len() + 1
 	}
 	return Span { start: header as u32, end: (header + 14) as u32 }
 }
@@ -1877,12 +1900,12 @@ pub fn project_drive_spliced(
 	for head in project_members_rust_heads(hand) {
 		uses = f"{uses}#[allow(unused_imports)]\nuse crate::{head};\n"
 	}
-	let ended = if uses.len() == 0 || lowered.len() == 0 || lowered.ends_with("\n") { "" } else {
+	let ended = if uses.is_empty() || lowered.is_empty() || lowered.ends_with("\n") { "" } else {
 		"\n"
 	}
 	project_drive_written(src.join(table.native).join("mod.rs"), f"{lowered}{ended}{uses}")
 	// At the end: above the file's `//!` and `#![...]` it would end them.
-	let parted = if hand.len() == 0 || hand.ends_with("\n") { "" } else { "\n" }
+	let parted = if hand.is_empty() || hand.ends_with("\n") { "" } else { "\n" }
 	project_drive_written(src.join("lib.rs"), f"{hand}{parted}\npub mod {table.native};\n")
 }
 
@@ -2006,7 +2029,7 @@ fn project_drive_rust_manifest(
 			continue
 		}
 		// The target's name and path, written above.
-		if (section == "[[bin]]" || section == "[lib]") && line.trim().len() > 0 {
+		if (section == "[[bin]]" || section == "[lib]") && !line.trim().is_empty() {
 			continue
 		}
 		if section == "[package]" && line.starts_with("name = ") {
@@ -2128,7 +2151,7 @@ pub fn project_drive_ran_write(
 		let digest = project_drive_digest(path, false) ?? return
 		listed.push_str(f"file {meta.len()}:{meta.modified().in_nanos()}:{digest}:{shown}\n")
 	}
-	let text = f"{hash::sha256_hex(key.bytes().collect())}\n{named}\n{slot}\n{files.len()} {said.len()}\n{listed}said\n{said}"
+	let text = f"{hash::sha256_hex(key.bytes().collect())}\n{named}\n{slot}\n{files.len()} {said.bytes.len()}\n{listed}said\n{said}"
 	let dir = record.parent() ?? return
 	fs::create_dir(dir, fs::Root::Anywhere; recursive: true) catch { return }
 	fs::write(record, fs::Root::Anywhere, text) catch {}
@@ -2262,7 +2285,7 @@ pub fn project_drive_ran(record: ref fs::Path, key: String) -> (fs::Path, String
 	}
 	let rest: Vec[String] = lines.iter().skip(at + 1).map(fn(line) { line.clone() }).collect()
 	let said = rest.join("\n")
-	if f"{at - 4} {said.len()}" != lines[3] {
+	if f"{at - 4} {said.bytes.len()}" != lines[3] {
 		return null
 	}
 	return (binary, said)
@@ -2503,7 +2526,8 @@ struct ProjectDriveRustcStore {
 /// **The store's view of an invocation, where it has one** (ADR-021 D14):
 /// null where the outputs cannot be named from the arguments alone (an
 /// `-o`, an argument file, an `--emit` that names a path, a crate type
-/// whose files are not named for the target, a Windows target), or the key
+/// whose files are not named for the target, a Windows target, Kani's
+/// compiler with its goto models, #4122), or the key
 /// cannot be taken. Each null is a build without the store, never a failed one.
 fn project_drive_rustc_store[H: ProjectDriveWrapperHost](
 	host: ref H,
@@ -2559,7 +2583,15 @@ fn project_drive_rustc_outputs(
 	while k < args.len() {
 		let arg = args[k]
 		let next = if k + 1 < args.len() { args[k + 1] } else { "" }
-		if arg == "-o" || arg.starts_with("@") || arg.contains("windows") {
+		// **Kani's compiler writes a goto model per harness** beside the
+		// outputs named here (`*.symtab.out`, its metadata), which `cargo
+		// kani` then checks: a hit that put back only these left the models
+		// of the last Rust it compiled, so a weakened build's verdict stood
+		// for the normal one (#4122).
+		if arg == "-o"
+			|| arg.starts_with("@")
+			|| arg.contains("windows")
+			|| arg == "--kani-compiler" {
 			return null
 		}
 		if arg == "--out-dir" {
@@ -2786,7 +2818,7 @@ fn project_drive_rustc_reused[H: ProjectDriveWrapperHost](
 		}
 	}
 	let said = fs::read_to_string(kept.join("said"), store.at) catch { "" }
-	if said.len() > 0 {
+	if !said.is_empty() {
 		host.eprint(said.replace(was, now))
 	}
 	return true
@@ -2843,7 +2875,7 @@ fn project_drive_rustc_inputs(depends: ref String, store: ref ProjectDriveRustcS
 	let (_, listed) = first.split_once(": ") ?? return ""
 	for word in listed.replace("\\ ", "\u{1f}").split(" ") {
 		let path: fs::Path = word.replace("\u{1f}", " ")
-		if word.len() == 0 || path == store.generated {
+		if word.is_empty() || path == store.generated {
 			continue
 		}
 		let below = project_drive_rustc_below(path.display(), store.within) ?? return null

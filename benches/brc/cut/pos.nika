@@ -18,8 +18,8 @@ fn main() throws {
 		let nl = t.find("\n"; from: semi.end) ?? break
 		let name = t.between(p, semi.start)
 		let reading = t.between(semi.end, nl.start)
-		names += name.len()
-		temps += reading.len()
+		names += name.bytes.len()
+		temps += reading.bytes.len()
 		p = nl.end
 	}
 	println(f"{names} {temps}")
