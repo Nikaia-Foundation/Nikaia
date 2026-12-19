@@ -2073,15 +2073,21 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	// so there each unit waits for its turn.
 	let mut ahead: collections::BTreeMap[i64, ModulesUnitEmitted] = collections::BTreeMap()
 	if !host.is_collecting() {
-		let mut order: Vec[i64] = []
-		let mut sizes: Vec[i64] = []
+		// Each own unit with its size negated, so sorting puts the largest
+		// first and, among equal sizes, the earlier unit first; a count of
+		// items below one sorts as zero.
+		let mut keyed: Vec[(i64, i64)] = []
 		for at in 0..<packages.len() {
-			sizes.push(if packages[at] == null { host.unit_items(at) } else { 0 })
 			if packages[at] == null {
-				order.push(at)
+				let items = host.unit_items(at)
+				keyed.push((if items > 0 { 0 - items } else { 0 }, at))
 			}
 		}
-		order.sort_by_key(fn(at) { 0 - sizes[at] })
+		keyed.sort()
+		let mut order: Vec[i64] = []
+		for (_, at) in keyed {
+			order.push(at)
+		}
 		let mut asked: Vec[(i64, bool)] = []
 		for at in order {
 			// The entry is the only file ADR-303 D4's generated `fn main`
@@ -2091,6 +2097,10 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		let done = host.emit_all(asked, provenance)
 		let mut i = 0
 		for emitted in done.drain() {
+			// The host answers one unit for each one asked.
+			if i >= order.len() {
+				break
+			}
 			ahead.insert(order[i], emitted)
 			i += 1
 		}
@@ -2115,7 +2125,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			// file: the lowering knows the statement and not the path, and
 			// whoever catches the error at the top knows neither.
 			let error = body.error?.clone() ?? String()
-			if body.refused_at != null {
+			if body.refused_at != null && at < shown.len() && at < sources.len() {
 				let line = host.render_refusal(error, body.refused_at ?? 0, shown[at], sources[at])
 				host.fail(at, line.clone())
 				throw ModulesRefusal::Refused(line)

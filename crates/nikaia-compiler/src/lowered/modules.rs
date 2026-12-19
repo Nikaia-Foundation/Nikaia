@@ -1039,13 +1039,19 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
     rust.push_str("\n");
     let mut ahead: collections::BTreeMap<i64, ModulesUnitEmitted> = collections::BTreeMap::new();
     if !host.is_collecting() {
-        let mut order: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        let mut sizes: Vec<i64> = vec![];
+        let mut keyed: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..packages.len() as i64 {
-            sizes.push(if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_none() { host.unit_items(at) } else { 0 });
-            if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_none() { order.push_in(at, nikaia_std::block::place::Block); }
+            if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_none() {
+                let items = host.unit_items(at);
+                keyed.push_in((if items > 0 { unsafe { nikaia_std::proven::sub::<i64>(0, items) } } else { 0 }, at), nikaia_std::block::place::Block);
+            }
         }
-        order.sort_by_key(|&at| { 0 - *(&sizes[nikaia_std::index::at(at)]) });
+        keyed.sort();
+        let mut order: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        order.reserve_in(keyed.iter().size_hint().0, nikaia_std::block::place::Block); for (_, at) in keyed.iter() {
+            let at = *at;
+            order.push_in(at, nikaia_std::block::place::Block);
+        }
         let mut asked: Vec<(i64, bool)> = vec![];
         asked.reserve(order.iter().size_hint().0); for at in order.iter() {
             let at = *at;
@@ -1054,7 +1060,8 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         let done = host.emit_all(&asked, &provenance);
         let mut i: i64 = 0;
         for emitted in done.into_iter() {
-            ahead.insert(*(&order[(i) as usize]), emitted);
+            if ((i) as usize) >= order.len() { break; }
+            ahead.insert(*unsafe { nikaia_std::proven::read(&order, (i) as usize) }, emitted);
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
     }
@@ -1067,8 +1074,8 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || String::new().into());
-            if body.refused_at.is_some() {
-                let line = host.render_refusal(&error, nikaia_std::index::or(body.refused_at, || 0), (&shown[nikaia_std::index::at(at)]), *(&sources[nikaia_std::index::at(at)]));
+            if body.refused_at.is_some() && at < shown.len() as i64 && at < sources.len() as i64 {
+                let line = host.render_refusal(&error, nikaia_std::index::or(body.refused_at, || 0), unsafe { nikaia_std::proven::read(&shown, (at) as usize) }, *unsafe { nikaia_std::proven::read(&sources, (at) as usize) });
                 host.fail(at, Some(&nikaia_std::block::Text::from(line.to_string())));
                 return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(line), &"modules_emit_reading"));
             }
