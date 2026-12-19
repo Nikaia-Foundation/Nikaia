@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1794] — 2026-12-19
+
+**Builders' changes (#3518, #3519, #3521, #4013, #4014, #2044, #4023)**
+- A list of plain values handed where a list of `T?` is wanted (`Vec[C]` for `Vec[C?]`, a nested one, an argument, `let`, return, field) is refused with the position's mismatch code instead of an internal compiler error (NK1343); a list written out there still wraps each item.
+- Fixed: a list collected from an untyped range (`(0..n).collect()`) can be walked with `iter()` or `par_iter()` and its items handed to a function taking a number, in place or through a `let`.
+- A `Shared` field of a number, `bool` or `char` (`s.c`, `self.c`, `o.inner.c`) handed to a parameter of that type is copied out of it, as a name already was (Part I 6.2).
+- Bounds: `NIKAIA_BOUNDS_COUNT=1` counts on standard error how a bounds question passes the walk's caches, the book, Fourier-Motzkin and the engine (#4013)
+- Bounds: `check --bounds --bounds-trace all` traces every line of a file in one walk and names for each goal the cheapest form of facts that proves it or the kind of each name an open goal knows nothing of; `tools/bounds-census.nika` totals them per package (#4014)
+- Bounds: `check --bounds --bounds-trace all` traces every line of a file in one walk, and names for each goal the cheapest form of facts that proves it, or the kind of each name an open goal knows nothing of (#4014)
+- std: which environment entries no platform accepts (ADR-243 D7) is decided in Nikaia, `runtime/env.nika`'s `invalid_entries`; the error text is unchanged.
+- The one-variant short form (`Exit(c)` for `Exit::Code(c)`, ADR-347) is rewritten in Nikaia (one_variant.nika); NK1252 unchanged.
+
 ## [0.0.1793] — 2026-12-18
 
 **Builders' changes (#4059, #4060)**

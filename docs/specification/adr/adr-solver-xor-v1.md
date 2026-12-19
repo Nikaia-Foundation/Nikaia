@@ -93,6 +93,25 @@ many, taken in the order of a breadth-first walk over shared variables that
 starts at an end of the component (the last XOR a first walk from its first
 XOR reaches, as in Cuthill-McKee): neighbouring XORs land in one block
 whatever the order of the input, and a chain is cut into pieces of itself.
+Blocks cut only where they share few variables: when the variables of the
+blocks, each counted once per block, exceed the component's by more than half
+of them (an expander, as random XORs couple), the component stays one matrix,
+as long as its rows times its columns plus rows stay within 2^30 bits (128
+MiB). A chain's blocks share about a fifth of its variables (Trivium-like
+instances of 2 000 to 75 000 variables: 0.18 to 0.22), random XORs of three
+over 12 000 variables 1.35; cut into blocks of 300 none of six such instances
+was solved in the measured runs (2026-12-18), kept whole each was in 5 to 20 s.
+Such a component is still cut into blocks at the start and built as one
+matrix only at the first restart, at level zero, beside its blocks (their rows
+stay: redundant, but every reason they gave stays valid; the new matrix takes
+the assignment of level zero into its masks and checks every row). A query the
+clauses all but decide ends before that: random 3-SAT over 12 000 atoms with
+XORs of three at a ratio of 0.2 XORs a clause was answered on the blocks after
+one conflict, in 0.11 s and 23 550 row additions, where the whole matrix took
+5.2 s and 5.2 million row additions to imply nothing; at 0.05 the answer came
+in 12.6 s instead of 16.0 s, and the systems of D5 with no clauses or few lost
+0.2-0.4 s for the hundred conflicts before the first restart (2026-12-19, the
+measuring rod).
 Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
@@ -101,6 +120,15 @@ combination of the matrix's rows with one open column is a single row, so the
 matrix implies every literal and finds every conflict that its XORs imply
 under the assignment (Han and Jiang 2012). `max_rows = 0` keeps every XOR as a
 plain row with two watched variables.
+
+A matrix of 256 rows or more is brought into that form eight pivots at a
+time (the method of the four Russians): the eight pivot rows are reduced
+against each other, their 256 sums are tabled in Gray-code order over the
+columns they span, and every other row adds the one sum its eight pivot
+columns select, so one row addition does the work of up to eight. On the
+random systems of D5 (12 000 atoms, kept whole) the setup elimination fell
+from 18.1 to 6.3 million row additions and the answers from 5.3-5.6 s to
+2.9-3.1 s (2026-12-19, the measuring rod, same answers and conflicts).
 
 ### D4 — Explanations feed the conflict analysis as clauses, written lazily.
 
@@ -119,24 +147,77 @@ exactly those atoms that forbid every assignment of the other parity. Before
 the search (`sv_sat_xor_with`), the clauses of at most `gather` atoms (5 by
 default, `0` switches it off) are grouped by their set of atoms; a group that
 holds all `2^(k-1)` clauses of one parity becomes an XOR of the query, beside
-the `x` lines. The clauses stay: the search keeps them, the matrix adds the
+the `x` lines. A clause of the group may be missing where a shorter clause over
+some of its atoms subsumes it (a simplifier strengthens a 3-clause to a binary,
+say): the shortest such clause covers each assignment of the other parity that
+the full clauses leave open. A group or parity with fewer than half its clauses
+present is not tried. The clauses stay: the search keeps them, the matrix adds the
 linear reasoning over them.
 
 * `XorGather(vars, odd, ids)` (text form `G{vars}/{0|1}/{ids}`): an XOR entry,
   accepted where `vars` has 1 to 20 atoms, ascending, each once; `ids` names
-  `2^(k-1)` earlier clause entries; each names every atom of `vars` and no
-  other, once; each forbids an assignment of the other parity; and no two
-  forbid the same assignment. Then the clauses together forbid every
-  assignment of the other parity, so the XOR follows from them.
+  earlier clause entries, each over some of the atoms of `vars` and no other,
+  each atom once; each forbids at least one assignment of the other parity
+  that no earlier clause of `ids` forbids; and together they forbid all
+  `2^(k-1)` assignments of the other parity. A clause over `j` of the `k`
+  atoms forbids the `2^(k-j)` assignments that extend its falsifying one. Then
+  the XOR follows from the clauses.
 
-The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
-20 atoms.
+The checker counts what each clause forbids; it stops past `8 · 2^(k-1)`
+assignments, so its cost per step stays `2^(k-1)` times a small factor, bounded
+by the limit of 20 atoms.
+
+Measured on random XOR systems spelled as CNF (12 000 atoms, 12 000 XORs of 3
+atoms, every row in one matrix, opt-level 3): with 5 % of the clauses
+strengthened to a binary, D5 without subsumed clauses gathers too few XORs and
+the search does not end in 200 s; with them it gathers 11 595 and answers in
+24 s. The unsatisfiable variant (12 000 gathered) is refuted at level 0 in
+7.6 s, nearly all of it the setup elimination; with the tabled elimination of
+D3 in 2.9 s.
+
+### D6 — Variables no clause names are taken out by concatenating their XORs.
+
+A CNF-XOR file often cuts a long XOR into short ones joined by fresh variables
+(`a ⊕ b ⊕ t = 0`, `t ⊕ c ⊕ d = 1`); a fresh variable is named by no clause. After
+the gather of D5, `sv_sat_xor_tuned(query, max_rows, gather, concat)` takes such
+variables out before the search, while `concat > 0`:
+
+* A variable no clause names that is in exactly one live XOR: the XOR is
+  dropped. Whatever the other variables hold, it can be satisfied by that
+  variable.
+* One in exactly two live XORs: both are replaced by their sum (the symmetric
+  difference of their variables, the parities added), provided the sum has at
+  most `concat` variables. The sum is logged as an `XorSum` of the two entries,
+  so the refutation stays checkable without a new rule.
+* An empty odd sum is kept, so that the setup refutes it.
+
+The eliminated variables leave the decision heap. On a model, `xor_extend`
+sets them in the reverse order of their elimination, each so that its recorded
+XOR holds. The order is sound: the other variables of a recorded XOR are either
+never eliminated or eliminated later, so they are set when the variable is; and
+of two XORs replaced by their sum, the sum holds and the first is made to hold,
+so the second does. `xor_extend` writes the values without trail entries; it
+runs once, on the final model of a one-shot solve.
+
+The limit is the rod's `concat` (12 by default); the APIs that existed before
+(`sv_sat_xor_of`, `sv_sat_xor_with`, `sv_dimacs_line_with`) keep 0, so their
+matrices see the query as written. Measured with the rod on random XOR systems
+of 3-variable pieces cut from longer XORs, beside random 3-clauses (conflicts;
+`concat=0` against `concat=12`, the counts the same for 6 and 24): 120
+variables 54 701 against 395 (312 eliminated), 180 variables 606 774 against
+5 567 (56.7 s against 0.25 s), 240 variables 86 510 against 48 973 (68 s
+against 3.5 s). On XORs of 10 cut into pieces, the limit matters: 1 802
+conflicts without, 3 329 at 4, 170 at 8 and 964 from 12 up (980 eliminated);
+the unsatisfiable variant takes 101, 102, 4 985 and 2 (1 127 eliminated). 12
+is the smallest limit that took out every cut variable on these. Instances
+without free variables are unchanged (nothing eliminated).
 
 ## 5. Consequences
 
 * The SAT core takes CNF-XOR input from the API, from DIMACS with `x` lines and
-  from the measuring rod (`xor[:rows=N,budget=N,gather=N]`), and recovers the
-  short XORs a plain CNF spells out as clauses. Each answer is checked: a
+  from the measuring rod (`xor[:rows=N,budget=N,gather=N,concat=N]`), recovers the
+  short XORs a plain CNF spells out as clauses and joins XORs cut by
+  variables no clause names. Each answer is checked: a
   model on every clause and XOR, a refutation by `sv_check`.
 * The checker grows by four rules and one entry kind (an XOR); it stays under
   ADR-270 D5's 1 500 lines.
@@ -146,8 +227,9 @@ The checker's cost is `2^(k-1)` times `k` per step, bounded by the limit of
 
 ## 6. What this does not decide
 
-* Recovering XORs that a CNF file encodes with cut variables or across
-  subsumed clauses (CryptoMiniSat's XOR finding beyond D5's exact groups).
+* Recovering XORs cut by variables that clauses also name (D6 joins only
+  those no clause names), and XORs a CNF spells out beyond D5's groups and
+  their subsumed clauses.
 * Switching a matrix off where it does not pay. Tried (2026-12-18): a dense
   matrix whose checks found an implication or a conflict in fewer than 1 in
   100 of at least 20 000 was turned into plain rows at the next restart. It

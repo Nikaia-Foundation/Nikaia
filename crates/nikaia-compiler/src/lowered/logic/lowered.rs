@@ -191,6 +191,17 @@ mod sv_elim_lowered {
 pub use sv_elim_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_encode_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_encode.rs");
+}
+#[allow(unused_imports)]
+pub use sv_encode_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_fast_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -434,7 +445,7 @@ pub mod solver_terms {
 }
 pub mod sv_ask {
     #[allow(unused_imports)]
-    pub use super::{SV_ASK_COMPARE, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
+    pub use super::{SV_ASK_COMPARE, SV_ASK_COUNT, sv_count, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
 }
 pub mod sv_check {
     #[allow(unused_imports)]
@@ -446,9 +457,13 @@ pub mod sv_cnf {
 }
 pub mod sv_dimacs {
     #[allow(unused_imports)]
-    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with};
+    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned};
 }
 pub mod sv_elim {}
+pub mod sv_encode {
+    #[allow(unused_imports)]
+    pub use super::{SvDomain, SvBoundedFeatures, SvEncoded};
+}
 pub mod sv_fast {
     #[allow(unused_imports)]
     pub use super::{SvFastEnd, SvFastRun};
@@ -516,7 +531,7 @@ pub mod sv_walk {
 }
 pub mod sv_xor {
     #[allow(unused_imports)]
-    pub use super::{SvXorStats, SvGauss, sv_sat_xor_of, sv_sat_xor_with};
+    pub use super::{SvXorStats, SvGauss, sv_sat_xor_of, sv_sat_xor_with, sv_sat_xor_tuned};
 }
 pub mod term_text {
     #[allow(unused_imports)]
@@ -583,4 +598,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "2c7b6937cea6d70705ce96101d5635a3b8730c05f528e8d72b81578d609f2885";
+pub const LOWERED_DIGEST: &str = "6131dd792585cb3a22b6c0004702f88276c120c0e59acf283a4470dad99f92ef";

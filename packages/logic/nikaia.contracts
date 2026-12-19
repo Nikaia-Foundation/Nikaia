@@ -378,6 +378,18 @@ panics = true
 touches = []
 signature = "(ref self, node: i64) -> i64"
 
+[fn."SvDomain::bounded"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> bool"
+
+[fn."SvDomain::size"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."SvLog::add"]
 sync = "inferred"
 keeps = ["step"]
@@ -736,6 +748,13 @@ panics = true
 touches = []
 signature = "(ref mut self, v: u32)"
 
+[fn."SvSat::heap_keep_out"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["out: borrowed"]
+signature = "(ref mut self, out: ref Vec[bool])"
+
 [fn."SvSat::heap_pop"]
 sync = "inferred"
 panics = true
@@ -876,11 +895,71 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::xor_add_row"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, s: i64, r: i64, words: i64, cwords: i64)"
+
 [fn."SvSat::xor_backjump"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, start: i64, target: i64)"
+
+[fn."SvSat::xor_block_apply"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["pcol: borrowed", "span: borrowed", "table: borrowed", "tpar: borrowed"]
+signature = "(ref mut self, c: i64, first: i64, after: i64, pcol: ref Vec[i64], span: ref Vec[i64], table: ref Vec[u64], tpar: ref Vec[bool])"
+
+[fn."SvSat::xor_block_clear_new"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed", "pcol: borrowed"]
+signature = "(ref mut self, c: i64, r: i64, prow: ref Vec[i64], pcol: ref Vec[i64])"
+
+[fn."SvSat::xor_block_clear_old"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed"]
+signature = "(ref mut self, c: i64, r: i64, pivot: i64, prow: ref Vec[i64])"
+
+[fn."SvSat::xor_block_index"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["pcol: borrowed"]
+signature = "(ref self, s: i64, pcol: ref Vec[i64]) -> i64"
+
+[fn."SvSat::xor_block_pivots"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64, r0: i64, mut prow: Vec[i64], mut pcol: Vec[i64]) -> i64"
+
+[fn."SvSat::xor_block_span"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed"]
+signature = "(ref self, c: i64, prow: ref Vec[i64]) -> Vec[i64]"
+
+[fn."SvSat::xor_block_table"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed"]
+signature = "(ref self, c: i64, prow: ref Vec[i64], mut table: Vec[u64], mut tpar: Vec[bool]) -> Vec[i64]"
+
+[fn."SvSat::xor_build_later"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
 
 [fn."SvSat::xor_check_dense"]
 sync = "inferred"
@@ -909,7 +988,21 @@ touches = []
 views = ["xors: borrowed", "rows: borrowed"]
 signature = "(ref mut self, xors: ref Vec[SvXor], rows: ref Vec[u32], dense: bool)"
 
+[fn."SvSat::xor_concat"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["clauses: borrowed"]
+signature = "(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]])"
+
 [fn."SvSat::xor_eliminate"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
+[fn."SvSat::xor_eliminate_table"]
 sync = "inferred"
 panics = true
 touches = []
@@ -920,6 +1013,12 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, r: u32)"
+
+[fn."SvSat::xor_extend"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
 
 [fn."SvSat::xor_false_lits"]
 sync = "inferred"
@@ -982,11 +1081,23 @@ places = true
 touches = []
 signature = "(ref mut self, v: i64) -> i64"
 
+[fn."SvSat::xor_row_dropped"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, r: i64)"
+
 [fn."SvSat::xor_row_entry"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, r: i64) -> u32"
+
+[fn."SvSat::xor_row_pivot"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: i64, r: i64) -> i64"
 
 [fn."SvSat::xor_row_size"]
 sync = "inferred"
@@ -1001,6 +1112,12 @@ places = true
 touches = []
 views = ["xors: borrowed", "entries: borrowed"]
 signature = "(ref mut self, xors: ref Vec[SvXor], entries: ref Vec[u32])"
+
+[fn."SvSat::xor_take_assigned"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
 
 [fn."SvSimplex::active"]
 sync = "inferred"
@@ -3255,7 +3372,7 @@ signature = "(parts: ref Vec[i64], base: i64) -> Vec[i64]"
 [fn."sv_ask"]
 pub = true
 sync = true
-locks = "?"
+locks = true
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
@@ -3266,6 +3383,16 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref 
 sync = true
 keeps = ["fm"]
 locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, keep fm: LgAnswer) -> SvDriven"
+
+[fn."sv_ask_counted"]
+sync = true
+keeps = ["fm"]
+locks = true
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
@@ -3537,6 +3664,13 @@ keeps = ["names"]
 panics = false
 touches = []
 signature = "(keep names: Vec[String]) -> SvBoth"
+
+[fn."sv_bounded_features"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed"]
+signature = "(cnf: ref SvCnf) -> SvBoundedFeatures"
 
 [fn."sv_cancelling"]
 sync = "inferred"
@@ -3865,6 +3999,15 @@ touches = []
 views = ["ks: borrowed"]
 signature = "(ks: ref Vec[i64]) -> i64?"
 
+[fn."sv_count"]
+pub = true
+sync = true
+locks = true
+panics = false
+touches = ["env read", "stderr line"]
+views = ["what: borrowed"]
+signature = "(what: String)"
+
 [fn."sv_cube_integral"]
 sync = "inferred"
 panics = true
@@ -4016,6 +4159,15 @@ touches = []
 views = ["source: borrowed"]
 signature = "(source: String, budget: i64, max_rows: i64, stats: bool) -> String"
 
+[fn."sv_dimacs_line_tuned"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["source: borrowed"]
+signature = "(source: String, budget: i64, max_rows: i64, gather: i64, concat: i64, stats: bool) -> String"
+
 [fn."sv_dimacs_line_with"]
 pub = true
 sync = true
@@ -4046,6 +4198,13 @@ places = true
 touches = []
 views = ["source: borrowed"]
 signature = "(source: String) -> SvDimacsRead"
+
+[fn."sv_domains"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed"]
+signature = "(cnf: ref SvCnf) -> Vec[SvDomain]"
 
 [fn."sv_elim_test_answer_kind"]
 sync = "inferred"
@@ -4084,6 +4243,34 @@ sync = "inferred"
 panics = true
 places = true
 signature = "(mut held: Vec[SvHeld], mut solved: Vec[SvSolved], mut book: SvBook) -> SvChecked"
+
+[fn."sv_encode"]
+sync = "inferred"
+panics = true
+places = true
+views = ["cnf: borrowed"]
+signature = "(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: i64) -> SvEncoded?"
+
+[fn."sv_encode_covers"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["ws: borrowed", "rest: borrowed"]
+signature = "(ws: ref Vec[i64], rest: ref Vec[i64], at: i64, sum: i64, slack: i64, mut chosen: Vec[i64], mut out: Vec[Vec[i64]], cap: i64, mut nodes: i64) -> bool"
+
+[fn."sv_encode_row"]
+sync = "inferred"
+panics = true
+places = true
+views = ["row: borrowed", "domains: borrowed", "order: borrowed"]
+signature = "(mut book: SvBook, row: ref SvRow, l: u32, s: i64, domains: ref Vec[SvDomain], order: ref Vec[Vec[u32]], cap: i64) -> Vec[SvClause]?"
+
+[fn."sv_encoded_shown"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["e: borrowed"]
+signature = "(e: ref SvEncoded) -> String"
 
 [fn."sv_engine_name"]
 sync = "inferred"
@@ -5602,6 +5789,15 @@ touches = []
 views = ["query: borrowed"]
 signature = "(query: ref SvQuery, max_rows: i64) -> SvSat?"
 
+[fn."sv_sat_xor_tuned"]
+pub = true
+sync = true
+panics = true
+places = true
+touches = []
+views = ["query: borrowed"]
+signature = "(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64) -> SvSat?"
+
 [fn."sv_sat_xor_with"]
 pub = true
 sync = true
@@ -6505,11 +6701,24 @@ touches = []
 views = ["refutation: borrowed", "held: borrowed"]
 signature = "(refutation: ref LgRefutation, held: ref Vec[SvHeld], mut book: SvBook) -> SvClause?"
 
+[fn."sv_xor_add_words"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["table: borrowed"]
+signature = "(mut dst: Vec[u64], at: i64, table: ref Vec[u64], from: i64, lo: i64, hi: i64)"
+
 [fn."sv_xor_bit"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(col: i64) -> u64"
+
+[fn."sv_xor_count"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mask: i64) -> i64"
 
 [fn."sv_xor_gather"]
 sync = "inferred"
@@ -6527,6 +6736,12 @@ touches = []
 views = ["source: borrowed", "settings: borrowed"]
 signature = "(source: String, settings: ref String, stats: bool) -> String"
 
+[fn."sv_xor_odd"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mask: i64) -> bool"
+
 [fn."sv_xor_of_lits"]
 pub = true
 sync = true
@@ -6536,11 +6751,48 @@ touches = []
 views = ["lits: borrowed"]
 signature = "(lits: ref Vec[u32]) -> SvXor"
 
+[fn."sv_xor_overlap"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["xors: borrowed", "order: borrowed"]
+signature = "(xors: ref Vec[SvXor], order: ref Vec[u32], block: i64, mut last: Vec[i64]) -> Vec[i64]"
+
 [fn."sv_xor_root"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(mut parent: Vec[i64], v: i64) -> i64"
+
+[fn."sv_xor_span"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["words: borrowed"]
+signature = "(words: ref Vec[u64], at: i64, n: i64) -> Vec[i64]"
+
+[fn."sv_xor_subsumer"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["short_of: borrowed", "vars: borrowed"]
+signature = "(short_of: ref collections::BTreeMap[String, u32], vars: ref Vec[u32], mask: i64) -> Vec[i64]"
+
+[fn."sv_xor_table_row"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["src: borrowed"]
+signature = "(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], at: i64, lo: i64, hi: i64)"
+
+[fn."sv_xor_table_rows"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 256"]
+inferred = ["result == 256"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."sv_xor_test_gathered"]
 sync = "inferred"
@@ -6560,6 +6812,18 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "() -> SvQuery"
+
+[fn."sv_xor_test_subsumed"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "() -> SvQuery"
+
+[fn."sv_xor_test_system"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(n: i64, xors: Vec[Vec[u32]]) -> SvQuery"
 
 [fn."sv_xor_test_verdict"]
 sync = "inferred"
@@ -6581,6 +6845,15 @@ panics = true
 touches = []
 views = ["xors: borrowed", "occurs: borrowed"]
 signature = "(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Vec[bool], mut seen_xor: Vec[bool], first: u32) -> Vec[u32]"
+
+[fn."sv_xor_whole_bits"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1073741824"]
+inferred = ["result == 1073741824"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."term_binary"]
 sync = "inferred"
@@ -7025,6 +7298,14 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvBoundedFeatures"]
+pub = true
+fields = ["two_valued: i64", "zero_one: i64", "rows: i64", "pseudo_boolean: i64", "widest: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
 [type."SvBranch"]
 fields = ["split: SvClause", "side: i64", "level: i64", "refuted: Vec[SvClause]"]
 compares = true
@@ -7080,6 +7361,14 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvDomain"]
+pub = true
+fields = ["bounded_low: bool", "bounded_high: bool", "low: i64", "high: i64", "low_lit: u32", "high_lit: u32", "low_k: i64", "high_k: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
 [type."SvDriven"]
 pub = true
 variants = ["Proved(SvQuery, Vec[SvStep])", "Answer(LgAnswer)", "RealModel(collections::BTreeMap[String, SvRat])"]
@@ -7093,6 +7382,13 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvEncoded"]
+pub = true
+fields = ["clauses: Vec[SvClause]", "literals: i64", "axioms: i64", "covers: i64"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvEngineRun"]
 pub = true
@@ -7139,7 +7435,7 @@ hashes = true
 
 [type."SvFeatures"]
 pub = true
-fields = ["columns: i64", "reals: i64", "atoms: i64", "clauses: i64", "disjunctions: i64", "nonzeros: i64", "interval: i64", "difference: i64", "max_coefficient: i64", "max_constant: i64", "boolean: i64"]
+fields = ["columns: i64", "reals: i64", "atoms: i64", "clauses: i64", "disjunctions: i64", "nonzeros: i64", "interval: i64", "difference: i64", "max_coefficient: i64", "max_constant: i64", "boolean: i64", "bounded: SvBoundedFeatures"]
 compares = true
 equates = true
 hashes = true
@@ -7159,7 +7455,7 @@ hashes = true
 
 [type."SvGauss"]
 pub = true
-fields = ["pub max_rows: i64", "pub keep_reasons: i64", "pub stats: SvXorStats", "kind: Vec[i64]", "odd: Vec[bool]", "comp: Vec[i64]", "t1: Vec[u32]", "t2: Vec[u32]", "bits_at: Vec[i64]", "comb_at: Vec[i64]", "plain_at: Vec[i64]", "plain_len: Vec[i64]", "input_of: Vec[u32]", "entry: Vec[i64]", "full_level: Vec[i64]", "queued: Vec[bool]", "mark: Vec[i64]", "bits: Vec[u64]", "comb: Vec[u64]", "plain: Vec[u32]", "c_col0: Vec[i64]", "c_cols: Vec[i64]", "c_words: Vec[i64]", "c_row0: Vec[i64]", "c_rows: Vec[i64]", "c_cwords: Vec[i64]", "c_mask0: Vec[i64]", "c_dense: Vec[bool]", "comp_var: Vec[u32]", "input_entry: Vec[u32]", "unset: Vec[u64]", "val: Vec[u64]", "var_in: Vec[Vec[i64]]", "watch: Vec[Vec[u32]]", "col_tmp: Vec[i64]", "queue: Vec[u32]", "full: Vec[u32]", "full_at: Vec[i64]", "head: i64", "reasons: Vec[u32]", "stamp: i64", "opens: Vec[i64]"]
+fields = ["pub max_rows: i64", "pub keep_reasons: i64", "pub concat: i64", "pub stats: SvXorStats", "kind: Vec[i64]", "odd: Vec[bool]", "comp: Vec[i64]", "t1: Vec[u32]", "t2: Vec[u32]", "bits_at: Vec[i64]", "comb_at: Vec[i64]", "plain_at: Vec[i64]", "plain_len: Vec[i64]", "input_of: Vec[u32]", "entry: Vec[i64]", "full_level: Vec[i64]", "queued: Vec[bool]", "mark: Vec[i64]", "bits: Vec[u64]", "comb: Vec[u64]", "plain: Vec[u32]", "c_col0: Vec[i64]", "c_cols: Vec[i64]", "c_words: Vec[i64]", "c_row0: Vec[i64]", "c_rows: Vec[i64]", "c_cwords: Vec[i64]", "c_mask0: Vec[i64]", "c_dense: Vec[bool]", "comp_var: Vec[u32]", "input_entry: Vec[u32]", "unset: Vec[u64]", "val: Vec[u64]", "var_in: Vec[Vec[i64]]", "watch: Vec[Vec[u32]]", "col_tmp: Vec[i64]", "queue: Vec[u32]", "full: Vec[u32]", "full_at: Vec[i64]", "head: i64", "reasons: Vec[u32]", "stamp: i64", "opens: Vec[i64]", "later: Vec[Vec[u32]]", "later_xors: Vec[SvXor]", "elim_var: Vec[u32]", "elim: Vec[SvXor]"]
 compares = true
 equates = true
 hashes = true
@@ -7292,7 +7588,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64"]
 compares = true
 equates = true
 hashes = true
@@ -7612,7 +7908,7 @@ hashes = true
 
 [type."SvXorStats"]
 pub = true
-fields = ["pub dense: i64", "pub plain: i64", "pub pivots: i64", "pub row_ops: i64", "pub propagations: i64", "pub conflicts: i64", "pub gathered: i64"]
+fields = ["pub dense: i64", "pub plain: i64", "pub pivots: i64", "pub row_ops: i64", "pub propagations: i64", "pub conflicts: i64", "pub gathered: i64", "pub eliminated: i64"]
 compares = true
 equates = true
 hashes = true

@@ -82,6 +82,16 @@ pub struct SvParams {
 	lineality: String,
 	/// The most cases the lineality pre-pass spends, under half the budget.
 	lineality_cases: i64,
+	/// Whether the bounded columns' order literals and the pseudo-Boolean
+	/// rows' cover clauses go into the SAT core before the search
+	/// (`sv_encode.nika`, #4018): the pick sets it where every row is
+	/// pseudo-Boolean. `encode_width` is the widest domain given order
+	/// literals, `encode_per_row` the most covers of one row (more leave
+	/// the row to the simplex), `encode_total` the most cover clauses.
+	encode: bool,
+	encode_width: i64,
+	encode_per_row: i64,
+	encode_total: i64,
 	/// The pick's thresholds: a query of unit clauses only whose atoms
 	/// average at least `dense_width` columns, of which at most
 	/// `dense_share` per mille are interval or difference atoms, looks
@@ -102,7 +112,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-4",
+		version: "sv-params-5",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -121,6 +131,10 @@ fn sv_params() -> SvParams {
 		cube: false,
 		lineality: "both",
 		lineality_cases: 1048576,
+		encode: false,
+		encode_width: 16,
+		encode_per_row: 512,
+		encode_total: 50000,
 		dense_width: 4,
 		dense_share: 100,
 		steps: 0,
@@ -170,7 +184,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		|| name == "pre"
 		|| name == "walk_after"
 		|| name == "gcd_test"
-		|| name == "cube" {
+		|| name == "cube"
+		|| name == "encode" {
 		if value != "true" && value != "false" {
 			return false
 		}
@@ -183,6 +198,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			p.walk_after = on
 		} else if name == "cube" {
 			p.cube = on
+		} else if name == "encode" {
+			p.encode = on
 		} else {
 			p.gcd_test = on
 		}
@@ -212,6 +229,12 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.big_budget = n
 	} else if name == "lineality_cases" {
 		p.lineality_cases = n
+	} else if name == "encode_width" {
+		p.encode_width = n
+	} else if name == "encode_per_row" {
+		p.encode_per_row = n
+	} else if name == "encode_total" {
+		p.encode_total = n
 	} else if name == "cut_rounds" {
 		p.cut_rounds = n
 	} else if name == "hermite_period" && n > 0 {
@@ -260,6 +283,8 @@ pub struct SvFeatures {
 	max_constant: i64,
 	/// The literals of all clauses.
 	boolean: i64,
+	/// The bounded columns and rows (`sv_bounded_features`, #4018).
+	bounded: SvBoundedFeatures,
 }
 
 /// The size of `n`, `i64::MAX` for the one `i64` without a negation.
@@ -285,6 +310,7 @@ fn sv_features(cnf: ref SvCnf) -> SvFeatures {
 		max_coefficient: 0,
 		max_constant: 0,
 		boolean: 0,
+		bounded: sv_bounded_features(cnf),
 	}
 	let mut ones = 0
 	let mut twos = 0
@@ -334,7 +360,7 @@ fn sv_features(cnf: ref SvCnf) -> SvFeatures {
 
 /// The features as one line.
 fn sv_features_shown(f: ref SvFeatures) -> String {
-	return f"columns {f.columns} reals {f.reals} atoms {f.atoms} clauses {f.clauses} disjunctions {f.disjunctions} nonzeros {f.nonzeros} interval {f.interval}‰ difference {f.difference}‰ coefficient {f.max_coefficient} constant {f.max_constant} boolean {f.boolean}"
+	return f"columns {f.columns} reals {f.reals} atoms {f.atoms} clauses {f.clauses} disjunctions {f.disjunctions} nonzeros {f.nonzeros} interval {f.interval}‰ difference {f.difference}‰ coefficient {f.max_coefficient} constant {f.max_constant} boolean {f.boolean} two-valued {f.bounded.two_valued} zero-one {f.bounded.zero_one} rows {f.bounded.rows} pseudo-Boolean {f.bounded.pseudo_boolean} widest {f.bounded.widest}"
 }
 
 /// **The pick** (ADR-270 D14): the parameters `base` with the pipeline the
@@ -346,6 +372,9 @@ fn sv_features_shown(f: ref SvFeatures) -> String {
 ///   average), few interval or difference atoms: a random-looking system a
 ///   walk tends to satisfy, so `walk-first`; the search follows on what the
 ///   walk left.
+/// * Every row (an atom over two or more columns) over columns of at most
+///   two values: the order encoding into the SAT core first (`encode`,
+///   #4018), so the search decides the columns' values.
 /// * Else the search, and the walk after it where it ends unknown.
 fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	let mut p = base.clone()
@@ -361,6 +390,9 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	if p.cut_family == "turns" && f.disjunctions > 0 {
 		p.cut_family = "gomory"
 	}
+	if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
+		p.encode = true
+	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
 		p.pipeline = "walk-first"
@@ -371,9 +403,10 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 /// The pipeline `p` names, for a line: `walk-first`, `search` and its
 /// theory, `+walk` where the walk follows an unknown search.
 fn sv_params_shown(p: ref SvParams) -> String {
+	let encode = if p.encode { "encode, " } else { "" }
 	let first = if p.pipeline == "walk-first" { "walk-first, " } else { "" }
 	let after = if p.walk_after { "+walk" } else { "" }
-	return f"{first}search/{p.theory}{after}"
+	return f"{encode}{first}search/{p.theory}{after}"
 }
 
 /// The simplex of `names` under `p`.
@@ -897,8 +930,11 @@ fn sv_strategy_turns(
 			if open[i] {
 				searched = true
 				let mut share = budget
-				// Gomory's cases cost more where its cuts leave `i64`.
-				let turn = if i == 0 { limit / 16 } else { limit }
+				// Gomory's cases cost more where its cuts leave `i64`; a
+				// budget within the first round is its whole turn, since one
+				// check can spend past a short share and leave neither family
+				// enough to split on.
+				let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit }
 				share.cases = turn.min(budget.cases - spent)
 				let mut run = sv_smt_search_cnf(arena, facts, goal, share, cnf, families[i], phases)
 				spent += run.work
@@ -978,11 +1014,16 @@ fn sv_strategy_run(
 	let early = sv_strategy_lineality(arena, facts, goal, rest, cnf, p, phases)
 	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
 	let mut ran = false
+	let mut charged = 0
 	match early {
 		null => {},
 		cut => {
 			match cut.driven {
 				SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
+					// The pass is charged its half at most: a check of a
+					// cut query can spend past its share, and the search
+					// keeps the rest of the budget all the same.
+					charged = cut.work.min(rest.cases / 2)
 					spent += cut.work
 					first = sv_strategy_path(first, cut.path)
 				},
@@ -995,7 +1036,7 @@ fn sv_strategy_run(
 	}
 	if !ran {
 		let mut left = budget
-		left.cases = budget.cases - spent
+		left.cases = rest.cases - charged
 		run = if p.cut_family == "turns" {
 			sv_strategy_turns(arena, facts, goal, left, cnf, p, phases)
 		} else {
@@ -1097,11 +1138,11 @@ test "each query's features pick its pipeline" {
 		out = out + sv_strategy_test_each(f"{name}.smt2", text)
 	}
 	let expected = [
-		"problem__003.smt2: columns 10 reals 0 atoms 20 clauses 20 disjunctions 0 nonzeros 134 interval 0‰ difference 0‰ coefficient 66 constant 39 boolean 20",
+		"problem__003.smt2: columns 10 reals 0 atoms 20 clauses 20 disjunctions 0 nonzeros 134 interval 0‰ difference 0‰ coefficient 66 constant 39 boolean 20 two-valued 0 zero-one 0 rows 20 pseudo-Boolean 0 widest 0",
 		"  picks walk-first, search/both+walk; refuted 2/walk",
-		"choice.smt2: columns 2 reals 0 atoms 3 clauses 2 disjunctions 1 nonzeros 4 interval 666‰ difference 333‰ coefficient 1 constant 10 boolean 3",
+		"choice.smt2: columns 2 reals 0 atoms 3 clauses 2 disjunctions 1 nonzeros 4 interval 666‰ difference 333‰ coefficient 1 constant 10 boolean 3 two-valued 0 zero-one 0 rows 1 pseudo-Boolean 0 widest 0",
 		"  picks search/both+walk; refuted 5",
-		"real.smt2: columns 2 reals 2 atoms 4 clauses 4 disjunctions 0 nonzeros 6 interval 500‰ difference 0‰ coefficient 1 constant 2 boolean 4",
+		"real.smt2: columns 2 reals 2 atoms 4 clauses 4 disjunctions 0 nonzeros 6 interval 500‰ difference 0‰ coefficient 1 constant 2 boolean 4 two-valued 0 zero-one 0 rows 2 pseudo-Boolean 0 widest 0",
 		"  picks search/simplex; refuted 6",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -1116,7 +1157,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-4",
+		"parameters sv-params-5",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",

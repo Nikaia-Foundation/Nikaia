@@ -1,0 +1,14 @@
+// A task of `async fn` outside a group is its value (Part I 8.2), also where
+// the body ends in a number nothing decided yet (ADR-285): a method `i64`
+// lacks is NK1210, never left to the language below (#3080).
+fn main() throws {
+	let a = async fn {
+		let mut s = 0
+		for n in 0..<10 {
+			s += n
+		}
+		1
+	}
+	let b = async fn { 2 }
+	println(f"{a.join() + b}")
+}

@@ -350,6 +350,12 @@ impl CheckState {
 			},
 			else => {},
 		}
+		// **A place widened only inside is not lent** (Part I 2.3, #3518):
+		// `Vec[C]` for a `Vec[C?]` has no `Some` to write, and the fit
+		// below refuses it.
+		if check_overflow_widened_inside(world, given_expr, found, want) {
+			return false
+		}
 		let wrote_a_reference = check_reference_written(given_expr)
 		// **A hull of an open number is not lent through its `deref`**
 		// (#3334): it holds a number, which no lent parameter of another
