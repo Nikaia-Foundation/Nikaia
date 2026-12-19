@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "4.0"
+pub comptime WALK_VERSION: ref String = "4.1"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -246,6 +246,12 @@ fn bp_proven_run(
 		rules: [],
 		opened: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
+	}
+	// **Opened, nothing to walk in a program or a library without a
+	// `pub` field of a `pub` type** (#4009), known before the frames.
+	if opened && !rules_may_open(program, beside, words) {
+		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
 	}
 	let mut context = bp_context(
 		program,
