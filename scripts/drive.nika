@@ -169,7 +169,10 @@
 //    2026-11-06 and 2026-11-19, #2347; drive_named_filters, `LOCAL tests
 //    ...`); anything else the badges and ledgers regenerated, the compiler
 //    built and the named and the changed tests run against the merge base
-//    with `origin/develop` (drive_merge_check). The tests run with the
+//    with `origin/develop` (drive_merge_check). Both add the tests of the
+//    areas the change touches, by scripts/area-tests.txt (#4112,
+//    drive_area_filters: solver, prover and bounds hold `.stdout`s only the
+//    full suite ran). The tests run with the
 //    driver's own copy of the compiler (drive_tests_run, #1722); a run that
 //    loses it to another lane's rebuild prints `SUITE <sha8> local tests
 //    interrupted (compiler rebuilt)` and runs once more. Red: `Gate: red
@@ -1900,7 +1903,7 @@ fn drive_proved_summed(dir: String, version: String, sha: String, summed: proces
 		return drive_proved_lines(dir, version, sha, summed.stdout)
 	}
 	let mut why = drive_tail(summed.stderr, 1)
-	if why.trim().len() == 0 { why = drive_tail(summed.stdout, 1) }
+	if why.trim().is_empty() { why = drive_tail(summed.stdout, 1) }
 	return [f"PROVED {drive_short(sha)} not measured: scripts/proved.nika failed: {why}"]
 }
 
@@ -3048,7 +3051,7 @@ fn drive_merge_abort_paths(cause: String, paths: String, why_failed: String) thr
 }
 
 fn drive_short(sha: String) -> String throws {
-	if sha.len() <= 8 { return sha }
+	if sha.bytes.len() <= 8 { return sha }
 	return sha.bytes[0..<8].text().clone()
 }
 
@@ -4387,7 +4390,7 @@ fn drive_named_filters(paths: Vec[String]) -> Vec[String] throws {
 		let key = parts[1].replace(".nika", "").replace("-", "_")
 		if !keys.contains(key.clone()) { keys.push(key.clone()) }
 		let first = key.split("_").collect()[0].clone()
-		if first != key && first.len() >= 5 && !keys.contains(first.clone()) { keys.push(first) }
+		if first != key && first.bytes.len() >= 5 && !keys.contains(first.clone()) { keys.push(first) }
 	}
 	let mut tests: Vec[String] = []
 	for entry in fs::read_dir(".", drive_here().join("tests/compiler/tests")) {
@@ -4406,10 +4409,39 @@ fn drive_named_filters(paths: Vec[String]) -> Vec[String] throws {
 	return out
 }
 
-// Before a suite goes to CI: the tests named after the changed scripts, run
-// here (a minute instead of a CI round). Red: their output, else "".
+// The `nikaia test --filter`s of the areas the changed paths lie in, by
+// scripts/area-tests.txt (#4112): one area per line, a path prefix and its
+// filters, `#` a comment line; the same list `scripts/pre-push.nika`'s
+// `area-tests` reads. A filter that could leave its quotes is dropped.
+fn drive_area_filters(paths: Vec[String]) -> Vec[String] throws {
+	let list = fs::read_to_string("scripts/area-tests.txt", drive_here()) catch { "" }
+	let mut out: Vec[String] = []
+	for line in list.lines() {
+		let words: Vec[String] = line.split_whitespace().collect()
+		if words.len() < 2 || words[0].starts_with("#") { continue }
+		let mut hit = false
+		for p in paths {
+			if p.starts_with(words[0]) { hit = true }
+		}
+		if !hit { continue }
+		let mut i = 1
+		while i < words.len() {
+			let f = words[i].clone()
+			if process::is_operand(f) && !f.contains("'") && !out.contains(f) { out.push(f) }
+			i += 1
+		}
+	}
+	return out
+}
+
+// Before a suite goes to CI: the tests named after the changed scripts and
+// those of the areas the change touches (scripts/area-tests.txt), run here
+// (a minute instead of a CI round). Red: their output, else "".
 fn drive_local_tests(paths: Vec[String]) -> String throws {
-	let filters = drive_named_filters(paths)
+	let mut filters = drive_named_filters(paths)
+	for f in drive_area_filters(paths) {
+		if !filters.contains(f) { filters.push(f) }
+	}
 	if filters.len() == 0 { return "" }
 	let mut args: String = ""
 	for f in filters { args = args + f" --filter '{f}'" }
@@ -4562,7 +4594,7 @@ fn drive_issue(brief: String) -> String throws {
 	let parts = drive_stem(brief).split("-").collect()
 	for i in 1..<parts.len() {
 		let part = parts[i].clone()
-		let mut digits = part.len() == 4 || (parts[0] == "issue" && i == 1 && part.len() > 0)
+		let mut digits = part.bytes.len() == 4 || (parts[0] == "issue" && i == 1 && !part.is_empty())
 		for c in part.scalars { if !c.is_ascii_digit() { digits = false } }
 		if digits { return part }
 	}
@@ -5769,7 +5801,7 @@ fn drive_improve_words(text: String) -> Vec[String] {
 	]
 	let mut out: Vec[String] = []
 	for w in drive_improve_words_all(text) {
-		if w.len() >= 4 && !stop.contains(w.clone()) && !out.contains(w.clone()) { out.push(w) }
+		if w.bytes.len() >= 4 && !stop.contains(w.clone()) && !out.contains(w.clone()) { out.push(w) }
 	}
 	return out
 }
@@ -5816,7 +5848,7 @@ fn drive_improve_dup(point: String, existing: String) -> String {
 // POINT without its `<field>: ` head (`Friction: x` gives `x`).
 fn drive_improve_unheaded(point: String) -> String {
 	let colon = point.find(": ") ?? return point
-	if point.before(colon.start).len() > "Comment (no issue number)".len() { return point }
+	if point.before(colon.start).bytes.len() > "Comment (no issue number)".bytes.len() { return point }
 	return f"{point.after(colon.end)}"
 }
 
@@ -6035,7 +6067,7 @@ fn drive_found(dir: String, brief: String) -> String throws {
 		let line = f"{drive_stem(brief)}: Found: {found}"
 		drive_append(f"{dir}/found.txt", line)
 		let out = f"FOUND {line}"
-		if out.len() <= 160 { lines.push(out) } else { lines.push(out.bytes[0..157].text() + "...") }
+		if out.bytes.len() <= 160 { lines.push(out) } else { lines.push(out.bytes[0..157].text() + "...") }
 	}
 	return lines.join("\n")
 }

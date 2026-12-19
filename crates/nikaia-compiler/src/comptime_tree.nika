@@ -304,6 +304,7 @@ fn comptime_turn_function(
 		name: t,
 		bounds: [intern("Struct")],
 		bound_args: [],
+		fixes: [],
 	}]
 	return Item::Fn {
 		name: intern(named),
@@ -605,7 +606,7 @@ pub fn comptime_drop_readers(
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
 		match item.node {
-			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
 				let mut left: Vec[Spanned[Item]] = []
 				for method in methods {
 					if comptime_reads_any(words, method.node, gone) {
@@ -621,6 +622,8 @@ pub fn comptime_drop_readers(
 					words: said,
 					bounds: bounds,
 					trait_args: trait_args,
+					generics: generics,
+					types: types,
 				}
 				kept.push(Spanned {
 					node: node,
@@ -882,11 +885,12 @@ fn comptime_piece(
 				comptime_reach_expr(words, rule.node, reads)
 			}
 		},
-		Item::Impl { trait_name, target, methods, bounds, .. } => {
+		Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
 			let said = words.resolve(target.name).clone()
 			owner = (said.split("::").last() ?? "").clone()
 			comptime_reach_maybe(words, trait_name, reads)
 			comptime_reach_type(words, target, reads)
+			comptime_reach_generics(words, generics, reads)
 			comptime_reach_generics(words, bounds, reads)
 			for method in methods {
 				comptime_reach_attributes(words, method.attributes, reads)
@@ -1906,7 +1910,7 @@ pub fn comptime_lowered_units[H: ComptimeLowerHost](
 	rust.push_str(host.preamble())
 	rust.push('\n')
 	for at in beside {
-		let body = host.emit_unit(at, beside, contracts, at == entry, rust.len()) ?? return null
+		let body = host.emit_unit(at, beside, contracts, at == entry, rust.bytes.len()) ?? return null
 		rust.push_str(body)
 		rust.push('\n')
 	}
@@ -1930,7 +1934,7 @@ pub fn comptime_without_foreign(
 	for item in items.drain() {
 		match item.node {
 			Item::Extern { .. } => {},
-			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
 				let owner = f"{a_symbols_text(words, target.name)}::"
 				let whole = methods.len()
 				let mut left = methods
@@ -1948,6 +1952,8 @@ pub fn comptime_without_foreign(
 					words: said,
 					bounds: bounds,
 					trait_args: trait_args,
+					generics: generics,
+					types: types,
 				}
 				kept.push(Spanned {
 					node: node,

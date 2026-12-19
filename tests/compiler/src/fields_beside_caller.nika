@@ -17,7 +17,7 @@ pub fn fields_beside_word(w: ref FieldsWorld, id: i64) -> String from w {
 
 /// Beside a second view parameter, the result points into `w` alone.
 pub fn fields_beside_word_or(w: ref FieldsWorld, other: String) -> String from w {
-	if other.len() > 99 {
+	if other.bytes.len() > 99 {
 		return w.key
 	}
 	return w.words.resolve(1)

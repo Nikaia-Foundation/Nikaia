@@ -191,7 +191,7 @@ fn a_named_constant_type(
 		let entry = library.types[name]
 		if entry != null {
 			let held = entry ?? return null
-			if held.constant.len() > 0 {
+			if !held.constant.is_empty() {
 				return name.clone()
 			}
 		}

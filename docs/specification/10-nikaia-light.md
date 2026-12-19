@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1795 (Draft)
+**Version:** 0.0.1796 (Draft)
 **Date:** 2026-12-19
 
 ---
@@ -1662,7 +1662,7 @@ A read of a map whose values are `T?` is flattened the same way (4.5).
 The compiler decides which case applies from the declared type.
 
 **`?.` or `??` after a type that cannot be absent is a warning.** A type that
-is not `T?` always has a value: `s?.len()` is `s.len()`, with the member's type
+is not `T?` always has a value: `s?.is_empty()` is `s.is_empty()`, with the member's type
 and the warning `NK1217`; `s ?? "b"` is `s`, its fallback never runs, and the
 warning is `NK1216`.
 
@@ -1827,7 +1827,7 @@ never holds room ahead on its own: a capacity is a promise about memory, and
 programs say their promises (ADR-149 D5). Where a `String` that starts empty
 grows only by pushes of the parts of one source its loop walks, so that the
 source's length bounds it, the compiler warns (`NK1385`, #1933) and its help
-writes `String(capacity: s.len())`.
+writes `String(capacity: s.bytes.len())`.
 
 ```nika
 let n = 10
@@ -3539,7 +3539,7 @@ fn pair(a: String, b: String) -> Pair {
 }
 
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a
     }
     return b                            // points into `a` or `b`

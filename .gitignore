@@ -4,6 +4,10 @@ crates/unsafe/*/target
 # A cargo run from inside a crate's directory builds there; 0.0.200 committed
 # one such tree by accident (crates/nikaia/target/floor), removed in 0.0.227.
 crates/*/target
+# `nikaia check` of a std or toolchain file builds beside its package
+# (scripts/unproved.nika, #4102).
+crates/*/src/target
+crates/*/src/*/target
 /vendor
 
 # Dependencies of the TextMate grammar's scope test (editors/test). The lockfile

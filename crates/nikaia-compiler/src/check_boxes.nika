@@ -223,7 +223,7 @@ impl CheckState {
 			}
 			else => {}
 		}
-		if owner.len() > 0 {
+		if !owner.is_empty() {
 			let on = Ty::Named { name: owner, args: [], view: false }
 			let typed = self.pattern_parts(world, part, on)
 			for (name, ty) in typed {

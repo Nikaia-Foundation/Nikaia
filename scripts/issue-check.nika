@@ -86,14 +86,14 @@ fn check_is_heading(line: String) -> bool {
         let rest = t.replace("#", " ")
         return rest.starts_with(" ")
     }
-    return t.starts_with("**") && (t.ends_with("**") || t.ends_with("**:")) && t.len() > 4
+    return t.starts_with("**") && (t.ends_with("**") || t.ends_with("**:")) && t.bytes.len() > 4
 }
 
 // TEXT without its bracketed spans (each line on its own): `(#1991)` cites a source, it names no
 // dependency (the issue's own form, #2003's item 6), while prose such as
 // "the key decided in #1909" does.
 fn check_unbracketed(text: String) -> String {
-    let mut out = String(capacity: text.len())
+    let mut out = String(capacity: text.bytes.len())
     let mut depth = 0
     for c in text.scalars {
         if c == '\n' {

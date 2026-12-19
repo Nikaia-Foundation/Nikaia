@@ -97,10 +97,10 @@ fn fuzz_random(seed: i64, at: i64) -> FuzzRandom {
 
 fn fuzz_pad(n: i64) -> String {
 	let s = f"{n}"
-	if s.len() == 1 {
+	if s.bytes.len() == 1 {
 		return f"00{s}"
 	}
-	if s.len() == 2 {
+	if s.bytes.len() == 2 {
 		return f"0{s}"
 	}
 	return s

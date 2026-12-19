@@ -346,7 +346,7 @@ fn emit_needs_proved(rust: ref String, checks: ref Vec[EmitCheck]) -> String {
 	let starts = emit_needs_line_starts(rust)
 	let mut places: collections::BTreeMap[(i64, i64), String] = collections::BTreeMap()
 	for check in checks {
-		if !check.proved || check.at < 0 || check.at > rust.len() {
+		if !check.proved || check.at < 0 || check.at > rust.bytes.len() {
 			continue
 		}
 		if unproved.contains((check.at, emit_needs_check_kind(check.what))) {

@@ -109,6 +109,15 @@ panics = false
 touches = []
 signature = "[T](mut self: ref StoreShelf[T], keep item: T)"
 
+[fn."Tally::total"]
+pub = true
+signature = "(ref self) -> Self.Item"
+
+[fn."TallyMarks::total"]
+panics = true
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."TraitKeepBesideSink::put"]
 pub = true
 keeps = ["text"]
@@ -489,6 +498,13 @@ panics = true
 touches = []
 signature = "(a: Vec[i64]) -> i64"
 
+[fn."tally_marks"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> TallyMarks"
+
 [fn."tier_beside_engine"]
 pub = true
 sync = "inferred"
@@ -643,11 +659,17 @@ signature = "(text: String) -> Vec[String]"
 [trait."Store"]
 params = ["T: Clone"]
 
+[trait."Tally"]
+types = ["Item"]
+
 [trait."TraitKeepBesideSink"]
 
 [impl."PackageTraitNamed for PackageTraitHolder"]
 
 [impl."Store[T] for StoreShelf[T]"]
+
+[impl."Tally for TallyMarks"]
+types = ["Item = i64"]
 
 [type."Branching"]
 pub = true
@@ -801,6 +823,13 @@ tethered = ["xs"]
 [type."StoreShelf"]
 pub = true
 fields = ["pub items: Vec[$T]"]
+compares = true
+equates = true
+hashes = true
+
+[type."TallyMarks"]
+pub = true
+fields = ["pub marks: Vec[i64]"]
 compares = true
 equates = true
 hashes = true

@@ -1174,9 +1174,17 @@ impl EmitState {
             return Ok(());
         }
         if self.sum_of(&scope.function).is_some() {
-            let thrown = host.error_type(inner);
-            let mut own = false;
-            if thrown.is_some() { own = self.name_of_error(world, nikaia_std::index::or(thrown.as_deref(), || "")) != 0; }
+            let mut thrown: String = nikaia_std::index::or(match host.error_type(inner).as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if thrown == "" {
+                thrown = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.thrown_types, &(node_key(inner))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+            }
+            let own = thrown != "" && self.name_of_error(world, &thrown) != 0;
             if own {
                 out.push("return Err(nikaia_std::error::throwing(");
                 self.emit_expr(world, walk, out, host, inner, depth, flow, scope)?;
@@ -1421,6 +1429,11 @@ impl EmitState {
         let mut timed_out = false;
         for member in members.iter() { if member == "io::IoError" { io_failed = true; } else if member == "task::TimedOut" { timed_out = true; } }
         io_failed && timed_out
+    }
+    pub(crate) fn emit_sum_holds_a_line_too_long(&self, sum: &str) -> bool {
+        let members = match self.sum_members(sum) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        for member in members.iter() { if member == "io::LineTooLong" { return true; } }
+        false
     }
     pub(crate) fn emit_catch_is_a_field_call(&self, guarded: &Expr) -> bool {
         match guarded {

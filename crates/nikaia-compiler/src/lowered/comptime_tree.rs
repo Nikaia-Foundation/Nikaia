@@ -143,7 +143,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
     let each = Stmt::For { bindings: vec![local], shape: vec![], mutable: false, mut_names: vec![], iter: Expr::Path(vec![t, intern("fields")], fresh_id()), body: Block { stmts: vec![nowhere(Stmt::Expr(pick))] }, handler: None, caught: None, armed: false };
     let start = Stmt::Let { names: vec![kept], shape: vec![], mutable: true, mut_names: vec![], deep: false, ty: Some(list.clone()), value: Expr::ListLit { items: vec![], id: fresh_id() } };
     let stmts: Vec<Spanned<Stmt>> = vec![nowhere(start), nowhere(each), nowhere(Stmt::Return(Some(Expr::Variable(kept, fresh_id()))))];
-    let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")], bound_args: vec![] }];
+    let generics: Vec<GenericParam> = vec![GenericParam { name: t, bounds: vec![intern("Struct")], bound_args: vec![], fixes: vec![] }];
     Item::Fn { name: Some(intern(named)), generics, receiver: None, args: vec![], config: vec![], spread: None, ret_type: Some(list), body: Block { stmts }, is_sync: true, sync_by: vec![], is_public: false, can_throw: false, is_extern: false, ret_from: vec![] }
 }
 
@@ -270,10 +270,10 @@ pub fn comptime_drop_readers(items: &mut Vec<Spanned<Item>>, words: &winnow_gram
     let mut kept: Vec<Spanned<Item>> = vec![];
     for item in items.drain(..) {
         match item.node {
-            Item::Impl { trait_name, target, ref methods, words: said, bounds, trait_args } => {
+            Item::Impl { trait_name, target, ref methods, words: said, bounds, trait_args, generics, types } => {
                 let mut left: Vec<Spanned<Item>> = vec![];
                 for method in methods.iter() { if comptime_reads_any(words, &method.node, gone) { comptime_note_own(words, &method.node, &mut dropped); } else { left.push(method.clone()); } }
-                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args, generics, types };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_reads_any(words, &other, gone) { comptime_note_own(words, &other, &mut dropped); } else { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },
@@ -444,12 +444,13 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             comptime_reach_fields(words, fields, &mut reads);
             for rule in rules.iter() { comptime_reach_expr(words, &rule.node, &mut reads); }
         },
-        Item::Impl { trait_name, target, methods, bounds, .. } => {
+        Item::Impl { trait_name, target, methods, bounds, generics, .. } => {
             let trait_name = *trait_name;
             let said = nikaia_std::block::Text::from(words.resolve(target.name).to_string());
             owner = nikaia_std::block::Text::from(nikaia_std::index::or(said.split("::").last(), || "").to_string());
             comptime_reach_maybe(words, trait_name, &mut reads);
             comptime_reach_type(words, target, &mut reads);
+            comptime_reach_generics(words, generics, &mut reads);
             comptime_reach_generics(words, bounds, &mut reads);
             for method in methods.iter() {
                 comptime_reach_attributes(words, &method.attributes, &mut reads);
@@ -1147,7 +1148,7 @@ pub fn comptime_lowered_units<H: ComptimeLowerHost>(host: &H, entry: i64, contra
     rust.push('\n');
     for at in beside.iter() {
         let at = *at;
-        let body = match host.emit_unit(at, &beside, contracts, at == entry, Some(rust.len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let body = match host.emit_unit(at, &beside, contracts, at == entry, Some(rust.as_bytes().len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         rust.push_str(&body);
         rust.push('\n');
     }
@@ -1161,13 +1162,13 @@ pub fn comptime_without_foreign(items: &mut Vec<Spanned<Item>>, words: &winnow_g
     for item in items.drain(..) {
         match item.node {
             Item::Extern { .. } => { },
-            Item::Impl { trait_name, target, methods, words: said, bounds, trait_args } => {
+            Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
                 let owner = format!("{}::", a_symbols_text(words, Some(target.name)));
                 let whole = methods.len() as i64;
                 let mut left = methods;
                 left.retain(|method| { comptime_runs(&method.node, words, &owner, &mut *runs) });
                 if trait_name.is_some() && (left.len() as i64) != whole { continue; }
-                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args };
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args, generics, types };
                 kept.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
             },
             other => { if comptime_runs(&other, words, "", &mut *runs) { kept.push(Spanned { node: other, span: item.span, doc: item.doc, attributes: item.attributes }); } },

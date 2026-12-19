@@ -44,8 +44,8 @@ pub enum Item {
     Fn { name: Option<winnow_grammar::Symbol>, generics: Vec<GenericParam>, receiver: Option<Receiver>, args: Vec<FnArg>, config: Vec<ConfigParam>, spread: Option<winnow_grammar::Symbol>, ret_type: Option<Type>, body: Block, is_sync: bool, sync_by: Vec<winnow_grammar::Symbol>, is_public: bool, can_throw: bool, is_extern: bool, ret_from: Vec<winnow_grammar::Symbol> },
     Enum { name: winnow_grammar::Symbol, variants: Vec<EnumVariant>, is_public: bool, is_extern: bool },
     Struct { name: winnow_grammar::Symbol, generics: Vec<GenericParam>, fields: Vec<FieldDef>, is_public: bool, is_extern: bool, rules: Vec<Spanned<Expr>> },
-    Impl { trait_name: Option<winnow_grammar::Symbol>, target: Type, methods: Vec<Spanned<Item>>, words: Vec<String>, bounds: Vec<GenericParam>, trait_args: Vec<Type> },
-    Trait { name: winnow_grammar::Symbol, methods: Vec<Spanned<TraitMethod>>, is_public: bool, generics: Vec<GenericParam> },
+    Impl { trait_name: Option<winnow_grammar::Symbol>, target: Type, methods: Vec<Spanned<Item>>, words: Vec<String>, bounds: Vec<GenericParam>, trait_args: Vec<Type>, generics: Vec<GenericParam>, types: Vec<FixedType> },
+    Trait { name: winnow_grammar::Symbol, methods: Vec<Spanned<TraitMethod>>, is_public: bool, generics: Vec<GenericParam>, types: Vec<GenericParam> },
     Extern { abi: Option<String>, library: Option<String>, declarations: Vec<Spanned<TraitMethod>>, opaque: Vec<Spanned<OpaqueType>> },
     Test { name: String, body: Block },
     Bench { name: String, body: Block },
@@ -281,6 +281,13 @@ pub struct GenericParam {
     pub name: winnow_grammar::Symbol,
     pub bounds: Vec<winnow_grammar::Symbol>,
     pub bound_args: Vec<Vec<Type>>,
+    pub fixes: Vec<Vec<FixedType>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FixedType {
+    pub name: winnow_grammar::Symbol,
+    pub ty: Type,
 }
 
 #[derive(Debug, Clone, PartialEq)]

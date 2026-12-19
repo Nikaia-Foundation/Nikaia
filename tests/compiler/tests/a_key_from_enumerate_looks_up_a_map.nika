@@ -1,0 +1,20 @@
+// A key bound by enumerate() over a list of String looks up a HashMap[String, _]
+// as a plain loop's key does (#3620: the lowering wrote `get(&m, key)` without
+// `as_text`, and rustc refused `Text: Borrow<&str>`).
+use std::collections
+
+struct S { n: i64 }
+
+fn main() throws {
+	let names = ["a", "b"]
+	let mut m: collections::HashMap[String, S] = collections::HashMap()
+	for i in 0..<4 {
+		m.entry(names[i % 2]).and_modify fn (s) { s.n += 1 }.or_insert(S { n: 1 })
+	}
+	let mut keys: Vec[String] = m.keys().collect()
+	keys.sort()
+	for (at, key) in keys.iter().enumerate() {
+		let s = m[key] ?? continue
+		println(f"{at} {key} {s.n}")
+	}
+}

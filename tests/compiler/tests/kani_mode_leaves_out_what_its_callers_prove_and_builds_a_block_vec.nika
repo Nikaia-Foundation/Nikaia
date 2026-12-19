@@ -1,10 +1,12 @@
 // Known defect: Kani harness of a function with a `Vec[u8]` parameter does not build and is not sound (#4038)
 // **Kani mode leaves out what its callers prove and builds the program's
 // `Vec`** (#4038): a function whose appends are proved from its caller's
-// room (ADR-prover-checks-v2 D13), or whose sites rest on a precondition
-// the prover derived from its calls (ADR-prover-found-facts-v1 D11), gets
-// no harness on any arguments, but a line that says so; a parameter of the
-// program's `Vec` is built from Kani's `std` `Vec` through its `From`.
+// room (ADR-prover-checks-v2 D13) writes through its parameter: its
+// contract waits for its frame, and it gets no harness, but a line that
+// says so. One whose sites rest on a precondition the prover derived from
+// its calls (ADR-prover-found-facts-v1 D11) is harnessed by that contract
+// (#2725). A parameter of the program's `Vec` is built from Kani's `std`
+// `Vec` through its `From`.
 use std::env
 use std::fs
 use std::process

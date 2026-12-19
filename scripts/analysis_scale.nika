@@ -25,8 +25,8 @@ use std::text
 
 // `text` right-aligned in `width` columns.
 fn right(text: String, width: i64) -> String {
-    if text.len() >= width { return text }
-    return f"{" ".repeat(width - text.len())}{text}"
+    if text.bytes.len() >= width { return text }
+    return f"{" ".repeat(width - text.bytes.len())}{text}"
 }
 
 // `n` per thousand lines of `lines`, two decimals, without a float: `1.25`.
@@ -58,7 +58,7 @@ fn lines_of(path: String) -> i64 throws {
 // The report saved at `path`, or where `path` is empty, the output of
 // `lower-std --findings` run here.
 fn read_report(path: String) -> String throws {
-    if path.len() > 0 { return fs::read_to_string(path, fs::Root::Dir(".")) }
+    if !path.is_empty() { return fs::read_to_string(path, fs::Root::Dir(".")) }
     let out = process::run("sh", ["-c", "NIKAIA_CACHE_LIMIT=2G target/fast/nikaia lower-std --findings"])
     if out.code != 0 {
         eprintln(out.stderr)

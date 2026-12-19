@@ -20,7 +20,7 @@ fn text() -> String {
 }
 
 fn size(s: String) -> i64 {
-    return s.len() as i64
+    return s.bytes.len() as i64
 }
 
 fn main() throws {

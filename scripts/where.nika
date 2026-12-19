@@ -28,7 +28,7 @@ struct WhereFile {
 }
 
 fn where_cap(line: String) -> String throws {
-    if line.len() <= 160 { return line }
+    if line.bytes.len() <= 160 { return line }
     return line.bytes[0..<157].text() + "..."
 }
 
@@ -37,7 +37,7 @@ fn where_ident(b: String) -> bool {
 }
 
 fn where_first(s: String) -> String throws {
-    if s.len() == 0 { return "" }
+    if s.is_empty() { return "" }
     return s.bytes[0..<1].text()
 }
 
@@ -134,7 +134,7 @@ fn where_names(files: ref Vec[WhereFile], name: String) -> Vec[String] throws {
 }
 
 fn where_is_code(name: String) -> bool throws {
-    if name.len() != 6 || !name.starts_with("NK") { return false }
+    if name.bytes.len() != 6 || !name.starts_with("NK") { return false }
     return (text::parse_i64(name.bytes[2..<6].text()) ?? -1) >= 0
 }
 
@@ -174,7 +174,7 @@ fn where_word(c: scalar) -> bool {
 }
 
 fn where_at(s: String, i: i64) -> scalar {
-    if i < 0 || i >= s.len() { return ' ' }
+    if i < 0 || i >= s.bytes.len() { return ' ' }
     return s.bytes[i] as scalar
 }
 
@@ -187,7 +187,7 @@ fn where_quote_end(line: String, i: i64) -> i64 {
         return i
     }
     if where_at(line, i + 2) == '\'' { return i + 2 }
-    if i + 1 < line.len() && line.bytes[i + 1] >= 128 {
+    if i + 1 < line.bytes.len() && line.bytes[i + 1] >= 128 {
         for k in i + 2..<i + 6 { if where_at(line, k) == '\'' { return k } }
     }
     return i
@@ -211,7 +211,7 @@ fn where_shape(lines: ref Vec[ref String], nika: bool) -> WhereShape throws {
     for line in lines {
         code.push(stack.len() == 1)
         let mut ev: String = ""
-        let n = line.len()
+        let n = line.bytes.len()
         let mut i = 0
         while i < n {
             let c = where_at(line, i)
@@ -278,7 +278,7 @@ fn where_shape(lines: ref Vec[ref String], nika: bool) -> WhereShape throws {
 // The identifier at the start of `s`.
 fn where_ident_at(s: String) -> String throws {
     let mut k = 0
-    while k < s.len() && where_word(where_at(s, k)) { k += 1 }
+    while k < s.bytes.len() && where_word(where_at(s, k)) { k += 1 }
     return s.bytes[0..<k].text()
 }
 
@@ -288,13 +288,13 @@ fn where_impl_name(after: String) -> String throws {
     if s.starts_with("<") {
         let mut depth = 0
         let mut k = 0
-        while k < s.len() {
+        while k < s.bytes.len() {
             let c = where_at(s, k)
             if c == '<' { depth += 1 } else if c == '>' && where_at(s, k - 1) != '-' { depth -= 1 }
             k += 1
             if depth == 0 { break }
         }
-        s = s.bytes[k..<s.len()].text().trim().clone()
+        s = s.bytes[k..<s.bytes.len()].text().trim().clone()
     }
     s = s.split("{").collect()[0].split(" where").collect()[0].trim().clone()
     return s
@@ -332,7 +332,7 @@ fn where_end(shape: ref WhereShape, lines: ref Vec[ref String], start: i64, nika
     let mut opened = false
     for i in start..<lines.len() {
         let ev = shape.events[i].clone()
-        for k in 0..<ev.len() {
+        for k in 0..<ev.bytes.len() {
             let c = where_at(ev, k)
             if c == '(' || c == '[' {
                 paren += 1

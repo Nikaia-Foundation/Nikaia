@@ -62,6 +62,53 @@ fn string_ty() -> Ty sync {
 	return Ty::Named { name: "String", args: [], view: false }
 }
 
+/// Whether `var`'s bounds at `key` ask for a `String` of a text literal: a
+/// trait the program declares, which it implements for `String` and not for
+/// `str`, and every other bound `String` meets (#3619).
+fn check_arguments_a_bound_wants_string(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	key: ref String,
+	var: ref String,
+) -> bool sync {
+	let wanted = state.bounds_wanted(world, key) ?? return false
+	let traits = wanted.get(var) ?? return false
+	let mut own_trait = false
+	for trait_name in traits {
+		if !state.answers_for(world, "String", trait_name) {
+			return false
+		}
+		if world.own.traits.contains_key(trait_name)
+			&& !state.answers_for(world, "str", trait_name) {
+				own_trait = true
+			}
+	}
+	return own_trait
+}
+
+/// **The type variable a text literal of its own was handed to is `String`**
+/// (#3619): the argument's type before the walk was the literal's `str`, and
+/// the walk made it text of its own, so the binding says what it became.
+fn check_arguments_owned_literals_bind(
+	state: ref CheckState,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	mut bound: collections::BTreeMap[String, Ty],
+) sync {
+	let signature = contract.signature ?? return
+	let arguments = call_arguments(signature)
+	let mut at = 0
+	while at < arguments.len() && at < args.len() {
+		let var = check_arguments_var_name(arguments[at].1)
+		if var != null
+			&& a_text_literal_expr(args[at])
+			&& state.facts.owned_texts.contains(id_of(args[at]) as i64) {
+				bound.insert(var ?? "", string_ty())
+			}
+		at += 1
+	}
+}
+
 fn check_arguments_nullable(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Nullable(_) => true,
@@ -883,6 +930,20 @@ fn check_arguments[H: CheckHost](
 				},
 			}
 		}
+		// **A text literal at a type variable bounded by the program's own
+		// trait is the `String` its `impl` is for** (Part I: a text literal is
+		// a `String`; #3619): `h("four")` for `fn h[K: Key](k: K)` with only
+		// `impl Key for String` binds `K` to `String`, text of its own, lent
+		// as one where the callee lends it.
+		let mut owned_by_bound = false
+		if literal_var != null && given_here != null {
+			let value = given_here ?? continue
+			if a_text_literal_expr(value)
+				&& check_arguments_a_bound_wants_string(state, world, key, literal_var ?? "") {
+					literal_wants = string_ty()
+					owned_by_bound = true
+				}
+		}
 		// A `ref T` parameter, a parameter handed back among them (D12), is
 		// lent so too (#1498).
 		// **So is one a library function lends** (ADR-views-v5 D2, #3635):
@@ -900,7 +961,7 @@ fn check_arguments[H: CheckHost](
 				// **A tuple with text literals beside other parts** (#750):
 				// each literal is text of its own, as in an all-literal one,
 				// and in a list of such tuples (#1449).
-				found_here = state.text_literal(world, literal_wants, value, kept)
+				found_here = state.text_literal(world, literal_wants, value, kept || owned_by_bound)
 					?? state.tuple_literal(world, found_here, literal_wants, value)
 					?? state.tuple_list_literal(world, found_here, literal_wants, value)
 					?? found_here.clone()
@@ -909,7 +970,7 @@ fn check_arguments[H: CheckHost](
 			// D5, ADR-views-v5 D2, #1230): a method call walks its arguments
 			// against the parameter's type (ADR-288), which made the literal
 			// text of its own before the position was known to be lent.
-			if lent && a_text_literal_expr(value) {
+			if lent && !owned_by_bound && a_text_literal_expr(value) {
 				state.facts.owned_texts.remove(id_of(value) as i64)
 			}
 			// **An integer literal handed where no integer goes** (#471,

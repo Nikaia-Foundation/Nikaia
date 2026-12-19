@@ -44,6 +44,6 @@ fn main() throws {
 
 fn entries(path: String) throws {
 	for e in Entries::all(io::Stream::file(path, fs::Root::Anywhere)) {
-		println(f"{e.ip}: {e.rest.len()} bytes")
+		println(f"{e.ip}: {e.rest.bytes.len()} bytes")
 	}
 }

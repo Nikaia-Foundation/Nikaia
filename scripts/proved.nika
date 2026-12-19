@@ -30,8 +30,8 @@ fn percent(n: i64, total: i64) -> String {
 
 // `text` right-aligned in `width` columns.
 fn right(text: String, width: i64) -> String {
-    if text.len() >= width { return text }
-    return f"{" ".repeat(width - text.len())}{text}"
+    if text.bytes.len() >= width { return text }
+    return f"{" ".repeat(width - text.bytes.len())}{text}"
 }
 
 // The number before `word` in `text`: `1821` for `1821 indexes,` and `indexes,`.
@@ -138,7 +138,7 @@ fn main() throws {
         // time: ...`) is counted on the claims line, not as a site (#2776).
         let reason = match how.strip_prefix(": ") {
             null => {
-                if how.trim().len() > 0 { continue }
+                if !how.trim().is_empty() { continue }
                 "(no reason)"
             }
             why => why.trim(),

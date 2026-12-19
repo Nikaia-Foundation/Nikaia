@@ -25,7 +25,7 @@ fn main() throws {
 	println(f"{h.v.count()}")
 	let p = hand(xs.par_iter(within: 1.millis()))
 	println(f"{p.count()}")
-	let lines = hand(io::lines().filter(fn(l) { l.len() > 1 }))
+	let lines = hand(io::lines().filter(fn(l) { l.bytes.len() > 1 }))
 	println(f"{lines.count()}")
 	let ys: Vec[i64] = xs.iter().map(fn(x) { x + 1 }).collect()
 	println(f"{hand(ys).len()}")

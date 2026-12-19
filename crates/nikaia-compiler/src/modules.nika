@@ -24,7 +24,7 @@ pub fn declared_at(
 	let mut out: Vec[(String, Span)] = []
 	for item in items {
 		let name = name_declared(names, item.node)
-		if name.len() > 0 {
+		if !name.is_empty() {
 			out.push((name, item.span.clone()))
 		}
 	}
@@ -69,7 +69,7 @@ pub fn a_use_refused(
 			)
 		}
 		let called = alias_of(names, item.node)
-		if called.len() > 0 {
+		if !called.is_empty() {
 			named.push((first, called, item.span.clone()))
 		} else {
 			named.push((first.clone(), first, item.span.clone()))
@@ -704,7 +704,7 @@ pub fn modules_cli_word(
 		let path = use_segments(names, item.node)
 		if path.len() == 2 && path[0] == "std" && path[1] == "cli" {
 			let alias = alias_of(names, item.node)
-			if alias.len() > 0 {
+			if !alias.is_empty() {
 				return alias
 			}
 			return "cli"
@@ -1748,11 +1748,11 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		if packages[at] != null {
 			continue
 		}
-		let begin = rust.len()
-		let body = host.emit_unit(at, provenance, rust.len())
+		let begin = rust.bytes.len()
+		let body = host.emit_unit(at, provenance, rust.bytes.len())
 		rust.push_str(body)
 		rust.push_str("\n")
-		units.push((begin, rust.len(), at))
+		units.push((begin, rust.bytes.len(), at))
 	}
 	// **Last, because it names lines** (ADR-300 D9). The table is read by
 	// the hook `fn main` installs. Every package publishes it, `main` or

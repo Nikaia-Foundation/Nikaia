@@ -779,7 +779,7 @@ pub(crate) fn a_sequence(written: &str, word: &str, parallel: bool) -> Option<Ty
 }
 
 pub(crate) fn a_name(rest: &str, view: bool) -> Ty {
-    if rest.starts_with('$') && rest.len() > 1 { return Ty::Var { name: cut(rest, 1, 0), view }; }
+    if rest.starts_with('$') && rest.as_bytes().len() > 1 { return Ty::Var { name: cut(rest, 1, 0), view }; }
     if view && rest == TEXT { return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; }
     if rest == "char" { return Ty::Named { name: String::from("scalar"), args: vec![], view }; }
     if !rest.ends_with(']') { return Ty::Named { name: nikaia_std::block::Text::from(rest.to_string()), args: vec![], view }; }
@@ -1123,6 +1123,8 @@ pub struct FnContract {
     pub public: bool,
     pub twin_of: String,
     pub twin: String,
+    pub rust_signature: String,
+    pub default_body: bool,
     pub sync_claim: Sync,
     pub fails_with: Vec<String>,
     pub throws_from: Vec<String>,
@@ -1171,7 +1173,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1213,11 +1215,14 @@ pub struct Ledger {
     pub traits: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub implementations: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub trait_params: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
+    pub trait_supers: collections::BTreeMap<String, Vec<String>>,
     pub impl_keys: collections::BTreeMap<String, String>,
+    pub trait_types: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
+    pub impl_types: collections::BTreeMap<String, Vec<(String, String)>>,
 }
 
 impl Ledger {
-    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new() } }
+    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1526,6 +1531,10 @@ pub(crate) fn parameterised_each(parts: &[Ty], parameters: &collections::BTreeSe
 
 pub(crate) fn parameterised_name(name: &str, args: &[Ty], view: bool, parameters: &collections::BTreeSet<String>) -> Ty {
     if args.is_empty() && parameters.contains(nikaia_std::index::as_text(&name)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
+    if args.is_empty() {
+        let (prefix, _) = nikaia_std::index::or(name.split_once('.'), || ("", ""));
+        if AsRef::<str>::as_ref(&(prefix)) != AsRef::<str>::as_ref(&("")) && parameters.contains(nikaia_std::index::as_text(&prefix)) { return Ty::Var { name: nikaia_std::block::Text::from(name.to_string()), view }; }
+    }
     Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: parameterised_each(args, parameters), view }
 }
 

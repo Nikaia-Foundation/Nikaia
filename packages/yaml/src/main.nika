@@ -1844,7 +1844,7 @@ fn declared(ds: ref Vec[Dir], t: String) -> bool sync {
 	if rest.starts_with("!") || rest.starts_with("<") || !rest.contains('!') {
 		return true
 	}
-	return ds.iter().any(fn(d) { d.handle.len() > 2 && t.starts_with(d.handle) })
+	return ds.iter().any(fn(d) { d.handle.bytes.len() > 2 && t.starts_with(d.handle) })
 }
 
 fn yaml_once(ds: ref Vec[Dir]) -> bool sync {
@@ -1890,7 +1890,7 @@ fn named_kind(ds: ref Vec[Dir], s: String) -> TagKind sync {
 	for d in ds {
 		let mut named = primary
 		if d.handle != "!" {
-			named = d.handle.len() > 1 && s.starts_with(d.handle)
+			named = d.handle.bytes.len() > 1 && s.starts_with(d.handle)
 		}
 		if d.name == "TAG" && named {
 			let full = f"{d.prefix}{s.strip_prefix(d.handle) ?? ""}"
@@ -2784,17 +2784,17 @@ fn key_of(n: ref Node) -> String? sync {
 		Value::Bool(b) => f"b{b}"
 		Value::Str(s) => {
 			let t = value_text(s)
-			f"s{t.len()}:{t}"
+			f"s{t.bytes.len()}:{t}"
 		}
 		Value::Int(t) => {
 			let i = as_i64(n.value) catch {
-				return f"I{t.len()}:{t}"
+				return f"I{t.bytes.len()}:{t}"
 			}
 			f"i{i}"
 		}
 		Value::Float(t) => {
 			let f = as_f64(n.value) catch {
-				return f"F{t.len()}:{t}"
+				return f"F{t.bytes.len()}:{t}"
 			}
 			if f.is_nan() {
 				return null
@@ -3468,7 +3468,7 @@ fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
 	}
 	// The text is at most the raw lines' bytes and a break: room for it
 	// once, not grown line by line.
-	let mut out = String(capacity: raw.len() + 1)
+	let mut out = String(capacity: raw.bytes.len() + 1)
 	// The line's index (its row); the previous text line's, -1 before the
 	// first, and whether that one starts with a space or a tab (more
 	// indented).
@@ -3485,7 +3485,7 @@ fn block(raw: String, indent: i64, chomp: Chomp, folded: bool) -> String sync {
 	for line in raw.split('\n') {
 		let bs = line.bytes
 		let size = bs.len() as i64
-		broken = size == 0 || skip >= size || line.trim_start_matches(' ').len() == 0
+		broken = size == 0 || skip >= size || line.trim_start_matches(' ').is_empty()
 		last_empty = size == 0
 		if skip < size {
 			let more = bs[skip] == 32 || bs[skip] == 9
@@ -4022,7 +4022,7 @@ impl Writer {
 		if simple && a.multiline {
 			style = 2
 		}
-		if style == 0 && (!a.plain || (t.len() == 0 && simple)) {
+		if style == 0 && (!a.plain || (t.is_empty() && simple)) {
 			style = 1
 		}
 		if style == 1 && !a.single {
@@ -4046,7 +4046,7 @@ impl Writer {
 	}
 
 	fn plain(ref mut self, t: String) sync {
-		if !self.whitespace && t.len() != 0 {
+		if !self.whitespace && !t.is_empty() {
 			self.put(' ')
 		}
 		self.put_text(t)
@@ -4190,7 +4190,7 @@ fn requested(n: ref Node, t: String) -> i64 sync {
 // empty, null, a boolean, an integer (decimal, `0x`, `0o`, `0b`, a sign
 // before any) or a float, or digits after a leading zero.
 fn reads_as_other(t: String) -> bool sync {
-	if t.len() == 0 || is_null(t) || is_true(t) || is_false(t) || leading_zero_digits(t) {
+	if t.is_empty() || is_null(t) || is_true(t) || is_false(t) || leading_zero_digits(t) {
 		return true
 	}
 	let unsigned = t.strip_prefix("+") ?? (t.strip_prefix("-") ?? t)
@@ -4209,17 +4209,17 @@ fn reads_as_other(t: String) -> bool sync {
 // serde_yaml's `digits_but_not_number`: a sign, then `0` and more digits.
 fn leading_zero_digits(t: String) -> bool sync {
 	let unsigned = t.strip_prefix("+") ?? (t.strip_prefix("-") ?? t)
-	return unsigned.len() > 1 && unsigned.starts_with("0") && digits_in(unsigned, 1, 10)
+	return unsigned.bytes.len() > 1 && unsigned.starts_with("0") && digits_in(unsigned, 1, 10)
 }
 
 // Whether a key fits on its line (libyaml's `check_simple_key`): a
 // single-line scalar, an alias or an empty collection, of at most 128 bytes
 // with its anchor and tag.
 fn simple_key(n: ref Node) -> bool sync {
-	let mut length = (n.anchor ?? "").len() as i64 + tag_length(n.tag)
+	let mut length = (n.anchor ?? "").bytes.len() as i64 + tag_length(n.tag)
 	match n.value {
 		Value::Alias(a) => {
-			length = a.len() as i64
+			length = a.bytes.len() as i64
 		}
 		Value::Seq(items) => {
 			if items.len() != 0 {
@@ -4236,7 +4236,7 @@ fn simple_key(n: ref Node) -> bool sync {
 			if allowed(t).multiline {
 				return false
 			}
-			length += t.len() as i64
+			length += t.bytes.len() as i64
 		}
 	}
 	return length <= 128
@@ -4250,9 +4250,9 @@ fn tag_length(tag: String?) -> i64 sync {
 	}
 	let t = tag_written(tag ?? "")
 	if t.starts_with("!<") {
-		return t.len() as i64 - 3
+		return t.bytes.len() as i64 - 3
 	}
-	return t.len() as i64
+	return t.bytes.len() as i64
 }
 
 // A resolved tag as a node's property: the non-specific `!` as itself, any
@@ -4269,10 +4269,10 @@ fn tag_written(tag: String) -> String sync {
 // any other tag verbatim, `!<tag>`.
 pub fn written_tag(tag: String) -> String sync {
 	let core = "tag:yaml.org,2002:"
-	if tag.starts_with(core) && tag.len() > core.len() {
+	if tag.starts_with(core) && tag.bytes.len() > core.bytes.len() {
 		return f"!!{uri_escaped(tag.strip_prefix(core) ?? "")}"
 	}
-	if tag.starts_with("!") && tag.len() > 1 {
+	if tag.starts_with("!") && tag.bytes.len() > 1 {
 		return f"!{uri_escaped(tag.strip_prefix("!") ?? "")}"
 	}
 	return f"!<{uri_escaped(tag)}>"

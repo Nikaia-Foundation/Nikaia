@@ -489,7 +489,7 @@ grammar ParserGrammar {
 			names.push(bound)
 			args.push(of)
 		}
-		GenericParam { name: name, bounds: names, bound_args: args }
+		GenericParam { name: name, bounds: names, bound_args: args, fixes: [] }
 	}
 
 	// A bound takes a path, as every position that names a type does

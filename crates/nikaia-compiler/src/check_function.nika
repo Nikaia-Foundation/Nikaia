@@ -1106,6 +1106,9 @@ fn check_function_action[H: CheckHost](
 		match action.stmts[count - 1].node {
 			Stmt::Expr(value) => {
 				tail = state.text_literal(world, wanted, value, true) ?? tail
+				// **A list at the end is the rule's `Array[T, N]`** (#4097),
+				// as a function's tail is: `-> { [a, b, c, d] }`.
+				tail = state.array_literal(world, tail, wanted, value, at) ?? tail
 			},
 			else => {},
 		}
@@ -1767,8 +1770,17 @@ fn check_function_fn[H: CheckHost](
 	// **A bound's arguments replace its trait's parameters** in what a call
 	// through it takes and hands back (ADR-generic-traits-v1 D7).
 	let outer_bound_arguments = state.bound_arguments.clone()
+	let outer_projection_fixes = state.projection_fixes.clone()
 	for g in generics {
 		let parameter = world.words.resolve(g.name).clone()
+		for fixes in g.fixes {
+			for f in fixes {
+				state.projection_fixes.insert(
+					f"{parameter}.{world.words.resolve(f.name)}",
+					host.type_of(f.ty),
+				)
+			}
+		}
 		for (at, b) in g.bounds.iter().enumerate() {
 			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
 				continue
@@ -2025,6 +2037,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.pos_result_tail = outer_pos_tail
 	state.type_parameters = outer_declared
 	state.bound_arguments = outer_bound_arguments
+	state.projection_fixes = outer_projection_fixes
 	state.borrowing_self = outer_borrowing
 	state.changing_self = outer_changing
 	// ADR-pointers-v1 D8: a body that reads or writes through a pointer it

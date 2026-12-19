@@ -40,9 +40,12 @@ pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
-    let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for name in host.impl_parameters(target) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_program_impl<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, methods: &[Spanned<Item>], bounds: &[GenericParam], inherent: bool) {
+    #[allow(unused_mut)] let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { nikaia_std::block::Text::from(world.words.resolve(g.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    for name in host.impl_parameters(target) { if !nikaia_std::list::contains(&names, &name) { names.push(name); } }
+    let mut outer: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    for name in names.into_iter() {
         let mut traits: Vec<String> = vec![];
         for written in bounds.iter() {
             if world.words.resolve(written.name) == name {
@@ -91,7 +94,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                 state.an_extern_struct(world, &item.node, &item.span);
             },
             Item::Enum { .. } => { state.an_extern_enum(world, &item.node, &item.span); },
-            Item::Impl { target, methods, trait_name, bounds, .. } => {
+            Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
                 let trait_name = *trait_name;
                 for method in methods.iter() { state.an_entry_point(world, &method.node, &method.span, trait_name.is_some()); }
                 if trait_name.is_some() {
@@ -107,7 +110,8 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                     state.a_trait_nothing_declares(&world.here, world, &written, &item.span);
                 }
                 let inherent = trait_name.is_none() && target.generics.is_empty();
-                check_program_impl(state, world, host, target, methods, bounds, inherent);
+                let head = impl_head_bounds(generics, bounds);
+                check_program_impl(state, world, host, generics, target, methods, &head, inherent);
                 state.inside_a_drop = false;
             },
             Item::Test { body, .. } => { check_program_body(state, world, host, body); },
@@ -269,7 +273,7 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
                             break;
                         }
                     },
-                    Item::Impl { target, methods, trait_name, bounds, .. } => {
+                    Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
                         let trait_name = *trait_name;
                         let owner = world.here.text(target.name);
                         for method in methods.iter() {
@@ -280,7 +284,7 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
                             let called = match named { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if ::core::convert::identity(match (AsRef::<str>::as_ref(&(owner)), AsRef::<str>::as_ref(&(world.here.text(called))), AsRef::<str>::as_ref(&(copy.function)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) {
                                 let inherent = trait_name.is_none() && target.generics.is_empty();
-                                check_program_a_method_copy(state, world, host, target, method, bounds, inherent, copy);
+                                check_program_a_method_copy(state, world, host, generics, target, method, bounds, inherent, copy);
                             }
                         }
                     },
@@ -294,14 +298,15 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_program_a_method_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Type, method: &Spanned<Item>, bounds: &[GenericParam], inherent: bool, copy: &CheckValueCopy) {
+pub(crate) fn check_program_a_method_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, generics: &[GenericParam], target: &Type, method: &Spanned<Item>, bounds: &[GenericParam], inherent: bool, copy: &CheckValueCopy) {
     let before = state.findings.len() as i64;
     let outer: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
     state.flow.value_copy = Some(copy.clone());
-    check_program_impl(state, world, host, target, &vec![method.clone()], bounds, inherent);
+    let head = impl_head_bounds(generics, bounds);
+    check_program_impl(state, world, host, generics, target, &vec![method.clone()], &head, inherent);
     state.flow.value_copy = outer;
     check_program_copy_findings(state, before, copy);
 }

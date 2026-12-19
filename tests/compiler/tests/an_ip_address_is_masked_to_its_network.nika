@@ -1,0 +1,9 @@
+// **`net::IpAddr` parses a dotted quad and masks it** (ADR-ip-address-v1 D2,
+// #4097): the first 24 bits kept, the rest zero, and the hole writes the
+// dotted quad.
+use std::net
+
+fn main() throws {
+	let a = net::IpAddr::parse("192.168.1.77".bytes) ?? return
+	println(f"{a.mask(24)}")
+}

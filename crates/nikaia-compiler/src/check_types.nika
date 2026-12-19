@@ -196,9 +196,11 @@ fn hands_a_run_view(found: ref Ty, want: ref Ty) -> bool {
 /// #1877): `Bytes` follows D11 one type over, so a lent `Bytes` that the
 /// function only reads takes a list or an array of `u8`, or a part of
 /// either, as a lent `Array[u8]` does; it lowers to `&v` or `&v[a..b]`.
+/// **A `std` signature's `ref Bytes` is such a lent `Bytes`** (Part I 2.6,
+/// #4097): it takes the same runs as a program's own `b: Bytes`.
 fn hands_bytes(found: ref Ty, want: ref Ty) -> bool {
 	let wanted = match want {
-		Ty::Named { name, args, view } => !view && name == "Bytes" && args.len() == 0,
+		Ty::Named { name, args, .. } => name == "Bytes" && args.len() == 0,
 		else => false,
 	}
 	if !wanted {

@@ -1,0 +1,57 @@
+// A `throw` of a value no path or literal names, in a function that also
+// fails with `io::IoError` through `eprintln`, goes into the generated sum
+// as its literal would (Part I 7.1, #4031).
+
+pub struct GErr {
+	pub message: String,
+}
+
+impl Error for GErr {
+	fn message(self) -> String { self.message.clone() }
+}
+
+fn check(errs: ref Vec[GErr]) throws {
+	eprintln("checking")
+	if errs.len() > 0 {
+		throw errs[0].clone()
+	}
+}
+
+fn by_value(errs: Vec[GErr]) throws {
+	eprintln("checking")
+	throw errs[0].clone()
+}
+
+struct Holder {
+	errors: Vec[GErr],
+}
+
+impl Holder {
+	fn check(ref self) throws {
+		eprintln("checking")
+		throw self.errors[0].clone()
+	}
+}
+
+fn a_local() throws {
+	eprintln("checking")
+	let e = GErr { message: "y" }
+	throw e
+}
+
+fn main() throws {
+	let v: Vec[GErr] = [GErr { message: "x" }]
+	check(v) catch {
+		println("err")
+	}
+	by_value([GErr { message: "x" }]) catch {
+		println("err")
+	}
+	let h = Holder { errors: [GErr { message: "x" }] }
+	h.check() catch {
+		println("err")
+	}
+	a_local() catch {
+		println("err")
+	}
+}

@@ -324,7 +324,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_expr_escapes(state, host, text, span);
             check_core_expr_char_scalars(state, host, text, span);
             let value = nikaia_std::index::or(host.decoded(text), || "".into());
-            if (value.chars().count() as i64) == 1 && value.len() > 1 { state.flow.wide_chars.insert(id_of(expr) as i64, (value.len() as i64, span.clone())); }
+            if (value.chars().count() as i64) == 1 && value.as_bytes().len() > 1 { state.flow.wide_chars.insert(id_of(expr) as i64, (value.as_bytes().len() as i64, span.clone())); }
             check_core_expr_named("scalar")
         },
         Expr::LitBool(_, _) => check_core_expr_named("bool"),
@@ -416,7 +416,12 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             ty
         },
         Expr::Unary { op, expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_expr_unary(state, world, host, expr, op, inner, span) },
-        Expr::Binary { op, lhs, rhs, span: at, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); nikaia_std::index::or(check_reflect_compared(state, world, expr, op, lhs, rhs, at), || check_core_ops_binary(state, world, host, op, lhs, rhs, at, span).into()) },
+        Expr::Binary { op, lhs, rhs, span: at, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let ty = nikaia_std::index::or(check_reflect_compared(state, world, expr, op, lhs, rhs, at), || check_core_ops_binary(state, world, host, op, lhs, rhs, at, span).into());
+            state.a_text_length_compared(world, op, lhs, rhs, at);
+            ty
+        },
         Expr::Cast { expr: inner, ty, .. } => { let inner = nikaia_std::boxed::open(inner); check_core_cast(state, world, host, inner, ty, span) },
         Expr::Tuple(parts, _) => check_core_tuple(state, world, host, parts, span),
         Expr::ListLit { items, .. } => check_core_list_literal(state, world, host, items, span),
@@ -495,7 +500,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                     state.a_task_changes_an_outer_name(&name, span);
                     break;
                 }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             let value = if run {
                 let tail = nikaia_std::index::or(match state.flow.lambda_tail.as_ref() {

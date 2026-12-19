@@ -39,5 +39,5 @@ fn main() throws {
     }
 
     let markup = table(rows)
-    println(f"{markup.len()}")
+    println(f"{markup.bytes.len()}")
 }

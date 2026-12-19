@@ -6,5 +6,5 @@ use std::cli
 fn main() throws {
 	let path = cli::args().nth(1) ?? "rows.txt"
 	let t = fs::read_to_string(path, fs::Root::Anywhere)
-	println(f"{t.len()}")
+	println(f"{t.bytes.len()}")
 }

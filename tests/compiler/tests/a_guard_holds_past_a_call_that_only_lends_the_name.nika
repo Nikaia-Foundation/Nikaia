@@ -12,7 +12,7 @@ use std::path
 use std::process
 
 fn released(dir: String) -> i64 {
-    return dir.len() as i64
+    return dir.bytes.len() as i64
 }
 
 fn grown(mut dir: String) {
@@ -30,7 +30,7 @@ fn main() throws {
         return
     }
     println(released(dir))
-    if dir.len() > 2 {
+    if dir.bytes.len() > 2 {
         println(released(dir) + 1)
     }
     for i in 0..<2 {

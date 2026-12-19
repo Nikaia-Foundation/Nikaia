@@ -65,6 +65,7 @@ fn check_program_impl[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	generics: ref Vec[GenericParam],
 	target: ref Type,
 	methods: ref Vec[Spanned[Item]],
 	bounds: ref Vec[GenericParam],
@@ -73,8 +74,17 @@ fn check_program_impl[H: CheckHost](
 	// **An `impl`'s parameters carry the bounds their slots write**
 	// (ADR-295 D20): `impl Table[K: Hash, V]` answers `K`'s members by
 	// `Hash`, as a generic function's body does (D5, D8).
-	let mut outer: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	// The impl's own brackets come first (ADR-rust-traits-v1 D4).
+	let mut names: Vec[String] = generics.iter().map(fn(g) {
+		world.words.resolve(g.name).clone()
+	}).collect()
 	for name in host.impl_parameters(target) {
+		if !names.contains(name) {
+			names.push(name)
+		}
+	}
+	let mut outer: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for name in names.drain() {
 		let mut traits: Vec[String] = []
 		for written in bounds {
 			if world.words.resolve(written.name) == name {
@@ -142,7 +152,7 @@ fn check_program_program[H: CheckHost](
 			Item::Enum { .. } => {
 				state.an_extern_enum(world, item.node, item.span)
 			},
-			Item::Impl { target, methods, trait_name, bounds, .. } => {
+			Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
 				for method in methods {
 					state.an_entry_point(world, method.node, method.span, trait_name != null)
 				}
@@ -165,7 +175,8 @@ fn check_program_program[H: CheckHost](
 				// **Only an `impl` of the type's own** (#3939): a trait's
 				// method answers the trait's `&self`.
 				let inherent = trait_name == null && target.generics.is_empty()
-				check_program_impl(state, world, host, target, methods, bounds, inherent)
+				let head = impl_head_bounds(generics, bounds)
+				check_program_impl(state, world, host, generics, target, methods, head, inherent)
 				state.inside_a_drop = false
 			},
 			Item::Test { body, .. } => {
@@ -403,7 +414,7 @@ fn check_program_value_copies[H: CheckHost](
 					// **A method's copy for its `comptime? self`**
 					// (ADR-specialization-1 D1, #4115), walked as the
 					// `impl` walks it.
-					Item::Impl { target, methods, trait_name, bounds, .. } => {
+					Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
 						let owner = world.here.text(target.name)
 						for method in methods {
 							let named: winnow_grammar::Symbol? = match method.node {
@@ -417,6 +428,7 @@ fn check_program_value_copies[H: CheckHost](
 									state,
 									world,
 									host,
+									generics,
 									target,
 									method,
 									bounds,
@@ -439,6 +451,7 @@ fn check_program_a_method_copy[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	generics: ref Vec[GenericParam],
 	target: ref Type,
 	method: ref Spanned[Item],
 	bounds: ref Vec[GenericParam],
@@ -448,7 +461,8 @@ fn check_program_a_method_copy[H: CheckHost](
 	let before = state.findings.len()
 	let outer: CheckValueCopy? = state.flow.value_copy?.clone()
 	state.flow.value_copy = copy.clone()
-	check_program_impl(state, world, host, target, [method.clone()], bounds, inherent)
+	let head = impl_head_bounds(generics, bounds)
+	check_program_impl(state, world, host, generics, target, [method.clone()], head, inherent)
 	state.flow.value_copy = outer
 	check_program_copy_findings(state, before, copy)
 }

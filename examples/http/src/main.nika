@@ -188,7 +188,7 @@ impl Response {
 // How long the body is, as `content-length` says it.
 fn length_of(body: Body) -> i64 {
     match body {
-        Body::Text(text) => text.len()
+        Body::Text(text) => text.bytes.len()
         Body::Bytes(bytes) => bytes.len()
         Body::File(file) => file.size
     }

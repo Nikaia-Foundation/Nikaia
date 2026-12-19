@@ -213,7 +213,7 @@ pub(crate) fn text_literal_length(expr: &Expr) -> Option<i64> {
             escapes = unsafe { nikaia_std::proven::add::<i64>(escapes, 1) };
         }
     }
-    Some(unsafe { nikaia_std::proven::sub::<i64>(text.len() as i64, escapes) })
+    Some(unsafe { nikaia_std::proven::sub::<i64>(text.as_bytes().len() as i64, escapes) })
 }
 
 pub(crate) fn length_path(list: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool) -> Option<String> {

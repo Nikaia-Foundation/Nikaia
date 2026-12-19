@@ -68,7 +68,7 @@ test "a literal beside text of its own becomes it" {
 }
 
 fn text_literals_look(s: String) -> i64 {
-    return s.len()
+    return s.bytes.len()
 }
 
 // An `if` or a `match` of literals is static text too (#441, ADR-text-representation-v2 D17),

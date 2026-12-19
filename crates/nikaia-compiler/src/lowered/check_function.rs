@@ -733,7 +733,10 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
         }, || Ty::Unknown);
         let at = unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span;
         match &unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
-            Stmt::Expr(value) => { tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into()); },
+            Stmt::Expr(value) => {
+                tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into());
+                tail = nikaia_std::index::or(state.array_literal(world, &tail, &wanted, value, &at), || tail.into());
+            },
             _ => { },
         }
         if !(state.flow.expected_either && a_plain_str_view(&tail) && a_plain_string(&wanted)) { state.expect_type(world, &tail, &wanted, &Span { start: at.start, end: at.end }, "returns", &mut |found, want| { format!("This action builds `{}`, but its rule returns `{}`.", found, want) }); }
@@ -1095,8 +1098,10 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     let outer_declared = state.type_parameters.copy_owned();
     state.type_parameters = declared;
     let outer_bound_arguments = state.bound_arguments.copy_owned();
+    let outer_projection_fixes = state.projection_fixes.copy_owned();
     for g in generics.iter() {
         let parameter = nikaia_std::block::Text::from(world.words.resolve(g.name).to_string());
+        for fixes in g.fixes.iter() { for f in fixes.iter() { state.projection_fixes.insert(format!("{}.{}", parameter, world.words.resolve(f.name)), host.type_of(&f.ty)); } }
         { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
             if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
@@ -1277,6 +1282,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.pos_result_tail = outer_pos_tail;
     state.type_parameters = outer_declared;
     state.bound_arguments = outer_bound_arguments;
+    state.projection_fixes = outer_projection_fixes;
     state.borrowing_self = outer_borrowing;
     state.changing_self = outer_changing;
     if check_function_unchecked_pointer(&state, world.words, body) {

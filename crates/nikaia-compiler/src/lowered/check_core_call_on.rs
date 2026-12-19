@@ -288,6 +288,7 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
             let resolved: CheckResolved<'_> = match found { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             let mut contract: FnContract = resolved.contract.clone();
             contract.signature = check_core_call_on_self_signature((contract.signature).as_ref(), type_name);
+            if !state.projection_fixes.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &state.projection_fixes); }
             let replaced = state.bound_replacements(world, type_name, &check_core_call_on_type_name(&answered));
             if !replaced.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &replaced); }
             return check_core_call_on_described(state, world, host, &answered, receiver, method, args, entry, &resolved.key, &contract, span);
@@ -416,6 +417,10 @@ pub(crate) fn check_core_call_on_self_as(ty: &Ty, parameter: &str) -> Ty {
             let view = *view;
             let mut renamed: String = nikaia_std::block::Text::from(name.to_string());
             if name == "Self" { renamed = nikaia_std::block::Text::from(parameter.to_string()); }
+            if name.starts_with("Self.") {
+                let rest = nikaia_std::index::or(name.strip_prefix("Self."), || "");
+                renamed = format!("{}.{}", parameter, rest);
+            }
             Ty::Named { name: renamed, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_self_as(a, parameter) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_self_as(a, parameter) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),

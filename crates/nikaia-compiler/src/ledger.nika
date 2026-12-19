@@ -133,7 +133,7 @@ grammar LedgerValue {
 fn unquote_at(value: ref String, at: ref String) -> String throws {
 	// The quotes are one byte each, so what is between them is a view of the
 	// value itself: no grammar is entered for a value this short.
-	if value.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") {
+	if value.bytes.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") {
 		throw Refused::Because(f"{at}expected a quoted string, found `{value}`")
 	}
 	let opened: String = (value.strip_prefix("\"") ?? "").clone()
@@ -195,13 +195,16 @@ enum Section {
 	Function,
 	Kind,
 	Sources,
-	/// `[trait."X"]` and `[impl."A for T"]`: a table whose whole content is
-	/// its name, so a key inside one is a mistake and says so rather than
-	/// being filed under the table before it.
-	Nothing,
-	/// `[trait."X"]`, whose one key is a generic trait's `params`
-	/// (ADR-generic-traits-v1 D8).
+	/// `[trait."X"]`, whose keys are a generic trait's `params`
+	/// (ADR-generic-traits-v1 D8) and a described Rust trait's
+	/// `supertraits` (ADR-rust-traits-v1 D1), and its associated `types`
+	/// (ADR-associated-types-v1 D5).
 	Trait,
+	/// `[impl."A for T"]`, whose one key is the associated `types` it fixes
+	/// (ADR-associated-types-v1 D5). Any other key in a `trait` or an `impl`
+	/// table is a mistake and says so rather than being filed under the
+	/// table before it.
+	Impl,
 }
 
 /// **A ledger read back from its text**: the file's shape by `lines`, and
@@ -210,6 +213,8 @@ pub fn read(written: ref String) -> Ledger throws {
 	let mut ledger = Ledger::blank()
 	let mut section = Section::Header
 	let mut current: String = ""
+	// The key `[impl."…"]`'s fixed types are filed under: `Source for Digits`.
+	let mut impl_key: String = ""
 	let mut function = FnContract::empty()
 	let mut a_type = TypeContract::empty()
 	let mut traits: Vec[String] = []
@@ -264,8 +269,9 @@ pub fn read(written: ref String) -> Ledger throws {
 					if current.contains("[") {
 						ledger.impl_keys.insert(f"{trait_name} for {answering}", current.clone())
 					}
+					impl_key = f"{trait_name} for {answering}"
 					answers.push((trait_name, answering))
-					section = Section::Nothing
+					section = Section::Impl
 				}
 			}
 			LedgerLine::Sources => {
@@ -295,6 +301,24 @@ pub fn read(written: ref String) -> Ledger throws {
 					type_key(a_type, key, value, n)
 				} else if section == Section::Trait && key == "params" {
 					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Trait && key == "types" {
+					ledger.trait_types.insert(current.clone(), trait_params_of(value, n))
+				} else if section == Section::Impl && key == "types" {
+					// `types = ["Item = i64"]` (ADR-associated-types-v1 D5).
+					let mut fixed: Vec[(String, String)] = []
+					for one in entries(value, n) {
+						let (name, ty) = one.split_once("=")
+							?? throw Refused::Because(f"line {n}: an `impl`'s `types` entry is `Name = Type`, not `{one}`")
+						fixed.push((name.trim().clone(), ty.trim().clone()))
+					}
+					ledger.impl_types.insert(impl_key.clone(), fixed)
+				} else if section == Section::Trait && key == "supertraits" {
+					// **A described Rust trait's supertraits** (ADR-rust-traits-v1
+					// D1), by their crate paths; none is no entry.
+					let supers = entries(value, n)
+					if supers.len() > 0 {
+						ledger.trait_supers.insert(current.clone(), supers)
+					}
 				} else {
 					throw Refused::Because(f"line {n}: a `trait` or an `impl` table has no keys, and this has `{key}`")
 				}
@@ -392,7 +416,8 @@ fn header(mut ledger: Ledger, key: ref String, value: ref String, n: i64) throws
 // `[impl."A for T"]`: the trait `A`, and `T`, which answers for it (ADR-295
 // D1).
 fn implemented(name: ref String, n: i64) -> (String, String) throws {
-	let c: Vec[scalar] = name.scalars.collect()
+	let (_, rest) = impl_key_brackets(name)
+	let c: Vec[scalar] = rest.scalars.collect()
 	let at = find_text(c, 0, " for ")
 	if at < 0 {
 		throw Refused::Because(f"line {n}: an `impl` entry is `A for T`: {name}")
@@ -401,6 +426,20 @@ fn implemented(name: ref String, n: i64) -> (String, String) throws {
 		without_arguments(trimmed(slice(c, 0, at))),
 		without_arguments(trimmed(slice(c, at + 5, c.len()))),
 	)
+}
+
+/// **An `impl` key's own brackets and the rest** (ADR-rust-traits-v1 D4):
+/// `[T] Store[T] for Shelf` is `(["T"], "Store[T] for Shelf")`; a key without
+/// them is no names and itself.
+pub fn impl_key_brackets(written: ref String) -> (Vec[String], String) {
+	if !written.starts_with("[") {
+		return ([], written.clone())
+	}
+	let (inside, rest) = written.split_once("] ") ?? return ([], written.clone())
+	let names: Vec[String] = (inside.strip_prefix("[") ?? inside).split(",").map(fn(one) {
+		one.trim().clone()
+	}).collect()
+	return (names, rest.clone())
 }
 
 // `Store` of `Store[T]`: a name with its arguments left out.
@@ -418,7 +457,7 @@ fn trait_params_of(value: ref String, n: i64) -> Vec[(String, Vec[String])] thro
 		let mut named: Vec[String] = []
 		for bound in bounds.split("+") {
 			let word = bound.trim()
-			if word.len() > 0 {
+			if !word.is_empty() {
 				named.push(word.clone())
 			}
 		}
@@ -437,6 +476,16 @@ fn function_key(
 ) throws {
 	if key == "pub" {
 		entry.public = value == "true"
+	} else if key == "rust" {
+		// **A described Rust trait method's Rust signature** (ADR-rust-traits-v1 D1).
+		entry.rust_signature = unquoted(value, n)
+	} else if key == "default" {
+		// **The Rust trait gives the method a body** (ADR-rust-traits-v1 D1).
+		let said = value.trim()
+		if said != "true" && said != "false" {
+			throw Refused::Because(f"line {n}: `default` is `true` or `false`, not `{said}`")
+		}
+		entry.default_body = said == "true"
 	} else if key == "twin_of" {
 		entry.twin_of = unquoted(value, n)
 	} else if key == "sync" {
@@ -725,7 +774,7 @@ fn sync_of(value: ref String, n: i64) -> Sync throws {
 		&& c.len() >= 8 {
 		let inside = slice(c, 6, c.len() - 2)
 		let name = inside.trim()
-		if name.len() > 0 {
+		if !name.is_empty() {
 			return Sync::From(name.clone())
 		}
 	}
@@ -758,7 +807,7 @@ fn throws_through(value: ref String) -> Vec[String] {
 	let inside = slice(c, 8, c.len() - 2)
 	for part in inside.split(",") {
 		let name = part.trim()
-		if name.len() > 0 {
+		if !name.is_empty() {
 			names.push(name.clone())
 		}
 	}
@@ -800,7 +849,7 @@ fn ledger_step_errors(mut entry: FnContract) {
 // **A per-view `returns` names its parameters in the order of its paths**;
 // the contract keeps them in the signature's order, as the checker finds them.
 fn ledger_borrows_in_order(mut entry: FnContract) {
-	if entry.returns.len() == 0 {
+	if entry.returns.is_empty() {
 		return
 	}
 	let signature = entry.signature?.clone() ?? return
@@ -910,12 +959,12 @@ pub fn touch_of(written: ref String) -> Touch throws {
 		let inside = slice(r, open + 1, r.len() - 1)
 		parameter = inside.trim().clone()
 	}
-	if kind.len() == 0 {
+	if kind.is_empty() {
 		throw Refused::Because(f"a touch needs a resource kind, found `{whole}`")
 	}
 	let mut named: String? = null
 	let between: String = parameter?.clone() ?? ""
-	if between.len() >= 2 && between.starts_with("'") && between.ends_with("'") {
+	if between.bytes.len() >= 2 && between.starts_with("'") && between.ends_with("'") {
 		let b: Vec[scalar] = between.scalars.collect()
 		named = slice(b, 1, b.len() - 1)
 		parameter = null
@@ -949,7 +998,7 @@ pub fn class_of(written: ref String) -> Class? {
 	let mut members: Vec[String] = []
 	for part in named.split("|") {
 		let member = part.trim()
-		if member.len() > 0 {
+		if !member.is_empty() {
 			members.push(member.clone())
 		}
 	}
@@ -1245,7 +1294,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 		// A ledger's entry lists the parameters that have a bound, which is
 		// what the contract records; a signature read on its own (no `key`)
 		// lists every one, `[H: One, U]` as two entries.
-		if declared.traits.len() > 0 || key.len() == 0 {
+		if declared.traits.len() > 0 || key.is_empty() {
 			let mut traits: Vec[String] = []
 			for one in declared.traits {
 				traits.push(one.clone())
@@ -1302,7 +1351,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 				// `-> String from s` stays the type.
 				let mut param_ty = typed(ty, variables)
 				let (head, source) = ty.split_once(" from ") ?? ("", "")
-				if source.len() > 0 {
+				if !source.is_empty() {
 					let position = typed(head.trim(), variables)
 					if check_pos_carrying(position) {
 						param_ty = position
@@ -1339,7 +1388,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 	// `raw::size_of[T]() -> i64`) is kept without a bound too: no parameter
 	// and no result names it, so a call fills it from the brackets alone.
 	for declared in parts.declared {
-		if declared.traits.len() > 0 || key.len() == 0 {
+		if declared.traits.len() > 0 || key.is_empty() {
 			continue
 		}
 		let mut named = result != null && a_variable_in(result ?? Ty::Unknown, declared.name)
@@ -1584,7 +1633,7 @@ pub fn spell(
 		}
 		for entry in split_args(slice(c, 1, close)) {
 			let entry = trimmed(entry)
-			if entry.len() > 0 {
+			if !entry.is_empty() {
 				declared.push(entry)
 			}
 		}
@@ -1611,7 +1660,7 @@ pub fn spell(
 	let mut parameters: Vec[String] = []
 	for part in split_args(positional) {
 		let part = trimmed(part)
-		if part.len() > 0 {
+		if !part.is_empty() {
 			parameters.push(part)
 		}
 	}
@@ -1887,7 +1936,7 @@ fn variables(text: ref String) -> Vec[String] {
 				end += 1
 			}
 			let name = slice(c, at + 1, end)
-			if name.len() > 0 && !out.contains(name) {
+			if !name.is_empty() && !out.contains(name) {
 				out.push(name)
 			}
 		}

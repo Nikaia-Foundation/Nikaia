@@ -38,7 +38,7 @@ test "a safe reach calls a method and short circuits" {
 struct NullableNicked { name: String }
 
 fn nullable_long_enough(name: String) -> String? {
-    if name.len() > 3 {
+    if name.bytes.len() > 3 {
         return name
     }
     return null
@@ -517,7 +517,7 @@ test "a coalesce lends in a hole a comparison and a receiver" {
     if (name ?? "guest") == "found" {
         compared = true
     }
-    let length = (name ?? "guest").len()
+    let length = (name ?? "guest").bytes.len()
     let shown = (t ?? fallback).shown()
     let l2 = f"{length} {shown}"
     let l3 = f"{name ?? guest} {none ?? guest}"
@@ -544,11 +544,11 @@ test "a loop over a fallback or a copy counts the letters" {
     m.insert("a", ["xyz"])
     let mut total = 0
     for word in nullable_pick_words(1) ?? [] {
-        total += word.len()
+        total += word.bytes.len()
     }
     let mut copied = 0
     for word in m["a"]?.clone() ?? [] {
-        copied += word.len()
+        copied += word.bytes.len()
     }
     assert(total == 3)
     assert(copied == 3)
@@ -558,7 +558,7 @@ fn nullable_count_calls(key: ref String, calls: ref collections::BTreeMap[String
     let found = calls.get(key)
     let mut n = 0
     for call in found?.clone() ?? [] {
-        n += call.len()
+        n += call.bytes.len()
     }
     return n
 }
@@ -639,7 +639,7 @@ fn nullable_labels(cs: ref Vec[NullableContract]) -> i64 {
     let mut total = 0
     for c in cs {
         let label = c.label ?? continue
-        total += label.len()
+        total += label.bytes.len()
     }
     return total
 }
@@ -657,7 +657,7 @@ struct NullablePerson { name: String }
 
 fn nullable_pick_name(user: ref NullablePerson?, who: ref String) -> i64 {
     let name = user?.name ?? who
-    return name.len()
+    return name.bytes.len()
 }
 
 // `.to_string()` of text is the text itself, so it is no copy beside `??`

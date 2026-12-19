@@ -1154,22 +1154,60 @@ pub fn holds<E: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
         || member_of(error).is_some_and(holds::<E>)
 }
 
-/// Whether `error` is a timed read's failure ([`crate::io::ReadFailed`])
-/// carrying an `E`.
+/// Whether `error` is a timed read's failure ([`crate::io::ReadFailed`]),
+/// or a failed step of `io::byte_lines()` ([`crate::io::LineFailed`],
+/// [`crate::io::TimedLineFailed`], ADR-byte-lines-v1 D3), carrying an `E`.
 fn read_failed_holds<E: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
-    match error.downcast_ref::<crate::io::ReadFailed>() {
-        Some(crate::io::ReadFailed::Io(e)) => (e as &dyn Error).is::<E>(),
-        Some(crate::io::ReadFailed::TimedOut(e)) => (e as &dyn Error).is::<E>(),
-        None => false,
-    }
+    use crate::io::{LineFailed, ReadFailed, TimedLineFailed};
+    let inner: &(dyn Error + 'static) = if let Some(failed) = error.downcast_ref::<ReadFailed>() {
+        match failed {
+            ReadFailed::Io(e) => e,
+            ReadFailed::TimedOut(e) => e,
+        }
+    } else if let Some(failed) = error.downcast_ref::<LineFailed>() {
+        match failed {
+            LineFailed::Io(e) => e,
+            LineFailed::TooLong(e) => e,
+        }
+    } else if let Some(failed) = error.downcast_ref::<TimedLineFailed>() {
+        match failed {
+            TimedLineFailed::Io(e) => e,
+            TimedLineFailed::TimedOut(e) => e,
+            TimedLineFailed::TooLong(e) => e,
+        }
+    } else {
+        return false;
+    };
+    inner.is::<E>()
 }
 
-/// A timed read's failure, as the error it carries; any other error back.
+/// A timed read's failure or a failed step of `io::byte_lines()`, as the
+/// error it carries; any other error back.
 fn read_failed_opened(error: Box<dyn Error>) -> Result<Box<dyn Error>, Box<dyn Error>> {
-    match error.downcast::<crate::io::ReadFailed>() {
+    use crate::io::{LineFailed, ReadFailed, TimedLineFailed};
+    let error = match error.downcast::<ReadFailed>() {
+        Ok(failed) => {
+            return Ok(match *failed {
+                ReadFailed::Io(e) => Box::new(e),
+                ReadFailed::TimedOut(e) => Box::new(e),
+            });
+        }
+        Err(error) => error,
+    };
+    let error = match error.downcast::<LineFailed>() {
+        Ok(failed) => {
+            return Ok(match *failed {
+                LineFailed::Io(e) => Box::new(e),
+                LineFailed::TooLong(e) => Box::new(e),
+            });
+        }
+        Err(error) => error,
+    };
+    match error.downcast::<TimedLineFailed>() {
         Ok(failed) => Ok(match *failed {
-            crate::io::ReadFailed::Io(e) => Box::new(e),
-            crate::io::ReadFailed::TimedOut(e) => Box::new(e),
+            TimedLineFailed::Io(e) => Box::new(e),
+            TimedLineFailed::TimedOut(e) => Box::new(e),
+            TimedLineFailed::TooLong(e) => Box::new(e),
         }),
         Err(error) => Err(error),
     }

@@ -68,7 +68,7 @@ impl BorrowedSubjectReadRow {
     }
 
     fn size(self) -> i64 {
-        return self.name.len()
+        return self.name.bytes.len()
     }
 
     fn label(self) -> String {

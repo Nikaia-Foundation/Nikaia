@@ -6,7 +6,7 @@
 use std::collections
 
 fn push_local(a: ref String, b: ref String) -> ref String {
-	if a.len() > 9 {
+	if a.bytes.len() > 9 {
 		return a
 	}
 	let mut v: Vec[ref String] = []
@@ -15,7 +15,7 @@ fn push_local(a: ref String, b: ref String) -> ref String {
 }
 
 fn insert_local(a: ref String, b: ref String) -> ref String {
-	if a.len() > 9 {
+	if a.bytes.len() > 9 {
 		return a
 	}
 	let mut m: collections::HashMap[i64, ref String] = collections::HashMap()
@@ -27,7 +27,7 @@ fn fill(mut v: Vec[ref String], b: ref String) {
 	v.push(b)
 }
 fn through_mut(a: ref String, b: ref String) -> ref String {
-	if a.len() > 9 {
+	if a.bytes.len() > 9 {
 		return a
 	}
 	let mut v: Vec[ref String] = []
@@ -60,7 +60,7 @@ fn chain(a: ref String, b: ref String) -> ref String {
 }
 
 fn calls(a: ref String, b: ref String) -> ref String {
-	if a.len() > 9 {
+	if a.bytes.len() > 9 {
 		return a
 	}
 	return g1(a, b)
@@ -108,7 +108,7 @@ fn mk(x: ref String) -> Txt {
 	return Txt { n: x }
 }
 fn hidden(p: ref Num, a: ref String, b: ref String) -> ref String {
-	if a.len() > 9 {
+	if a.bytes.len() > 9 {
 		return a
 	}
 	let p = mk(b)

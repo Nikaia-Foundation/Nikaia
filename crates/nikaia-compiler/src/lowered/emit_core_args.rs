@@ -557,7 +557,7 @@ impl EmitState {
             out.push("))");
             return Ok(());
         }
-        let arg_start = out.buf.len() as i64;
+        let arg_start = out.buf.as_bytes().len() as i64;
         if ((i) as usize) < part_counts.len() { walk.hull_count = Some(*unsafe { nikaia_std::proven::read(&part_counts, (i) as usize) }); } else { walk.hull_count = None; }
         let copies = self.facts.kept_fn_copies.contains(&node_key(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
         if copies { walk.uncopied = node_key(arg); }
@@ -747,7 +747,7 @@ impl EmitState {
             out.push(&format!("|mut __nk_acc, __nk_x| {{ nikaia_std::par::in_place(&mut __nk_acc, {}, ", second));
         }
         let shared = emit_arg_a_shared_read(world, &walk, arg);
-        if shared != "" && (out.buf.len() as i64) == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(&node) { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
+        if shared != "" && (out.buf.as_bytes().len() as i64) == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(&node) { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
         if in_place > 0 { out.push("); __nk_acc }"); }
         if pointer == 1 { out.push(".as_ptr()"); } else if pointer == 2 { out.push(".as_mut_ptr()"); }
         if pointer == 6 { out.push(".lent()"); }
@@ -2470,7 +2470,7 @@ impl EmitState {
             };
             for part in parts.iter() {
                 match part {
-                    Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                    Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
                     Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
                     Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                     _ => { return Ok(false); },
@@ -2519,13 +2519,17 @@ impl EmitState {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for part in parts.iter() {
             match part {
-                Expr::Variable(name, _) => { let name = *name; types.push_in(nikaia_std::block::Text::from(emit_text(world, name).to_string()), nikaia_std::block::place::Block); },
+                Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
                 Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
                 Expr::TypeArgument(ty, _) => { types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided), nikaia_std::block::place::Block); },
                 _ => { return None; },
             }
         }
         Some(format!("::<{}>", nikaia_std::block::Text::from(types.join(", "))))
+    }
+    pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {
+        if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) { return format!("{}<{}>", emit_cleaned(overlaps), name); }
+        name
     }
     pub(crate) fn emit_call_walks(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, func: &Expr, copy: &str) -> bool {
         match func {

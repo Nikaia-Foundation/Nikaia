@@ -66,7 +66,7 @@ impl CheckState {
 			message = f"`{bound}` went more than {limit} calls deep while the program was built."
 		}
 		let mut notes: Vec[String] = []
-		if path.len() > 0 {
+		if !path.is_empty() {
 			let mut shown: Vec[String] = []
 			for step in path.split(" > ") {
 				if step == "…" {

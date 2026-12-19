@@ -34,7 +34,6 @@ pub mod fold_bound;
 pub mod foreign;
 pub mod grammar_run;
 pub mod interpreter;
-pub mod libraries;
 pub mod manifest;
 pub mod migrate;
 pub mod modules;

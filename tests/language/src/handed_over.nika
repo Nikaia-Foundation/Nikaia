@@ -271,7 +271,7 @@ test "a name bound again is not the one handed over" {
 // take a view of the sum; found writing a miniature compiler in Nikaia, where
 // emitted code is built up this way. The growing is read off `+`, `+=` and an
 // f-string, which can only be owned text.
-fn handed_over_width(s: ref String) -> i64 { return s.len() as i64 }
+fn handed_over_width(s: ref String) -> i64 { return s.bytes.len() as i64 }
 
 test "a literal binding the body grows is text of its own" {
     let mut out = "fn main() {\n"
@@ -291,7 +291,7 @@ test "a literal binding the body grows is text of its own" {
 test "a literal assigned is still a view" {
     let words = ["a", "bbb", "cc"]
     let mut best = ""
-    for w in words { if w.len() > best.len() { best = w } }
+    for w in words { if w.bytes.len() > best.bytes.len() { best = w } }
     best = "-"
     assert(best == "-")
 }

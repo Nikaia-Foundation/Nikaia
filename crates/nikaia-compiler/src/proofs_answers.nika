@@ -258,7 +258,7 @@ fn proofs_here(t: ref ProofsThread) -> (String?, i64?, String?) {
 	let mut line: i64? = null
 	if t.at.file != null && t.function != null {
 		// The breaks before `at`, found by halving: `breaks` ascends.
-		let at = t.function_at.min(t.at.source.len())
+		let at = t.function_at.min(t.at.source.bytes.len())
 		let mut low = 0
 		let mut high = t.at.breaks.len()
 		while low < high {
@@ -372,7 +372,7 @@ fn proofs_write_term(arena: ref logic::TermArena, id: i64, mut out: String) {
 		}
 		logic::SolverTerm::Var(name) => {
 			out.push_str("v")
-			logic::lg_write_int(name.len(), out)
+			logic::lg_write_int(name.bytes.len(), out)
 			out.push_str(":")
 			out.push_str(name)
 		}
@@ -1582,7 +1582,7 @@ pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 
 /// `line:column` of byte `at` of `source`, both from 1.
 pub fn proofs_place_of(at: i64, source: ref String) -> String {
-	let limit = at.min(source.len())
+	let limit = at.min(source.bytes.len())
 	let mut line = 1
 	let mut start = 0
 	let mut i = 0
@@ -1612,7 +1612,7 @@ pub fn proofs_byte_of(place: ref String, source: ref String) -> i64? {
 	}
 	let mut row = 1
 	let mut start = 0
-	let mut end = source.len()
+	let mut end = source.bytes.len()
 	let mut i = 0
 	for b in source.bytes() {
 		if b == 10 {

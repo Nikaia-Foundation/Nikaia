@@ -439,19 +439,20 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
     for arg in args.iter() {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if i >= parts.len() as i64 || i >= found.len() as i64 { break; }
+        let found_i = nikaia_std::index::or(state.array_literal(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span), || (*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).clone().into());
         if state.text_literal(world, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, true).is_none() {
-            if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() { state.hands_over(world, arg, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, "put into a variant", span); }
+            if !(*unsafe { nikaia_std::proven::read(&parts, (i) as usize) }).is_a_view() { state.hands_over(world, arg, &found_i, "put into a variant", span); }
             let a_place = matches!(arg, Expr::Field { .. } | Expr::Index { .. });
-            if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, unsafe { nikaia_std::proven::read(&found, (i) as usize) }) { state.facts.lent_reads.insert(node_key(arg)); }
-            check_core_places_give_handle(state, world, arg, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span);
-            if a_plain_str_view(unsafe { nikaia_std::proven::read(&found, (i) as usize) }) && a_plain_string(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) {
+            if a_place && check_core_places_lent_field(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, &found_i) { state.facts.lent_reads.insert(node_key(arg)); }
+            check_core_places_give_handle(state, world, arg, &found_i, span);
+            if a_plain_str_view(&found_i) && a_plain_string(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }) {
                 let keeper = format!("`{}` keeps its part after this line", name);
-                state.expect_kept_asked(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), &keeper, span, "field", &mut |was, wanted| { format!("`{}` holds `{}`, but you're giving it `{}`.", name, wanted, was) });
+                state.expect_kept_asked(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), &keeper, span, "field", &mut |was, wanted| { format!("`{}` holds `{}`, but you're giving it `{}`.", name, wanted, was) });
             }
         }
-        let copied_out = state.a_view_copied_out(world, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
+        let copied_out = state.a_view_copied_out(world, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
         check_core_a_kept_lambda(state, world, host, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span);
-        let how = check_widened_slot(state, world, host, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
+        let how = check_widened_slot(state, world, host, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
         if how.is_some() { state.facts.wrapped.insert(id_of(arg) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue }); }
     }
     check_core_call_named(&check_core_call_owner(name))
@@ -640,6 +641,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     check_core_call_options_handed_over(state, world, contract, name, config, &typed_options, span);
     check_core_call_copied_whole(state, world, key, args, found, name, span);
     let mut bound = argument_bindings(contract, found);
+    check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
     let unmet = bindings_read_off_impls(world, key, &mut bound);
     check_crossings_a_call_that_hands_its_number_back(state, world, contract, &bound, args);
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
@@ -949,6 +951,18 @@ pub(crate) fn check_core_a_static_run(state: &mut CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_line_cap(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, config: &[ConfigArg], span: &Span) {
+    for option in config.iter() {
+        if world.words.resolve(option.name) != "line_cap" { continue; }
+        let cap: i64 = match check_core_folded_count(&state, world, &option.value) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if cap >= 1 { continue; }
+        let written = written_expression(world.words, &option.value);
+        state.findings.push(check_refusal("NK1400", span, format!("`line_cap: {}` caps every line of standard input at {} bytes, and a line cap is at least 1.", written, cap), vec![String::from("A line longer than its cap fails its step with `io::LineTooLong`, so below 1 every line with a byte in it would fail.")], Some(String::from("Give a cap of at least 1, `io::byte_lines(line_cap: 65536)`, or leave the option out for the default of 1 MiB."))));
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<i64> {
     let known = match state.constant_of(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if known.beyond { return None; }
@@ -1001,6 +1015,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         return check_core_call_named_call(state, world, host, func, &format!("{}(within)", name), &given, &rest, span, filled);
     }
     check_core_call_names(state, world, func, name, args, span);
+    if name == "io::byte_lines" || name == "io::byte_lines(within)" { check_core_a_line_cap(state, world, config, span); }
     if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" { state.a_pointer_operation_outside_unsafe(name, span); }
     if name == "raw::alloc" || name == "raw::alloc_in" || name == "raw::free" {
         state.a_pointer_operation_outside_unsafe(name, span);

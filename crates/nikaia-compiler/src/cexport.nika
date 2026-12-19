@@ -382,7 +382,7 @@ pub fn cx_export(
 	let python = build.python.module(package, prefix, ctx, held, build.any_pause)
 	let node = build.node.module(package, prefix, ctx, held)
 	let java = build.java.module(package, prefix, ctx, held)
-	if build.declarations.len() == 0 {
+	if build.declarations.is_empty() {
 		return null
 	}
 	return CxExported { rust: build.rust, header: header, python: python, node: node, java: java }

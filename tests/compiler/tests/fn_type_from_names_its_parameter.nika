@@ -6,7 +6,7 @@ fn joined(a: String, b: String) -> String {
 }
 
 fn apply(f: fn(a: String, b: String) -> String from a, s: String) -> i64 {
-    return f(s, s).len()
+    return f(s, s).bytes.len()
 }
 
 fn main() throws {

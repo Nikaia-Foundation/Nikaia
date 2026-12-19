@@ -1015,20 +1015,27 @@ impl EmitState {
             out.push(&pad);
             if over_a_list && emit_match_is_otherwise(&arm.pattern) { out.push("#[allow(unreachable_patterns)] "); }
             let key = node_key(&arm.body);
-            if arm.guard.is_none() && !self.looks_inside_a_box(world, &arm.pattern) && self.facts.taking_arms.contains_key(&key) {
+            if arm.guard.is_none() && self.facts.taking_arms.contains_key(&key) {
                 let stand_in = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.taking_arms.get(&key), || "").to_string());
-                self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, false, depth + 1, flow, scope)?;
+                let boxed = self.looks_inside_a_box(world, &arm.pattern);
+                let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, boxed, depth + 1, flow, scope)?;
+                for at in 0..nests {
+                    out.push(if at == 0 { " if " } else { " && " });
+                    out.push(&format!("matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", at));
+                    self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, depth + 1, flow, scope)?;
+                    out.push(")");
+                }
                 out.push(" => ");
                 let mut place = EmitOut::empty();
                 self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
                 let mut place_text = nikaia_std::block::Text::from(place.buf.to_string());
                 if !emit_match_is_variable(value) { place_text = format!("&mut {}", place.buf); }
                 let mut bound = EmitOut::empty();
-                self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, false, depth + 1, flow, scope)?;
+                self.emit_core_arm_pattern_written(world, walk, &mut bound, host, arm, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
                 if emit_match_alternatives(&arm.pattern) { taken = format!("({})", taken); }
                 let lead = format!("let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", taken, place_text, stand_in);
-                self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, 0, &arm.body, depth + 1, flow, scope, &lead)?;
+                self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, nests, &arm.body, depth + 1, flow, scope, &lead)?;
                 out.push(",\n");
                 continue;
             }

@@ -26,7 +26,7 @@ fn main() throws {
     fs::write("src/lib.nika", tmp, lib)
     fs::write("src/beside.nika", tmp, "fn spoil(mut c: Spoiled) {\n    c.cols_out.push(7)\n}\n")
     let out = process::run(nikaia, ["check", "--bounds", "src/lib.nika"]; dir: tmp.path().to_text())
-    for line in f"{out.stdout}{out.stderr}".lines() {
+    for line in out.stdout.lines() {
         if line.contains("self.cols") && line.contains("[") {
             println(line.trim())
         }

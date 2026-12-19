@@ -287,6 +287,8 @@ impl EmitState {
             Item::Fn { name, generics, receiver, args: written_args, config, spread, ret_type, body, is_sync, is_public, can_throw, .. } => {
                 let can_throw = *can_throw; let is_public = *is_public; let is_sync = *is_sync; let name = *name; let spread = *spread;
                 let throws_ = can_throw;
+                let projections = self.emit_item_projections(world, walk, host, generics);
+                walk.projections = projections;
                 let mut args: Vec<FnArg> = vec![];
                 for each in written_args.iter() { if emit_text(world, each.name) != "" { args.push(each.clone()); } }
                 let has_owner = owner_target.is_some();
@@ -692,12 +694,23 @@ impl EmitState {
                 }
                 if has_kept { params.push(format!("__keep: {}nikaia_std::tether::Keep", kept_lt.reference())); }
                 #[allow(unused_mut)] let mut declared: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                let mut projected_bounds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string()))) {
                     if has_dsl { declared.push(String::from("NikaiaDsl")); }
                     declared.reserve(open.iter().size_hint().0); for each in open.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 } else {
                     declared.reserve(generics.iter().size_hint().0); for each in generics.iter() {
                         let mut bounded = self.emit_item_bounded(world, walk, host, each);
+                        let parameter = emit_text(world, each.name);
+                        if parameter.contains('.') {
+                            let projected = nikaia_std::index::or(match *nikaia_std::index::get(&walk.projections, &parameter) {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            }, || nikaia_std::block::Text::from(parameter.replace('.', "::")).into());
+                            let rest = nikaia_std::index::or(bounded.strip_prefix(&*parameter), || "");
+                            if rest != "" { projected_bounds.push(format!("{}{}", projected, rest)); }
+                            continue;
+                        }
                         if walk.specialising.is_some() && self.facts.constructs_by_kind.contains(&(nikaia_std::block::Text::from(key.to_string()), emit_text(world, each.name))) { if bounded.contains(": ") { bounded = format!("{} + ::core::default::Default", bounded); } else { bounded = format!("{}: ::core::default::Default", bounded); } }
                         if walk.specialising.is_none() && self.emit_kind_tested_by_ref(world, &emit_text(world, each.name), &args, (ret_type).as_ref(), body) { if bounded.contains(": ") { bounded = format!("{} + ?Sized", bounded); } else { bounded = format!("{}: ?Sized", bounded); } }
                         declared.push(bounded);
@@ -817,9 +830,9 @@ impl EmitState {
                 if throws_ { ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, channel); } else if ret_type.is_some() { ret = format!(" -> {}", returned); }
                 let a_copy = walk.specialising.is_some() && (walk.slotted || self.copy_substitutes(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.specialising.as_ref().map(|__nikaia_it| __nikaia_it.second.as_str()), || "").to_string())));
                 let weighed = self.facts.weighed_of(&key);
-                if !a_copy && !weighed.is_empty() {
-                    let mut clauses: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                    clauses.reserve_in(weighed.iter().size_hint().0, nikaia_std::block::place::Block); for each in weighed.iter() { clauses.push_in(format!("{}: nikaia_std::block::DeepSize", each), nikaia_std::block::place::Block); }
+                let mut clauses: Vec<String> = projected_bounds.copy_owned();
+                if !a_copy { clauses.reserve(weighed.iter().size_hint().0); for each in weighed.iter() { clauses.push(format!("{}: nikaia_std::block::DeepSize", each)); } }
+                if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = format!("{} where {}", ret, joined);
                 }
@@ -929,11 +942,14 @@ impl EmitState {
                 let mut check_lines: String = String::from("");
                 for each in checks.iter() { check_lines.push_str(&emit_call_failed_check(each)); }
                 let mut harness: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && checks.is_empty() && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(written, body) {
-                    harness = Some(match self.kani_from_callers(&own_name) {
-                        Some(why) => format!("// no harness: {}: {}\n", emitted, why),
-                        None => emit_kani_harness(world, &emitted, &params, &args),
-                    });
+                if self.kani.is_some() && depth == 0 && !has_owner && receiver.is_none() && generics.is_empty() && own_name != "main" && emitted == escaped_name(&own_name) && pausing == "" && !only_in_tests && (params.len() as i64) == args.len() as i64 && self.kani_all_proved(world, host, written, body) {
+                    let contract = self.kani_contract(world, &key, &emitted, &checks, &params, &args, &ret);
+                    if contract.2 {
+                        out.push(&contract.0);
+                        let made = emit_kani_harness(world, &emitted, &params, &args, contract.1);
+                        if contract.1 && made.starts_with("#[cfg(kani)]") { walk.kani_contracted.insert(nikaia_std::block::Text::from(emitted.to_string())); }
+                        harness = Some(made);
+                    } else { harness = Some(contract.0); }
                 }
                 let kani_outer = nikaia_std::block::Text::from(walk.kani_function.to_string());
                 let kani_before = walk.kani_unwound.len() as i64;
@@ -1697,13 +1713,30 @@ pub(crate) fn emit_fn_a_match_by_value(world: &EmitWorld<'_, '_, '_, '_, '_>, ty
 impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn kani_all_proved(&self, written: &Spanned<Item>, body: &Block) -> bool {
+    pub(crate) fn kani_all_proved<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, host: &H, written: &Spanned<Item>, body: &Block) -> bool {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut nodes: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for expr in visited_in_block(body) { nodes.insert(node_key(expr)); }
+        let mut sites = 0;
+        for expr in visited_in_block(body) {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            nodes.insert(node_key(expr));
+            match expr {
+                Expr::Call { func, args, .. } => {
+                    let func = nikaia_std::boxed::open(func);
+                    let callee = match self.emit_call_checked_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                    handed.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { handed.push_in(host.written(arg), nikaia_std::block::place::Block); }
+                    let reach = match self.facts.reaches.get(&(callee, nikaia_std::block::Text::from(handed.join(", ")))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    match reach {
+                        CallReach::Proved => { sites += 1; },
+                        _ => { return false; },
+                    }
+                },
+                _ => { },
+            }
+        }
         let start = written.span.start as i64;
         let end = written.span.end as i64;
-        let mut sites = 0;
         for at in self.facts.list_indices.iter() {
             let at = *at;
             if nodes.contains(&at) {
@@ -1734,22 +1767,56 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn kani_from_callers(&self, name: &str) -> Option<&'static str> {
-        let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        for row in proven.derived.iter() {
-            if nikaia_std::index::or(row.split("\t").nth(0), || "") != name { continue; }
-            let claims = nikaia_std::index::or(row.split("\t").nth(1), || "");
-            if claims == "" { continue; }
-            if claims.contains(".capacity()") { return Some("proved from the caller's room"); }
-            return Some("proved from its callers");
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn kani_contract(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, emitted: &str, checks: &[PreconditionCheck], params: &[String], args: &[FnArg], ret: &str) -> (String, bool, bool) {
+        let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), false, true) };
+        #[allow(unused_mut)] let mut wholes: Vec<String> = vec![];
+        #[allow(unused_mut)] let mut lists: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes;
+        let mut writes = false;
+        for at in 0..params.len() as i64 {
+            let spelled = match (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).split(": ").nth(1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if spelled.starts_with("&mut ") { writes = true; }
+            let name = nikaia_std::block::Text::from(world.words.resolve((&args[(at) as usize]).name).to_string());
+            if emit_kani_whole(spelled) { wholes.push(name); } else if emit_kani_argument(spelled).is_some() { lists.push(name); }
         }
-        None
+        let mut lines: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
+        #[allow(unused_mut)] let mut requires: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
+        for each in checks.iter() { if !nikaia_std::list::contains(&requires, &each.rust) { requires.push_in(nikaia_std::block::Text::from(each.rust.to_string()), nikaia_std::block::place::Block); } }
+        for row in proven.derived.iter() {
+            if nikaia_std::index::or(row.split("\t").nth(0), || "") != key { continue; }
+            for claim in nikaia_std::index::or(row.split("\t").nth(1), || "").split(", ") {
+                if AsRef::<str>::as_ref(&(claim)) == AsRef::<str>::as_ref(&("")) { continue; }
+                match emit_kani_claim(claim, &wholes, &lists, false) {
+                    Some(rust) => { if !nikaia_std::list::contains(&requires, &rust) { requires.push_in(rust, nikaia_std::block::place::Block); } },
+                    None => { { use ::core::fmt::Write as _; let _ = lines.write_fmt(format_args!("// no contract: {}: requires {}\n", emitted, claim)); }; },
+                }
+            }
+        }
+        let returns_whole = emit_kani_whole(nikaia_std::index::or(ret.strip_prefix(" -> "), || ""));
+        let mut ensures: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut wholes = wholes; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists; #[allow(unused_mut, clippy::redundant_locals)] let mut requires = requires;
+        for claim in nikaia_std::index::or(match self.kani_ensures.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            match emit_kani_claim(&claim, &wholes, &lists, returns_whole) {
+                Some(rust) => { ensures.push_in(rust, nikaia_std::block::place::Block); },
+                None => { { use ::core::fmt::Write as _; let _ = lines.write_fmt(format_args!("// no contract: {}: ensures {}\n", emitted, claim)); }; },
+            }
+        }
+        let contracted = !requires.is_empty() || !ensures.is_empty();
+        if contracted && writes { return (format!("// no harness: {}: its contract waits for its frame\n", emitted), false, false); }
+        let weakened = self.kani_weaken == emitted;
+        let mut written: String = String::from("");
+        if weakened && contracted { written.push_str("#[cfg_attr(kani, kani::requires(true))]\n"); }
+        for each in requires.iter() { if !weakened { { use ::core::fmt::Write as _; let _ = written.write_fmt(format_args!("#[cfg_attr(kani, kani::requires({}))]\n", each)); }; } }
+        for each in ensures.iter() { { use ::core::fmt::Write as _; let _ = written.write_fmt(format_args!("#[cfg_attr(kani, kani::ensures(|result| {}))]\n", each)); }; }
+        (format!("{}{}", lines, written), contracted, true)
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str, params: &[String], args: &[FnArg]) -> String {
+pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str, params: &[String], args: &[FnArg], contracted: bool) -> String {
     let mut lets: String = String::from("");
     let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in 0..params.len() as i64 {
@@ -1767,7 +1834,82 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
         }
     }
     let call = nikaia_std::block::Text::from(handed.join(", "));
-    format!("#[cfg(kani)]\n#[kani::proof]\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", name, lets, name, call)
+    let proof = if contracted { format!("kani::proof_for_contract({})", name) } else { String::from("kani::proof") };
+    format!("#[cfg(kani)]\n#[{}]\n{}{}\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n}}\n", proof, EMIT_KANI_STUBS, name, name, lets, name, call)
+}
+
+pub const EMIT_KANI_STUBS: &str = "// nikaia-kani-stubs: ";
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn emit_kani_whole(spelled: &str) -> bool { matches!(spelled, "i8" | "i16" | "i32" | "i64" | "i128" | "isize" | "u8" | "u16" | "u32" | "u64" | "u128" | "usize") }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn emit_kani_claim(text: &str, wholes: &[String], lists: &[String], result: bool) -> Option<String> {
+    #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let tokens = match emit_kani_tokens(text) { Some(__nikaia_value) => __nikaia_value, None => return None }; #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
+    for token in tokens.iter() {
+        let byte = match token.bytes().next() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let first = byte as i64;
+        let is_word = first >= 48 && first <= 57 || first >= 65 && first <= 90 || first >= 97 && first <= 122 || first == 95;
+        if !is_word {
+            match AsRef::<str>::as_ref(&token) {
+                "(" | ")" | "+" | "-" | "*" | "<" | "<=" | ">" | ">=" | "==" | "!=" | "&&" | "||" | "!" => { parts.push_in(nikaia_std::block::Text::from(token.to_string()), nikaia_std::block::place::Block); },
+                _ => { return None; },
+            }
+            continue;
+        }
+        if first >= 48 && first <= 57 {
+            if token.bytes().any(|b| { (b as i64) < 48 || (b as i64) > 57 }) { return None; }
+            parts.push_in(format!("{}i128", token), nikaia_std::block::place::Block);
+        } else if token == "and" { parts.push_in(String::from("&&"), nikaia_std::block::place::Block); } else if token == "or" { parts.push_in(String::from("||"), nikaia_std::block::place::Block); } else if token == "true" || token == "false" { parts.push_in(nikaia_std::block::Text::from(token.to_string()), nikaia_std::block::place::Block); } else if token == "result" && result { parts.push_in(String::from("(*result as i128)"), nikaia_std::block::place::Block); } else if nikaia_std::list::contains(&wholes, &token) { parts.push_in(format!("({} as i128)", token), nikaia_std::block::place::Block); } else {
+            let list = match token.strip_suffix(".len()") { Some(__nikaia_value) => __nikaia_value, None => match token.strip_suffix(".capacity()") { Some(__nikaia_value) => __nikaia_value, None => return None } };
+            if !nikaia_std::list::contains(&lists, &list) { return None; }
+            parts.push_in(format!("({} as i128)", token), nikaia_std::block::place::Block);
+        }
+    }
+    if parts.is_empty() { return None; }
+    Some(format!("({})", nikaia_std::block::Text::from(parts.join(" "))))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn emit_kani_tokens(text: &str) -> Option<Vec<String>> {
+    let mut tokens: Vec<String> = vec![];
+    let mut start = 0;
+    let mut kind = 0;
+    let mut at = 0;
+    for b in text.bytes() {
+        let c = b as i64;
+        let word = c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122 || c == 95 || c == 46;
+        let operator = c == 60 || c == 62 || c == 61 || c == 33 || c == 38 || c == 124 || c == 43 || c == 45 || c == 42;
+        let call = kind == 1 && (c == 40 || c == 41 && at > 0 && (*(&text.as_bytes()[nikaia_std::index::at(at - 1)]) as i64) == 40);
+        let now = if word || call { 1 } else if operator { 2 } else { 0 };
+        if now != kind || kind == 0 {
+            if kind != 0 {
+                let piece: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(start..at))) {
+                    Ok(value) => value,
+                    Err(_error) => { return None; },
+                };
+                tokens.push(format!("{}", piece));
+            }
+            start = at;
+            kind = now;
+            if now == 0 { if c == 40 { tokens.push(String::from("(")); } else if c == 41 { tokens.push(String::from(")")); } else if c != 32 { return None; } }
+        }
+        at += 1;
+    }
+    if kind != 0 {
+        let piece: &str = match nikaia_std::bytes::text_of_a_cut(&*text, nikaia_std::index::get(&text.as_bytes(), nikaia_std::index::at(start..at))) {
+            Ok(value) => value,
+            Err(_error) => { return None; },
+        };
+        tokens.push(format!("{}", piece));
+    }
+    Some(tokens)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1784,7 +1926,6 @@ pub(crate) fn emit_kani_scalar_lists(world: &EmitWorld<'_, '_, '_, '_, '_>, para
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn emit_kani_argument(spelled: &str) -> Option<(String, String)> {
     if emit_kani_scalar(spelled) { return Some((format!("kani::any::<{}>()", spelled), String::from(""))); }
     let forms: Vec<(&'static str, &'static str, &'static str)> = nikaia_std::block::List::from_array_in([("&[", "]", "&"), ("&mut [", "]", "&mut "), ("&Vec<", ">", "&"), ("&mut Vec<", ">", "&mut "), ("Vec<", ">", "")], nikaia_std::block::place::Block);

@@ -1518,12 +1518,12 @@ fn tuple_text_words(
 
 /// A tuple's part as a field name writes it, `t.1`, or -1.
 fn tier_part_index(field: ref String) -> i64 {
-	if field.len() == 0 {
+	if field.is_empty() {
 		return -1
 	}
 	let mut at = 0
 	for c in field.scalars {
-		if c < '0' || c > '9' || field.len() > 4 {
+		if c < '0' || c > '9' || field.bytes.len() > 4 {
 			return -1
 		}
 		at = at * 10 + (c as i64 - 48)
@@ -5109,7 +5109,7 @@ fn tie_leaves(
 		if back
 			&& tie.depth == 0
 			&& tie.through_text
-			&& tie.from.len() > 0
+			&& !tie.from.is_empty()
 			&& !result_plain_text(ask, walk) {
 				walk.flows.lent_back.insert((tie.word.clone(), tie.from.clone()))
 			}
@@ -8243,6 +8243,10 @@ fn items_kinds(items: ref Vec[Expr], ask: ref TierAsk, mut walk: TierWalk) -> Ki
 }
 
 fn field_kinds(expr: ref Expr, base: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
+	// **A field read reads its base**, as a method's receiver and a cut do
+	// (ADR-views-v5 D5, ADR-320 D11, #4090): `a.bytes` names `a` for no
+	// keeping, so `let n = a.bytes; let t = a; return t` still lends `a`.
+	walk.read_here = true
 	let whole = tier_expr(base, ask, walk)
 	let place = place_of(expr, ask, walk)
 	if place == null {

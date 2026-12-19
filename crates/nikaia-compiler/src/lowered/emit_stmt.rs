@@ -307,7 +307,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Stmt, span: &Span, depth: i64, tail: &EmitTail, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let mark = out.buf.len() as i64;
+        let mark = out.buf.as_bytes().len() as i64;
         let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark };
         walk.declare_at = -1;
         let kept = walk.async_kept.len() as i64;
@@ -1420,7 +1420,7 @@ impl EmitState {
     pub(crate) fn emit_stmt_proven_read<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, base: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         out.push("*");
         out.open_unsafe();
-        if self.a_lent_fixed_array(world, &scope.function, base) { out.push("nikaia_std::proven::read(&*"); } else { out.push("nikaia_std::proven::read(&"); }
+        if self.a_lent_fixed_array(world, &scope.function, base) || self.facts.lent_fixed_arrays.contains(&node_key(base)) { out.push("nikaia_std::proven::read(&*"); } else { out.push("nikaia_std::proven::read(&"); }
         self.emit_expr(world, walk, out, host, base, depth, flow.place(), scope)?;
         out.push(", __nikaia_at)");
         out.close_unsafe();
@@ -1621,9 +1621,11 @@ impl EmitState {
             let mut enveloped = false;
             let mut inside = scope.clone();
             let timed = self.emit_catch_is_a_timed_read(iter);
+            let byte_walk = nikaia_std::index::or(call_callee_name(world.words, world.aliases, iter), || "".into()) == "io::byte_lines";
             if name != "_" && (timed || self.facts.boxed_step_loops.contains(&at)) {
                 let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
-                if timed && own != "" && self.emit_sum_holds_a_read_failed(&own) {
+                let takes_the_step = !byte_walk || self.emit_sum_holds_a_line_too_long(&own);
+                if timed && own != "" && self.emit_sum_holds_a_read_failed(&own) && takes_the_step {
                     opening = Some(format!("let {}: {}{} = {}.into();", name, self.sum_root(), own, name));
                     inside = EmitScope { caught_sum: Some(own), ..scope.clone() };
                 } else {
