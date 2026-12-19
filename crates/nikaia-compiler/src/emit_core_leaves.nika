@@ -664,7 +664,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let reopening = self.emit_core_guard_reopening(world, host, pattern, guard)
-		if reopening.len() == 0 {
+		if reopening.is_empty() {
 			self.emit_expr(world, walk, out, host, guard, depth, flow, scope)
 			return
 		}

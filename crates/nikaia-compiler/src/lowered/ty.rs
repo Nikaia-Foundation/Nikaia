@@ -779,7 +779,7 @@ pub(crate) fn a_sequence(written: &str, word: &str, parallel: bool) -> Option<Ty
 }
 
 pub(crate) fn a_name(rest: &str, view: bool) -> Ty {
-    if rest.starts_with('$') && rest.len() > 1 { return Ty::Var { name: cut(rest, 1, 0), view }; }
+    if rest.starts_with('$') && rest.as_bytes().len() > 1 { return Ty::Var { name: cut(rest, 1, 0), view }; }
     if view && rest == TEXT { return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; }
     if rest == "char" { return Ty::Named { name: String::from("scalar"), args: vec![], view }; }
     if !rest.ends_with(']') { return Ty::Named { name: nikaia_std::block::Text::from(rest.to_string()), args: vec![], view }; }

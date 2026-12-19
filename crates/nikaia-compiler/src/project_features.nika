@@ -347,7 +347,7 @@ fn features_items(lines: ref Vec[String]) -> Vec[FeatureItem] {
 		if current < 0 {
 			if open { continue }
 			let trimmed = lines[i].trim()
-			if trimmed.len() == 0
+			if trimmed.is_empty()
 				|| trimmed.starts_with("//")
 				|| trimmed.starts_with("/*")
 				|| trimmed.starts_with("#!") {
@@ -500,7 +500,7 @@ fn features_roots(
 	let mut implied: Vec[String] = []
 	let mut offered: Vec[String] = [package.clone()]
 	for item in items {
-		if item.public && item.name.len() > 0 && !item.name.starts_with("__") {
+		if item.public && !item.name.is_empty() && !item.name.starts_with("__") {
 			offered.push(f"{package}::{item.name}")
 		}
 		let path = features_reader_path(item.name) ?? continue
@@ -518,7 +518,7 @@ fn features_roots(
 				let offered_item = !items[at].name.starts_with("__")
 					|| features_reader_path(items[at].name) != null
 				if items[at].public
-					&& items[at].name.len() > 0
+					&& !items[at].name.is_empty()
 					&& offered_item
 					&& items[at].kind != "use" {
 						roots.push(at)
@@ -589,7 +589,7 @@ fn features_dependency_keys(manifest: ref String) -> Vec[String] {
 		if !inside || !line.contains("=") || line.starts_with("#") { continue }
 		let key = line.split("=").next() ?? ""
 		let key = key.trim().replace("\"", "")
-		if key.len() > 0 && key != "nikaia-std" { keys.push(key) }
+		if !key.is_empty() && key != "nikaia-std" { keys.push(key) }
 	}
 	return keys
 }
@@ -658,7 +658,7 @@ fn features_applied(
 			}
 			if names.len() == 0 { continue }
 			condition = features_condition(names)
-			if items[at].name.len() > 0 { homes.push((items[at].name.clone(), names[0].clone())) }
+			if !items[at].name.is_empty() { homes.push((items[at].name.clone(), names[0].clone())) }
 		}
 		let first = items[at].first
 		lines[first] = f"#[cfg({condition})] {lines[first]}"
@@ -772,12 +772,12 @@ fn features_readers_sent(
 				if one.name != feature { continue }
 				for written in one.entries {
 					let full = f"{package}::{path}"
-					if entry.len() == 0 && (written == full || full.starts_with(f"{written}::")) {
+					if entry.is_empty() && (written == full || full.starts_with(f"{written}::")) {
 						entry = written.clone()
 					}
 				}
 			}
-			let holds = if field.len() > 0 { f"`{owner}.{field}` holds" } else { "it is" }
+			let holds = if !field.is_empty() { f"`{owner}.{field}` holds" } else { "it is" }
 			if copies {
 				throw FeaturesRefusal {
 					code: "NK1345",
@@ -870,7 +870,7 @@ pub fn features_kept(
 	let mut kept: Vec[String] = []
 	for at in 0..<reach.items.len() {
 		let item = reach.items[at]
-		if item.name.len() == 0 || item.kind == "use" || kept.contains(item.name) { continue }
+		if item.name.is_empty() || item.kind == "use" || kept.contains(item.name) { continue }
 		let mut inside = reach.core[at]
 		for k in 0..<reach.resolved.len() {
 			if reach.reached[k][at] && wanted.contains(reach.resolved[k].name) { inside = true }
@@ -936,7 +936,7 @@ fn features_reach(
 	let mut items = features_items(lines)
 	let mut named: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 	for at in 0..<items.len() {
-		if items[at].name.len() > 0 && items[at].kind != "use" {
+		if !items[at].name.is_empty() && items[at].kind != "use" {
 			named.entry(items[at].name.clone()).or_insert([]).push(at)
 		}
 		for method in items[at].methods {
@@ -1093,26 +1093,26 @@ fn features_span(toml: ref String, feature: ref String, entry: ref String) -> Sp
 			inside = trimmed == "[features]"
 			if inside { header = offset }
 			if trimmed == "[build]" { build = offset }
-		} else if inside && feature.len() > 0 {
+		} else if inside && !feature.is_empty() {
 			let key = trimmed.split("=").next() ?? ""
 			let key = key.trim().replace("\"", "")
 			if key == feature {
-				let indent = line.len() - line.trim_start().len()
-				if entry.len() > 0 {
+				let indent = line.bytes.len() - line.trim_start().bytes.len()
+				if !entry.is_empty() {
 					let quoted = f"\"{entry}\""
 					match line.find(quoted) {
 						null => {},
 						found => {
 							let start = offset + line.before(found.start).bytes.len()
-							return Span { start: start as u32, end: (start + quoted.len()) as u32 }
+							return Span { start: start as u32, end: (start + quoted.bytes.len()) as u32 }
 						},
 					}
 				}
 				let start = offset + indent
-				return Span { start: start as u32, end: (start + feature.len()) as u32 }
+				return Span { start: start as u32, end: (start + feature.bytes.len()) as u32 }
 			}
 		}
-		offset += line.len() + 1
+		offset += line.bytes.len() + 1
 	}
 	if header < 0 {
 		header = build

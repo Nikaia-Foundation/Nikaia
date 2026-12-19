@@ -1341,6 +1341,13 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     on = check_core_method_declared_walk(world, &name, on, &bound);
     if before != on { check_core_stmt_declared_reached(state, &before, &on); }
     state.open_receiver_placed(world, receiver, &on, span);
+    if name == "len" && args.is_empty() && config.is_empty() {
+        let text = match on {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); safe && check_core_method_text_receiver(inner) },
+            _ => check_core_method_text_receiver(&on),
+        };
+        if text { state.a_text_length(world, expr, receiver, safe, span); }
+    }
     if safe {
         let mut unknown = false;
         let mut plain = true;

@@ -612,7 +612,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		let mark = out.buf.len()
+		let mark = out.buf.bytes.len()
 		// A tail wrapped in `Ok(` declares before the wrapper (#3081).
 		let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark }
 		walk.declare_at = -1

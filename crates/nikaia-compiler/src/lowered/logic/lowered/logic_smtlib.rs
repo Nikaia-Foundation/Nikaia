@@ -120,7 +120,7 @@ pub(crate) fn lg_show(sexp: &LgSexp) -> String {
 }
 
 pub(crate) fn lg_unquoted(name: &str) -> String {
-    if name.len() >= 2 && name.starts_with('|') && name.ends_with('|') {
+    if name.as_bytes().len() >= 2 && name.starts_with('|') && name.ends_with('|') {
         let opened: String = nikaia_std::block::Text::from(nikaia_std::index::or(name.strip_prefix('|'), || "").to_string());
         return nikaia_std::block::Text::from(nikaia_std::index::or(opened.strip_suffix('|'), || "").to_string());
     }

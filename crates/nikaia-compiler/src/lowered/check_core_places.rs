@@ -185,12 +185,14 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     let read = check_core_expr(state, world, host, base, span);
     let seen_base = read.is_seen();
     let on = read.unseen();
+    let field: String = format!("{}", world.words.resolve(name));
+    let coalesced = matches!(base, Expr::Coalesce { .. });
+    if coalesced && !safe && check_core_method_text_receiver(&unviewed_type(&on)) && (field == "bytes" || field == "scalars" || field == "graphemes") { state.a_pending_coalesce_is_lent(base); }
     let owned_result = match on {
         Ty::Named { view, .. } => !view,
         _ => false,
     };
     if owned_result && check_core_places_a_call(base) { state.flow.owned_call_bases.insert(id_of(base) as i64); }
-    let field: String = format!("{}", world.words.resolve(name));
     match unviewed_type(&on) {
         Ty::Named { name: ref held, .. } => {
             state.facts.field_owners.insert(id_of(base) as i64, nikaia_std::block::Text::from(held.to_string()));

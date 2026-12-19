@@ -872,7 +872,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
     rust.push_str("\n");
     for at in 0..packages.len() as i64 {
         if (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() { continue; }
-        let body = host.emit_unit(at, &provenance, rust.len() as i64)?;
+        let body = host.emit_unit(at, &provenance, rust.as_bytes().len() as i64)?;
         rust.push_str(&body);
         rust.push_str("\n");
     }

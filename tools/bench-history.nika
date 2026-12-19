@@ -110,7 +110,7 @@ fn flag(words: Vec[String], name: String) -> String {
 
 fn needed(words: Vec[String], name: String) -> String throws {
 	let value = flag(words, name)
-	if value.len() == 0 {
+	if value.is_empty() {
 		fail(f"{name} is needed")
 	}
 	return value
@@ -121,7 +121,7 @@ fn lines(body: String) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for line in body.split("\n") {
 		let bare = line.trim_end()
-		if bare.len() > 0 {
+		if !bare.is_empty() {
 			out.push(bare.clone())
 		}
 	}
@@ -167,7 +167,7 @@ fn append(words: Vec[String]) throws {
 	let date = needed(words, "--date")
 	let commit = needed(words, "--commit")
 	let version = needed(words, "--version")
-	if date.len() != 10 || day_number(date) < 0 {
+	if date.bytes.len() != 10 || day_number(date) < 0 {
 		fail(f"--date {date} is not a date like 2026-11-23")
 	}
 	let mut added: Vec[Row] = []
@@ -476,7 +476,7 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 			} else if r.variant == "rust" || r.variant == "rust-safe" || is_native(r.variant) {
 				line = r.variant.clone()
 			}
-			if line.len() > 0 {
+			if !line.is_empty() {
 				out.push(point(r.date, r.suite, r.case, line, r.instructions, false))
 			}
 			continue
@@ -732,12 +732,12 @@ fn suite_title(suite: String) -> String {
 fn legend(lines: Vec[String], ringed: bool, about: String) -> String {
 	let key = "<svg width=\"24\" height=\"10\" viewBox=\"0 0 24 10\" aria-hidden=\"true\">"
 	let mut out = "<figcaption class=\"bench-legend\">"
-	if about.len() > 0 {
+	if !about.is_empty() {
 		out.push_str(f"<span class=\"bench-note\">{escaped(about)}</span>")
 	}
 	for line in lines {
 		let dash = dash_of(lines, line)
-		let dashed = if dash.len() > 0 { f" stroke-dasharray=\"{dash}\"" } else { "" }
+		let dashed = if !dash.is_empty() { f" stroke-dasharray=\"{dash}\"" } else { "" }
 		out.push_str(f"<span>{key}<line x1=\"0\" y1=\"5\" x2=\"24\" y2=\"5\" class=\"{class_of(lines, line)}\" stroke-width=\"2\"{dashed}/></svg>{escaped(line_label(line))}</span>")
 	}
 	if ringed {
@@ -893,7 +893,7 @@ fn panel(all: Vec[Point], suite: String, case: String, first: i64, last: i64) ->
 			out.push_str(f"<circle cx=\"{x_end}\" cy=\"{y_end}\" r=\"4.5\" class=\"{class}f\"/>\n")
 		} else {
 			let dash = dash_of(lines, line)
-			let dashed = if dash.len() > 0 { f" stroke-dasharray=\"{dash}\"" } else { "" }
+			let dashed = if !dash.is_empty() { f" stroke-dasharray=\"{dash}\"" } else { "" }
 			out.push_str(f"<path d=\"{path}\" fill=\"none\" class=\"{class}\" stroke-width=\"2\"{dashed}/>\n")
 		}
 		out.push_str(marks)
@@ -934,7 +934,7 @@ fn chart(all: Vec[Point], first: i64, last: i64, rows: Vec[Row]) -> String {
 			out.push_str("</figure>\n")
 			if is_game(suite) {
 				for figure in [time_panel(rows, case, first, last), time_bars(rows, case)] {
-					if figure.len() > 0 {
+					if !figure.is_empty() {
 						out.push_str(f"<figure class=\"bench-panel\">\n{figure}</figure>\n")
 					}
 				}
@@ -1101,7 +1101,7 @@ fn fastest_of(timed: Vec[Timed], day: i64) -> String {
 	let mut least = 0
 	for t in timed {
 		if t.day != day { continue }
-		if best.len() == 0 || t.ratio < least || (t.ratio == least && t.line < best) {
+		if best.is_empty() || t.ratio < least || (t.ratio == least && t.line < best) {
 			best = t.line.clone()
 			least = t.ratio
 		}
@@ -1206,7 +1206,7 @@ fn time_panel(rows: Vec[Row], case: String, first: i64, last: i64) -> String {
 	let mut named_y = plot_top() + 9
 	for day in dates {
 		let now = fastest_of(timed, day)
-		if before.len() > 0 && now != before {
+		if !before.is_empty() && now != before {
 			let x = x_of(day, first, last)
 			out.push_str(f"<line x1=\"{x}\" y1=\"{plot_top()}\" x2=\"{x}\" y2=\"{bottom}\" class=\"bh-x\" stroke-dasharray=\"3 3\"/>\n")
 			named_y = if x - named_x < 70 && named_y == plot_top() + 9 { plot_top() + 20 } else {
@@ -1285,12 +1285,12 @@ fn time_bars(rows: Vec[Row], case: String) -> String {
 	let mut newest = String()
 	for r in rows {
 		if is_game(r.suite) && r.case == case && r.variant == "time-full"
-			&& (newest.len() == 0 || day_number(r.date) > day_number(newest))
+			&& (newest.is_empty() || day_number(r.date) > day_number(newest))
 		{
 			newest = r.date.clone()
 		}
 	}
-	if newest.len() == 0 { return String() }
+	if newest.is_empty() { return String() }
 	let mut left: Vec[Timed] = []
 	for r in rows {
 		if is_game(r.suite) && r.case == case && r.date == newest && r.variant.starts_with("time:")
@@ -1436,7 +1436,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		}
 	}
 	let mut compiler = ""
-	if rustc.len() > 0 {
+	if !rustc.is_empty() {
 		compiler = f" and {rustc}"
 	}
 	let counted = f"Counted on {newest} at commit `{commit}` with Nikaia {version}{compiler}"
@@ -1446,21 +1446,21 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		out.push_str(game_table(rows, cases, newest, counted))
 	}
 	let yaml = yaml_part(rows, newest, counted)
-	if yaml.len() > 0 {
-		if out.len() > 0 {
+	if !yaml.is_empty() {
+		if !out.is_empty() {
 			out.push_str("\n")
 		}
 		out.push_str(f"### YAML: the yaml package vs. the fastest Rust YAML library\n\n{yaml}")
 	}
 	let brc = brc_table(rows, newest, false)
-	if brc.len() > 0 {
-		if out.len() > 0 {
+	if !brc.is_empty() {
+		if !out.is_empty() {
 			out.push_str("\n")
 		}
 		out.push_str(f"### 1BRC: each Nikaia program vs. the fastest Rust program of its kind\n\nPer row of a run of 1 000 000 rows. {counted} (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.\n\n")
 		for c in comparisons() {
 			let compared = brc_comparison_table(rows, newest, c)
-			if compared.len() == 0 { continue }
+			if compared.is_empty() { continue }
 			let beside = if c.against == "unsafe" {
 				" The C++ program `1brc-simd` is shown beside it, not counted as the opponent."
 			} else {
@@ -1472,8 +1472,8 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		out.push_str(brc)
 	}
 	let solver = solver_part(rows, newest, commit, version, solvers)
-	if solver.len() > 0 {
-		if out.len() > 0 {
+	if !solver.is_empty() {
+		if !out.is_empty() {
 			out.push_str("\n")
 		}
 		out.push_str(f"### Solver: the Nikaia solver vs. z3 and cvc5\n\n{solver}")
@@ -1487,7 +1487,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 // (#3404).
 fn yaml_part(rows: Vec[Row], newest: String, counted: String) -> String {
 	let yaml = yaml_table(rows, newest)
-	if yaml.len() == 0 { return String() }
+	if yaml.is_empty() { return String() }
 	return f"{counted} (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.\n\n{yaml}"
 }
 
@@ -1503,9 +1503,9 @@ fn solver_part(
 	solvers: String,
 ) -> String {
 	let solver = solver_table(rows, newest)
-	if solver.len() == 0 { return String() }
+	if solver.is_empty() { return String() }
 	let mut against = ""
-	if solvers.len() > 0 {
+	if !solvers.is_empty() {
 		against = f" against {solvers}"
 	}
 	let wrongly = if any_wrong(rows, newest) { ", and the files each answered wrongly" } else {
@@ -1983,10 +1983,10 @@ fn per_row(n: i64, places: i64) -> String {
 fn brc_program_cell(p: BrcProgram) -> String {
 	let name = if p.code { f"<code>{escaped(p.name)}</code>" } else { escaped(p.name) }
 	let mut out = f"<td>{name}"
-	if p.link.len() > 0 {
+	if !p.link.is_empty() {
 		out.push_str(f" · <a href=\"{p.link}\">code</a>")
 	}
-	if p.author.len() > 0 {
+	if !p.author.is_empty() {
 		let star = if p.patched { "*" } else { "" }
 		out.push_str(f"<br>by {escaped(p.author)}{star}")
 	}
@@ -2133,7 +2133,7 @@ fn brc_comparison_table(rows: Vec[Row], newest: String, c: Comparison) -> String
 		}
 		body.push_str(f"<tr>{cells}</tr>\n")
 	}
-	if body.len() == 0 { return String() }
+	if body.is_empty() { return String() }
 	return f"{table_head(heads, 2)}{body}{table_end()}"
 }
 
@@ -2143,7 +2143,7 @@ fn brc_comparison_table(rows: Vec[Row], newest: String, c: Comparison) -> String
 // the study's marked table; empty when the day holds no 1BRC row.
 fn brc_study(rows: Vec[Row], newest: String, rustc: String) -> String {
 	let brc = brc_table(rows, newest, true)
-	if brc.len() == 0 { return String() }
+	if brc.is_empty() { return String() }
 	let mut commit = String()
 	let mut version = String()
 	for r in rows {
@@ -2152,7 +2152,7 @@ fn brc_study(rows: Vec[Row], newest: String, rustc: String) -> String {
 			version = r.version.clone()
 		}
 	}
-	let compiler = if rustc.len() > 0 { f" and {escaped(rustc)}" } else { "" }
+	let compiler = if !rustc.is_empty() { f" and {escaped(rustc)}" } else { "" }
 	let mut out = f"<p>Counted on {newest} at commit <code>{escaped(commit)}</code> with Nikaia {escaped(version)}{compiler}, by <code>benches/brc/brc.nika -- 1000000 --tsv</code>: the instructions and mispredicted branches of a run of 1 000 000 rows divided by its rows, so the start-up cost is in them, at 16 codegen units. The Nikaia programs run on one core, the human-written ones on every core, whose count is the work of all of them. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.</p>\n"
 	out.push_str(f"<div style=\"overflow-x:auto\">\n{brc}</div>\n")
 	return out
@@ -2293,7 +2293,7 @@ fn leading(words: Vec[String]) throws {
 			out.push_str(f"leading\t{level}\tsafe\t{won}\t{counted}\n")
 		}
 	}
-	if out.len() == 0 {
+	if out.is_empty() {
 		fail(f"{run} holds no benchmark with a safe Nikaia program and a Rust one")
 	}
 	print(out)
@@ -2316,7 +2316,7 @@ fn bar_row(label: String, title: String, share: String, value: String) -> String
 fn newest_of(rows: Vec[Row], suite: String) -> (Vec[Row], String) {
 	let mut day = String()
 	for r in rows {
-		if r.suite == suite && (day.len() == 0 || day_number(r.date) > day_number(day)) {
+		if r.suite == suite && (day.is_empty() || day_number(r.date) > day_number(day)) {
 			day = r.date.clone()
 		}
 	}
@@ -2408,7 +2408,7 @@ fn progress(rows: Vec[Row]) -> String {
 			),
 		))
 	}
-	if out.len() == 0 { return out }
+	if out.is_empty() { return out }
 	return f"<div class=\"progress-bars\">\n{out}</div>\n"
 }
 
@@ -2463,7 +2463,7 @@ fn page(words: Vec[String]) throws {
 	// The sections of the libraries and the prover page (#3404), each alone,
 	// empty when the newest day holds none of its rows.
 	let stamp = newest_stamp(rows, newest)
-	let compiler = if rustc.len() > 0 { f" and {rustc}" } else { "" }
+	let compiler = if !rustc.is_empty() { f" and {rustc}" } else { "" }
 	let counted = f"Counted on {newest} at commit `{stamp[0]}` with Nikaia {stamp[1]}{compiler}"
 	fs::write(f"{dir}/table-yaml.md", here(), yaml_part(rows, newest, counted))
 	fs::write(

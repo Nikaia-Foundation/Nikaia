@@ -241,8 +241,8 @@ pub(crate) fn reread_compares(op: &BinaryOp) -> bool { matches!(op, BinaryOp::Eq
 pub(crate) fn reread_ascii_char(expr: &Expr) -> bool {
     match expr {
         Expr::LitChar(text, _) => {
-            if text.len() == 1 { return *unsafe { nikaia_std::proven::read(&text.as_bytes(), (0) as usize) } < 128; }
-            return text.len() == 2 && text.starts_with("\\");
+            if text.as_bytes().len() == 1 { return *unsafe { nikaia_std::proven::read(&text.as_bytes(), (0) as usize) } < 128; }
+            return text.as_bytes().len() == 2 && text.starts_with("\\");
         },
         _ => { },
     }
@@ -258,7 +258,7 @@ pub(crate) fn reread_ascii_text(expr: &Expr) -> i64 {
                 let b = *b;
                 if b >= 128 { return -1; }
             }
-            return text.len() as i64;
+            return text.as_bytes().len() as i64;
         },
         _ => { },
     }

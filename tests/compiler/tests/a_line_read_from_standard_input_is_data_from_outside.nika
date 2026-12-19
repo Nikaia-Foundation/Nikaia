@@ -6,7 +6,7 @@ use std::io
 
 fn main() throws {
     let line = io::read_line() ?? ""
-    assert(line.len() > 0)
+    assert(line.bytes.len() > 0)
     let body = io::read_exact(4)
     assert(body.len() == 4)
     println(line)

@@ -130,7 +130,7 @@ fn syntax_test(key: String) throws {
 		let name = entry.to_text()
 		if !name.ends_with(".nika") { continue }
 		if name.to_lowercase().contains(by_name.clone()) {
-			let n = fs::read_to_string(name, tests).len()
+			let n = fs::read_to_string(name, tests).bytes.len()
 			if best == "" || n < best_len {
 				best = name
 				best_len = n
@@ -138,9 +138,9 @@ fn syntax_test(key: String) throws {
 		} else if best == "" {
 			let text = fs::read_to_string(name, tests)
 			if text.to_lowercase().contains(key.clone())
-				&& (by_text == "" || text.len() < by_text_len) {
+				&& (by_text == "" || text.bytes.len() < by_text_len) {
 					by_text = name
-					by_text_len = text.len()
+					by_text_len = text.bytes.len()
 				}
 		}
 	}

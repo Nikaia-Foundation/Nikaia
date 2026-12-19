@@ -131,9 +131,9 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     if lists(&error.expected, "expression") && closes {
         let message = missing_value_message(&prev);
         if message.is_empty() { return None; }
-        return Some(reading_at(prev_end - prev.len() as i64, &prev, &message, "Write the value after it, on the same line."));
+        return Some(reading_at(prev_end - prev.as_bytes().len() as i64, &prev, &message, "Write the value after it, on the same line."));
     }
-    if has_found && found_word == "{" && (prev == "if" || prev == "while") { return Some(reading_at(prev_end - prev.len() as i64, &prev, &format!("`{}` needs a condition before its `{{`.", prev), &format!("Write `{} cond {{ … }}`.", prev))); }
+    if has_found && found_word == "{" && (prev == "if" || prev == "while") { return Some(reading_at(prev_end - prev.as_bytes().len() as i64, &prev, &format!("`{}` needs a condition before its `{{`.", prev), &format!("Write `{} cond {{ … }}`.", prev))); }
     if (prev == "let" || prev == "mut") && has_found {
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if !word.is_empty() {
@@ -180,7 +180,7 @@ pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mu
     }
     let constant = format!("comptime {}", rest);
     let changed = format!("{}{}{}", upto(c, at), constant, slice(c, end, c.len() as i64));
-    if !parses_further(&changed, at + constant.len() as i64, &mut *stops_at) { return None; }
+    if !parses_further(&changed, at + constant.as_bytes().len() as i64, &mut *stops_at) { return None; }
     Some(constant)
 }
 

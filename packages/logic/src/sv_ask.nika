@@ -221,7 +221,7 @@ fn sv_row_word(row: ref SvRow) -> String {
 pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 	let body = text.strip_prefix(SV_LOG_PREFIX) ?? return null
 	let mut steps: Vec[SvStep] = []
-	if body.len() == 0 {
+	if body.is_empty() {
 		return steps
 	}
 	for word in body.split(",") {
@@ -315,7 +315,7 @@ fn sv_u32_of(word: ref String) -> u32? {
 
 fn sv_u32s_of(word: ref String) -> Vec[u32]? {
 	let mut out: Vec[u32] = []
-	if word.len() == 0 {
+	if word.is_empty() {
 		return out
 	}
 	for item in word.split(".") {
@@ -326,7 +326,7 @@ fn sv_u32s_of(word: ref String) -> Vec[u32]? {
 
 fn sv_i64s_of(word: ref String) -> Vec[i64]? {
 	let mut out: Vec[i64] = []
-	if word.len() == 0 {
+	if word.is_empty() {
 		return out
 	}
 	for item in word.split(".") {
@@ -337,7 +337,7 @@ fn sv_i64s_of(word: ref String) -> Vec[i64]? {
 
 fn sv_bigs_of(word: ref String) -> Vec[bigint::BigInt]? {
 	let mut out: Vec[bigint::BigInt] = []
-	if word.len() == 0 {
+	if word.is_empty() {
 		return out
 	}
 	for item in word.split(".") {
@@ -348,7 +348,7 @@ fn sv_bigs_of(word: ref String) -> Vec[bigint::BigInt]? {
 
 fn sv_srcs_of(word: ref String) -> Vec[SvSrc]? {
 	let mut out: Vec[SvSrc] = []
-	if word.len() == 0 {
+	if word.is_empty() {
 		return out
 	}
 	for item in word.split(".") {
@@ -414,7 +414,7 @@ pub fn sv_trimmed_text(log: ref Vec[SvStep]) -> String sync {
 pub fn sv_trimmed_of(text: String) -> Vec[SvStep]? sync {
 	let body = text.strip_prefix(SV_TRIMMED_PREFIX) ?? return null
 	let mut steps: Vec[SvStep] = []
-	if body.len() == 0 {
+	if body.is_empty() {
 		return steps
 	}
 	for word in body.split(",") {

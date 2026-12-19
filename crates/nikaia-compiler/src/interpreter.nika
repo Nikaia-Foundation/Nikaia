@@ -151,7 +151,7 @@ fn printed(
 			Expr::LitStr { text, .. } => out.push(f"{lead}{text}"),
 			Expr::LitInterpolated { parts, .. } => out.push(f"{lead}{format_of(parts)}"),
 			else => {
-				if lead.len() == 0 {
+				if lead.is_empty() {
 					out.push("<expression>")
 				}
 			},

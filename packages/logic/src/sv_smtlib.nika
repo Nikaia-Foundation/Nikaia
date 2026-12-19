@@ -219,7 +219,7 @@ fn sv_lcm(a: i64, b: i64) -> i64? {
 
 /// Whether `a` is a numeral: digits only.
 fn sv_is_numeral(a: String) -> bool {
-	if a.len() == 0 {
+	if a.is_empty() {
 		return false
 	}
 	for c in a.scalars {
@@ -246,7 +246,7 @@ fn sv_decimal(a: String) -> SvGot {
 	}
 	let n = text::parse_i64(parts[0] + parts[1]) ?? return sv_overflow(f"the decimal {a}")
 	let mut den: i64 = 1
-	for _ in 0..<parts[1].len() {
+	for _ in 0..<parts[1].bytes.len() {
 		den = den.checked_mul(10) ?? return sv_overflow(f"the decimal {a}")
 	}
 	let r = sv_rat(n, den) ?? return sv_overflow(f"the decimal {a}")

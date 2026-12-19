@@ -1426,10 +1426,10 @@ fn check_facts_line_of(source: ref String, offset: i64) -> i64 {
 	let mut line = 1
 	let mut start = 0
 	for text in source.split("\n") {
-		if start + text.len() >= offset {
+		if start + text.bytes.len() >= offset {
 			return line
 		}
-		start += text.len() + 1
+		start += text.bytes.len() + 1
 		line += 1
 	}
 	return line

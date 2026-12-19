@@ -977,7 +977,7 @@ fn cx_java_after_comma(items: ref Vec[String]) -> String {
 fn cx_java_reindent(member: ref String) -> String {
 	let mut out: String = ""
 	for line in member.lines() {
-		if line.len() == 0 {
+		if line.is_empty() {
 			out.push_str("\n")
 		} else {
 			out.push_str(f"    {line}\n")

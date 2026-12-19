@@ -373,7 +373,7 @@ fn check_core_call_mut_args(
 	for (param, _) in signature.params {
 		i += 1
 		if i < args.len() as i64 && signature.mutable.contains(param) {
-			if seen.len() > 0 {
+			if !seen.is_empty() {
 				check_core_call_mut_place(state, world, args[i], f"@{seen}::{param}")
 			} else {
 				check_core_method_code_lent(state, world, args[i])
@@ -395,7 +395,7 @@ fn check_core_call_code_args(
 	args: ref Vec[Expr],
 	span: ref Span,
 ) sync {
-	if seen.len() == 0 {
+	if seen.is_empty() {
 		return
 	}
 	let caller: String = state.current?.clone() ?? return
@@ -2019,7 +2019,7 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **`simd::splat(';')` splats a byte** where the lanes are `u8`, as a
 	// `'…'` is one wherever a `u8` is wanted (Part I 2.6).
-	if lanes && name == "simd::splat" && args.len() == 1 && check_simd_kind(made).len() > 0 {
+	if lanes && name == "simd::splat" && args.len() == 1 && !check_simd_kind(made).is_empty() {
 		let lane = match made {
 			Ty::Named { args: lane_args, .. } => if lane_args.len() > 0 {
 				lane_args[0].clone()
@@ -2600,7 +2600,7 @@ fn check_core_tuple[H: CheckHost](
 /// `simd::splat(0x80808080)` for `u32` lanes is a `u32`, not the `i64` a
 /// literal beyond `i32` would be on its own.
 fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Expr) sync {
-	if check_simd_kind(made).len() == 0 {
+	if check_simd_kind(made).is_empty() {
 		return
 	}
 	let lane_name = match made {

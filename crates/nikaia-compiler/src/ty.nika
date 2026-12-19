@@ -1011,7 +1011,7 @@ fn shown_in(message: ref String, first: ref Ty, second: ref Ty?) -> String {
 /// read as a name, which is what a type this compiler does not know is.
 pub fn parse(written: ref String) -> Ty {
 	let trimmed = written.trim()
-	if trimmed.len() == 0 || trimmed == "?" {
+	if trimmed.is_empty() || trimmed == "?" {
 		return Ty::Unknown
 	}
 	// What a function that never comes back hands back (ADR-never-v1 D7).
@@ -1098,7 +1098,7 @@ pub fn split_args(written: ref String) -> Vec[String] {
 			current.push(c)
 		}
 	}
-	if current.trim().len() > 0 {
+	if !current.trim().is_empty() {
 		parts.push(current.trim().clone())
 	}
 	return parts
@@ -1189,7 +1189,7 @@ fn word_off(tail: ref String, word: ref String) -> String? {
 	let c: Vec[scalar] = tail.scalars.collect()
 	let w: Vec[scalar] = word.scalars.collect()
 	let shorter = between(c, 0, c.len() - w.len())
-	if shorter.len() == 0 {
+	if shorter.is_empty() {
 		return shorter
 	}
 	if c[c.len() - w.len() - 1].is_whitespace() {
@@ -1257,7 +1257,7 @@ fn a_function(written: ref String) -> Ty? {
 	let mut tail: String = after.trim().clone()
 	let mut is_sync = false
 	let mut can_throw = false
-	while tail.len() > 0 {
+	while !tail.is_empty() {
 		let without_throws = word_off(tail, "throws")
 		if without_throws != null {
 			can_throw = true
@@ -1327,7 +1327,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 	let mut ends = false
 	let mut sized = false
 	let mut replays = false
-	while tail.len() > 0 {
+	while !tail.is_empty() {
 		let without_ends = word_off(tail, ENDS)
 		if without_ends != null {
 			ends = true
@@ -1369,7 +1369,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 	if is_sync && pauses {
 		return null
 	}
-	if tail.len() > 0 {
+	if !tail.is_empty() {
 		return null
 	}
 	let item = parse(between(c, 1, close))
@@ -1398,7 +1398,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 /// is a view of what `$V` binds to. **A view of `String` is a view of text**
 /// (ADR-184 D2), read back as the compiler's own noun for one.
 fn a_name(rest: ref String, view: bool) -> Ty {
-	if rest.starts_with("$") && rest.len() > 1 {
+	if rest.starts_with("$") && rest.bytes.len() > 1 {
 		return Ty::Var { name: cut(rest, 1, 0), view: view }
 	}
 	if view && rest == TEXT {

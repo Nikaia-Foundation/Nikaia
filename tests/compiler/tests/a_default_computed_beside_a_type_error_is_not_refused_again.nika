@@ -15,7 +15,7 @@ fn other() -> i64 {
 }
 
 pub fn read(input: String; limits: Limits = default_limits()) -> i64 sync {
-	return limits.depth + input.len() as i64
+	return limits.depth + input.bytes.len() as i64
 }
 
 fn main() throws {

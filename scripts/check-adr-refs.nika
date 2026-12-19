@@ -125,14 +125,14 @@ fn refs_searched(file: String) -> bool {
 // ROOT. Hidden files, `target/` and `__pycache__/` are not searched.
 fn refs_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 	let mut here: String = "."
-	if dir.len() > 0 { here = dir.clone() }
+	if !dir.is_empty() { here = dir.clone() }
 	for entry in fs::read_dir(here, root) {
 		let text = entry.to_text()
 		let parts = text.split("/").collect()
 		let name = parts[parts.len() - 1]
 		if name.starts_with(".") || name == "target" || name == "__pycache__" { continue }
 		let mut rel = name.clone()
-		if dir.len() > 0 { rel = f"{dir}/{name}" }
+		if !dir.is_empty() { rel = f"{dir}/{name}" }
 		if !path::is_below(rel) { continue }
 		if fs::metadata(rel, root).is_dir() {
 			refs_walk(root.clone(), rel, out)
@@ -187,7 +187,7 @@ fn refs_headings(
 	for p in refs_records(root, archive_dir()) { paths.push(p) }
 	for path in paths {
 		let num = refs_name_of(file_re, path)
-		if num.len() == 0 { continue }
+		if num.is_empty() { continue }
 		let text = refs_read(root, path)
 		let mut ds: Vec[String] = []
 		for g in refs_groups(d_find, d_whole, text, 1) { ds.push(g[0].clone()) }
@@ -299,7 +299,7 @@ fn refs_collisions(root: fs::Root, file_re: regex::Regex[regex::Dynamic]) -> Vec
 	for p in archive_paths { paths.push(p.clone()) }
 	for path in paths {
 		let num = refs_name_of(file_re, path)
-		if num.len() == 0 {
+		if num.is_empty() {
 			wrong.push(f"{path}: not a record name - `adr-<topic>-<n>.md`, one to three lowercase words and a number")
 			continue
 		}
@@ -320,13 +320,13 @@ fn refs_collisions(root: fs::Root, file_re: regex::Regex[regex::Dynamic]) -> Vec
 	let mut live: Vec[String] = []
 	for p in live_paths {
 		let n = refs_name_of(file_re, p)
-		if n.len() > 0 { live.push(n) }
+		if !n.is_empty() { live.push(n) }
 	}
 	live = refs_sorted_set(live)
 	let mut gone: Vec[String] = []
 	for p in archive_paths {
 		let n = refs_name_of(file_re, p)
-		if n.len() > 0 { gone.push(n) }
+		if !n.is_empty() { gone.push(n) }
 	}
 	for num in live {
 		if gone.contains(num) { wrong.push(f"ADR-{num}: a file both live and archived") }
@@ -350,13 +350,13 @@ fn refs_collisions(root: fs::Root, file_re: regex::Regex[regex::Dynamic]) -> Vec
 			if digits.is_match(num) { continue }
 			if (caps.group(1) ?? continue).text() != topic { continue }
 			names.push(num.clone())
-			if (caps.group(2) ?? continue).text().len() > 0 { any_v = true }
+			if !(caps.group(2) ?? continue).text().is_empty() { any_v = true }
 		}
 		if any_v && names.len() > 1 {
 			names.sort()
 			let mut shown = String()
 			for n in names {
-				if shown.len() > 0 { shown.push_str(", ") }
+				if !shown.is_empty() { shown.push_str(", ") }
 				shown.push_str(n)
 			}
 			wrong.push(f"topic `{topic}`: more than one live record ({shown})")
@@ -398,14 +398,14 @@ fn refs_banished(
 	let mut archived: Vec[String] = []
 	for p in refs_records(root, archive_dir()) {
 		let n = refs_name_of(file_re, p)
-		if n.len() > 0 { archived.push(n) }
+		if !n.is_empty() { archived.push(n) }
 	}
 	archived = refs_sorted_set(archived)
 	let mut found: Vec[String] = []
 	if archived.len() == 0 { return found }
 	let mut names = String()
 	for n in archived {
-		if names.len() > 0 { names.push_str("|") }
+		if !names.is_empty() { names.push_str("|") }
 		names.push_str(n)
 	}
 	let pattern = regex::dynamic("(ADR[- ]?(?:" + names + "))(?:[^A-Za-z0-9_]|$)|(adr-(?:" + names + ")\\.md)")
@@ -504,10 +504,10 @@ fn main() throws {
 				let mut sec = c.label.clone()
 				while sec.starts_with("§") { sec = (sec.strip_prefix("§") ?? "").clone() }
 				while sec.ends_with(".") { sec = (sec.strip_suffix(".") ?? "").clone() }
-				if sec.len() > 0 && !o.secs.contains(sec) { why = "no such section" }
+				if !sec.is_empty() && !o.secs.contains(sec) { why = "no such section" }
 			}
 		}
-		if why.len() > 0 { bad.push(f"{c.adr}\u{0}{c.label}\u{0}{c.file}\u{0}{why}") }
+		if !why.is_empty() { bad.push(f"{c.adr}\u{0}{c.label}\u{0}{c.file}\u{0}{why}") }
 	}
 	bad = refs_sorted_set(bad)
 	let inverted = refs_inversions(root)

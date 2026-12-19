@@ -103,7 +103,7 @@ pub(crate) fn sysroot_length(read: &mut Vec<u8>, n: i64) { for i in 0..8 { read.
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn sysroot_part(read: &mut Vec<u8>, text: &str) {
-    sysroot_length(read, text.len() as i64);
+    sysroot_length(read, text.as_bytes().len() as i64);
     for b in text.bytes() { read.push(b); }
 }
 

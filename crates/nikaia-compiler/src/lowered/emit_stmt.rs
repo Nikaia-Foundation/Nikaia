@@ -307,7 +307,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Stmt, span: &Span, depth: i64, tail: &EmitTail, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
-        let mark = out.buf.len() as i64;
+        let mark = out.buf.as_bytes().len() as i64;
         let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark };
         walk.declare_at = -1;
         let kept = walk.async_kept.len() as i64;

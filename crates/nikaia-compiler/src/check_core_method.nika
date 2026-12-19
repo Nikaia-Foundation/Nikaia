@@ -2344,6 +2344,20 @@ fn check_core_method_walked[H: CheckHost](
 		check_core_stmt_declared_reached(state, before, on)
 	}
 	state.open_receiver_placed(world, receiver, on, span)
+	// **`len()` on text names no unit** (`NK1383`, ADR-320 D3, #1608): text
+	// is counted through `.bytes`, `.scalars` or `.graphemes`. The finding
+	// carries the edit to `.bytes.len()`, the same count; a comparison with
+	// 0 around it turns that edit into `.is_empty()`
+	// (`a_text_length_compared`). The call is typed as before.
+	if name == "len" && args.len() == 0 && config.len() == 0 {
+		let text = match on {
+			Ty::Nullable(inner) => safe && check_core_method_text_receiver(inner),
+			else => check_core_method_text_receiver(on),
+		}
+		if text {
+			state.a_text_length(world, expr, receiver, safe, span)
+		}
+	}
 	// **`x?.m(…)`** (Part I 3.5, ADR-279 D13).
 	if safe {
 		let mut unknown = false

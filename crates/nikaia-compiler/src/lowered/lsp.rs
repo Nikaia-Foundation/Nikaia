@@ -147,7 +147,7 @@ pub(crate) async fn lsp_read_message() -> Result<Option<String>, __NikaiaThrows_
 
 pub(crate) fn lsp_write_message(body: &json::Value) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let text = json::to_string(body);
-    nikaia_std::io::print(format_args!("Content-Length: {}\r\n\r\n{}", text.len() as i64, text))?;
+    nikaia_std::io::print(format_args!("Content-Length: {}\r\n\r\n{}", text.as_bytes().len() as i64, text))?;
     Ok(())
 }
 
@@ -457,8 +457,8 @@ pub(crate) fn lsp_range(source: &str, span: &Span, word: &str) -> json::Value {
     let end = span.end as i64;
     let mut line: i64 = 0;
     let mut start: i64 = 0;
-    while unsafe { nikaia_std::proven::add::<i64>(line, 1) } < lines.len() as i64 && (start + (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64) < at {
-        start += unsafe { nikaia_std::proven::add::<i64>((*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).len() as i64, 1) };
+    while unsafe { nikaia_std::proven::add::<i64>(line, 1) } < lines.len() as i64 && (start + (*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).as_bytes().len() as i64) < at {
+        start += unsafe { nikaia_std::proven::add::<i64>((*unsafe { nikaia_std::proven::read(&lines, (line) as usize) }).as_bytes().len() as i64, 1) };
         line = unsafe { nikaia_std::proven::add::<i64>(line, 1) };
     }
     let text = *unsafe { nikaia_std::proven::read(&lines, (line) as usize) };

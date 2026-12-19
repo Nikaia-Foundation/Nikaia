@@ -231,7 +231,7 @@ fn before_last_segment(key: ref String) -> String {
 // is named with a trailing `::`, so the mark meets no written type.
 fn library_module(key: ref String, mut known: collections::BTreeSet[String]) {
 	let module = before_last_segment(key)
-	if module.len() > 0 {
+	if !module.is_empty() {
 		known.insert(f"{module}::")
 	}
 }
@@ -357,11 +357,11 @@ fn declared_once_in(
 	let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for item in items {
 		let kind = kind_declared(item.node)
-		if kind.len() == 0 {
+		if kind.is_empty() {
 			continue
 		}
 		let name = name_declared(names, item.node)
-		if name.len() == 0 {
+		if name.is_empty() {
 			continue
 		}
 		let earlier: String? = seen[name]?.clone()
@@ -800,7 +800,7 @@ fn types_word_by_ref_maybe(
 // A label at the declaration's own name tells them apart; a position with
 // no name of its own (a result, a `let`) passes `""` and gets none.
 fn declared_label(at: ref Span, word: String, text: String) -> Vec[CheckLabel] {
-	if word.len() == 0 {
+	if word.is_empty() {
 		return []
 	}
 	return [CheckLabel { span: at.clone(), word: word.clone(), text: text.clone(), main: true }]
@@ -1265,7 +1265,7 @@ fn nothing_declares(
 	span: ref Span,
 ) -> Finding {
 	let module = std_module_of(name, known)
-	if module.len() > 0 {
+	if !module.is_empty() {
 		return refusal(
 			"NK1135",
 			span.clone(),
@@ -1302,7 +1302,7 @@ fn nothing_in_its_module(
 	let mut offered: Vec[String] = []
 	let prefix = f"{module}::"
 	for key in known {
-		if key.starts_with(ref prefix) && key.len() > prefix.len() {
+		if key.starts_with(ref prefix) && key.bytes.len() > prefix.bytes.len() {
 			let rest = key.strip_prefix(ref prefix) ?? ""
 			let c: Vec[scalar] = rest.scalars.collect()
 			if !rest.contains("::") && c.len() > 0 && c[0] >= 'A' && c[0] <= 'Z' {

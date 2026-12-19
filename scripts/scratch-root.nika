@@ -99,7 +99,7 @@ fn joined_root(line: String, r: String) -> (String, String) {
     }
     let from = k + head.scalars.count() as i64
     let sub = text_of(cs, from, cs.len() as i64 - 1)
-    if sub.len() == 0 || sub.contains("{") || sub.contains("\"") || sub.contains("\\") {
+    if sub.is_empty() || sub.contains("{") || sub.contains("\"") || sub.contains("\\") {
         return ("", "")
     }
     return (text_of(cs, 0, k), sub)
@@ -258,7 +258,7 @@ fn path_alone(line: String, r: String) -> String {
     let t = line.trim()
     let open = f"f\"{{{r}}}/"
     let rest = t.strip_prefix(open) ?? ""
-    if rest.len() == 0 || !rest.ends_with("\",") {
+    if rest.is_empty() || !rest.ends_with("\",") {
         return ""
     }
     let inner = rest.strip_suffix("\",") ?? ""
@@ -381,7 +381,7 @@ fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
     let mut names: Vec[String] = []
     for line in lines {
         let m = mktemp_root(line)
-        if m.len() > 0 {
+        if !m.is_empty() {
             names.push(m)
         }
         let t = line.trim()
@@ -390,7 +390,7 @@ fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
         }
         for r in names.clone() {
             let (joined, sub) = joined_root(line, r)
-            if joined.len() > 0 && !a_file(sub) {
+            if !joined.is_empty() && !a_file(sub) {
                 names.push(joined)
             }
         }
@@ -408,7 +408,7 @@ fn helpers(lines: ref Vec[String]) -> Vec[(String, Vec[i64])] {
             }
             k += 1
         }
-        if name.len() > 0 && places.len() > 0 {
+        if !name.is_empty() && places.len() > 0 {
             out.push((name, places))
         }
     }
@@ -461,7 +461,7 @@ fn pass_roots(line: String, hs: ref Vec[(String, Vec[i64])], roots: ref Vec[Stri
             if found < 0 {
                 break
             }
-            let open = found + h.len() as i64
+            let open = found + h.bytes.len() as i64
             let close = closing(cs, open)
             if close < 0 {
                 break
@@ -594,7 +594,7 @@ fn lookups(file: String, lines: ref Vec[String]) -> (Vec[String], bool) {
     let mut added: Vec[String] = []
     let mut put = false
     for l in out {
-        if !put && (l.starts_with("use std::") && l > "use std::env" || !l.starts_with("use ") && !l.starts_with("//") && l.len() > 0) {
+        if !put && (l.starts_with("use std::") && l > "use std::env" || !l.starts_with("use ") && !l.starts_with("//") && !l.is_empty()) {
             added.push("use std::env")
             put = true
         }
@@ -639,7 +639,7 @@ fn rewrite(file: String, text: String) -> (String, i64) throws {
             }
         }
         let name = mktemp_root(line)
-        if name.len() > 0 {
+        if !name.is_empty() {
             out.push(f"{indent_of(line)}let {name} = fs::scratch()")
             roots.push(name)
             changed += 1
@@ -650,7 +650,7 @@ fn rewrite(file: String, text: String) -> (String, i64) throws {
         let bound = t.strip_prefix("let ") ?? ""
         if bound.ends_with(" = root()") {
             let d = bound.strip_suffix(" = root()") ?? ""
-            if d.len() > 0 && !d.contains(" ") {
+            if !d.is_empty() && !d.contains(" ") {
                 dirs.push(d)
             }
         }
@@ -662,11 +662,11 @@ fn rewrite(file: String, text: String) -> (String, i64) throws {
                 break
             }
             let (joined, sub) = joined_root(line, r)
-            if joined.len() > 0 && a_file(sub) {
+            if !joined.is_empty() && a_file(sub) {
                 files.push((joined, r.clone(), sub))
                 break
             }
-            if joined.len() > 0 {
+            if !joined.is_empty() {
                 out.push(f"{indent_of(line)}let {joined} = {r}.join(\"{sub}\")")
                 files.push((f"{joined}.path().to_text()", r.clone(), sub))
                 roots.push(joined)
@@ -685,7 +685,7 @@ fn rewrite(file: String, text: String) -> (String, i64) throws {
             }
             for (r, scratch) in all {
                 let alone = path_alone(line, r)
-                if alone.len() > 0 {
+                if !alone.is_empty() {
                     out.push(f"{indent_of(line)}{alone}")
                     let next = lines[i + 1]
                     let comma = if next.trim().ends_with(",") { "," } else { "" }
@@ -717,7 +717,7 @@ fn rewrite(file: String, text: String) -> (String, i64) throws {
         if now != line {
             changed += 1
         }
-        let code = (now.trim().strip_prefix("//") ?? "").len() == 0
+        let code = (now.trim().strip_prefix("//") ?? "").is_empty()
         if code && (now.contains("fs::Root::Anywhere") || now.contains("mktemp")) {
             println(f"{file}:{i + 1}: left")
         }

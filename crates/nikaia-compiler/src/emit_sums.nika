@@ -772,7 +772,7 @@ impl EmitState {
 						fatal_arms = f"{fatal_arms}            {name}::{variant}(e) => nikaia_std::process::Ending::fatal_code(e),\n"
 					}
 			}
-			if arms.len() > 0 {
+			if !arms.is_empty() {
 				out.push(f"impl{decl} nikaia_std::process::Ending for {name}{params} {{\n    fn exit_code(&self) -> {self.rust_option()}<i32> {{\n        match self {{\n{arms}            #[allow(unreachable_patterns)] _ => None,\n        }}\n    }}\n    fn fatal_code(&self) -> {self.rust_option()}<i32> {{\n        match self {{\n{fatal_arms}            #[allow(unreachable_patterns)] _ => None,\n        }}\n    }}\n}}\n\n")
 			}
 		}

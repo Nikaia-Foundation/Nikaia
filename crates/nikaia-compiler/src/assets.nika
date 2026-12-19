@@ -34,7 +34,7 @@ pub fn allowlist_entries(text: ref String) -> collections::BTreeSet[String] {
 	for line in text.lines() {
 		let parts: Vec[ref String] = line.split("#").collect()
 		let entry = parts[0].trim()
-		if entry.len() > 0 {
+		if !entry.is_empty() {
 			out.insert(entry.clone())
 		}
 	}

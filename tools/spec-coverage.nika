@@ -126,7 +126,7 @@ fn codes_in(body: String) -> Vec[String] {
 			continue
 		}
 		let digits: String = piece.scalars.take_while(fn(c) { c.is_ascii_digit() }).collect()
-		if digits.len() == 4 {
+		if digits.bytes.len() == 4 {
 			add_once(out, f"NK{digits}")
 		}
 	}
@@ -144,7 +144,7 @@ fn cited_in(body: String) -> Vec[String] {
 			continue
 		}
 		let roman: String = piece.scalars.take_while(fn(c) { c == 'I' }).collect()
-		if roman.len() == 0 || roman.len() > 3 {
+		if roman.is_empty() || roman.bytes.len() > 3 {
 			continue
 		}
 		let after = piece.strip_prefix(roman) ?? continue
@@ -173,7 +173,7 @@ fn normative(sentence: String) -> bool {
 fn shortened(sentence: String) -> String {
 	let cut: String = sentence.scalars.take(90).collect()
 	let mut out = cut.replace("|", "\\|")
-	if out.len() < sentence.replace("|", "\\|").len() {
+	if out.bytes.len() < sentence.replace("|", "\\|").bytes.len() {
 		out.push_str("…")
 	}
 	return out
@@ -198,7 +198,7 @@ fn chapter(line: String) -> String {
 
 // The rules of one paragraph of section `at`.
 fn paragraph(said: String, at: i64, mut spec: Spec) {
-	if said.trim().len() == 0 {
+	if said.trim().is_empty() {
 		return
 	}
 	for code in codes_in(said) {
@@ -240,7 +240,7 @@ fn read_part(root: fs::Root, file: String, part: String, mut spec: Spec) throws 
 		let starts_chapter = line.starts_with("#") && !line.starts_with("####") && !starts_section
 		let starts_item = bare.starts_with("* ") || bare.starts_with("- ") || bare.starts_with("|")
 		if bare.starts_with("```")
-			|| bare.len() == 0
+			|| bare.is_empty()
 			|| starts_section
 			|| starts_chapter
 			|| starts_item
@@ -274,7 +274,7 @@ fn read_part(root: fs::Root, file: String, part: String, mut spec: Spec) throws 
 		}
 		if starts_chapter {
 			let number = chapter(line)
-			if number.len() > 0 {
+			if !number.is_empty() {
 				let title = line.trim_start_matches("#").trim()
 				spec.sections.push(Section {
 					part: part.clone(),
@@ -293,7 +293,7 @@ fn read_part(root: fs::Root, file: String, part: String, mut spec: Spec) throws 
 		if bare.starts_with("| :") || bare.starts_with("|--") || bare.starts_with("| -") {
 			continue
 		}
-		if said.len() > 0 {
+		if !said.is_empty() {
 			said.push(' ')
 		}
 		said.push_str(bare)

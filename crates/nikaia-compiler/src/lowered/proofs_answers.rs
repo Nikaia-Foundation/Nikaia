@@ -120,7 +120,7 @@ pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: colle
 pub(crate) fn proofs_here(t: &ProofsThread) -> (Option<String>, Option<i64>, Option<String>) {
     let mut line: Option<i64> = None;
     if t.at.file.is_some() && t.function.is_some() {
-        let at = t.function_at.min(t.at.source.len() as i64);
+        let at = t.function_at.min(t.at.source.as_bytes().len() as i64);
         let mut low: i64 = 0;
         let mut high = t.at.breaks.len() as i64;
         while low < high {
@@ -217,7 +217,7 @@ pub(crate) fn proofs_write_term(arena: &logic::TermArena, id: i64, out: &mut Str
         },
         logic::SolverTerm::Var(name) => {
             out.push_str("v");
-            logic::lg_write_int(name.len() as i64, out);
+            logic::lg_write_int(name.as_bytes().len() as i64, out);
             out.push_str(":");
             out.push_str(name);
         },
@@ -1009,7 +1009,7 @@ pub fn proofs_book_merge(into: &mut ProofsBook, part: &ProofsBook) {
 }
 
 pub fn proofs_place_of(at: i64, source: &str) -> String {
-    let limit = at.min(source.len() as i64);
+    let limit = at.min(source.as_bytes().len() as i64);
     let mut line = 1;
     let mut start: i64 = 0;
     let mut i: i64 = 0;
@@ -1032,7 +1032,7 @@ pub fn proofs_byte_of(place: &str, source: &str) -> Option<i64> {
     if line < 0 || column < 1 { return None; }
     let mut row: i64 = 1;
     let mut start: i64 = 0;
-    let mut end = source.len() as i64;
+    let mut end = source.as_bytes().len() as i64;
     let mut i: i64 = 0;
     for b in source.bytes() {
         if b == 10 {

@@ -493,8 +493,8 @@ pub(crate) fn check_facts_line_of(source: &str, offset: i64) -> i64 {
     let mut line: i64 = 1;
     let mut start: i64 = 0;
     for text in source.split("\n") {
-        if (start + text.len() as i64) >= offset { return line; }
-        start += unsafe { nikaia_std::proven::add::<i64>(text.len() as i64, 1) };
+        if (start + text.as_bytes().len() as i64) >= offset { return line; }
+        start += unsafe { nikaia_std::proven::add::<i64>(text.as_bytes().len() as i64, 1) };
         line += 1;
     }
     line

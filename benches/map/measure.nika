@@ -171,7 +171,7 @@ fn count(nikaia: String, repo: String, work: String, side: String, w: Workload) 
 		f"cd {proj} && NIKAIA_SYSROOT={work}/{side}/crates {nikaia} build >{log}.build 2>&1 && cp target/nikaia/bin/bench {bin}",
 		f"nikaia build of {w.name} against {side} (log in {log}.build)",
 	)
-	let input = if w.stdin.len() > 0 { w.stdin.clone() } else { "/dev/null" }
+	let input = if !w.stdin.is_empty() { w.stdin.clone() } else { "/dev/null" }
 	must(
 		f"cd {work} && NIKAIA_RUNTIME_CONFIG={work}/runtime.toml timeout -s KILL 1800 valgrind --tool=callgrind --callgrind-out-file={log}.cg {bin} {w.args} <{input} >{log}.stdout 2>{log}.valgrind",
 		f"callgrind of {w.name} against {side} (log in {log}.valgrind)",

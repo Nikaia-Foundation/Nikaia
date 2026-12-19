@@ -40,8 +40,8 @@ impl CheckState {
         let body = match room_loop_body(&unsafe { nikaia_std::proven::read(&block.stmts, (loop_at) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return };
         if room_pushes(world, block, loop_at, body, out, &source) <= 0 { return; }
         for said in self.findings.iter() { if said.code == "NK1385" && said.span.start == span.start { return; } }
-        let room = format!("String(capacity: {}.len())", source.name);
-        let mut warned = check_refusal("NK1385", span, format!("`{}` starts with no room and grows by a push of a part of `{}` in the `{}` loop over `{}`: it asks for memory again as it grows.", out, source.name, source.kind, source.name), vec![format!("Every change to `{}` pushes a part of `{}`, so it ends at most `{}.len()` bytes long; a capacity is a promise about memory, and programs say their promises (ADR-149 D5).", out, source.name, source.name)], Some(format!("Give it the room ahead: `{}`; `nikaia fix` writes it.", room)));
+        let room = format!("String(capacity: {}.bytes.len())", source.name);
+        let mut warned = check_refusal("NK1385", span, format!("`{}` starts with no room and grows by a push of a part of `{}` in the `{}` loop over `{}`: it asks for memory again as it grows.", out, source.name, source.kind, source.name), vec![format!("Every change to `{}` pushes a part of `{}`, so it ends at most `{}.bytes.len()` bytes long; a capacity is a promise about memory, and programs say their promises (ADR-149 D5).", out, source.name, source.name)], Some(format!("Give it the room ahead: `{}`; `nikaia fix` writes it.", room)));
         warned.severity = CheckSeverity::Warning;
         warned.edit = room_edit(world, stmt_value(&unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node), &room);
         self.findings.push(warned);

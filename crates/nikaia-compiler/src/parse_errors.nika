@@ -301,7 +301,7 @@ fn a_better_reading(
 	}
 	// `/ text` at the start of a line: a comment written with one slash.
 	if (has_found && found_word == "/")
-		&& last_line_to(c, at).trim().len() == 0
+		&& last_line_to(c, at).trim().is_empty()
 		&& !(at + 1 < c.len() && c[at + 1] == '/') {
 		return reading_at(
 			at,
@@ -331,11 +331,11 @@ fn a_better_reading(
 	}
 	if lists(error.expected, "expression") && closes {
 		let message = missing_value_message(prev)
-		if message.len() == 0 {
+		if message.is_empty() {
 			return null
 		}
 		return reading_at(
-			prev_end - prev.len(),
+			prev_end - prev.bytes.len(),
 			prev,
 			message,
 			"Write the value after it, on the same line.",
@@ -344,7 +344,7 @@ fn a_better_reading(
 	// `if { … }`: a condition is missing.
 	if (has_found && found_word == "{") && (prev == "if" || prev == "while") {
 		return reading_at(
-			prev_end - prev.len(),
+			prev_end - prev.bytes.len(),
 			prev,
 			f"`{prev}` needs a condition before its `{{`.",
 			f"Write `{prev} cond {{ … }}`.",
@@ -353,7 +353,7 @@ fn a_better_reading(
 	// `let 5 = x`: a value where the name goes.
 	if (prev == "let" || prev == "mut") && has_found {
 		let word = found_word.clone()
-		if word.len() > 0 {
+		if !word.is_empty() {
 			let letters: Vec[scalar] = word.scalars.collect()
 			if letters.len() == 0 {
 				return null
@@ -396,7 +396,7 @@ fn a_better_reading(
 		|| lists(error.expected, "`]`")
 	if closer_wanted && has_found {
 		let word = found_word.clone()
-		if word.len() > 0 {
+		if !word.is_empty() {
 			let letters: Vec[scalar] = word.scalars.collect()
 			if letters.len() == 0 {
 				return null
@@ -428,7 +428,7 @@ fn a_top_level_let(
 	before: ref String,
 	stops_at: fn(ref String) -> i64 sync,
 ) -> String? {
-	if last_line_to(c, at).trim().len() > 0 || unclosed_bracket(before) >= 0 {
+	if !last_line_to(c, at).trim().is_empty() || unclosed_bracket(before) >= 0 {
 		return null
 	}
 	let mut end = at
@@ -442,7 +442,7 @@ fn a_top_level_let(
 	}
 	let constant = f"comptime {rest}"
 	let changed = f"{upto(c, at)}{constant}{slice(c, end, c.len())}"
-	if !parses_further(changed, at + constant.len(), stops_at) {
+	if !parses_further(changed, at + constant.bytes.len(), stops_at) {
 		return null
 	}
 	return constant
