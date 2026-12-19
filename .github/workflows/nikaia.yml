@@ -209,6 +209,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
       actions: write
     steps:
       - name: Checkout Code
@@ -216,8 +217,36 @@ jobs:
         with:
           fetch-depth: 0
 
+      # **Once, while `main` lacks `stage.yml`**: GitHub dispatches only a
+      # workflow the default branch holds, so this run promotes as before
+      # (`main`, website, fixed issues), points `stage` at the same commit and
+      # starts `stage.yml` on `main`, which checks everything without promoting.
+      - name: Bring stage.yml onto main
+        id: boot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          if git cat-file -e origin/main:.github/workflows/stage.yml 2>/dev/null; then exit 0; fi
+          echo "done=true" >> "$GITHUB_OUTPUT"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            old=$(git rev-parse origin/main)
+            git push origin "${GITHUB_SHA}:refs/heads/main"
+            gh workflow run website.yml --ref main
+            python3 scripts/fixed-issues.py "$old" "$GITHUB_SHA" |
+            while read -r number sha; do
+              if [ "$(gh issue view "$number" --json state --jq .state)" = OPEN ]; then
+                gh issue close "$number" --reason completed \
+                  --comment "Fixed by $sha, now on \`main\` (promoted after CI passed)."
+              fi
+            done
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/stage"
+          gh workflow run stage.yml --ref main
+
       - name: Fast-forward stage to the tested commit
         id: ff
+        if: steps.boot.outputs.done != 'true'
         run: |
           git fetch origin stage || true
           if git rev-parse -q --verify origin/stage >/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" origin/stage; then

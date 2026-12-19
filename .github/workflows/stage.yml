@@ -10,7 +10,8 @@
 # cancelled: each one compares with `main`, so a later run checks everything
 # an earlier one left.
 #
-# Weekly it runs on `main` and checks everything, without promoting.
+# Weekly, or started by hand on another branch, it checks everything
+# there, without promoting.
 name: Stage
 
 on:
@@ -42,7 +43,9 @@ jobs:
       - name: Decide
         id: decide
         env:
-          EVENT: ${{ github.event_name == 'schedule' && 'schedule' || 'push' }}
+          # Anywhere but `stage` (weekly, or started by hand on `main`) it checks
+          # everything.
+          EVENT: ${{ github.ref == 'refs/heads/stage' && 'push' || 'schedule' }}
           REF: refs/heads/stage
         run: |
           git fetch -q origin main
