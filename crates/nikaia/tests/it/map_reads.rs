@@ -353,7 +353,7 @@ struct Named {
 fn pick(all: ref collections::BTreeMap[String, Named], key: ref String) -> i64 {
     let mut chosen = Named { name: \"\" }
     chosen = all[key] ?? return -1
-    return chosen.name.len()
+    return chosen.name.bytes.len()
 }
 fn main() throws {
     let all: collections::BTreeMap[String, Named] = collections::BTreeMap()
@@ -379,7 +379,7 @@ struct Named {
 }
 fn pick(all: ref collections::BTreeMap[String, Named], key: ref String) -> i64 {
     let chosen: Named = all.get(key) ?? return -1
-    return chosen.name.len()
+    return chosen.name.bytes.len()
 }
 fn main() throws {
     let all: collections::BTreeMap[String, Named] = collections::BTreeMap()
