@@ -1,0 +1,36 @@
+// A method of a generic type handing the type's parameter to a shape walk is
+// a shape walk itself, copied per type as a free function is
+// (ADR-type-kinds-v1 D11, #3575).
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+struct Holder[T] {
+	item: T,
+}
+
+fn describe[T](_value: T) -> String {
+	return match T::kind {
+		Struct(s) => {
+			let mut out = ""
+			for f in s::fields {
+				out += f"{f.name} "
+			}
+			out
+		},
+		else => "?",
+	}
+}
+
+impl Holder[T] {
+	fn labelled(ref self) -> String {
+		return f"[{describe(self.item)}]"
+	}
+}
+
+fn main() throws {
+	println(Holder { item: Point { x: 1, y: 2 } }.labelled())
+	println(Holder { item: 5 }.labelled())
+}

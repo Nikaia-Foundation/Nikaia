@@ -448,7 +448,7 @@ fn a_file_the_build_reads_is_handed_to_a_compiled_call() {
     };
     let (found, rust) = checked(
         "fn twice(text: ref String) -> i64 {\n\
-         \x20   return text.len() * 2\n\
+         \x20   return text.bytes.len() * 2\n\
          }\n\
          \n\
          comptime N = twice(asset(\"data.txt\"))\n\
@@ -461,7 +461,7 @@ fn a_file_the_build_reads_is_handed_to_a_compiled_call() {
     assert!(rust.contains("const N: i64 = 8;"), "{rust}");
     let (found, _) = checked(
         "fn twice(text: ref String) -> i64 {\n\
-         \x20   return text.len() * 2\n\
+         \x20   return text.bytes.len() * 2\n\
          }\n\
          \n\
          comptime N = twice(asset(\"other.txt\"))\n\
@@ -582,7 +582,7 @@ fn an_options_default_is_compiled_and_recorded() {
              \x20   return x * x\n\
              }}\n\
              \n\
-             fn shout(label: ref String; times: i64 = \"abcd\".len(), base: i32 = {base}) -> String {{\n\
+             fn shout(label: ref String; times: i64 = \"abcd\".bytes.len(), base: i32 = {base}) -> String {{\n\
              \x20   return f\"{{label}} {{times}} {{base}}\"\n\
              }}\n\
              \n\

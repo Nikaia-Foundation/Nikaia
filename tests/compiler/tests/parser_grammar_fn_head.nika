@@ -11,7 +11,7 @@ use std::process
 
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 
@@ -56,7 +56,7 @@ fn main() throws {
     let slice = item(fs::read_to_string("ledger.nika", tools), "fn slice(")
     let ast = fs::read_to_string("ast.nika", tools)
     let mut tree = ""
-    for name in ["Type", "Code", "GenericParam", "Receiver"] {
+    for name in ["Type", "Code", "GenericParam", "FixedType", "Receiver"] {
         tree = f"{tree}{item(ast, f"pub struct {name} {{")}"
     }
     let head = "use std::cli\nuse std::fs"

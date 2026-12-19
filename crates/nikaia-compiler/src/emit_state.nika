@@ -296,6 +296,12 @@ pub struct EmitWalk {
 	/// future is `Send` where tasks run on threads, so code run in place
 	/// there owns what it captures (`emit_arg_future`).
 	pub in_a_pausing_kept_lambda: i64,
+	/// **How many of the program's own `unsafe` blocks the walk is inside**
+	/// (ADR-c-boundary-v1 D3, #3628): a proved operation there opens no
+	/// second `unsafe`, which `rustc` would call unnecessary. It is the walk's,
+	/// not a buffer's, since the emitter writes a block's parts into buffers
+	/// of their own.
+	pub in_program_unsafe: i64,
 	/// The walk is inside a parameter.
 	pub in_parameter: bool,
 	/// The Rust type of each rule of the grammar being written.
@@ -670,6 +676,7 @@ impl EmitWalk {
 			either_prelude: [],
 			in_a_kept_call: false,
 			in_a_pausing_kept_lambda: 0,
+			in_program_unsafe: 0,
 			in_parameter: false,
 			grammar_rule_types: collections::BTreeMap(),
 			grammar_rules: collections::BTreeSet(),

@@ -7527,6 +7527,33 @@ fn check_core_kept_text_method(method: ref String) -> bool sync {
 		|| method == "remove"
 }
 
+/// **Whether a call counts a text through its view** (ADR-320, ADR-327
+/// D9): `s.bytes.len()`, `s.scalars.count()` and `s.bytes.is_empty()`
+/// read the text a task builds as `s.len()` did, and keep it where it is.
+fn check_core_counted_view(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+	name: ref String,
+) -> bool sync {
+	if !check_core_a_plain_text(state, name) {
+		return false
+	}
+	match receiver {
+		Expr::Field { base, name: field, .. } => {
+			if !check_core_is_the_name(world, base, name) {
+				return false
+			}
+			let view = world.words.resolve(field)
+			let called = world.words.resolve(method)
+			return (view == "bytes" || view == "scalars")
+				&& (called == "len" || called == "count" || called == "is_empty")
+		},
+		else => return false,
+	}
+}
+
 /// Whether a statement after the binding uses `name` only where it stays.
 fn check_core_stays_in_stmt(
 	state: ref CheckState,
@@ -7649,6 +7676,8 @@ fn check_core_stays_in(
 						check_core_kept_method(called) && (described?.starts_with("Vec::") ?? true)
 					}
 				kept && check_core_stays_in_all(state, world, args, name)
+			} else if check_core_counted_view(state, world, receiver, method, name) {
+				check_core_stays_in_all(state, world, args, name)
 			} else {
 				check_core_stays_in(state, world, receiver, name)
 					&& check_core_stays_in_all(state, world, args, name)

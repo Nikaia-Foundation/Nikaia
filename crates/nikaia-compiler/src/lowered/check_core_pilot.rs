@@ -301,11 +301,15 @@ pub(crate) fn check_core_instantiate(state: &mut CheckState, world: &CheckWorld<
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if named != "" && nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&current)) {
+    let parameter: String = match given {
+        Ty::Var { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => nikaia_std::block::Text::from(named.to_string()),
+    };
+    if parameter != "" && nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&current)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || "".into()) == named && state.type_parameters.contains_key(nikaia_std::index::as_text(&named)) {
-        state.facts.unrolled_calls.insert(call, check_specialised(name, &named));
+    }, || "".into()) == parameter && state.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) {
+        if call >= 0 { state.facts.unrolled_calls.insert(call, check_specialised(name, &parameter)); }
         state.facts.copies_through.insert((current, nikaia_std::block::Text::from(name.to_string())));
         return;
     }
@@ -323,8 +327,26 @@ pub(crate) fn check_core_instantiate(state: &mut CheckState, world: &CheckWorld<
     if shaped && kind == "Opaque" { kind = String::from("Struct"); }
     state.facts.type_kinds.insert(nikaia_std::block::Text::from(on.to_string()), kind);
     check_reflect_record(state, world, &check_reflect_plain(given));
-    state.facts.unrolled_calls.insert(call, check_specialised(name, &on));
+    if call >= 0 { state.facts.unrolled_calls.insert(call, check_specialised(name, &on)); }
     state.facts.unrolled.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), fields);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_method_copy(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, on: &Ty) {
+    if !state.walks_fields.contains_key(nikaia_std::index::as_text(&key)) { return; }
+    let written: String = match match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$slot {}", key)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let slot = match text::parse_i64(&written) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let parts: Vec<Ty> = match unviewed_type(on) {
+        Ty::Named { ref args, .. } => args.copy_owned(),
+        _ => return,
+    };
+    if slot < 0 || slot >= parts.len() as i64 { return; }
+    let literal = matches!(*unsafe { nikaia_std::proven::read(&parts, (slot) as usize) }, Ty::OpenInteger);
+    check_core_instantiate(state, world, key, -1, unsafe { nikaia_std::proven::read(&parts, (slot) as usize) }, literal);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

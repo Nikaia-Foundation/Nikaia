@@ -1278,7 +1278,7 @@ impl EmitState {
 		if loaded != 0 && args.len() == 2 && self.proven_indices.contains(node_key(func)) {
 			let width: String = if loaded < 0 { "{ simd::WIDTH }" } else { f"{loaded}" }
 			out.push("simd::load_proven(")
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			out.push(f"nikaia_std::proven::array::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
 			out.push(", (")
@@ -1288,7 +1288,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			out.close_unsafe(walk.in_program_unsafe)
 			out.push(")")
 			return
 		}
@@ -1313,7 +1313,7 @@ impl EmitState {
 					else => false,
 				}
 			out.push(if big { "simd::store_be_proven(" } else { "simd::store_proven(" })
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			let lent = if lent_on { "&mut *" } else { "&mut " }
 			out.push(f"nikaia_std::proven::array_mut::<u8, {width}>({lent}")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
@@ -1324,7 +1324,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, args[1], depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			out.close_unsafe(walk.in_program_unsafe)
 			out.push(", ")
 			self.emit_expr(world, walk, out, host, args[2], depth, flow, scope)
 			out.push(")")
@@ -2844,7 +2844,7 @@ impl EmitState {
 			out.push("{ let __nikaia_pushed = ")
 			self.emit_core_args(world, walk, out, host, name, args, [], depth, flow, scope)
 			out.push("; ")
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			out.push(if lent_on { "nikaia_std::proven::push(&mut *" } else {
 				"nikaia_std::proven::push(&mut "
 			})
@@ -2856,14 +2856,14 @@ impl EmitState {
 			out.push("{ let __nikaia_items = &")
 			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
 			out.push("; ")
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			out.push(if lent_on { "nikaia_std::proven::extend(&mut *" } else {
 				"nikaia_std::proven::extend(&mut "
 			})
 			self.emit_core_postfix_base(world, walk, out, host, target, depth, flow.place(), scope)
 			out.push(", __nikaia_items)")
 		}
-		out.close_unsafe()
+		out.close_unsafe(walk.in_program_unsafe)
 		out.push(" }")
 		return true
 	}
@@ -8153,7 +8153,7 @@ impl EmitState {
 			let kind = if width == 4 { "u32" } else { "u64" }
 			let order = if name.ends_with("_be") { "be" } else { "le" }
 			out.push(f"{kind}::from_{order}_bytes(*")
-			out.open_unsafe()
+			out.open_unsafe(walk.in_program_unsafe)
 			out.push(f"nikaia_std::proven::array::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, receiver, 255, depth, flow, scope)
 			out.push(", (")
@@ -8163,7 +8163,7 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, args[0], depth, flow, scope)
 			}
 			out.push(") as usize)")
-			out.close_unsafe()
+			out.close_unsafe(walk.in_program_unsafe)
 			out.push(")")
 			return
 		}
