@@ -272,10 +272,12 @@ pub fn check_against_in<'a>(
     let mut checked = walked(
         parsed, beside, own, library, modules, newly, reads, false, true, package,
     );
-    refuse_unproved_claims(&mut checked);
-    check_keep_marks(parsed, beside, own, library, &mut checked);
-    check_result_from(
+    // **The steps after the walk** (#4161): their order is
+    // `project_check_finished`'s; they come before the dump, which writes
+    // only a program the check accepted (#705).
+    finish(
         parsed,
+        beside,
         own,
         library,
         package.map(|facts| &facts.results),
@@ -835,97 +837,123 @@ pub fn claims_report(
     )
 }
 
-/// **A claim the compiler did not prove is refused** (`NK1300`, ADR-380 D1):
-/// `tools/check_claims.nika`.
-pub fn refuse_unproved_claims(checked: &mut Checked) {
-    let unproved = nikaia_compiler::check_claims::check_claims_unproved(
-        &checked.findings,
-        &checked.facts.claims,
-    );
-    checked.findings.extend(unproved);
-}
-
-/// **The written `keep` against the inferred keeps** (`NK2302`, `NK1334`,
-/// ADR-views-v5 D2): `tools/check_keep_marks.nika`. The ledger `own` carries
-/// what the keep inference decided; this hands it the file and its neighbours.
-pub fn check_keep_marks(
+/// **The steps after the walk, in `project_check_finished`'s order** (#4161):
+/// the claims not proved (`NK1300`), the written `keep` marks and the `from`
+/// of each result, over the walk's facts.
+fn finish(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &Ledger,
-    library: &Ledger,
-    checked: &mut Checked,
-) {
-    let view = parsed_view_of(parsed);
-    let others: Vec<_> = beside.iter().map(|other| parsed_view_of(other)).collect();
-    let own_methods = nikaia_compiler::ty::method_index(own);
-    let library_methods = nikaia_compiler::ty::method_index(library);
-    let found = nikaia_compiler::check_keep_marks::keep_marks_check(
-        &view,
-        &others,
-        own,
-        library,
-        &nikaia_compiler::keeps::KeepsIndexes {
-            own: &own_methods,
-            library: &library_methods,
-        },
-        &checked.methods,
-        &mut |expr: &Expr| crate::emit::literal_expressions(parsed, expr),
-    );
-    checked.findings.extend(found);
-    // **What keeps a parameter an `NK1102` names** (#851): the callee's body
-    // may be in any of the program's files, each with its own holes.
-    let here_at = beside.iter().position(|other| std::ptr::eq(*other, parsed));
-    let mut units: Vec<&Parsed> = Vec::new();
-    if here_at.is_none() {
-        units.push(parsed);
-    }
-    units.extend(beside.iter().copied());
-    let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
-    nikaia_compiler::check_keep_marks::keep_marks_sites(
-        &mut checked.findings,
-        &checked.facts.kept_by_calls,
-        &views,
-        here_at.map_or(0, |at| at as i64),
-        own,
-        library,
-        &nikaia_compiler::keeps::KeepsIndexes {
-            own: &own_methods,
-            library: &library_methods,
-        },
-        &checked.methods,
-        &crate::contracts::keeps::Host { units: &units },
-    );
-}
-
-/// **A result's written `from` against the body** (`NK1335`, `NK1336`,
-/// ADR-views-v5 D8): `tools/check_result_from.nika`, handed what the views pass
-/// finds each body reaches before a written `from` replaces it.
-pub fn check_result_from(
-    parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
     results: Option<&nikaia_compiler::views::ResultPackage>,
     checked: &mut Checked,
 ) {
-    let view = parsed_view_of(parsed);
-    let inferred = match results {
-        Some(package) => crate::views::result_sources_inferred_in(
-            parsed,
-            own,
-            library,
-            package,
-            &checked.facts.let_types,
-        ),
-        None => crate::views::result_sources_inferred_in(
-            parsed,
-            own,
-            library,
-            &crate::views::result_package(parsed, own, library),
-            &checked.facts.let_types,
-        ),
+    let findings = std::mem::take(&mut checked.findings);
+    let host = Finishing {
+        parsed,
+        beside,
+        own,
+        library,
+        results,
+        facts: &checked.facts,
+        methods: &checked.methods,
     };
-    let found = nikaia_compiler::check_result_from::result_from_check(&view, &inferred);
-    checked.findings.extend(found);
+    let finished = nikaia_compiler::project_check::project_check_finished(
+        &host,
+        findings,
+        &checked.facts.claims,
+    );
+    checked.findings = finished;
+}
+
+/// What `project_check_finished` asks of the file and its walk.
+struct Finishing<'a> {
+    parsed: &'a Parsed,
+    beside: &'a [&'a Parsed],
+    own: &'a Ledger,
+    library: &'a Ledger,
+    results: Option<&'a nikaia_compiler::views::ResultPackage>,
+    facts: &'a CheckFacts,
+    methods: &'a BTreeMap<String, MethodCalls>,
+}
+
+impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
+    /// `tools/check_keep_marks.nika`: the ledger `own` carries what the keep
+    /// inference decided; this hands it the file and its neighbours.
+    fn keep_marks(&self) -> Vec<Finding> {
+        let view = parsed_view_of(self.parsed);
+        let others: Vec<_> = self
+            .beside
+            .iter()
+            .map(|other| parsed_view_of(other))
+            .collect();
+        let own_methods = nikaia_compiler::ty::method_index(self.own);
+        let library_methods = nikaia_compiler::ty::method_index(self.library);
+        nikaia_compiler::check_keep_marks::keep_marks_check(
+            &view,
+            &others,
+            self.own,
+            self.library,
+            &nikaia_compiler::keeps::KeepsIndexes {
+                own: &own_methods,
+                library: &library_methods,
+            },
+            self.methods,
+            &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
+        )
+    }
+
+    /// The callee's body may be in any of the program's files.
+    fn keep_mark_sites(&self, findings: &mut Vec<Finding>) {
+        let here_at = self
+            .beside
+            .iter()
+            .position(|other| std::ptr::eq(*other, self.parsed));
+        let mut units: Vec<&Parsed> = Vec::new();
+        if here_at.is_none() {
+            units.push(self.parsed);
+        }
+        units.extend(self.beside.iter().copied());
+        let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
+        let own_methods = nikaia_compiler::ty::method_index(self.own);
+        let library_methods = nikaia_compiler::ty::method_index(self.library);
+        nikaia_compiler::check_keep_marks::keep_marks_sites(
+            findings,
+            &self.facts.kept_by_calls,
+            &views,
+            here_at.map_or(0, |at| at as i64),
+            self.own,
+            self.library,
+            &nikaia_compiler::keeps::KeepsIndexes {
+                own: &own_methods,
+                library: &library_methods,
+            },
+            self.methods,
+            &crate::contracts::keeps::Host { units: &units },
+        );
+    }
+
+    /// `tools/check_result_from.nika`.
+    fn result_from(&self) -> Vec<Finding> {
+        let view = parsed_view_of(self.parsed);
+        let inferred = match self.results {
+            Some(package) => crate::views::result_sources_inferred_in(
+                self.parsed,
+                self.own,
+                self.library,
+                package,
+                &self.facts.let_types,
+            ),
+            None => crate::views::result_sources_inferred_in(
+                self.parsed,
+                self.own,
+                self.library,
+                &crate::views::result_package(self.parsed, self.own, self.library),
+                &self.facts.let_types,
+            ),
+        };
+        nikaia_compiler::check_result_from::result_from_check(&view, &inferred)
+    }
 }
 
 /// In Nikaia (`tools/written.nika`, ADR-294, #125).
