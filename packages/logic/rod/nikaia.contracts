@@ -2464,6 +2464,13 @@ panics = true
 touches = []
 signature = "(ref self, id: i64, mut out: Vec[logic::SolverTerm]) -> i64"
 
+[fn."logic::TermArena::counted"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self, id: i64) -> bool"
+
 [fn."logic::TermArena::empty"]
 pub = true
 sync = true
@@ -2688,6 +2695,13 @@ panics = true
 touches = []
 views = ["name: borrowed"]
 signature = "(ref mut self, name: ref String) -> i64"
+
+[fn."logic::TermArena::var_number"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> i64"
 
 [fn."logic::TermArena::variable_count"]
 pub = true
