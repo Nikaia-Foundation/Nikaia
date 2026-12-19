@@ -110,6 +110,15 @@ matrix implies every literal and finds every conflict that its XORs imply
 under the assignment (Han and Jiang 2012). `max_rows = 0` keeps every XOR as a
 plain row with two watched variables.
 
+A matrix of 256 rows or more is brought into that form eight pivots at a
+time (the method of the four Russians): the eight pivot rows are reduced
+against each other, their 256 sums are tabled in Gray-code order over the
+columns they span, and every other row adds the one sum its eight pivot
+columns select, so one row addition does the work of up to eight. On the
+random systems of D5 (12 000 atoms, kept whole) the setup elimination fell
+from 18.1 to 6.3 million row additions and the answers from 5.3-5.6 s to
+2.9-3.1 s (2026-12-19, the measuring rod, same answers and conflicts).
+
 ### D4 — Explanations feed the conflict analysis as clauses, written lazily.
 
 A row that implies a literal above level zero is that literal's reason as it
@@ -152,7 +161,8 @@ atoms, every row in one matrix, opt-level 3): with 5 % of the clauses
 strengthened to a binary, D5 without subsumed clauses gathers too few XORs and
 the search does not end in 200 s; with them it gathers 11 595 and answers in
 24 s. The unsatisfiable variant (12 000 gathered) is refuted at level 0 in
-7.6 s, nearly all of it the setup elimination.
+7.6 s, nearly all of it the setup elimination; with the tabled elimination of
+D3 in 2.9 s.
 
 ## 5. Consequences
 

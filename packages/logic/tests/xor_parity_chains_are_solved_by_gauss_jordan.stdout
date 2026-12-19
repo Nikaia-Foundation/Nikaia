@@ -16,6 +16,14 @@ planted, a contradicting triangle added: unsat
 stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
 the same, no elimination: unsat
 stats: decisions 30, propagations 462, conflicts 30, restarts 0, reductions 0; xor: gathered 0, dense rows 0, plain rows 63, pivots 0, row additions 0, implied 644, conflicts 26; log steps 533
+chain of 403, odd closing (tabled): unsat
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 402, plain rows 0, pivots 0, row additions 11652, implied 0, conflicts 0; log steps 405
+chain of 402, odd closing (tabled): sat
+stats: decisions 1, propagations 402, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 401, plain rows 0, pivots 1, row additions 12051, implied 401, conflicts 0; log steps 402
+planted 330 variables, 300 XORs of 5 (tabled): sat
+stats: decisions 30, propagations 330, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 300, plain rows 0, pivots 23, row additions 11955, implied 300, conflicts 0; log steps 300
+planted 300 XORs, a contradicting triangle added (tabled): unsat
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, dense rows 282, plain rows 0, pivots 0, row additions 5319, implied 0, conflicts 0; log steps 305
 a clause and an XOR that disagree: unsat
 an empty odd XOR: unsat
 not DIMACS: malformed (line 2: `a` is no literal)

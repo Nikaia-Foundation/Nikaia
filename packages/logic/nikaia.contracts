@@ -876,11 +876,65 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::xor_add_row"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, s: i64, r: i64, words: i64, cwords: i64)"
+
 [fn."SvSat::xor_backjump"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, start: i64, target: i64)"
+
+[fn."SvSat::xor_block_apply"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["pcol: borrowed", "span: borrowed", "table: borrowed", "tpar: borrowed"]
+signature = "(ref mut self, c: i64, first: i64, after: i64, pcol: ref Vec[i64], span: ref Vec[i64], table: ref Vec[u64], tpar: ref Vec[bool])"
+
+[fn."SvSat::xor_block_clear_new"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed", "pcol: borrowed"]
+signature = "(ref mut self, c: i64, r: i64, prow: ref Vec[i64], pcol: ref Vec[i64])"
+
+[fn."SvSat::xor_block_clear_old"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed"]
+signature = "(ref mut self, c: i64, r: i64, pivot: i64, prow: ref Vec[i64])"
+
+[fn."SvSat::xor_block_index"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["pcol: borrowed"]
+signature = "(ref self, s: i64, pcol: ref Vec[i64]) -> i64"
+
+[fn."SvSat::xor_block_pivots"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64, r0: i64, mut prow: Vec[i64], mut pcol: Vec[i64]) -> i64"
+
+[fn."SvSat::xor_block_span"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed"]
+signature = "(ref self, c: i64, prow: ref Vec[i64]) -> Vec[i64]"
+
+[fn."SvSat::xor_block_table"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["prow: borrowed"]
+signature = "(ref self, c: i64, prow: ref Vec[i64], mut table: Vec[u64], mut tpar: Vec[bool]) -> Vec[i64]"
 
 [fn."SvSat::xor_check_dense"]
 sync = "inferred"
@@ -910,6 +964,12 @@ views = ["xors: borrowed", "rows: borrowed"]
 signature = "(ref mut self, xors: ref Vec[SvXor], rows: ref Vec[u32], dense: bool)"
 
 [fn."SvSat::xor_eliminate"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
+
+[fn."SvSat::xor_eliminate_table"]
 sync = "inferred"
 panics = true
 touches = []
@@ -982,11 +1042,23 @@ places = true
 touches = []
 signature = "(ref mut self, v: i64) -> i64"
 
+[fn."SvSat::xor_row_dropped"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, r: i64)"
+
 [fn."SvSat::xor_row_entry"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, r: i64) -> u32"
+
+[fn."SvSat::xor_row_pivot"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: i64, r: i64) -> i64"
 
 [fn."SvSat::xor_row_size"]
 sync = "inferred"
@@ -6505,6 +6577,13 @@ touches = []
 views = ["refutation: borrowed", "held: borrowed"]
 signature = "(refutation: ref LgRefutation, held: ref Vec[SvHeld], mut book: SvBook) -> SvClause?"
 
+[fn."sv_xor_add_words"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["table: borrowed"]
+signature = "(mut dst: Vec[u64], at: i64, table: ref Vec[u64], from: i64, lo: i64, hi: i64)"
+
 [fn."sv_xor_bit"]
 sync = "inferred"
 panics = true
@@ -6574,6 +6653,22 @@ panics = true
 touches = []
 views = ["short_of: borrowed", "vars: borrowed"]
 signature = "(short_of: ref collections::BTreeMap[String, u32], vars: ref Vec[u32], mask: i64) -> Vec[i64]"
+
+[fn."sv_xor_table_row"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["src: borrowed"]
+signature = "(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], at: i64, lo: i64, hi: i64)"
+
+[fn."sv_xor_table_rows"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 256"]
+inferred = ["result == 256"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."sv_xor_test_gathered"]
 sync = "inferred"
