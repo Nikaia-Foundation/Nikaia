@@ -130,8 +130,10 @@ pub struct Block {
     /// [`TALLY`], so a cut touches no thread-local.
     turn_cuts: Cell<usize>,
     /// What of `turn_cuts` and `turn_bytes` the thread's tally holds
-    /// already: the rest is added where the block leaves its thread, a turn
-    /// ends, or the tally is read ([`Block::settle_tally`]).
+    /// already: the rest is added where the block leaves its thread or the
+    /// tally is read ([`Block::settle_tally`]), never at a turn's end
+    /// (#4060); the differences wrap, so a turn's end that takes
+    /// `turn_bytes` below them is settled right.
     tallied_cuts: Cell<usize>,
     tallied_bytes: Cell<usize>,
     /// The region's own 16 KiB, taken from the system at the task's first
@@ -197,11 +199,13 @@ struct Chain {
     runs: Vec<(*mut u8, usize)>,
 }
 
-/// **The bit of `number` in [`Block::held_filter`]**: the high six bits of
-/// the same multiplication [`Numbers`] hashes with.
+/// **The bit of `number` in [`Block::held_filter`]**: its low six bits, so
+/// 64 neighbouring segments have 64 bits, and a free's test is a shift and
+/// a bit test (#4060: the hash's multiplication cost two instructions a
+/// free, and spread neighbours no better).
 #[inline(always)]
 fn filter_bit(number: usize) -> u64 {
-    1 << ((number as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58)
+    1 << (number % 64)
 }
 
 /// **A hash of a segment's number**: one multiplication, whose high bits the
@@ -453,6 +457,59 @@ thread_local! {
             usage: Cell::new(0),
         }
     };
+    /// **What a free asks first** (#4060): the block in place's turn space
+    /// and filter, copied beside [`CURRENT`] so a free reads them without
+    /// reaching the block ([`quick_of`]).
+    static QUICK: Quick = const {
+        Quick {
+            turn_from: Cell::new(NO_SPACE),
+            filter: Cell::new(0),
+        }
+    };
+}
+
+/// [`QUICK`]'s two words.
+struct Quick {
+    /// The address the block in place's turn space starts at, [`NO_SPACE`]
+    /// where it has none or no block is in place.
+    turn_from: Cell<usize>,
+    /// The block in place's [`Block::held_filter`], 0 where none is.
+    filter: Cell<u64>,
+}
+
+/// **No turn space**: an address `TURN` below the top of the address space,
+/// so no pointer is within `TURN` past it.
+const NO_SPACE: usize = TURN.wrapping_neg();
+
+/// Copy `block`'s turn space and filter into [`QUICK`], or none where null:
+/// on every change of the block in place, and of the block's space or filter
+/// while it is in place.
+#[inline]
+fn quick_of(block: *const Block) {
+    // SAFETY: a block in place lives while its `Entered` does, and this is
+    // called where it is in place or just leaves it.
+    let (from, filter) = match unsafe { block.as_ref() } {
+        Some(block) => {
+            let space = block.turn_space.get();
+            let from = if space.is_null() {
+                NO_SPACE
+            } else {
+                space.addr()
+            };
+            (from, block.held_filter.get())
+        }
+        None => (NO_SPACE, 0),
+    };
+    QUICK.with(|quick| {
+        quick.turn_from.set(from);
+        quick.filter.set(filter);
+    });
+}
+
+/// [`QUICK`]'s turn space start and filter.
+#[inline(always)]
+fn quick() -> (usize, u64) {
+    QUICK.with(|quick| (quick.turn_from.get(), quick.filter.get()))
 }
 
 /// A thread's two counts of [`TALLY`].
@@ -836,6 +893,9 @@ impl Block {
             admit(&mut filter, start, segments * BLOCK);
         }
         self.held_filter.set(filter);
+        if std::ptr::eq(CURRENT.with(Cell::get), self) {
+            quick_of(self);
+        }
     }
 
     /// Whether `ptr` is in a segment of the chain beyond the current one.
@@ -957,6 +1017,24 @@ impl Block {
         } else {
             self.free.set(self.free.get() | (1 << page));
         }
+    }
+
+    /// [`Block::give`] where `ptr` is in the current segment, and whether it
+    /// was: one subtraction both tests and finds the page (#4060).
+    #[inline(always)]
+    fn give_if_ours(&self, ptr: *mut u8, size: usize) -> bool {
+        let start = self.start.get();
+        let at = ptr.addr().wrapping_sub(start.addr());
+        if start.is_null() || at >= BLOCK {
+            return false;
+        }
+        let page = at / PAGE;
+        let now = self.held[page].get() - 1;
+        self.held[page].set(now);
+        if now == 0 {
+            self.emptied(page, size);
+        }
+        true
     }
 
     /// Whether `ptr` is in the current segment.
@@ -1237,18 +1315,19 @@ impl Block {
         if self.turn_chunks.get() > mark.chunks {
             self.give_chunks(mark.chunks);
         }
-        // The turn's cuts go to the thread's tally as requests, its bytes
-        // as given back: what is in use is what the mark found (#3859).
-        if self.turn_bytes.get() != mark.bytes || self.turn_cuts.get() != self.tallied_cuts.get() {
-            self.settle_tally();
-            let cut = self.turn_bytes.get().wrapping_sub(mark.bytes);
-            tally(false, -cut.cast_signed());
-            self.turn_bytes.set(mark.bytes);
-            self.tallied_bytes.set(mark.bytes);
+        // The turn's bytes are given back: what is in use is what the mark
+        // found (#3859). Its cuts stay counted as requests in the block, and
+        // both reach the thread's tally when it is read or the block leaves
+        // its thread ([`Block::settle_tally`]), not at every turn (#4060).
+        self.turn_bytes.set(mark.bytes);
+        self.turn_end.set(mark.end);
+        if mark.end == 0 {
+            // No turn is open any more (#4060): an end of 0 is all a cut
+            // (`bump_quick`) and a growth (`turn_grow`) read before the next
+            // turn's `open_region` sets the region's other fields again.
+            return;
         }
-        let base = if mark.end == 0 {
-            std::ptr::null_mut()
-        } else if mark.chunks == 0 {
+        let base = if mark.chunks == 0 {
             self.turn_space.get()
         } else {
             // SAFETY: as in `chunk`; only read.
@@ -1256,7 +1335,6 @@ impl Block {
         };
         self.turn_base.set(base);
         self.turn_at.set(mark.at);
-        self.turn_end.set(mark.end);
         // The outer turn's cuts before the mark do not grow in place.
         self.turn_floor.set(mark.at);
     }
@@ -1392,6 +1470,7 @@ pub struct Entered {
 #[inline]
 pub fn enter(block: &Block) -> Entered {
     let previous = CURRENT.with(|current| current.replace(block));
+    quick_of(block);
     settle_tally_of(previous);
     Entered { previous }
 }
@@ -1402,6 +1481,7 @@ pub fn enter(block: &Block) -> Entered {
 #[inline]
 pub fn outside() -> Entered {
     let previous = CURRENT.with(|current| current.replace(std::ptr::null()));
+    quick_of(std::ptr::null());
     settle_tally_of(previous);
     Entered { previous }
 }
@@ -1411,6 +1491,7 @@ impl Drop for Entered {
     fn drop(&mut self) {
         // The block leaving its thread takes its counts to the thread's
         // tally first (#3859): it may next run on another.
+        quick_of(self.previous);
         settle_tally_of(CURRENT.with(|current| current.replace(self.previous)));
     }
 }
@@ -1661,6 +1742,48 @@ const _: () = assert!(align_of::<Mark>() == PAGE);
 static BLOCK_MARK: Mark = Mark(0);
 static TURN_MARK: Mark = Mark(0);
 
+/// **A free the filter could not decide** (#4060), out of line so the
+/// decided ones keep no frame: a chunk of the turn region goes with its
+/// turn, the block's own and its chain's memory back to it, the rest (a
+/// pointer the filter let through) to the global allocator.
+///
+/// # Safety
+///
+/// As `Allocator::deallocate`.
+/// The block's current segment, the most freed of these, is given back
+/// here with no call; the rest goes on to [`give_back_elsewhere`]. The turn's
+/// own space the caller ruled out already.
+#[inline(never)]
+unsafe fn give_back(ptr: NonNull<u8>, layout: Layout) {
+    if let Some(block) = current()
+        && block.give_if_ours(ptr.as_ptr(), layout.size())
+    {
+        tally(false, -layout.size().cast_signed());
+        return;
+    }
+    // SAFETY: the caller's.
+    unsafe { give_back_elsewhere(ptr, layout) }
+}
+
+/// [`give_back`] of what is not the current segment's: a chunk of the turn
+/// region, the chain's memory, or the global allocator's.
+///
+/// # Safety
+///
+/// As `Allocator::deallocate`.
+#[inline(never)]
+unsafe fn give_back_elsewhere(ptr: NonNull<u8>, layout: Layout) {
+    let at = ptr.as_ptr();
+    match current() {
+        Some(block) if block.in_turn(at) => {}
+        Some(block) if block.give_if_chained(at, layout.size()) => {
+            tally(false, -layout.size().cast_signed());
+        }
+        // SAFETY: not a block's, so the global allocator's.
+        _ => unsafe { Global.deallocate(ptr, layout) },
+    }
+}
+
 /// A block's answer as an allocator's.
 #[inline(always)]
 fn answered(ptr: Option<*mut u8>, size: usize) -> Result<NonNull<[u8]>, AllocError> {
@@ -1845,26 +1968,30 @@ unsafe impl Allocator for Where {
         }
     }
 
+    /// **Decided early** (#4060): from [`QUICK`], without the block, a cut
+    /// of the turn's space returns at once and a pointer the filter rules out
+    /// goes straight to the global allocator; only the rest asks the block,
+    /// out of line ([`give_back`]).
     #[inline]
     unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {
+        if *self == Where::Outside {
+            // SAFETY: nothing outside is a block's (D9).
+            return unsafe { Global.deallocate(ptr, layout) };
+        }
         let at = ptr.as_ptr();
-        match self.block() {
+        let (from, filter) = quick();
+        // A cut of the turn region goes with its turn (D18), whichever
+        // place frees it: never the global allocator's (#3859).
+        if at.addr().wrapping_sub(from) < TURN {
+            return;
+        }
+        if filter & filter_bit(number(at)) == 0 {
             // Not the block's: the global allocator's (#3596).
             // SAFETY: not a block's, so the global allocator's.
-            Some(block) if !block.may_hold(at) => unsafe { Global.deallocate(ptr, layout) },
-            // A cut of the turn region goes with its turn (D18), whichever
-            // place frees it: never the global allocator's (#3859).
-            Some(block) if block.in_turn(at) => {}
-            Some(block) if block.ours(at) => {
-                block.give(at, layout.size());
-                tally(false, -layout.size().cast_signed());
-            }
-            Some(block) if block.give_if_chained(at, layout.size()) => {
-                tally(false, -layout.size().cast_signed());
-            }
-            // SAFETY: not a block's, so the global allocator's.
-            _ => unsafe { Global.deallocate(ptr, layout) },
+            return unsafe { Global.deallocate(ptr, layout) };
         }
+        // SAFETY: the caller's.
+        unsafe { give_back(ptr, layout) }
     }
 
     #[inline]
@@ -1877,7 +2004,7 @@ unsafe impl Allocator for Where {
         let at = ptr.as_ptr();
         // Not the block's: the global allocator's (#3596), before any of the
         // block's own checks.
-        if !self.block().is_some_and(|block| block.may_hold(at)) {
+        if *self == Where::Outside || quick().1 & filter_bit(number(at)) == 0 {
             // SAFETY: the caller keeps `grow`'s contract, and the memory is
             // not a block's.
             return unsafe { Global.grow(ptr, old, new) };

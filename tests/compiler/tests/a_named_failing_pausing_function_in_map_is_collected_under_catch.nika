@@ -1,4 +1,4 @@
-// Known defect: collect() catch after a map whose pausing lambda throws fails in rustc (NK1343), and map(sf) is not seen as failing (NK1134) (#2985)
+// A named function that pauses and throws, handed to `map`, is the lambda that calls it: collected under a `catch`, it runs (#2985)
 use std::time
 
 enum Bad { Neg }

@@ -369,7 +369,7 @@ pub fn write_if_changed(path: &Path, contents: &str) -> Result<bool> {
 /// **Refuse an old toolchain in this compiler's words**
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D27).
 ///
-/// Cargo's own answer is *package `x` requires rustc 1.88 or newer*, naming a
+/// Cargo's own answer is *package `x` requires rustc 1.96 or newer*, naming a
 /// package the author never wrote — [Part III
 /// C.1](../../../docs/specification/30-nikaia-tooling.md)'s class. So the
 /// comparison happens before Cargo is handed anything.
@@ -400,8 +400,8 @@ pub fn toolchain_is_new_enough_as(version: &str, floor: &str) -> Result<()> {
     Err(anyhow!(
         "this toolchain is rustc {major}.{minor}, and the Rust this compiler emits needs \
          {floor} or newer.\n\
-         A trait method that may pause is written `-> impl Future<…>` (ADR-288 D26), which \
-         is stable from {floor}. Install a newer toolchain - `rustup update stable` - or \
+         {floor} is the oldest Rust the compiler, `std` and the code it emits are measured \
+         to build with (ADR-305). Install a newer toolchain - `rustup update stable` - or \
          pin one with `rust-toolchain.toml` (ADR-001 D1)."
     ))
 }

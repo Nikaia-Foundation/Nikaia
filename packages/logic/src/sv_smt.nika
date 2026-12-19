@@ -773,6 +773,14 @@ fn sv_smt_search_cnf(
 	if !sv_smt_congruences(cnf, ids, book, units, unit_ids, known) {
 		return sv_engine_unknown(LgUnknown::Overflow, 0)
 	}
+	// The order encoding (`sv_encode.nika`, #4018): its atoms are made
+	// before the SAT core counts its variables, its clauses go in below.
+	let encoded = if p.encode {
+		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total)
+			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
+	} else {
+		SvEncoded { clauses: [], literals: 0, axioms: 0, covers: 0 }
+	}
 	let vars = book.atoms.len().checked_u32() ?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	let mut theory_atom: Vec[bool] = []
 	let mut a = 0
@@ -793,6 +801,9 @@ fn sv_smt_search_cnf(
 	}
 	for lemma in pre.lemmas {
 		sat.add_input(lemma.lits, lemma.id)
+	}
+	for clause in encoded.clauses {
+		sat.add_input(clause.lits, clause.id)
 	}
 	// What crosses from a walk run first (ADR-270 D14): each atom's truth
 	// where it came closest.
@@ -846,7 +857,7 @@ fn sv_smt_search_cnf(
 			budget,
 		)
 	}
-	run.path = shown
+	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
 	return run
 }
 
@@ -1138,7 +1149,13 @@ test "two-way disjunctions are searched with learned clauses over each theory" {
 		("bits-20", sv_smt_test_family(20, 1, 21, "unsat", "")),
 		(
 			"bits-sat",
-			sv_smt_test_family(12, 1, 5, "sat", "(assert (<= (+ x1 x2 x3) 1))\n(assert (>= (+ x4 x5) 2))\n"),
+			sv_smt_test_family(
+				12,
+				1,
+				5,
+				"sat",
+				"(assert (<= (+ x1 x2 x3) 1))\n(assert (>= (+ x4 x5) 2))\n",
+			),
 		),
 	]
 	let out = sv_smt_test_lines(files)
@@ -1167,7 +1184,7 @@ test "a congruence, a deep equality and contradicting bounds are answered before
 	let expected = [
 		"threes-10.smt2: simplex proved 23; fm proved 1; both proved 23",
 		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0",
-		"branch-depth.smt2: simplex refuted 988; fm refuted 2; both refuted 988",
+		"branch-depth.smt2: simplex refuted 902/lineality+pre:l2f0; fm refuted 2/lineality+pre:l2f0; both refuted 902/lineality+pre:l2f0",
 		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
 		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",
 		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",

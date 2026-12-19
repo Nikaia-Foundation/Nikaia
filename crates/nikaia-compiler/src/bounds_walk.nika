@@ -2181,10 +2181,10 @@ fn bounding_proves_goal(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> bool {
 	if bounding_proves_as(walk, facts, goal, ask, true) {
-		bounding_traced(walk, facts, goal, true)
+		bounding_traced(walk, facts, goal, true, ask)
 		return true
 	}
-	bounding_traced(walk, facts, goal, false)
+	bounding_traced(walk, facts, goal, false, ask)
 	bounding_missed(walk, facts, goal)
 	return false
 }
@@ -2192,7 +2192,7 @@ fn bounding_proves_goal(
 /// Whether `--bounds-trace` asks about the statement being walked
 /// (#1495): never on a pass that only collects.
 fn bounding_tracing(walk: ref BoundsWalk) -> bool {
-	return walk.trace.len() == 2
+	return walk.trace.len() >= 2
 		&& !walk.collecting
 		&& walk.at >= walk.trace[0]
 		&& walk.at < walk.trace[1]
@@ -2203,7 +2203,13 @@ fn bounding_tracing(walk: ref BoundsWalk) -> bool {
 /// the rule facts among them), how many facts were connected to it and held
 /// (ADR-prover-walk-v1 D7), how many the `most_held()` cap dropped, and
 /// the rules of the types the body uses.
-fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, proved: bool) {
+fn bounding_traced(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	goal: i64,
+	proved: bool,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	if !bounding_tracing(walk) {
 		return
 	}
@@ -2221,9 +2227,16 @@ fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, prov
 	let connected = bounding_nearest(walk, facts, goal, facts.facts.len()).iter().filter(fn(taken) {
 		taken
 	}).count()
+	// The census row goes with its goal's rows, so a goal traced again keeps
+	// one and a goal whose census reads as another's still has its own.
+	let census = if bounding_census_on(walk) {
+		f"\n{bounding_census(walk, facts, goal, proved, ask)}"
+	} else {
+		""
+	}
 	bounding_trace_row(
 		walk,
-		f"  goal {walk.arena.text(goal)}: {verdict}\n    facts ({known.len()} asked; {connected} connected of {facts.facts.len()} held, {facts.evicted} evicted by the cap of {most_held()}): {held}\n    rules: {found}",
+		f"  goal {walk.arena.text(goal)}: {verdict}\n    facts ({known.len()} asked; {connected} connected of {facts.facts.len()} held, {facts.evicted} evicted by the cap of {most_held()}): {held}\n    rules: {found}{census}",
 	)
 	if proved {
 		return
@@ -2243,6 +2256,256 @@ fn bounding_traced(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64, prov
 				bounding_trace_row(walk, row)
 			}
 	}
+}
+
+/// **The census of a goal `--bounds-trace all` shows** (#4014), one row:
+/// for a proved goal the cheapest form of facts that proves it, asked again
+/// with only the facts of that form and the cheaper ones
+/// (`bounding_fact_form`), and how many facts of each form it was asked
+/// with; for an open goal each name of it no fact asked reads, with its
+/// kind (`bounding_name_kind`) and whether it is read by a part the facts
+/// leave open, where a fact over it would reach the goal. Asked of the
+/// solver itself, as `bounding_trace_why`, so the walk's answers and the
+/// book are not touched (ADR-prover-walk-v1 D7 as amended 2026-12-17).
+fn bounding_census(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	goal: i64,
+	proved: bool,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> String {
+	let most = if facts.facts.len() <= most_facts() { most_facts() } else { most_facts_again() }
+	let known = bounding_known_of(walk, facts, goal, most)
+	if !proved {
+		return bounding_census_open(walk, known, goal, ask)
+	}
+	let mut forms: Vec[i64] = []
+	let mut counts = [0; 7]
+	for fact in known {
+		let form = bounding_fact_form(walk.arena, fact)
+		forms.push(form)
+		counts[form] += 1
+	}
+	let mut tally: Vec[String] = []
+	for form in 0..<7 {
+		if counts[form] > 0 {
+			tally.push(f"{bounding_form_name(form)} {counts[form]}")
+		}
+	}
+	let held = if tally.is_empty() { "none" } else { tally.join(", ") }
+	let none: Vec[i64] = []
+	if ask(walk.arena, none, goal) {
+		return f"    census: proved by no fact; facts: {held}"
+	}
+	let mut asked = 0
+	for form in 0..<7 {
+		let mut some: Vec[i64] = []
+		for k in 0..<known.len() {
+			if forms[k] <= form {
+				some.push(known[k])
+			}
+		}
+		if some.len() == asked {
+			continue
+		}
+		asked = some.len()
+		if ask(walk.arena, some, goal) {
+			return f"    census: proved by {bounding_form_name(form)}; facts: {held}"
+		}
+	}
+	return f"    census: proved, not by these facts alone; facts: {held}"
+}
+
+/// [`bounding_census`] of an open goal: each name of `goal` none of `known`
+/// reads, with its kind and whether a part the facts leave open reads it.
+fn bounding_census_open(
+	mut walk: BoundsWalk,
+	known: ref Vec[i64],
+	goal: i64,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> String {
+	let mut parts: Vec[i64] = []
+	prover_conjuncts(walk.arena, goal, parts)
+	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
+	if parts.len() > 1 {
+		for part in parts {
+			if !ask(walk.arena, known, part) {
+				walk.arena.variables(part, open)
+			}
+		}
+	} else {
+		walk.arena.variables(goal, open)
+	}
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(goal, read)
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for fact in known {
+		walk.arena.variables(fact, named)
+	}
+	let mut unknown: Vec[String] = []
+	for name in read {
+		if !named.contains(name) {
+			let reach = if open.contains(name) { "reaches the open part" } else {
+				"outside the open part"
+			}
+			unknown.push(f"{name}: {bounding_name_kind(walk, name)}, {reach}")
+		}
+	}
+	if unknown.is_empty() {
+		return "    census: open; every name known"
+	}
+	return f"    census: open; {unknown.join("; ")}"
+}
+
+/// **The form of a fact** (#4014), cheapest first: 0 an interval (one
+/// name), 1 a difference (`x - y <= c`), 2 an octagon (`x + y <= c`), 3 two
+/// names with factors, 4 linear (more names), 5 not linear, 6 with `||` or
+/// `!=`. A conjunction is its dearest part; an element read, a quotient
+/// and a length are each one name.
+fn bounding_fact_form(arena: ref logic::TermArena, fact: i64) -> i64 {
+	match arena.at(fact) {
+		logic::SolverTerm::And(parts) => {
+			let mut most = 0
+			for part in parts {
+				most = most.max(bounding_fact_form(arena, part))
+			}
+			return most
+		},
+		logic::SolverTerm::Or(_) => return 6,
+		logic::SolverTerm::Ne(_, _) => return 6,
+		logic::SolverTerm::Not(a) => {
+			return match arena.at(a) {
+				logic::SolverTerm::Eq(_, _) => 6,
+				else => bounding_fact_form(arena, a),
+			}
+		},
+		logic::SolverTerm::Le(a, b) => return bounding_compare_form(arena, a, b),
+		logic::SolverTerm::Lt(a, b) => return bounding_compare_form(arena, a, b),
+		logic::SolverTerm::Ge(a, b) => return bounding_compare_form(arena, a, b),
+		logic::SolverTerm::Gt(a, b) => return bounding_compare_form(arena, a, b),
+		logic::SolverTerm::Eq(a, b) => return bounding_compare_form(arena, a, b),
+		else => return 0,
+	}
+}
+
+/// The form of `a` compared with `b`, by the names of `a - b` with a
+/// factor not zero.
+fn bounding_compare_form(arena: ref logic::TermArena, a: i64, b: i64) -> i64 {
+	let mut sides: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	if !bounding_linear_into(arena, a, 1, sides) || !bounding_linear_into(arena, b, -1, sides) {
+		return 5
+	}
+	let mut names = 0
+	let mut units = 0
+	let mut sum = 0
+	for (_, factor) in sides {
+		if factor != 0 {
+			names += 1
+			if factor == 1 || factor == -1 {
+				units += 1
+				sum += factor
+			}
+		}
+	}
+	if names <= 1 {
+		return 0
+	}
+	if names == 2 && units == 2 {
+		return if sum == 0 { 1 } else { 2 }
+	}
+	if names == 2 {
+		return 3
+	}
+	return 4
+}
+
+/// Adds `scale` times the linear term `id` to `sides`, by name; false where
+/// it is not linear or a factor leaves `i64`.
+fn bounding_linear_into(
+	arena: ref logic::TermArena,
+	id: i64,
+	scale: i64,
+	mut sides: collections::BTreeMap[String, i64],
+) -> bool {
+	match arena.at(id) {
+		logic::SolverTerm::Int(_) => return true,
+		logic::SolverTerm::Bool(_) => return true,
+		logic::SolverTerm::Add(a, b) => {
+			return bounding_linear_into(arena, a, scale, sides)
+				&& bounding_linear_into(arena, b, scale, sides)
+		},
+		logic::SolverTerm::Sub(a, b) => {
+			let minus = scale.checked_neg() ?? return false
+			return bounding_linear_into(arena, a, scale, sides)
+				&& bounding_linear_into(arena, b, minus, sides)
+		},
+		logic::SolverTerm::Neg(a) => {
+			let minus = scale.checked_neg() ?? return false
+			return bounding_linear_into(arena, a, minus, sides)
+		},
+		logic::SolverTerm::Mul(a, b) => {
+			let left = arena.constant(a)
+			if left != null {
+				let factor = scale.checked_mul(left ?? 0) ?? return false
+				return bounding_linear_into(arena, b, factor, sides)
+			}
+			let right = arena.constant(b) ?? return false
+			let factor = scale.checked_mul(right) ?? return false
+			return bounding_linear_into(arena, a, factor, sides)
+		},
+		else => {
+			let name = arena.text(id)
+			let before = sides.get(name) ?? 0
+			let after = before.checked_add(scale) ?? return false
+			sides.insert(name, after)
+			return true
+		},
+	}
+}
+
+/// The name of a form of `bounding_fact_form`.
+fn bounding_form_name(form: i64) -> String {
+	return match form {
+		0 => "interval",
+		1 => "difference",
+		2 => "octagon",
+		3 => "two names with factors",
+		4 => "linear",
+		5 => "not linear",
+		else => "with || or !=",
+	}
+}
+
+/// **The kind of a name a goal reads** (#4014): `length` (`xs.len()`),
+/// `element read` (`xs[i]`), `loop counter` (a `for` binding or a loop's
+/// turn), `call's result`, `field` (`p.at`), else how the body binds it
+/// (`BodyShape.kinds`: `parameter`, `pattern binding`, `other`). A version
+/// `x#N` is the kind of `x`; `callee#field` a call's result.
+fn bounding_name_kind(walk: ref BoundsWalk, name: ref String) -> String {
+	if name.ends_with(".len()") {
+		return "length"
+	}
+	if name.starts_with("#turn") {
+		return "loop counter"
+	}
+	if name.contains("[") {
+		return "element read"
+	}
+	if name.contains("(") {
+		return "call's result"
+	}
+	let split = name.split_once("#")
+	if split != null {
+		let (base, after) = split ?? ("", "")
+		if text::parse_i64(after) == null {
+			return "call's result"
+		}
+		return bounding_name_kind(walk, f"{base}")
+	}
+	if name.contains(".") {
+		return "field"
+	}
+	return walk.shape.kinds.get(name)?.clone() ?? "other"
 }
 
 /// A rule as `--bounds-trace` writes it: its type, kind and lists.
@@ -2267,11 +2530,12 @@ fn bounding_rule_named(text: ref String, rule: ref BoundsRule) -> bool {
 /// **A row of a loop's invariant search** (#1669), where `--bounds-trace`
 /// asks about the statement at `at`, collecting walks too.
 fn bounding_turn_row(mut walk: BoundsWalk, at: i64, row: String) {
-	if walk.trace.len() == 2
+	let placed = if bounding_census_on(walk) { f"@at:{at};{row}" } else { row }
+	if walk.trace.len() >= 2
 		&& at >= walk.trace[0]
 		&& at < walk.trace[1]
-		&& !walk.turn_rows.contains(row) {
-			walk.turn_rows.push(row)
+		&& !walk.turn_rows.contains(placed) {
+			walk.turn_rows.push(placed)
 		}
 }
 
@@ -2285,9 +2549,22 @@ fn bounding_texts(walk: ref BoundsWalk, terms: ref Vec[i64]) -> String {
 
 /// One row of `--bounds-trace`, once however often a loop is walked again.
 fn bounding_trace_row(mut walk: BoundsWalk, row: String) {
-	if !walk.proven.trace.contains(row) {
-		walk.proven.trace.push(row)
+	// **Under `--bounds-trace all` each row names its statement** (#4014),
+	// `@at:N;`, which `bounds_report_trace_rows` turns into its line's block.
+	let placed = if bounding_census_on(walk) && !row.starts_with("@at:") {
+		f"@at:{walk.at};{row}"
+	} else {
+		row
 	}
+	if !walk.proven.trace.contains(placed) {
+		walk.proven.trace.push(placed)
+	}
+}
+
+/// Whether `--bounds-trace all` asks for every line of the file, with the
+/// census of each goal (#4014): the bytes asked come with a third number.
+fn bounding_census_on(walk: ref BoundsWalk) -> bool {
+	return walk.trace.len() == 3
 }
 
 /// A goal left open: where the walk keeps them (ADR-prover-loops-v1 D2), what it read.
@@ -2387,7 +2664,7 @@ fn bounding_proves_as(
 	check: bool,
 ) -> bool {
 	let proved = bounding_proves_asked(walk, facts, goal, ask, check)
-	if !proved && walk.checking && walk.trace.len() == 2 {
+	if !proved && walk.checking && walk.trace.len() >= 2 {
 		bounding_rule_open(walk, goal)
 	}
 	if !proved && bounding_tracing(walk) {
@@ -2514,6 +2791,7 @@ fn bounding_asked(
 	key.push(goal)
 	let held = walk.answers.get(key)
 	if held != null {
+		logic::sv_count("walk.answers")
 		let state = held ?? 0
 		if state == 0 && check {
 			walk.answers.insert(key.clone(), 1)
@@ -2526,6 +2804,7 @@ fn bounding_asked(
 	if bounding_obvious(walk.arena, key, goal) {
 		// Not a question of the book (#3089): no entry is read or written
 		// for it, and the walk's proof does not rest on one.
+		logic::sv_count("walk.obvious")
 		key.push(goal)
 		walk.answers.insert(key, 2)
 		return true
@@ -2540,12 +2819,14 @@ fn bounding_asked(
 	if alike != null {
 		let state = alike ?? 0
 		if state > 0 || !check {
+			logic::sv_count("walk.shape")
 			key.push(goal)
 			walk.answers.insert(key, state)
 			return state == 2
 		}
 	}
 	walk.asks += 1
+	logic::sv_count("walk.ask")
 	let proved = ask(walk.arena, key, goal)
 	let mut state = 0
 	if proved {
@@ -3939,7 +4220,7 @@ fn bounding_fits_asked(
 		// **`--bounds-trace` shows the operation's goal** (#3161) with the
 		// facts it was asked with, as an index's.
 		let first = bounding_proves(walk, facts, goal, ask)
-		bounding_traced(walk, facts, goal, first)
+		bounding_traced(walk, facts, goal, first, ask)
 		if first {
 			return true
 		}
@@ -3947,7 +4228,7 @@ fn bounding_fits_asked(
 		// i64` with `at: u32` fits, which no fact says of `at` but its type.
 		let typed = bounding_typed_goal(walk, t, goal)
 		if typed != null && bounding_proves(walk, facts, typed ?? 0, ask) {
-			bounding_traced(walk, facts, typed ?? 0, true)
+			bounding_traced(walk, facts, typed ?? 0, true, ask)
 			return true
 		}
 		// **A difference of two values not below zero** lies in
@@ -3964,7 +4245,7 @@ fn bounding_fits_asked(
 		}
 		for relative in relatives {
 			if bounding_proves(walk, facts, relative, ask) {
-				bounding_traced(walk, facts, relative, true)
+				bounding_traced(walk, facts, relative, true, ask)
 				return true
 			}
 		}

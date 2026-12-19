@@ -11,6 +11,7 @@ pub struct SvBound {
 pub enum SvEntry {
     Clause(Vec<u32>),
     Bound(SvBound),
+    Xor(Vec<u32>, bool),
     Gone,
 }
 
@@ -30,6 +31,14 @@ pub(crate) struct SvReplay {
     pub(crate) refuted: bool,
     pub(crate) value: Vec<i64>,
     pub(crate) walk: SvAssumes,
+    pub(crate) odd_in: Vec<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvXorSum {
+    pub(crate) vars: Vec<u32>,
+    pub(crate) odd: bool,
+    pub(crate) why: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -43,7 +52,7 @@ pub(crate) fn sv_check(query: &SvQuery, log: &[SvStep]) -> SvVerdict { sv_check_
 pub(crate) fn sv_check_trimmed(query: &SvQuery, log: &[SvStep]) -> SvVerdict { sv_check_from(query, log, true) }
 
 pub(crate) fn sv_check_from(query: &SvQuery, log: &[SvStep], inputs: bool) -> SvVerdict {
-    let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes() };
+    let mut replay = SvReplay { atoms: query.atoms.copy_owned(), entries: vec![], columns: query.columns, reals: query.reals.copy_owned(), refuted: false, value: vec![], walk: sv_assumes(), odd_in: vec![] };
     for atom in query.atoms.iter() {
         let why = replay.row_known(&atom.row);
         if why != "" { return SvVerdict { ok: false, step: -1, reason: format!("a query atom: {}", why) }; }
@@ -88,7 +97,101 @@ impl SvReplay {
             SvStep::Round(id, d) => { let d = *d; let id = *id; self.round(id, d) },
             SvStep::Split(le, ge) => self.split(le, ge),
             SvStep::Extend(l, m, q) => { let m = *m; let q = *q; self.extend(l, m, q) },
+            SvStep::XorInput(k) => { let k = *k; self.xor_input(query, k) },
+            SvStep::XorSum(ids) => {
+                let sum = self.xor_sum(ids);
+                if sum.why != "" { return sum.why; }
+                self.entries.push(SvEntry::Xor(sum.vars, sum.odd));
+                String::from("")
+            },
+            SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
+            SvStep::XorGather(vars, odd, ids) => { let odd = *odd; self.xor_gather(vars, odd, ids) },
         }
+    }
+    #[inline(always)]
+    pub(crate) fn xor_input(&mut self, query: &SvQuery, k: u32) -> String {
+        let at = k as i64;
+        if at >= query.xors.len() as i64 { return format!("the query has no XOR {}", k); }
+        let x = unsafe { nikaia_std::proven::read(&query.xors, (at) as usize) };
+        let mut i: i64 = 0;
+        while ((i) as usize) < x.vars.len() {
+            if (*unsafe { nikaia_std::proven::read(&x.vars, (i) as usize) } as i64) >= self.atoms.len() as i64 { return format!("atom {} does not exist", *unsafe { nikaia_std::proven::read(&x.vars, (i) as usize) }); }
+            if i > 0 && *unsafe { nikaia_std::proven::read(&x.vars, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } >= *unsafe { nikaia_std::proven::read(&x.vars, (i) as usize) } { return String::from("its atoms are not ascending and each once"); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        self.entries.push(SvEntry::Xor(x.vars.copy_owned(), x.odd));
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn xor_sum(&mut self, ids: &[u32]) -> SvXorSum {
+        let mut vars: Vec<u32> = vec![];
+        let mut odd = false;
+        while (self.odd_in.len() as i64) < self.atoms.len() as i64 { self.odd_in.push(false); }
+        let mut met: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut why = String::from("");
+        for id in ids.iter() {
+            let id = *id;
+            let at = id as i64;
+            if at >= self.entries.len() as i64 {
+                why = format!("hint {} is no earlier entry", id);
+                break;
+            }
+            match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
+                SvEntry::Xor(xs, o) => {
+                    let o = *o;
+                    if o { odd = !odd; }
+                    for v in xs.iter() {
+                        let v = *v;
+                        if !*(&self.odd_in[nikaia_std::index::at(v as i64)]) { met.push_in(v, nikaia_std::block::place::Block); }
+                        { let __nikaia_stored = !*unsafe { nikaia_std::proven::read(&self.odd_in, (v as i64) as usize) }; unsafe { nikaia_std::proven::write(&mut self.odd_in, (v as i64) as usize, __nikaia_stored) }; }
+                    }
+                },
+                _ => {
+                    why = format!("hint {} is no XOR", id);
+                    break;
+                },
+            }
+        }
+        met.sort();
+        for v in met.iter() {
+            let v = *v;
+            if *(&self.odd_in[nikaia_std::index::at(v as i64)]) {
+                vars.push(v);
+                { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut self.odd_in, (v as i64) as usize, __nikaia_stored) }; }
+            }
+        }
+        SvXorSum { vars, odd, why }
+    }
+    #[inline(always)]
+    pub(crate) fn xor_clause(&mut self, lits: &[u32], ids: &[u32]) -> String {
+        let why = self.lits_known(lits);
+        if why != "" { return why; }
+        let sum = self.xor_sum(ids);
+        if sum.why != "" { return sum.why; }
+        let odd = sum.odd;
+        while (self.value.len() as i64) < self.atoms.len() as i64 { self.value.push(0); }
+        let mut result = String::from("");
+        for l in lits.iter() {
+            let l = *l;
+            let a = (l / 2u32) as i64;
+            let v: i64 = if l % 2u32 == 1u32 { 1 } else { -1 };
+            if *(&self.value[nikaia_std::index::at(a)]) == unsafe { nikaia_std::proven::neg::<i64>(v) } { result = format!("atom {} is named twice with both signs", a); }
+            { let __nikaia_stored = v; unsafe { nikaia_std::proven::write(&mut self.value, (a) as usize, __nikaia_stored) }; }
+        }
+        let mut parity = false;
+        for v in sum.vars.iter() {
+            let v = *v;
+            let a = v as i64;
+            if *(&self.value[nikaia_std::index::at(a)]) == 0 { result = format!("atom {} of the sum is named by no literal", v); }
+            if *unsafe { nikaia_std::proven::read(&self.value, (a) as usize) } > 0 { parity = !parity; }
+        }
+        for l in lits.iter() {
+            let l = *l;
+            { let __nikaia_stored = 0; (self.value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
+        }
+        if result != "" { return result; }
+        if parity == odd { return String::from("the clause's falsifying assignment satisfies the sum"); }
+        self.add_clause(lits.copy_owned())
     }
     pub(crate) fn row_known(&self, row: &SvRow) -> String {
         for c in row.cols.iter() {
@@ -102,6 +205,84 @@ impl SvReplay {
             let c = *c;
             if self.reals.contains(&c) { return format!("x{} is real, and an integer step may not touch it", c); }
         }
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn xor_gather(&mut self, vars: &[u32], odd: bool, ids: &[u32]) -> String {
+        let k = vars.len() as i64;
+        if k == 0 || k > 20 { return format!("a gathered XOR has 1 to 20 atoms, not {}", k); }
+        let mut i: i64 = 0;
+        while i < k {
+            if (*unsafe { nikaia_std::proven::read(&vars, (i) as usize) } as i64) >= self.atoms.len() as i64 { return format!("atom {} does not exist", *unsafe { nikaia_std::proven::read(&vars, (i) as usize) }); }
+            if i > 0 && *unsafe { nikaia_std::proven::read(&vars, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } >= *unsafe { nikaia_std::proven::read(&vars, (i) as usize) } { return String::from("its atoms are not ascending and each once"); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        let half: i64 = 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
+        let all: i64 = 2 * half - 1;
+        let mut budget: i64 = 8 * half;
+        let mut seen: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for _ in 0..2 * half { seen.push_in(false, nikaia_std::block::place::Block); }
+        let mut forbidden: i64 = 0;
+        for id in ids.iter() {
+            let id = *id;
+            let at = id as i64;
+            if at >= self.entries.len() as i64 { return format!("hint {} is no earlier entry", id); }
+            let mut mask: i64 = 0;
+            let mut named: i64 = 0;
+            let mut why = String::from("");
+            match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
+                SvEntry::Clause(lits) => {
+                    for l in lits.iter() {
+                        let l = *l;
+                        let a = l / 2u32;
+                        let mut j: i64 = 0;
+                        while j < k && *unsafe { nikaia_std::proven::read(&vars, (j) as usize) } != a { j = unsafe { nikaia_std::proven::add::<i64>(j, 1) }; }
+                        if j == k {
+                            why = format!("clause {} names atom {} outside the XOR", id, a);
+                            break;
+                        }
+                        if named & 1 << j != 0 {
+                            why = format!("clause {} names atom {} twice", id, a);
+                            break;
+                        }
+                        named = named | 1 << j;
+                        if l % 2u32 == 1u32 { mask = mask | 1 << j; }
+                    }
+                },
+                _ => { why = format!("hint {} is no clause", id); },
+            }
+            if why != "" { return why; }
+            let free = all ^ named;
+            let mut fresh = false;
+            let mut wrong = false;
+            let mut sub = free;
+            let mut more = true;
+            while more {
+                budget -= 1;
+                if budget < 0 { return format!("the clauses forbid more than {} assignments", 8 * half); }
+                let a = mask | sub;
+                let mut parity = false;
+                let mut m = a;
+                while m != 0 {
+                    parity = !parity;
+                    m = m & m - 1;
+                }
+                if parity != odd {
+                    wrong = true;
+                    if !*(&seen[nikaia_std::index::at(a)]) {
+                        { let __nikaia_stored = true; (seen)[nikaia_std::index::at(a)] = __nikaia_stored; }
+                        forbidden += 1;
+                        fresh = true;
+                    }
+                }
+                more = sub != 0;
+                sub = sub - 1 & free;
+            }
+            if !wrong { return format!("clause {} forbids an assignment of the XOR's parity", id); }
+            if !fresh { return format!("clause {} forbids no assignment not forbidden before", id); }
+        }
+        if forbidden != half { return format!("the clauses forbid {} of the {} assignments of the other parity", forbidden, half); }
+        self.entries.push(SvEntry::Xor(vars.copy_owned(), odd));
         String::from("")
     }
     pub(crate) fn lits_known(&self, lits: &[u32]) -> String {
@@ -411,7 +592,7 @@ pub(crate) fn sv_check_test_units(atoms: Vec<SvAtom>, columns: u32) -> SvQuery {
         clauses.push(vec![sv_check_test_pos(a)]);
         a += 1;
     }
-    SvQuery { atoms, clauses, columns, reals: vec![] }
+    SvQuery { atoms, clauses, columns, reals: vec![], xors: vec![] }
 }
 
 pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> String {
@@ -422,7 +603,7 @@ pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> 
 
 pub(crate) fn sv_check_test_clauses() -> SvQuery {
     let clauses: Vec<Vec<u32>> = vec![vec![sv_check_test_pos(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_pos(0u32), sv_check_test_neg(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]];
-    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![] }
+    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![], xors: vec![] }
 }
 
 pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {

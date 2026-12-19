@@ -61,6 +61,13 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		// **A copy of a run no program could tell from its original**
+		// (ADR-views-v5 D35, #4059): a view of the run.
+		let run: String = (self.facts.run_views.get(at) ?? "").clone()
+		if run != "" {
+			self.emit_run_view(world, walk, out, host, node, run, depth, flow, scope)
+			return
+		}
 		// **A weighed condition** (ADR-370 D3): `c`, with the side it is
 		// said not to take calling std's empty cold function
 		// `nikaia_std::runtime::cold_path`, which is how a stable toolchain
@@ -89,6 +96,16 @@ impl EmitState {
 		// (`hold_owned_receiver`).
 		if walk.held.contains_key(at) {
 			out.push((walk.held.get(at) ?? "").clone())
+			return
+		}
+		// **A chain over a plain sequence joined by an `if`, a `match` or a
+		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
+		let variant: String? = walk.plain_variants.remove(at)
+		if variant != null {
+			out.push(variant ?? "")
+			out.push("(")
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
 			return
 		}
 		// **The tasks among its parts start before it** (ADR-async-v7 D6,

@@ -40,6 +40,20 @@ use std::text
 /// The variable that turns on the debug mode.
 pub comptime SV_ASK_COMPARE: ref String = "NIKAIA_SOLVER_COMPARE"
 
+/// The variable that turns on the counters of a bounds question's layers
+/// (#4013): each passage prints `nikaia-count WHAT` to standard error, and
+/// `sort | uniq -c` sums them. Nothing it counts changes an answer.
+pub comptime SV_ASK_COUNT: ref String = "NIKAIA_BOUNDS_COUNT"
+
+/// **One passage through the layer `what`** (#4013), where `SV_ASK_COUNT`
+/// is set. The variable is read at each passage: a flag kept in the
+/// walk's state would be a value from outside the program there.
+pub fn sv_count(what: String) sync {
+	if env::var(SV_ASK_COUNT) != null {
+		eprintln(f"nikaia-count {what}") catch {}
+	}
+}
+
 /// What a log's text starts with, in `nikaia.proofs`; a certificate of
 /// `lg_certificate_text` starts with `R` or `S`.
 pub comptime SV_LOG_PREFIX: ref String = "sv:"
@@ -53,10 +67,44 @@ pub fn sv_ask(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref 
 	if env::var(SV_ASK_COMPARE) != null {
 		return sv_ask_compared(arena, facts, goal, budget, fm)
 	}
+	if env::var(SV_ASK_COUNT) != null {
+		return sv_ask_counted(arena, facts, goal, budget, fm)
+	}
 	return match fm {
 		LgAnswer::Unknown { .. } => sv_smt_engine(arena, facts, goal, budget, "both").driven,
 		else => SvDriven::Answer(fm),
 	}
+}
+
+/// `sv_ask` with its counters (#4013): what Fourier-Motzkin answered, and
+/// where it gave up, the engine's path (`interval` or `difference` a fast
+/// path, `pre` the elimination, empty the search) and answer.
+fn sv_ask_counted(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	fm: LgAnswer,
+) -> SvDriven sync {
+	match fm {
+		LgAnswer::Proved { .. } => sv_count("solver.fm proved"),
+		LgAnswer::Refuted { .. } => sv_count("solver.fm refuted"),
+		LgAnswer::Unknown { .. } => {
+			let run = sv_smt_engine(arena, facts, goal, budget, "both")
+			let kind = match run.driven {
+				SvDriven::Proved(_, _) => "proved",
+				SvDriven::RealModel(_) => "real-model",
+				SvDriven::Answer(answer) => match answer {
+					LgAnswer::Proved { .. } => "proved",
+					LgAnswer::Refuted { .. } => "refuted",
+					LgAnswer::Unknown { .. } => "unknown",
+				},
+			}
+			sv_count(f"solver.engine path={run.path} {kind}")
+			return run.driven
+		},
+	}
+	return SvDriven::Answer(fm)
 }
 
 /// The debug mode: the new engine run beside Fourier-Motzkin's answer `fm`,
@@ -168,6 +216,13 @@ fn sv_step_text(step: ref SvStep) -> String {
 		SvStep::Round(entry, d) => f"r{entry}/{d}",
 		SvStep::Split(a, b) => f"s{sv_row_word(a)}/{sv_row_word(b)}",
 		SvStep::Extend(row, m, entry) => f"x{sv_row_word(row)}/{m}/{entry}",
+		SvStep::XorInput(k) => f"X{k}",
+		SvStep::XorSum(ids) => f"S{sv_u32s_text(ids)}",
+		SvStep::XorClause(lits, ids) => f"C{sv_u32s_text(lits)}/{sv_u32s_text(ids)}",
+		SvStep::XorGather(vars, odd, ids) => {
+			let parity = if odd { 1 } else { 0 }
+			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
+		},
 	}
 }
 
@@ -224,7 +279,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "s", "x", "X", "S", "C", "G"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -267,6 +322,29 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 	}
 	if kind == "s" && fields.len() == 2 {
 		return SvStep::Split(sv_row_from(fields[0]) ?? return null, sv_row_from(fields[1]) ?? return null)
+	}
+	if kind == "X" && fields.len() == 1 {
+		return SvStep::XorInput(sv_u32_of(fields[0]) ?? return null)
+	}
+	if kind == "S" && fields.len() == 1 {
+		return SvStep::XorSum(sv_u32s_of(fields[0]) ?? return null)
+	}
+	if kind == "C" && fields.len() == 2 {
+		return SvStep::XorClause(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "G" && fields.len() == 3 {
+		let parity = text::parse_i64(fields[1]) ?? return null
+		if parity != 0 && parity != 1 {
+			return null
+		}
+		return SvStep::XorGather(
+			sv_u32s_of(fields[0]) ?? return null,
+			parity == 1,
+			sv_u32s_of(fields[2]) ?? return null,
+		)
 	}
 	if kind == "x" && fields.len() == 3 {
 		return SvStep::Extend(

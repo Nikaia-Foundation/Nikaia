@@ -1,0 +1,104 @@
+// ADR-solver-xor-v1: native XOR constraints (DIMACS `x` lines) solved by
+// Gauss-Jordan elimination during the search, every answer checked - a
+// model on every clause and XOR, a refutation by the proof checker.
+use logic
+
+// A chain `x1 + x2 = 1, x2 + x3 = 1, ..., x(n-1) + xn = 1` closed by
+// `x1 + xn = c`: unsatisfiable where `n` and `c` disagree, which no row
+// alone shows; the sum of all of them is `0 = 1`.
+fn chain(n: i64, close: i64) -> String {
+    let mut text = f"p cnf {n} 0\n"
+    let mut i = 1
+    while i < n {
+        text = text + f"x{i} {i + 1} 0\n"
+        i += 1
+    }
+    text = text + if close == 1 { f"x1 {n} 0\n" } else { f"x-1 {n} 0\n" }
+    return text
+}
+
+// `m` random XORs of `k` variables of `n` from `seed`, with the parity of
+// a hidden assignment (satisfiable), and `extra` clauses that the hidden
+// assignment satisfies.
+fn planted(n: i64, m: i64, k: i64, extra: i64, seed: i64) -> String {
+    let mut state = seed
+    let mut hidden: Vec[bool] = []
+    for _ in 0..<n {
+        state = (state * 1103515245 + 12345) % 2147483648
+        hidden.push((state / 65536) % 2 == 1)
+    }
+    let mut text = f"p cnf {n} {extra}\n"
+    for _ in 0..<m {
+        let mut vars: Vec[i64] = []
+        while vars.len() < k {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n
+            if !vars.contains(v) {
+                vars.push(v)
+            }
+        }
+        let mut parity = false
+        let mut words: Vec[String] = []
+        for v in vars {
+            if hidden[v] {
+                parity = !parity
+            }
+            words.push(f"{v + 1}")
+        }
+        // The XOR of the literals is true: negate the first where the
+        // hidden parity is even.
+        if !parity {
+            words[0] = f"-{words[0]}"
+        }
+        text = text + f"x{words.join(" ")} 0\n"
+    }
+    for _ in 0..<extra {
+        let mut words: Vec[String] = []
+        let mut satisfied = false
+        for _ in 0..<3 {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n
+            state = (state * 1103515245 + 12345) % 2147483648
+            let negated = (state / 65536) % 2 == 1
+            if hidden[v] != negated {
+                satisfied = true
+            }
+            words.push(if negated { f"-{v + 1}" } else { f"{v + 1}" })
+        }
+        if !satisfied {
+            words[0] = if words[0].starts_with("-") { (words[0].strip_prefix("-") ?? "").clone() } else { f"-{words[0]}" }
+        }
+        text = text + f"{words.join(" ")} 0\n"
+    }
+    return text
+}
+
+fn main() throws {
+    println("chain of 200, odd closing: " + logic::sv_dimacs_line(chain(200, 1), 100000, 3000, true))
+    println("chain of 200, even closing: " + logic::sv_dimacs_line(chain(200, 0), 100000, 3000, true))
+    println("chain of 201, even closing: " + logic::sv_dimacs_line(chain(201, 0), 100000, 3000, true))
+    println("chain of 200, odd closing, no elimination: " + logic::sv_dimacs_line(chain(200, 1), 100000, 0, true))
+    let random = planted(120, 100, 4, 200, 11)
+    println("planted 120 variables, 100 XORs of 4, 200 clauses: " + logic::sv_dimacs_line(random, 100000, 3000, true))
+    println("the same, no elimination: " + logic::sv_dimacs_line(random, 100000, 0, true))
+    println("the same, at most 30 XORs a matrix (randomly coupled, whole from the first restart): " + logic::sv_dimacs_line(random, 100000, 30, true))
+    // Clauses that decide the query before the first restart: it ends on
+    // the blocks, the whole matrix is never built.
+    let tight = planted(120, 100, 4, 3000, 11)
+    println("planted, 3000 clauses, at most 30 XORs a matrix (decided on the blocks): " + logic::sv_dimacs_line(tight, 100000, 30, true))
+    // One more XOR than variables on a closed system: the sum of a cycle.
+    let over = planted(60, 60, 3, 0, 5) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
+    println("planted, a contradicting triangle added: " + logic::sv_dimacs_line(over, 100000, 3000, true))
+    println("the same, no elimination: " + logic::sv_dimacs_line(over, 100000, 0, true))
+    // From 256 rows a component is eliminated eight pivots at a time
+    // through a table of their sums: the same answers, fewer row additions.
+    println("chain of 403, odd closing (tabled): " + logic::sv_dimacs_line(chain(403, 1), 100000, 3000, true))
+    println("chain of 402, odd closing (tabled): " + logic::sv_dimacs_line(chain(402, 1), 100000, 3000, true))
+    let big = planted(330, 300, 5, 0, 23)
+    println("planted 330 variables, 300 XORs of 5 (tabled): " + logic::sv_dimacs_line(big, 100000, 3000, true))
+    let big_over = planted(300, 300, 3, 0, 29) + "x1 2 0\nx2 3 0\nx-1 3 0\n"
+    println("planted 300 XORs, a contradicting triangle added (tabled): " + logic::sv_dimacs_line(big_over, 100000, 3000, true))
+    println("a clause and an XOR that disagree: " + logic::sv_dimacs_line("p cnf 2 2\n1 0\n2 0\nx1 2 0\n", 100, 3000, false))
+    println("an empty odd XOR: " + logic::sv_dimacs_line("p cnf 1 0\nx 0\n", 100, 3000, false))
+    println("not DIMACS: " + logic::sv_dimacs_line("p cnf 1 0\nx1 a 0\n", 100, 3000, false))
+}

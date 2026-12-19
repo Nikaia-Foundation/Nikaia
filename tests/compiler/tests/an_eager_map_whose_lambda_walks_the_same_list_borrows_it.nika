@@ -1,4 +1,4 @@
-// Known defect: An eager map whose lambda holds a pausing chain over the same list fails in rustc (#2995)
+// An eager map whose lambda holds a pausing chain over the same list maps a copy of it (#2995)
 use std::time
 
 fn p(x: i64) -> i64 {

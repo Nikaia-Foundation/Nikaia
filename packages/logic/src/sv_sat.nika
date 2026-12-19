@@ -86,8 +86,8 @@ pub struct SvSat {
 	watch_clause: Vec[Vec[u32]],
 	watch_blocker: Vec[Vec[u32]],
 	/// Per variable: `1` true, `-1` false, `0` open; its level; the clause
-	/// that implied it or `-1`; the log entry of its unit clause at level
-	/// zero or `-1`.
+	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`), or
+	/// `-1`; the log entry of its unit clause at level zero or `-1`.
 	value: Vec[i64],
 	level: Vec[i64],
 	reason: Vec[i64],
@@ -109,6 +109,9 @@ pub struct SvSat {
 	phase: Vec[bool],
 	seen: Vec[bool],
 	next_reduce: i64,
+	/// The XOR constraints and their Gauss-Jordan matrices
+	/// (`sv_xor.nika`, ADR-solver-xor-v1); empty without XORs.
+	pub gauss: SvGauss,
 }
 
 /// The variable of literal `l`.
@@ -191,6 +194,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		phase: [],
 		seen: [],
 		next_reduce: 2000,
+		gauss: sv_gauss(),
 	}
 	let mut v: u32 = 0
 	while v < vars {
@@ -385,8 +389,32 @@ impl SvSat {
 		self.unit[v] = id as i64
 	}
 
-	/// Propagates the trail; the conflicting clause, or `-1`.
+	/// Propagates the trail through the clauses and the XORs
+	/// (`sv_xor.nika`); the conflicting clause, or `-1` (also where an XOR
+	/// refuted the query: `refuted` says so).
 	fn propagate(ref mut self) -> i64 {
+		if self.gauss.kind.len() == 0 {
+			return self.propagate_clauses()
+		}
+		while true {
+			let conflict = self.propagate_clauses()
+			if conflict >= 0 {
+				return conflict
+			}
+			let found = self.xor_propagate()
+			if found >= 0 || self.refuted {
+				return found
+			}
+			if self.head >= self.trail.len() && self.xor_quiet() {
+				return -1
+			}
+		}
+		return -1
+	}
+
+	/// Propagates the trail through the clauses; the conflicting clause, or
+	/// `-1`.
+	fn propagate_clauses(ref mut self) -> i64 {
 		while self.head < self.trail.len() {
 			let p = self.trail[self.head]
 			self.head += 1
@@ -524,6 +552,10 @@ impl SvSat {
 				break
 			}
 			c = self.reason[v]
+			if c < -1 {
+				// Implied by an XOR row: its clause is written now.
+				c = self.xor_reason(v)
+			}
 			chain.push(self.clause_id(c))
 			resolving = true
 		}
@@ -568,6 +600,9 @@ impl SvSat {
 			return
 		}
 		let start = self.limits[target]
+		if self.gauss.kind.len() > 0 {
+			self.xor_backjump(start, target)
+		}
 		let mut at = self.trail.len() - 1
 		while at >= start {
 			let l = self.trail[at]
@@ -618,6 +653,10 @@ impl SvSat {
 			let answer = self.search(limit, budget)
 			match answer {
 				SvSatAnswer::Unknown => {},
+				SvSatAnswer::Sat => {
+					self.xor_extend()
+					return SvSatAnswer::Sat
+				},
 				else => return answer,
 			}
 			if self.stats.conflicts >= budget {
@@ -626,8 +665,17 @@ impl SvSat {
 			self.backjump(0)
 			restart += 1
 			self.stats.restarts += 1
+			if self.gauss.later.len() > 0 {
+				self.xor_build_later()
+			}
 			if self.stats.conflicts >= self.next_reduce {
 				self.reduce()
+			} else if self.gauss.reasons.len() > self.gauss.keep_reasons {
+				self.xor_purge()
+				if self.wasted * 2 > self.arena.len() {
+					self.compact()
+				}
+				self.rewatch()
 			}
 		}
 	}
@@ -638,6 +686,9 @@ impl SvSat {
 		let mut met: i64 = 0
 		while true {
 			let conflict = self.propagate()
+			if self.refuted {
+				return SvSatAnswer::Unsat
+			}
 			if conflict >= 0 {
 				self.stats.conflicts += 1
 				met += 1
@@ -822,6 +873,7 @@ impl SvSat {
 	/// the oldest) first; compacts the arena once half of it is dead.
 	/// Called at level zero, where no clause is a reason analysis reads.
 	fn reduce(ref mut self) {
+		self.xor_purge()
 		self.stats.reductions += 1
 		self.next_reduce = self.stats.conflicts + self.reduce_first + self.stats.reductions
 			* self.reduce_step
@@ -940,6 +992,20 @@ impl SvSat {
 		return x > y || (x == y && a < b)
 	}
 
+	/// Rebuilds the decision heap without the variables `out` marks.
+	fn heap_keep_out(ref mut self, out: ref Vec[bool]) {
+		let old = self.heap.clone()
+		self.heap.truncate(0)
+		for v in old {
+			self.place[v as i64] = -1
+		}
+		for v in old {
+			if !out[v as i64] {
+				self.heap_insert(v)
+			}
+		}
+	}
+
 	fn heap_insert(ref mut self, v: u32) {
 		self.place[v as i64] = self.heap.len()
 		self.heap.push(v)
@@ -1020,7 +1086,7 @@ fn sv_sat_test_query(vars: u32, clauses: Vec[Vec[u32]]) -> SvQuery {
 		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
 		v += 1
 	}
-	return SvQuery { atoms: atoms, clauses: clauses, columns: 0, reals: [] }
+	return SvQuery { atoms: atoms, clauses: clauses, columns: 0, reals: [], xors: [] }
 }
 
 fn sv_sat_test_pos(v: u32) -> u32 {

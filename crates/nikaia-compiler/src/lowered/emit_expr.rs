@@ -36,6 +36,11 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        let run: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.run_views.get(&at), || "").to_string());
+        if run != "" {
+            self.emit_run_view(world, walk, out, host, node, &run, depth, flow, scope)?;
+            return Ok(());
+        }
         if walk.weighing != at && world.weights.contains_key(&at) {
             let likely = nikaia_std::index::or(world.weights.get(&at), || true);
             let around = walk.weighing;
@@ -55,6 +60,14 @@ impl EmitState {
         }
         if walk.held.contains_key(&at) {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
+            return Ok(());
+        }
+        let variant: Option<String> = walk.plain_variants.remove(&at);
+        if variant.is_some() {
+            out.push(nikaia_std::index::or(variant.as_deref(), || ""));
+            out.push("(");
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
             return Ok(());
         }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }

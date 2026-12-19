@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1790 (Draft)
-**Date:** 2026-12-17
+**Version:** 0.0.1794 (Draft)
+**Date:** 2026-12-19
 
 ---
 
@@ -349,7 +349,9 @@ Nikaia provides basic types to represent simple values.
       ([ADR-views-v5](adr/adr-views-v5.md) D11). `Array[u8]` is the byte buffer.
     * A lent **parameter** `xs: Array[T]` is a view, and `mut xs: Array[T]` a
       changeable one; the caller hands an `Array[T, N]`, a `Vec[T]` or a piece
-      of either, so `total(xs)` for a `Vec[i64]` needs no word. A changeable
+      of either, so `total(xs)` for a `Vec[i64]` needs no word. A copy of a
+      run that no program could tell from the run is read in place, and
+      warned about (`NK2310`, [ADR-views-v5](adr/adr-views-v5.md) D35). A changeable
       run, and a list of a `mut` place, change in place with `xs[i] = v`,
       `swap(i, j)`, `sort()`, `sort_by_key(f)`, `reverse()` and `fill(v)`;
       while a part `xs[a..<b]` is handed out as `mut`, the list is not read or

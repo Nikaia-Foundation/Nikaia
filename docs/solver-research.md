@@ -63,11 +63,40 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   polytope plus a one-dimensional lineality space (A·l = 0, rank 9 of 10);
   bounding one free coordinate to `0 <= x_j <= |l_j|-1` solves 8 of 10 in
   44 ms-2.2 s (z3 prototype, `develop` rod), a model-only reduction.
+  Built under #4016 (2026-12-18, `SvParams.lineality`, `sv-params-3`): the
+  pre-pass finds a primitive integral l with A·l = 0 by exact elimination,
+  cuts the query (`bound`: `0 <= x_j <= |l_j|-1` on the smallest |l_j|;
+  `equality`: `c·x = 0` with `c·l = 1`) and searches the cut queries and
+  the query itself in rounds of 1024, 4096, ... cases, at most half the
+  budget; only a model, checked against the original, is taken. At 10 s,
+  sage 1/8/10/11/12/16/19/20/22 are sat in 76/7196/800/345/231/58/470/290/281
+  ms; sage14 times out (the prototype missed it too). `bound` alone solves
+  8 of the 10, `equality` alone 4 (10, 12, 16, 20; sage10 in 174 work), both
+  together 9. The query's own turn keeps sage13 (search alone 0.4 s) at 2.0 s;
+  without it the pre-pass lost sage13. QF_LIA at 10 s: ours 562/578 (from
+  554), no file lost, z3 568 (`target/research/issue-4016-qflia-lineality2.txt`).
 * **6 × `cut_lemma`** (`seeds/unsat-cut_lemma_*` and `cut_lemmas/20-vars-*`):
   unsatisfiable, crafted by Alberto Griggio for "cuts from proofs" with
   coefficients up to about 1.5 million. z3 answers in 26 ms to 8.6 s with
   Diophantine elimination (`dioph_eq.cpp`) and Hermite cuts (`hnf_cutter.cpp`)
   (§3.1).
+  Built under #4017 (2026-12-18, `SvParams.cut_family`, `sv-params-4`,
+  `sv_hermite.nika`): at a final check the forms of the fixed variables and
+  of the non-basic ones on a side go to Hermite normal form; a fixed
+  coordinate that is no integer is a GCD conflict (`Combine`, `Round`,
+  Farkas), else the first fractional coordinate `t = vᵢ·x` is split,
+  `t <= ⌊t*⌋` or `t >= ⌊t*⌋ + 1` (`Split`). Gomory's cuts drive the six files
+  into `BigInt` (01_005 runs the stack out at 18 s); the lattice's splits
+  alone prove all six in 0.13-1.1 s but lose `ring_2exp4_5vars_3ite_unsat`,
+  `sat-problem__006` and `sat-unbd-sage10` (566/578,
+  `target/research/issue-4017-qflia-hermite.txt`); Z3's turns within one
+  search (`both`) lose the six again, since one Gomory cut's row enters the
+  Hermite form. The default `turns` searches a conjunction under Gomory's
+  cuts and under the lattice's splits in turn (cases 64·4ⁿ and 1024·4ⁿ),
+  a query with a disjunction under Gomory's cuts alone. QF_LIA at 10 s:
+  ours **568/578** (from 562), no file lost, seeds 163/164 (z3 163),
+  cut_lemmas 1/1, 0 wrong, PAR-2 0.6 s; the six in 2.5, 0.21, 0.20, 0.52,
+  0.42 and 1.4 s (`target/research/issue-4017-qflia-turns.txt`).
 * Besides those, three SMPT files (Petri-net state equations), where z3 is at
   0.05-0.44 s and we pass the limit.
 
@@ -197,6 +226,32 @@ roundings, splits, extensions).
 * **Proof log.** The substitution is an `Extend`. An encoding's clauses are
   each implied by one atom's bounds, so a checker sees them as RUP steps over
   splits.
+* **Built under #4018** (2026-12-18, `sv_encode.nika`, `SvParams.encode`,
+  `sv-params-5`). The features count two-valued and 0/1 columns, rows over
+  two-valued columns only and the widest bounded domain; the pick sets
+  `encode` when every row with two or more columns is pseudo-Boolean. A
+  bounded column of 2 to `encode_width` (16) values gets its order literals
+  `x <= v` as `Split` steps; the exclusion of their two sides and each order
+  axiom are Farkas lemmas. A two-valued column's literal is its shift
+  `x = low + b`. Each minimal cover of a pseudo-Boolean row (a set of
+  columns whose rise past the row's slack breaks it) is a clause, a Farkas
+  lemma of the row, the cover's order literals and the other columns'
+  domain bounds (`encode_per_row` 512, `encode_total` 50000). Every clause
+  enters the SAT core with its log entry; the checker replays it.
+  New set: `vik`, SMT-LIB 2025's `pb2010` and `pidgeons` files (3), ours
+  3/3, z3 3/3; the pigeon holes proved in 7-8 ms with 45 and 133 cover
+  clauses. QF_LIA with it at 10 s: ours **571/581** (568 + 3), z3 572,
+  0 wrong, no file lost against #4017's run
+  (`target/research/issue-4018-qflia.txt`). Pseudo-Boolean competition
+  files (PB15 `3COL`, `SUMINEQ`, `EC_ODD_GRIDS`, PB16 `elffers`; OPB of
+  <https://github.com/TakehideSoh/pb-benchmark> at `b6e1fcf8`, turned into
+  QF_LIA by a scratch converter, the 77 that z3 settles in 30 s, not
+  fetched): ours 56/77, z3 77/77, 0 wrong
+  (`target/research/issue-4018-pb.txt`); the encoding off also 56/77.
+  Of the 21 lost, 11 `3COL` and 8 `elffers-Instances3col` end at the case
+  budget either way, the 2 `SUMINEQ` past 10 s: graph colouring with
+  pseudo-Boolean rows is where resolution needs exponential size, the case
+  for cutting-planes learning above, not for more clauses.
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 
@@ -336,3 +391,92 @@ papers were read through their abstracts, journal pages and the solvers'
 repositories, and the competition figures were counted from the results
 repository's raw files. A figure that comes only from a paper's own claim is
 marked as such above.
+
+## 7. Our SAT core against kissat and CaDiCaL (SAT Competition 2025)
+
+Measured 2026-12-19 at `develop` 731a2548 under "Solver: measure our SAT
+core against kissat and CaDiCaL on SAT Competition 2025 files" (#4071):
+`nikaia run scripts/solver.nika -- compare --sat --timeout 60 --jobs 3
+--files target/satcomp`, after `fetch-sat`. The set is the sample of
+`tests/solver/SOURCES.md`: 128 files of 82 families of the main track whose
+`.cnf.xz` is at most 2 MiB, so it leans to the smaller files of the track.
+Ours is the rod's `xor` engine (`sv_dimacs_line_with`: the conflict-driven
+search of `packages/logic` with the XORs of up to five atoms the clauses
+spell out gathered and eliminated over GF(2), no conflict budget); kissat `rel-4.0.5` and CaDiCaL `rel-3.1.1`, built from
+their tags with their default `configure`.
+
+PAR-2 is **wall time on this machine**: four cores, 15 GB of memory, three
+files at once, each solver run one at a time on one core, a limit of 60 s,
+twice the limit (120 s) for a file not solved. Ours has no clock of its own
+and is killed a second past the limit. The peak is each child's maximum
+resident set (`wait4`), the highest of the family's files; the runner's own
+floor is 13 MiB.
+
+| family | files | ours | kissat | CaDiCaL | ours PAR-2 | kissat PAR-2 | CaDiCaL PAR-2 | peak MiB ours / kissat / CaDiCaL |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| argumentation | 2 | 0 | 0 | 1 | 120.0 s | 120.0 s | 67.8 s | 569 / 41 / 52 |
+| battleship | 2 | 0 | 2 | 1 | 120.0 s | 11.9 s | 60.4 s | 1077 / 26 / 56 |
+| belpyramid-puzzle | 2 | 1 | 1 | 2 | 62.5 s | 60.8 s | 26.5 s | 692 / 97 / 168 |
+| bitvector | 1 | 0 | 1 | 1 | 120.0 s | 20.0 s | 19.4 s | 1271 / 16 / 23 |
+| crafted-cec | 2 | 1 | 0 | 1 | 84.1 s | 120.0 s | 73.1 s | 230 / 25 / 34 |
+| cryptography-simon | 2 | 0 | 2 | 2 | 120.0 s | 0.0 s | 0.0 s | 933 / 16 / 16 |
+| diagnosis | 2 | 0 | 1 | 1 | 120.0 s | 75.3 s | 80.7 s | 683 / 108 / 216 |
+| edge-matching | 2 | 0 | 1 | 0 | 120.0 s | 68.3 s | 120.0 s | 892 / 64 / 75 |
+| fixed-shape-random | 2 | 0 | 1 | 2 | 120.0 s | 77.8 s | 4.2 s | 566 / 24 / 16 |
+| hamiltonian | 2 | 1 | 2 | 2 | 60.9 s | 16.4 s | 28.2 s | 353 / 16 / 16 |
+| hardware-model-checking | 2 | 0 | 1 | 1 | 120.0 s | 60.3 s | 62.0 s | 438 / 100 / 214 |
+| hardware-verification | 1 | 0 | 1 | 0 | 120.0 s | 34.4 s | 120.0 s | 1390 / 29 / 90 |
+| hgen | 1 | 0 | 1 | 1 | 120.0 s | 1.9 s | 1.4 s | 419 / 16 / 16 |
+| hidoku | 1 | 0 | 1 | 0 | 120.0 s | 56.8 s | 120.0 s | 1039 / 17 / 20 |
+| influence-maximization | 2 | 0 | 1 | 1 | 120.0 s | 82.2 s | 83.8 s | 305 / 38 / 58 |
+| ktf | 1 | 0 | 1 | 1 | 120.0 s | 20.5 s | 9.2 s | 235 / 55 / 79 |
+| maximum-constraint-partition | 1 | 0 | 1 | 1 | 120.0 s | 13.1 s | 4.7 s | 574 / 26 / 43 |
+| multiplier-circuits | 2 | 1 | 2 | 2 | 73.5 s | 3.5 s | 2.3 s | 1582 / 16 / 24 |
+| multiplier-verification | 2 | 1 | 1 | 1 | 60.5 s | 63.0 s | 60.1 s | 571 / 61 / 94 |
+| oddball-weighing | 2 | 0 | 0 | 2 | 120.0 s | 120.0 s | 37.5 s | 633 / 54 / 93 |
+| p-center | 2 | 2 | 2 | 2 | 0.0 s | 0.0 s | 0.0 s | 16 / 16 / 16 |
+| planning | 2 | 0 | 0 | 1 | 120.0 s | 120.0 s | 78.0 s | 849 / 42 / 77 |
+| polynomial-multiplication | 2 | 0 | 1 | 1 | 120.0 s | 66.8 s | 85.3 s | 775 / 81 / 151 |
+| purdom-instances | 2 | 0 | 2 | 1 | 120.0 s | 30.0 s | 75.0 s | 1397 / 16 / 17 |
+| puzzle | 1 | 0 | 1 | 1 | 120.0 s | 14.1 s | 6.5 s | 1627 / 28 / 172 |
+| pythagorean-triples | 1 | 0 | 0 | 1 | 120.0 s | 120.0 s | 1.3 s | 503 / 19 / 16 |
+| random-circuits | 2 | 0 | 1 | 1 | 120.0 s | 67.9 s | 68.2 s | 763 / 197 / 307 |
+| random-csp | 2 | 1 | 2 | 2 | 80.6 s | 15.7 s | 26.2 s | 775 / 22 / 34 |
+| reg-n | 2 | 0 | 2 | 0 | 120.0 s | 2.6 s | 120.0 s | 1974 / 67 / 251 |
+| scheduling | 2 | 2 | 2 | 2 | 5.3 s | 4.5 s | 10.9 s | 117 / 16 / 31 |
+| school-timetabling | 2 | 0 | 1 | 1 | 120.0 s | 89.6 s | 84.9 s | 537 / 214 / 298 |
+| set-covering | 2 | 0 | 2 | 2 | 120.0 s | 33.0 s | 34.6 s | 242 / 16 / 23 |
+| summle | 1 | 0 | 1 | 1 | 120.0 s | 24.3 s | 16.1 s | 320 / 29 / 56 |
+| termination-analysis | 1 | 0 | 1 | 1 | 120.0 s | 1.4 s | 1.4 s | 528 / 16 / 16 |
+| tseitin-formulas | 2 | 1 | 0 | 0 | 60.0 s | 120.0 s | 120.0 s | 507 / 149 / 206 |
+| the other 47 families | 68 | 0 | 0 | 0 | 120.0 s | 120.0 s | 120.0 s | 1756 / 193 / 523 |
+| **all** | 128 | **11** | **39** | **40** | 110.7 s | 88.5 s | 88.1 s | 1974 / 214 / 523 |
+
+No answer disagrees, with the database's status or between the solvers. Every
+unsat of ours (5) is its proof log replayed by `sv_check`, every sat of ours
+(6) its model evaluated on the clauses. kissat's and CaDiCaL's answers are
+held against the status and each other only: their DRAT proofs are not
+checked. The one file ours alone solves, `tseitin-formulas/42f1311c`, has no
+status in the database; ours answers unsat in 5 ms by its XOR rows, and the
+log is checked.
+
+**Where the winner's lead comes from.** For each family ours loses by more
+than twice the winner's PAR-2, the winner was run again on the files it
+solves with one technique off at a time, once each, three at once (kissat
+`--eliminate=false`, `--vivify=false`, `--forward=false --eagersubsume=0`,
+`--stable=0`; CaDiCaL `--elim=false`, `--vivify=false`, `--subsume=false`,
+`--stabilize=false`). The factor is that run's PAR-2 over the winner's own
+on those files; one run per file, so a factor under about 2 is noise.
+
+| technique off | families where it costs the winner 2x or more |
+| :--- | :--- |
+| mode switching (focused search only) | battleship 10.1x, summle 7.4x, random-csp 5.5x, hamiltonian 3.7x, purdom-instances 2.9x, maximum-constraint-partition 25x |
+| bounded variable elimination | maximum-constraint-partition 25x, fixed-shape-random 9.5x, random-csp 4.3x, purdom-instances 4.0x, oddball-weighing 3.2x, multiplier-circuits 2.5x, belpyramid-puzzle 2.3x |
+| subsumption | maximum-constraint-partition 11x, random-csp 4.4x, oddball-weighing 3.2x, belpyramid-puzzle 2.3x |
+| vivification | maximum-constraint-partition 25x, random-csp 5.0x, fixed-shape-random 3.5x, summle 2.6x, purdom-instances 2.3x, multiplier-circuits 2.3x |
+| none of the four alone | bitvector, cryptography-simon, hardware-verification, hgen, ktf, puzzle, pythagorean-triples, reg-n, termination-analysis; hidoku and set-covering 2.0-2.1x under every one alike |
+
+In the last group the winner keeps its time with any one technique off, and
+ours times out on each file: the gap there is the search core itself, not a
+single inprocessing step. Ours' memory peak is ten to twenty times the
+others' (median of the files 542 MiB against 27 and 40).

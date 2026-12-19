@@ -1,0 +1,56 @@
+// Pausing chains joined by an `if` or a `match` are one value, an enum of
+// their states (ADR-chain-loop-v2 D7, #2994): counted, collected, with a
+// step on the joined value, and where both fail.
+use std::time
+
+enum Bad { Neg }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"neg"
+	}
+}
+
+fn sf(x: i64) -> i64 throws {
+	time::sleep(0.millis())
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn pick(xs: Vec[i64], k: i64) -> i64 {
+	let chosen = match k {
+		0 => xs.iter().map(fn(x) { p(x) }),
+		1 => xs.iter().filter(fn(x) { pp(x) }),
+		else => xs.iter().map(fn(x) { p(x + 1) }),
+	}
+	return chosen.count()
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let few = if xs.len() > 10 { xs.iter().map(fn(x) { p(x) }) } else {
+		xs.iter().filter(fn(x) { pp(x) })
+	}
+	let kept = few.collect()
+	println(f"{kept.len()} {kept[0]}")
+	println(f"{pick(xs, 0)} {pick(xs, 1)} {pick(xs, 2)}")
+	let both = if xs.len() > 3 { xs.iter().map(fn(x) { p(x) }) } else {
+		xs.iter().filter(fn(x) { pp(x) })
+	}
+	let big = both.filter(fn(x) { x > 6 }).count()
+	println(f"{big}")
+	let failing = if xs.len() > 3 { xs.iter().map(fn(x) { sf(x) }) } else {
+		xs.iter().map(fn(x) { sf(x + 1) })
+	}
+	println(f"{failing.count()}")
+}

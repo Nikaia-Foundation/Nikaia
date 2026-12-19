@@ -487,7 +487,9 @@ Moved from the former `docs/architect.md` (2026-10-31). `nikaia` here means
   commands copied from here, 2026-11-21). A driver under `run_in_background`
   ends with the session's turn and cannot be stopped (`kill` is denied), so
   the driver starts itself detached and watches itself. The session runs one
-  command, always the same, as a Bash `run_in_background` task:
+  command, always the same, as a Bash `run_in_background` task with
+  `timeout` 7200000 (the 2 h at most; without it the task is stopped after
+  30 minutes, long before the watch's own end, 2026-12-18):
 
       cd /home/user/Nikaia && nikaia run scripts/drive.nika -- --watch docs/briefs/LANE
 
@@ -814,8 +816,11 @@ own driver run:
   The solver (ADR-270), the bounds walk and the prover behind `--bounds`
   (indexes, divisors, overflow, relations between values, summaries), the
   ledger's facts. The lane owns the solver and the prover alike (owner,
-  2026-11-22): there is no separate prover lane and no `prover` label; an
-  issue about the prover is labelled `solver`.
+  2026-11-22).
+* **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
+  labelled `prover`: the bounds walk behind `--bounds` and how its facts are
+  gathered, kept and reach a site (the phase structure of #4012, its
+  measurements and builds). The solver itself stays the solver lane's.
 * **CI lane, `docs/briefs/ci/`**: the issues labelled `ci`: the workflows,
   the driver's suite and the checks around them. It also checks the result
   of the z3 pipeline (`.github/workflows/z3.yml`, #1989) regularly, on the
@@ -874,6 +879,11 @@ own driver run:
   labelled `generics`: the build of ADR-generic-traits-v1 (generic traits,
   #593), its steps in the order of their dependencies; the session sets a
   `blocked` step to `ready` once the one it waits for is closed.
+* **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
+  labelled `regex`: `std::regex` as ADR-regex-1 builds it (the steps of
+  #673) and the specialisation it rests on (ADR-specialization-1, #906 and
+  its split). First usable (`from:`, `regex::compile` on `regex::Dynamic`),
+  then the engines, each counted against the crate (`benches/regex/`).
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

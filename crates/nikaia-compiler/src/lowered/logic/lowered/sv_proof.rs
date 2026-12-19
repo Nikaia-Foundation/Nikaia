@@ -20,6 +20,37 @@ pub struct SvQuery {
     pub(crate) clauses: Vec<Vec<u32>>,
     pub(crate) columns: u32,
     pub(crate) reals: Vec<u32>,
+    pub(crate) xors: Vec<SvXor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvXor {
+    pub vars: Vec<u32>,
+    pub odd: bool,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_xor_of_lits(lits: &[u32]) -> SvXor {
+    let mut odd = true;
+    let mut vars: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    vars.reserve_in(lits.iter().size_hint().0, nikaia_std::block::place::Block); for l in lits.iter() {
+        let l = *l;
+        if l % 2u32 == 1u32 { odd = !odd; }
+        vars.push_in(l / 2u32, nikaia_std::block::place::Block);
+    }
+    vars.sort();
+    let mut once: Vec<u32> = vec![];
+    let mut i: i64 = 0;
+    while ((i) as usize) < vars.len() {
+        if ((unsafe { nikaia_std::proven::add::<i64>(i, 1) }) as usize) < vars.len() && *unsafe { nikaia_std::proven::read(&vars, (i) as usize) } == *unsafe { nikaia_std::proven::read(&vars, (nikaia_std::proven::add::<i64>(i, 1)) as usize) } {
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 2) };
+            continue;
+        }
+        once.push(*unsafe { nikaia_std::proven::read(&vars, (i) as usize) });
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    SvXor { vars: once, odd }
 }
 
 #[inline(always)]
@@ -66,6 +97,10 @@ pub enum SvStep {
     Round(u32, i64),
     Split(SvRow, SvRow),
     Extend(SvRow, i64, u32),
+    XorInput(u32),
+    XorSum(Vec<u32>),
+    XorClause(Vec<u32>, Vec<u32>),
+    XorGather(Vec<u32>, bool, Vec<u32>),
 }
 
 pub(crate) fn sv_lit(a: u32, negated: bool) -> u32 { if negated { 2u32 * a + 1u32 } else { 2u32 * a } }
@@ -191,6 +226,10 @@ impl SvLog {
     }
     pub(crate) fn input(&mut self, clause: u32) -> u32 { self.add(SvStep::Input(clause), 1u32) }
     pub(crate) fn learn(&mut self, lits: Vec<u32>, hints: Vec<u32>) -> u32 { self.add(SvStep::Learn(lits, hints), 1u32) }
+    pub(crate) fn xor_input(&mut self, k: u32) -> u32 { self.add(SvStep::XorInput(k), 1u32) }
+    pub(crate) fn xor_sum(&mut self, ids: Vec<u32>) -> u32 { self.add(SvStep::XorSum(ids), 1u32) }
+    pub(crate) fn xor_clause(&mut self, lits: Vec<u32>, ids: Vec<u32>) -> u32 { self.add(SvStep::XorClause(lits, ids), 1u32) }
+    pub(crate) fn xor_gather(&mut self, vars: Vec<u32>, odd: bool, ids: Vec<u32>) -> u32 { self.add(SvStep::XorGather(vars, odd, ids), 1u32) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }
@@ -220,6 +259,10 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::Round(_, _) => String::from("round"),
         SvStep::Split(_, _) => String::from("split"),
         SvStep::Extend(_, _, _) => String::from("extend"),
+        SvStep::XorInput(_) => String::from("xor input"),
+        SvStep::XorSum(_) => String::from("xor sum"),
+        SvStep::XorClause(_, _) => String::from("xor clause"),
+        SvStep::XorGather(_, _, _) => String::from("xor gather"),
     }
 }
 

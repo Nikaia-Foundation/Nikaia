@@ -139,6 +139,17 @@ fn check_arguments_a_variable(value: ref Expr?) -> bool sync {
 	}
 }
 
+/// A name or a field path from one (`s.c`, `self.box.c`): a place the
+/// emitter can copy out of with `*` (#3521).
+fn check_arguments_a_place(value: ref Expr?) -> bool sync {
+	let given = value ?? return false
+	return match given {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => check_arguments_a_place(base),
+		else => false,
+	}
+}
+
 fn check_arguments_wrote_ref(value: ref Expr?) -> bool sync {
 	let given = value ?? return false
 	return match given {
@@ -1145,7 +1156,8 @@ fn check_arguments[H: CheckHost](
 		// reads the value inside, and a number is read by its copy, `*c`. A
 		// hull of an open number holds the integer the parameter asks for; one
 		// handed to any other type is refused below, not seen through to a
-		// type nothing knows.
+		// type nothing knows. A field path is a place as a name is (#3521):
+		// `*s.c` reads the number inside the field's hull.
 		let through: Ty? = if given_here != null { state.seen_through(world, found_here) } else {
 			null
 		}
@@ -1158,12 +1170,15 @@ fn check_arguments[H: CheckHost](
 				&& state.a_view_that_copies(world, seen)
 				&& unviewed_type(seen).fits(want)
 			if (copies || (open && an_integer_named(want) != null))
-				&& check_arguments_a_variable(given_here) {
+				&& check_arguments_a_place(given_here) {
 					state.facts.copied_args.insert(id_of(value) as i64)
 					continue
 				}
 		}
-		if !open && state.fits_through_deref(world, found_here, want) {
+		// **A place widened only inside** (Part I 2.3, #3518): `Vec[C]` for
+		// a `Vec[C?]` is refused, as `check_widened_slot` marked it.
+		let widened_inside = state.flow.widened_inside.remove(span.start as i64)
+		if !open && !widened_inside && state.fits_through_deref(world, found_here, want) {
 			continue
 		}
 		// **A view of a value that copies, where the value is wanted**

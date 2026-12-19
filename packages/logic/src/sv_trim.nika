@@ -65,6 +65,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref Vec[SvStep]) -> SvTrimScan? {
 			SvStep::Learn(lits, _) => lits.len() == 0,
 			SvStep::Farkas(lits, _, _, _) => lits.len() == 0,
 			SvStep::BigFarkas(lits, _, _, _) => lits.len() == 0,
+			SvStep::XorClause(lits, _) => lits.len() == 0,
 			SvStep::Split(_, _) => {
 				atoms += 2
 				false
@@ -264,7 +265,25 @@ fn sv_trim_mark(
 			return sv_trim_mark_row(le, column_need) && sv_trim_mark_row(ge, column_need)
 		},
 		SvStep::Extend(l, _, _) => return sv_trim_mark_row(l, column_need),
+		SvStep::XorSum(ids) => return sv_trim_mark_ids(ids, need, made),
+		SvStep::XorClause(lits, ids) => {
+			if !sv_trim_mark_lits(lits, atom_need) {
+				return false
+			}
+			return sv_trim_mark_ids(ids, need, made)
+		},
+		SvStep::XorGather(_, _, ids) => return sv_trim_mark_ids(ids, need, made),
 		else => {},
+	}
+	return true
+}
+
+fn sv_trim_mark_ids(ids: ref Vec[u32], mut need: Vec[bool], made: i64) -> bool {
+	for h in ids {
+		if h as i64 >= made {
+			return false
+		}
+		need[h as i64] = true
 	}
 	return true
 }
@@ -341,6 +360,18 @@ fn sv_trim_renamed(
 		SvStep::Round(id, d) => SvStep::Round(entry_of[id as i64], d),
 		SvStep::Split(le, ge) => SvStep::Split(sv_trim_row(le, column_of), sv_trim_row(ge, column_of)),
 		SvStep::Extend(l, m, _) => SvStep::Extend(sv_trim_row(l, column_of), m, column),
+		SvStep::XorSum(ids) => SvStep::XorSum(ids.iter().map(fn(h) {
+			entry_of[h as i64]
+		}).collect()),
+		SvStep::XorClause(lits, ids) => SvStep::XorClause(
+			sv_trim_lits(lits, atom_of),
+			ids.iter().map(fn(h) { entry_of[h as i64] }).collect(),
+		),
+		SvStep::XorGather(vars, odd, ids) => SvStep::XorGather(
+			vars.iter().map(fn(v) { atom_of[v as i64] }).collect(),
+			odd,
+			ids.iter().map(fn(h) { entry_of[h as i64] }).collect(),
+		),
 		else => step.clone(),
 	}
 }
