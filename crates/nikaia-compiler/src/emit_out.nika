@@ -203,13 +203,28 @@ impl EmitOut {
 	pub fn kani_stubs(ref mut self, contracted: ref collections::BTreeSet[String]) {
 		let mut from = 0
 		while true {
+			// Each cut lies in the text it was found in: the marker holds no
+			// line break, so the first one ends its line after it.
+			if from < 0 || from > self.buf.bytes.len() {
+				return
+			}
 			let rest: String = self.buf.bytes[from..].text() catch { return }
 			let found = rest.find(EMIT_KANI_STUBS) ?? return
-			let at = from + found.start.bytes()
+			let offset = found.start.bytes()
+			if offset < 0 || offset > rest.bytes.len() {
+				return
+			}
+			let at = from + offset
+			if at < 0 || at > self.buf.bytes.len() {
+				return
+			}
 			let tail: String = self.buf.bytes[at..].text() catch { return }
 			let ended = tail.find("\n") ?? return
 			let line = ended.start.bytes()
-			let own: String = tail.bytes[EMIT_KANI_STUBS.len()..<line].text() catch { return }
+			if line < EMIT_KANI_STUBS.bytes.len() || line >= tail.bytes.len() {
+				return
+			}
+			let own: String = tail.bytes[EMIT_KANI_STUBS.bytes.len()..<line].text() catch { return }
 			let mut stubs: String = ""
 			for each in contracted {
 				if each != own {
@@ -218,9 +233,11 @@ impl EmitOut {
 			}
 			let head: String = self.buf.bytes[..<at].text() catch { return }
 			let after: String = tail.bytes[line + 1..].text() catch { return }
+			let cut = at + line + 1
+			let next = at + stubs.bytes.len()
 			self.buf = f"{head}{stubs}{after}"
-			self.shift_entries(at + line + 1, stubs.len() - line - 1)
-			from = at + stubs.len()
+			self.shift_entries(cut, stubs.bytes.len() - line - 1)
+			from = next
 		}
 	}
 

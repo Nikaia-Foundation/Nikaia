@@ -120,7 +120,10 @@ pub(crate) fn decimal_of(t: &str) -> i64 {
     let mut n: i64 = 0;
     for b in t.as_bytes().iter() {
         let b = *b;
-        n = n * 10 + (unsafe { nikaia_std::proven::sub::<i64>(b as i64, 48) });
+        let digit = unsafe { nikaia_std::proven::sub::<i64>(b as i64, 48) };
+        let so_far: i64 = n;
+        if so_far < 0 || so_far > 99 || digit < 0 || digit > 9 { return 256; }
+        n = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(so_far, 10), digit) };
     }
     n
 }
@@ -133,7 +136,9 @@ pub(crate) fn group_of(t: &str) -> i64 {
         let b = *b;
         let v = b as i64;
         let d = if v <= 57 { unsafe { nikaia_std::proven::sub::<i64>(v, 48) } } else if v <= 70 { unsafe { nikaia_std::proven::sub::<i64>(v, 55) } } else { unsafe { nikaia_std::proven::sub::<i64>(v, 87) } };
-        n = n * 16 + d;
+        let so_far: i64 = n;
+        if so_far < 0 || so_far > 4095 || d < 0 || d > 15 { return 65536; }
+        n = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(so_far, 16), d) };
     }
     n
 }
@@ -149,7 +154,9 @@ pub(crate) fn groups_into(pieces: &[Piece], into: &mut Vec<i64>) -> (i64, bool) 
         match p {
             Piece::Group(g) => { into.push(g); },
             Piece::Quad(q) => {
-                quads += 1;
+                let seen: i64 = quads;
+                if seen < 0 || seen > 1 { return (seen, false); }
+                quads = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
                 last_quad = true;
                 into.push(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*nikaia_std::proven::read(&q, (0) as usize) as i64, 256), *nikaia_std::proven::read(&q, (1) as usize) as i64) });
                 into.push(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*nikaia_std::proven::read(&q, (2) as usize) as i64, 256), *nikaia_std::proven::read(&q, (3) as usize) as i64) });
@@ -164,9 +171,12 @@ pub(crate) fn groups_into(pieces: &[Piece], into: &mut Vec<i64>) -> (i64, bool) 
 pub(crate) fn v6_of(left: &[Piece], right: &[Piece], compressed: bool) -> Option<IpAddr> {
     let mut head: Vec<i64> = vec![];
     let mut tail: Vec<i64> = vec![];
-    let (quads_left, last_left) = groups_into(&left, &mut head);
-    let (quads_right, last_right) = groups_into(&right, &mut tail);
-    let quads = quads_left + quads_right;
+    let from_left = groups_into(&left, &mut head);
+    let from_right = groups_into(&right, &mut tail);
+    if from_left.0 < 0 || from_left.0 > 1 || from_right.0 < 0 || from_right.0 > 1 { return None; }
+    let (quads_left, last_left) = from_left;
+    let last_right = from_right.1;
+    let quads = unsafe { nikaia_std::proven::add::<i64>(from_left.0, from_right.0) };
     let last_quad = if !right.is_empty() || !compressed { last_left || last_right } else { false };
     if quads_left > 0 && (compressed || !last_left) { return None; }
     if quads > 1 || quads == 1 && !last_quad { return None; }
@@ -177,15 +187,17 @@ pub(crate) fn v6_of(left: &[Piece], right: &[Piece], compressed: bool) -> Option
     let mut i: i64 = 0;
     for g in head.iter() {
         let g = *g;
-        { let __nikaia_stored = u8::try_from(g / 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::mul::<i64>(2, i)) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = u8::try_from(g % 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1)) as usize, __nikaia_stored) }; }
+        if g < 0 || g > 65535 { return None; }
+        { let __nikaia_stored = (g / 256) as u8; unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::mul::<i64>(2, i)) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = (g % 256) as u8; unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1)) as usize, __nikaia_stored) }; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     i = unsafe { nikaia_std::proven::sub::<i64>(8, tail.len() as i64) };
     for g in tail.iter() {
         let g = *g;
-        { let __nikaia_stored = u8::try_from(g / 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::mul::<i64>(2, i)) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = u8::try_from(g % 256).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")); unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1)) as usize, __nikaia_stored) }; }
+        if g < 0 || g > 65535 { return None; }
+        { let __nikaia_stored = (g / 256) as u8; unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::mul::<i64>(2, i)) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = (g % 256) as u8; unsafe { nikaia_std::proven::write(&mut o, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1)) as usize, __nikaia_stored) }; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     Some(IpAddr::V6(o))
@@ -242,7 +254,7 @@ impl IpAddr {
     pub fn to_text(&self) -> String {
         match self {
             IpAddr::V4(o) => return format!("{}.{}.{}.{}", *unsafe { nikaia_std::proven::read(&*o, (0) as usize) }, *unsafe { nikaia_std::proven::read(&*o, (1) as usize) }, *unsafe { nikaia_std::proven::read(&*o, (2) as usize) }, *unsafe { nikaia_std::proven::read(&*o, (3) as usize) }),
-            IpAddr::V6(o) => return v6_text(o),
+            IpAddr::V6(o) => return v6_text(*o),
         }
     }
 }
@@ -257,39 +269,41 @@ pub(crate) fn masked_byte(byte: u8, keep: i64) -> u8 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn v6_text(o: &[u8]) -> String {
+pub(crate) fn v6_text(o: [u8; 16]) -> String {
     let mut groups: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: i64 = 0;
     while i < 8 {
-        groups.push_in(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*(&o[nikaia_std::index::at(nikaia_std::proven::mul::<i64>(2, i))]) as i64, 256), *(&o[nikaia_std::index::at(nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1))]) as i64) }, nikaia_std::block::place::Block);
+        groups.push_in(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*nikaia_std::proven::read(&o, (nikaia_std::proven::mul::<i64>(2, i)) as usize) as i64, 256), *nikaia_std::proven::read(&o, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1)) as usize) as i64) }, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    if *unsafe { nikaia_std::proven::read(&groups, (0) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (1) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (2) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (3) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (4) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (5) as usize) } == 65535 { return format!("::ffff:{}.{}.{}.{}", *(&o[12]), *(&o[13]), *(&o[14]), *(&o[15])); }
+    if *unsafe { nikaia_std::proven::read(&groups, (0) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (1) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (2) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (3) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (4) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (5) as usize) } == 65535 { return format!("::ffff:{}.{}.{}.{}", *unsafe { nikaia_std::proven::read(&o, (12) as usize) }, *unsafe { nikaia_std::proven::read(&o, (13) as usize) }, *unsafe { nikaia_std::proven::read(&o, (14) as usize) }, *unsafe { nikaia_std::proven::read(&o, (15) as usize) }); }
     let mut best: i64 = -1;
     let mut best_len: i64 = 1;
     let mut run: i64 = -1;
-    i = 0;
-    while i <= 8 {
-        if i < 8 && *(&groups[nikaia_std::index::at(i)]) == 0 { if run < 0 { run = i; } } else if run >= 0 {
-            if unsafe { nikaia_std::proven::sub::<i64>(i, run) } > best_len {
+    let mut at: i64 = 0;
+    while at <= 8 {
+        if at < 8 && *unsafe { nikaia_std::proven::read(&groups, (at) as usize) } == 0 { if run < 0 { run = at; } } else if run >= 0 {
+            if unsafe { nikaia_std::proven::sub::<i64>(at, run) } > best_len {
                 best = run;
-                best_len = unsafe { nikaia_std::proven::sub::<i64>(i, run) };
+                best_len = unsafe { nikaia_std::proven::sub::<i64>(at, run) };
             }
             run = -1;
         }
-        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let mut out = String::from("");
-    i = 0;
-    while i < 8 {
-        if i == best {
+    let mut next: i64 = 0;
+    while next < 8 {
+        if next == best {
             out = format!("{}::", out);
-            i += best_len;
+            let skip: i64 = best_len;
+            if skip < 2 || skip > 8 { return out; }
+            next = unsafe { nikaia_std::proven::add::<i64>(next, skip) };
             continue;
         }
         if !out.is_empty() && !out.ends_with(':') { out = format!("{}:", out); }
-        out = format!("{}{:x}", out, *(&groups[nikaia_std::index::at(i)]));
-        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        out = format!("{}{:x}", out, *unsafe { nikaia_std::proven::read(&groups, (next) as usize) });
+        next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
     }
     out
 }
