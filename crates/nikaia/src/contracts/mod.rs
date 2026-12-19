@@ -826,7 +826,10 @@ fn infer_package_with<'a>(
         &host,
     );
     host.report();
-    let mut noted = host.noted.take().unwrap_or_default();
+    let mut noted = host
+        .noted
+        .take()
+        .unwrap_or_else(nikaia_compiler::modules::modules_noted_none);
     if let Some(column) = host.column.take() {
         noted.column = column;
     }

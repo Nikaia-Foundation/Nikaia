@@ -305,6 +305,67 @@ pub fn absorb_into(
 	for (key, fixed) in other.impl_types {
 		ledger.impl_types.insert(key.clone(), fixed.clone())
 	}
+	// **And a described Rust trait's Rust bounds of them**
+	// (ADR-associated-types-v1 D6).
+	for (name, bounds) in other.trait_rust_types {
+		ledger.trait_rust_types.insert(key_under(name, prefix, qualified), bounds.clone())
+	}
+}
+
+/// **The crate descriptions put into the library a program is checked
+/// against** (ADR-rust-boundary-1 D20): each function and type entry, and
+/// each described Rust trait with its parameters, supertraits and
+/// associated types (ADR-rust-traits-v1 D2, D3; ADR-associated-types-v1 D6),
+/// and each `impl` a description records with the types it fixes
+/// (ADR-rust-traits-v1 D5). What the library holds already wins: a
+/// described name never replaces `std`'s.
+pub fn described_into(mut library: Ledger, descriptions: ref Ledger) {
+	for (name, contract) in descriptions.functions {
+		if !library.functions.contains_key(name) {
+			library.functions.insert(name.clone(), contract.clone())
+		}
+	}
+	for (name, contract) in descriptions.types {
+		if !library.types.contains_key(name) {
+			library.types.insert(name.clone(), contract.clone())
+		}
+	}
+	for (name, methods) in descriptions.traits {
+		if !library.traits.contains_key(name) {
+			library.traits.insert(name.clone(), methods.clone())
+		}
+	}
+	for (name, params) in descriptions.trait_params {
+		if !library.trait_params.contains_key(name) {
+			library.trait_params.insert(name.clone(), params.clone())
+		}
+	}
+	for (name, supers) in descriptions.trait_supers {
+		if !library.trait_supers.contains_key(name) {
+			library.trait_supers.insert(name.clone(), supers.clone())
+		}
+	}
+	for (name, types) in descriptions.trait_types {
+		if !library.trait_types.contains_key(name) {
+			library.trait_types.insert(name.clone(), types.clone())
+		}
+	}
+	for (name, bounds) in descriptions.trait_rust_types {
+		if !library.trait_rust_types.contains_key(name) {
+			library.trait_rust_types.insert(name.clone(), bounds.clone())
+		}
+	}
+	for (key, fixed) in descriptions.impl_types {
+		if !library.impl_types.contains_key(key) {
+			library.impl_types.insert(key.clone(), fixed.clone())
+		}
+	}
+	// **A recorded Rust impl answers for its trait** (ADR-rust-traits-v1 D5):
+	// `[impl."shapes::Area for shapes::Circle"]` makes `shapes::Circle` meet
+	// a bound `[T: shapes::Area]`.
+	for (name, types) in descriptions.implementations {
+		widen(library, name.clone(), types)
+	}
 }
 
 fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[String]) {

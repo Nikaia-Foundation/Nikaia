@@ -52,3 +52,40 @@ pub(crate) fn way_out_of_a_read(why: &Denied, path: &str) -> String {
     }
 }
 
+pub fn assets_read_in(value: &Expr, read: &collections::BTreeMap<String, String>, words: &winnow_grammar::InternerContext) -> Expr {
+    let mut rewritten = value.clone();
+    if read.is_empty() { return rewritten; }
+    let mut job = tier_job(TIER_ASSETS);
+    job.text = Some(words.intern_string("asset"));
+    job.read = read.copy_owned();
+    tier_walk_expr(&mut rewritten, &mut job);
+    rewritten
+}
+
+pub(crate) fn assets_text_read_for(expr: &Expr, asset: winnow_grammar::Symbol, read: &collections::BTreeMap<String, String>) -> Option<String> {
+    match expr {
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            if args.len() != 1 { return None; }
+            match func {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    if name != asset { return None; }
+                },
+                _ => { return None; },
+            }
+            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Expr::LitStr { text, .. } => {
+                    let path = match decoded(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    match read.get(nikaia_std::index::as_text(&path)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }
+                },
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+

@@ -39,7 +39,6 @@ pub trait CheckHost {
     fn hole(&self, site: u32, text: &str) -> Option<Expr>;
     fn kept_call(&self, func: &Expr, arity: i64, receiver: bool) -> (Vec<winnow_grammar::Symbol>, Expr);
     fn intern(&self, text: &str) -> winnow_grammar::Symbol;
-    fn wrap_hole(&self, hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr;
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr>;
     fn free_calls(&self, body: &Block) -> collections::BTreeSet<String>;
     fn evaluate(&self, value: &Expr, held: &collections::BTreeMap<String, BuildValue>) -> CheckBuilt;
@@ -48,7 +47,6 @@ pub trait CheckHost {
     fn decoded(&self, literal: &str) -> Option<String>;
     fn composed(&self, text: &str) -> String;
     fn read(&self, path: &str) -> BtRead;
-    fn assets_read_in(&self, value: &Expr, read: &collections::BTreeMap<String, String>) -> Expr;
     fn value_fn(&self) -> String;
     fn an_escape_nothing_names(&self, text: &str) -> Option<NotAnEscape>;
     fn holes_read(&self, literal: &Expr) -> Vec<(Expr, Vec<(String, String)>)>;
@@ -469,7 +467,7 @@ impl CheckState {
             }
             read.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::index::or(got.text, || "".into()));
         }
-        let rewritten = host.assets_read_in(value, &read);
+        let rewritten = assets_read_in(value, &read, world.words);
         let mut outermost: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new();
         let mut typed: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
         if !self.scope.is_empty() {

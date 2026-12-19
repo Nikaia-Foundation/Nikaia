@@ -562,7 +562,7 @@ fn read_tools_package(
     Vec<usize>,
     Vec<String>,
     Vec<crate::parser::Parsed>,
-    crate::text_tiers::BesideFields,
+    nikaia_compiler::text_tiers_write::TierBeside,
 )> {
     let mut sizes: Vec<usize> = Vec::new();
     let mut texts: Vec<String> = Vec::new();
