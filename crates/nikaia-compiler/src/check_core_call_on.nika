@@ -159,8 +159,8 @@ fn check_core_call_on_copied(on: ref Ty) -> Ty? {
 		Ty::Named { name, args, .. } => {
 			if args.len() == 0
 				&& (a_number_name(name) || name == "bool" || name == "char" || name == "scalar") {
-					return Ty::Named { name: name.clone(), args: [], view: false }
-				}
+				return Ty::Named { name: name.clone(), args: [], view: false }
+			}
 		}
 		else => {},
 	}
@@ -283,8 +283,8 @@ fn check_core_call_on_comparable(
 				for bound in bounds {
 					if !world.own.traits.contains_key(bound)
 						&& (bound == "Ord" || (!wants_order && (bound == "Eq" || bound == "Hash"))) {
-							return true
-						}
+						return true
+					}
 				}
 				return false
 			}
@@ -496,15 +496,15 @@ fn check_core_call_on_undescribed[H: CheckHost](
 	if entry == "clone"
 		&& args.len() == 0
 		&& check_core_call_on_cloned_parameter(state, world, on) {
-			return match on {
-				Ty::Named { name, args, .. } => Ty::Named {
-					name: name.clone(),
-					args: args.clone(),
-					view: false,
-				},
-				else => on.clone(),
-			}
+		return match on {
+			Ty::Named { name, args, .. } => Ty::Named {
+				name: name.clone(),
+				args: args.clone(),
+				view: false,
+			},
+			else => on.clone(),
 		}
+	}
 	if (entry == "compare" || entry == "eq") && args.len() == 1 {
 		let wants_order = entry == "compare"
 		if check_core_call_on_comparable(state, world, on, wants_order) {
@@ -529,37 +529,37 @@ fn check_core_call_on_undescribed[H: CheckHost](
 		&& entry == "add"
 		&& args.len() == 1
 		&& !world.own.types.contains_key("Hasher") {
-			let given = check_core_expr(state, world, host, args[0], span)
-			let unhashed: Ty? = check_core_call_on_unhashed(
-				world.parts_beside,
-				state.structs,
-				state.enums,
-				state.enum_payloads,
-				state.struct_parameters,
-				state.type_parameters,
-				world,
-				given,
-			)
-			if unhashed != null {
-				let part: Ty = unhashed ?? Ty::Unknown
-				let shown = given.text()
-				let mut said: String = f"`add` feeds the hasher, and `{shown}` doesn't hash."
-				if part.text() != shown {
-					said = f"`add` feeds the hasher, and `{shown}` doesn't hash: its part `{part.shown()}` doesn't."
-				}
-				state.findings.push(check_refusal(
-					"NK1260",
-					span,
-					said,
-					["What `add` takes is hashed by its own hash, so it has to have one: an integer, a `String`, a `bool`, a `scalar`, `Bytes`, a tuple, list or option of those, or a type of yours that hashes. A float doesn't (`NaN` isn't equal to itself)."],
-					"Feed it the parts `eq` compares that hash, such as an integer or a text made from the value.",
-				))
+		let given = check_core_expr(state, world, host, args[0], span)
+		let unhashed: Ty? = check_core_call_on_unhashed(
+			world.parts_beside,
+			state.structs,
+			state.enums,
+			state.enum_payloads,
+			state.struct_parameters,
+			state.type_parameters,
+			world,
+			given,
+		)
+		if unhashed != null {
+			let part: Ty = unhashed ?? Ty::Unknown
+			let shown = given.text()
+			let mut said: String = f"`add` feeds the hasher, and `{shown}` doesn't hash."
+			if part.text() != shown {
+				said = f"`add` feeds the hasher, and `{shown}` doesn't hash: its part `{part.shown()}` doesn't."
 			}
-			state.facts.hasher_adds.insert(id_of(receiver) as i64)
-			check_core_call_on_reached(state, "Hash::hash")
-			check_core_call_on_quiet(state, receiver)
-			return Ty::Tuple([])
+			state.findings.push(check_refusal(
+				"NK1260",
+				span,
+				said,
+				["What `add` takes is hashed by its own hash, so it has to have one: an integer, a `String`, a `bool`, a `scalar`, `Bytes`, a tuple, list or option of those, or a type of yours that hashes. A float doesn't (`NaN` isn't equal to itself)."],
+				"Feed it the parts `eq` compares that hash, such as an integer or a text made from the value.",
+			))
 		}
+		state.facts.hasher_adds.insert(id_of(receiver) as i64)
+		check_core_call_on_reached(state, "Hash::hash")
+		check_core_call_on_quiet(state, receiver)
+		return Ty::Tuple([])
+	}
 	let stamped: Ty? = check_core_call_on_seen(on)
 	if stamped != null {
 		let held: Ty = stamped ?? Ty::Unknown
@@ -853,8 +853,8 @@ fn check_core_call_on_map_part(
 			&& entry_key
 			&& check_core_call_on_owned_text(made)
 			&& check_core_call_on_text_to_build(world, given, given_ty) {
-				state.facts.owned_entry_keys.insert(id_of(given) as i64)
-			}
+			state.facts.owned_entry_keys.insert(id_of(given) as i64)
+		}
 		return made
 	}
 	if !state.number_shaped(world, given) {
@@ -958,16 +958,16 @@ fn check_core_call_on_now_expected(
 		let wrapped: Ty = match expected[0] {
 			Ty::Fn { params, result, is_sync, can_throw, spelled } => if result == null
 				&& !parts[1].is_unknown() {
-					Ty::Fn {
-						params: params.clone(),
-						result: parts[1].clone(),
-						is_sync: is_sync,
-						can_throw: can_throw,
-						spelled: spelled.clone(),
-					}
-				} else {
-					expected[0].clone()
-				},
+				Ty::Fn {
+					params: params.clone(),
+					result: parts[1].clone(),
+					is_sync: is_sync,
+					can_throw: can_throw,
+					spelled: spelled.clone(),
+				}
+			} else {
+				expected[0].clone()
+			},
 			else => expected[0].clone(),
 		}
 		return [wrapped]
@@ -1007,8 +1007,8 @@ fn check_core_call_on_sender_item(
 			if (name == "channel::Sender" || name == "Sender")
 				&& args.len() == 1
 				&& !args[0].is_unknown() {
-					return args[0].clone()
-				}
+				return args[0].clone()
+			}
 		},
 		else => {},
 	}
@@ -1378,11 +1378,11 @@ fn check_core_call_on_listed_texts(
 					while p < held.len() {
 						if check_core_args_plain_name(gave[p]) == "String"
 							&& check_core_args_plain_name(held[p]) != "String" {
-								built.push(p)
-								parts.push(text.clone())
-							} else {
-								parts.push(held[p].clone())
-							}
+							built.push(p)
+							parts.push(text.clone())
+						} else {
+							parts.push(held[p].clone())
+						}
 						p += 1
 					}
 					retyped = Ty::Tuple(parts)
@@ -1393,9 +1393,9 @@ fn check_core_call_on_listed_texts(
 		else => {
 			if check_core_args_plain_name(given) == "String"
 				&& check_core_args_plain_name(element) != "String" {
-					built.push(-1)
-					retyped = text.clone()
-				}
+				built.push(-1)
+				retyped = text.clone()
+			}
 		},
 	}
 	if built.len() == 0 {
@@ -1429,8 +1429,8 @@ fn check_core_call_on_sent(
 	if (key != "channel::Sender::send" && key != "channel::Sender::try_send")
 		|| found.len() != 1
 		|| args.len() != 1 {
-			return
-		}
+		return
+	}
 	let name: String = check_core_method_receiver_name(world, receiver) ?? return
 	let local: CheckLocal = state.binding(name) ?? return
 	let pair: i64 = state.flow.channel_ends.get(local.id)?.clone() ?? return
@@ -1508,41 +1508,41 @@ fn check_core_call_on_pushed(
 		&& found[0].is_open()
 		&& state.number_shaped(world, args[0])
 		&& check_core_call_on_empty_list(state, pushed_name) {
-			let local = state.binding(pushed_name) ?? return
-			let id = local.id
-			let at = span.start as i64
-			state.flow.open_numbers.insert(
-				at,
-				CheckOpenNumber {
-					name: pushed_name.clone(),
-					element: true,
-					levels: 1,
-					at: span.clone(),
-					joined: at,
-					asks: [],
-					given: [],
-					shifted: [],
-					derived: [],
-					written: [],
-					casts: [],
-					shifts: [],
-					met: [],
-					typed: false,
-					sites: [],
-				},
-			)
-			state.open_number_given(world, at, args[0], span)
-			state.flow.open_elements.insert(id, at)
-		} else if open >= 0 && one_pushed {
-			let ty: String? = integer_named(value_of_a_copy(found[0].unseen()))
-			if ty != null {
-				if state.flow.open_numbers.contains_key(open) {
-					check_core_call_on_ask(state, open, ty ?? "", span)
-				}
-			} else if state.number_shaped(world, args[0]) {
-				state.open_number_given(world, open, args[0], span)
+		let local = state.binding(pushed_name) ?? return
+		let id = local.id
+		let at = span.start as i64
+		state.flow.open_numbers.insert(
+			at,
+			CheckOpenNumber {
+				name: pushed_name.clone(),
+				element: true,
+				levels: 1,
+				at: span.clone(),
+				joined: at,
+				asks: [],
+				given: [],
+				shifted: [],
+				derived: [],
+				written: [],
+				casts: [],
+				shifts: [],
+				met: [],
+				typed: false,
+				sites: [],
+			},
+		)
+		state.open_number_given(world, at, args[0], span)
+		state.flow.open_elements.insert(id, at)
+	} else if open >= 0 && one_pushed {
+		let ty: String? = integer_named(value_of_a_copy(found[0].unseen()))
+		if ty != null {
+			if state.flow.open_numbers.contains_key(open) {
+				check_core_call_on_ask(state, open, ty ?? "", span)
 			}
+		} else if state.number_shaped(world, args[0]) {
+			state.open_number_given(world, open, args[0], span)
 		}
+	}
 	let mut have = false
 	let mut kind: String? = null
 	let mut elements: Vec[Ty] = []
@@ -1627,10 +1627,10 @@ fn check_core_call_on_given[H: CheckHost](
 		if check_overflow_a_nullable(want)
 			&& !check_overflow_a_nullable(have)
 			&& check_core_stmt_element_view(state, world, given, have, want) == 1 {
-				state.facts.lent_reads.insert(node_key(given))
-				state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor)
-				continue
-			}
+			state.facts.lent_reads.insert(node_key(given))
+			state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor)
+			continue
+		}
 		let how = check_widened_slot(state, world, host, have, want, given, span)
 		if how != null {
 			state.facts.nullable_args.insert(id_of(given) as i64, how ?? continue)
@@ -1680,8 +1680,8 @@ fn check_core_call_on_extended(
 	if !(key == "Vec::extend" || key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend")
 		|| args.len() != 1
 		|| found.len() != 1 {
-			return
-		}
+		return
+	}
 	// A text literal's element is a `str`, and so is the element of a list
 	// or a set the tiers made a view of literals; the program calls both
 	// `String`.
@@ -1884,8 +1884,8 @@ fn check_core_call_on_names_fit(
 	// A character handed where a byte is wanted is a byte, as in an assignment.
 	if (a_number_name(name) || name == "char" || name == "scalar")
 		&& (a_number_name(wanted) || wanted == "char" || wanted == "scalar") {
-			return true
-		}
+		return true
+	}
 	let lists = (name == "Vec" || name == "Array") && (wanted == "Vec" || wanted == "Array")
 	if lists {
 		if args.len() == 0 || wanted_args.len() == 0 {
@@ -1897,8 +1897,8 @@ fn check_core_call_on_names_fit(
 	// handed where its owner is wanted: only the built-in names clash.
 	if name != wanted
 		&& !(check_core_call_on_built_in(name) && check_core_call_on_built_in(wanted)) {
-			return true
-		}
+		return true
+	}
 	// **A handle the checker made carries its error sets** (ADR-async-v7
 	// D40, #2913): two arguments a written `TaskHandle[T]` lacks, so it fits
 	// as a `let` of that type takes it, by the handle's own rule.
@@ -1971,19 +1971,19 @@ fn check_core_call_on_member_one(
 		&& !want.is_open()
 		&& state.number_shaped(world, args[at])
 		&& state.no_integer_is(world, want) {
-			let wanted = want.shown()
-			let number_at = check_span_at(world, args[at], span)
-			let message: String = f"`{key}` expects `{wanted}` here, but you're passing a number."
-			let help: String = f"Make it a `{wanted}`, or give the number to a place that holds one."
-			state.findings.push(check_refusal(
-				"NK1102",
-				number_at,
-				message,
-				["A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number."],
-				help,
-			))
-			return
-		}
+		let wanted = want.shown()
+		let number_at = check_span_at(world, args[at], span)
+		let message: String = f"`{key}` expects `{wanted}` here, but you're passing a number."
+		let help: String = f"Make it a `{wanted}`, or give the number to a place that holds one."
+		state.findings.push(check_refusal(
+			"NK1102",
+			number_at,
+			message,
+			["A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number."],
+			help,
+		))
+		return
+	}
 	if check_core_call_on_may_fit(have, want) {
 		return
 	}
@@ -2232,42 +2232,42 @@ fn check_core_call_on_described[H: CheckHost](
 		|| key == "collections::HashMap::drain"
 		|| key == "collections::HashSet::drain"
 		|| is_btree_drain {
-			if key == "collections::HashMap::drain" || key == "collections::HashSet::drain" {
-				state.facts.map_drains.insert(id_of(receiver) as i64)
-			}
-			if is_btree_drain {
-				// No stable `drain` on a B-tree: a kept one is `mem::take` (ADR-386 D2).
-				state.facts.take_drains.insert(id_of(receiver) as i64)
-			}
-			let drained: String = dotted_path(world, receiver) ?? ""
-			if drained.len() > 0 {
-				let root = a_root_segment(drained)
-				// A field path of a `let mut` local stays in place too: it is emptied,
-				// not moved. An immutable local's field is taken, as it asks no `mut`.
-				let a_mut_local = state.binding(root)?.without_mut == null
-				let callers = (root == "self" && state.borrowing_self)
-					|| (state.binding(root)?.changing ?? false)
-					|| (root != drained && key != "Vec::drain" && a_mut_local)
-				if callers {
-					state.facts.kept_drains.insert(id_of(receiver) as i64)
-				} else {
-					// A whole name drained is taken, not changed: the lowering
-					// writes `into_iter()`, which asks no `mut` (#905).
-					let last = state.changed.len() as i64 - 1
-					if root == drained && last >= 0 && state.changed[last] == drained {
-						state.drained.insert(last)
-					}
-					state.hands_over_path(
-						world,
-						drained,
-						on,
-						state.read_seq,
-						"taken away by `drain`",
-						span,
-					)
+		if key == "collections::HashMap::drain" || key == "collections::HashSet::drain" {
+			state.facts.map_drains.insert(id_of(receiver) as i64)
+		}
+		if is_btree_drain {
+			// No stable `drain` on a B-tree: a kept one is `mem::take` (ADR-386 D2).
+			state.facts.take_drains.insert(id_of(receiver) as i64)
+		}
+		let drained: String = dotted_path(world, receiver) ?? ""
+		if drained.len() > 0 {
+			let root = a_root_segment(drained)
+			// A field path of a `let mut` local stays in place too: it is emptied,
+			// not moved. An immutable local's field is taken, as it asks no `mut`.
+			let a_mut_local = state.binding(root)?.without_mut == null
+			let callers = (root == "self" && state.borrowing_self)
+				|| (state.binding(root)?.changing ?? false)
+				|| (root != drained && key != "Vec::drain" && a_mut_local)
+			if callers {
+				state.facts.kept_drains.insert(id_of(receiver) as i64)
+			} else {
+				// A whole name drained is taken, not changed: the lowering
+				// writes `into_iter()`, which asks no `mut` (#905).
+				let last = state.changed.len() as i64 - 1
+				if root == drained && last >= 0 && state.changed[last] == drained {
+					state.drained.insert(last)
 				}
+				state.hands_over_path(
+					world,
+					drained,
+					on,
+					state.read_seq,
+					"taken away by `drain`",
+					span,
+				)
 			}
 		}
+	}
 	if key == "Par::fold" {
 		state.facts.par_folds.insert(node)
 	}
@@ -2461,8 +2461,8 @@ fn check_core_call_on_described[H: CheckHost](
 		&& args.len() == 1
 		&& expected.len() == 1
 		&& check_core_call_on_item_copies(on, args[0], 1) {
-			expected[0] = check_core_call_on_unviewed_fn(expected[0])
-		}
+		expected[0] = check_core_call_on_unviewed_fn(expected[0])
+	}
 	// **A map's `retain` hands its lambda the key and the value** (#2111),
 	// `&K` and `&mut V` below: one that copies is taken out by the pattern
 	// (`&k`, `&mut v`), and a text is a view a comparison reads as `str`.
@@ -2514,11 +2514,11 @@ fn check_core_call_on_described[H: CheckHost](
 		&& args.len() == 1
 		&& expected.len() == 1
 		&& check_core_call_on_item_copies(on, args[0], handed) {
-			expected[0] = check_core_call_on_unviewed_fn(expected[0])
-			for index in 0..<handed {
-				state.facts.copied_item_params.insert((id_of(args[0]) as i64, index))
-			}
+		expected[0] = check_core_call_on_unviewed_fn(expected[0])
+		for index in 0..<handed {
+			state.facts.copied_item_params.insert((id_of(args[0]) as i64, index))
 		}
+	}
 	// **An `access` door over a value that copies hands the value** (#2615,
 	// NK1257: a `bool` or a number is copied at a read): the block's
 	// parameter is the plain value, and the lowering takes it out of the
@@ -2532,9 +2532,9 @@ fn check_core_call_on_described[H: CheckHost](
 		&& args.len() == 1
 		&& expected.len() == 1
 		&& check_core_call_on_door_copies(on, args[0], state.an_open_hull(world, receiver)) {
-			expected[0] = check_core_call_on_unviewed_fn(expected[0])
-			state.facts.copied_item_params.insert((id_of(args[0]) as i64, 0))
-		}
+		expected[0] = check_core_call_on_unviewed_fn(expected[0])
+		state.facts.copied_item_params.insert((id_of(args[0]) as i64, 0))
+	}
 	// **A lambda handed where the contract says `throws(f)` may fail**
 	// (#2736): the parameter's type allows it, and what it fails with is
 	// gathered apart, to go where the call puts it.
@@ -2609,10 +2609,10 @@ fn check_core_call_on_described[H: CheckHost](
 			&& !a_paused_chain(key, on)
 			&& !state.flow.paused_args.contains(id_of(args[0]) as i64)
 			&& check_core_call_on_places(state, world, host, args[0]) {
-				state.facts.blocked_lambdas.insert(id_of(args[0]) as i64)
-				seen.thrown.insert("task::OverBudget")
-				state.flow.last_lambda_fails = true
-			}
+			state.facts.blocked_lambdas.insert(id_of(args[0]) as i64)
+			seen.thrown.insert("task::OverBudget")
+			state.flow.last_lambda_fails = true
+		}
 		state.flow.caught = outer_caught
 		state.flow.guarded = outer_guarded
 		failed_through = check_core_call_on_failed_through(
@@ -2663,8 +2663,8 @@ fn check_core_call_on_described[H: CheckHost](
 	// **A key looked up is a use of a map's open keys** (ADR-285 D43).
 	if (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry")
 		&& args.len() == 1 {
-			check_core_call_on_key_read(state, world, receiver, args[0], span)
-		}
+		check_core_call_on_key_read(state, world, receiver, args[0], span)
+	}
 	check_core_call_on_pushed(state, world, receiver, entry, args, found, span)
 	check_core_call_on_listed_texts(state, world, receiver, entry, found)
 	check_core_call_on_sent(state, world, receiver, key, args, found)
@@ -2704,24 +2704,24 @@ fn check_core_call_on_described[H: CheckHost](
 		if i < expected.len() as i64
 			&& state.text_literal(world, expected[i], given, true) == null
 			&& i < found.len() as i64 {
-				// **A lookup's key is `?`** in the ledger, and a tuple with text in it
-				// is looked up by the tuple the collection holds: its text is
-				// built, as a pushed one's is (#853).
-				let by_map: Ty = bound.get("K")?.clone() ?? Ty::Unknown
-				let by_item: Ty = bound.get("T")?.clone() ?? Ty::Unknown
-				let wanted: Ty = if !is_a_lookup(key) {
-					expected[i].clone()
-				} else if !by_map.is_open() {
-					by_map
-				} else if !by_item.is_open() {
-					by_item
-				} else {
-					expected[i].clone()
-				}
-				if state.tuple_literal(world, found[i], wanted, given) == null {
-					state.list_of_tuple_literals(world, found[i], wanted, given)
-				}
+			// **A lookup's key is `?`** in the ledger, and a tuple with text in it
+			// is looked up by the tuple the collection holds: its text is
+			// built, as a pushed one's is (#853).
+			let by_map: Ty = bound.get("K")?.clone() ?? Ty::Unknown
+			let by_item: Ty = bound.get("T")?.clone() ?? Ty::Unknown
+			let wanted: Ty = if !is_a_lookup(key) {
+				expected[i].clone()
+			} else if !by_map.is_open() {
+				by_map
+			} else if !by_item.is_open() {
+				by_item
+			} else {
+				expected[i].clone()
 			}
+			if state.tuple_literal(world, found[i], wanted, given) == null {
+				state.list_of_tuple_literals(world, found[i], wanted, given)
+			}
+		}
 		i += 1
 	}
 	state.a_sequence_that_cannot_do_this(world, on, method, contract, found, span)
@@ -2812,12 +2812,12 @@ fn check_core_call_on_described[H: CheckHost](
 	if (key == "collections::HashMap::entry" || key == "collections::BTreeMap::entry")
 		&& args.len() == 1
 		&& found.len() == 1 {
-			let keys: Ty = bound.get("K")?.clone() ?? Ty::Unknown
-			if check_core_call_on_owned_text(keys)
-				&& check_core_call_on_text_to_build(world, args[0], found[0]) {
-					state.facts.owned_entry_keys.insert(id_of(args[0]) as i64)
-				}
+		let keys: Ty = bound.get("K")?.clone() ?? Ty::Unknown
+		if check_core_call_on_owned_text(keys)
+			&& check_core_call_on_text_to_build(world, args[0], found[0]) {
+			state.facts.owned_entry_keys.insert(id_of(args[0]) as i64)
 		}
+	}
 	state.a_view_kept_where_the_receiver_says_text(
 		world,
 		key,
@@ -3171,8 +3171,8 @@ fn check_core_call_on_converted_view(
 	if !entry.starts_with("bits_as_")
 		&& !entry.starts_with("truncating_")
 		&& !entry.starts_with("checked_") {
-			return
-		}
+		return
+	}
 	let named = match receiver {
 		Expr::Variable(_, _) => true,
 		else => false,
@@ -3636,16 +3636,16 @@ fn check_core_call_on_copied_entry(want: ref Ty, arg: ref Expr) -> Ty? {
 			if params.len() == 1
 				&& params[0].is_a_view()
 				&& copies_plainly(unviewed_type(params[0])) {
-					Ty::Fn {
-						params: [unviewed_type(params[0])],
-						result: result?.clone(),
-						is_sync: is_sync,
-						can_throw: can_throw,
-						spelled: spelled.clone(),
-					}
-				} else {
-					null
+				Ty::Fn {
+					params: [unviewed_type(params[0])],
+					result: result?.clone(),
+					is_sync: is_sync,
+					can_throw: can_throw,
+					spelled: spelled.clone(),
 				}
+			} else {
+				null
+			}
 		},
 		else => null,
 	}
@@ -3675,10 +3675,10 @@ fn check_core_call_on_item_copies(on: ref Ty, arg: ref Expr, handed: i64) -> boo
 		Ty::Named { name, args, .. } => {
 			if ((name == "Vec" || name == "List") && args.len() == 1)
 				|| (name == "Array" && args.len() >= 1) {
-					args[0].clone()
-				} else {
-					return false
-				}
+				args[0].clone()
+			} else {
+				return false
+			}
 		},
 		else => return false,
 	}
@@ -3800,19 +3800,19 @@ fn check_core_call_on_own_kept_as_a_view(
 			&& !have.is_unknown()
 			&& !have.fits(want)
 			&& have.fits(check_core_call_on_its_own(want)) {
-				let said = spoken_in(
-					f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
-					have,
-					want,
-				)
-				state.findings.push(check_refusal(
-					"NK1102",
-					check_span_at(world, args[i], span),
-					said,
-					[],
-					"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
-				))
-			}
+			let said = spoken_in(
+				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
+				have,
+				want,
+			)
+			state.findings.push(check_refusal(
+				"NK1102",
+				check_span_at(world, args[i], span),
+				said,
+				[],
+				"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
+			))
+		}
 		i += 1
 	}
 }
@@ -4118,8 +4118,8 @@ fn check_core_call_on_weighs(mut state: CheckState, on: ref Ty, entry: ref Strin
 	let locked = base == "SharedMut" || base == "Locked"
 	if base != "Sender"
 		&& !(locked && (entry == "set" || entry == "set(after)" || entry == "new")) {
-			return
-		}
+		return
+	}
 	let found = check_core_call_on_parameters_in(state, on.unseen())
 	if found.is_empty() {
 		return
@@ -4192,8 +4192,8 @@ fn check_core_call_on_hashed_key(
 	if (base != "HashMap" && base != "HashSet")
 		|| args.is_empty()
 		|| check_core_call_on_keyless(entry) {
-			return
-		}
+		return
+	}
 	for name in check_core_call_on_parameters_in(state, args[0]) {
 		let bounds = state.type_parameters.get(name) ?? continue
 		let mut allowed = false
