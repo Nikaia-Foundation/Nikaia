@@ -1,0 +1,46 @@
+Gate: red short-checks
+running 6 tests
+program "a_map_of_made_keys_is_trusted_beside_cli_args" (tests/a_map_of_made_keys_is_trusted_beside_cli_args.nika) ... FAILED
+program "a_proved_operation_inside_unsafe_opens_no_second_unsafe" (tests/a_proved_operation_inside_unsafe_opens_no_second_unsafe.nika) ... ok
+program "a_span_times_a_u32_twice_is_a_span" (tests/a_span_times_a_u32_twice_is_a_span.nika) ... ok
+program "an_instant_minus_an_instant_is_a_duration" (tests/an_instant_minus_an_instant_is_a_duration.nika) ... ok
+program "an_untyped_number_takes_its_type_from_a_method_argument" (tests/an_untyped_number_takes_its_type_from_a_method_argument.nika) ... ok
+program "std_types_take_only_their_arithmetic" (tests/std_types_take_only_their_arithmetic.nika) ... ok
+
+failures:
+
+--- program "a_map_of_made_keys_is_trusted_beside_cli_args" (tests/a_map_of_made_keys_is_trusted_beside_cli_args.nika)
+standard output (- expected, + printed):
++ warning[NK1383]: `len()` on text does not say what it counts.
++    --> p.nika:11:18
++     |
++  11 | 	sized.insert(1, name.len())
++     |                  ^^^^^^^^^^
++     |
++     = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++     = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+- 
+  -- the maps
+  let mut counts: collections::TrustedMap<i64, i64> = collections::TrustedMap::default();
+  …
+  let mut given: collections::HashMap<i64, i64> = collections::HashMap::<_, _>::default();
+  -- run
++ 3 4 1 2 1warning[NK1383]: `len()` on text does not say what it counts.
++    --> p.nika:11:18
++     |
++  11 | 	sized.insert(1, name.len())
++     |                  ^^^^^^^^^^
++     |
++     = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
++     = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+- 3 4 1 2 1
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_map_of_made_keys_is_trusted_beside_cli_args.nika:16:5
+    |
+ 16 | \tif exe.len() > 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+test result: FAILED. 5 passed; 1 failed
