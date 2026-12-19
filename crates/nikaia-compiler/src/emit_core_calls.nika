@@ -1272,14 +1272,16 @@ impl EmitState {
 			else => {},
 		}
 		// **A vector's load proved inside is read without its check** (ADR-377
-		// D3, ADR-prover-checks-v2 D4), as a word read is: `proven::array` hands over the
-		// bytes, as many as the type reads (`simd::WIDTH` for a `Lanes`).
+		// D3, ADR-prover-checks-v2 D4), as a word read is: `proven::lanes` hands over the
+		// bytes, as many as the type reads (`simd::WIDTH` for a `Lanes`); a pointer
+		// cast, not the word read's checked cut, which did not fold in the map table's
+		// probe loop (#4175).
 		let loaded = self.facts.simd_loads[node_key(func)] ?? 0
 		if loaded != 0 && args.len() == 2 && self.proven_indices.contains(node_key(func)) {
 			let width: String = if loaded < 0 { "{ simd::WIDTH }" } else { f"{loaded}" }
 			out.push("simd::load_proven(")
 			out.open_unsafe(walk.in_program_unsafe)
-			out.push(f"nikaia_std::proven::array::<u8, {width}>(&")
+			out.push(f"nikaia_std::proven::lanes::<u8, {width}>(&")
 			self.emit_core_nested(world, walk, out, host, args[0], 255, depth, flow, scope)
 			out.push(", (")
 			if only_literals(args[1]) {
