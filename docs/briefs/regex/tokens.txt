@@ -1,0 +1,5 @@
+/home/user/Nikaia/docs/briefs/regex/issue-906.md 4367031 81 4251296 85712 29873
+/home/user/Nikaia/docs/briefs/regex/issue-673.md 1389647 14 1374102 10302 5215
+/home/user/Nikaia/docs/briefs/regex/issue-2535.md 1463006 26 1382773 57340 22841
+/home/user/Nikaia/docs/briefs/regex/issue-2537.md 105428 3 81677 22997 748
+/home/user/Nikaia/docs/briefs/regex/issue-2537.md 180509 5 154760 24134 1605
