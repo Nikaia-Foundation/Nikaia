@@ -2110,6 +2110,49 @@ fn check_core_call_on_joined(
 	state.methods.insert(current, calls)
 }
 
+/// **A method of an open number is a use of the number, as an operation is**
+/// (ADR-285 D2, D23, #3623): it is checked as the method of an `i64`
+/// (#629 D-2), so a parameter of the receiver's own type (the ledger's
+/// `i64`) stands beside the receiver. `sum.wrapping_add(x)` with `x: i64`
+/// makes `sum` an `i64`, as `sum + x` does; an open argument is one number
+/// with the receiver from here on.
+fn check_core_call_on_open_self_args(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+	expected: ref Vec[Ty],
+	span: ref Span,
+) sync {
+	let own = match on {
+		Ty::Named { name, args: inner, .. } => name == "i64" && inner.len() == 0,
+		else => false,
+	}
+	if !own {
+		return
+	}
+	let numbers = state.open_numbers_in(world, receiver)
+	if numbers.len() == 0 {
+		return
+	}
+	let mut i = 0
+	while i < args.len() && i < expected.len() && i < found.len() {
+		let same = match expected[i] {
+			Ty::Named { name, args: inner, .. } => name == "i64" && inner.len() == 0,
+			else => false,
+		}
+		if same {
+			state.number_asked(world, receiver, found[i], span, true)
+			let mut both: Vec[i64] = numbers.clone()
+			both.extend(state.open_numbers_in(world, args[i]))
+			state.open_numbers_joined(both)
+		}
+		i += 1
+	}
+}
+
 fn check_core_call_on_described[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2724,6 +2767,7 @@ fn check_core_call_on_described[H: CheckHost](
 		}
 		i += 1
 	}
+	check_core_call_on_open_self_args(state, world, on, receiver, args, found, expected, span)
 	state.a_sequence_that_cannot_do_this(world, on, method, contract, found, span)
 	state.counts_in_usize(key, args)
 	if key.starts_with("fs::Path::") && !state.facts.path_methods.contains_key(node) {

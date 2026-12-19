@@ -1190,6 +1190,33 @@ pub(crate) fn check_core_call_on_joined(state: &mut CheckState, key: &str, set: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], found: &[Ty], expected: &[Ty], span: &Span) {
+    let own = match on {
+        Ty::Named { name, args: inner, .. } => name == "i64" && inner.is_empty(),
+        _ => false,
+    };
+    if !own { return; }
+    let numbers = state.open_numbers_in(world, receiver);
+    if numbers.is_empty() { return; }
+    let mut i: i64 = 0;
+    while ((i) as usize) < args.len() && ((i) as usize) < expected.len() && ((i) as usize) < found.len() {
+        let same = match unsafe { nikaia_std::proven::read(&expected, (i) as usize) } {
+            Ty::Named { name, args: inner, .. } => name == "i64" && inner.is_empty(),
+            _ => false,
+        };
+        if same {
+            state.number_asked(world, receiver, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span, true);
+            let mut both: Vec<i64> = numbers.copy_owned();
+            both.extend(state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+            state.open_numbers_joined(&both);
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, key: &str, contract: &FnContract, span: &Span) -> Ty {
     let named_types: Vec<Ty> = state.flow.method_types.copy_owned();
     state.flow.method_types = vec![];
@@ -1544,6 +1571,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
+    check_core_call_on_open_self_args(state, world, on, receiver, args, &found, &expected, span);
     state.a_sequence_that_cannot_do_this(world, on, method, contract, &found, span);
     state.counts_in_usize(key, args);
     if key.starts_with("fs::Path::") && !state.facts.path_methods.contains_key(&node) { state.facts.path_methods.insert(node, false); }
