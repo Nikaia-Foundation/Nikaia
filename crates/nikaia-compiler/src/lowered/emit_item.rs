@@ -568,12 +568,17 @@ impl EmitState {
             }
         } else { out.push(&format!("impl{} {}{} {{\n", declares, target_name, applied)); }
         let mut i: i64 = 0;
+        let mut copied: Vec<Spanned<Item>> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for method in methods.iter() {
             let w = match unsafe { nikaia_std::proven::read(&wider, (i) as usize) } {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            if !has_trait && self.emit_item_method_walks(world, &target_name, &method.node) != "" {
+                copied.push_in(method.clone(), nikaia_std::block::place::Block);
+                continue;
+            }
             match w {
                 None => {
                     self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, (match declared_by.as_ref() {
@@ -589,6 +594,54 @@ impl EmitState {
         }
         emit_seeds_leave(&mut walk.place);
         out.push("}\n");
+        for method in copied.iter() { self.emit_item_method_copies(world, walk, out, host, method, target, &head_parts, &lifetimes.clone(), borrows, hidden)?; }
+        Ok(())
+    }
+    pub(crate) fn emit_item_method_walks(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, target_name: &str, method: &Item) -> String {
+        match method {
+            Item::Fn { name, .. } => {
+                let name = *name;
+                let held = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+                nikaia_std::index::or(match self.facts.walks_fields.get(nikaia_std::index::as_text(&(format!("{}::{}", target_name, emit_text(world, held))))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into())
+            },
+            _ => String::from(""),
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_item_method_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &Spanned<Item>, target: &Type, head_parts: &[String], lifetimes: &EmitLifetimes, borrows: bool, hidden: i64) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let target_name = emit_text(world, target.name);
+        let parameter = self.emit_item_method_walks(world, &target_name, &method.node);
+        let key: String = match &method.node {
+            Item::Fn { name, .. } => { let name = *name; match name {
+                None => return Ok(()),
+                Some(held) => format!("{}::{}", target_name, emit_text(world, held)),
+            } },
+            _ => return Ok(()),
+        };
+        let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for ((written, on), _) in self.facts.unrolled.iter() { if *written == key { copies.push_in(nikaia_std::block::Text::from(on.to_string()), nikaia_std::block::place::Block); } }
+        let mut declares: Vec<String> = vec![];
+        for part in head_parts.iter() { if *part != parameter && !::core::convert::identity(match (AsRef::<str>::as_ref(&(part)), AsRef::<str>::as_ref(&(parameter)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(":")).is_some() }) { declares.push(nikaia_std::block::Text::from(part.to_string())); } }
+        for on in copies.iter() {
+            walk.specialising = Some(EmitPair { first: nikaia_std::block::Text::from(parameter.to_string()), second: nikaia_std::block::Text::from(on.to_string()) });
+            walk.slotted = true;
+            let mut applied: Vec<String> = vec![];
+            if borrows { applied.push(self.lifetime_args(&target_name, "'a")); }
+            applied.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { applied.push(self.emit_item_ty(world, walk, host, g, &EmitLifetimes::Elided)); }
+            for s in emit_seeds_applied(0, hidden) { applied.push(s); }
+            if hidden > 0 { emit_seeds_enter(&mut walk.place, &target_name, &emit_seeds_applied(0, hidden)); }
+            out.push(&format!("impl{} {}{} {{\n", emit_angled(&declares), target_name, emit_angled(&applied)));
+            self.emit_item_method(world, walk, out, host, method, lifetimes.clone(), &target_name, None, None)?;
+            if hidden > 0 { emit_seeds_leave(&mut walk.place); }
+            out.push("}\n");
+            walk.specialising = None;
+            walk.slotted = false;
+        }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

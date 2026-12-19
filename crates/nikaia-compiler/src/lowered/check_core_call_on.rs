@@ -1227,6 +1227,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.method_types = vec![];
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
+    check_core_a_method_copy(state, world, key, on);
     let raced_end = shape_raced(on);
     if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {
         let named = world.words.resolve(method);

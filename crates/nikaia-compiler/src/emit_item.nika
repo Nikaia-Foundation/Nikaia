@@ -1067,9 +1067,16 @@ impl EmitState {
 			out.push(f"impl{declares} {target_name}{applied} {{\n")
 		}
 		let mut i = 0
+		let mut copied: Vec[Spanned[Item]] = []
 		for method in methods {
 			let w = wider[i]?.clone()
 			i += 1
+			// **A method that is a shape walk is written once per type**
+			// (ADR-type-kinds-v1 D11, #3575), below, not here.
+			if !has_trait && self.emit_item_method_walks(world, target_name, method.node) != "" {
+				copied.push(method.clone())
+				continue
+			}
 			match w {
 				null => {
 					self.emit_item_method(
@@ -1101,6 +1108,113 @@ impl EmitState {
 		}
 		emit_seeds_leave(walk.place)
 		out.push("}\n")
+		for method in copied {
+			self.emit_item_method_copies(
+				world,
+				walk,
+				out,
+				host,
+				method,
+				target,
+				head_parts,
+				lifetimes.clone(),
+				borrows,
+				hidden,
+			)
+		}
+	}
+
+	/// **The parameter a method that is a shape walk is copied on**
+	/// (ADR-type-kinds-v1 D11), empty where it is none.
+	fn emit_item_method_walks(
+		ref self,
+		world: ref EmitWorld,
+		target_name: ref String,
+		method: ref Item,
+	) -> String {
+		return match method {
+			Item::Fn { name, .. } => {
+				let held = name ?? return ""
+				self.facts.walks_fields.get(f"{target_name}::{emit_text(world, held)}")?.clone()
+					?? ""
+			},
+			else => "",
+		}
+	}
+
+	/// **A method that is a shape walk, once per type it was called on**
+	/// (ADR-type-kinds-v1 D11, #3575): each copy stands in an `impl` of its
+	/// own type, `impl Box<P>`, which writes the type for the parameter, so it
+	/// keeps the method's name and a call goes to it by its receiver's type.
+	fn emit_item_method_copies[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		method: ref Spanned[Item],
+		target: ref Type,
+		head_parts: ref Vec[String],
+		lifetimes: EmitLifetimes,
+		borrows: bool,
+		hidden: i64,
+	) sync throws {
+		let target_name = emit_text(world, target.name)
+		let parameter = self.emit_item_method_walks(world, target_name, method.node)
+		let key: String = match method.node {
+			Item::Fn { name, .. } => match name {
+				null => return,
+				held => f"{target_name}::{emit_text(world, held)}",
+			},
+			else => return,
+		}
+		let mut copies: Vec[String] = []
+		for ((written, on), _) in self.facts.unrolled {
+			if written == key {
+				copies.push(on.clone())
+			}
+		}
+		let mut declares: Vec[String] = []
+		for part in head_parts {
+			if part != parameter && !part.starts_with(f"{parameter}:") {
+				declares.push(part.clone())
+			}
+		}
+		for on in copies {
+			walk.specialising = EmitPair { first: parameter.clone(), second: on.clone() }
+			walk.slotted = true
+			let mut applied: Vec[String] = []
+			if borrows {
+				applied.push(self.lifetime_args(target_name, "'a"))
+			}
+			for g in target.generics {
+				applied.push(self.emit_item_ty(world, walk, host, g, EmitLifetimes::Elided))
+			}
+			for s in emit_seeds_applied(0, hidden) {
+				applied.push(s)
+			}
+			if hidden > 0 {
+				emit_seeds_enter(walk.place, target_name, emit_seeds_applied(0, hidden))
+			}
+			out.push(f"impl{emit_angled(declares)} {target_name}{emit_angled(applied)} {{\n")
+			self.emit_item_method(
+				world,
+				walk,
+				out,
+				host,
+				method,
+				lifetimes.clone(),
+				target_name,
+				null,
+				null,
+			)
+			if hidden > 0 {
+				emit_seeds_leave(walk.place)
+			}
+			out.push("}\n")
+			walk.specialising = null
+			walk.slotted = false
+		}
 	}
 
 	/// One method of a `trait` or an `extern` block: a signature and a `;`.

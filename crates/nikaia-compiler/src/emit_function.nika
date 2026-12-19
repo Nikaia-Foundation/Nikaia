@@ -1945,9 +1945,13 @@ impl EmitState {
 				}
 				// **One copy per type this was used with** (ADR-304 D6).
 				let mut copy = false
+				// A method's copy keeps its name: it stands in an `impl` of its
+				// own type, which tells the copies apart (#3575).
 				match walk.specialising {
 					pair => {
-						emitted = check_specialised(emitted, pair.second)
+						if !has_owner {
+							emitted = check_specialised(emitted, pair.second)
+						}
 						copy = true
 					},
 					null => {},
@@ -2151,6 +2155,23 @@ impl EmitState {
 					out.push("#[allow(unused_braces)]\n")
 					out.push(pad)
 				}
+				// **A copy per type reads a parameter only in the arms it
+				// keeps** (ADR-type-kinds-v1 D10, #3570): one the written body
+				// reads is no unused one, though the copy's arm leaves it
+				// unread; one no arm reads keeps rustc's warning.
+				let mut signed: Vec[String] = []
+				for each in params {
+					let named = (each.split(": ").next() ?? "").clone()
+					let mut bare = named.clone()
+					if named.starts_with("mut ") {
+						bare = (named.strip_prefix("mut ") ?? "").clone()
+					}
+					if copy && host.block_mentions(body, bare) {
+						signed.push(f"#[allow(unused_variables)] {each}")
+					} else {
+						signed.push(each.clone())
+					}
+				}
 				if lent_twin {
 					let mut taken = params.clone()
 					taken[0] = "self"
@@ -2184,11 +2205,11 @@ impl EmitState {
 					forwarded.push("__here")
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
-					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, signed, ret))
 					out.push(
 						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
-					let mut handed = params.clone()
+					let mut handed = signed.clone()
 					handed.push("__here: &nikaia_std::block::Block")
 					if handed.len() > 7 {
 						out.push("#[allow(clippy::too_many_arguments)]\n")
@@ -2204,7 +2225,7 @@ impl EmitState {
 					))
 					walk.here_block = true
 				} else {
-					out.push(emit_fn_signature(vis, pausing, emitted, declared, params, ret))
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, signed, ret))
 					walk.here_block = false
 				}
 				if (!checks.is_empty() && copy) || value_lets != "" {
