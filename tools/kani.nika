@@ -129,18 +129,26 @@ fn refusals(said: String) -> Vec[String] {
 	return found
 }
 
-/// The first line of `said` that names an error, else its first line that
-/// is not empty.
+/// The first coded error of `said` (rustc's `error[E…]`, which names the
+/// cause where cargo's `could not compile` line only counts), else its first
+/// line that names an error, else its first line that is not empty.
 fn first_error(said: String) -> String {
 	let mut first = ""
+	let mut summary = ""
 	for line in said.lines() {
 		let bare = line.trim()
-		if bare.starts_with("error") {
+		if bare.starts_with("error[") {
 			return bare.clone()
+		}
+		if summary.len() == 0 && bare.starts_with("error") {
+			summary = bare
 		}
 		if first.len() == 0 && bare.len() > 0 {
 			first = bare
 		}
+	}
+	if summary.len() > 0 {
+		return summary.clone()
 	}
 	if first.len() == 0 {
 		return "no output"
