@@ -1306,6 +1306,28 @@ fn check_core_ops_coalesce[H: CheckHost](
 				"Write the type down where the value is made, such as `let x: T? = …`.",
 			))
 		}
+	// **A fallback that hands back nothing is no value of the held type**
+	// (Part I 3.5, #3662): `parse_i64(s) ?? stop("no")` with `fn stop(said:
+	// String) {}` comes back with nothing where an `i64` stands. One that never
+	// comes back (a jump, `panic`, a `-> never` call, a block that leaves) is
+	// not one.
+	if nullable
+		&& other == Ty::Tuple([])
+		&& inner != Ty::Tuple([])
+		&& !inner.is_unknown()
+		&& !inner.is_open()
+		&& !leaves
+		&& !state.jumps(world, fallback) {
+			let held = inner.shown()
+			state.findings.push(check_refusal(
+				"NK1103",
+				span,
+				f"The fallback of this `??` hands back nothing, but the left side holds `{held}`.",
+				["`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value."],
+				f"Write a `{held}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.",
+			))
+			return inner
+		}
 	// **A map read past a jump is a view of the map** (ADR-collections-v4 D38, #739),
 	// unless it holds a word by its kind (ADR-279 D8, #1842).
 	let a_word_held = state.a_word_by_its_kind(world, unviewed_type(inner))

@@ -753,6 +753,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
+    if nullable && other == Ty::Tuple(vec![]) && inner != Ty::Tuple(vec![]) && !inner.is_unknown() && !inner.is_open() && !leaves && !state.jumps(world, fallback) {
+        let held = inner.shown();
+        state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` hands back nothing, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(format!("Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", held))));
+        return inner;
+    }
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }
     if from_a_map && nullable && a_word_held && !a_copy_by_value(&unviewed_type(&inner)) && check_core_stmt_an_index(value) { state.facts.copied_reads.insert(id_of(value) as i64); }
