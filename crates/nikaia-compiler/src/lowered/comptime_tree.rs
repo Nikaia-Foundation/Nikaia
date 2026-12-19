@@ -1109,7 +1109,7 @@ pub fn comptime_lowered_units<H: ComptimeLowerHost>(host: &H, entry: i64, contra
     rust.push('\n');
     for at in beside.iter() {
         let at = *at;
-        let body = match host.emit_unit(at, &beside, contracts, at == entry, Some(rust.len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let body = match host.emit_unit(at, &beside, contracts, at == entry, Some(rust.as_bytes().len() as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         rust.push_str(&body);
         rust.push('\n');
     }

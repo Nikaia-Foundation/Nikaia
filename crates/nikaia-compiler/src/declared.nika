@@ -476,6 +476,7 @@ fn declared_function(
 		config: options,
 		result: result,
 		pos_from: pos_from,
+		comptime_params: [],
 	}
 	let mut contract = FnContract::empty()
 	contract.public = is_public
@@ -600,6 +601,7 @@ fn declared_trait_method(
 		config: options,
 		result: result,
 		pos_from: pos_from,
+		comptime_params: [],
 	}
 	// **A written `from` as written** (ADR-views-v5 D10): the source a caller
 	// through the trait reads.

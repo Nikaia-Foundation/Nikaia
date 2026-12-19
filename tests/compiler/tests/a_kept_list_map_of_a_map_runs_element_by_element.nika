@@ -57,11 +57,11 @@ fn main() throws {
 	let xs = numbers(4)
 	let ys = xs.map(fn(x) { x * 3 }).map(fn(y) { y + 1 })
 	println(f"mapped twice: {shown(ys)}")
-	let lengths = words().map(fn(w) { w.len() }).map(fn(n) { n * 10 }).map(fn(n) { n + 1 })
+	let lengths = words().map(fn(w) { w.bytes.len() }).map(fn(n) { n * 10 }).map(fn(n) { n + 1 })
 	println(f"three steps: {shown(lengths)}")
 	let named = words().map(fn(w) { Named { name: w, size: 2 } }).map(fn(n) { n.name + "?" })
 	println(f"structs: {named.iter().join(", ")}")
-	let shout = words().map(fn(w) { w + w }).map(fn(w) { w.len() })
+	let shout = words().map(fn(w) { w + w }).map(fn(w) { w.bytes.len() })
 	println(f"texts: {shown(shout)}")
 	let m = walked() catch {
 		match error {

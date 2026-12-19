@@ -3569,6 +3569,7 @@ pub fn keeps_infer[H: KeepsHost](
 			config: signature.config.clone(),
 			result: signature.result?.clone(),
 			pos_from: signature.pos_from.clone(),
+			comptime_params: signature.comptime_params.clone(),
 		}
 	}
 	keeps_by_value(ledger, units, library)
@@ -4884,6 +4885,7 @@ fn keeps_test_contract(keeps: bool) -> FnContract {
 		config: [],
 		result: null,
 		pos_from: [],
+		comptime_params: [],
 	}
 	if keeps {
 		contract.keeps = ["x"]

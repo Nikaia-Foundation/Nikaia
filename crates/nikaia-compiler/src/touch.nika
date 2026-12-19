@@ -71,7 +71,7 @@ impl Reached {
 	pub fn in_any_order(ref self, other: ref Reached) -> bool {
 		return self.write
 			&& other.write
-			&& self.how.len() > 0
+			&& !self.how.is_empty()
 			&& self.how == other.how
 			&& self.kind == other.kind
 	}
@@ -531,7 +531,7 @@ fn lock_unnamed(touch: ref Touch) -> Touch {
 fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: ref String) -> Vec[Touch] {
 	let mut out: Vec[Touch] = []
 	let parameter = touch.parameter?.clone() ?? ""
-	if parameter.len() == 0 {
+	if parameter.is_empty() {
 		out.push(touch.clone())
 		return out
 	}
@@ -540,7 +540,7 @@ fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: ref String) -
 			continue
 		}
 		let mine = pass.params[parameter]?.clone() ?? ""
-		if mine.len() == 0 {
+		if mine.is_empty() {
 			out.push(lock_unnamed(touch))
 		} else {
 			out.push(Touch {
@@ -1021,7 +1021,7 @@ fn absorb(
 			}
 		} else if touch.parameter != null {
 			let named = literal_for(known, touch.parameter ?? "", literals) ?? ""
-			if named.len() == 0 {
+			if named.is_empty() {
 				reach.unknown = true
 				continue
 			}
@@ -1121,7 +1121,7 @@ fn door_at(
 				else => "",
 			}
 			let owner = doors.bound[called_on]?.clone() ?? ""
-			if owner.len() > 0 {
+			if !owner.is_empty() {
 				doors.bound_calls.push(BoundCall {
 					param: called_on,
 					owner: owner,

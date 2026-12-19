@@ -24,7 +24,7 @@ impl Table {
     }
 
     fn look(self, r: Res) sync throws {
-        let _n = r.name.len()
+        let _n = r.name.bytes.len()
     }
 }
 

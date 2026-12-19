@@ -86,11 +86,11 @@ impl Tally {
 fn count(dna: String, k: i64) -> collections::HashMap[String, Tally] {
     let mut counts: collections::HashMap[String, Tally] = collections::HashMap()
 
-    if dna.len() < k {
+    if dna.bytes.len() < k {
         return counts
     }
 
-    for i in 0..<dna.len() - k + 1 {
+    for i in 0..<dna.bytes.len() - k + 1 {
         // `i` is a counter, not a position the text handed out: the bytes
         // are cut, and made text again (Part I 2.6). A cut through a scalar
         // is no fragment of DNA.
@@ -134,7 +134,7 @@ fn report_frequencies(dna: String, k: i64) throws {
 // One named fragment, and how often it occurs. `k` is the fragment's own
 // length, so the table is built for exactly the width being asked about.
 fn report_fragment(dna: String, fragment: String) throws {
-    let counts = count(dna, fragment.len())
+    let counts = count(dna, fragment.bytes.len())
     // `get` hands back a `Tally?`, because the key may not be there: `?.`
     // reaches into it if it is, and `??` gives the value to use if it is not.
     let n = counts.get(fragment)?.n ?? 0
@@ -178,7 +178,7 @@ fn main() throws {
         }
     }
 
-    if dna.len() == 0 {
+    if dna.is_empty() {
         eprintln(f"no section whose header starts with {wanted}")
         return
     }

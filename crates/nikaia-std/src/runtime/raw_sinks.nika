@@ -162,7 +162,7 @@ pub fn runner_operand(runner: String, written: ref Vec[String]) -> i64 sync {
             continue
         }
         if !ended && item.starts_with("-") && item != "-" {
-            if base == "nice" && item.len() > 1 && item.scalars.skip(1).all(fn(c) { c.is_ascii_digit() }) {
+            if base == "nice" && item.bytes.len() > 1 && item.scalars.skip(1).all(fn(c) { c.is_ascii_digit() }) {
                 k += 1
                 continue
             }
@@ -172,9 +172,9 @@ pub fn runner_operand(runner: String, written: ref Vec[String]) -> i64 sync {
                     matched = true
                     k += 1
                     break
-                } else if entry.len() == item.len() + 1 && entry.starts_with(item) && entry.ends_with("!") {
+                } else if entry.bytes.len() == item.bytes.len() + 1 && entry.starts_with(item) && entry.ends_with("!") {
                     return -1
-                } else if entry.len() == item.len() + 1 && entry.starts_with(item) && entry.ends_with("=") {
+                } else if entry.bytes.len() == item.bytes.len() + 1 && entry.starts_with(item) && entry.ends_with("=") {
                     if k + 1 >= written.len() {
                         return -1
                     }

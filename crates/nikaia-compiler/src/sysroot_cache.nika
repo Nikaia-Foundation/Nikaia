@@ -174,7 +174,7 @@ fn sysroot_length(mut read: Vec[u8], n: i64) sync {
 
 /// One part of a key: the length of `text` in bytes, then its bytes.
 fn sysroot_part(mut read: Vec[u8], text: ref String) sync {
-	sysroot_length(read, text.len())
+	sysroot_length(read, text.bytes.len())
 	for b in text.bytes() {
 		read.push(b)
 	}
@@ -797,7 +797,7 @@ pub fn sysroot_seed_var() -> String {
 /// cold build, and its runs hand their own cache, as before.
 pub fn sysroot_seed_handed(own: ref fs::Path) -> fs::Path sync {
 	let named = env::var(sysroot_seed_var()) ?? return own.clone()
-	if named.len() == 0 {
+	if named.is_empty() {
 		return own.clone()
 	}
 	let seed: fs::Path = named
@@ -815,7 +815,7 @@ comptime SYSROOT_LOWER_STD: ref String = "lower-std"
 /// named, or where it is `own`, the directory the build reads anyway.
 fn sysroot_seed_dir(part: ref String, own: ref fs::Path) -> fs::Path? sync {
 	let named = env::var(sysroot_seed_var()) ?? return null
-	if named.len() == 0 {
+	if named.is_empty() {
 		return null
 	}
 	let seed: fs::Path = named

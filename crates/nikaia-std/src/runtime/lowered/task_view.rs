@@ -29,7 +29,7 @@ pub fn task_wait_kind(call: &str) -> String {
 pub(crate) fn task_span(ms: i64) -> String {
     let rest = ms % 1000;
     let mut part = format!("{}", rest);
-    while part.len() < 3 { part = format!("0{}", part); }
+    while part.as_bytes().len() < 3 { part = format!("0{}", part); }
     format!("{}.{} s", ms / 1000, part)
 }
 

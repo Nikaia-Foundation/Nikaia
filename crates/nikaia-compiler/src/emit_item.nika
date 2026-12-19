@@ -1577,7 +1577,7 @@ fn emit_item_copied_field(
 		return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
 	}
 	let inner = emit_item_copied_inner(ty, "Option<") ?? emit_item_copied_inner(ty, "Vec<") ?? ""
-	if inner.len() > 0 {
+	if !inner.is_empty() {
 		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
 		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }
 		let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }

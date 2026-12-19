@@ -2268,7 +2268,7 @@ fn check_core_call_on_described[H: CheckHost](
 			state.facts.take_drains.insert(id_of(receiver) as i64)
 		}
 		let drained: String = dotted_path(world, receiver) ?? ""
-		if drained.len() > 0 {
+		if !drained.is_empty() {
 			let root = a_root_segment(drained)
 			// A field path of a `let mut` local stays in place too: it is emptied,
 			// not moved. An immutable local's field is taken, as it asks no `mut`.
@@ -3889,7 +3889,7 @@ fn check_core_call_on_part_outlived(
 		|| made.lent
 		|| made.ty.is_a_view()
 		|| made.changing
-		|| made.view_of.len() > 0
+		|| !made.view_of.is_empty()
 		|| state.lent_here(root) {
 		return
 	}

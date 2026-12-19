@@ -75,7 +75,7 @@ pub(crate) fn sv_check_from(query: &SvQuery, log: &SvSteps, inputs: bool) -> SvV
         if why != "" { return SvVerdict { ok: false, step: at, reason: format!("{}: {}", sv_step_kind(&step), why) }; }
         let made = unsafe { nikaia_std::proven::sub::<i64>(replay.entries.len() as i64, replay.walk.made_by.len() as i64) };
         replay.walk.made(nikaia_std::index::or(u32::try_from(at).ok(), || 0u32), nikaia_std::index::or(u32::try_from(made).ok(), || 0u32));
-        at += 1;
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     if !replay.refuted { return SvVerdict { ok: false, step: at, reason: String::from("the log ends without the empty clause") }; }
     SvVerdict { ok: true, step: at, reason: String::from("") }

@@ -360,6 +360,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 			mutable: a.mutable,
 			keep: a.keep,
 			is_comptime: a.is_comptime,
+			maybe_comptime: a.maybe_comptime,
 			from_param: a.from_param,
 			span: a.span,
 			attributes: attributes,

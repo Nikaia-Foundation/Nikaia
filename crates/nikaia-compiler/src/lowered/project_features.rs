@@ -738,22 +738,22 @@ pub(crate) fn features_span(toml: &str, feature: &str, entry: &str) -> Span {
             let key = nikaia_std::index::or(trimmed.split('=').next(), || "");
             let key = nikaia_std::block::Text::from(key.trim().replace("\"", ""));
             if key == feature {
-                let indent = unsafe { nikaia_std::proven::sub::<i64>(line.len() as i64, line.trim_start().len() as i64) };
+                let indent = unsafe { nikaia_std::proven::sub::<i64>(line.as_bytes().len() as i64, line.trim_start().as_bytes().len() as i64) };
                 if !entry.is_empty() {
                     let quoted = format!("\"{}\"", entry);
                     match nikaia_std::text::find_first(&line, &quoted) {
                         None => { },
                         Some(found) => {
                             let start = offset + line.before(found.start).as_bytes().len() as i64;
-                            return Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(start + quoted.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+                            return Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(start + quoted.as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
                         },
                     }
                 }
                 let start = offset + indent;
-                return Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(start + feature.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+                return Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(start + feature.as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
             }
         }
-        offset += unsafe { nikaia_std::proven::add::<i64>(line.len() as i64, 1) };
+        offset += unsafe { nikaia_std::proven::add::<i64>(line.as_bytes().len() as i64, 1) };
     }
     if header < 0 {
         header = build;

@@ -133,7 +133,7 @@ grammar LedgerValue {
 fn unquote_at(value: ref String, at: ref String) -> String throws {
 	// The quotes are one byte each, so what is between them is a view of the
 	// value itself: no grammar is entered for a value this short.
-	if value.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") {
+	if value.bytes.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") {
 		throw Refused::Because(f"{at}expected a quoted string, found `{value}`")
 	}
 	let opened: String = (value.strip_prefix("\"") ?? "").clone()
@@ -469,7 +469,7 @@ fn trait_params_of(value: ref String, n: i64) -> Vec[(String, Vec[String])] thro
 		let mut named: Vec[String] = []
 		for bound in bounds.split("+") {
 			let word = bound.trim()
-			if word.len() > 0 {
+			if !word.is_empty() {
 				named.push(word.clone())
 			}
 		}
@@ -786,7 +786,7 @@ fn sync_of(value: ref String, n: i64) -> Sync throws {
 		&& c.len() >= 8 {
 		let inside = slice(c, 6, c.len() - 2)
 		let name = inside.trim()
-		if name.len() > 0 {
+		if !name.is_empty() {
 			return Sync::From(name.clone())
 		}
 	}
@@ -819,7 +819,7 @@ fn throws_through(value: ref String) -> Vec[String] {
 	let inside = slice(c, 8, c.len() - 2)
 	for part in inside.split(",") {
 		let name = part.trim()
-		if name.len() > 0 {
+		if !name.is_empty() {
 			names.push(name.clone())
 		}
 	}
@@ -861,7 +861,7 @@ fn ledger_step_errors(mut entry: FnContract) {
 // **A per-view `returns` names its parameters in the order of its paths**;
 // the contract keeps them in the signature's order, as the checker finds them.
 fn ledger_borrows_in_order(mut entry: FnContract) {
-	if entry.returns.len() == 0 {
+	if entry.returns.is_empty() {
 		return
 	}
 	let signature = entry.signature?.clone() ?? return
@@ -971,12 +971,12 @@ pub fn touch_of(written: ref String) -> Touch throws {
 		let inside = slice(r, open + 1, r.len() - 1)
 		parameter = inside.trim().clone()
 	}
-	if kind.len() == 0 {
+	if kind.is_empty() {
 		throw Refused::Because(f"a touch needs a resource kind, found `{whole}`")
 	}
 	let mut named: String? = null
 	let between: String = parameter?.clone() ?? ""
-	if between.len() >= 2 && between.starts_with("'") && between.ends_with("'") {
+	if between.bytes.len() >= 2 && between.starts_with("'") && between.ends_with("'") {
 		let b: Vec[scalar] = between.scalars.collect()
 		named = slice(b, 1, b.len() - 1)
 		parameter = null
@@ -1010,7 +1010,7 @@ pub fn class_of(written: ref String) -> Class? {
 	let mut members: Vec[String] = []
 	for part in named.split("|") {
 		let member = part.trim()
-		if member.len() > 0 {
+		if !member.is_empty() {
 			members.push(member.clone())
 		}
 	}
@@ -1162,8 +1162,9 @@ enum Piece {
 	/// `self: T`, `mut self: T`, `keep self: T`, or a bare type, which is the
 	/// receiver in the spelling before ADR-251.
 	Typed { ty: ref String, mutates: bool, kept: bool },
-	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v5 D2, D10).
-	Named { name: ref String, ty: ref String, mutable: bool, kept: bool },
+	/// `name: T`, `mut name: T` or `keep name: T` (ADR-views-v5 D2, D10), or
+	/// `comptime name: T`, handed a value the build knows (ADR-333 D3).
+	Named { name: ref String, ty: ref String, mutable: bool, kept: bool, known: bool },
 }
 
 /// One entry of the bracket list: a type variable, and its bounds.
@@ -1213,13 +1214,16 @@ grammar SignatureText {
 		| SELF COLON t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 		| SELF -> { Piece::Owner { view: false, mutates: false, kept: false } }
 		| MUT n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: true, kept: false }
+			Piece::Named { name: n, ty: t, mutable: true, kept: false, known: false }
 		}
 		| KEEP n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: true }
+			Piece::Named { name: n, ty: t, mutable: false, kept: true, known: false }
+		}
+		| COMPTIME n:raw_ident COLON t:TYPE -> {
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: true }
 		}
 		| n:raw_ident COLON t:TYPE -> {
-			Piece::Named { name: n, ty: t, mutable: false, kept: false }
+			Piece::Named { name: n, ty: t, mutable: false, kept: false, known: false }
 		}
 		| t:TYPE -> { Piece::Typed { ty: t, mutates: false, kept: false } }
 
@@ -1249,6 +1253,7 @@ grammar SignatureText {
 	rule REF = "ref" not(WORD_CHAR) -> { }
 	rule MUT = "mut" not(WORD_CHAR) -> { }
 	rule KEEP = "keep" not(WORD_CHAR) -> { }
+	rule COMPTIME = "comptime" not(WORD_CHAR) -> { }
 	rule SELF = "self" not(WORD_CHAR) -> { }
 	rule COLON = ":" not(":") -> { }
 	rule TRAILING = "," -> { } | empty -> { }
@@ -1301,7 +1306,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 		// A ledger's entry lists the parameters that have a bound, which is
 		// what the contract records; a signature read on its own (no `key`)
 		// lists every one, `[H: One, U]` as two entries.
-		if declared.traits.len() > 0 || key.len() == 0 {
+		if declared.traits.len() > 0 || key.is_empty() {
 			let mut traits: Vec[String] = []
 			for one in declared.traits {
 				traits.push(one.clone())
@@ -1315,6 +1320,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 	let mut receiver_changes = false
 	let mut keeps: Vec[String] = []
 	let mut sourced: Vec[(String, String)] = []
+	let mut known: Vec[String] = []
 	let mut first = true
 	for part in parts.parts {
 		match part {
@@ -1344,9 +1350,12 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 					order.push(a_receiver())
 				}
 			}
-			Piece::Named { name, ty, mutable, kept } => {
+			Piece::Named { name, ty, mutable, kept, known: at_build } => {
 				if kept {
 					keeps.push(name.clone())
+				}
+				if at_build {
+					known.push(name.clone())
 				}
 				// **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the
 				// text parameter a position parameter belongs to. Only a
@@ -1354,7 +1363,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 				// `-> String from s` stays the type.
 				let mut param_ty = typed(ty, variables)
 				let (head, source) = ty.split_once(" from ") ?? ("", "")
-				if source.len() > 0 {
+				if !source.is_empty() {
 					let position = typed(head.trim(), variables)
 					if check_pos_carrying(position) {
 						param_ty = position
@@ -1391,7 +1400,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 	// `raw::size_of[T]() -> i64`) is kept without a bound too: no parameter
 	// and no result names it, so a call fills it from the brackets alone.
 	for declared in parts.declared {
-		if declared.traits.len() > 0 || key.len() == 0 {
+		if declared.traits.len() > 0 || key.is_empty() {
 			continue
 		}
 		let mut named = result != null && a_variable_in(result ?? Ty::Unknown, declared.name)
@@ -1410,6 +1419,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 			config: config,
 			result: result,
 			pos_from: sourced,
+			comptime_params: known,
 		},
 		borrows: borrows,
 		mutates: receiver_changes,
@@ -1635,7 +1645,7 @@ pub fn spell(
 		}
 		for entry in split_args(slice(c, 1, close)) {
 			let entry = trimmed(entry)
-			if entry.len() > 0 {
+			if !entry.is_empty() {
 				declared.push(entry)
 			}
 		}
@@ -1662,7 +1672,7 @@ pub fn spell(
 	let mut parameters: Vec[String] = []
 	for part in split_args(positional) {
 		let part = trimmed(part)
-		if part.len() > 0 {
+		if !part.is_empty() {
 			parameters.push(part)
 		}
 	}
@@ -1943,7 +1953,7 @@ fn variables(text: ref String) -> Vec[String] {
 			if name == "Self" && end < c.len() && c[end] == '.' {
 				continue
 			}
-			if name.len() > 0 && !out.contains(name) {
+			if !name.is_empty() && !out.contains(name) {
 				out.push(name)
 			}
 		}

@@ -106,7 +106,7 @@ pub fn throws_text(errors: ref Vec[String]) -> String {
 fn quoted_all(items: ref Vec[String]) -> String {
 	let mut out: String = ""
 	for item in items {
-		if out.len() > 0 {
+		if !out.is_empty() {
 			out.push_str(", ")
 		}
 		out.push_str(f"\"{item}\"")
@@ -268,7 +268,7 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 		mutates_said = said.mutates_said
 		signature_line = f"signature = \"{ledger_escaped(said.text)}\"\n"
 	}
-	if contract.returns.len() > 0 {
+	if !contract.returns.is_empty() {
 		out.push_str(f"returns = \"{contract.returns}\"\n")
 	} else if contract.borrows.len() > 0 && !borrows_said {
 		out.push_str(f"returns = \"from {contract.borrows.join(" | ")}\"\n")
@@ -431,7 +431,7 @@ fn type_text(contract: ref TypeContract) -> String {
 			let word = if field.public { "pub " } else { "" }
 			// `= value` after the type, where the field has a default
 			// (ADR-331 D8): escaped, as text in a signature is.
-			let default = if field.default.len() > 0 { f" = {field.default}" } else { "" }
+			let default = if !field.default.is_empty() { f" = {field.default}" } else { "" }
 			fields.push(ledger_escaped(f"{word}{field.name}: {field.ty.text()}{default}"))
 		}
 		out.push_str(f"fields = [{quoted_all(fields)}]\n")
@@ -519,10 +519,10 @@ fn type_text(contract: ref TypeContract) -> String {
 		}
 		out.push_str(f"attributes = [{quoted_all(escaped)}]\n")
 	}
-	if contract.mark.len() > 0 {
+	if !contract.mark.is_empty() {
 		out.push_str(f"attribute = \"{contract.mark}\"\n")
 	}
-	if contract.constant.len() > 0 {
+	if !contract.constant.is_empty() {
 		out.push_str(f"constant = \"{contract.constant}\"\n")
 	}
 	return out

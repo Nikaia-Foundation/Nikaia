@@ -3,7 +3,7 @@
 // names the cuts by name, `before`, `after` and `between` (#2521).
 fn main() throws {
     let t = "ab-cd"
-    println(t[0..<t.len()])
-    println(t["ab".len()..])
-    println(t[..<t.len() - "d".len()])
+    println(t[0..<t.bytes.len()])
+    println(t["ab".bytes.len()..])
+    println(t[..<t.bytes.len() - "d".bytes.len()])
 }

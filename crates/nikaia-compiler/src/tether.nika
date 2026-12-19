@@ -889,6 +889,7 @@ fn tether_test_fn(
 		mutable: false,
 		keep: false,
 		is_comptime: false,
+		maybe_comptime: false,
 		from_param: null,
 		span: Span::nowhere(),
 		attributes: [],

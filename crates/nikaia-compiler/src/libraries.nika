@@ -128,10 +128,10 @@ pub fn filtered(said: ref String, on_macos: bool) -> Flags {
 		} else if on_macos && word == "-framework" {
 			framework = true
 		} else if (word.starts_with("-l")
-				&& word.len() > 2) || (word.starts_with("-L")
-						&& word.len() > 2) || word == "-pthread" || (on_macos
+				&& word.bytes.len() > 2) || (word.starts_with("-L")
+						&& word.bytes.len() > 2) || word == "-pthread" || (on_macos
 								&& word.starts_with("-F")
-								&& word.len() > 2) {
+								&& word.bytes.len() > 2) {
 									out.push(word.clone())
 								} else {
 									return Flags::Refused { word: word.clone() }

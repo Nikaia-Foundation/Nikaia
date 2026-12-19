@@ -170,72 +170,58 @@ pub fn infer(
         }
         proven
     };
-    // **The package's files in waves** (ADR-prover-found-facts-v1 D11,
-    // #1402): a file is proved after every file that calls one of its private
-    // functions, each asked there what the function's body could use, and
-    // takes what all those calls proved (`tools/bounds_derived.nika`). A
-    // file that calls one is proved even where it is not worth it, as its
-    // lowering would prove it.
+    // **The package's proof, planned in Nikaia** (ADR-prover-found-facts-v1
+    // D4, D11, ADR-prover-graph-v1 D9, #4040; `package_plan.nika`): which
+    // files are walked for their found returns, which are proved, in which
+    // waves and order, and what each takes of the others. What stays here
+    // are the platform calls that hold the build's state and the book
+    // (ADR-platform-layer-v1).
+    use nikaia_compiler::package_plan as plan_of;
     let besides: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> =
         walking.iter().map(|p| p.bounds_beside()).collect();
-    let others = |at: usize| -> Vec<&nikaia_compiler::bounds_frame::BoundsBeside> {
-        besides
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != at)
-            .map(|(_, b)| *b)
-            .collect()
-    };
     let offered: Vec<Vec<nikaia_compiler::bounds_derived::DerivedFunction>> = (0..walking.len())
         .map(|at| {
+            let others: Vec<&nikaia_compiler::bounds_frame::BoundsBeside> = besides
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != at)
+                .map(|(_, b)| *b)
+                .collect();
             nikaia_compiler::bounds_derived::bounds_offered(
                 &walking[at].program,
-                &others(at),
+                &others,
                 &walking[at].interner,
             )
         })
         .collect();
-    let foreign = |at: usize| -> Vec<nikaia_compiler::bounds_derived::DerivedFunction> {
-        offered
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != at)
-            .flat_map(|(_, f)| f.iter().cloned())
-            .collect()
-    };
-    for (at, unit) in walking.iter().enumerate() {
+    let free: Vec<Vec<String>> = walking
+        .iter()
+        .map(|p| plan_of::bounds_free_functions(&p.program, &p.interner))
+        .collect();
+    let worth: Vec<i64> = worth.iter().map(|at| *at as i64).collect();
+    let sizes: Vec<i64> = walking
+        .iter()
+        .map(|p| p.program.items.len() as i64)
+        .collect();
+    let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes);
+    let mut founds: Vec<Option<crate::bounds::Found>> = vec![None; walking.len()];
+    for at in 0..walking.len() {
+        let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
         crate::bounds::set_across(
-            unit,
+            walking[at],
             crate::bounds::Across {
-                foreign: foreign(at),
+                foreign: handed.foreign,
                 ..Default::default()
             },
         );
     }
-    let mut proving: BTreeSet<usize> = worth.iter().copied().collect();
-    for at in 0..walking.len() {
-        if nikaia_compiler::bounds_derived::derived_asks(&offered, besides[at], at as i64) {
-            proving.insert(at);
-        }
-    }
     // **What each file's functions return, found before any file is
     // proved** (ADR-prover-found-facts-v1 D4, #3840): a call in another
     // file reads it as a call in the same file does, and each file's
-    // proof takes its own rather than walking it again. Walked are the
-    // files proved and those that declare a name another file says; the
-    // questions stay in the walked file's book.
-    let mut founds: BTreeMap<usize, crate::bounds::Found> = BTreeMap::new();
-    if walking.len() > 1 {
-        let order: Vec<usize> = (0..walking.len())
-            .filter(|at| {
-                proving.contains(at)
-                    || free_functions(walking[*at]).iter().any(|name| {
-                        besides.iter().enumerate().any(|(other, b)| {
-                            other != *at && (b.called.contains(name) || b.names.contains(name))
-                        })
-                    })
-            })
-            .collect();
+    // proof takes its own rather than walking it again; the questions stay
+    // in the walked file's book.
+    if !plan.finding.is_empty() {
+        let order: Vec<usize> = plan.finding.iter().map(|at| *at as usize).collect();
         let found = |at: usize| {
             let published = published_of(at);
             crate::proofs::in_unit(at, || {
@@ -249,58 +235,31 @@ pub fn infer(
             })
         };
         for (at, one) in crate::proofs::in_parallel(&order, None, |at| (at, found(at))) {
-            founds.insert(at, one);
-        }
-        // A name two files find has none: a call is resolved by its name.
-        let mut said: BTreeMap<&String, usize> = BTreeMap::new();
-        for one in founds.values() {
-            for name in one.returns.keys() {
-                *said.entry(name).or_default() += 1;
-            }
+            founds[at] = Some(one);
         }
         for (at, unit) in walking.iter().enumerate() {
-            let returns = founds
-                .iter()
-                .filter(|(other, _)| **other != at)
-                .flat_map(|(_, one)| one.returns.iter())
-                .filter(|(name, _)| said.get(name) == Some(&1))
-                .map(|(name, one)| (name.clone(), one.clone()))
-                .collect();
+            let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
             crate::bounds::set_across(
                 unit,
                 crate::bounds::Across {
-                    foreign: foreign(at),
+                    foreign: handed.foreign,
                     taken: BTreeMap::new(),
-                    own: founds.get(&at).cloned(),
-                    returns,
+                    own: founds[at].clone(),
+                    returns: handed.returns,
                 },
             );
         }
     }
     let mut reports: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; walking.len()];
     let mut proofs: BTreeMap<usize, crate::bounds::Proven> = BTreeMap::new();
-    for wave in nikaia_compiler::bounds_derived::derived_waves(&offered, &besides) {
-        for &at in &wave {
-            let at = at as usize;
-            let heard: Vec<Option<BTreeMap<String, Vec<String>>>> = reports
-                .iter()
-                .enumerate()
-                .filter(|(other, _)| *other != at)
-                .map(|(_, r)| r.clone())
-                .collect();
-            let taken =
-                nikaia_compiler::bounds_derived::derived_taken(&offered[at], &others(at), &heard);
+    for (wave, order) in plan.waves.iter().zip(&plan.proved) {
+        for &at in wave {
+            let taken = plan_of::bounds_package_taken(&offered, &besides, &reports, at);
             if !taken.is_empty() {
-                crate::bounds::add_taken(walking[at], taken);
+                crate::bounds::add_taken(walking[at as usize], taken);
             }
         }
-        // The largest first, so no core is left with a long file at the end.
-        let mut order: Vec<usize> = wave
-            .iter()
-            .map(|at| *at as usize)
-            .filter(|at| proving.contains(at))
-            .collect();
-        order.sort_by_key(|at| std::cmp::Reverse(walking[*at].program.items.len()));
+        let order: Vec<usize> = order.iter().map(|at| *at as usize).collect();
         for (at, proven) in crate::proofs::in_parallel(&order, None, |at| (at, prove(at))) {
             reports[at] = Some(proven.across.clone());
             proofs.insert(at, proven);
@@ -313,24 +272,6 @@ pub fn infer(
     // **Whether it builds a list in its task's block** (ADR-327 D13) and
     // its `panics`, callees first (ADR-100 D7).
     nika::panics_settle(&graph, ledger);
-}
-
-/// The names of `parsed`'s free functions: those another file may call by
-/// name alone, whose found returns it reads (#3840).
-fn free_functions(parsed: &Parsed) -> Vec<String> {
-    parsed
-        .program
-        .items
-        .iter()
-        .filter_map(|item| match &item.node {
-            crate::ast::Item::Fn {
-                name: Some(name),
-                receiver: None,
-                ..
-            } => Some(parsed.text(*name).to_text()),
-            _ => None,
-        })
-        .collect()
 }
 
 /// **The unit proved as the build proves it, from the ledger's check**

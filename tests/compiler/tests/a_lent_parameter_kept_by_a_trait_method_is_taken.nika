@@ -9,7 +9,7 @@ impl H for Keep {
     fn take(ref mut self, f: fn(i64) -> i64) { self.held.push(f) }
 }
 fn hand[T: H](mut h: T, s: String) throws {
-    h.take(fn(x) { x + s.len() })
+    h.take(fn(x) { x + s.bytes.len() })
     println(s)
 }
 fn main() throws {

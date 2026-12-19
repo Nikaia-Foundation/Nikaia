@@ -6,7 +6,7 @@ pub struct NamedLikeState { pub count: i64 }
 
 impl NamedLikeState {
 	pub fn named_like_frame_of(self, item: NamedLikeItem) -> i64 {
-		return self.count + item.name.len()
+		return self.count + item.name.bytes.len()
 	}
 
 	pub fn named_like_twice(self, keep name: String) -> i64 {

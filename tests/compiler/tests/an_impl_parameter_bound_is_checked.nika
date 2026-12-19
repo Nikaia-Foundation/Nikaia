@@ -15,7 +15,7 @@ struct Plain {
 }
 impl[T: Show] Store[T] for Shelf {
 	fn put(ref mut self, item: T) {
-		self.n += item.show().len()
+		self.n += item.show().bytes.len()
 	}
 }
 fn main() throws {

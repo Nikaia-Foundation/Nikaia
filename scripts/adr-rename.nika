@@ -75,7 +75,7 @@ fn rename_table(text: String) -> Vec[Move] throws {
 	for raw in text.split("\n") {
 		n += 1
 		let line = raw.trim()
-		if line.len() == 0 || line.starts_with("#") { continue }
+		if line.is_empty() || line.starts_with("#") { continue }
 		let halves: Vec[String] = line.split("->").collect()
 		if halves.len() != 2 {
 			eprintln(f"table line {n}: no single `->`: {line}")
@@ -153,13 +153,13 @@ fn rename_searched(file: String) -> bool {
 // The files under DIR (DIR "" for the root itself), relative to ROOT.
 fn rename_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 	let mut here: String = "."
-	if dir.len() > 0 { here = dir.clone() }
+	if !dir.is_empty() { here = dir.clone() }
 	for entry in fs::read_dir(here, root) {
 		let parts: Vec[String] = entry.to_text().split("/").collect()
 		let name = parts[parts.len() - 1]
 		if name == ".git" || name == "target" { continue }
 		let mut rel = name.clone()
-		if dir.len() > 0 { rel = f"{dir}/{name}" }
+		if !dir.is_empty() { rel = f"{dir}/{name}" }
 		if !path::is_below(rel) { continue }
 		if fs::metadata(rel, root).is_dir() {
 			rename_walk(root.clone(), rel, out)
@@ -175,7 +175,7 @@ fn rename_resolved(file: String, prefix: String) -> String {
 	let segments: Vec[String] = file.split("/").collect()
 	for i in 0..<segments.len() - 1 { parts.push(segments[i].clone()) }
 	for s in prefix.split("/") {
-		if s.len() == 0 || s == "." { continue }
+		if s.is_empty() || s == "." { continue }
 		if s == ".." {
 			if parts.len() == 0 { return "" }
 			parts.pop()
@@ -185,7 +185,7 @@ fn rename_resolved(file: String, prefix: String) -> String {
 	}
 	let mut out = String()
 	for p in parts {
-		if out.len() > 0 { out.push_str("/") }
+		if !out.is_empty() { out.push_str("/") }
 		out.push_str(p)
 	}
 	return out
@@ -198,10 +198,10 @@ fn rename_decisions(decs: Vec[i64], dash: String) -> String {
 	for i in 1..<decs.len() {
 		if decs[i] != decs[i - 1] + 1 { follows = false }
 	}
-	if dash.len() > 0 && follows { return f"D{decs[0]}{dash}D{decs[decs.len() - 1]}" }
+	if !dash.is_empty() && follows { return f"D{decs[0]}{dash}D{decs[decs.len() - 1]}" }
 	let mut out = String()
 	for d in decs {
-		if out.len() > 0 { out.push_str(", ") }
+		if !out.is_empty() { out.push_str(", ") }
 		out.push_str(f"D{d}")
 	}
 	return out
@@ -268,13 +268,13 @@ fn rename_one(
 	let mut moved: Vec[i64] = []
 	if decs.len() == 0 {
 		let t = rename_target(table, old, 0)
-		if t.record.len() == 0 { return "!the table moves this record only by decision" }
+		if t.record.is_empty() { return "!the table moves this record only by decision" }
 		record = t.record.clone()
 	}
 	for d in decs {
 		let t = rename_target(table, old, d)
-		if t.record.len() == 0 { return f"!D{d} is not in the table" }
-		if record.len() > 0
+		if t.record.is_empty() { return f"!D{d} is not in the table" }
+		if !record.is_empty()
 			&& record
 			!= t.record {
 				return f"!the decisions land in different records ({record}, {t.record})"
@@ -311,7 +311,7 @@ fn main() throws {
 		}
 		k += 1
 	}
-	if table_file.len() == 0 {
+	if table_file.is_empty() {
 		eprintln("usage: nikaia run scripts/adr-rename.nika -- TABLE [--dry-run] [--root DIR]")
 		process::exit(2)
 	}
@@ -334,7 +334,7 @@ fn main() throws {
 	if table.len() == 0 { return }
 	let mut names = String()
 	for m in table {
-		if names.len() > 0 { names.push_str("|") }
+		if !names.is_empty() { names.push_str("|") }
 		names.push_str(m.old)
 	}
 	// A line break inside a citation, with the next line's comment marker
@@ -372,7 +372,7 @@ fn main() throws {
 				let shown = cited.replace("\n", "\\n")
 				listed.push(f"{file}:{n}: {shown}: {why}")
 				out.push_str(cited)
-			} else if now.len() == 0 || now == cited {
+			} else if now.is_empty() || now == cited {
 				out.push_str(cited)
 			} else {
 				count += 1

@@ -1597,6 +1597,13 @@ impl StepFails for IoError {
 
     /// Never reached: a walk without a deadline does not wait for one.
     fn timed_out() -> Self {
+        IoError::timed_out()
+    }
+}
+
+impl IoError {
+    /// What a walk without a deadline would say had it one that ran out.
+    fn timed_out() -> IoError {
         IoError::of(std::io::ErrorKind::TimedOut.into(), STDIN)
     }
 }
@@ -1798,6 +1805,15 @@ pub async fn read_to_string_within(
 /// Option D): every line is handed out, text or not, without its `\n`, and a
 /// final line without a newline is still a line.
 ///
+/// **Each step hands out a [`ByteLine`]**, the line and whether a `\n` ended
+/// it, and **a line longer than `line_cap` fails its step** with
+/// [`LineTooLong`], which resumes at the next line
+/// ([ADR-byte-lines-v1](../../../docs/specification/adr/adr-byte-lines-v1.md)
+/// D1-D3): the reader keeps the line's first `line_cap` bytes and drops the
+/// rest as it reads it, so it never holds more than the cap and one buffer of
+/// a line. A `line_cap` below 1 stops the program here (D2; the checker
+/// refuses a constant one, `NK1400`).
+///
 /// **It reads from the buffer [`lines`], [`read_line`] and [`read_exact`]
 /// read from**, so all four can be mixed, and it counts the lines it hands
 /// out in their count: a later `NotText` still says its line. Its lines are
@@ -1807,25 +1823,144 @@ pub async fn read_to_string_within(
 /// Where a line ends is decided in Nikaia
 /// (`runtime/byte_lines.nika`); [`Held::take_bytes_line`] is the one
 /// primitive that takes it out of the buffer (ADR-platform-layer-v1 D2).
-pub async fn byte_lines() -> ByteLines {
-    ByteLines {
-        _shared: (),
-        within: None,
-        deadline: None,
-        fails: std::marker::PhantomData,
-    }
+pub async fn byte_lines(line_cap: i64) -> ByteLines {
+    ByteLines::capped(line_cap, None)
 }
 
 /// **`io::byte_lines(within: d)`** (ADR-external-waits-v1 D1, D2):
 /// [`byte_lines`], each step waiting at most `d` for its line, and throwing
 /// [`crate::task::TimedOut`] after it, which resumes as in [`lines_within`].
 #[cfg(feature = "async-io")]
-pub async fn byte_lines_within(within: crate::time::Duration) -> ByteLines<ReadFailed> {
-    ByteLines {
-        _shared: (),
-        within: Some(within),
-        deadline: None,
-        fails: std::marker::PhantomData,
+pub async fn byte_lines_within(
+    within: crate::time::Duration,
+    line_cap: i64,
+) -> ByteLines<TimedLineFailed> {
+    ByteLines::capped(line_cap, Some(within))
+}
+
+/// **A step of `io::byte_lines()`** (ADR-byte-lines-v1 D1): the line without
+/// its `\n`, owned, and whether a `\n` ended it, `false` only for a last line
+/// the input's end ended.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ByteLine {
+    pub bytes: crate::bytes::Bytes,
+    pub ended: bool,
+}
+
+/// **What `io::LineTooLong` carries** (ADR-byte-lines-v1 D3): the line's first
+/// `line_cap` bytes, its full length without its `\n`, whether a `\n` ended
+/// it, and its line, counted from 1 in the reader's count (ADR-not-text-v1
+/// D4; 0 once a program asked for none to be counted).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LongLine {
+    pub head: crate::bytes::Bytes,
+    pub length: i64,
+    pub ended: bool,
+    pub line: i64,
+}
+
+/// **A line of `io::byte_lines()` longer than its cap** (ADR-byte-lines-v1
+/// D3): an error of its own, not a variant of the closed [`IoError`], whose
+/// step resumes at the next line.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LineTooLong {
+    Line(LongLine),
+}
+
+impl std::fmt::Display for LineTooLong {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let LineTooLong::Line(long) = self;
+        write!(
+            f,
+            "line {} of standard input is {} bytes long, longer than its cap; `line_cap:` raises it",
+            long.line, long.length
+        )
+    }
+}
+
+impl std::error::Error for LineTooLong {}
+
+/// **What a step of `io::byte_lines()` fails with**: the input that cannot be
+/// read, or a line over its cap (ADR-byte-lines-v1 D3). A program's sum of
+/// both takes it apart, and a `catch` sees the one inside, as with
+/// [`ReadFailed`].
+#[derive(Debug)]
+pub enum LineFailed {
+    Io(IoError),
+    TooLong(LineTooLong),
+}
+
+/// **What a step of `io::byte_lines(within:)` fails with** (D4): those two,
+/// or the deadline that ran out first.
+#[derive(Debug)]
+pub enum TimedLineFailed {
+    Io(IoError),
+    TimedOut(crate::task::TimedOut),
+    TooLong(LineTooLong),
+}
+
+impl From<IoError> for LineFailed {
+    fn from(error: IoError) -> LineFailed {
+        LineFailed::Io(error)
+    }
+}
+
+impl From<LineTooLong> for LineFailed {
+    fn from(error: LineTooLong) -> LineFailed {
+        LineFailed::TooLong(error)
+    }
+}
+
+impl From<IoError> for TimedLineFailed {
+    fn from(error: IoError) -> TimedLineFailed {
+        TimedLineFailed::Io(error)
+    }
+}
+
+impl From<LineTooLong> for TimedLineFailed {
+    fn from(error: LineTooLong) -> TimedLineFailed {
+        TimedLineFailed::TooLong(error)
+    }
+}
+
+impl std::fmt::Display for LineFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LineFailed::Io(e) => e.fmt(f),
+            LineFailed::TooLong(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for LineFailed {}
+
+impl std::fmt::Display for TimedLineFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TimedLineFailed::Io(e) => e.fmt(f),
+            TimedLineFailed::TimedOut(e) => e.fmt(f),
+            TimedLineFailed::TooLong(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for TimedLineFailed {}
+
+impl StepFails for LineFailed {
+    const TIMED: bool = false;
+
+    /// Never reached: a walk without a deadline does not wait for one.
+    fn timed_out() -> Self {
+        LineFailed::Io(IoError::timed_out())
+    }
+}
+
+#[cfg(feature = "async-io")]
+impl StepFails for TimedLineFailed {
+    const TIMED: bool = true;
+
+    fn timed_out() -> Self {
+        TimedLineFailed::TimedOut(crate::task::TimedOut)
     }
 }
 
@@ -1866,8 +2001,13 @@ pub use crate::runtime::{
 
 /// What [`byte_lines`] hands back: a handle a `for` walks, its step
 /// `next().await`, as [`Lines`]'s is. The buffer is the process's ([`HELD`]).
-pub struct ByteLines<E = IoError> {
-    _shared: (),
+pub struct ByteLines<E = LineFailed> {
+    /// The longest line a step hands out, without its `\n`
+    /// (ADR-byte-lines-v1 D2).
+    cap: i64,
+    /// The line over its cap the reader is dropping the rest of, across
+    /// refills and a step that ran out of time.
+    long: Option<Long>,
     /// How long a step waits for its line at most (`io::byte_lines(within:
     /// d)`, ADR-external-waits-v1 D1); none for as long as it takes.
     within: Option<crate::time::Duration>,
@@ -1876,17 +2016,49 @@ pub struct ByteLines<E = IoError> {
     fails: std::marker::PhantomData<fn() -> E>,
 }
 
-impl<E: StepFails> ByteLines<E> {
+/// A line over its cap as far as the reader has read it: its first `cap`
+/// bytes, its length so far and its line.
+struct Long {
+    head: crate::bytes::Bytes,
+    length: i64,
+    line: i64,
+}
+
+/// What [`Held::take_byte_line`] found.
+enum Taken {
+    Line(ByteLine),
+    TooLong(LineTooLong),
+    /// No whole line yet, or nothing left once the input ended.
+    More,
+}
+
+impl<E: StepFails + From<LineTooLong>> ByteLines<E> {
+    fn capped(cap: i64, within: Option<crate::time::Duration>) -> ByteLines<E> {
+        if cap < 1 {
+            panic!("io::byte_lines: line_cap is {cap}, and a line cap is at least 1");
+        }
+        ByteLines {
+            cap,
+            long: None,
+            within,
+            deadline: None,
+            fails: std::marker::PhantomData,
+        }
+    }
+
     /// **The next line, as bytes**, pausing while the stream has nothing to
-    /// give; `None` at the end of the input. It fails only where the input
-    /// cannot be read.
-    pub async fn next(&mut self) -> Option<Result<crate::bytes::Bytes, E>> {
+    /// give; `None` at the end of the input. It fails where the input cannot
+    /// be read, and with [`LineTooLong`] once a line over its cap has been
+    /// read to its end.
+    pub async fn next(&mut self) -> Option<Result<ByteLine, E>> {
         if E::TIMED {
             self.deadline = None;
         }
         loop {
-            if let Some(line) = with_held(Held::take_bytes_line) {
-                return Some(Ok(line.into()));
+            match with_held(|held| held.take_byte_line(self.cap, &mut self.long)) {
+                Taken::Line(line) => return Some(Ok(line)),
+                Taken::TooLong(long) => return Some(Err(long.into())),
+                Taken::More => {}
             }
             if with_held(|held| held.ended) {
                 return None;
@@ -1907,7 +2079,7 @@ impl<E: StepFails> ByteLines<E> {
     }
 
     /// Every line, as a list — `Seq::collect`; the first failure ends it.
-    pub async fn collect(mut self) -> Result<crate::block::List<crate::bytes::Bytes>, E> {
+    pub async fn collect(mut self) -> Result<crate::block::List<ByteLine>, E> {
         let mut out = crate::block::List::new();
         while let Some(line) = self.next().await {
             out.push(line?);
@@ -1917,7 +2089,7 @@ impl<E: StepFails> ByteLines<E> {
 
     /// The line at a position, or nothing where the stream is shorter than
     /// that — `Seq::nth`.
-    pub async fn nth(mut self, at: i64) -> Result<Option<crate::bytes::Bytes>, E> {
+    pub async fn nth(mut self, at: i64) -> Result<Option<ByteLine>, E> {
         if at < 0 {
             return Ok(None);
         }
@@ -2548,16 +2720,72 @@ impl Held {
         self.newlines.forget();
     }
 
-    /// **The next line's bytes out of what is held**, where
-    /// `runtime/byte_lines.nika` says a line has ended: the one primitive of
-    /// [`byte_lines`] (ADR-platform-layer-v1 D2). The reader moves past the
-    /// line and its `\n`, which [`Held::append`] counts when it drops them.
-    fn take_bytes_line(&mut self) -> Option<Vec<u8>> {
+    /// **The next line out of what is held**, where
+    /// `runtime/byte_lines.nika` says a line has ended or is over its `cap`:
+    /// the one primitive of [`byte_lines`] (ADR-platform-layer-v1 D2). The
+    /// reader moves past the line and its `\n`, which [`Held::append`] counts
+    /// when it drops them. **A line over its cap** keeps its first `cap`
+    /// bytes in `long` and drops the rest as it is read, which holds no
+    /// newline and so changes no count, until the line ends
+    /// (ADR-byte-lines-v1 D2, D3).
+    fn take_byte_line(&mut self, cap: i64, long: &mut Option<Long>) -> Taken {
         let rest = &self.held[self.at..];
-        let (len, step) = crate::runtime::byte_lines::byte_line_cut(rest, self.ended)?;
-        let line = rest[..len as usize].to_vec();
+        let cut = crate::runtime::byte_lines::byte_line_cut(rest, self.ended, cap);
+        if let Some(going) = long {
+            // The rest of a line over its cap: up to its `\n`, or all that is
+            // held, which the input's end ends.
+            let newline = match cut {
+                Some((len, step, true, _)) => Some((len, step)),
+                _ => None,
+            };
+            let (len, step) = newline.unwrap_or((rest.len() as i64, rest.len() as i64));
+            going.length += len;
+            self.at += step as usize;
+            if newline.is_none() && !self.ended {
+                return Taken::More;
+            }
+            let Some(going) = long.take() else {
+                return Taken::More;
+            };
+            return Taken::TooLong(LineTooLong::Line(LongLine {
+                head: going.head,
+                length: going.length,
+                ended: newline.is_some(),
+                line: going.line,
+            }));
+        }
+        let Some((len, step, newline, over)) = cut else {
+            return Taken::More;
+        };
+        if !over {
+            let line = rest[..len as usize].to_vec();
+            self.at += step as usize;
+            return Taken::Line(ByteLine {
+                bytes: line.into(),
+                ended: newline,
+            });
+        }
+        // Over its cap: its line is counted before anything of it is
+        // dropped.
+        let line = self
+            .lines
+            .map_or(0, |n| n + newlines_in(&self.held[..self.at]) + 1);
+        let head: crate::bytes::Bytes = rest[..cap as usize].to_vec().into();
         self.at += step as usize;
-        Some(line)
+        if newline || self.ended {
+            return Taken::TooLong(LineTooLong::Line(LongLine {
+                head,
+                length: len,
+                ended: newline,
+                line,
+            }));
+        }
+        *long = Some(Long {
+            head,
+            length: len,
+            line,
+        });
+        Taken::More
     }
 
     /// The next `want` bytes, where that many are held.

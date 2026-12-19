@@ -1,0 +1,19 @@
+// Without a `catch`, a line longer than `line_cap:` fails the walk with
+// `io::LineTooLong`, as any failed step does: `walk` stops at it and hands it
+// to its caller (ADR-byte-lines-v1 D3, #4068).
+use std::io
+
+fn walk() throws {
+    for line in io::byte_lines(line_cap: 4) {
+        println(f"{line.bytes.len()} bytes")
+    }
+}
+
+fn main() throws {
+    walk() catch {
+        match error {
+            io::LineTooLong(t) => println(f"failed: line {t.line} is {t.length} bytes")
+            io::IoError => println("failed: not read")
+        }
+    }
+}

@@ -1735,7 +1735,8 @@ impl EmitState {
                 None => { },
             }
         }
-        if name == "drain" && args.is_empty() && receiver.is_some() {
+        let own_drain = name == "drain" && self.emit_call_is_own_method(receiver);
+        if name == "drain" && args.is_empty() && receiver.is_some() && !own_drain {
             let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             if self.stays_the_callers(world, &scope.function, on) || self.facts.kept_drains.contains(&node_key(on)) {
                 if self.facts.take_drains.contains(&node_key(on)) {
@@ -1851,7 +1852,7 @@ impl EmitState {
             byte_copy = self.facts.byte_copies.contains(&node_key(on));
         }
         let mut written = nikaia_std::block::Text::from(name.to_string());
-        if name == "drain" && args.is_empty() { written = String::from("into_iter"); } else if name == "clone" && args.is_empty() && byte_copy { written = String::from("copy_of"); } else if name == "clone" && args.is_empty() && copies {
+        if name == "drain" && args.is_empty() && !self.emit_call_is_own_method(receiver) { written = String::from("into_iter"); } else if name == "clone" && args.is_empty() && byte_copy { written = String::from("copy_of"); } else if name == "clone" && args.is_empty() && copies {
             written = String::from("to_owned");
             if self.on_block_types() { written = String::from("copy_owned"); }
             match receiver {
@@ -3819,6 +3820,11 @@ impl EmitState {
         for variant in contract.variants.iter() { if variant.name == field { return variant.attributes.copy_owned(); } }
         vec![]
     }
+    pub(crate) fn emit_call_is_own_method(&self, receiver: Option<&Expr>) -> bool {
+        let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let callee = match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(on))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&callee))
+    }
 }
 
 pub(crate) fn emit_pure_place(expr: &Expr) -> bool {
@@ -3836,8 +3842,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple285549| {
-        let (i, word) = __nikaia_tuple285549;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple286175| {
+        let (i, word) = __nikaia_tuple286175;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

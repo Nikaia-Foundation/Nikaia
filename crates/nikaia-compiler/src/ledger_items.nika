@@ -255,6 +255,7 @@ fn declared_grammar(
 			config: options,
 			result: result,
 			pos_from: [],
+			comptime_params: [],
 		}
 		// **Whether it interns** (ADR-grammar-input-v1 D10, #1519): a caller in another
 		// package hands it `words:` by this, as one beside it does by the rule.

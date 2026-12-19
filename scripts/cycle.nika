@@ -25,7 +25,7 @@ use std::process
 use std::text
 
 fn cycle_cap(line: String) -> String throws {
-    if line.len() <= 160 { return line }
+    if line.bytes.len() <= 160 { return line }
     return line.bytes[0..157].text() + "..."
 }
 

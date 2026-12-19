@@ -91,14 +91,23 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn collect_struct(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, generics: &[GenericParam], fields: &[FieldDef], span: &Span) {
         #[allow(unused_mut)] let mut order: Vec<String> = vec![];
         let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
+        let mut bounds: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
         order.reserve(generics.iter().size_hint().0); for generic in generics.iter() {
             order.push(world.here.text(generic.name));
             parameters.insert(world.here.text(generic.name));
+            if !generic.bounds.is_empty() {
+                let mut traits: Vec<String> = vec![];
+                traits.reserve(generic.bounds.iter().size_hint().0); for bound in generic.bounds.iter() {
+                    let bound = *bound;
+                    traits.push(nikaia_std::block::Text::from(world.words.resolve(bound).to_string()));
+                }
+                bounds.insert(world.here.text(generic.name), traits);
+            }
         }
+        if !bounds.is_empty() { self.declared_bounds.insert(format!("{} {{}}", world.here.text(name)), bounds); }
         for field in fields.iter() { self.nameable(&world.here.text(field.name), &field.span, "a field"); }
         let mut held: Vec<FieldContract> = vec![];
         held.reserve(fields.iter().size_hint().0); for field in fields.iter() {

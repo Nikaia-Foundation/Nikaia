@@ -10,7 +10,7 @@ struct W {
 
 impl W {
 	fn bump(mut self, e: String) {
-		self.n += e.len()
+		self.n += e.bytes.len()
 	}
 }
 

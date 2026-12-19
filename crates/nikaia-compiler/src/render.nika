@@ -78,7 +78,7 @@ pub fn rendered_in(shown: ref Shown, path: ref String, lines: ref Vec[ref String
 	for label in labels {
 		let at = line_column(lines, label.span.start)
 		let text = line_of(lines, at.0)
-		let found = if label.word.len() == 0 { (at.1, spanned_width(lines, label.span)) } else {
+		let found = if label.word.is_empty() { (at.1, spanned_width(lines, label.span)) } else {
 			word_in(text, at.1, label.word)
 		}
 		placed.push(Placed { line: at.0, column: found.0, width: found.1, label: label.clone() })
@@ -99,7 +99,7 @@ pub fn rendered_in(shown: ref Shown, path: ref String, lines: ref Vec[ref String
 	}
 	let mut gutter = 1
 	for one in placed {
-		let digits = f"{one.line}".len()
+		let digits = f"{one.line}".bytes.len()
 		if digits > gutter {
 			gutter = digits
 		}
@@ -186,8 +186,8 @@ fn line_of(lines: ref Vec[ref String], line: i64) -> String {
 fn line_at(lines: ref Vec[ref String], offset: i64) -> (i64, i64) {
 	let mut line = 0
 	let mut start = 0
-	while line + 1 < lines.len() && start + lines[line].len() < offset {
-		start += lines[line].len() + 1
+	while line + 1 < lines.len() && start + lines[line].bytes.len() < offset {
+		start += lines[line].bytes.len() + 1
 		line += 1
 	}
 	return (line, start)
@@ -255,7 +255,7 @@ fn spaces(n: i64) -> String {
 
 // `text` right-aligned in `width` characters.
 fn right_aligned(text: String, width: i64) -> String {
-	let mut out = spaces(width - text.len())
+	let mut out = spaces(width - text.bytes.len())
 	out.push_str(ref text)
 	return out
 }

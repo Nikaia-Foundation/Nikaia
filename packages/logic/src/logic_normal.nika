@@ -344,7 +344,7 @@ impl LgNormal {
     fn original(ref self, name: ref String) -> String {
         if name.starts_with("v") {
             let digits = (name.strip_prefix("v") ?? "").clone()
-            let mut plain = digits.len() > 0
+            let mut plain = !digits.is_empty()
             for c in digits.scalars {
                 if c < '0' || c > '9' {
                     plain = false
@@ -399,7 +399,7 @@ struct LgParsed {
 /// `lg_certificate_text` read back, or nothing for text it did not write.
 pub fn lg_certificate_of(text: ref String) -> LgCertificate? sync {
     let parsed = lg_certificate_from(text) ?? return null
-    if parsed.rest.len() == 0 {
+    if parsed.rest.is_empty() {
         return parsed.certificate.clone()
     }
     return null
@@ -412,7 +412,7 @@ fn lg_certificate_from(text: ref String) -> LgParsed? {
         let mut steps: Vec[LgStep] = []
         let inside = rest.before(end.start).clone()
         for word in inside.split(",") {
-            if word.len() == 0 {
+            if word.is_empty() {
                 continue
             }
             steps.push(lg_step_of(word) ?? return null)
@@ -491,7 +491,7 @@ pub fn lg_model_of(text: ref String) -> LgModel? sync {
         for pair in text.split(",") {
             let at = pair.find("=") ?? return null
             let name = pair.before(at.start).clone()
-            if name.len() == 0 {
+            if name.is_empty() {
                 return null
             }
             for c in name.scalars {

@@ -152,15 +152,39 @@ fn emit_takes_a_value_in(world: ref EmitWorld, item: ref Item) -> bool {
 	return false
 }
 
-/// Whether `each` is a `comptime` value parameter (ADR-333 D3), which a copy
-/// binds and does not take.
-fn emit_a_value_parameter(world: ref EmitWorld, each: ref FnArg) -> bool {
-	return each.is_comptime && emit_text(world, each.ty.name) != "meta::Field"
+/// Whether a function takes a `comptime?` parameter (ADR-specialization-1
+/// D1): its copies stand beside the function as written.
+fn emit_takes_a_maybe_value_in(world: ref EmitWorld, item: ref Item) -> bool {
+	match item {
+		Item::Fn { args, .. } => {
+			for each in args {
+				if each.maybe_comptime {
+					return true
+				}
+			}
+		},
+		else => {},
+	}
+	return false
 }
 
-/// Where the function of this unit called `name` takes its `comptime` value
-/// parameters (ADR-333 D3).
-fn emit_value_slots_of(world: ref EmitWorld, name: ref String) -> Vec[i64] {
+/// Where the function of this unit called `name` takes the parameters its
+/// copy `suffix` binds: its `comptime` ones and the `comptime?` ones the
+/// copy was made for (ADR-specialization-1 D1).
+fn emit_bound_slots_of(
+	world: ref EmitWorld,
+	facts: ref CheckFacts,
+	name: ref String,
+	suffix: ref String,
+) -> Vec[i64] {
+	let mut names: Vec[String] = []
+	for ((written, made), values) in facts.value_copies {
+		if written == name && made == suffix {
+			for (parameter, _, _) in values {
+				names.push(parameter.clone())
+			}
+		}
+	}
 	let mut slots: Vec[i64] = []
 	for item in world.items {
 		match item.node {
@@ -169,7 +193,9 @@ fn emit_value_slots_of(world: ref EmitWorld, name: ref String) -> Vec[i64] {
 				if emit_text(world, called) == name {
 					let mut at: i64 = 0
 					for each in args {
-						if emit_a_value_parameter(world, each) {
+						let bound = each.maybe_comptime
+							&& names.contains(emit_text(world, each.name))
+						if emit_a_value_parameter(world, each) || bound {
 							slots.push(at)
 						}
 						at += 1
@@ -181,6 +207,12 @@ fn emit_value_slots_of(world: ref EmitWorld, name: ref String) -> Vec[i64] {
 		}
 	}
 	return slots
+}
+
+/// Whether `each` is a `comptime` value parameter (ADR-333 D3), which a copy
+/// binds and does not take.
+fn emit_a_value_parameter(world: ref EmitWorld, each: ref FnArg) -> bool {
+	return each.is_comptime && emit_text(world, each.ty.name) != "meta::Field"
 }
 
 /// [`emit_field_slot_in`] for the function of this unit called `name`.
@@ -593,7 +625,7 @@ impl EmitState {
 			MatchPattern::Tuple { path, parts } => {
 				let (owner, variant) = self.boxed_owner(world, path)
 				for at in 0..<parts.len() {
-					let boxed = variant.len() > 0
+					let boxed = !variant.is_empty()
 						&& self.is_boxed(owner, boxed_member(variant, at, ""))
 					if boxed && self.binds_one_name(parts[at]) {
 						out.extend(self.single_binding(world, parts[at]))
@@ -604,13 +636,13 @@ impl EmitState {
 			},
 			MatchPattern::Named { path, fields, .. } => {
 				let (owner, variant) = self.boxed_owner(world, path)
-				if owner.len() == 0 {
+				if owner.is_empty() {
 					return out
 				}
 				for each in fields {
 					let field = world.words.resolve(each.name).clone()
 					let mut member = field.clone()
-					if variant.len() > 0 {
+					if !variant.is_empty() {
 						member = boxed_member(variant, -1, field)
 					}
 					if self.is_boxed(owner, member) && self.binds_one_name(each.pat) {

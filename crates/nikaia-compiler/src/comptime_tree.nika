@@ -1820,7 +1820,7 @@ pub fn comptime_lowered_units[H: ComptimeLowerHost](
 	rust.push_str(host.preamble())
 	rust.push('\n')
 	for at in beside {
-		let body = host.emit_unit(at, beside, contracts, at == entry, rust.len()) ?? return null
+		let body = host.emit_unit(at, beside, contracts, at == entry, rust.bytes.len()) ?? return null
 		rust.push_str(body)
 		rust.push('\n')
 	}

@@ -41,6 +41,7 @@ impl EmitState {
                 self.emit_program_value_copies(world, walk, out, host, item)?;
                 continue;
             }
+            if emit_takes_a_maybe_value_in(world, &item.node) { self.emit_program_value_copies(world, walk, out, host, item)?; }
             let field_slot = emit_field_slot_in(world, &item.node);
             if field_slot >= 0 {
                 self.emit_program_field_copies(world, walk, out, host, item, field_slot)?;
@@ -68,6 +69,7 @@ impl EmitState {
             }
             walk.copied = vec![];
         }
+        if self.kani.is_some() { out.kani_stubs(&walk.kani_contracted); }
         self.emit_program_tether_wrappers(world, &walk, out);
         self.emit_program_entry_point(world, out, host);
         if whole && self.user_main(world).is_some() { out.push("\n// ADR-300 D9: no table - this program was emitted without its file name.\nconst __NIKAIA_SITES: &[nikaia_std::abort::Site] = &[];\n"); }
@@ -125,21 +127,31 @@ impl EmitState {
             _ => return Ok(()),
         };
         let mut copies: Vec<EmitPair> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut bound: Vec<Vec<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for ((written, suffix), values) in self.facts.value_copies.iter() {
             if *written == name {
                 let mut lets: String = String::from("");
-                for (parameter, below, value) in values.iter() { { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("#[allow(unused_variables)] let {}: {} = {}; ", escaped_name(parameter), below, value)); }; }
+                let mut names: Vec<String> = vec![];
+                names.reserve(values.iter().size_hint().0); for (parameter, below, value) in values.iter() {
+                    { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("#[allow(unused_variables)] let {}: {} = {}; ", escaped_name(parameter), below, value)); };
+                    names.push(nikaia_std::block::Text::from(parameter.to_string()));
+                }
                 copies.push_in(EmitPair { first: nikaia_std::block::Text::from(suffix.to_string()), second: lets }, nikaia_std::block::place::Block);
+                bound.push_in(names, nikaia_std::block::place::Block);
             }
         }
+        let mut at: i64 = 0;
         for copy in copies {
             walk.value_copy = Some(copy);
+            walk.value_bound = (*unsafe { nikaia_std::proven::read(&bound, (at) as usize) }).copy_owned();
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             let st = out.mark();
             host.refuse_unwritten_item(item)?;
             self.emit_item(world, walk, out, host, item)?;
             out.record(&item.span, st);
             out.push("\n");
             walk.value_copy = None;
+            walk.value_bound = vec![];
         }
         Ok(())
     }

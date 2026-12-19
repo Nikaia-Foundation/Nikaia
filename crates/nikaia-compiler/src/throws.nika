@@ -1681,7 +1681,7 @@ fn a_contribution(
 					}
 				}
 				let call = given.call ?? ""
-				if call.len() > 0 {
+				if !call.is_empty() {
 					out.fatal_calls.entry(call).or_insert_with(fn() { out.named.clone() })
 				}
 			}
@@ -1695,7 +1695,7 @@ fn a_contribution(
 		// of a claim rather than an answer.
 		Expr::Throw(thrown, _) => {
 			let written: String = error_type(names, thrown) ?? ""
-			if written.len() > 0 {
+			if !written.is_empty() {
 				out.direct.insert(written)
 			} else {
 				let given = contribution_of(thrown)
@@ -1705,7 +1705,7 @@ fn a_contribution(
 		else => {
 			let given = contribution_of(expr)
 			let call = given.call ?? ""
-			if call.len() > 0 {
+			if !call.is_empty() {
 				out.calls.insert(call)
 			}
 			out.calls.extend(given.given.clone())

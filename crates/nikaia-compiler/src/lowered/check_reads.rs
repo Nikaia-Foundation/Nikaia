@@ -151,6 +151,10 @@ impl CheckState {
                     let contract = match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     return contract.copies;
                 }
+                if view && name == "Array" && args.len() == 2 {
+                    let counted = matches!(*unsafe { nikaia_std::proven::read(&args, (1) as usize) }, Ty::Count(_));
+                    return counted && a_copy_by_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+                }
                 if view {
                     let contract = match *nikaia_std::index::get(&world.library.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     return contract.copies;

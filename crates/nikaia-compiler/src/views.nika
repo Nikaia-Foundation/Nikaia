@@ -1090,7 +1090,7 @@ fn rsrc_unknown_named(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
 			if described.tethered.len() > 0 {
 				return true
 			}
-		} else if name.len() > 1 {
+		} else if name.bytes.len() > 1 {
 			return true
 		}
 	}
@@ -2786,7 +2786,7 @@ fn rsrc_under(
 ) -> collections::BTreeSet[String] {
 	let mut out = rsrc_none()
 	for entry in entries {
-		if path.len() == 0 {
+		if path.is_empty() {
 			out.insert(entry.clone())
 		} else {
 			// **A path is one field long**: the view at `path` points into
@@ -2808,7 +2808,7 @@ fn rsrc_out_of(
 	let mut out = rsrc_none()
 	for entry in entries {
 		let path = rsrc_path_of(entry)
-		if path.len() == 0 {
+		if path.is_empty() {
 			out.insert(entry.clone())
 		} else if path == name {
 			out.insert(rsrc_param_of(entry))
@@ -2849,7 +2849,7 @@ fn rsrc_unwhole(param: ref String) -> String {
 fn rsrc_unwhole_entry(entry: ref String) -> String {
 	let path = rsrc_path_of(entry)
 	let param = rsrc_unwhole(rsrc_param_of(entry))
-	if path.len() == 0 {
+	if path.is_empty() {
 		return param
 	}
 	return f"{path}:{param}"
@@ -2872,7 +2872,7 @@ fn rsrc_whole_all(entries: ref collections::BTreeSet[String]) -> collections::BT
 		let param = rsrc_param_of(entry)
 		if param.starts_with("!") || param.starts_with("~") || param.starts_with("+") {
 			out.insert(entry.clone())
-		} else if path.len() == 0 {
+		} else if path.is_empty() {
 			out.insert(f"+{param}")
 		} else {
 			out.insert(f"{path}:+{param}")
@@ -2900,7 +2900,7 @@ fn rsrc_all_loose(entries: ref collections::BTreeSet[String]) -> collections::BT
 	for entry in entries {
 		let path = rsrc_path_of(entry)
 		let param = rsrc_loosened(rsrc_param_of(entry))
-		if path.len() == 0 {
+		if path.is_empty() {
 			out.insert(param)
 		} else {
 			out.insert(f"{path}:{param}")
@@ -3235,7 +3235,7 @@ fn rsrc_derived(
 		} else if !a_field && param.starts_with("^") {
 			let path = rsrc_path_of(entry)
 			let owned = f"!{rsrc_unheld(param)}"
-			if path.len() == 0 {
+			if path.is_empty() {
 				out.insert(owned)
 			} else {
 				out.insert(f"{path}:{owned}")
@@ -3253,7 +3253,7 @@ fn rsrc_derived(
 fn rsrc_bare_held(entry: ref String) -> String {
 	let path = rsrc_path_of(entry)
 	let param = f"~{rsrc_bare(rsrc_param_of(entry))}"
-	if path.len() == 0 {
+	if path.is_empty() {
 		return param
 	}
 	return f"{path}:{param}"
@@ -3269,7 +3269,7 @@ fn rsrc_unheld_all(entries: ref collections::BTreeSet[String]) -> collections::B
 		if param.starts_with("~^") {
 			plain = f"~{rsrc_bare(param)}"
 		}
-		if path.len() == 0 {
+		if path.is_empty() {
 			out.insert(plain)
 		} else {
 			out.insert(f"{path}:{plain}")
@@ -4652,7 +4652,7 @@ fn rsrc_callee(
 			// **Into a field of what the callee hands back** (#3190): only a
 			// mixed result takes a parameter moved in (`=a`); a field of a
 			// struct it hands back holds a view of it.
-			if rsrc_path_of(entry).len() > 0 {
+			if !rsrc_path_of(entry).is_empty() {
 				mapped = rsrc_unmixed_all(mapped)
 			}
 			if written.starts_with("~") {
@@ -4704,7 +4704,7 @@ fn rsrc_callee(
 // view (ADR-views-v5 D10), else every parameter for every view.
 fn rsrc_written_paths(contract: ref FnContract) -> Vec[(String, String)] {
 	let mut out: Vec[(String, String)] = []
-	if contract.returns.len() == 0 {
+	if contract.returns.is_empty() {
 		for borrowed in contract.borrows {
 			out.push(("", borrowed.clone()))
 		}
@@ -5169,11 +5169,11 @@ fn rsrc_unmixed_all(entries: ref collections::BTreeSet[String]) -> collections::
 		let path = rsrc_path_of(entry)
 		let param = rsrc_param_of(entry)
 		let moved = param.strip_prefix("=") ?? param.strip_prefix("+=") ?? ""
-		if moved.len() == 0 {
+		if moved.is_empty() {
 			out.insert(entry.clone())
 			continue
 		}
-		if path.len() == 0 {
+		if path.is_empty() {
 			out.insert(f"!{moved}")
 		} else {
 			out.insert(f"{path}:!{moved}")
@@ -5794,7 +5794,7 @@ fn rsrc_returns_text(params: ref Vec[String], reach: ref collections::BTreeSet[S
 		if rsrc_param_of(entry).starts_with("~") {
 			continue
 		}
-		if path.len() == 0 {
+		if path.is_empty() {
 			whole.insert(entry.clone())
 		} else {
 			paths.insert(path)

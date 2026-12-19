@@ -227,7 +227,7 @@ fn words(text: String) -> int {
 }
 
 fn letters(text: String) -> int {
-    return text.len()
+    return text.scalars.count()
 }
 
 fn main() throws {
@@ -306,7 +306,7 @@ two texts it is given, without copying either:
 
 ```nika
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a
     }
     return b
@@ -341,7 +341,7 @@ because the change could move the text the view points at:
 
 ```nika
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a
     }
     return b
@@ -738,7 +738,7 @@ fn first_word(s: String) -> String from s {
 }
 
 fn longest(a: String, b: String) -> String from a | b {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a
     }
     return b

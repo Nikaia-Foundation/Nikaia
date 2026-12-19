@@ -57,7 +57,7 @@ pub fn check_claims_unproved(
 		let at = start as u32
 		unproved.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: Span { start: at, end: at + "assert".len() as u32 },
+			span: Span { start: at, end: at + "assert".bytes.len() as u32 },
 			code: "NK1300",
 			message: message,
 			notes: [
@@ -100,7 +100,7 @@ pub fn check_claims_assumes_in_std(claims: ref collections::BTreeMap[(i64, i64),
 		let at = start as u32
 		refused.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: Span { start: at, end: at + "assume".len() as u32 },
+			span: Span { start: at, end: at + "assume".bytes.len() as u32 },
 			code: "NK1295",
 			message: "`std` assumes nothing: an `assume` is refused in `std`'s Nikaia.",
 			notes: ["`std`'s `unsafe` lives in the small crates of ADR-218, each listed."],

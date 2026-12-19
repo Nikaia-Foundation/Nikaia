@@ -1,0 +1,11 @@
+// **A constant `mask` width no address takes is refused** (ADR-ip-address-v1
+// D2, NK1401, #4097): 33 bits of an address written as a V4, and -1 or 129
+// bits of any.
+use std::net
+
+fn main() throws {
+	let o: Array[u8, 4] = [10, 0, 0, 1]
+	println(f"{net::IpAddr::V4(o).mask(33)}")
+	let a = net::IpAddr::parse("::1".bytes) ?? return
+	println(f"{a.mask(129)} {a.mask(-1)}")
+}
