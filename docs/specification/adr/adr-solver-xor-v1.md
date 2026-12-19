@@ -101,6 +101,17 @@ MiB). A chain's blocks share about a fifth of its variables (Trivium-like
 instances of 2 000 to 75 000 variables: 0.18 to 0.22), random XORs of three
 over 12 000 variables 1.35; cut into blocks of 300 none of six such instances
 was solved in the measured runs (2026-12-18), kept whole each was in 5 to 20 s.
+Such a component is still cut into blocks at the start and built as one
+matrix only at the first restart, at level zero, beside its blocks (their rows
+stay: redundant, but every reason they gave stays valid; the new matrix takes
+the assignment of level zero into its masks and checks every row). A query the
+clauses all but decide ends before that: random 3-SAT over 12 000 atoms with
+XORs of three at a ratio of 0.2 XORs a clause was answered on the blocks after
+one conflict, in 0.11 s and 23 550 row additions, where the whole matrix took
+5.2 s and 5.2 million row additions to imply nothing; at 0.05 the answer came
+in 12.6 s instead of 16.0 s, and the systems of D5 with no clauses or few lost
+0.2-0.4 s for the hundred conflicts before the first restart (2026-12-19, the
+measuring rod).
 Each block is a matrix of bit rows in reduced row echelon form, built once at level zero. Each row has two triggers, its
 basic column and a watched one, open while the row has two open columns; when
 a basic column is assigned and another column of the row is open, the basis
@@ -109,6 +120,15 @@ combination of the matrix's rows with one open column is a single row, so the
 matrix implies every literal and finds every conflict that its XORs imply
 under the assignment (Han and Jiang 2012). `max_rows = 0` keeps every XOR as a
 plain row with two watched variables.
+
+A matrix of 256 rows or more is brought into that form eight pivots at a
+time (the method of the four Russians): the eight pivot rows are reduced
+against each other, their 256 sums are tabled in Gray-code order over the
+columns they span, and every other row adds the one sum its eight pivot
+columns select, so one row addition does the work of up to eight. On the
+random systems of D5 (12 000 atoms, kept whole) the setup elimination fell
+from 18.1 to 6.3 million row additions and the answers from 5.3-5.6 s to
+2.9-3.1 s (2026-12-19, the measuring rod, same answers and conflicts).
 
 ### D4 — Explanations feed the conflict analysis as clauses, written lazily.
 
@@ -152,7 +172,8 @@ atoms, every row in one matrix, opt-level 3): with 5 % of the clauses
 strengthened to a binary, D5 without subsumed clauses gathers too few XORs and
 the search does not end in 200 s; with them it gathers 11 595 and answers in
 24 s. The unsatisfiable variant (12 000 gathered) is refuted at level 0 in
-7.6 s, nearly all of it the setup elimination.
+7.6 s, nearly all of it the setup elimination; with the tabled elimination of
+D3 in 2.9 s.
 
 ## 5. Consequences
 
