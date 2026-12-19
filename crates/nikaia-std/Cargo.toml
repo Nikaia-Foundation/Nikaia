@@ -148,6 +148,10 @@ unicode-normalization = "0.1.25"
 # is ready - which is what keeps D1's and D3's decisions from being remade by a
 # dependency.
 polled = { path = "../unsafe/polled", optional = true }
+# **One system call per socket primitive** (ADR-net-syscalls-v1 D1, D2, D7):
+# `net::raw`, the `sockaddr` laid out inside the call from `net::IpAddr`.
+# Not behind `async-io`: the runtime's Nikaia names it in every build.
+sockets = { path = "../unsafe/sockets" }
 # **TLS is never ours** (ADR-303 D2, ADR-289 D34; `src/tls.rs`): `net::Tls`
 # is `rustls` on the `ring` provider, with no `aws-lc-rs` (default features off),
 # so it builds with the C compiler Rust already needs and no system package. The

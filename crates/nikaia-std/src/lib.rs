@@ -67,6 +67,17 @@ pub mod map;
 pub mod mem;
 #[cfg(feature = "async-io")]
 pub mod net;
+/// Without `async-io` (the build-time bundle, #2152) `net` is only its
+/// primitives, which the runtime's Nikaia names in both builds
+/// (ADR-net-syscalls-v1 D1).
+#[cfg(not(feature = "async-io"))]
+pub mod net {
+    pub use crate::net_raw as raw;
+    pub use crate::runtime::IpAddr;
+}
+#[cfg(not(feature = "async-io"))]
+#[doc(hidden)]
+pub mod net_raw;
 pub mod never;
 pub use never::Never;
 pub mod node_id;
@@ -304,6 +315,9 @@ pub mod meta {
     // program's, the unwrap the lowering's (`runtime/env.nika`'s
     // `invalid_entries`, #2044), as in the compiler crate's list.
     clippy::unnecessary_unwrap,
+    // A `catch { fallback }` on a call is lowered a `match` with an `Err`
+    // arm that hands back the fallback (`runtime/net.nika`'s tests, #4136).
+    clippy::manual_unwrap_or,
     // A literal of a type with rules (ADR-369) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case

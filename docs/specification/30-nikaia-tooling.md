@@ -1835,7 +1835,10 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
 * **`std::net`**: low-level TCP sockets for building custom protocols — `listen`,
   `connect`, `accept`, `read`, `write`, and `net::Stream`, a connection read as a
   byte stream that a `@stream` grammar entry walks (17.1, `std::io`). Everything that waits gives the thread up,
-  so one thread serves many connections at every number of workers.
+  `connect` too, so one thread serves many connections at every number of workers.
+  An address is `host:port`, an IPv6 host in brackets (`[::1]:8080`); a host
+  that is no IP address is resolved by the platform's resolver, and `connect`
+  tries each address it gives in turn ([ADR-net-syscalls-v1](adr/adr-net-syscalls-v1.md)).
   **What comes off a socket is `untrusted`.**
   `net::serve(at) fn(conn) { … }` accepts connections and runs each in a task of
   its own; every protocol, `http` among them, stands on it ([ADR-326](adr/adr-326.md)).
