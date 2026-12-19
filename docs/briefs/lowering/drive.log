@@ -1,0 +1,133 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 226ec60a)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 226ec60a)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 13078
+BACKUP 30ba84d5 and docs/briefs/lowering pushed to drive-backup/lowering
+QUEUED #2831 lowering
+QUEUED #3091 lowering
+QUEUED #3252 lowering
+QUEUED #3399 lowering
+QUEUED #3570 lowering
+QUEUED #3575 lowering
+QUEUED #3600 lowering
+QUEUED #3995 lowering
+QUEUED-FLAG +#2831
+QUEUED-FLAG +#3091
+QUEUED-FLAG +#3252
+QUEUED-FLAG +#3399
+QUEUED-FLAG +#3570
+QUEUED-FLAG +#3575
+QUEUED-FLAG +#3600
+QUEUED-FLAG +#3995
+BINS 30ba84d5154d made
+builder done c6534d77 report /home/user/Nikaia/docs/briefs/lowering/issue-2831.md.report.md cost 0.9544229999999999 turns 30
+BACKUP c6534d77 and docs/briefs/lowering pushed to drive-backup/lowering
+BACKUP c6534d77 and docs/briefs/lowering pushed to drive-backup/lowering
+MERGE skipped before the next issue: develop red at 84c38e6b
+BINS c6534d77f598 made
+builder done 07930c15 report /home/user/Nikaia/docs/briefs/lowering/issue-3091.md.report.md cost 2.3224617999999992 turns 64
+COMMENT #3092 issue-3091
+BACKUP 07930c15 and docs/briefs/lowering pushed to drive-backup/lowering
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 828 MB, 53832 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, no cache
+MERGE timing generated from theirs, badges 1s, total 1s
+MERGE a742c3a5 took generated from theirs nothing changed
+MERGE a742c3a5 pulled 5 commits
+CLEANUP after the ledgers freed 2287 MB, 54789 MB free: target/ledger-target/fast/incremental 2649 MB, 0 stale sandboxes
+MERGE a742c3a5 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_caught_error_with_a_computed_default_is_proved_once an_unannotated_mutable_literal_passed_to_an_optional_string_builds
+KNOWN timing 4 s
+SUITE a742c3a5 short checks green, develop pending at 8e6b78bb: pushed
+QUEUED a742c3a5 on queue/lowering, 2 reports
+RELEASE ROWS none
+SUITE a742c3a5 queued for the integration
+BACKUP a742c3a5 and docs/briefs/lowering pushed to drive-backup/lowering
+BINS a742c3a5c319 made
+builder done 46d4d5fd report /home/user/Nikaia/docs/briefs/lowering/issue-3252.md.report.md cost 0.9542188000000001 turns 9
+BACKUP 46d4d5fd and docs/briefs/lowering pushed to drive-backup/lowering
+BACKUP 46d4d5fd and docs/briefs/lowering pushed to drive-backup/lowering
+BINS 46d4d5fdc63a made
+WATCH the driver 13078 runs: watched
+builder done b91ad113 report /home/user/Nikaia/docs/briefs/lowering/issue-3399.md.report.md cost 3.6434111999999996 turns 105
+COMMENT #3399 issue-3399
+BACKUP b91ad113 and docs/briefs/lowering pushed to drive-backup/lowering
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1186 MB, 51751 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 425 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1108 MB, 51209 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE b91ad113 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1268 MB, 50381 MB free: target/release/incremental 1410 MB, 1 stale sandboxes
+LOCAL tests a_caught_error_with_a_computed_default_is_proved_once an_unannotated_mutable_literal_passed_to_an_optional_string_builds boxed_part_looked_into_taken_from_a_mut_parameter
+KNOWN timing 3 s
+SUITE b91ad113 short checks green, develop green at 8e6b78bb: pushed
+QUEUED b91ad113 on queue/lowering, 4 reports
+RELEASE ROWS none
+SUITE b91ad113 queued for the integration
+BACKUP b91ad113 and docs/briefs/lowering pushed to drive-backup/lowering
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 50314 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 425 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE CUT issue-3399.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+WAKE CUT read=docs/briefs/lowering/issue-3399.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3399.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 13078 has ended: started again
+STARTED 28790
+RESUME b91ad113 from drive-backup/lowering: 0 commits, 0 lane files
+BACKUP b91ad113 and docs/briefs/lowering pushed to drive-backup/lowering
+BINS b91ad113ea35 made
+builder done 98dcef0b report /home/user/Nikaia/docs/briefs/lowering/issue-3570.md.report.md cost 1.6911513999999996 turns 6
+BACKUP 98dcef0b and docs/briefs/lowering pushed to drive-backup/lowering
+BACKUP 98dcef0b and docs/briefs/lowering pushed to drive-backup/lowering
+QUEUED-FLAG +#4127
+BINS 98dcef0bbce6 made
+builder done ca948fdf report /home/user/Nikaia/docs/briefs/lowering/issue-3575.md.report.md cost 3.1039271999999993 turns 88
+BACKUP ca948fdf and docs/briefs/lowering pushed to drive-backup/lowering
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1187 MB, 49266 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 425 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE e4625ae4 pulled 2 commits
+CLEANUP after the ledgers freed 1111 MB, 49247 MB free: target/ledger-target/fast/incremental 1247 MB, 0 stale sandboxes
+MERGE e4625ae4 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1110 MB, 49033 MB free: target/release/incremental 1247 MB, 1 stale sandboxes
+LOCAL tests a_caught_error_with_a_computed_default_is_proved_once a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps an_unannotated_mutable_literal_passed_to_an_optional_string_builds boxed_part_looked_into_taken_from_a_mut_parameter shape_walk_called_by_a_generic_method
+KNOWN timing 3 s
+MERGE 6abdd294 pulled 3 commits
+MERGE 6abdd294 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE 6abdd294 short checks green, develop pending at a0216d66: pushed
+QUEUED 6abdd294 on queue/lowering, 6 reports
+RELEASE ROWS none
+SUITE 6abdd294 queued for the integration
+BACKUP 6abdd294 and docs/briefs/lowering pushed to drive-backup/lowering
+BINS 6abdd29498d7 made
+WATCH the driver 28790 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 226ec60a5)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 226ec60a5)
+WATCH the driver 28790 has ended: started again
+STARTED 23770
+RESUME 6abdd294 from drive-backup/lowering: 0 commits, 0 lane files
+BACKUP d9896d4e and docs/briefs/lowering pushed to drive-backup/lowering
+MERGE skipped before the next issue: develop red at 689c4291
+BINS d9896d4ec90b made
+ESCALATE drive: refused: /home/user/Nikaia/docs/briefs/lowering/issue-3600.md is still running (pid 9507, its session in /home/user/Nikaia/docs/briefs/lowering/issue-3600.md.session); wait for it to end or kill it (drive.nika 226ec60a5)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: refused: /home/user/Nikaia/docs/briefs/lowering/issue-3600.md is still running (pid 9507, its session in /home/user/Nikaia/docs/briefs/lowering/issue-3600.md.session); wait for it to end or kill it (drive.nika 226ec60a5)
+WATCH the driver 23770 has ended: started again
+STARTED 25246
+RESUME d9896d4e from drive-backup/lowering: 0 commits, 0 lane files
+BACKUP d9896d4e and docs/briefs/lowering pushed to drive-backup/lowering
+MERGE skipped before the next issue: develop red at 689c4291
+builder done a22c29c2 report /home/user/Nikaia/docs/briefs/lowering/issue-3600.md.report.md cost 0.3802074 turns 13
+BACKUP a22c29c2 and docs/briefs/lowering pushed to drive-backup/lowering
