@@ -1143,8 +1143,8 @@ fn bounding_new(
 					&& known != null
 					&& !shape.bound.contains(text)
 					&& !shape.constants.contains_key(text) {
-						shape.constants.insert(text.clone(), known ?? 0)
-					}
+					shape.constants.insert(text.clone(), known ?? 0)
+				}
 			},
 			else => {},
 		}
@@ -1294,8 +1294,8 @@ fn bounding_new(
 				if names.len() == 1
 					&& bounding_is_list_type(declared, words)
 					&& !walk.shape.twice.contains(words.resolve(names[0])) {
-						walk.lists.insert(words.resolve(names[0]).clone())
-					}
+					walk.lists.insert(words.resolve(names[0]).clone())
+				}
 			},
 			else => {},
 		}
@@ -1441,8 +1441,8 @@ fn bounding_return_relations(
 		&& walk.return_lens.is_empty()
 		&& walk.return_scaled_lens.is_empty()
 		&& walk.return_tops.is_empty() {
-			return
-		}
+		return
+	}
 	let term = match returned {
 		null => null,
 		value => bounding_lin(walk, value, facts, context, program, words),
@@ -1723,8 +1723,8 @@ fn bounding_relations_of(
 		if walk.pinned.contains(path_root(path))
 			|| path_within(path, name)
 			|| path_within(name, path) {
-				continue
-			}
+			continue
+		}
 		let len = bounding_length_named(walk, path, false)
 		// Below the length (#1757): at most one less.
 		if found.under.contains(k) {
@@ -1740,8 +1740,8 @@ fn bounding_relations_of(
 		if walk.pinned.contains(path_root(path))
 			|| path_within(path, name)
 			|| path_within(name, path) {
-				continue
-			}
+			continue
+		}
 		let len = bounding_length_named(walk, path, false)
 		let c = walk.arena.int(found.scale)
 		let top = walk.arena.mul(c, len)
@@ -2534,8 +2534,8 @@ fn bounding_rule_named(text: ref String, rule: ref BoundsRule) -> bool {
 	for list in [rule.a.clone(), rule.b.clone()] {
 		if !list.is_empty()
 			&& (text.contains(f".{list}[") || text.contains(f".{list}.len()")) {
-				return true
-			}
+			return true
+		}
 	}
 	return false
 }
@@ -2548,8 +2548,8 @@ fn bounding_turn_row(mut walk: BoundsWalk, at: i64, row: String) {
 		&& at >= walk.trace[0]
 		&& at < walk.trace[1]
 		&& !walk.turn_rows.contains(placed) {
-			walk.turn_rows.push(placed)
-		}
+		walk.turn_rows.push(placed)
+	}
 }
 
 fn bounding_texts(walk: ref BoundsWalk, terms: ref Vec[i64]) -> String {
@@ -4250,8 +4250,8 @@ fn bounding_fits_asked(
 		if subtracting && widest_lo <= 0 - widest_hi
 			&& bounding_not_negative(walk, lhs, facts, context, program, words, ask)
 			&& bounding_not_negative(walk, rhs, facts, context, program, words, ask) {
-				return true
-			}
+			return true
+		}
 		let mut relatives: Vec[i64] = []
 		if side != 0 {
 			relatives = bounding_relatives(walk, t, side, bounds, facts)
@@ -4303,8 +4303,8 @@ fn bounding_fits_asked(
 		}
 	if adds
 		&& bounding_mixed_fits(walk, rhs, lhs, false, lo, hi, facts, context, program, words, ask) {
-			return true
-		}
+		return true
+	}
 	let range = bounding_range_of(walk, op, lhs, rhs, -1, facts, context, program, words, ask)
 		?? return false
 	return bounds.holds(range)
@@ -4824,8 +4824,8 @@ fn bounding_forget_parts(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref
 				&& v != room
 				&& !v.starts_with(earlier)
 				&& !v.contains("@") {
-					touched = true
-				}
+				touched = true
+			}
 		}
 		if !touched {
 			kept.push(fact)
@@ -4855,8 +4855,8 @@ fn bounding_pushed(
 		|| name.contains("[")
 		|| context.around.changing_receivers.contains(method)
 		|| facts.ints.contains(name) {
-			return null
-		}
+		return null
+	}
 	let e = bounding_lin(walk, args[0], facts, context, program, words) ?? return null
 	let n = walk.arena.var(length_of(name))
 	let now = walk.arena.read(walk.arena.var(bounding_version_of(name)), n)
@@ -4884,8 +4884,8 @@ fn bounding_forget_pushed(walk: ref BoundsWalk, mut facts: BoundsFacts, name: re
 				&& v != room
 				&& !v.starts_with(earlier)
 				&& !v.contains("@") {
-					touched = true
-				}
+				touched = true
+			}
 		}
 		if !touched {
 			kept.push(fact)
@@ -5050,8 +5050,8 @@ fn bounding_forget_written(
 		&& at.is_empty()
 		&& rest.is_empty()
 		&& context.whole_fields.contains(node_key(target)) {
-			value_now = bounding_lin(walk, value, facts, context, program, words)
-		}
+		value_now = bounding_lin(walk, value, facts, context, program, words)
+	}
 	// What each index was proved to be, by its node: 1 differs, 0 not shown.
 	let mut apart: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 	let mut kept: Vec[i64] = []
@@ -5126,8 +5126,8 @@ fn bounding_named_index(
 		&& tail != rest
 		&& !tail.starts_with(f"{rest}.")
 		&& !rest.starts_with(f"{tail}.") {
-			return null
-		}
+		return null
+	}
 	let n = text::parse_i64(name)
 	if n != null {
 		return walk.arena.int(n ?? 0)
@@ -5545,8 +5545,8 @@ fn bounding_after_change(mut walk: BoundsWalk, mut facts: BoundsFacts, changed: 
 		bounding_forget(walk, facts, name)
 		if (walk.nonnegative.contains(name) || walk.shape.unsigned.contains(name))
 			&& facts.ints.contains(name) {
-				bounding_at_least_zero(walk, facts, name)
-			}
+			bounding_at_least_zero(walk, facts, name)
+		}
 	}
 	for name in changed.lengths {
 		// A `capped` rule's marker stands through a list that only grows
@@ -6070,8 +6070,8 @@ fn bounding_lin(
 				// takes where the other side is no number to read from.
 				if (a == null && bounding_is_element_read(lhs))
 					|| (b == null && bounding_is_element_read(rhs)) {
-						return null
-					}
+					return null
+				}
 				let (name, v) = bounding_defined(walk, "masked")
 				if a != null && b != null {
 					walk.defining.insert(name, and_facts(walk.arena, v, a ?? 0, b ?? 0))
@@ -6887,8 +6887,8 @@ fn bounding_call_left(
 				if bounding_changes_name(changed, v)
 					|| path_within(v, each.list)
 					|| bounding_in_elements(v, each.list) {
-						stale = true
-					}
+					stale = true
+				}
 				for place in changed.elements {
 					if bounding_element_hit(v, place, false) {
 						stale = true
@@ -6911,8 +6911,8 @@ fn bounding_call_left(
 			if bounding_changes_name(changed, v)
 				|| path_within(v, each.list)
 				|| bounding_in_elements(v, each.list) {
-					stale = true
-				}
+				stale = true
+			}
 		}
 		if !stale {
 			let within = walk.arena.le(len, top)
@@ -7662,8 +7662,8 @@ fn bounding_reads_own(walk: ref BoundsWalk, term: i64) -> bool {
 			|| name.starts_with("shifted#")
 			|| name.starts_with("half#")
 			|| name.starts_with("masked#") {
-				return true
-			}
+			return true
+		}
 	}
 	return false
 }
@@ -7987,8 +7987,8 @@ fn bounding_called(
 				if !ret.generics.is_empty()
 					|| !is_whole_number(words.resolve(ret.name))
 					|| body.stmts.len() != 1 {
-						continue
-					}
+					continue
+				}
 				for only in body.stmts {
 					match only.node {
 						Stmt::Return(returned) => {
@@ -8653,8 +8653,8 @@ fn bounding_name_call(
 	if !call
 		|| bounding_found_options(side)
 		|| bounding_lin(walk, side, facts, context, program, words) != null {
-			return
-		}
+		return
+	}
 	let callee = bounding_found_key(walk, side, context, words) ?? return
 	walk.found_read.insert(callee.clone())
 	let found = context.returns.get(callee) ?? return
@@ -9144,20 +9144,20 @@ fn bounding_stmt(
 			// items change, its list's length does not.
 			if op == null
 				&& bounding_cut_write(walk, target, value, facts, context, program, words, ask) {
-					rules_element_write(
-						walk,
-						facts,
-						target,
-						op,
-						value,
-						context,
-						program,
-						words,
-						ask,
-					)
-					bounding_forget_aliases(walk, facts, target, words)
-					return false
-				}
+				rules_element_write(
+					walk,
+					facts,
+					target,
+					op,
+					value,
+					context,
+					program,
+					words,
+					ask,
+				)
+				bounding_forget_aliases(walk, facts, target, words)
+				return false
+			}
 			bounding_place(walk, target, facts, context, program, words, ask)
 			rules_pair_write(walk, facts, target, op, value, context, program, words, ask)
 			rules_element_write(walk, facts, target, op, value, context, program, words, ask)
@@ -9527,13 +9527,13 @@ fn bounding_loop_stmt(
 			if frame.failed.is_empty()
 				&& frame.jumps.len() == invariant.ways
 				&& bounding_proven_count(walk.proven) > bounding_proven_count(after_proven) {
-					bounding_loop_found(walk, start, invariant)
-					facts.facts = here.facts.clone()
-					facts.ints = here.ints.clone()
-					bounding_loop_left(walk, facts, invariant.guesses, changed)
-					walk.settled_loops.insert(start)
-					return
-				}
+				bounding_loop_found(walk, start, invariant)
+				facts.facts = here.facts.clone()
+				facts.ints = here.ints.clone()
+				bounding_loop_left(walk, facts, invariant.guesses, changed)
+				walk.settled_loops.insert(start)
+				return
+			}
 		}
 	}
 	walk.proven = after_proven
@@ -10269,8 +10269,8 @@ fn bounding_past_loop(
 				for name in read {
 					if bounding_changes_name(changed, name)
 						&& (walk.flagged.contains_key(name) || name.ends_with(".len()")) {
-							wanted.insert(name.clone())
-						}
+						wanted.insert(name.clone())
+					}
 				}
 			}
 		}
@@ -10691,8 +10691,8 @@ fn bounding_remainders_set(
 				if place.contains(".")
 					|| !entry.ints.contains(place)
 					|| !bounding_changes_name(changed, place) {
-						continue
-					}
+					continue
+				}
 				let mut divisor: Expr? = null
 				if bounding_is_op(op, BinaryOp::Rem) {
 					divisor = value.clone()
@@ -10928,9 +10928,9 @@ fn bounding_while_proposals(
 			&& !name.contains(".")
 			&& !walk.pinned.contains(name)
 			&& !walk.shape.constants.contains_key(name) {
-				state.push(name.clone())
-				ints.insert(name.clone())
-			}
+			state.push(name.clone())
+			ints.insert(name.clone())
+		}
 	}
 	// A whole number has no length: `simd::splat(tag)` hands `tag` to a
 	// callee the walk does not know, which is no list grown (#3690).
@@ -10945,9 +10945,9 @@ fn bounding_while_proposals(
 			&& !bound.contains(list)
 			&& !state.contains(length)
 			&& prover_length_follows(length, cond, body, none, words) {
-				state.push(length.clone())
-				ints.insert(length)
-			}
+			state.push(length.clone())
+			ints.insert(length)
+		}
 	}
 	if state.is_empty() {
 		return out
@@ -11239,15 +11239,15 @@ fn bounding_while(
 		&& steps.iter().any(fn(s) { s.1 < s.2 })
 		&& steps.iter().any(fn(s) { s.1 == s.2 && s.1 > 1 })
 		&& bounding_calls_leaving(body, context, words) {
-			for (name, low, high, floor) in steps {
-				if low == high
-					&& low > 1
-					&& floor == null
-					&& (counter.is_empty() || name == compared) {
-						counter = name.clone()
-					}
+		for (name, low, high, floor) in steps {
+			if low == high
+				&& low > 1
+				&& floor == null
+				&& (counter.is_empty() || name == compared) {
+				counter = name.clone()
 			}
 		}
+	}
 	// **A counter the condition compares, each turn grown by the same
 	// constant `k > 1`, counts the turns too** (ADR-prover-loops-v1 D5 item 1, D13,
 	// #3009): `t - t@ == k * turns`, so `while t < 64 { ... t += 8 }` from
@@ -11621,8 +11621,8 @@ fn bounding_counter_end(
 			if op != BinaryOp::Lt
 				|| (path_of(lhs, words) ?? "") != x
 				|| !bounding_unchanged_end(rhs, changed, words) {
-					return null
-				}
+				return null
+			}
 			return bounding_lin(walk, rhs, facts, context, program, words)
 		},
 		else => return null,
@@ -11666,8 +11666,8 @@ fn bounding_candidates(
 	for x in changed.values {
 		if (changed.jumps.contains(x) && changed.drops.contains(x))
 			|| walk.pinned.contains(path_root(x)) {
-				continue
-			}
+			continue
+		}
 		if !facts.ints.contains(x) && !x.contains(".") {
 			continue
 		}
@@ -11981,8 +11981,8 @@ fn bounding_turn_steps(
 		if walk.pinned.contains(path_root(list))
 			|| changed.falls.contains(list)
 			|| outside.contains(list) {
-				continue
-			}
+			continue
+		}
 		let mut inside = false
 		for v in changed.values {
 			if path_within(list, v) {
@@ -12037,8 +12037,8 @@ fn bounding_turn_steps(
 		if bad.contains(name)
 			|| (ends.low[k] < 0 && ends.high[k] > 0)
 			|| (ends.low[k] == 0 && ends.high[k] == 0) {
-				continue
-			}
+			continue
+		}
 		if !resets.contains_key(name) {
 			out.push((name, ends.low[k], ends.high[k], null))
 			continue
@@ -12061,8 +12061,8 @@ fn bounding_turn_steps(
 				&& ends.gap_high[a * n + b] <= 0
 				&& bounding_steps_rising(out, ends.names[a])
 				&& bounding_steps_rising(out, ends.names[b]) {
-					pairs.push((ends.names[a].clone(), ends.names[b].clone()))
-				}
+				pairs.push((ends.names[a].clone(), ends.names[b].clone()))
+			}
 		}
 	}
 	return out
@@ -12289,8 +12289,8 @@ fn bounding_steps_call(
 	for k in 0..<state.names.len() {
 		if !grown.iter().any(fn(g) { g.0 == k as i64 })
 			&& bounding_changes_name(changed, state.names[k]) {
-				bad.insert(state.names[k].clone())
-			}
+			bad.insert(state.names[k].clone())
+		}
 	}
 	for name in assigned_in_statement(each.node, words) {
 		bad.insert(name.clone())
@@ -12392,8 +12392,8 @@ fn bounding_steps_cond(
 	let one = Block { stmts: [each.clone()] }
 	if turn_jumps(one, words)
 		> turn_jumps(then_branch, words) + bounding_maybe_jumps(else_branch, words) {
-			bounding_steps_join(ends, state)
-		}
+		bounding_steps_join(ends, state)
+	}
 }
 
 /// **Any other statement of a turn**: a name it changes, at any depth, is no
@@ -12648,8 +12648,8 @@ fn bounding_turns_most(
 			let end = bounding_lin(walk, rhs, facts, context, program, words) ?? return null
 			if (constant_only && walk.arena.constant(end) == null)
 				|| !bounding_stable(walk, end, changed, x) {
-					return null
-				}
+				return null
+			}
 			let now = walk.arena.var(x)
 			let mut gap = if rising { walk.arena.sub(end, now) } else { walk.arena.sub(now, end) }
 			if op == BinaryOp::Le || op == BinaryOp::Ge {
@@ -12731,8 +12731,8 @@ fn bounding_turn_scales(
 			|| outside.contains(x)
 			|| !facts.ints.contains(x)
 			|| x.contains(".") {
-				continue
-			}
+			continue
+		}
 		state.names.push(x.clone())
 		state.a.push(1)
 		state.b.push(0)
@@ -13020,12 +13020,12 @@ fn bounding_let(
 	if value_lin == null
 		|| bounding_reads_own(walk, value_lin ?? 0)
 		|| bounding_reads_element(walk, value_lin ?? 0) {
-			let range = bounding_range(walk, value, facts, context, program, words, ask)
-				?? Range::open()
-			if range.is_bounded() {
-				value_range = range
-			}
+		let range = bounding_range(walk, value, facts, context, program, words, ask)
+			?? Range::open()
+		if range.is_bounded() {
+			value_range = range
 		}
+	}
 	// A field of a whole-number type read through an index (`xs[i].count`)
 	// is a number too, of which nothing is known yet (#714).
 	let whole_field = match value {
@@ -13278,8 +13278,8 @@ fn bounding_built_choice(
 			bounding_built(walk, passed, name, second, words)
 			if !bounding_reads_name(walk, taken, length)
 				|| !bounding_reads_name(walk, passed, length) {
-					return
-				}
+				return
+			}
 			let mut changed = nothing_changed()
 			changed.values.insert(name.clone())
 			bounding_if_join(walk, facts, changed, taken, passed, ask)
@@ -13931,9 +13931,9 @@ fn bounding_for(
 				&& !text.contains(".")
 				&& !changed.values.contains(text)
 				&& !changed.lengths.contains(text) {
-					let length = bounding_length_named(walk, text, false)
-					limit = walk.arena.lt(t, length)
-				}
+				let length = bounding_length_named(walk, text, false)
+				limit = walk.arena.lt(t, length)
+			}
 		}
 		// **A sequence whose ledger ties its elements to the turns** (#432,
 		// ADR-375 D5): `find_all`'s positions rise, so the one a turn binds
@@ -14557,8 +14557,8 @@ fn bounding_setters(
 			|| !facts.ints.contains(x)
 			|| walk.pinned.contains(x)
 			|| followers.contains(x) {
-				continue
-			}
+			continue
+		}
 		let at = set_once(body, x, name, words) ?? continue
 		let value = match body.stmts[at].node {
 			Stmt::Assign { value, .. } => value,
@@ -14837,8 +14837,8 @@ fn bounding_assign(
 	if walk.falling.contains(name)
 		&& !bounding_lowers(walk, facts, by, ask)
 		&& !bounding_set_lower(walk, facts, name, op, value_lin, ask) {
-			walk.fall_failed.insert(name.clone())
-		}
+		walk.fall_failed.insert(name.clone())
+	}
 	if by != null {
 		bounding_shift(walk, facts, name, by ?? 0)
 		return
@@ -15244,8 +15244,8 @@ fn bounding_flag_join(
 		}
 		if !bounding_branch_reads_room(walk, facts, then_facts, rooms)
 			&& !bounding_branch_reads_room(walk, facts, else_facts, rooms) {
-				return
-			}
+			return
+		}
 	}
 	let mut flags: collections::BTreeSet[String] = collections::BTreeSet()
 	bounding_flag_names(walk, then_facts, flags)
@@ -15258,18 +15258,18 @@ fn bounding_flag_join(
 		let down = walk.arena.le(n, zero)
 		if bounding_proves(walk, then_facts, up, ask)
 			&& bounding_proves(walk, else_facts, down, ask) {
-				bounding_flag_kept(walk, facts, then_facts, flag, down, rooms)
-				bounding_flag_kept(walk, facts, else_facts, flag, up, rooms)
-			} else if bounding_proves(walk,
-				then_facts,
-				down,
-				ask) && bounding_proves(walk,
-					else_facts,
-					up,
-					ask) {
-						bounding_flag_kept(walk, facts, then_facts, flag, up, rooms)
-						bounding_flag_kept(walk, facts, else_facts, flag, down, rooms)
-					}
+			bounding_flag_kept(walk, facts, then_facts, flag, down, rooms)
+			bounding_flag_kept(walk, facts, else_facts, flag, up, rooms)
+		} else if bounding_proves(walk,
+			then_facts,
+			down,
+			ask) && bounding_proves(walk,
+				else_facts,
+				up,
+				ask) {
+					bounding_flag_kept(walk, facts, then_facts, flag, up, rooms)
+					bounding_flag_kept(walk, facts, else_facts, flag, down, rooms)
+				}
 	}
 }
 
@@ -15299,8 +15299,8 @@ fn bounding_flag_names(
 				&& !list.contains("#")
 				&& !list.contains("[")
 				&& !list.contains("(") {
-					flags.insert(name.clone())
-				}
+				flags.insert(name.clone())
+			}
 		}
 	}
 }
@@ -15321,8 +15321,8 @@ fn bounding_flag_kept(
 		if !facts.facts.contains(fact)
 			&& !bounding_touches(walk, fact, flag)
 			&& bounding_reads_room(walk, fact, rooms) {
-				own.push(fact)
-			}
+			own.push(fact)
+		}
 	}
 	while own.len() > most_flagged() {
 		own.remove(0)
@@ -15487,25 +15487,25 @@ fn bounding_expr(
 					MatchPattern::Path(segments) => {
 						if segments.len() == 1
 							&& bounding_found_whole(walk, value, context, words) {
-								let name = words.resolve(segments[0]).clone()
-								let held = bounding_arm_facts(
-									walk,
-									facts,
-									name,
-									value,
-									context,
-									program,
-									words,
-									ask,
-								)
-									?? []
-								if !held.is_empty() {
-									inner.ints.insert(name.clone())
-									for fact in held {
-										bounding_push(walk, inner, fact)
-									}
+							let name = words.resolve(segments[0]).clone()
+							let held = bounding_arm_facts(
+								walk,
+								facts,
+								name,
+								value,
+								context,
+								program,
+								words,
+								ask,
+							)
+								?? []
+							if !held.is_empty() {
+								inner.ints.insert(name.clone())
+								for fact in held {
+									bounding_push(walk, inner, fact)
 								}
 							}
+						}
 					},
 					else => {},
 				}
@@ -16193,10 +16193,10 @@ fn bounding_binary(
 	if shifted != null && !bounding_literal(rhs) {
 		if !walk.collecting
 			&& bounding_count_fits(walk, rhs, shifted ?? "", facts, context, program, words, ask) {
-				walk.proven.arithmetic.insert(at)
-			} else if !walk.collecting {
-				walk.open += 1
-			}
+			walk.proven.arithmetic.insert(at)
+		} else if !walk.collecting {
+			walk.open += 1
+		}
 		return
 	}
 	// **A divisor that is not zero** (ADR-prover-refusals-v1 D12, #1578): proved, it is
@@ -16682,8 +16682,8 @@ fn bounding_room_made(
 			if !args.is_empty()
 				|| config.len() != 1
 				|| words.resolve(config[0].name) != "capacity" {
-					return out
-				}
+				return out
+			}
 			match func {
 				Expr::Variable(made, _) => {
 					if words.resolve(made) != "Vec" {
@@ -16780,16 +16780,16 @@ fn bounding_cut_written(
 ) {
 	if bounding_inside(walk, list, node_key(base), index, facts, context, program, words, ask)
 		&& bounding_cut_write_fits(walk, index, value, facts, context, program, words, ask) {
-			walk.proven.indices.insert(node_key(base))
-			if bounding_tracing(walk) {
-				bounding_trace_row(walk, f"  write {list}[…]: proved")
-			}
-		} else {
-			walk.open += 1
-			if bounding_tracing(walk) {
-				bounding_trace_row(walk, f"  write {list}[…]: checked")
-			}
+		walk.proven.indices.insert(node_key(base))
+		if bounding_tracing(walk) {
+			bounding_trace_row(walk, f"  write {list}[…]: proved")
 		}
+	} else {
+		walk.open += 1
+		if bounding_tracing(walk) {
+			bounding_trace_row(walk, f"  write {list}[…]: checked")
+		}
+	}
 }
 
 /// Whether `value` is as long as the cut `index` (`bounding_cut_write`).
@@ -17578,8 +17578,8 @@ fn bounds_returns(
 					|| !config.is_empty()
 					|| spread != null
 					|| !generics.is_empty() {
-						continue
-					}
+					continue
+				}
 				let symbol = name ?? continue
 				if twice.contains(words.resolve(symbol)) {
 					continue
@@ -17719,8 +17719,8 @@ fn bounds_returns(
 								|| spread != null
 								|| !generics.is_empty()
 								|| taken.is_keep {
-									continue
-								}
+								continue
+							}
 							let symbol = name ?? continue
 							let ret = ret_type ?? continue
 							let kind = bounding_returns_kind(ret, words)
@@ -18099,8 +18099,8 @@ fn bounding_returns_round(
 					let mut list: String = ""
 					if wanted.at_least.contains(k)
 						&& !seek_block(body, Seek::Rebound(param.clone()), words) {
-							scalar = param.clone()
-						}
+						scalar = param.clone()
+					}
 					// A parameter not written `mut` changes only where it
 					// is bound again: a call it is handed to cannot change it
 					// (ADR-views-v5 D3; #1516).
@@ -18198,8 +18198,8 @@ fn bounding_returns_round(
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {
 						if wanted.below.contains(k)
 							&& walk.axioms.contains_key(length_of(walk.return_params[k])) {
-								sized_seen.insert(k)
-							}
+							sized_seen.insert(k)
+						}
 					}
 					let mut range_seen: Range? = null
 					if wanted.each && returned {
@@ -18209,8 +18209,8 @@ fn bounding_returns_round(
 					// back, the body's last one among them, had one.
 					if !wanted.each && !walk.return_unranged && !walk.return_lost
 						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words) {
-							range_seen = walk.return_range?.clone()
-						}
+						range_seen = walk.return_range?.clone()
+					}
 					let related = !wanted.each && !walk.return_lost
 						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words)
 					let made = ReturnsWalked {
@@ -18278,19 +18278,87 @@ fn bounding_returns_round(
 				if !wanted.lengths.is_empty()
 					|| !wanted.alike.is_empty()
 					|| !wanted.filled.is_empty() {
-						let mut kept: ReturnsMeasured? = null
-						if fresh && measured.contains_key(key) {
-							let got = measured.get(key) ?? continue
-							if got.lengths_asked == wanted.lengths
-								&& got.alike_asked == wanted.alike
-								&& got.filled_asked == wanted.filled
-								&& got.listed == wanted.listed
-								&& got.reads == reads && got.rules == rules {
-									kept = got.clone()
-								}
+					let mut kept: ReturnsMeasured? = null
+					if fresh && measured.contains_key(key) {
+						let got = measured.get(key) ?? continue
+						if got.lengths_asked == wanted.lengths
+							&& got.alike_asked == wanted.alike
+							&& got.filled_asked == wanted.filled
+							&& got.listed == wanted.listed
+							&& got.reads == reads && got.rules == rules {
+							kept = got.clone()
 						}
-						if kept == null {
-							let mut measuring = bounding_new(
+					}
+					if kept == null {
+						let mut measuring = bounding_new(
+							args,
+							body,
+							bp_names(nonnegative_locals(body), words),
+							context,
+							program,
+							words,
+						)
+						measuring.return_wanted = wanted.lengths.clone()
+						measuring.return_wanted_alike = wanted.alike.clone()
+						measuring.return_wanted_filled = wanted.filled.clone()
+						measuring.return_listed = wanted.listed.clone()
+						let mut guards_seen: collections::BTreeSet[i64] = collections::BTreeSet()
+						for k in 0..<args.len() {
+							let param = words.resolve(args[k].name).clone()
+							let mut stays = !seek_block(
+								body,
+								Seek::Rebound(param.clone()),
+								words,
+							)
+							if wanted.listed.contains(k) {
+								// A list not written `mut` changes only where it
+								// is bound again (ADR-views-v5 D3), as D31's above.
+								if args[k].mutable {
+									stays = length_stays(body, param, words)
+								}
+								stays = stays && measuring.lists.contains(param)
+							} else if stays && args[k].ty.generics.is_empty() && is_whole_number(words.resolve(args[k].ty.name)) {
+								guards_seen.insert(k)
+								measuring.return_assumed.push(param.clone())
+							}
+							measuring.return_sources.push(if stays { param } else { "" })
+						}
+						bounds_rounds(measuring, args, body, context, program, words, ask)
+						let mut made = ReturnsMeasured {
+							lengths_asked: wanted.lengths.clone(),
+							alike_asked: wanted.alike.clone(),
+							filled_asked: wanted.filled.clone(),
+							listed: wanted.listed.clone(),
+							reads: reads.clone(),
+							rules: rules.clone(),
+							lengths: collections::BTreeMap(),
+							reaches: collections::BTreeMap(),
+							alike: collections::BTreeSet(),
+							filled: collections::BTreeSet(),
+							fixed: collections::BTreeMap(),
+							guards: guards_seen,
+						}
+						if !seek_block(
+							body,
+							Seek::Unvisited(measuring.return_measured.clone()),
+							words,
+						) {
+							made.lengths = bounding_nonempty(measuring.return_lengths ?? collections::BTreeMap())
+							made.reaches = bounding_nonempty(measuring.return_reaches ?? collections::BTreeMap())
+							made.alike = measuring.return_alike?.clone()
+								?? collections::BTreeSet()
+							made.filled = measuring.return_filled?.clone()
+								?? collections::BTreeSet()
+							made.fixed = measuring.return_fixed?.clone()
+								?? collections::BTreeMap()
+						}
+						// **Not empty and a constant length hold unguarded**
+						// (#2826, #3008): a call states them whatever its
+						// arguments, so where the walk above took a parameter
+						// at zero or more, they are proved again without that.
+						if (!made.filled.is_empty() || !made.fixed.is_empty())
+							&& !made.guards.is_empty() {
+							let mut plain = bounding_new(
 								args,
 								body,
 								bp_names(nonnegative_locals(body), words),
@@ -18298,114 +18366,46 @@ fn bounding_returns_round(
 								program,
 								words,
 							)
-							measuring.return_wanted = wanted.lengths.clone()
-							measuring.return_wanted_alike = wanted.alike.clone()
-							measuring.return_wanted_filled = wanted.filled.clone()
-							measuring.return_listed = wanted.listed.clone()
-							let mut guards_seen: collections::BTreeSet[i64] = collections::BTreeSet()
-							for k in 0..<args.len() {
-								let param = words.resolve(args[k].name).clone()
-								let mut stays = !seek_block(
-									body,
-									Seek::Rebound(param.clone()),
-									words,
-								)
-								if wanted.listed.contains(k) {
-									// A list not written `mut` changes only where it
-									// is bound again (ADR-views-v5 D3), as D31's above.
-									if args[k].mutable {
-										stays = length_stays(body, param, words)
-									}
-									stays = stays && measuring.lists.contains(param)
-								} else if stays && args[k].ty.generics.is_empty() && is_whole_number(words.resolve(args[k].ty.name)) {
-									guards_seen.insert(k)
-									measuring.return_assumed.push(param.clone())
-								}
-								measuring.return_sources.push(if stays { param } else { "" })
+							plain.return_wanted_filled = made.filled.clone()
+							for (m, _n) in made.fixed {
+								plain.return_wanted_filled.insert(m.clone())
 							}
-							bounds_rounds(measuring, args, body, context, program, words, ask)
-							let mut made = ReturnsMeasured {
-								lengths_asked: wanted.lengths.clone(),
-								alike_asked: wanted.alike.clone(),
-								filled_asked: wanted.filled.clone(),
-								listed: wanted.listed.clone(),
-								reads: reads.clone(),
-								rules: rules.clone(),
-								lengths: collections::BTreeMap(),
-								reaches: collections::BTreeMap(),
-								alike: collections::BTreeSet(),
-								filled: collections::BTreeSet(),
-								fixed: collections::BTreeMap(),
-								guards: guards_seen,
-							}
+							bounds_rounds(plain, args, body, context, program, words, ask)
+							let was_filled = made.filled.clone()
+							let was_fixed = made.fixed.clone()
+							made.filled = collections::BTreeSet()
+							made.fixed = collections::BTreeMap()
 							if !seek_block(
 								body,
-								Seek::Unvisited(measuring.return_measured.clone()),
+								Seek::Unvisited(plain.return_measured.clone()),
 								words,
 							) {
-								made.lengths = bounding_nonempty(measuring.return_lengths ?? collections::BTreeMap())
-								made.reaches = bounding_nonempty(measuring.return_reaches ?? collections::BTreeMap())
-								made.alike = measuring.return_alike?.clone()
-									?? collections::BTreeSet()
-								made.filled = measuring.return_filled?.clone()
-									?? collections::BTreeSet()
-								made.fixed = measuring.return_fixed?.clone()
-									?? collections::BTreeMap()
-							}
-							// **Not empty and a constant length hold unguarded**
-							// (#2826, #3008): a call states them whatever its
-							// arguments, so where the walk above took a parameter
-							// at zero or more, they are proved again without that.
-							if (!made.filled.is_empty() || !made.fixed.is_empty())
-								&& !made.guards.is_empty() {
-									let mut plain = bounding_new(
-										args,
-										body,
-										bp_names(nonnegative_locals(body), words),
-										context,
-										program,
-										words,
-									)
-									plain.return_wanted_filled = made.filled.clone()
-									for (m, _n) in made.fixed {
-										plain.return_wanted_filled.insert(m.clone())
-									}
-									bounds_rounds(plain, args, body, context, program, words, ask)
-									let was_filled = made.filled.clone()
-									let was_fixed = made.fixed.clone()
-									made.filled = collections::BTreeSet()
-									made.fixed = collections::BTreeMap()
-									if !seek_block(
-										body,
-										Seek::Unvisited(plain.return_measured.clone()),
-										words,
-									) {
-										made.filled = bounding_kept_names(
-											was_filled,
-											plain.return_filled ?? collections::BTreeSet(),
-										)
-										for (m, n) in plain.return_fixed
-											?? collections::BTreeMap() {
-												let had = was_fixed.get(m) ?? continue
-												if had == n {
-													made.fixed.insert(m.clone(), n)
-												}
-											}
+								made.filled = bounding_kept_names(
+									was_filled,
+									plain.return_filled ?? collections::BTreeSet(),
+								)
+								for (m, n) in plain.return_fixed
+									?? collections::BTreeMap() {
+									let had = was_fixed.get(m) ?? continue
+									if had == n {
+										made.fixed.insert(m.clone(), n)
 									}
 								}
-							if fresh {
-								measured.insert(key.clone(), made.clone())
 							}
-							kept = made
 						}
-						let got = kept ?? continue
-						lengths = got.lengths.clone()
-						reaches = got.reaches.clone()
-						alike = got.alike.clone()
-						filled = got.filled.clone()
-						fixed = got.fixed.clone()
-						guards = got.guards.clone()
+						if fresh {
+							measured.insert(key.clone(), made.clone())
+						}
+						kept = made
 					}
+					let got = kept ?? continue
+					lengths = got.lengths.clone()
+					reaches = got.reaches.clone()
+					alike = got.alike.clone()
+					filled = got.filled.clone()
+					fixed = got.fixed.clone()
+					guards = got.guards.clone()
+				}
 				if !held.is_empty() || range != null || !at_least.is_empty() || !within.is_empty()
 					|| !scaled.is_empty()
 					|| !at_most.is_empty()
@@ -18414,32 +18414,32 @@ fn bounding_returns_round(
 					|| !alike.is_empty()
 					|| !filled.is_empty()
 					|| !fixed.is_empty() {
-						found.insert(key.clone(), BoundsReturns {
-							each: wanted.each,
-							below: held,
-							sized: sized,
-							range: range,
-							pending: false,
-							at_least: at_least,
-							within: within,
-							under: under,
-							scale: wanted.scale,
-							scaled: scaled,
-							at_most: at_most,
-							wholes: wanted.wholes.clone(),
-							fields: wanted.fields.clone(),
-							plain: wanted.plain,
-							measures: wanted.measures.clone(),
-							lengths: lengths,
-							reaches: reaches,
-							listed: wanted.listed.clone(),
-							alike: alike,
-							filled: filled,
-							fixed: fixed,
-							guards: guards,
-							projected: wanted.projected.clone(),
-						})
-					}
+					found.insert(key.clone(), BoundsReturns {
+						each: wanted.each,
+						below: held,
+						sized: sized,
+						range: range,
+						pending: false,
+						at_least: at_least,
+						within: within,
+						under: under,
+						scale: wanted.scale,
+						scaled: scaled,
+						at_most: at_most,
+						wholes: wanted.wholes.clone(),
+						fields: wanted.fields.clone(),
+						plain: wanted.plain,
+						measures: wanted.measures.clone(),
+						lengths: lengths,
+						reaches: reaches,
+						listed: wanted.listed.clone(),
+						alike: alike,
+						filled: filled,
+						fixed: fixed,
+						guards: guards,
+						projected: wanted.projected.clone(),
+					})
+				}
 			},
 			else => {},
 		}
@@ -18488,8 +18488,8 @@ fn bounding_returns_each(ty: ref Type, words: ref winnow_grammar::InternerContex
 			&& !inner.is_tuple
 			&& inner.generics.is_empty()
 			&& is_whole_number(words.resolve(inner.name)) {
-				return true
-			}
+			return true
+		}
 	}
 	return null
 }
@@ -18504,8 +18504,8 @@ fn bounding_returns_kind(ty: ref Type, words: ref winnow_grammar::InternerContex
 		&& !ty.is_tuple
 		&& ty.generics.is_empty()
 		&& is_whole_number(words.resolve(ty.name)) {
-			return false
-		}
+		return false
+	}
 	return bounding_returns_each(ty, words)
 }
 
@@ -18782,8 +18782,8 @@ fn bounding_return_lengths(
 	if walk.return_wanted.is_empty()
 		&& walk.return_wanted_alike.is_empty()
 		&& walk.return_wanted_filled.is_empty() {
-			return
-		}
+		return
+	}
 	let mut lengths: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
 	let mut reaches: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
 	let mut alike: collections::BTreeSet[String] = collections::BTreeSet()
@@ -19477,8 +19477,8 @@ fn bounding_struct_wholes(
 				&& !part.is_tuple
 				&& part.generics.is_empty()
 				&& is_whole_number(words.resolve(part.name)) {
-					out.push(f"{k}")
-				}
+				out.push(f"{k}")
+			}
 			k += 1
 		}
 		return out

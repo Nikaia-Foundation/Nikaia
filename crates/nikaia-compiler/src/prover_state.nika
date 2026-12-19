@@ -706,19 +706,19 @@ impl ProverState {
 			&& !is_refuted
 			&& !tainted_claim
 			&& (!scope.loops.is_empty() || !scope.around.is_empty()) {
-				let base = loop_base ?? scope.facts.clone()
-				let mut asked_through = scope.loops.clone()
-				asked_through.extend(scope.around.clone())
-				if loop_reads(arena, base, claim ?? 0, asked_through) {
-					let through = self.through_loops(arena, scope, claim ?? 0, base, ask)
-					if through != null {
-						scope.facts.push(claim ?? 0)
-						outcome.held = ClaimHeld::ProvedThrough(through ?? "")
-						return outcome
-					}
-					loop_open = true
+			let base = loop_base ?? scope.facts.clone()
+			let mut asked_through = scope.loops.clone()
+			asked_through.extend(scope.around.clone())
+			if loop_reads(arena, base, claim ?? 0, asked_through) {
+				let through = self.through_loops(arena, scope, claim ?? 0, base, ask)
+				if through != null {
+					scope.facts.push(claim ?? 0)
+					outcome.held = ClaimHeld::ProvedThrough(through ?? "")
+					return outcome
 				}
+				loop_open = true
 			}
+		}
 		let owner = carrying_function(at.function)
 		if claim != null && at.no_precondition == null && owner != null && !is_refuted {
 			let term = scope.precondition_at(arena, claim ?? 0, at.params)
@@ -946,11 +946,11 @@ impl ProverState {
 				asked_through.extend(scope.around.clone())
 				if loop_reads(arena, base, goal ?? 0, asked_through)
 					&& self.through_loops(arena, scope, goal ?? 0, base, ask) != null {
-						if of_std {
-							outcome.held.push(ClaimHeld::Proved)
-						}
-						continue
+					if of_std {
+						outcome.held.push(ClaimHeld::Proved)
 					}
+					continue
+				}
 			}
 			let site = CarriedFrom { at: span.start as i64, callee: callee.clone(), place: index }
 			if of_std && self.in_test {
@@ -1387,8 +1387,8 @@ impl ProverState {
 		}
 		if is_proved(ask(arena, scope.facts, check.term))
 			|| refuting_values(arena, scope.facts, check.term, ask, model) != null {
-				return
-			}
+			return
+		}
 		let term = carried ?? {
 			let claim = scope.claim_at_entry(arena, check.term, at.params) ?? return
 			let mut open = self.unstated.remove(owner) ?? []
@@ -1530,8 +1530,8 @@ fn unread_path(
 				if path != root
 					&& path_root(path) == root
 					&& !scope.ints.contains(length_of(path)) {
-						return length_of(path)
-					}
+					return length_of(path)
+				}
 			}
 			let inner = unread_path(receiver, root, scope, words)
 			if inner != null {
@@ -1549,8 +1549,8 @@ fn unread_path(
 			let path = path_of(expr, words) ?? return null
 			if path_root(path) == root && !scope.ints.contains(path)
 				&& !scope.ints.contains(length_of(path)) {
-					return path
-				}
+				return path
+			}
 			return null
 		},
 		Expr::Binary { lhs, rhs, .. } => return unread_path(lhs, root, scope, words)
@@ -1568,8 +1568,8 @@ fn unread_name(names: ref collections::BTreeSet[String], scope: ref ProverScope)
 		if scope.locals.contains(n)
 			&& !scope.ints.contains(n)
 			&& !scope.ints.contains(length_of(n)) {
-				return n.clone()
-			}
+			return n.clone()
+		}
 	}
 	return null
 }
@@ -1898,8 +1898,8 @@ fn prover_pinned(
 	if !name.starts_with("result@")
 		&& !name.starts_with("divisor@")
 		&& scope.locals.contains(name) {
-			return null
-		}
+		return null
+	}
 	return pinned[name]
 }
 
