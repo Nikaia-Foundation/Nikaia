@@ -874,6 +874,19 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         let mut local = CheckLocal::free(name, ty.erase(parameters), id);
         if !arg.mutable { local.without_mut = Some(CheckImmutable { at: Span { start: arg.span.start, end: arg.span.end }, kind: CheckKind::Parameter, over: String::from("") }); }
         local.changing = arg.mutable;
+        let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if copy.is_some() && (arg.is_comptime || arg.maybe_comptime) {
+            local.built = match match copy.as_ref().map(|__nikaia_it| &__nikaia_it.values) {
+                Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&local.name)),
+                None => None,
+            } {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        }
         frame.push(local);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }

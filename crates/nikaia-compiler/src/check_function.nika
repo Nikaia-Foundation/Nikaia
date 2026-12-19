@@ -1349,6 +1349,13 @@ fn check_function_frame[H: CheckHost](
 			}
 		}
 		local.changing = arg.mutable
+		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
+		// #4105): "inside, the parameter is a constant", which a `comptime`
+		// of the body reads.
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if copy != null && (arg.is_comptime || arg.maybe_comptime) {
+			local.built = copy?.values?.get(local.name)?.clone()
+		}
 		frame.push(local)
 		at += 1
 	}
@@ -1482,8 +1489,8 @@ fn check_function_tail_checks[H: CheckHost](
 			if !lending
 				&& !tail_view
 				&& check_core_a_lent_value_last(state, world, value, expected, span) {
-					return
-				}
+				return
+			}
 			// **A `String?` handed back into a `ref String?`** (#1666).
 			if !state.flow.expected_either
 				&& check_core_a_text_option_into_a_view(shown, expected) {

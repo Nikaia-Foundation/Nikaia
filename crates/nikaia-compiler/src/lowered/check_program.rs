@@ -245,6 +245,78 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
         }
     }
     check_program_field_copies(state, world, host);
+    check_program_value_copies(state, world, host);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
+    let mut walked: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
+    loop {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut pending: Vec<CheckValueCopy> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for ((name, suffix), values) in state.facts.value_copy_built.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string()))) { pending.push_in(CheckValueCopy { function: nikaia_std::block::Text::from(name.to_string()), suffix: nikaia_std::block::Text::from(suffix.to_string()), values: values.copy_owned() }, nikaia_std::block::place::Block); } }
+        if pending.is_empty() { break; }
+        for copy in pending.iter() {
+            walked.insert((nikaia_std::block::Text::from(copy.function.to_string()), nikaia_std::block::Text::from(copy.suffix.to_string())));
+            for item in world.here.items.iter() {
+                match &item.node {
+                    Item::Fn { name: written, .. } => {
+                        let written = *written;
+                        let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        if world.here.text(called) == copy.function {
+                            check_program_a_value_copy(state, world, host, &item.node, &item.span, copy);
+                            break;
+                        }
+                    },
+                    _ => { },
+                }
+            }
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_program_a_value_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, item: &Item, span: &Span, copy: &CheckValueCopy) {
+    let before = state.findings.len() as i64;
+    let outer: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    state.flow.value_copy = Some(copy.clone());
+    check_function_function(state, world, host, item, span, None, false);
+    state.flow.value_copy = outer;
+    let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
+    let mut at: i64 = 0;
+    while at < before {
+        already.insert((nikaia_std::block::Text::from((&state.findings[(at) as usize]).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    values.reserve_in(copy.values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, value) in copy.values.iter() {
+        let shown = match value {
+            BuildValue::Int(n) => integer_text(n),
+            BuildValue::Bool(b) => { let b = *b; format!("{}", b) },
+            _ => String::from("its value"),
+        };
+        values.push_in(format!("`{}` = {}", parameter, shown), nikaia_std::block::place::Block);
+    }
+    let said = format!("This happened in the copy of `{}` made for {}.", copy.function, nikaia_std::block::Text::from(values.join(", ")));
+    let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut next = before;
+    while next < state.findings.len() as i64 {
+        let mut found = (*(&state.findings[nikaia_std::index::at(next)])).clone();
+        if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
+            already.insert((nikaia_std::block::Text::from(found.code.to_string()), found.span.start));
+            found.notes.push(nikaia_std::block::Text::from(said.to_string()));
+            fresh.push_in(found, nikaia_std::block::place::Block);
+        }
+        next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+    }
+    state.findings.truncate(nikaia_std::count::of(before));
+    for found in fresh.iter() { state.findings.push(found.clone()); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

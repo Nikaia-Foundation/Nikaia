@@ -467,6 +467,11 @@ impl EmitState {
                     }, || "".into());
                     found = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}:{}", at, on, field))));
                 }
+                if walk.value_copy.is_some() {
+                    let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
+                    let copied = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}", at, suffix))));
+                    if copied.is_some() { found = std::convert::identity(copied); }
+                }
                 if found.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` has no value computed at build time. This is a compiler bug: the check should have reported it first.", bound), at: Some(at) }, &"emit_stmt_a_stmt")); }
                 let (below, written) = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 if self.facts.folded_comptimes.contains(nikaia_std::index::as_text(&bound)) { out.push("#[allow(dead_code)]\n"); }

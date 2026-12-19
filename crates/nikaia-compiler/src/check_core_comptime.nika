@@ -470,7 +470,12 @@ fn check_core_comptime_binding[H: CheckHost](
 	// that knows no field yet leaves it to the turns.
 	let turn: CheckUnrolling? = state.flow.unrolling?.clone()
 	let reads_a_field = check_core_comptime_reads_a_field(state, world, value)
+	// **A `comptime` that reads a `comptime` parameter** (ADR-333 D3, #4105)
+	// is worked out once per copy, with the value the copy binds it to; the
+	// walk of the function as written knows no value yet and leaves it to the
+	// copies, as the generic walk leaves a field to the turns.
 	let waits_for_a_turn = reads_a_field && turn == null
+		|| check_core_comptime_waits_for_a_copy(state, world, value)
 	let mut read: Expr = value.clone()
 	let mut at_turn: String? = null
 	let mut marked = false
@@ -661,8 +666,13 @@ fn check_core_comptime_binding[H: CheckHost](
 	if below != null && written != null && !said_a_part {
 		let spelled = below ?? return Ty::Unknown
 		let text = written ?? return Ty::Unknown
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
 		if at_turn != null {
 			state.facts.turn_comptime_values.insert(at_turn ?? "", (spelled, text))
+		} else if copy != null {
+			// **Once per copy** (#4105): the copies of one body differ here.
+			let suffix = (copy?.suffix ?? "").clone()
+			state.facts.turn_comptime_values.insert(f"{span.start}:{suffix}", (spelled, text))
 		} else {
 			state.facts.comptime_values.insert(span.start as i64, (spelled, text))
 		}
@@ -799,6 +809,50 @@ fn check_core_a_block_over_a_grammar[H: CheckHost](
 	return signature.result?.clone() ?? Ty::Unknown
 }
 
+/// **Whether a `comptime`'s value waits for the copies** (ADR-333 D3, #4105):
+/// in a function with a `comptime` parameter, it reads that parameter, or a
+/// `comptime` that waits itself, and no copy has bound it to a value yet. A
+/// `comptime?` parameter is a run-time value in the function as written
+/// (ADR-specialization-1 D3), so a read of it does not wait.
+fn check_core_comptime_waits_for_a_copy(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let current: String = state.current?.clone() ?? return false
+	let mut comptimes: Vec[String] = []
+	for param in check_core_comptime_fn_args(world, current) {
+		if param.is_comptime && !param.maybe_comptime {
+			comptimes.push(world.here.text(param.name).clone())
+		}
+	}
+	if comptimes.is_empty() {
+		return false
+	}
+	for read in check_visit_preorder(value) {
+		match read {
+			Expr::Variable(read_name, _) => {
+				let name = world.words.resolve(read_name)
+				let local = state.binding(name) ?? continue
+				if local.built != null {
+					continue
+				}
+				let held = local.without_mut ?? continue
+				let waits = match held.kind {
+					CheckKind::Parameter => comptimes.contains(name),
+					CheckKind::Comptime => true,
+					else => false,
+				}
+				if waits {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
 /// Whether a type is a `T?`.
 fn check_core_comptime_nullable(ty: ref Ty) -> bool {
 	return match ty {
@@ -824,6 +878,7 @@ fn check_core_value_copies[H: CheckHost](
 	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? return
 	let params: Vec[FnArg] = check_core_comptime_fn_args(world, name)
 	let mut values: Vec[(String, String, String)] = []
+	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
 	let mut whole = true
 	for slot in slots {
 		if slot >= args.len() as i64 || slot >= params.len() as i64 {
@@ -848,6 +903,10 @@ fn check_core_value_copies[H: CheckHost](
 		let maybe_read: String? = check_core_a_maybe_comptime_read(state, world, args[slot])
 		// **The argument is read as a `comptime` of its own frame**: the
 		// parameter's name is no local of the caller after the call.
+		// The value is the argument's, read once: inside a copy too, where
+		// a `comptime` of the body is kept once per copy (#4105).
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		state.flow.value_copy = null
 		state.scope.push([])
 		check_core_comptime_binding(
 			state,
@@ -859,7 +918,10 @@ fn check_core_value_copies[H: CheckHost](
 			bounds,
 			at,
 		)
+		// **What the parameter came to** (#4105), for the walk of the copy.
+		let came_to: BuildValue? = state.binding(parameter)?.built?.clone()
 		state.scope.pop()
+		state.flow.value_copy = copy
 		let value = state.facts.comptime_values.remove(key)
 		if outer != null {
 			let kept = outer ?? return
@@ -916,6 +978,9 @@ fn check_core_value_copies[H: CheckHost](
 		}
 		let (below, written) = value ?? continue
 		values.push((parameter.clone(), below, written))
+		if came_to != null {
+			built.insert(parameter.clone(), came_to ?? continue)
+		}
 	}
 	// **No build-time value for any**: the function as written
 	// (ADR-specialization-1 D1).
@@ -925,18 +990,32 @@ fn check_core_value_copies[H: CheckHost](
 	// **One copy per value** (ADR-333 D3): a call with the values of an
 	// earlier one goes to its copy.
 	let mut count: i64 = 0
+	let mut found: String? = null
 	for ((function, suffix), made) in state.facts.value_copies {
 		if function == name {
 			if made == values {
-				state.facts.value_copy_calls.insert(node_key(func), suffix.clone())
-				return
+				found = suffix.clone()
+				break
 			}
 			count += 1
 		}
 	}
-	let suffix = f"__comptime_{count}"
-	state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
-	state.facts.value_copy_calls.insert(node_key(func), suffix)
+	let mut suffix = f"__comptime_{count}"
+	if found != null {
+		suffix = found ?? ""
+	} else {
+		state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
+		state.facts.value_copy_built.insert((name.clone(), suffix.clone()), built)
+	}
+	// **A call inside a copy goes to the copy for its own values** (#4105):
+	// the copies of one body may call different ones.
+	let caller: CheckValueCopy? = state.flow.value_copy?.clone()
+	if caller != null {
+		let within = (caller?.suffix ?? "").clone()
+		state.facts.value_copy_calls_in.insert(f"{node_key(func)}:{within}", suffix)
+	} else {
+		state.facts.value_copy_calls.insert(node_key(func), suffix)
+	}
 }
 
 /// The parameters of the function of this file called `name`.

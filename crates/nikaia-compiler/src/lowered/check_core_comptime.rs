@@ -288,7 +288,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         None => None,
     };
     let reads_a_field = check_core_comptime_reads_a_field(&state, world, value);
-    let waits_for_a_turn = reads_a_field && turn.is_none();
+    let waits_for_a_turn = reads_a_field && turn.is_none() || check_core_comptime_waits_for_a_copy(&state, world, value);
     let mut read: Expr = value.clone();
     let mut at_turn: Option<String> = None;
     let mut marked = false;
@@ -421,7 +421,14 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     if below.is_some() && written.is_some() && !said_a_part {
         let spelled = match below { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let text = match written { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        if at_turn.is_some() { state.facts.turn_comptime_values.insert(nikaia_std::index::or(at_turn, || "".into()), (spelled, text)); } else { state.facts.comptime_values.insert(span.start as i64, (spelled, text)); }
+        let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if at_turn.is_some() { state.facts.turn_comptime_values.insert(nikaia_std::index::or(at_turn, || "".into()), (spelled, text)); } else if copy.is_some() {
+            let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(copy.as_ref().map(|__nikaia_it| __nikaia_it.suffix.as_str()), || "").to_string());
+            state.facts.turn_comptime_values.insert(format!("{}:{}", span.start, suffix), (spelled, text));
+        } else { state.facts.comptime_values.insert(span.start as i64, (spelled, text)); }
     } else {
         let maybe_read: Option<String> = check_core_a_maybe_comptime_read(&state, world, value);
         let quiet = !(said || said_a_type || said_a_table || said_a_part || said_a_name);
@@ -494,6 +501,38 @@ pub(crate) fn check_core_a_block_over_a_grammar<H: CheckHost>(state: &mut CheckS
     }, || Ty::Unknown)
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_comptime_waits_for_a_copy(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let current: String = match match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut comptimes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for param in check_core_comptime_fn_args(world, &current) { if param.is_comptime && !param.maybe_comptime { comptimes.push_in(nikaia_std::block::Text::from(world.here.text(param.name).to_string()), nikaia_std::block::place::Block); } }
+    if comptimes.is_empty() { return false; }
+    for read in check_visit_preorder(value) {
+        match read {
+            Expr::Variable(read_name, _) => {
+                let read_name = *read_name;
+                let name = world.words.resolve(read_name);
+                let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if local.built.is_some() { continue; }
+                let held = match local.without_mut { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let waits = match held.kind {
+                    CheckKind::Parameter => nikaia_std::list::contains(&comptimes, &name),
+                    CheckKind::Comptime => true,
+                    _ => false,
+                };
+                if waits { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
 pub(crate) fn check_core_comptime_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -505,6 +544,7 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let params: Vec<FnArg> = check_core_comptime_fn_args(world, name);
     #[allow(unused_mut)] let mut values: Vec<(String, String, String)> = vec![];
+    let mut built: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
     let mut whole = true;
     values.reserve(slots.iter().size_hint().0); for slot in slots.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let slot = *slot;
@@ -523,9 +563,19 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         let bounds: Vec<ConfigArg> = vec![];
         let want: Option<Type> = Some(param.ty.clone());
         let maybe_read: Option<String> = check_core_a_maybe_comptime_read(&state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) });
+        let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        state.flow.value_copy = None;
         state.scope.push(vec![]);
         check_core_comptime_binding(state, world, host, param.name, (want).as_ref(), unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, &bounds, &at);
+        let came_to: Option<BuildValue> = match state.binding(&parameter).and_then(|__nikaia_it| __nikaia_it.built).as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
         state.scope.pop();
+        state.flow.value_copy = copy;
         let value = state.facts.comptime_values.remove(&key);
         if outer.is_some() {
             let kept = match outer { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -569,24 +619,35 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         }
         let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
         values.push((nikaia_std::block::Text::from(parameter.to_string()), below, written));
+        if came_to.is_some() { built.insert(nikaia_std::block::Text::from(parameter.to_string()), match came_to { Some(__nikaia_value) => __nikaia_value, None => continue }); }
     }
     if !whole || values.is_empty() { return; }
     let mut count: i64 = 0;
+    let mut found: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
     for ((function, suffix), made) in state.facts.value_copies.iter() {
         if function == name {
             if *made == values {
-                state.facts.value_copy_calls.insert(node_key(func), nikaia_std::block::Text::from(suffix.to_string()));
-                return;
+                found = Some(nikaia_std::block::Text::from(suffix.to_string()));
+                break;
             }
             count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
         }
     }
-    let suffix = format!("__comptime_{}", count); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
-    state.facts.value_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string())), values);
-    state.facts.value_copy_calls.insert(node_key(func), suffix);
+    let mut suffix = format!("__comptime_{}", count); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
+    if found.is_some() { suffix = nikaia_std::index::or(found, || "".into()); } else {
+        state.facts.value_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string())), values);
+        state.facts.value_copy_built.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string())), built);
+    }
+    let caller: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if caller.is_some() {
+        let within = nikaia_std::block::Text::from(nikaia_std::index::or(caller.as_ref().map(|__nikaia_it| __nikaia_it.suffix.as_str()), || "").to_string());
+        state.facts.value_copy_calls_in.insert(format!("{}:{}", node_key(func), within), suffix);
+    } else { state.facts.value_copy_calls.insert(node_key(func), suffix); }
 }
 
-#[inline(always)]
 pub(crate) fn check_core_comptime_fn_args(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<FnArg> {
     for item in world.here.items.iter() {
         match &item.node {
