@@ -282,8 +282,6 @@ pub async fn run(
     stdout: Stream,
     stderr: Stream,
 ) -> Result<Output, IoError> {
-    // Toward the operating system's process the program's lists cross as
-    // Rust's (D8): the same memory, outside every block.
     let args: Vec<String> = args.into_iter().map(String::from).collect();
     let named = program.to_string();
     let (found, environment) = prepared(program, env, env_remove, env_clear)?;
@@ -339,11 +337,6 @@ fn prepared(
 ) -> Result<(PathBuf, Option<Vec<(OsString, OsString)>>), IoError> {
     // Toward the operating system's process the program's lists cross as
     // Rust's (D8): the same memory, outside every block.
-    let env: Vec<(String, String)> = env
-        .into_iter()
-        .map(|(name, value)| (String::from(name), String::from(value)))
-        .collect();
-    let env_remove: Vec<String> = env_remove.into_iter().map(String::from).collect();
     let invalid = invalid_entries(&env, &env_remove);
     if !invalid.is_empty() {
         return Err(IoError::Other(format!(
@@ -351,6 +344,13 @@ fn prepared(
             invalid.join("; ")
         )));
     }
+    // Toward the operating system's process the program's lists cross as
+    // Rust's (D8): the same memory, outside every block.
+    let env: Vec<(String, String)> = env
+        .into_iter()
+        .map(|(name, value)| (String::from(name), String::from(value)))
+        .collect();
+    let env_remove: Vec<String> = env_remove.into_iter().map(String::from).collect();
     let found = found_on_path(
         program,
         std::env::var_os("PATH").as_deref(),
@@ -370,37 +370,9 @@ fn prepared(
     Ok((found, environment))
 }
 
-/// **Every environment entry no platform accepts**, described (ADR-243 D7): a
-/// name that is empty or holds `=` or a NUL, in `env` or in `env_remove`, and
-/// a value in `env` that holds a NUL. All of them, so one error names each.
-pub fn invalid_entries(env: &[(String, String)], env_remove: &[String]) -> Vec<String> {
-    let mut found = Vec::new();
-    let name_fault = |name: &str| -> Option<&'static str> {
-        if name.is_empty() {
-            Some("is empty")
-        } else if name.contains('=') {
-            Some("holds `=`")
-        } else if name.contains('\0') {
-            Some("holds a NUL")
-        } else {
-            None
-        }
-    };
-    for (name, value) in env {
-        if let Some(fault) = name_fault(name) {
-            found.push(format!("the name {name:?} in `env` {fault}"));
-        }
-        if value.contains('\0') {
-            found.push(format!("the value of {name:?} in `env` holds a NUL"));
-        }
-    }
-    for name in env_remove {
-        if let Some(fault) = name_fault(name) {
-            found.push(format!("the name {name:?} in `env_remove` {fault}"));
-        }
-    }
-    found
-}
+/// **Every environment entry no platform accepts** (ADR-243 D7): its
+/// Nikaia half, `runtime/env.nika` (#2044).
+pub use crate::runtime::invalid_entries;
 
 /// **The child's environment** (ADR-243 D5): `inherited`, or nothing where
 /// `clear`; without each name in `remove`; then each pair in `set`, in order,

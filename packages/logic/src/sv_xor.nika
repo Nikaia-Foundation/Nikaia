@@ -42,8 +42,9 @@
 //   component's inputs, and its entry until the row changes.
 // * **Gathered XORs.** The XORs of 3 to 5 atoms that the clauses spell out
 //   (every clause of those atoms that an assignment of the wrong parity
-//   falsifies) join the query's, each a `XorGather` step of the log over
-//   its clauses; the clauses stay.
+//   falsifies, or a shorter clause over some of them that subsumes it)
+//   join the query's, each a `XorGather` step of the log over its clauses;
+//   the clauses stay.
 
 use std::collections
 
@@ -131,6 +132,10 @@ pub struct SvGauss {
 	/// Up to three open columns (dense) or variables (plain) of the row
 	/// being checked.
 	opens: Vec[i64],
+	/// The components kept whole but searched in blocks until the first
+	/// restart, each its XORs in walk order, and the query XORs they name.
+	later: Vec[Vec[u32]],
+	later_xors: Vec[SvXor],
 }
 
 /// An engine with no XOR.
@@ -186,6 +191,8 @@ fn sv_gauss() -> SvGauss {
 		reasons: [],
 		stamp: 0,
 		opens: [],
+		later: [],
+		later_xors: [],
 	}
 }
 
@@ -222,6 +229,36 @@ fn sv_xor_walk(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Ve
 	return order
 }
 
+/// `[variables, columns]` of the XORs `order` cut into blocks of `block`:
+/// the distinct variables, and the columns of all blocks together (a
+/// variable counted once per block it occurs in). `last` is `-1` for every
+/// variable, and is again on return.
+fn sv_xor_overlap(xors: ref Vec[SvXor], order: ref Vec[u32], block: i64, mut last: Vec[i64]) -> Vec[i64] {
+	let mut vars = 0
+	let mut cols = 0
+	let mut i = 0
+	while i < order.len() {
+		let b = i / block
+		for v in xors[order[i] as i64].vars {
+			let vi = v as i64
+			if last[vi] != b {
+				if last[vi] < 0 {
+					vars += 1
+				}
+				last[vi] = b
+				cols += 1
+			}
+		}
+		i += 1
+	}
+	for x in order {
+		for v in xors[x as i64].vars {
+			last[v as i64] = -1
+		}
+	}
+	return [vars, cols]
+}
+
 /// Clears the marks a walk set on the XORs `order` and their variables.
 fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[bool], mut seen_xor: Vec[bool]) {
 	for x in order {
@@ -232,6 +269,12 @@ fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[boo
 	}
 }
 
+/// The most bits a component's matrix and its row combinations may take
+/// (128 MiB) to be eliminated whole when blocks would not cut it.
+fn sv_xor_whole_bits() -> i64 {
+	return 1073741824
+}
+
 /// The root of `v` in the union-find `parent`, the path halved.
 fn sv_xor_root(mut parent: Vec[i64], v: i64) -> i64 {
 	let mut x = v
@@ -240,6 +283,30 @@ fn sv_xor_root(mut parent: Vec[i64], v: i64) -> i64 {
 		x = parent[x]
 	}
 	return x
+}
+
+/// `table[to + x] = table[from + x] ^ src[at + x]` for `x` in `lo..<hi`.
+fn sv_xor_table_row(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], at: i64, lo: i64, hi: i64) {
+	let mut x = lo
+	while x < hi {
+		table[to + x] = table[from + x] ^ src[at + x]
+		x += 1
+	}
+}
+
+/// `dst[at + x] ^= table[from + x]` for `x` in `lo..<hi`.
+fn sv_xor_add_words(mut dst: Vec[u64], at: i64, table: ref Vec[u64], from: i64, lo: i64, hi: i64) {
+	let mut x = lo
+	while x < hi {
+		dst[at + x] = dst[at + x] ^ table[from + x]
+		x += 1
+	}
+}
+
+/// The rows from which `xor_eliminate` tables eight pivots at a time:
+/// below, the table of 256 sums costs more than it saves.
+fn sv_xor_table_rows() -> i64 {
+	return 256
 }
 
 /// The bit of column `col` in its word.
@@ -287,6 +354,9 @@ pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat?
 		s.gauss.stats.gathered += 1
 	}
 	s.xor_setup(xors, entries)
+	if s.gauss.later.len() > 0 {
+		s.gauss.later_xors = xors
+	}
 	return s
 }
 
@@ -302,8 +372,11 @@ struct SvGathered {
 /// (ADR-solver-xor-v1, *Gathered XORs*): an XOR of k atoms forbids the
 /// 2^(k-1) assignments of the wrong parity, each by the clause of exactly
 /// those k atoms that the assignment falsifies. The clauses are grouped by
-/// their atoms; a group that holds every such clause of a parity is that
-/// XOR. A clause naming an atom twice takes no part.
+/// their atoms; a group that holds at least two and half of the clauses of
+/// a parity is that XOR where each missing one is subsumed: a shorter
+/// clause over some of its atoms forbids its assignment, as a simplifier
+/// leaves an XOR that one of its clauses was strengthened in. A clause
+/// naming an atom twice takes no part.
 fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	let mut out: Vec[SvGathered] = []
 	let limit = if max_len > 20 { 20 } else { max_len }
@@ -314,13 +387,17 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 	let mut group_of: collections::BTreeMap[String, u32] = collections::BTreeMap()
 	let mut groups: Vec[Vec[u32]] = []
 	let mut sorted: Vec[Vec[u32]] = []
+	// The clauses shorter than `limit`, by their literals, for the
+	// subsumed ones.
+	let mut short_of: collections::BTreeMap[String, u32] = collections::BTreeMap()
 	let mut c = 0
 	while c < clauses.len() {
 		let mut lits = clauses[c].clone()
 		lits.sort()
 		let k = lits.len()
 		let mut key = ""
-		let mut ok = k >= 3 && k <= limit
+		let mut lit_key = ""
+		let mut ok = k >= 1 && k <= limit
 		if ok {
 			let mut i = 0
 			while i < k {
@@ -329,10 +406,14 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 					break
 				}
 				key = key + f"{lits[i] / 2},"
+				lit_key = lit_key + f"{lits[i]},"
 				i += 1
 			}
 		}
-		if ok {
+		if ok && k < limit && !short_of.contains_key(lit_key) {
+			short_of.insert(lit_key, c as u32)
+		}
+		if ok && k >= 3 {
 			let known: u32 = group_of.get(key) ?? missing
 			if known == missing {
 				group_of.insert(key, groups.len() as u32)
@@ -348,7 +429,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 		let first = sorted[group[0] as i64]
 		let k = first.len()
 		let half: i64 = 1 << (k - 1)
-		if group.len() < half {
+		if group.len() < 2 || 2 * group.len() < half {
 			continue
 		}
 		// Per assignment (bit j: atom j of the XOR true), the first clause
@@ -376,31 +457,135 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 		for l in first {
 			vars.push(l / 2)
 		}
-		// The XOR of parity `odd` forbids the assignments of the other.
+		// The XOR of parity `odd` forbids the assignments of the other:
+		// the clauses of the group first, then for each assignment still
+		// allowed a shorter clause that forbids it, with every other
+		// assignment of that parity it forbids.
 		for odd in [false, true] {
 			let mut ids: Vec[u32] = []
+			let mut covered: Vec[bool] = []
+			let mut open: Vec[i64] = []
 			let mut mask: i64 = 0
 			while mask < 2 * half {
-				let mut parity = false
-				let mut m = mask
-				while m != 0 {
-					parity = !parity
-					m = m & (m - 1)
-				}
-				if parity != odd {
+				covered.push(false)
+				if sv_xor_odd(mask) != odd {
 					if slot[mask] == missing {
-						break
+						open.push(mask)
+					} else {
+						ids.push(slot[mask])
+						covered[mask] = true
 					}
-					ids.push(slot[mask])
 				}
 				mask += 1
 			}
-			if ids.len() == half {
+			if ids.len() < 2 || 2 * ids.len() < half {
+				continue
+			}
+			let mut whole = true
+			for m in open {
+				if covered[m] {
+					continue
+				}
+				let found = sv_xor_subsumer(short_of, vars, m)
+				if found.len() == 0 {
+					whole = false
+					break
+				}
+				ids.push(found[0] as u32)
+				// The clause names the atoms `found[1]`: it forbids every
+				// assignment that agrees with `m` on them.
+				let named = found[1]
+				let free = (2 * half - 1) ^ named
+				let mut sub = free
+				let mut more = true
+				while more {
+					let a = (m & named) | sub
+					if sv_xor_odd(a) != odd {
+						covered[a] = true
+					}
+					more = sub != 0
+					sub = (sub - 1) & free
+				}
+			}
+			if whole {
 				out.push(SvGathered { vars: vars.clone(), odd: odd, clauses: ids })
 			}
 		}
 	}
 	return out
+}
+
+/// Whether `mask` has an odd number of bits.
+fn sv_xor_odd(mask: i64) -> bool {
+	let mut parity = false
+	let mut m = mask
+	while m != 0 {
+		parity = !parity
+		m = m & (m - 1)
+	}
+	return parity
+}
+
+/// A clause of `short_of` that forbids the assignment `mask` of the atoms
+/// `vars` (bit j: atom j true) and names some of them, not all: `[its index,
+/// the atoms it names as a mask]`, or `[]` where there is none. The clause
+/// that assignment falsifies negates exactly its true atoms; one of its
+/// sub-clauses is looked up, the shortest first.
+fn sv_xor_subsumer(short_of: ref collections::BTreeMap[String, u32], vars: ref Vec[u32], mask: i64) -> Vec[i64] {
+	let k = vars.len()
+	let all: i64 = (1 << k) - 1
+	let mut size = 1
+	while size < k {
+		let mut named: i64 = 1
+		while named < all {
+			if sv_xor_count(named) == size {
+				let mut key = ""
+				let mut j = 0
+				while j < k {
+					if (named & (1 << j)) != 0 {
+						let neg: u32 = if (mask & (1 << j)) != 0 { 1 } else { 0 }
+						key = key + f"{2 * vars[j] + neg},"
+					}
+					j += 1
+				}
+				let at = short_of.get(key) ?? 4294967295
+				if at != 4294967295 {
+					return [at as i64, named]
+				}
+			}
+			named += 1
+		}
+		size += 1
+	}
+	return []
+}
+
+/// The first nonzero word of `words[at, at + n)` and one past the last,
+/// as offsets from `at`; `[0, 0]` where all are zero.
+fn sv_xor_span(words: ref Vec[u64], at: i64, n: i64) -> Vec[i64] {
+	let mut lo = 0
+	while lo < n && words[at + lo] == 0 {
+		lo += 1
+	}
+	if lo == n {
+		return [0, 0]
+	}
+	let mut hi = n
+	while words[at + hi - 1] == 0 {
+		hi -= 1
+	}
+	return [lo, hi]
+}
+
+/// The number of bits of `mask`.
+fn sv_xor_count(mask: i64) -> i64 {
+	let mut n = 0
+	let mut m = mask
+	while m != 0 {
+		n += 1
+		m = m & (m - 1)
+	}
+	return n
 }
 
 impl SvSat {
@@ -482,9 +667,14 @@ impl SvSat {
 			seen_xor.push(false)
 			xi += 1
 		}
+		let mut last: Vec[i64] = []
+		for _ in 0..<nvars {
+			last.push(-1)
+		}
 		let mut c = 0
 		while c < members.len() {
 			let mut all = members[c].clone()
+			let mut whole = false
 			if self.gauss.max_rows > 0 && all.len() > self.gauss.max_rows {
 				// A second walk from where the first ended starts at an
 				// end of the component, so a chain is cut into pieces of
@@ -492,6 +682,24 @@ impl SvSat {
 				let probe = sv_xor_walk(xors, occurs, seen_var, seen_xor, all[0])
 				sv_xor_unsee(xors, probe, seen_var, seen_xor)
 				all = sv_xor_walk(xors, occurs, seen_var, seen_xor, probe[probe.len() - 1])
+				// Blocks that share more than half as many variables as the
+				// component has do not cut it: its XORs are coupled at
+				// random (an expander), every block's elimination would
+				// miss what its neighbours imply, and the component is one
+				// matrix, as long as its rows and their combinations fit
+				// in `sv_xor_whole_bits()`. Blocks of a chain share about a
+				// fifth.
+				let o = sv_xor_overlap(xors, all, self.gauss.max_rows, last)
+				let rows = all.len()
+				if 2 * (o[1] - o[0]) > o[0] && rows * (o[0] + rows) <= sv_xor_whole_bits() {
+					whole = true
+				}
+			}
+			if whole {
+				// Searched in blocks until the first restart: a search
+				// that the clauses all but decide ends before the whole
+				// elimination would have.
+				self.gauss.later.push(all.clone())
 			}
 			if self.gauss.max_rows <= 0 {
 				self.xor_component(xors, all, false)
@@ -520,6 +728,51 @@ impl SvSat {
 		while r < self.gauss.kind.len() {
 			self.xor_enqueue(r as u32)
 			r += 1
+		}
+	}
+
+	/// Builds the components kept whole at the first restart (level zero),
+	/// beside their blocks: the masks of its columns take the assignment
+	/// so far, and every row is checked.
+	fn xor_build_later(ref mut self) {
+		let later = self.gauss.later.clone()
+		let mut xors: Vec[SvXor] = []
+		for x in self.gauss.later_xors {
+			xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
+		}
+		self.gauss.later = []
+		self.gauss.later_xors = []
+		for all in later {
+			if self.refuted {
+				return
+			}
+			let c = self.gauss.c_col0.len()
+			let row0 = self.gauss.kind.len()
+			self.xor_component(xors, all, true)
+			self.xor_take_assigned(c)
+			let mut r = row0
+			while r < self.gauss.kind.len() {
+				self.xor_enqueue(r as u32)
+				r += 1
+			}
+		}
+	}
+
+	/// Sets the masks of dense component `c` to the assignment.
+	fn xor_take_assigned(ref mut self, c: i64) {
+		let col0 = self.gauss.c_col0[c]
+		let m0 = self.gauss.c_mask0[c]
+		let mut col = 0
+		while col < self.gauss.c_cols[c] {
+			let v = self.value[self.gauss.comp_var[col0 + col] as i64]
+			if v != 0 {
+				let bit = sv_xor_bit(col)
+				self.gauss.unset[m0 + col / 64] = self.gauss.unset[m0 + col / 64] & (bit ^ 18446744073709551615)
+				if v > 0 {
+					self.gauss.val[m0 + col / 64] = self.gauss.val[m0 + col / 64] | bit
+				}
+			}
+			col += 1
 		}
 	}
 
@@ -639,7 +892,10 @@ impl SvSat {
 		let row0 = self.gauss.c_row0[c]
 		let rows = self.gauss.c_rows[c]
 		let words = self.gauss.c_words[c]
-		let mut r = row0
+		if rows >= sv_xor_table_rows() {
+			self.xor_eliminate_table(c)
+		}
+		let mut r = if rows >= sv_xor_table_rows() { row0 + rows } else { row0 }
 		while r < row0 + rows {
 			let at = self.gauss.bits_at[r]
 			let mut pivot = -1
@@ -694,17 +950,241 @@ impl SvSat {
 		}
 	}
 
+	/// `xor_eliminate`'s first pass for a large component, with the same
+	/// result: the rows are taken eight pivots at a time, each new pivot
+	/// row cleared of the block's earlier pivots and they of it; then the
+	/// 256 sums of the block's rows are tabled and every other live row
+	/// adds the one its bits in the eight pivot columns select. A row is
+	/// read and written once a block, not once a pivot it holds, which
+	/// takes the elimination of a randomly coupled matrix of 12 000 rows
+	/// from about 6 s to about 1.5 s.
+	fn xor_eliminate_table(ref mut self, c: i64) {
+		let row0 = self.gauss.c_row0[c]
+		let end = row0 + self.gauss.c_rows[c]
+		let words = self.gauss.c_words[c]
+		let cwords = self.gauss.c_cwords[c]
+		let mut table: Vec[u64] = []
+		for _ in 0..<(256 * (words + cwords)) {
+			table.push(0)
+		}
+		let mut tpar: Vec[bool] = []
+		for _ in 0..<256 {
+			tpar.push(false)
+		}
+		let mut r = row0
+		while r < end {
+			let first = r
+			let mut prow: Vec[i64] = []
+			let mut pcol: Vec[i64] = []
+			r = self.xor_block_pivots(c, r, prow, pcol)
+			if prow.len() > 0 {
+				let span = self.xor_block_table(c, prow, table, tpar)
+				self.xor_block_apply(c, first, r, pcol, span, table, tpar)
+			}
+		}
+	}
+
+	/// The next block of `xor_eliminate_table`: from row `r` on, up to eight
+	/// rows of component `c` reduced to pivot rows of one another, their rows
+	/// in `prow` and pivot columns in `pcol`; a row left empty is dropped (and
+	/// refutes where it is odd). Hands back the row after the block.
+	fn xor_block_pivots(ref mut self, c: i64, r0: i64, mut prow: Vec[i64], mut pcol: Vec[i64]) -> i64 {
+		let end = self.gauss.c_row0[c] + self.gauss.c_rows[c]
+		let mut r = r0
+		while r < end && prow.len() < 8 {
+			self.xor_block_clear_new(c, r, prow, pcol)
+			let pivot = self.xor_row_pivot(c, r)
+			if pivot < 0 {
+				self.xor_row_dropped(r)
+			} else {
+				self.xor_block_clear_old(c, r, pivot, prow)
+				self.gauss.t1[r] = self.gauss.comp_var[self.gauss.c_col0[c] + pivot]
+				prow.push(r)
+				pcol.push(pivot)
+			}
+			r += 1
+		}
+		return r
+	}
+
+	/// Clears the block's pivots `pcol` (of rows `prow`) from row `r`.
+	fn xor_block_clear_new(ref mut self, c: i64, r: i64, prow: ref Vec[i64], pcol: ref Vec[i64]) {
+		let at = self.gauss.bits_at[r]
+		let mut j = 0
+		while j < prow.len() {
+			if (self.gauss.bits[at + pcol[j] / 64] & sv_xor_bit(pcol[j])) != 0 {
+				self.xor_add_row(r, prow[j], self.gauss.c_words[c], self.gauss.c_cwords[c])
+			}
+			j += 1
+		}
+	}
+
+	/// Clears row `r`'s pivot column `pivot` from the block's rows `prow`.
+	fn xor_block_clear_old(ref mut self, c: i64, r: i64, pivot: i64, prow: ref Vec[i64]) {
+		let mut j = 0
+		while j < prow.len() {
+			let pat = self.gauss.bits_at[prow[j]]
+			if (self.gauss.bits[pat + pivot / 64] & sv_xor_bit(pivot)) != 0 {
+				self.xor_add_row(prow[j], r, self.gauss.c_words[c], self.gauss.c_cwords[c])
+			}
+			j += 1
+		}
+	}
+
+	/// Row `r`'s first column, or -1 where it has none.
+	fn xor_row_pivot(ref self, c: i64, r: i64) -> i64 {
+		let at = self.gauss.bits_at[r]
+		let mut w = 0
+		while w < self.gauss.c_words[c] {
+			let x = self.gauss.bits[at + w]
+			if x != 0 {
+				return w * 64 + x.trailing_zeros() as i64
+			}
+			w += 1
+		}
+		return -1
+	}
+
+	/// Drops row `r`, left without columns; an odd one is the empty clause.
+	fn xor_row_dropped(ref mut self, r: i64) {
+		self.gauss.kind[r] = 0
+		if self.gauss.odd[r] && !self.refuted {
+			let e = self.xor_row_entry(r)
+			self.book.log.xor_clause([], [e])
+			self.stats.learned += 1
+			self.refuted = true
+		}
+	}
+
+	/// Tables the 2^k sums of the block's rows `prow` in `table` (row bits,
+	/// then combination) and their parities in `tpar`, over the words they
+	/// span; hands back that span: `[lo, hi, clo, chi]`.
+	fn xor_block_table(ref self, c: i64, prow: ref Vec[i64], mut table: Vec[u64], mut tpar: Vec[bool]) -> Vec[i64] {
+		let words = self.gauss.c_words[c]
+		let tw = words + self.gauss.c_cwords[c]
+		let span = self.xor_block_span(c, prow)
+		let size: i64 = 1 << prow.len()
+		let mut i = 1
+		while i < size {
+			let prev = i & (i - 1)
+			let q = prow[i.trailing_zeros() as i64]
+			sv_xor_table_row(table, i * tw, prev * tw, self.gauss.bits, self.gauss.bits_at[q], span[0], span[1])
+			sv_xor_table_row(table, i * tw + words, prev * tw + words, self.gauss.comb, self.gauss.comb_at[q], span[2], span[3])
+			tpar[i] = tpar[prev] != self.gauss.odd[q]
+			i += 1
+		}
+		return span
+	}
+
+	/// The words the rows `prow` span: `[lo, hi, clo, chi]`, of their bits and
+	/// of their combinations.
+	fn xor_block_span(ref self, c: i64, prow: ref Vec[i64]) -> Vec[i64] {
+		let words = self.gauss.c_words[c]
+		let cwords = self.gauss.c_cwords[c]
+		let mut out = [words, 0, cwords, 0]
+		for q in prow {
+			let span = sv_xor_span(self.gauss.bits, self.gauss.bits_at[q], words)
+			let cspan = sv_xor_span(self.gauss.comb, self.gauss.comb_at[q], cwords)
+			out[0] = out[0].min(span[0])
+			out[1] = out[1].max(span[1])
+			out[2] = out[2].min(cspan[0])
+			out[3] = out[3].max(cspan[1])
+		}
+		return out
+	}
+
+	/// Adds to every live row of component `c` outside the block's rows
+	/// `[first, after)` the tabled sum its bits in the pivot columns `pcol`
+	/// select.
+	fn xor_block_apply(
+		ref mut self,
+		c: i64,
+		first: i64,
+		after: i64,
+		pcol: ref Vec[i64],
+		span: ref Vec[i64],
+		table: ref Vec[u64],
+		tpar: ref Vec[bool],
+	) {
+		let row0 = self.gauss.c_row0[c]
+		let words = self.gauss.c_words[c]
+		let tw = words + self.gauss.c_cwords[c]
+		let mut s = row0
+		while s < row0 + self.gauss.c_rows[c] {
+			if (s < first || s >= after) && self.gauss.kind[s] == 1 {
+				let idx = self.xor_block_index(s, pcol)
+				if idx != 0 {
+					sv_xor_add_words(self.gauss.bits, self.gauss.bits_at[s], table, idx * tw, span[0], span[1])
+					sv_xor_add_words(self.gauss.comb, self.gauss.comb_at[s], table, idx * tw + words, span[2], span[3])
+					if tpar[idx] {
+						self.gauss.odd[s] = !self.gauss.odd[s]
+					}
+					self.gauss.entry[s] = -1
+					self.gauss.full_level[s] = -1
+					self.gauss.stats.row_ops += 1
+					self.xor_enqueue(s as u32)
+				}
+			}
+			s += 1
+		}
+	}
+
+	/// Which of the block's pivot columns `pcol` row `s` holds, bit `j` for
+	/// `pcol[j]`.
+	fn xor_block_index(ref self, s: i64, pcol: ref Vec[i64]) -> i64 {
+		let sat = self.gauss.bits_at[s]
+		let mut idx = 0
+		let mut j = 0
+		while j < pcol.len() {
+			if (self.gauss.bits[sat + pcol[j] / 64] & sv_xor_bit(pcol[j])) != 0 {
+				idx += 1 << j
+			}
+			j += 1
+		}
+		return idx
+	}
+
+	/// Adds dense row `r` to dense row `s` of the same component.
+	fn xor_add_row(ref mut self, s: i64, r: i64, words: i64, cwords: i64) {
+		let at = self.gauss.bits_at[r]
+		let sat = self.gauss.bits_at[s]
+		let span = sv_xor_span(self.gauss.bits, at, words)
+		let mut k = span[0]
+		while k < span[1] {
+			self.gauss.bits[sat + k] = self.gauss.bits[sat + k] ^ self.gauss.bits[at + k]
+			k += 1
+		}
+		let cat = self.gauss.comb_at[r]
+		let scat = self.gauss.comb_at[s]
+		let cspan = sv_xor_span(self.gauss.comb, cat, cwords)
+		k = cspan[0]
+		while k < cspan[1] {
+			self.gauss.comb[scat + k] = self.gauss.comb[scat + k] ^ self.gauss.comb[cat + k]
+			k += 1
+		}
+		if self.gauss.odd[r] {
+			self.gauss.odd[s] = !self.gauss.odd[s]
+		}
+		self.gauss.entry[s] = -1
+		self.gauss.full_level[s] = -1
+		self.gauss.stats.row_ops += 1
+		self.xor_enqueue(s as u32)
+	}
+
 	/// Adds dense row `r` to every other live row of its component that
 	/// holds column `col`, so `col` is `r`'s alone; each changed row is
-	/// queued.
+	/// queued. Only the words from the first to the last nonzero one of
+	/// `r`'s columns and of its combination are added: at setup a row's
+	/// columns start at its basic one and its combination ends at its own
+	/// index, which halves the work there.
 	fn xor_clear_column(ref mut self, r: i64, col: i64) {
 		let c = self.gauss.comp[r]
 		let row0 = self.gauss.c_row0[c]
 		let rows = self.gauss.c_rows[c]
-		let words = self.gauss.c_words[c]
-		let cwords = self.gauss.c_cwords[c]
 		let at = self.gauss.bits_at[r]
 		let cat = self.gauss.comb_at[r]
+		let span = sv_xor_span(self.gauss.bits, at, self.gauss.c_words[c])
+		let cspan = sv_xor_span(self.gauss.comb, cat, self.gauss.c_cwords[c])
 		let w = col / 64
 		let bit = sv_xor_bit(col)
 		let mut s = row0
@@ -712,14 +1192,14 @@ impl SvSat {
 			if s != r && self.gauss.kind[s] == 1 {
 				let sat = self.gauss.bits_at[s]
 				if (self.gauss.bits[sat + w] & bit) != 0 {
-					let mut k = 0
-					while k < words {
+					let mut k = span[0]
+					while k < span[1] {
 						self.gauss.bits[sat + k] = self.gauss.bits[sat + k] ^ self.gauss.bits[at + k]
 						k += 1
 					}
 					let scat = self.gauss.comb_at[s]
-					k = 0
-					while k < cwords {
+					k = cspan[0]
+					while k < cspan[1] {
 						self.gauss.comb[scat + k] = self.gauss.comb[scat + k] ^ self.gauss.comb[cat + k]
 						k += 1
 					}
@@ -1311,12 +1791,12 @@ test "a gathered XOR with a clause of the wrong parity is rejected" {
 
 test "a gathered XOR one clause short is rejected" {
 	let out = sv_xor_test_gathered([SvStep::XorGather([0, 1, 2], true, [0, 1, 2])])
-	assert(out == "rejected at step 8: xor gather: 3 atoms need 4 clauses, not 3")
+	assert(out == "rejected at step 8: xor gather: the clauses forbid 3 of the 4 assignments of the other parity")
 }
 
 test "a gathered XOR naming a clause twice is rejected" {
 	let out = sv_xor_test_gathered([SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 2])])
-	assert(out == "rejected at step 8: xor gather: clause 2 forbids an assignment forbidden before")
+	assert(out == "rejected at step 8: xor gather: clause 2 forbids no assignment not forbidden before")
 }
 
 test "a gathered XOR is written and read back as text" {
@@ -1335,4 +1815,95 @@ test "a CNF that spells an XOR and its opposite is refuted by gathering" {
 	assert(s.gauss.stats.gathered == 2)
 	let v = sv_check(q, s.book.log.steps)
 	assert(v.ok)
+}
+
+// The XOR of atoms 0 to 2 of parity `odd`, one of its clauses strengthened
+// to the binary `¬a0 ∨ ¬a1`, then the four clauses of the opposite XOR.
+fn sv_xor_test_subsumed() -> SvQuery {
+	let mut q = sv_xor_test_spelled()
+	q.clauses[1] = [1, 3]
+	return q
+}
+
+test "a gathered XOR one of whose clauses is subsumed is accepted" {
+	let steps: Vec[SvStep] = [
+		SvStep::Input(0),
+		SvStep::Input(1),
+		SvStep::Input(2),
+		SvStep::Input(3),
+		SvStep::Input(4),
+		SvStep::Input(5),
+		SvStep::Input(6),
+		SvStep::Input(7),
+		SvStep::XorGather([0, 1, 2], true, [0, 2, 3, 1]),
+		SvStep::XorGather([0, 1, 2], false, [4, 5, 6, 7]),
+		SvStep::XorSum([8, 9]),
+		SvStep::XorClause([], [10]),
+	]
+	let v = sv_check(sv_xor_test_subsumed(), steps)
+	assert(v.ok)
+}
+
+test "a gathered XOR whose short clause forbids only what others did is rejected" {
+	let mut q = sv_xor_test_spelled()
+	q.clauses.push([1, 3])
+	let mut steps: Vec[SvStep] = []
+	for c in 0..<9 {
+		steps.push(SvStep::Input(c as u32))
+	}
+	steps.push(SvStep::XorGather([0, 1, 2], true, [0, 1, 2, 3, 8]))
+	let v = sv_check(q, steps)
+	assert(v.reason == "xor gather: clause 8 forbids no assignment not forbidden before")
+}
+
+test "a CNF whose XOR has a subsumed clause is refuted by gathering" {
+	let q = sv_xor_test_subsumed()
+	let mut s = sv_sat_xor_with(q, 300, 5) ?? return
+	let answer = s.solve(100)
+	assert(answer == SvSatAnswer::Unsat)
+	assert(s.gauss.stats.gathered == 2)
+	let v = sv_check(q, s.book.log.steps)
+	assert(v.ok)
+}
+
+// `n` atoms and the even XORs `xors`, no clauses.
+fn sv_xor_test_system(n: i64, xors: Vec[Vec[u32]]) -> SvQuery {
+	let mut atoms: Vec[SvAtom] = []
+	for _ in 0..<n {
+		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+	}
+	let mut list: Vec[SvXor] = []
+	for vars in xors {
+		let mut sorted = vars.clone()
+		sorted.sort()
+		list.push(SvXor { vars: sorted, odd: false })
+	}
+	return SvQuery { atoms: atoms, clauses: [], columns: 0, reals: [], xors: list }
+}
+
+test "a chain of XORs longer than a block is cut into blocks" {
+	let mut xors: Vec[Vec[u32]] = []
+	for i in 0..<40 {
+		xors.push([i as u32, (i + 1) as u32, (i + 2) as u32])
+	}
+	let mut s = sv_sat_xor_of(sv_xor_test_system(42, xors), 10) ?? return
+	assert(s.gauss.c_rows.len() == 4)
+	let answer = s.solve(100)
+	assert(answer == SvSatAnswer::Sat)
+}
+
+test "XORs coupled at random are one matrix from the first restart on" {
+	let mut xors: Vec[Vec[u32]] = []
+	for i in 0..<12 {
+		xors.push([i as u32, ((i + 5) % 12) as u32, ((i * 7 + 2) % 12) as u32])
+	}
+	let mut s = sv_sat_xor_of(sv_xor_test_system(12, xors), 4) ?? return
+	assert(s.gauss.c_rows.len() == 3)
+	assert(s.gauss.later.len() == 1)
+	s.xor_build_later()
+	assert(s.gauss.later.len() == 0)
+	assert(s.gauss.c_rows.len() == 4)
+	assert(s.gauss.c_rows[3] == 12)
+	let answer = s.solve(100)
+	assert(answer == SvSatAnswer::Sat)
 }

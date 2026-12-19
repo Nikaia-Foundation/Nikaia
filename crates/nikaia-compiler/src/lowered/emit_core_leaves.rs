@@ -748,6 +748,11 @@ impl EmitState {
             let a = match then_value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let b = match else_value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             if self.emit_stream_states(world, walk, out, host, condition, &a, &b, depth, flow, scope)? { return Ok(()); }
+            if self.emit_plain_variants(walk, out, &vec![a.clone(), b.clone()], "__NikaiaOneOf", false) {
+                self.emit_core_if_expr(world, walk, out, host, condition, then_block, else_block, depth, flow, scope, &tail)?;
+                out.push(" }");
+                return Ok(());
+            }
         }
         self.note_owned_either_tails(world, walk, then_block, else_block, &tail);
         out.push("if ");

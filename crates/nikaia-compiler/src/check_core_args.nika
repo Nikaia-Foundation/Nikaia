@@ -490,6 +490,22 @@ fn check_core_args_other[H: CheckHost](
 	if !lends {
 		lends = check_core_args_lent(world, callee, at)
 	}
+	// **A shared field of `self` handed to a parameter of the word inside**
+	// is copied out of it (Part I 6.2, #3521): `*self.c` takes nothing out of
+	// `self`, as `check_arguments` records for the emitter.
+	if !lends
+		&& at < expected.len() as i64
+		&& state.borrowing_self
+		&& check_core_field_of_self(world, arg) != null {
+		let found = check_core_expr(state, world, host, arg, span)
+		let through = state.seen_through(world, found)
+		if through != null {
+			let seen = through ?? return found
+			lends = !seen.is_open()
+				&& state.a_view_that_copies(world, seen)
+				&& unviewed_type(seen).fits(expected[at])
+		}
+	}
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
 	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.

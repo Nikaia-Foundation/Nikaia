@@ -151,7 +151,11 @@ impl CheckState {
 		if found.is_open() {
 			self.literal_receivers_take(want)
 		}
-		if self.fits_through_deref(world, found, want) {
+		// **A place widened only inside is refused here** (Part I 2.3,
+		// #3518): `check_widened_slot` marked it, and it fits only by a `T?`
+		// part nothing can construct.
+		let widened_inside = self.flow.widened_inside.remove(span.start as i64)
+		if !widened_inside && self.fits_through_deref(world, found, want) {
 			return
 		}
 		// A file's name made from text: the position recorded how (`wrap_for`,

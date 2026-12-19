@@ -82,11 +82,11 @@ fn main() throws {
 	let at = fs::scratch()
 	let dir = at.path().to_text()
 	fs::create_dir("target/fast", at; recursive: true)
-	fs::create_dir("lane", at)
 	fs::write("target/fast/nikaia", at, stub())
 	process::run("chmod", ["+x", f"{dir}/target/fast/nikaia"])
 	let quick = [("NIKAIA_DRIVE_WATCH_SECONDS", "3"), ("NIKAIA_DRIVE_WATCH_CHECK", "1")]
-	// A dry run: started detached, the watch ends with its DRY-RUN line.
+	// A dry run: started detached, the watch ends with its DRY-RUN line. The
+	// lane has no directory yet, as on a fresh container: the watch makes it.
 	watch(nikaia.clone(), script.clone(), dir.clone(), at, "dry run", "dry", quick.clone())
 	println("-- lane/driver.out")
 	println(fs::read_to_string("lane/driver.out", at).trim())

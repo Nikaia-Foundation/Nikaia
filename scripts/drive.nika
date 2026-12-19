@@ -7490,6 +7490,9 @@ fn drive_watch_start(dir: String, exe: String, args: Vec[String], why: String) -
 // at a time decides (DIR/driver.lock, taken over after 30 s from a watch that
 // died holding it). Its pid, "" when it could not be started.
 fn drive_watch_take(dir: String, exe: String, args: Vec[String]) -> String throws {
+	// A lane that never ran has no DIR yet (a fresh container: docs/briefs/
+	// is ignored by git); without it the lock's mkdir fails forever.
+	process::run("mkdir", ["-p", dir.clone()])
 	let lock = f"{dir}/driver.lock"
 	let mut tries: i64 = 0
 	while !process::run("mkdir", [lock.clone()]).ok {
