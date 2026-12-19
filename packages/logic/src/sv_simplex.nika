@@ -1387,26 +1387,39 @@ impl SvSimplex {
 
 	/// Pivots until every variable is inside its bounds (`Consistent`) or a
 	/// row shows they cannot be (`Conflict`).
+	///
+	/// The two stages hand the check to each other through `SvStaged`,
+	/// and this loop takes each hand-over, so a check that crosses between
+	/// `i64` and `BigInt` many times takes no stack frame per crossing
+	/// (#4065: they called each other, and a large case budget overflowed
+	/// the stack).
 	fn feasible(ref mut self, mut book: SvBook) -> SvChecked {
+		let mut end = SvStaged::Small(0)
 		if self.big_on {
 			// A new check: the tableau may go back to `i64` at once.
 			self.big_fresh = false
-			return self.big_feasible(0, book)
+			end = self.big_feasible(0, book)
 		}
-		return self.feasible_from(0, book)
+		while true {
+			end = match end {
+				SvStaged::Answer(answer) => return answer,
+				SvStaged::Small(count) => self.feasible_from(count, book),
+				SvStaged::Big(count, counted) => self.resume(counted, count, book),
+			}
+		}
 	}
 
 	/// `feasible` with `count` pivots of this check already taken (past
 	/// `i64`, before the tableau came back to it).
-	fn feasible_from(ref mut self, start: i64, mut book: SvBook) -> SvChecked {
+	fn feasible_from(ref mut self, start: i64, mut book: SvBook) -> SvStaged {
 		let mut count = start
 		while true {
 			let mut at = self.violated()
 			if at.row < 0 {
-				return SvChecked::Consistent
+				return SvStaged::Answer(SvChecked::Consistent)
 			}
 			if count >= self.pivot_limit {
-				return SvChecked::Unknown(LgUnknown::TooManyCases)
+				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
 			let mut pivoted = self.pivot_row(at, bland, book)
@@ -1416,8 +1429,8 @@ impl SvSimplex {
 					// A conflict whose lemma left `i64` (counted by
 					// `overflow`): on past it (#2707).
 					return match end {
-						SvChecked::Unknown(LgUnknown::Overflow) => self.resume(true, count, book),
-						else => end,
+						SvChecked::Unknown(LgUnknown::Overflow) => SvStaged::Big(count, true),
+						else => SvStaged::Answer(end),
 					}
 				},
 				SvPivoted::Left => {
@@ -1444,12 +1457,12 @@ impl SvSimplex {
 					// A conflict whose lemma left `i64` (counted by
 					// `overflow`): on past it (#2707).
 					return match end {
-						SvChecked::Unknown(LgUnknown::Overflow) => self.resume(true, count, book),
-						else => end,
+						SvChecked::Unknown(LgUnknown::Overflow) => SvStaged::Big(count, true),
+						else => SvStaged::Answer(end),
 					}
 				},
 				SvPivoted::Left => {
-					return self.resume(false, count, book)
+					return SvStaged::Big(count, false)
 				},
 			}
 			let b = at.var
@@ -1461,7 +1474,7 @@ impl SvSimplex {
 			let old = self.values[b].clone()
 			self.values[b] = target
 			if !self.refresh(b, old) {
-				return self.resume(false, count, book)
+				return SvStaged::Big(count, false)
 			}
 			count += 1
 			self.pivots += 1
@@ -2149,28 +2162,28 @@ impl SvSimplex {
 
 	/// `feasible` past `i64`, within `big_budget`, with `start` pivots of
 	/// this check already taken.
-	fn big_feasible(ref mut self, start: i64, mut book: SvBook) -> SvChecked {
+	fn big_feasible(ref mut self, start: i64, mut book: SvBook) -> SvStaged {
 		let mut count = start
 		while true {
 			// Back in `i64` once every row and value fits (#2671, #3437):
 			// the stage past it is the fallback, not the rest of the query.
 			if self.big_leave() {
-				return self.feasible_from(count, book)
+				return SvStaged::Small(count)
 			}
 			let at = self.big_violated()
 			if at.row < 0 {
-				return SvChecked::Consistent
+				return SvStaged::Answer(SvChecked::Consistent)
 			}
 			if self.big_work > self.big_budget {
-				return self.big_unknown()
+				return SvStaged::Answer(self.big_unknown())
 			}
 			if count >= self.pivot_limit {
-				return SvChecked::Unknown(LgUnknown::TooManyCases)
+				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
 			let j = self.big_entering(at.row, at.below, bland)
 			if j < 0 {
-				return self.big_conflict(at, book)
+				return SvStaged::Answer(self.big_conflict(at, book))
 			}
 			self.big_pivot(at.row, j)
 			let b = at.var
@@ -2185,17 +2198,17 @@ impl SvSimplex {
 
 	/// A step of `feasible` left `i64`: on past it (the overflow counted
 	/// where `counted` is false).
-	fn resume(ref mut self, counted: bool, count: i64, mut book: SvBook) -> SvChecked {
+	fn resume(ref mut self, counted: bool, count: i64, mut book: SvBook) -> SvStaged {
 		if !counted {
 			self.overflows += 1
 		}
 		if !self.big_enter() {
-			return self.big_unknown()
+			return SvStaged::Answer(self.big_unknown())
 		}
 		if self.cube_on {
 			// The values are made again in `BigInt`; the cube test gives up
 			// there, and the check goes on past `i64` after it.
-			return SvChecked::Unknown(LgUnknown::Overflow)
+			return SvStaged::Answer(SvChecked::Unknown(LgUnknown::Overflow))
 		}
 		return self.big_feasible(count, book)
 	}
@@ -3481,6 +3494,17 @@ struct SvBranch {
 	side: i64,
 	level: i64,
 	refuted: Vec[SvClause],
+}
+
+/// Where a stage of `feasible` ended: the check's answer, or a hand-over
+/// to the other stage with this check's pivots so far (#4065).
+enum SvStaged {
+	Answer(SvChecked),
+	/// A step left `i64`: on past it (`resume`), the overflow already
+	/// counted where the flag is set.
+	Big(i64, bool),
+	/// The tableau is back in `i64`.
+	Small(i64),
 }
 
 /// What pivoting one violated row gave `feasible`.

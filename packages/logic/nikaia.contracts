@@ -1281,7 +1281,7 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-signature = "(ref mut self, start: i64, mut book: SvBook) -> SvChecked"
+signature = "(ref mut self, start: i64, mut book: SvBook) -> SvStaged"
 
 [fn."SvSimplex::big_fractional"]
 sync = "inferred"
@@ -1468,7 +1468,7 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-signature = "(ref mut self, start: i64, mut book: SvBook) -> SvChecked"
+signature = "(ref mut self, start: i64, mut book: SvBook) -> SvStaged"
 
 [fn."SvSimplex::find_var"]
 pub = true
@@ -1706,7 +1706,7 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-signature = "(ref mut self, counted: bool, count: i64, mut book: SvBook) -> SvChecked"
+signature = "(ref mut self, counted: bool, count: i64, mut book: SvBook) -> SvStaged"
 
 [fn."SvSimplex::resumed"]
 sync = "inferred"
@@ -8166,6 +8166,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvStaged"]
+variants = ["Answer(SvChecked)", "Big(i64, bool)", "Small(i64)"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvStep"]
 pub = true
