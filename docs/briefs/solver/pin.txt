@@ -1,0 +1,3 @@
+binary: target/pin/solver/nikaia
+commit: 011d800b992244c9f93fdb3eaf4ecfca729d958c
+package: packages/logic
