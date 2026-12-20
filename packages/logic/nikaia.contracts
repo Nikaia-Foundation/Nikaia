@@ -3658,13 +3658,6 @@ touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
 signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
-[fn."lg_written"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["arena: borrowed"]
-signature = "(arena: ref TermArena, id: i64, shape: bool, turn: bool) -> String"
-
 [fn."moved_by"]
 sync = "inferred"
 panics = true
@@ -7727,10 +7720,11 @@ equates = true
 hashes = true
 
 [type."LgOrdered"]
-fields = ["shape: String", "named: String", "fact: i64"]
+fields = ["shape_at: i64", "named_at: i64", "end: i64", "fact: i64"]
 compares = true
 equates = true
 hashes = true
+copies = true
 
 [type."LgParsed"]
 fields = ["certificate: LgCertificate", "rest: String"]

@@ -9,43 +9,46 @@ pub struct LgNormal {
     pub names: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LgOrdered {
-    pub(crate) shape: String,
-    pub(crate) named: String,
+    pub(crate) shape_at: i64,
+    pub(crate) named_at: i64,
+    pub(crate) end: i64,
     pub(crate) fact: i64,
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
-    let mut ordered: Vec<LgOrdered> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut texts = String::with_capacity(nikaia_std::count::of(256 * (unsafe { nikaia_std::proven::add::<i64>(facts.len() as i64, 1) })));
+    let mut ordered: Vec<LgOrdered> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(facts.len() as i64), nikaia_std::block::place::Block);
     for fact in facts.iter() {
         let fact = *fact;
-        let shape = lg_written(arena, fact, true, true);
-        let named = lg_written(arena, fact, false, true);
+        let shape_at = texts.as_bytes().len() as i64;
+        lg_write(arena, fact, true, true, &mut texts);
+        let named_at = texts.as_bytes().len() as i64;
+        lg_write(arena, fact, false, true, &mut texts);
+        let end = texts.as_bytes().len() as i64;
         let mut seen = false;
-        for one in ordered.iter() { if one.named == named { seen = true; } }
+        for one in ordered.iter() {
+            let one = *one;
+            if nikaia_std::same!(nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::at(one.named_at..one.end)), unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (named_at) as usize, (end) as usize) }) { seen = true; }
+        }
         if !seen {
             let mut at = ordered.len() as i64;
-            while at > 0 && AsRef::<str>::as_ref(&(shape)) < AsRef::<str>::as_ref(&(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
-            ordered.insert_in(nikaia_std::count::of(at), LgOrdered { shape, named, fact }, nikaia_std::block::place::Block);
+            while at > 0 && unsafe { nikaia_std::proven::cut(&texts.as_bytes(), (shape_at) as usize, (named_at) as usize) } < nikaia_std::index::get(&texts.as_bytes(), nikaia_std::index::at(unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.shape_at..unsafe { nikaia_std::proven::read(&ordered, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.named_at)) { at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) }; }
+            ordered.insert_in(nikaia_std::count::of(at), LgOrdered { shape_at, named_at, end, fact }, nikaia_std::block::place::Block);
         }
     }
     #[allow(unused_mut)] let mut normal = LgNormal { arena: TermArena::empty(), facts: vec![], goal: 0, names: vec![] };
     let mut renamed: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut normal = normal;
     for one in ordered.iter() {
+        let one = *one;
         let copied = lg_copy(&mut normal, arena, one.fact, &mut renamed, true);
         normal.facts.push(copied);
     }
     normal.goal = lg_copy(&mut normal, arena, goal, &mut renamed, true);
     normal
-}
-
-pub(crate) fn lg_written(arena: &TermArena, id: i64, shape: bool, turn: bool) -> String {
-    let mut out = String::with_capacity(nikaia_std::count::of(128));
-    lg_write(arena, id, shape, turn, &mut out);
-    out
 }
 
 pub(crate) fn lg_write(arena: &TermArena, id: i64, shape: bool, turn: bool, out: &mut String) {
