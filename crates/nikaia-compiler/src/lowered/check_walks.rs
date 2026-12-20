@@ -344,7 +344,11 @@ pub(crate) fn check_walks_values_operations(state: &CheckState, stmts: &mut Vec<
         let typed = check_walks_typed(state, &value, words, walking);
         let found = accounted_beside(&Stmt::Expr(value), words, walking, &typed);
         match found {
-            Accounted::Operation(ref operation) => { out.push(operation.clone()); },
+            Accounted::Operation(ref operation) => {
+                let mut marked = operation.clone();
+                check_walks_mark_any_order(state, &mut marked.reaches);
+                out.push(marked);
+            },
             Accounted::NotAnOperation => { },
             _ => { return None; },
         }
@@ -567,7 +571,24 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
         let inside = match check_walks_task_operations(state, &option.value, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
+    check_walks_mark_any_order(state, &mut reaches);
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
+}
+
+#[inline(always)]
+pub(crate) fn check_walks_mark_any_order(state: &CheckState, reaches: &mut Vec<Reached>) {
+    for reached in reaches.iter_mut() {
+        if (*reached).kind != "lock" || !(*reached).write { continue; }
+        let name = match match (*reached).named.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let marked = match state.binding(&name) {
+            Some(ref bound) => state.flow.any_order_locks.contains(&bound.id),
+            None => false,
+        };
+        if marked { (*reached).how = String::from("any_order"); }
+    }
 }
 
 #[inline(always)]
