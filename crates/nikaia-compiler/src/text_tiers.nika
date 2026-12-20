@@ -10754,19 +10754,24 @@ fn lent_parameters(
 	mut positions: collections::BTreeMap[String, Kinds],
 ) -> collections::BTreeSet[String] {
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	// **One its callers hand only literals is the program's own static text
+	// already**, which needs no lifetime (ADR-text-representation-v2 D29): it
+	// is not lent, but it is no text of its own either, so a parameter handed
+	// back beside it stays lent (ADR-views-v5 D12, #3717): `if c { return a }
+	// return b` with `a` given `"ab"` leaves the caller's `b` usable.
+	let mut statics: collections::BTreeSet[String] = collections::BTreeSet()
 	for (from, _) in flows.lent_into {
-		// One its callers hand only literals is the program's own static
-		// text already, which needs no lifetime (ADR-text-representation-v2 D29).
 		let given = positions[from]?.clone() ?? no_kinds()
 		let named = flows.uses[from] ?? 0
 		let handed = flows.lent_uses[from] ?? 0
 		let argued = flows.arg_uses[from] ?? 0
-		if named == handed + argued
-			&& !flows.changed.contains(from)
-			&& !unlent.contains(from)
-			&& !lasting_tier(tier_of_kinds(given)) {
+		if named == handed + argued && !flows.changed.contains(from) && !unlent.contains(from) {
+			if lasting_tier(tier_of_kinds(given)) {
+				statics.insert(from.clone())
+			} else {
 				lent.insert(from.clone())
 			}
+		}
 	}
 	for (from, to) in flows.param_into {
 		if lent.contains(from)
@@ -10815,7 +10820,7 @@ fn lent_parameters(
 				|| flows.unwrappable.contains(to)
 				|| fixed_by_publishing_field(to, flows, declared)
 			for (other, target) in flows.lent_into {
-				if target == to && !lent.contains(other) {
+				if target == to && !lent.contains(other) && !statics.contains(other) {
 					kept = true
 				}
 			}

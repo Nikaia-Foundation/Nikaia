@@ -332,6 +332,12 @@ pub fn project_settings_unproved_checks(words: &ProjectWords, flag: Option<&str>
     })
 }
 
+pub fn project_settings_of_a_dependency(words: &ProjectWords) -> ProjectWords {
+    let mut changed = words.clone();
+    changed.unproved_checks = String::from("allow");
+    changed
+}
+
 pub fn project_settings_raw_sinks(words: &ProjectWords, flag: Option<&str>) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match match flag {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),

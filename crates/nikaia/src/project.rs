@@ -70,6 +70,9 @@ pub const WRAPPER_MARKER: &str = "NIKAIA_RUSTC_WRAPPER";
 /// The roots of the packages whose own test program is built (ADR-403 D4),
 /// for the wrapper, which lowers each with every item `pub`.
 const TESTS_OF_VAR: &str = "NIKAIA_TESTS_OF";
+/// The roots of the packages the entry depends on, for the wrapper, which
+/// lowers each at `unproved-checks = "allow"` (Part III, `unproved-checks`).
+const DEPENDENCIES_VAR: &str = "NIKAIA_DEPENDENCIES";
 // The switches' variables (`TARGET_VAR` .. `CPU_VAR`) are
 // `project_settings.nika`'s, which writes and reads them.
 
@@ -1577,20 +1580,13 @@ fn check_unit_of(
     facts: Option<&mut Option<check::CheckFacts>>,
     before: Option<check::Checked>,
 ) -> Result<String> {
-    // **A dependency's unit is checked as its own package writes it**
-    // (issue #159). The program's
-    // contracts are the right ledger for the program's own files and the
-    // wrong one for a package's: absorbing qualified its keys *and the
-    // types inside them*, and the package's file writes the bare word.
-    // `Program::as_its_own` is the ledger that package was inferred
-    // with, kept rather than reconstructed.
-    let contracts = match &unit.package {
-        Some(package) => program
-            .as_its_own
-            .get(package)
-            .unwrap_or(&program.contracts),
-        None => &checking.promised,
-    };
+    // Which ledger (issue #159) is Nikaia's (`project_check.nika`).
+    let contracts = nikaia_compiler::project_check::project_check_contracts_of(
+        unit.package.as_deref(),
+        &program.as_its_own,
+        &program.contracts,
+        &checking.promised,
+    );
     crate::proofs::for_unit(&unit.path, &unit.source, unit.package.is_some(), || {
         check(
             &unit.parsed,
@@ -1601,12 +1597,9 @@ fn check_unit_of(
             &unit.source,
             &settings.words.refuted_claims,
             &settings.words.unproved_claims,
-            // A dependency is built at `allow` (ADR-prover-refusals-v1 D5).
-            if unit.package.is_none() {
-                &settings.words.unproved_checks
-            } else {
-                "allow"
-            },
+            // A dependency's `allow` (ADR-prover-refusals-v1 D5) is decided
+            // in `project_check_check`.
+            &settings.words.unproved_checks,
             &settings.words.raw_sinks,
             &settings.words.allow,
             unit.package.as_deref().unwrap_or(""),
@@ -2883,19 +2876,20 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 self.package_facts,
             )
         });
-        // **A package within `std` is checked as `std` is** (#1976): `assume`
-        // refused, `std`'s helpers reached.
-        let mut checked = checked;
-        if self.foreign.within_std {
-            check::refuse_assumes_in_std(&mut checked);
-            check::allow_std_helpers_in_std(&mut checked);
-        }
-        // **A package's own test programs see its private names** (ADR-403 D1).
-        if !self.tested.is_empty() {
-            check::allow_privates_in_own_tests(&mut checked, self.tested);
-        }
         *self.facts.borrow_mut() = Some(checked.facts);
         checked.findings
+    }
+
+    fn adjusted(&self, walked: &[check::Finding]) -> Vec<check::Finding> {
+        match &*self.facts.borrow() {
+            Some(facts) => project_check::project_check_adjusted(
+                walked.iter().cloned().collect(),
+                facts,
+                self.foreign.within_std,
+                self.tested,
+            ),
+            None => walked.iter().cloned().collect(),
+        }
     }
 
     fn unproved_checks(&self, source: &str, refuses: bool) -> Vec<check::Finding> {
@@ -5046,6 +5040,9 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         if at != 0 {
             let mut changed = settings.clone();
             changed.build.counts_heap = false;
+            // **A dependency is built at `allow`** (Part III,
+            // `unproved-checks`): the level is the package built's.
+            changed.words = project_settings::project_settings_of_a_dependency(&changed.words);
             // **A package's own test program reaches its private names**
             // ([ADR-403](../../docs/specification/adr/adr-403.md) D4): the
             // package is lowered for it with every item `pub`, under a key of
@@ -5316,6 +5313,21 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .collect();
         if !tested.is_empty() {
             env.push((TESTS_OF_VAR.to_text(), tested.join("\u{1f}").to_text()));
+        }
+        // **The packages the entry depends on** (Part III, `unproved-checks`):
+        // the wrapper lowers them at `allow`, as `lower_member` does.
+        let dependencies: Vec<String> = self
+            .members
+            .borrow()
+            .iter()
+            .skip(1)
+            .map(|member| canonical(&member.root).display().to_text())
+            .collect();
+        if !dependencies.is_empty() {
+            env.push((
+                DEPENDENCIES_VAR.to_text(),
+                dependencies.join("\u{1f}").to_text(),
+            ));
         }
         env
     }
@@ -5793,6 +5805,19 @@ fn wrapper_lower(
             .to_string_lossy()
             .split('\u{1f}')
             .any(|each| each == root.as_str());
+    }
+    // **A dependency is built at `allow`** (Part III, `unproved-checks`):
+    // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
+    if let (Some(root), Some(dependencies)) = (manifest.root(), std::env::var_os(DEPENDENCIES_VAR))
+    {
+        let root = canonical(root).display().to_text();
+        if dependencies
+            .to_string_lossy()
+            .split('\u{1f}')
+            .any(|each| each == root.as_str())
+        {
+            settings.words = project_settings::project_settings_of_a_dependency(&settings.words);
+        }
     }
     // **The packages, found the same way the project build finds
     // them**: the manifest above the `.nika` path Cargo handed over,

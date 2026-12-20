@@ -1,0 +1,43 @@
+// A nested `match` handing on a copied part of a lent enum parameter keeps nothing of it (#3716)
+// ADR-views-v5 D1: an arm that hands on a copied part (a `bool`, an `i64`)
+// takes nothing of the parameter it takes apart, so `off` is still the
+// caller's after each call.
+enum F { On(bool, i64), Wrap(F), Named { flag: bool, n: i64 } }
+
+fn counted(g: F) -> bool {
+	return match g {
+		F::Wrap(inner) => match inner { F::On(flag, _) => flag, else => false },
+		else => false,
+	}
+}
+
+fn let_bound(g: F) -> bool {
+	return match g {
+		F::Wrap(inner) => {
+			let x = match inner { F::On(flag, _) => flag, else => false }
+			x
+		},
+		else => false,
+	}
+}
+
+fn named(g: F) -> i64 {
+	return match g {
+		F::Wrap(inner) => match inner { F::Named { n, .. } => n, else => 0 },
+		else => 0,
+	}
+}
+
+fn plain(g: F) -> bool {
+	return match g { F::On(flag, _) => flag, else => false }
+}
+
+fn main() throws {
+	let off = F::Wrap(F::On(false, 0))
+	println(counted(off))
+	println(let_bound(off))
+	println(plain(off))
+	let some = F::Wrap(F::Named { flag: true, n: 7 })
+	println(named(some))
+	println(named(some))
+}

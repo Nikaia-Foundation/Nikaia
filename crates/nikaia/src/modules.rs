@@ -810,26 +810,25 @@ impl Program {
         build: crate::emit::Build,
         reads: &crate::assets::Reads,
     ) -> Result<crate::emit::Lowered> {
-        // In Nikaia (`modules_emit_reading`, ADR-294, #125): the trust
-        // decision, the header and the loop over the program's own units.
+        // In Nikaia (`modules_emit_reading`, ADR-294, #125, #4160): the
+        // trust decision, the header, the order the units are emitted in,
+        // the entry, the refusal's line and where the source map lies.
         let host = EmitHost {
             program: self,
             build,
             reads,
             beside: self.units.iter().map(|unit| &unit.parsed).collect(),
-            map: RefCell::new(crate::emit::SourceMap::default()),
-            published: RefCell::new(BTreeMap::new()),
+            errors: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
-            ahead: RefCell::new(None),
         };
-        let rust = collecting::modules_emit_reading(
+        let emitted = collecting::modules_emit_reading(
             &host,
             &packages_of(&self.units),
             &self.shown_paths(),
             &self.sources(),
         );
-        let rust = match rust {
-            Ok(rust) => rust,
+        let emitted = match emitted {
+            Ok(emitted) => emitted,
             Err(error) => {
                 return Err(host
                     .failed
@@ -838,9 +837,9 @@ impl Program {
             }
         };
         Ok(crate::emit::Lowered {
-            rust,
-            map: host.map.into_inner(),
-            published: host.published.into_inner(),
+            rust: emitted.rust,
+            map: crate::emit::SourceMap::from_parts(emitted.entries, emitted.checks),
+            published: emitted.published,
         })
     }
 }
@@ -957,8 +956,9 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
 }
 
 /// **What emitting a program asks of the compiler** (M3b): the emitter over
-/// one unit, and the source map and published names it fills, kept here for
-/// [`crate::emit::Lowered`]; the refusal of the unit that did not lower.
+/// one unit or over several on every core, handed through
+/// (ADR-platform-layer-v1 D2, #4160); the error of each unit that did not
+/// lower, and the one `modules_emit_reading` names the program's.
 struct EmitHost<'a> {
     program: &'a Program,
     build: crate::emit::Build,
@@ -968,16 +968,8 @@ struct EmitHost<'a> {
     /// asked the same question — a unit lowered against fewer files than it
     /// was checked against would refuse an item the check accepted.
     beside: Vec<&'a Parsed>,
-    map: RefCell<crate::emit::SourceMap>,
-    published: RefCell<BTreeMap<String, crate::prove::Published>>,
+    errors: RefCell<BTreeMap<usize, anyhow::Error>>,
     failed: RefCell<Option<anyhow::Error>>,
-    /// **Every own unit emitted at once** (#3112): the first [`emit_unit`]
-    /// emits them all on every core, and each call takes its unit's in the
-    /// units' order, so the source map and the first refusal are the ones
-    /// the serial loop made.
-    ///
-    /// [`emit_unit`]: collecting::ModulesEmitHost::emit_unit
-    ahead: RefCell<Option<BTreeMap<usize, Result<crate::emit::Lowered>>>>,
 }
 
 impl EmitHost<'_> {
@@ -990,32 +982,53 @@ impl EmitHost<'_> {
             .collect()
     }
 
-    /// **The package's own units, emitted on every core** (#3112), the
-    /// largest first, with the build's book open on each worker
-    /// (`proofs::in_parallel`). `nikaia lsp` collects what it is told in the
-    /// order it is told, so there each unit waits for its turn.
-    fn emit_ahead(&self, provenance: crate::contracts::Provenance) {
-        if self.ahead.borrow().is_some() || crate::diagnostics::is_collecting() {
-            return;
+    /// The program's own files, for the questions asked in them.
+    fn own_files(&self) -> Vec<(PathBuf, String)> {
+        self.program
+            .units
+            .iter()
+            .filter(|u| u.package.is_none())
+            .map(|u| (u.path.clone(), u.source.clone()))
+            .collect()
+    }
+
+    /// The body handed to Nikaia: the error kept here, its refusal's byte
+    /// and message (`diagnostics::refusal_at`) or its text handed on.
+    fn handed(
+        &self,
+        at: usize,
+        body: Result<crate::emit::Lowered>,
+    ) -> collecting::ModulesUnitEmitted {
+        let mut emitted = collecting::ModulesUnitEmitted {
+            rust: String::new(),
+            entries: Default::default(),
+            checks: Default::default(),
+            published: BTreeMap::new(),
+            refused_at: None,
+            error: None,
+        };
+        match body {
+            Ok(body) => {
+                let (entries, checks) = body.map.into_parts();
+                emitted.rust = body.rust;
+                emitted.entries = entries;
+                emitted.checks = checks;
+                emitted.published = body.published;
+            }
+            Err(error) => {
+                let said = format!("{error:#}");
+                let refusal = crate::diagnostics::refusal_at(&error);
+                emitted.refused_at = refusal.as_ref().map(|(byte, _)| *byte as i64);
+                emitted.error = Some(refusal.map_or(said, |(_, message)| message));
+                self.errors.borrow_mut().insert(at, error);
+            }
         }
-        let own: Vec<usize> = (0..self.program.units.len())
-            .filter(|at| self.program.units[*at].package.is_none())
-            .collect();
-        let mut order: Vec<usize> = (0..own.len()).collect();
-        order.sort_by_key(|k| {
-            std::cmp::Reverse(self.program.units[own[*k]].parsed.program.items.len())
-        });
-        let program = self.program;
-        let beside = &self.beside;
-        let (build, reads) = (self.build, self.reads);
-        let done = crate::proofs::in_parallel(&order, None, |k| {
-            unit_body(program, beside, build, reads, provenance, own[k])
-        });
-        *self.ahead.borrow_mut() = Some(own.into_iter().zip(done).collect());
+        emitted
     }
 }
 
-/// The body of unit `at` as the emitter writes it, in its file.
+/// The body of unit `at` as the emitter writes it, in its file, the
+/// generated `fn main` written from it where it is the `entry`.
 fn unit_body(
     program: &Program,
     beside: &[&Parsed],
@@ -1023,6 +1036,7 @@ fn unit_body(
     reads: &crate::assets::Reads,
     provenance: crate::contracts::Provenance,
     at: usize,
+    entry: bool,
 ) -> Result<crate::emit::Lowered> {
     let unit = &program.units[at];
     crate::proofs::for_unit(&unit.path, &unit.source, false, || {
@@ -1033,9 +1047,7 @@ fn unit_body(
             provenance,
             &program.contracts,
             &program.described,
-            // The entry is the only file ADR-303 D4's generated `fn main`
-            // may be written from.
-            at == 0,
+            entry,
             reads,
             program.checked_facts.get(&at).cloned(),
             program
@@ -1048,23 +1060,31 @@ fn unit_body(
 }
 
 impl collecting::ModulesEmitHost for EmitHost<'_> {
-    fn trust(&self) -> crate::contracts::Provenance {
-        let package = self.own();
-        // Each question the package's ledger walk asks, in its file.
-        let files = self
-            .program
-            .units
-            .iter()
-            .filter(|u| u.package.is_none())
-            .map(|u| (u.path.clone(), u.source.clone()))
-            .collect();
-        crate::proofs::with_units(files, || match &self.program.own_checked {
-            Some(checked) => {
-                crate::contracts::trust::analyse_package_checked(&package, std_ledger(), checked)
-            }
-            None => crate::contracts::trust::analyse_package(&package, std_ledger()),
+    fn trust_checked(&self) -> crate::contracts::Provenance {
+        let checked = self.program.own_checked.as_ref().expect("checked units");
+        crate::proofs::with_units(self.own_files(), || {
+            crate::contracts::trust::analyse_package_checked(&self.own(), std_ledger(), checked)
         })
         .provenance
+    }
+
+    fn trust_unchecked(&self) -> crate::contracts::Provenance {
+        crate::proofs::with_units(self.own_files(), || {
+            crate::contracts::trust::analyse_package(&self.own(), std_ledger())
+        })
+        .provenance
+    }
+
+    fn has_own_checked(&self) -> bool {
+        self.program.own_checked.is_some()
+    }
+
+    fn is_collecting(&self) -> bool {
+        crate::diagnostics::is_collecting()
+    }
+
+    fn unit_items(&self, at: i64) -> i64 {
+        self.program.units[at as usize].parsed.program.items.len() as i64
     }
 
     fn keyed_functions(&self, package: &str) -> Vec<String> {
@@ -1110,57 +1130,60 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         &self,
         at: i64,
         provenance: &crate::contracts::Provenance,
-        offset: i64,
-    ) -> std::result::Result<String, Box<dyn std::error::Error>> {
+        entry: bool,
+    ) -> collecting::ModulesUnitEmitted {
         let at = at as usize;
-        let unit = &self.program.units[at];
-        self.emit_ahead(*provenance);
-        let ahead = self
-            .ahead
-            .borrow_mut()
-            .as_mut()
-            .and_then(|all| all.remove(&at));
-        let body = match ahead {
-            Some(body) => body,
-            None => unit_body(
-                self.program,
-                &self.beside,
-                self.build,
-                self.reads,
+        let body = unit_body(
+            self.program,
+            &self.beside,
+            self.build,
+            self.reads,
+            *provenance,
+            at,
+            entry,
+        );
+        self.handed(at, body)
+    }
+
+    fn emit_all(
+        &self,
+        units: &[(i64, bool)],
+        provenance: &crate::contracts::Provenance,
+    ) -> Vec<collecting::ModulesUnitEmitted> {
+        // Started in the order given, answered in it (`in_parallel` answers
+        // by index).
+        let order: Vec<usize> = (0..units.len()).collect();
+        let (program, beside) = (self.program, &self.beside);
+        let (build, reads) = (self.build, self.reads);
+        let done = crate::proofs::in_parallel(&order, None, |k| {
+            let (at, entry) = units[k];
+            unit_body(
+                program,
+                beside,
+                build,
+                reads,
                 *provenance,
-                at,
-            ),
-        }
-        // **A refusal from the lowering gets its line here**
-        // ([ADR-171](../../../docs/specification/adr/adr-171.md) D2), which
-        // is the one place that has both the byte and the file: the
-        // lowering knows the statement and not the path, and whoever
-        // catches the error at the top knows neither.
-        .map_err(|error| match crate::diagnostics::refusal_at(&error) {
-            Some((byte, message)) => {
-                crate::diagnostics::refuse(crate::diagnostics::render_refusal(
-                    &message,
-                    byte,
-                    &unit.path.display().to_text(),
-                    &unit.source,
-                ))
-            }
-            None => error,
+                at as usize,
+                entry,
+            )
         });
-        match body {
-            Ok(body) => {
-                self.map
-                    .borrow_mut()
-                    .extend(body.map.placed(offset as usize, at));
-                self.published.borrow_mut().extend(body.published);
-                Ok(body.rust)
-            }
-            Err(error) => {
-                let said = format!("{error:#}");
-                *self.failed.borrow_mut() = Some(error);
-                Err(said.into())
-            }
-        }
+        units
+            .iter()
+            .zip(done)
+            .map(|((at, _), body)| self.handed(*at as usize, body))
+            .collect()
+    }
+
+    fn render_refusal(&self, message: &str, at: i64, path: &str, source: &str) -> String {
+        crate::diagnostics::render_refusal(message, at as usize, path, source)
+    }
+
+    fn fail(&self, at: i64, rendered: Option<&str>) {
+        let error = self.errors.borrow_mut().remove(&(at as usize));
+        *self.failed.borrow_mut() = match rendered {
+            Some(rendered) => Some(crate::diagnostics::refuse(rendered.to_text())),
+            None => error,
+        };
     }
 
     fn has_main(&self) -> bool {
@@ -1169,18 +1192,6 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
             matches!(&item.node, crate::ast::Item::Fn { name: Some(name), .. }
                 if entry.text(*name) == "main")
         })
-    }
-
-    fn map_checks(&self) -> Vec<nikaia_compiler::emit_out::EmitCheck> {
-        self.map.borrow().checks().iter().cloned().collect()
-    }
-
-    fn map_rows(&self) -> Vec<(i64, i64, i64)> {
-        self.map
-            .borrow()
-            .rows()
-            .map(|(at, from, unit)| (at as i64, from as i64, unit as i64))
-            .collect()
     }
 }
 
