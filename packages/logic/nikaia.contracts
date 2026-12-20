@@ -8017,6 +8017,13 @@ equates = true
 hashes = true
 copies = true
 
+[type."SvApp"]
+pub = true
+fields = ["pub col: u32", "pub func: u32", "pub args: Vec[u32]"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvAsserted"]
 pub = true
 fields = ["bound: SvBound", "src: SvSrc"]
@@ -8494,7 +8501,7 @@ copies = true
 
 [type."SvQuery"]
 pub = true
-fields = ["atoms: Vec[SvAtom]", "clauses: Vec[Vec[u32]]", "columns: u32", "reals: Vec[u32]", "xors: Vec[SvXor]"]
+fields = ["atoms: Vec[SvAtom]", "clauses: Vec[Vec[u32]]", "columns: u32", "reals: Vec[u32]", "xors: Vec[SvXor]", "apps: Vec[SvApp]"]
 compares = true
 equates = true
 hashes = true
