@@ -98,6 +98,8 @@ and on parsing bytes, C because every network program needs the type.
 * Whether `std::net` itself is written in Nikaia over system calls (socket,
   connect, bind, accept, a readiness registration as primitives), so that a
   `net::IpAddr` goes straight into the platform's `sockaddr` and the
-  conversion of D3 disappears. That is asked in its own decision issue.
+  conversion of D3 disappears. Decided since in
+  [ADR-net-syscalls-v1](adr-net-syscalls-v1.md) (2026-12-19): yes, and the
+  conversion of D3 goes away once it is built.
 * Networks and prefixes as a type of their own (`ip_network` in Python): asked
   when a program needs more than `mask`.

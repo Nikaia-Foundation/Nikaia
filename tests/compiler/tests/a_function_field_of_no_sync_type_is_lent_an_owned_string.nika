@@ -11,7 +11,7 @@ struct W {
 }
 
 fn len(s: String) -> i64 {
-    return s.len()
+    return s.bytes.len()
 }
 
 fn made() -> String {
@@ -31,7 +31,7 @@ fn main() throws {
     println(g)
     println(h.f(made()))
     println(through(h.clone(), g))
-    let w = W { h: H { f: fn(s) { s.len() + 1 } } }
+    let w = W { h: H { f: fn(s) { s.bytes.len() + 1 } } }
     println(w.h.f(g))
     let hs = [h]
     println(hs[0].f(g))

@@ -14,7 +14,7 @@ grammar Fixed {
     entry rule indent -> i64 = n:count(" ") until(eof) eof -> { n * 10 }
 
     // fewer than `limit` dots, then a `!`
-    entry rule dots(limit: i64) -> i64 = d:text("."{0, limit - 1}) "!" eof -> { d.len() as i64 }
+    entry rule dots(limit: i64) -> i64 = d:text("."{0, limit - 1}) "!" eof -> { d.bytes.len() as i64 }
 }
 
 fn main() throws {

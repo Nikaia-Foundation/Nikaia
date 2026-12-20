@@ -17,7 +17,7 @@ fn root() -> String throws {
 
 fn toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return f"{repo}/target/fast/nikaia"
 }
 
@@ -110,7 +110,7 @@ impl Named {
 		return self.name
 	}
 	pub fn size(self) -> i64 sync {
-		return self.name.len()
+		return self.name.bytes.len()
 	}
 }
 impl Class {

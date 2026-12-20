@@ -14,7 +14,7 @@ struct Lim {
 grammar Words {
 	@stream entry rule items(lim: Lim) -> Item = opened group(lim.depth)* "."* eof
 	rule opened = "" -> { emit Item { word: "open" } }
-	rule group(d: i64) = w:until(";") ";" -> { emit Item { word: f"{w} {w.len()} {d}" } }
+	rule group(d: i64) = w:until(";") ";" -> { emit Item { word: f"{w} {w.bytes.len()} {d}" } }
 }
 
 fn walk(text: String, lim: Lim) -> i64 throws {

@@ -14,7 +14,7 @@ fn main() throws {
     let t = Tally { counts: m }
     let mut n = 0
     for (k, v) in t.counts.drain() {
-        n += v + k.len()
+        n += v + k.bytes.len()
     }
     println(f"{n}")
 

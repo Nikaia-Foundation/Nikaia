@@ -10,7 +10,7 @@ fn pick(h: ref Holder, c: bool, n: i64) -> i64 throws {
         x = f"a{n}"
     }
     println(x)
-    return x.len()
+    return x.bytes.len()
 }
 
 fn main() throws {

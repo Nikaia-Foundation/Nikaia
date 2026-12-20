@@ -1,0 +1,65 @@
+// A `for` over a plain `Array[T]` parameter binds `T` as one over `ref
+// Array[T]` or a local view does (#4137, ADR-views-v5 D11): a number, a
+// `bool` is read out of the view, a `String` stays a view of it.
+fn sum(mut out: Vec[i64], more: Array[i64]) -> i64 {
+	let mut s = 0
+	for n in more {
+		out.push(n)
+		s += n
+	}
+	s
+}
+
+fn halves(mut out: Vec[f64], more: Array[f64]) {
+	for x in more {
+		out.push(x / 2.0)
+		out.push(x)
+	}
+}
+
+fn flags(mut out: Vec[bool], more: Array[bool]) {
+	for b in more {
+		out.push(!b)
+		out.push(b)
+	}
+}
+
+fn words(mut out: Vec[String], more: Array[String]) -> i64 {
+	let mut bytes = 0
+	for w in more {
+		bytes += w.bytes.len()
+		out.push(w.clone())
+	}
+	bytes
+}
+
+fn main() throws {
+	let ns: Vec[i64] = [1, 2, 3, 4]
+	let mut got: Vec[i64] = []
+	let total = sum(got, ns[1..<4])
+	println(f"{total} {got.len()}")
+
+	let xs: Vec[f64] = [1.0, 3.0]
+	let mut ys: Vec[f64] = []
+	halves(ys, xs[0..<2])
+	println(f"{ys[0]} {ys[3]}")
+
+	let bs: Vec[bool] = [true, false, true]
+	let mut cs: Vec[bool] = []
+	flags(cs, bs[1..<3])
+	println(f"{cs.len()} {cs[0]} {cs[1]}")
+
+	let ws: Vec[String] = ["ab", "cde", "f"]
+	let mut kept: Vec[String] = []
+	let bytes = words(kept, ws[0..<2])
+	println(f"{bytes} {kept[1]}")
+
+	// A local view of a run, walked: each byte read out of it.
+	let piece: Vec[u8] = [104, 101, 108, 108, 111]
+	let view = piece[2..<5]
+	let mut out: Vec[u8] = []
+	for b in view {
+		out.push(b)
+	}
+	println(f"{out.len()} {out[0]}")
+}

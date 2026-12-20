@@ -26,7 +26,7 @@ fn made() -> P {
 fn main() throws {
     let h = H { p: P { name: "abc" }, k: K::A("z"), items: [1, 2] }
     let q = h.p
-    println(q.name.len())
+    println(q.name.bytes.len())
     println(eat(q.clone()))
     let k = h.k
     println(eat_k(k.clone()))

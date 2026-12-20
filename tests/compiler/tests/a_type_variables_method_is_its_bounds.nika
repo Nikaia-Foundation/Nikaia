@@ -12,7 +12,7 @@ struct Fixed {
 
 impl Count for Fixed {
     fn count(self) -> i64 {
-        return self.text.len()
+        return self.text.bytes.len()
     }
 }
 

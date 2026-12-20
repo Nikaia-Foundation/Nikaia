@@ -17,15 +17,15 @@ fn few(requests: i64) -> String {
 fn main() throws {
     let _first = io::read_line()
     let mut start = mem::allocations()
-    let lengths = io::lines().take(99).map(fn(l) { l.len() }).collect()
+    let lengths = io::lines().take(99).map(fn(l) { l.bytes.len() }).collect()
     println(f"map: {lengths.len() + 1} lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
-    let long = io::lines().take(100).filter(fn(l) { l.len() > 60 }).count()
+    let long = io::lines().take(100).filter(fn(l) { l.bytes.len() > 60 }).count()
     println(f"filter: {long} long lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
-    let widths = io::lines().take(50).filter(fn(l) { l.len() > 60 }).map(fn(l) { l.len() }).collect()
+    let widths = io::lines().take(50).filter(fn(l) { l.bytes.len() > 60 }).map(fn(l) { l.bytes.len() }).collect()
     println(f"filter then map: {widths.len()} long lines, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
@@ -34,6 +34,6 @@ fn main() throws {
 
     start = mem::allocations()
     let seen = io::lines().any(fn(l) { l.starts_with("line 0280") })
-    let bytes = io::lines().fold(0, fn(sum, l) { sum + l.len() })
+    let bytes = io::lines().fold(0, fn(sum, l) { sum + l.bytes.len() })
     println(f"any: {seen}, the rest: {bytes} bytes, {few(mem::allocations() - start)}")
 }

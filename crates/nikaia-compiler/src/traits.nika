@@ -149,7 +149,7 @@ pub fn described_trait(library: ref Ledger, named: ref String) -> bool sync {
 	let methods = library.traits[named] ?? return false
 	for method in methods {
 		let contract = library.functions[f"{named}::{method}"] ?? continue
-		if contract.rust_signature.len() > 0 {
+		if !contract.rust_signature.is_empty() {
 			return true
 		}
 	}

@@ -12,7 +12,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -25,7 +25,7 @@ fn inferred(trace: ref fs::Root) -> String throws {
 		"sh",
 		["-c", f"grep ' ledger inferred' {trace.path().to_text()} | sort; rm -f {trace.path().to_text()}"],
 	).stdout.trim().clone()
-	if said.len() == 0 { return "none inferred" }
+	if said.is_empty() { return "none inferred" }
 	return said.replace("\n", ", ")
 }
 

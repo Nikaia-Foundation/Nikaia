@@ -3,7 +3,7 @@
 use std::text
 
 fn length(s: String) -> i64 {
-	return s.len()
+	return s.bytes.len()
 }
 
 fn shown(s: String) -> String {

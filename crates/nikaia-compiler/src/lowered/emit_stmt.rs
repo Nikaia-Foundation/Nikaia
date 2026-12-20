@@ -1520,7 +1520,7 @@ impl EmitState {
             attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))]\n{}", joined, indent);
             apart = format!("\n{}", indent);
         }
-        let at = unsafe { nikaia_std::proven::sub::<i64>(mark + written.len() as i64, head.len() as i64) };
+        let at = unsafe { nikaia_std::proven::sub::<i64>(mark + written.as_bytes().len() as i64, head.as_bytes().len() as i64) };
         let handed = emit_kani_handed((found.changes).as_ref(), lets, &walk.kani_lets);
         if handed.is_none() || !emit_kani_closable(head) {
             out.insert_at(at, &attribute);

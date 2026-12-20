@@ -4,7 +4,7 @@
 // already a `T?` stay as written.
 fn pair(p: (String?, i64)) -> i64 { p.1 }
 
-fn measure(p: (String?, i64?)) -> i64 { (p.0?.len() ?? 0) + (p.1 ?? 0) }
+fn measure(p: (String?, i64?)) -> i64 { (p.0?.bytes?.len() ?? 0) + (p.1 ?? 0) }
 
 fn back(s: String) -> (String?, i64) {
     return (s, 2)

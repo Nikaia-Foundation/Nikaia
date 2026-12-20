@@ -20,7 +20,7 @@ fn total(pages: Vec[Page]) -> i64 {
     for f in pages {
         for i in 0..<f.lines.len() {
             let line = f.lines[i].clone()
-            n += line.len()
+            n += line.bytes.len()
         }
     }
     return n

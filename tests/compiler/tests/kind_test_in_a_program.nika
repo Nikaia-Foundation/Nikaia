@@ -5,7 +5,7 @@
 
 fn size[K](k: K) -> i64 sync {
 	return match K::kind {
-		Text => k.len(),
+		Text => k.bytes.len(),
 		Bytes => k.len() + 100,
 		I64 => k,
 		F64 => k as i64,
@@ -29,7 +29,7 @@ fn flag[K](k: K) -> i64 sync {
 
 fn guarded[K](k: K) -> String sync {
 	return match K::kind {
-		Text if k.len() > 3 => "long text",
+		Text if k.bytes.len() > 3 => "long text",
 		Text => "short text",
 		else => "other",
 	}

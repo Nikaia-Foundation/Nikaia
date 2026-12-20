@@ -5,6 +5,6 @@ use std::io
 
 fn main() throws {
     let s = io::lines().take(4)
-    let t = s.filter(fn(l) { l.len() > 1 }).map(fn(l) { l.len() * 2 })
+    let t = s.filter(fn(l) { l.bytes.len() > 1 }).map(fn(l) { l.bytes.len() * 2 })
     println(f"{t.fold(0, fn(sum, n) { sum + n })}")
 }

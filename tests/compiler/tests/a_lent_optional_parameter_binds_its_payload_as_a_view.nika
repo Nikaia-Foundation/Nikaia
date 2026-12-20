@@ -4,7 +4,7 @@
 fn size(name: String?) -> i64 {
     return match name {
         null => 0,
-        text => text.len() as i64,
+        text => text.bytes.len() as i64,
     }
 }
 

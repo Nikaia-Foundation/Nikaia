@@ -15,7 +15,7 @@ fn parse(text: String) -> i64 {
 fn total(l: ref Vec[String]) -> i64 {
 	let mut n = 0
 	for x in l {
-		n = n + x.len()
+		n = n + x.bytes.len()
 	}
 	return n
 }

@@ -1,4 +1,4 @@
-warning[NK1383]: `len()` on text does not say what it counts.
+error[NK1383]: `len()` on text does not say what it counts.
   --> tests/len_on_text_is_refused.nika:8:13
    |
  8 |     println(s.len())
@@ -6,3 +6,4 @@ warning[NK1383]: `len()` on text does not say what it counts.
    |
    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+1 type error

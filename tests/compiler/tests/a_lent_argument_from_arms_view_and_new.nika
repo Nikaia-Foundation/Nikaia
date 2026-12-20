@@ -4,11 +4,11 @@
 
 struct P { name: String }
 
-fn look(p: ref P) -> i64 { return p.name.len() }
+fn look(p: ref P) -> i64 { return p.name.bytes.len() }
 
-fn keep(p: P) -> i64 { return p.name.len() }
+fn keep(p: P) -> i64 { return p.name.bytes.len() }
 
-fn count(s: String) -> i64 { return s.len() }
+fn count(s: String) -> i64 { return s.bytes.len() }
 
 fn pick(t: ref P, c: bool) -> i64 { return look(if c { t } else { P { name: "bb" } }) }
 

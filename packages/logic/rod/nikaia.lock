@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "276da3faf6c6829788640e87a80ba10f4cb36c9a276e1627186973417fb4aaec"
+source = "e5bea377c05d2b2a4588ab37916d8f9f05df67d06f5a2a798762ebaafdc56285"
 
 [[dependencies]]
 name = "ahash"
@@ -355,6 +355,7 @@ dependencies = [
  "rustls-native-certs",
  "sha256-ni",
  "shared-bytes",
+ "sockets",
  "task-block",
  "tether",
  "text-key",
@@ -672,6 +673,13 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+
+[[dependencies]]
+name = "sockets"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[dependencies]]
 name = "solver_rod"

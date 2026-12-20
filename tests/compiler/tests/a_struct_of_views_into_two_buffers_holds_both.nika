@@ -26,5 +26,5 @@ fn main() throws {
         if pairs.len() > 2 { pairs.remove(0) }
         round = round + 1
     }
-    println(f"{pairs.len()} {pairs[0].key.len()} {pairs[1].value.len()}")
+    println(f"{pairs.len()} {pairs[0].key.bytes.len()} {pairs[1].value.bytes.len()}")
 }

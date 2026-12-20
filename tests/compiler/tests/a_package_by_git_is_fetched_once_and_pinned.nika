@@ -12,7 +12,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -44,7 +44,7 @@ fn ran(nikaia: String, app: String, tmp: String, rev: String) -> String throws {
 		// An absolute path starts with `/`, which `process::run` refuses as an argument
 		// (ADR-raw-sinks-1 D18): it goes below `dir: "/"`, checked.
 		let below = repository.strip_prefix("/") ?? ""
-		if process::is_operand(below) && below.len() > 0 {
+		if process::is_operand(below) && !below.is_empty() {
 			process::run("rm", ["-rf", below.clone()]; dir: "/")
 		}
 		return f"exit {out.code}\n{parts[0]}remove CHECKOUT to fetch{pieces[1]}remove {parts[2]}"
@@ -61,7 +61,7 @@ fn pinned(app: ref fs::Root, tmp: String, rev: String) -> String throws {
 		if line.starts_with("[") {
 			inside = line == "[git.lib]"
 		}
-		if inside && line.len() > 0 {
+		if inside && !line.is_empty() {
 			out.push_str(line.replace(tmp, "TMP").replace(rev, "REV"))
 			out.push_str("\n")
 		}

@@ -13,7 +13,7 @@ struct Holder {
 }
 
 fn size(t: String) -> i64 {
-    return t.len()
+    return t.bytes.len()
 }
 
 fn picked_from(all: Vec[Shape]) -> Vec[Shape] {

@@ -4,7 +4,7 @@
 struct B { name: String, held: Vec[String] }
 
 fn add(mut bodies: Vec[B], keep name: String, args: Vec[String]) {
-    let held: Vec[String] = args.iter().filter(fn(a) { a.len() > 0 }).map(fn(a) { a.clone() }).collect()
+    let held: Vec[String] = args.iter().filter(fn(a) { !a.is_empty() }).map(fn(a) { a.clone() }).collect()
     if !held.is_empty() {
         bodies.push(B { name: name, held })
     }

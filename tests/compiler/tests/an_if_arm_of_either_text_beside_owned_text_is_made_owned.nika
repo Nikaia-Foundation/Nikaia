@@ -2,7 +2,7 @@
 // one arm of owned text: the call is made owned in its arm.
 use std::cli
 fn short(sha: String) -> String throws {
-	if sha.len() <= 8 { return sha }
+	if sha.bytes.len() <= 8 { return sha }
 	return sha.bytes[0..<8].text().clone()
 }
 fn said(state: String) -> String throws {

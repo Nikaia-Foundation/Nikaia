@@ -7,7 +7,7 @@ use std::fs
 fn count(path: String, root: fs::Root) -> i64 throws {
     let text = fs::read_to_string(path, root)
     let mut n = 0
-    for line in text.lines() { n = n + line.len() as i64 }
+    for line in text.lines() { n = n + line.bytes.len() as i64 }
     return n
 }
 
@@ -25,5 +25,5 @@ fn files() -> fs::Root throws {
 
 fn main() throws {
     let root = files()
-    println(f"{count("app.conf", root)} {whole("app.conf", root).len()}")
+    println(f"{count("app.conf", root)} {whole("app.conf", root).bytes.len()}")
 }
