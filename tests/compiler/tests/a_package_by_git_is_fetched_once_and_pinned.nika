@@ -20,7 +20,7 @@ fn toolchain() -> String throws {
 }
 
 fn git(dir: String, args: Vec[String]) -> String throws {
-	let out = process::run("git", args; dir: dir, env: [("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@t"), ("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z"), ("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")])
+	let out = process::command("git", args).dir(dir).env("GIT_AUTHOR_NAME", "t").env("GIT_AUTHOR_EMAIL", "t@t").env("GIT_COMMITTER_NAME", "t").env("GIT_COMMITTER_EMAIL", "t@t").env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z").env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z").run()
 	if !out.ok {
 		eprintln(f"git: {out.stderr}")
 		process::exit(2)
@@ -29,7 +29,7 @@ fn git(dir: String, args: Vec[String]) -> String throws {
 }
 
 fn ran(nikaia: String, app: String, tmp: String, rev: String) -> String throws {
-	let out = process::run(nikaia, ["run"]; dir: app, env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run"]).dir(app).env("RUST_BACKTRACE", "0").run()
 	if out.ok {
 		return f"{out.stdout.trim()} (exit {out.code})"
 	}
@@ -45,7 +45,7 @@ fn ran(nikaia: String, app: String, tmp: String, rev: String) -> String throws {
 		// (ADR-raw-sinks-1 D18): it goes below `dir: "/"`, checked.
 		let below = repository.strip_prefix("/") ?? ""
 		if process::is_operand(below) && !below.is_empty() {
-			process::run("rm", ["-rf", below.clone()]; dir: "/")
+			process::command("rm", ["-rf", below.clone()]).dir("/").run()
 		}
 		return f"exit {out.code}\n{parts[0]}remove CHECKOUT to fetch{pieces[1]}remove {parts[2]}"
 	}
@@ -73,7 +73,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	let scratch = fs::scratch()
 	let tmp = scratch.path().to_text()
-	process::run("mkdir", ["-p", f"{tmp}/work/nikaia/src", f"{tmp}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp}/work/nikaia/src", f"{tmp}/app/src"]).run()
 	fs::write("work/README", scratch, "Not part of the package.\n")
 	fs::write("work/nikaia/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write("work/nikaia/src/main.nika", scratch, "pub fn two() -> i64 sync {\n\treturn 2\n}\n")
@@ -94,10 +94,10 @@ fn main() throws {
 	println(f"first: {ran(nikaia, app, tmp, rev)}")
 	println(pinned(scratch.join("app"), tmp, rev))
 
-	process::run("rm", ["-rf", f"{tmp}/lib.git"])
+	process::command("rm", ["-rf", f"{tmp}/lib.git"]).run()
 	println(f"repository gone: {ran(nikaia, app, tmp, rev)}")
 
 	let zeros = "0".repeat(64)
-	process::run("sed", ["-i", f"s/^hash = \"sha256:nkpkg1:[0-9a-f]*\"/hash = \"sha256:nkpkg1:{zeros}\"/", "nikaia.lock"]; dir: app)
+	process::command("sed", ["-i", f"s/^hash = \"sha256:nkpkg1:[0-9a-f]*\"/hash = \"sha256:nkpkg1:{zeros}\"/", "nikaia.lock"]).dir(app).run()
 	println(f"hash changed: {ran(nikaia, app, tmp, rev)}")
 }

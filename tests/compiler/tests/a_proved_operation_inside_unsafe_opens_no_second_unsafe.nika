@@ -13,7 +13,7 @@ use std::process
 // (#1305, as `solver_run`'s).
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() == 0 {
+    if exe.is_empty() {
         eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
         process::exit(2)
     }
@@ -42,10 +42,10 @@ fn main() throws {
         "}",
     ]
     fs::write("p.nika", tmp, program.join("\n") + "\n")
-    let done = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    let done = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
     if done.stdout.contains("Lowered p.nika") == false { println(done.stderr) }
     let rust = fs::read_to_string("p.rs", tmp)
     println(f"{rust.matches("unsafe {").count()} unsafe, {rust.matches("nikaia_std::proven::").count()} proven")
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
 }

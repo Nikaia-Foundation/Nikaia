@@ -9,7 +9,7 @@ pub fn list_checked(dir: String) throws {
 	if !process::is_operand(dir) {
 		process::exit(2)
 	}
-	process::run("ls", [dir])
+	process::command("ls", [dir]).run()
 }
 
 fn main() throws {

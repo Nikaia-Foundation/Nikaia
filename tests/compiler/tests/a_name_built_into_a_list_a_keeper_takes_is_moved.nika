@@ -15,7 +15,7 @@ fn who() -> String {
 fn main() throws {
     let t = who()
     let args: Vec[String] = ["-c", t]
-    let r = process::run("echo", args)
+    let r = process::command("echo", args).run()
     print(r.stdout)
     println(t)
 }

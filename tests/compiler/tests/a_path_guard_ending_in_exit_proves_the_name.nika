@@ -24,7 +24,7 @@ fn main() throws {
     }
     println(fs::exists("data/" + below, fs::Root::Anywhere))
     if cli::args().nth(5) != null {
-        process::run(f"./{name}", [])
+        process::command(f"./{name}", []).run()
     }
     println("checked")
 }

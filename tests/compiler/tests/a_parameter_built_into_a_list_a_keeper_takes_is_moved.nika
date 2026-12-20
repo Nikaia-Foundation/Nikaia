@@ -8,7 +8,7 @@ use std::process
 
 fn gate(work: String) throws {
     let args: Vec[String] = ["hi", work]
-    let out = process::run("echo", args)
+    let out = process::command("echo", args).run()
     print(out.stdout)
     println(work)
 }

@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 /// The map's lines of the Rust `--trust` writes for `name`, and what its run
 /// prints with `args`.
 fn shown(nikaia: String, tmp: ref fs::Root, name: String, args: Vec[String]) throws {
-    let out = process::run(nikaia, ["lower", "--trust", "-o", f"{name}.rs", f"{name}.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["lower", "--trust", "-o", f"{name}.rs", f"{name}.nika"]).dir(tmp.path().to_text()).run()
     println(f"-- {name}: --trust")
     for line in fs::read_to_string(f"{name}.rs", tmp).lines() {
         if line.contains("let mut names") {
@@ -30,7 +30,7 @@ fn shown(nikaia: String, tmp: ref fs::Root, name: String, args: Vec[String]) thr
     for a in args {
         run_args.push(a.clone())
     }
-    let ran = process::run(nikaia, run_args; dir: tmp.path().to_text())
+    let ran = process::command(nikaia, run_args).dir(tmp.path().to_text()).run()
     println(f"-- {name}: run\n{ran.stdout.trim()}{ran.stderr.trim()}")
 }
 

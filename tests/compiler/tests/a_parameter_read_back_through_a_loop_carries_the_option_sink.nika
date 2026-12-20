@@ -13,27 +13,27 @@ fn looped(name: String) throws {
 	let mut args: Vec[String] = []
 	args.push(name)
 	for a in args {
-		print(process::run("echo", [a.clone()]).stdout)
+		print(process::command("echo", [a.clone()]).run().stdout)
 	}
 }
 
 fn literal(name: String) throws {
 	for a in [name] {
-		print(process::run("echo", [a.clone()]).stdout)
+		print(process::command("echo", [a.clone()]).run().stdout)
 	}
 }
 
 fn bound(name: String) throws {
 	let args: Vec[String] = [name]
 	for a in args {
-		print(process::run("echo", [a.clone()]).stdout)
+		print(process::command("echo", [a.clone()]).run().stdout)
 	}
 }
 
 fn first(name: String) throws {
 	let mut args: Vec[String] = []
 	args.push(name)
-	print(process::run("echo", [args[0].clone()]).stdout)
+	print(process::command("echo", [args[0].clone()]).run().stdout)
 }
 
 fn main() throws {

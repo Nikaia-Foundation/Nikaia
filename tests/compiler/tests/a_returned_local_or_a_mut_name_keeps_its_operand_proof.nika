@@ -17,38 +17,38 @@ fn op(word: String) -> String throws {
 }
 
 fn merged() -> String throws {
-    let m = op(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+    let m = op(process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone())
     return m
 }
 
 fn loose() -> String throws {
-    let m = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+    let m = process::command("git", ["rev-parse", "HEAD"]).run().stdout.trim().clone()
     return m
 }
 
 fn sink(p: String) throws {
-    process::run("git", ["show", p])
+    process::command("git", ["show", p]).run()
 }
 
 fn pushed() throws {
     let sha = op(cli::args().nth(2) ?? "HEAD")
     let mut tip = sha.clone()
     if sha == "HEAD" { tip = op(cli::args().nth(3) ?? "main") }
-    process::run("git", ["show", tip])
+    process::command("git", ["show", tip]).run()
 }
 
 fn swapped() throws {
     let sha = op(cli::args().nth(2) ?? "HEAD")
     let mut tip = sha.clone()
     if sha == "HEAD" { tip = cli::args().nth(3) ?? "main" }
-    process::run("git", ["show", tip])
+    process::command("git", ["show", tip]).run()
 }
 
 fn lease() throws {
     let tip = cli::args().nth(2) ?? ""
     let mut lease = "--force-with-lease=main"
     if tip != "" { lease = "--force-with-lease=main:" + tip }
-    process::run("git", ["push", lease])
+    process::command("git", ["push", lease]).run()
 }
 
 fn main() throws {

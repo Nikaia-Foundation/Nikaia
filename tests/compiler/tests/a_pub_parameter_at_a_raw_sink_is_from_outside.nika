@@ -10,22 +10,22 @@ use std::cli
 use std::process
 
 pub fn run_it(name: String) throws {
-    process::run(name, [])
+    process::command(name, []).run()
 }
 
 pub fn list_raw(dir: String) throws {
-    process::run("ls", [dir])
+    process::command("ls", [dir]).run()
 }
 
 pub fn list_guarded(dir: String) throws {
     if !process::is_operand(dir) {
         process::exit(2)
     }
-    process::run("ls", [dir])
+    process::command("ls", [dir]).run()
 }
 
 fn run_private(name: String) throws {
-    process::run(name, [])
+    process::command(name, []).run()
 }
 
 fn main() throws {
