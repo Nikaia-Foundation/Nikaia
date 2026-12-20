@@ -2591,7 +2591,7 @@ pub(crate) fn sv_simplex_test_scenario(title: &str, names: Vec<String>, atoms: V
         clauses.push(vec![sv_lit(a, false)]);
         a += 1;
     }
-    let query = SvQuery { atoms, clauses, columns: nikaia_std::index::or(u32::try_from(names.len() as i64).ok(), || 0u32), reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses, columns: nikaia_std::index::or(u32::try_from(names.len() as i64).ok(), || 0u32), reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no value")) };
     let mut inputs: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: u32 = 0u32;
@@ -2640,7 +2640,7 @@ pub(crate) fn sv_simplex_test_scenario(title: &str, names: Vec<String>, atoms: V
 pub(crate) fn sv_simplex_test_calls() -> String {
     let mut out: String = String::from("");
     let atoms = vec![sv_simplex_test_le(&vec![1], -2), sv_simplex_test_le(&vec![1], -5), sv_simplex_test_le(&vec![-1], 3)];
-    let query = SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 1, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 1, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no value")) };
     let c0 = book.input(0u32);
     let c1 = book.input(1u32);
@@ -2673,7 +2673,7 @@ pub(crate) fn sv_simplex_test_calls() -> String {
 pub(crate) fn sv_simplex_test_through_a_row() -> String {
     let mut out: String = String::from("");
     let atoms = vec![sv_simplex_test_le(&vec![1], -1), sv_simplex_test_le(&vec![0, 1], -1), sv_simplex_test_le(&vec![1, 1], -4)];
-    let query = SvQuery { atoms, clauses: vec![vec![0], vec![2], vec![5]], columns: 2, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses: vec![vec![0], vec![2], vec![5]], columns: 2, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no value")) };
     let c0 = book.input(0u32);
     let c1 = book.input(1u32);
@@ -2740,7 +2740,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sv_simplex_test_back_to_i64() -> String {
     let p: i64 = 1073741824;
     let atoms = vec![sv_simplex_test_le(&vec![-1], 1), sv_simplex_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 0, 1], 0), sv_simplex_test_le(&vec![0, 0, 0, 0, -1, -1], 2), sv_simplex_test_le(&vec![0, 0, 0, 0, 1], -1)];
-    let query = SvQuery { atoms, clauses: vec![], columns: 6, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses: vec![], columns: 6, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no value") };
     let budget = lg_budget();
     let mut theory = sv_simplex(vec![String::from("x"), String::from("y"), String::from("z"), String::from("w"), String::from("u"), String::from("v")]);
@@ -2773,7 +2773,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
     let p: i64 = 1073741824;
     let atoms = vec![sv_simplex_test_le(&vec![-1], 1), sv_simplex_test_le(&vec![1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 1, unsafe { nikaia_std::proven::neg::<i64>(p) }], 0), sv_simplex_test_le(&vec![0, 0, 0, 1], 0), sv_simplex_test_le(&vec![0, 0, 0, 0, -1, -1], 2), sv_simplex_test_le(&vec![0, 0, 0, 0, 1], -1)];
-    let query = SvQuery { atoms, clauses: vec![], columns: 6, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses: vec![], columns: 6, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no value") };
     let limit = lg_budget();
     #[allow(unused_mut)] let mut theory = sv_simplex(vec![String::from("x"), String::from("y"), String::from("z"), String::from("w"), String::from("u"), String::from("v")]);
@@ -2810,7 +2810,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn sv_simplex_test_branch_deep(cases: i64) -> String {
     let atoms = vec![sv_simplex_test_eq(&vec![1, -1], 0), sv_simplex_test_eq(&vec![1, 1, -2], -1)];
-    let query = SvQuery { atoms, clauses: vec![], columns: 3, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses: vec![], columns: 3, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no value") };
     let mut limit = lg_budget();
     limit.cases = cases;
@@ -2831,7 +2831,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn sv_cube_test_run(atoms: &[SvAtom], cube: bool) -> String {
-    let query = SvQuery { atoms: atoms.copy_owned(), clauses: vec![], columns: 2, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms: atoms.copy_owned(), clauses: vec![], columns: 2, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no value") };
     let mut theory = sv_simplex(vec![String::from("x"), String::from("y")]);
     theory.cube = cube;
@@ -2960,7 +2960,7 @@ pub(crate) fn sv_real_test_units(atoms: Vec<SvAtom>, columns: u32, reals: Vec<u3
         clauses.push(vec![sv_lit(a, false)]);
         a += 1;
     }
-    SvQuery { atoms, clauses, columns, reals, xors: vec![] }
+    SvQuery { atoms, clauses, columns, reals, xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_real_test_half(reals: Vec<u32>) -> SvQuery { sv_real_test_units(vec![SvAtom { row: sv_real_test_row(&vec![2], -1), rel: SvRel::Le }, SvAtom { row: sv_real_test_row(&vec![-2], 1), rel: SvRel::Le }], 1u32, reals) }
@@ -3098,7 +3098,7 @@ pub(crate) fn sv_cuts_test_run(title: &str, names: Vec<String>, atoms: Vec<SvAto
         clauses.push(vec![sv_lit(a, false)]);
         a += 1;
     }
-    let query = SvQuery { atoms, clauses, columns: nikaia_std::index::or(u32::try_from(names.len() as i64).ok(), || 0u32), reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses, columns: nikaia_std::index::or(u32::try_from(names.len() as i64).ok(), || 0u32), reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
     let mut inputs: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut i: u32 = 0u32;
@@ -3201,7 +3201,7 @@ pub(crate) fn sv_simplex_test_split_at_min(low_first: bool) -> String {
     let big = sv_simplex_test_lt(&vec![1, 1], 9223372036854775807i64);
     let low = sv_simplex_test_le(&vec![0, -1], 1);
     let atoms = if low_first { vec![low, big] } else { vec![big, low] };
-    let query = SvQuery { atoms, clauses: vec![vec![0], vec![2]], columns: 2, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses: vec![vec![0], vec![2]], columns: 2, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no value") };
     let mut theory = sv_simplex(vec![String::from("x"), String::from("y")]);
     theory.cut_kind = String::from("none");
