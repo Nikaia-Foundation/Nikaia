@@ -1,0 +1,11 @@
+Checked src/main.nika
+exit 0
+error[NK1103]: This value is `i64`, but the `let` declares `String`.
+  --> src/main.nika:4:21
+   |
+ 4 |     let n: String = compiler::double(2)
+   |                     ^^^^^^^^^^^^^^^^^^^
+   |
+   = help: Make it a `String`, or change the declaration to `i64`.
+1 type error
+exit 1

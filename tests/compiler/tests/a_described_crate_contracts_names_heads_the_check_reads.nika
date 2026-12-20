@@ -1,0 +1,32 @@
+// #4199: where `[package] described` names a `crate.contracts`, the crate's
+// own Rust (ADR-294 D23, ADR-rust-boundary-1 D24-D26), the first word of each
+// entry is a head a file calls without a `use`, and `pub = false` keeps an
+// entry from dependents, not from its own package. `nikaia check` reads it as
+// `lower-std` does.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn check(tmp: ref fs::Root, main: String) throws {
+    fs::write("app/src/main.nika", tmp, main)
+    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    print(out.stdout)
+    print(out.stderr.replace(tmp.path().to_text(), "TMP"))
+    println(f"exit {out.code}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"])
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\ndescribed = \"crate.contracts\"\n")
+    fs::write("app/crate.contracts", tmp, "version = 2\ntoolchain = \"described\"\ninference = \"described\"\n\n[fn.\"words::twice\"]\npub = false\npanics = false\nsync = true\ntouches = []\nthrows = []\nsignature = \"(n: i64) -> i64\"\n")
+    check(tmp, "fn main() throws {\n    let n: i64 = words::twice(2)\n    println(n)\n}\n")
+    // The contract is the description's: an `i64` is no `String`.
+    check(tmp, "fn main() throws {\n    let n: String = words::twice(2)\n    println(n)\n}\n")
+}

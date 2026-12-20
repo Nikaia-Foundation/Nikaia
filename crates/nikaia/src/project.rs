@@ -509,6 +509,35 @@ pub fn packages_of(
     packages_of_view(&manifest_view(manifest), root, announce)
 }
 
+/// **The Cargo entry of a package lowered into crate `named`**
+/// (ADR-toolchain-package-reach-v1 D1): the nearest `Cargo.toml` at or above
+/// the package's directory `at` whose package is that crate.
+fn lowered_crate(at: &Path, named: &str) -> Result<toml::value::Table> {
+    for dir in at.ancestors() {
+        let Ok(text) = std::fs::read_to_string(dir.join("Cargo.toml")) else {
+            continue;
+        };
+        let package = text
+            .parse::<toml::Table>()
+            .ok()
+            .and_then(|table| Some(table.get("package")?.get("name")?.as_str()?.to_string()));
+        let Some(package) = package.filter(|p| p.replace('-', "_") == named) else {
+            continue;
+        };
+        let mut table = toml::value::Table::new();
+        table.insert("package".to_string(), toml::Value::String(package));
+        table.insert(
+            "path".to_string(),
+            toml::Value::String(dir.display().to_string()),
+        );
+        return Ok(table);
+    }
+    Err(refused!(
+        "the package at {} says `crate = \"{named}\"`, but no Cargo.toml at or above it is the crate `{named}`.\nA package lowered elsewhere is linked as that crate: name the crate its Nikaia is lowered into.",
+        at.display()
+    ))
+}
+
 /// [`packages_of`] for a manifest already read as the walk reads one.
 fn packages_of_view(
     view: &ProjectMembersManifest,
@@ -553,6 +582,12 @@ fn manifest_view(manifest: &Manifest) -> ProjectMembersManifest {
             .rust_library
             .as_ref()
             .and_then(|t| t.root.clone()),
+        lowered: manifest
+            .file()
+            .dependencies
+            .iter()
+            .filter_map(|(name, declared)| Some((name.clone(), declared.lowered.clone()?)))
+            .collect(),
     }
 }
 
@@ -3630,6 +3665,19 @@ impl Project {
     fn cargo_member(&self, member: &Member, rust: &str, kind: CrateKind) -> Result<CargoProject> {
         let mut dependencies = runtime_dependencies(rust, &self.settings.build)?;
         for (dependency, value) in member.manifest.dependencies() {
+            // **A package already lowered into a crate** is that crate,
+            // linked under the key its files `use`, and generated as none
+            // (ADR-toolchain-package-reach-v1 D1, D3).
+            if let (Dependency::Path(path), Some(named)) =
+                (value, member.manifest.dependency_crate(dependency))
+            {
+                let at = canonical(&member.root.join(path));
+                dependencies.insert(
+                    dependency.as_str().to_string(),
+                    toml::Value::Table(lowered_crate(&at, &named)?),
+                );
+                continue;
+            }
             match value {
                 // The whole point of D1: whatever the author wrote reaches
                 // Cargo, and Cargo resolves and links it as it would for any

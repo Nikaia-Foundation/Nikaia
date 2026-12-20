@@ -913,6 +913,23 @@ fn lowered_elsewhere_ledger(
     Ok(ledger)
 }
 
+/// **The ledger of a package lowered elsewhere, for a dependent's check**
+/// (ADR-toolchain-package-reach-v1 D2): [`lowered_elsewhere_ledger`] of the
+/// package `name` at `root`, lowered into the crate `lowered`, read from and
+/// kept in the cache `lower-std` keeps it in.
+pub fn lowered_elsewhere_ledger_at(
+    name: &str,
+    root: &Path,
+    lowered: &str,
+) -> Result<crate::contracts::Ledger> {
+    let dependency = ToolsDependency {
+        name: name.to_text(),
+        root: root.to_path_buf(),
+        lowered: Some(lowered.to_text()),
+    };
+    lowered_elsewhere_ledger(&dependency, tools_build(), None, &LoweredBefore::open())
+}
+
 /// [`lower_package`] on the book this thread has open; `writes` where it is the
 /// book `lower-std` writes, whose answers a file the cache answers keeps.
 fn lower_package_in_book(

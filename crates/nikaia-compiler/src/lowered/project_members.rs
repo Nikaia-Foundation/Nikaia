@@ -116,6 +116,7 @@ pub struct ProjectMembersManifest {
     pub within_std: bool,
     pub described: Option<fs::Path>,
     pub rust_root: Option<String>,
+    pub lowered: Vec<(String, String)>,
 }
 
 pub trait ProjectMembersHost {
@@ -202,6 +203,7 @@ pub struct ProjectMembersDependency {
     pub root: fs::Path,
     pub reachable: collections::BTreeSet<String>,
     pub renames: collections::BTreeMap<String, String>,
+    pub lowered: Option<String>,
 }
 
 pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
@@ -228,9 +230,15 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
         let mut reachable: collections::BTreeSet<String> = dependency.keys.iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect();
         reachable.extend(dependency.foreign.iter().cloned());
         reachable.extend(project_members_taken_in(&dependency, &root, host).await.iter().map(|pair| { nikaia_std::block::Text::from(pair.0.to_string()) }));
-        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, root, reachable });
+        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, root, reachable, lowered: project_members_lowered_crate(manifest, &name) });
     }
     Ok(out)
+}
+
+#[inline(always)]
+pub(crate) fn project_members_lowered_crate(manifest: &ProjectMembersManifest, name: &str) -> Option<String> {
+    for (key, lowered) in manifest.lowered.iter() { if key == name { return Some(nikaia_std::block::Text::from(lowered.to_string())); } }
+    None
 }
 
 pub(crate) async fn project_members_renames_in<H: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(dependency: &ProjectMembersManifest, dependency_root: &std::path::Path, here: &collections::HashMap<fs::Path, String, __S0>, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<collections::BTreeMap<String, String>, nikaia_std::error::Thrown<ProjectMembersRefusal>> {
@@ -301,6 +309,7 @@ pub async fn project_members_members_of<H: ProjectMembersHost>(entry_manifest: &
         }
         let dependencies = project_members_packages_in(&manifest, &root, out.is_empty(), &fetched, host).await?;
         for dependency in dependencies.iter() {
+            if dependency.lowered.is_some() { continue; }
             let manifest = match host.manifest_at(&nikaia_std::fs::path::join(&(dependency.root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_members_of").into()) };
             queue.push_in((manifest, project_members_canonical(&dependency.root)), nikaia_std::block::place::Block);
         }
@@ -486,6 +495,7 @@ pub struct ProjectMembersForeign {
     pub beneath: collections::BTreeSet<String>,
     pub within_std: bool,
     pub over_std: Ledger,
+    pub over_std_heads: collections::BTreeSet<String>,
     pub own: ProjectMembersOwnRust,
 }
 
@@ -502,7 +512,7 @@ pub struct ProjectMembersOwnRust {
 
 pub(crate) fn project_members_no_own_rust() -> ProjectMembersOwnRust { ProjectMembersOwnRust { heads: collections::BTreeSet::new(), described: collections::BTreeSet::new(), published: collections::BTreeMap::new(), narrow: collections::BTreeSet::new(), files: collections::BTreeMap::new(), moved: vec![], entries: String::from("") } }
 
-pub fn project_members_no_foreign() -> ProjectMembersForeign { ProjectMembersForeign { declared: collections::BTreeSet::new(), described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), descriptions: Ledger::blank(), beneath: collections::BTreeSet::new(), within_std: false, over_std: Ledger::blank(), own: project_members_no_own_rust() } }
+pub fn project_members_no_foreign() -> ProjectMembersForeign { ProjectMembersForeign { declared: collections::BTreeSet::new(), described: collections::BTreeSet::new(), moved: collections::BTreeMap::new(), descriptions: Ledger::blank(), beneath: collections::BTreeSet::new(), within_std: false, over_std: Ledger::blank(), over_std_heads: collections::BTreeSet::new(), own: project_members_no_own_rust() } }
 
 pub(crate) fn project_members_crates_beneath<M: ProjectMembersHost, __S0: nikaia_std::hash::Seed>(root: &std::path::Path, seen: &mut collections::HashSet<fs::Path, __S0>, out: &mut collections::BTreeSet<String>, manifests: &M) {
     let manifest = match manifests.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -545,16 +555,36 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
     let mut beneath: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut seen: collections::HashSet<fs::Path> = collections::HashSet::new();
     project_members_crates_beneath(root, &mut seen, &mut beneath, manifests);
-    let over_std = match manifest.as_ref().and_then(|__nikaia_it| __nikaia_it.described.as_ref()) {
+    let mut over_std = match manifest.as_ref().and_then(|__nikaia_it| __nikaia_it.described.as_ref()) {
         None => host.empty_ledger(),
         Some(path) => nikaia_std::index::or(host.read_beside(path), || host.empty_ledger().into()),
     };
+    let mut over_std_heads: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let own_rust = match manifest.as_ref().and_then(|__nikaia_it| __nikaia_it.described.as_ref()) {
+        None => false,
+        Some(path) => nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(path)).as_ref() {
+            Some(__nikaia_it) => Some(nikaia_std::fs::path::display(&(__nikaia_it))),
+            None => None,
+        }, || "".into()) == "crate.contracts",
+    };
+    if own_rust {
+        let functions: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match over_std.functions.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let types: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match over_std.types.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); #[allow(clippy::redundant_locals)] let functions = functions;
+        for name in functions.iter().chain(types.iter()) {
+            let parts: Vec<String> = name.split("::").map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>();
+            if parts.len() > 1 { over_std_heads.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())); }
+        }
+        for function in functions.iter() {
+            let contract = match over_std.functions.get_mut(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            contract.public = true;
+        }
+    }
     let within_std = nikaia_std::index::or(manifest.as_ref().map(|__nikaia_it| __nikaia_it.within_std), || false);
     let own = match manifest.as_ref().and_then(|__nikaia_it| __nikaia_it.rust_root.as_deref()) {
         None => project_members_no_own_rust(),
         Some(rust_root) => project_members_own_rust(root, rust_root, &mut descriptions, host).await,
     };
-    ProjectMembersForeign { declared, described, descriptions, moved, beneath, within_std, over_std, own }
+    ProjectMembersForeign { declared, described, descriptions, moved, beneath, within_std, over_std, over_std_heads, own }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -677,6 +707,7 @@ impl ProjectMembersForeign {
         out.extend(self.described.iter().cloned());
         out.extend(self.declared.iter().cloned());
         out.extend(self.beneath.iter().cloned());
+        out.extend(self.over_std_heads.iter().cloned());
         out.extend(self.own.heads.iter().cloned());
         out
     }
