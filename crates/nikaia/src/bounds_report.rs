@@ -207,12 +207,10 @@ pub fn report_checked(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => {
-            crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers, through_loops)
-                .into_iter()
-                .filter(|(at, _)| !proven.indices.contains(at))
-                .collect()
-        }
+        true => crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers)
+            .into_iter()
+            .filter(|(at, _)| !proven.indices.contains(at))
+            .collect(),
         false => std::collections::BTreeMap::new(),
     };
     let traced = match asked {
@@ -287,8 +285,9 @@ pub fn derived(
 /// **The sites a proof would rest on another package's writes**
 /// (ADR-prover-found-facts-v1 D3, `NK1316`, #4009): where an index stayed
 /// unproved, a second walk with the `pub` fields of `pub` types opened
-/// (`proven_opened`) names them; a warning unless `refuses`, and only those
-/// sites are reported then.
+/// (`proven_opened`, once per file and shared with `report_checked`, #4221)
+/// names them; a warning unless `refuses`, and only those sites are
+/// reported then.
 pub fn unproved(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -313,7 +312,7 @@ pub fn unproved(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers, false)
+        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers)
             .into_iter()
             .filter(|(at, _)| !proven.indices.contains(at))
             .collect(),
