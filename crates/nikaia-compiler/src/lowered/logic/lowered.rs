@@ -246,6 +246,17 @@ mod sv_lemma_lowered {
 pub use sv_lemma_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_meaning_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_meaning.rs");
+}
+#[allow(unused_imports)]
+pub use sv_meaning_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_nl_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -524,6 +535,7 @@ pub mod sv_lemma {
     #[allow(unused_imports)]
     pub use super::{SvLemma, sv_lemma_alethe};
 }
+pub mod sv_meaning {}
 pub mod sv_nl {
     #[allow(unused_imports)]
     pub use super::{SvNlRun};
@@ -605,6 +617,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_lattice_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_meaning_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_num_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_row_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -657,4 +670,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0617ce51aa96c8860aaaf39833efa59d21ddaa9e35fcf20260a7dbc4429df9ae";
+pub const LOWERED_DIGEST: &str = "1e00bb34541de5a55a15fc0451cc0623a17886b0f06a0788e8790f5c9e00517e";
