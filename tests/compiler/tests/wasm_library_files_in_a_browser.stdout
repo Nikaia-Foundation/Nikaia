@@ -1,0 +1,8 @@
+build: exit 0
+read: hello
+appended: hello, world
+bytes: 12
+replaced: new
+missing: ENOENT: no such file or directory: b.txt
+outside: CK_E_IO_OUTSIDE
+the origin holds: notes / a.txt, a.txt reads new
