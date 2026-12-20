@@ -2744,7 +2744,8 @@ touches = []
 signature = "(ref self, id: i64, mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
 
 [fn."lg_add"]
-sync = "inferred"
+pub = true
+sync = true
 keeps = ["a"]
 panics = false
 touches = []
@@ -3107,7 +3108,8 @@ views = ["w: borrowed", "alternatives: borrowed", "hull: borrowed", "held: borro
 signature = "(w: ref LgWalked, at: i64, alternatives: ref Vec[Vec[LgItem]], hull: ref LgLin, held: ref LgHolding, mut ex: LgExporting) -> LgHolding"
 
 [fn."lg_indexed"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 places = true
 touches = []
@@ -3426,7 +3428,8 @@ views = ["arena: borrowed", "facts: borrowed", "values: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, values: ref collections::BTreeMap[String, i64]) -> LgModel?"
 
 [fn."lg_replay"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 touches = []
 views = ["indexed: borrowed", "branch: borrowed", "refutation: borrowed"]
@@ -3455,7 +3458,8 @@ views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, a: i64, b: i64) -> bool"
 
 [fn."lg_scale"]
-sync = "inferred"
+pub = true
+sync = true
 panics = false
 touches = []
 views = ["a: borrowed"]
@@ -3606,7 +3610,8 @@ touches = []
 signature = "(keep form: Vec[i64], constant: i64, mut steps: Vec[LgStep]) -> LgHeld"
 
 [fn."lg_tightened"]
-sync = "inferred"
+pub = true
+sync = true
 panics = true
 touches = []
 views = ["a: borrowed"]
@@ -3675,7 +3680,8 @@ views = ["shown: borrowed", "parts: borrowed", "held: borrowed"]
 signature = "(shown: ref LgShown, parts: ref Vec[LgShown], held: ref LgHolding, mut w: LgWalked, mut ex: LgExporting) -> Vec[LgItem]"
 
 [fn."lg_why"]
-sync = "inferred"
+pub = true
+sync = true
 panics = false
 touches = []
 signature = "() -> LgWhy"

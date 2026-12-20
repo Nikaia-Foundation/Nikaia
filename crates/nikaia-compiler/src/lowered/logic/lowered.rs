@@ -486,7 +486,7 @@ pub mod logic_horn {
 }
 pub mod logic_lia {
     #[allow(unused_imports)]
-    pub use super::{LgUnknown, LgWhy, LgBudget, lg_budget, LgStep, LgRefutation, LgCertificate, LgModel, LgAnswer, LgRejected, LgLin, LgItem, LgIndexed};
+    pub use super::{LgUnknown, LgWhy, lg_why, LgBudget, lg_budget, LgStep, LgRefutation, LgCertificate, LgModel, LgAnswer, LgRejected, LgLin, lg_add, lg_scale, lg_tightened, LgItem, LgIndexed, lg_indexed};
 }
 pub mod logic_meaning {
     #[allow(unused_imports)]
@@ -498,7 +498,7 @@ pub mod logic_normal {
 }
 pub mod logic_search {
     #[allow(unused_imports)]
-    pub use super::{lg_check, lg_verify_model, LgChecking, lg_verify};
+    pub use super::{lg_check, lg_verify_model, LgChecking, lg_verify, lg_replay};
 }
 pub mod logic_smtlib {
     #[allow(unused_imports)]
@@ -689,4 +689,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "969b174322987390ad4cbf6f8a44559fa3d16cb8ff7884b4e1e3443dbf0d5a6a";
+pub const LOWERED_DIGEST: &str = "0eda3ed66d2dc944899a3bf6a87f0a4f9d8b957569461bc58a72b781a2de0539";

@@ -425,7 +425,7 @@ fn lg_follow(indexed: ref LgIndexed, branch: ref LgChecking, certificate: ref Lg
     }
 }
 
-fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? {
+pub fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? sync {
     let mut made: Vec[LgLin] = []
     let mut at = 0
     for step in refutation.steps {

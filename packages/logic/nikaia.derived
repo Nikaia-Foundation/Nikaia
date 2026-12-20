@@ -9,10 +9,10 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "logic_alethe.nika" = "7692a6a4a413ecfca5999206a0ac2858eaacdcfdc0fe266d9f87cf4b634a2fc5"
 "logic_horn.nika" = "c85ac33cae70f32b319ec110bb831c539444a5687c4db7bb13ee040b4cbe2c8a"
-"logic_lia.nika" = "466bf6c21d1a56369569ed5eda0c9c3c968614fafc505941b762a28d7f74ac1d"
+"logic_lia.nika" = "8e121cde973d7e2993631e8843e394cd906a2b5916e16c3a1ed54e473e035a8b"
 "logic_meaning.nika" = "cf92c4428514dc001375d2cb7812b3c168439d2ba4651a0d867489bcf39cb44c"
 "logic_normal.nika" = "38e35b7be158b071fb4cb581b4b6c2ebe4be87cf5800d99e512f972333d3dd29"
-"logic_search.nika" = "36a909db629d6db922352e3ccab3bd42b2a859e10e02eb2b2ff8cc8f05fa1e30"
+"logic_search.nika" = "b5766a9785adab6a9b4feecd383308e2baf0482332f130ed35a86d6c571789d3"
 "logic_smtlib.nika" = "06fb32f929fa5f8278e38cfddf58b85080745fc291e79149af0258af22d0dae3"
 "main.nika" = "e6d705aa9de8f745b6df7a33f0c9e2a9fc02e16ad06819467e3da3da734eca5a"
 "prover_arena.nika" = "4623fb90bdb5f5f73594299b152b7a9e97f5ea3c76340fc2f2e442b6d8be5d62"

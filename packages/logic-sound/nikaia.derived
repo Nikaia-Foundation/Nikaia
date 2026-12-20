@@ -7,4 +7,5 @@ toolchain = "nikaia 0.1.0"
 inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies"
 
 [sources]
+"lg_sound.nika" = "9b006107d7d514856e97be6a8e8ba9500fe6af1e19e0c3d95557c6951aaecffb"
 "main.nika" = "870ff43ea125c4ad158faa06369b91d696e05d1df51568b3a53f56df0104796c"
