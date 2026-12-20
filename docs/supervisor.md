@@ -950,6 +950,12 @@ own driver run:
   issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
   D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
   solver file is its own small commit, announced to the solver lane first.
+* **SAT core lane, `docs/briefs/sat-core/`** (solver lane, 2026-12-20): the
+  issues labelled `sat-core`: the SAT core's propagation, watch lists, clause
+  arena and compaction in `sv_sat.nika`, and the memory of reading and
+  preprocessing, against kissat (#4432, #4433); search heuristics and
+  inprocessing are the sat-search lane's (#4074), a shared layout change is
+  agreed with it first.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
