@@ -1,0 +1,103 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 23568
+BACKUP fcffa72b and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+QUEUED #4299 fannkuch
+QUEUED #4300 fannkuch
+QUEUED-FLAG +#4299
+QUEUED-FLAG +#4300
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS fcffa72bd41c made
+builder done c0f9ede9 report /home/user/Nikaia/docs/briefs/fannkuch/issue-4299.md.report.md cost 4.7614622 turns 6
+FOUND issue-4299: Found: A map index of a Copy value bound by an untyped `let` and put into a struct field of type `i64?` is accepted by the checker and refus...
+FILED #4311 issue-4299
+BACKUP c0f9ede9 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+BACKUP c0f9ede9 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS c0f9ede9931f made
+WATCH the driver 23568 ended with the container (uptime 58 s, its pid file 3456 s old): started again
+STARTED 1042
+RESUME c0f9ede9 from drive-backup/fannkuch: 0 commits, 0 lane files
+BACKUP c0f9ede9 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 54609bee report /home/user/Nikaia/docs/briefs/fannkuch/issue-4300.md.report.md cost 0.8582846000000001 turns 8
+BACKUP 54609bee and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1158 MB, 52323 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 762 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1309 MB, 51133 MB free: target/ledger-target/fast/incremental 1459 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 114b979b short checks
+LOCAL tests solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (303)
+SUITE 114b979b red in the short checks, not pushed
+BACKUP 114b979b and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51830 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 780 MiB in entries, limit 2.0 GiB, 0 removed
+SUITE 114b979b red short-checks
+BINS 114b979b327d made
+no issue for qa-task
+qa done 46c3aad8 report /home/user/Nikaia/docs/briefs/fannkuch/qa/qa-task.md.report.md cost 1.4918545000000003 turns 89
+CLEANUP after the ledgers freed 1172 MB, 50563 MB free: target/ledger-target/fast/incremental 1315 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.contracts packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE 6976ecd8 short checks
+LOCAL tests solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (303)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1315 MB, 49246 MB free: target/release/incremental 1465 MB, 1 stale sandboxes
+LOCAL tests bounds_simd_lane_index comptime_simd_fixed comptime_simd_lookup comptime_simd_lookup_outside simd_lookup_mut_bound simd_lookup_mut_unbound
+KNOWN timing 4 s
+BLAME develop red at 4d56137e run 50580567043 by (no commit of develop missing here)
+SUITE 6976ecd8 short checks green, develop red at 4d56137e: pushed
+QUEUED 6976ecd8 on queue/fannkuch, 2 reports
+RELEASE ROWS none
+SUITE 6976ecd8 queued for the integration
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 1042 has ended: started again
+STARTED 14230
+RESUME 114b979b from drive-backup/fannkuch: 0 commits, 0 lane files
+BACKUP 6976ecd8 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+QUEUED #4301 fannkuch
+QUEUED-FLAG +#4301
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 6976ecd80743 made
+builder done 6976ecd8 report /home/user/Nikaia/docs/briefs/fannkuch/issue-4301.md.report.md cost 0.245231 turns 4
+FOUND issue-4301: Found: #4301 needs #4299 (the proof of reverse[k] in speed.nika's flip loop) and #4300 (comptime tables computed by a loop, ADR-311 D17), an...
+FILED #4330 issue-4301
+BACKUP 6976ecd8 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+BACKUP 6976ecd8 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+DROPPED #4301 waits for #4330
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49517 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 780 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 14230 has ended: started again
+STARTED 16396
+RESUME 6976ecd8 from drive-backup/fannkuch: 0 commits, 1 lane files
+BACKUP 6976ecd8 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+QUEUED #4301 fannkuch
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49517 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 780 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE CUT issue-4301.md: Result: blocked -> SUPERVISOR: the supervisor files or decides what `Found:` names and writes its `#M` under the report's `Needs:`; the driver then drops the brief and blocks the issue until `#M` is closed (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/fannkuch/issue-4301.md.report.md do=file or decide what `Found:` names and write its `#M` under the report's `Needs:`, then restart the driver, which drops the brief and blocks the issue until `#M` is closed (#1857): ESCALATE CUT issue-4301.md: Result: blocked -> SUPERVISOR: the supervisor files or decides what `Found:` names and writes its `#M` under the report's `Needs:`; the driver then drops the brief and blocks the issue until `#M` is closed (drive.nika c0ae427b8)
+WATCH the driver 16396 has ended: started again
+STARTED 16859
+RESUME 6976ecd8 from drive-backup/fannkuch: 0 commits, 3 lane files
+BACKUP 6976ecd8 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+QUEUED-FLAG +#4301
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done ffef6faf report /home/user/Nikaia/docs/briefs/fannkuch/issue-4301.md.report.md cost 2.9245589999999995 turns 82
+FOUND issue-4301: Found: The bounds walk does not keep an element bound for a local byte `Array` whose writes only move its own items, so fannkuch_bytes's `fl...
+FILED #4342 issue-4301
+COMMENT #4299 issue-4301
