@@ -882,32 +882,56 @@ pub fn proven_asked(
 
 /// **The indices a proof would rest on what another package may write**
 /// ([ADR-prover-found-facts-v1](../../docs/specification/adr/adr-prover-found-facts-v1.md)
-/// D3 as amended on 2026-12-17, #4009): a second walk, with the `pub` fields
-/// of `pub` types made rule candidates, asked apart from the build's book
-/// so it changes no ledger; each index it proved by a rule over such a
-/// field, with the fields. For the `--bounds` report.
+/// D3 as amended on 2026-12-17 and on 2026-12-20, #4009, #4221): a second
+/// walk, with the `pub` fields of `pub` types made rule candidates; each
+/// index it proved by a rule over such a field, with the fields. For the
+/// `--bounds` report and the `NK1316` sites alike, so walked once per
+/// file ([`OPENED`]), and not through loops, as the sites' walk is: what
+/// the checker refuses does not depend on an optimization
+/// (ADR-prover-loops-v1 D10). It asks in the book open here, as the first
+/// walk does, and keeps its rules there under a phase of its own.
 pub fn proven_opened(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
-    through_loops: bool,
 ) -> BTreeMap<i64, String> {
-    crate::proofs::apart(|| {
-        proven_run(
-            parsed,
-            beside,
-            facts,
-            ledgers,
-            &BTreeSet::new(),
-            through_loops,
-            &[],
-            false,
-            true,
-        )
-    })
-    .opened
+    let mut question = question_of(parsed, beside, facts, ledgers);
+    question.push(u64::from(crate::proofs::book_open()));
+    let key = unit_of(parsed);
+    let held = OPENED.lock().ok().and_then(|all| {
+        all.as_ref()?
+            .get(&key)
+            .filter(|(asked, _)| *asked == question)
+            .map(|(_, opened)| opened.clone())
+    });
+    if let Some(opened) = held {
+        return opened;
+    }
+    let opened = proven_run(
+        parsed,
+        beside,
+        facts,
+        ledgers,
+        &BTreeSet::new(),
+        false,
+        &[],
+        false,
+        true,
+    )
+    .opened;
+    if let Ok(mut all) = OPENED.lock() {
+        all.get_or_insert_with(HashMap::new)
+            .insert(key, (question, opened.clone()));
+    }
+    opened
 }
+
+/// **What [`proven_opened`] found of each unit**, with the question it
+/// answered ([`question_of`], and whether a book was open): the report and
+/// the `NK1316` sites read one walk (#4221).
+type Opened = (Vec<u64>, BTreeMap<i64, String>);
+static OPENED: std::sync::Mutex<Option<HashMap<usize, Opened>>> = std::sync::Mutex::new(None);
 
 #[allow(clippy::too_many_arguments)]
 fn proven_run(
