@@ -1,0 +1,14 @@
+// A list of text literals a `let` binds goes whole to `envs` and
+// `env_removes` of a `process::Command`, the list or a copy of it, as it went
+// to `process::run`'s `env:` (ADR-process-command-v1 D2): the list links keep
+// text of their own, and the literals become it.
+use std::process
+
+fn main() throws {
+	let pairs = [("NIKAIA_PROBE", "on"), ("NIKAIA_OTHER", "two")]
+	let gone = ["HOME"]
+	let a = process::command("sh", ["-c", "echo $NIKAIA_PROBE $NIKAIA_OTHER"]).envs(pairs.clone()).run()
+	let b = process::command("sh", ["-c", "echo ${HOME:-unset}"]).env_removes(gone.clone()).run()
+	let c = process::command("sh", ["-c", "echo $NIKAIA_PROBE"]).envs(pairs).env_removes(gone).run()
+	println(f"{a.stdout.trim()} | {b.stdout.trim()} | {c.stdout.trim()}")
+}

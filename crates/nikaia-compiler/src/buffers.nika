@@ -3836,12 +3836,18 @@ fn struct_made_by(
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
 ) -> String? {
-	let func = match value {
-		Expr::Call { func, .. } => func,
+	let named = match value {
+		Expr::Call { func, .. } => written_callee(ask.names, func, unaliased) ?? return null,
+		// **An ending of a chain of `std` methods** (ADR-process-command-v1
+		// D3): `process::command(..).run()` hands back its `Output` as
+		// `process::run(..)` did.
+		Expr::MethodCall { receiver, method, .. } => {
+			let of = std_chain_type(receiver, ask, unaliased) ?? return null
+			f"{of}::{ask.names.resolve(method)}"
+		},
 		Expr::TryCatch { expr, .. } => return struct_made_by(expr, ask, unaliased),
 		else => return null,
 	}
-	let named = written_callee(ask.names, func, unaliased) ?? return null
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
 	if takes_a_keep(contract) {
 		return null
@@ -3865,6 +3871,35 @@ fn struct_made_by(
 		}
 	}
 	return null
+}
+
+// The type a call of `std`, or a chain of `std` methods on one, hands back,
+// named as its contract names it (`process::Command` for
+// `process::command(..).dir(d)`); null for anything else.
+fn std_chain_type(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> String? {
+	let named = match value {
+		Expr::Call { func, .. } => written_callee(ask.names, func, unaliased) ?? return null,
+		Expr::MethodCall { receiver, method, .. } => {
+			let of = std_chain_type(receiver, ask, unaliased) ?? return null
+			f"{of}::{ask.names.resolve(method)}"
+		},
+		else => return null,
+	}
+	let contract = ask.library.functions[named] ?? return null
+	let signature = contract.signature ?? return null
+	let result = signature.result ?? return null
+	return match result {
+		Ty::Named { name, args, .. } => if args.is_empty() && ask.library.types.contains_key(name) {
+			name.clone()
+		} else {
+			null
+		},
+		else => null,
+	}
 }
 
 // **A struct literal of the program's own that holds text of its own**

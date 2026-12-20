@@ -161,6 +161,57 @@ impl CheckState {
 		}
 	}
 
+	/// **`NK1286` at the links of a `process::Command`**
+	/// (ADR-process-command-v1 D2, ADR-243 D7): a literal name of
+	/// `.env(name, value)` or `.env_remove(name)` that is empty or holds `=`
+	/// or a NUL, a literal value of `.env` that holds a NUL, and such an
+	/// entry of a list literal handed to `.envs` or `.env_removes`, refused
+	/// where it is written, as at `process::run`'s options.
+	fn an_environment_link_invalid[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		key: ref String,
+		args: ref Vec[Expr],
+		span: ref Span,
+	) sync {
+		let mut faults: Vec[(Expr, String)] = []
+		if key == "process::Command::env" && args.len() == 2 {
+			let fault = arith_env_parts_fault(host, args[0], args[1]) ?? return
+			faults.push((args[0].clone(), fault))
+		} else if key == "process::Command::env_remove" && args.len() == 1 {
+			let fault = arith_env_name_fault(host, args[0]) ?? return
+			faults.push((args[0].clone(), fault))
+		} else if (key == "process::Command::envs" || key == "process::Command::env_removes")
+			&& args.len() == 1 {
+				match args[0] {
+					Expr::ListLit { items, .. } => {
+						for item in items {
+							let fault: String? = if key == "process::Command::envs" {
+								arith_env_pair_fault(host, item)
+							} else {
+								arith_env_name_fault(host, item)
+							}
+							let message = fault ?? continue
+							faults.push((item.clone(), message))
+						}
+					},
+					else => {},
+				}
+			}
+		for (item, message) in faults {
+			let at = check_span_at(world, item, span)
+			let note: String = "The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable."
+			self.findings.push(check_refusal(
+				"NK1286",
+				at,
+				message,
+				[note],
+				"An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.",
+			))
+		}
+	}
+
 	/// **`NK1287`: a `bytes::ByteSet` the build proves empty** (ADR-375 D2):
 	/// its list written as `[]`. A set the program computes may be empty for
 	/// good reasons and finds nothing then; one written empty is a mistake.

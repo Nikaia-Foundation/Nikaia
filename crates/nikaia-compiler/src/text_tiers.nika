@@ -8973,6 +8973,7 @@ fn method_kinds(
 			}
 			at += 1
 		}
+		std_method_lists(method, of, args, ask, walk)
 	}
 	// **Into a container that declares its element `String`**.
 	let place = place_of(receiver, ask, walk)
@@ -9347,6 +9348,47 @@ fn std_kept_arguments(
 		return []
 	}
 	return kept
+}
+
+/// **A list a `let` binds, handed whole to a method of `std` that keeps a
+/// list of text of its own**, is declared as that list (`std_whole_list`),
+/// as one handed to a function's parameter (`std_container_args`) or option
+/// (`std_option_lists`) is: `.envs(pairs)` of a `process::Command` with
+/// `pairs` (or `pairs.clone()`) a list of text literals, as `process::run`'s
+/// `env: pairs` took it (ADR-process-command-v1 D2).
+fn std_method_lists(
+	method: ref String,
+	of: ref String?,
+	args: ref Vec[Expr],
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) {
+	let bucket = ask.methods.keys[method] ?? return
+	let mut own = String()
+	let mut within = String()
+	if of != null {
+		own = f"{last_segment(of ?? "")}::{method}"
+		within = f"::{own}"
+	}
+	for key in bucket {
+		if own != "" && key != own && !key.ends_with(ref within) {
+			continue
+		}
+		let contract = ask.library.functions[key] ?? continue
+		let signature = contract.signature ?? continue
+		if !signature.takes_a_receiver() {
+			continue
+		}
+		let mut at = 0
+		for arg in args {
+			let param = at + 1
+			at += 1
+			if param >= signature.params.len() || !contract.keeps.contains(signature.params[param].0) {
+				continue
+			}
+			std_whole_list(arg, signature.params[param].1, ask, walk)
+		}
+	}
 }
 
 // Methods of text whose result is two views of it, in a tuple or an option of

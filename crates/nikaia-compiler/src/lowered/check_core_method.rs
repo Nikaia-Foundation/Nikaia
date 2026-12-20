@@ -1108,7 +1108,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     let listed = mapped && check_core_stmt_a_list_type(&walked);
     let floats = listed && check_core_method_float_list(&walked);
     let found = check_core_method_deadline(&state, world, receiver, config, walked);
-    check_core_method_command(state, world, receiver, args, span);
+    check_core_method_command(state, world, host, receiver, args, span);
     state.flow.method_passed.remove(&(id_of(receiver) as i64));
     for (name, ty, to) in nikaia_std::index::or(state.flow.method_moved.remove(&(id_of(receiver) as i64)), || vec![].into()) { for option in config.iter() { if world.words.resolve(option.name) == name { state.hands_over(world, &option.value, &ty, &to, span); } } }
     if !code_keys.is_empty() {
@@ -1131,11 +1131,12 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_command(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr], span: &Span) {
+pub(crate) fn check_core_method_command<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) {
     let key = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.an_environment_link_invalid(world, host, &key, args, span);
     if (key == "process::Command::stdout" || key == "process::Command::stderr") && args.len() == 1 {
         let own = if key == "process::Command::stdout" { "stdout" } else { "stderr" };
         let itself = if own == "stdout" { "IntoStdout" } else { "IntoStderr" };

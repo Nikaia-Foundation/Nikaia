@@ -92,6 +92,34 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn an_environment_link_invalid<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, key: &str, args: &[Expr], span: &Span) {
+        let mut faults: Vec<(Expr, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if key == "process::Command::env" && args.len() == 2 {
+            let fault = match arith_env_parts_fault(host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return };
+            faults.push_in(((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), fault), nikaia_std::block::place::Block);
+        } else if key == "process::Command::env_remove" && args.len() == 1 {
+            let fault = match arith_env_name_fault(host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return };
+            faults.push_in(((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), fault), nikaia_std::block::place::Block);
+        } else if (key == "process::Command::envs" || key == "process::Command::env_removes") && args.len() == 1 {
+            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Expr::ListLit { items, .. } => {
+                    faults.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
+                        let fault: Option<String> = if key == "process::Command::envs" { arith_env_pair_fault(host, item) } else { arith_env_name_fault(host, item) };
+                        let message = match fault { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        faults.push_in((item.clone(), message), nikaia_std::block::place::Block);
+                    }
+                },
+                _ => { },
+            }
+        }
+        for (item, message) in faults {
+            let at = check_span_at(world, &item, span);
+            let note: String = String::from("The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.");
+            self.findings.push(check_refusal("NK1286", &at, message, vec![note], Some(String::from("An environment name is not empty and holds no `=` and no NUL; its value holds no NUL."))));
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_byte_set_written_empty(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, key: &str, args: &[Expr], span: &Span) {
         if key != "bytes::ByteSet" || args.len() != 1 { return; }
         match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
