@@ -1315,6 +1315,11 @@ impl Block {
     #[cold]
     #[inline(never)]
     fn take_space(&self) {
+        // Under `cfg(kani)` no region space (ADR-proof-kani-v1 D4 amendment
+        // 3): a turn's cuts are objects of their own, as every allocation.
+        if cfg!(kani) {
+            return;
+        }
         self.settle();
         // SAFETY: as in `next`; only read.
         let chain = unsafe { &*self.chain.get() };
@@ -1956,6 +1961,15 @@ pub struct Address;
 unsafe impl Allocator for Where {
     #[inline]
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        // **Under `cfg(kani)`, one object per allocation** (ADR-proof-kani-v1
+        // D4 amendment 3, ADR-platform-layer-v1): the platform allocator's,
+        // with the exact layout, which Kani models as an object of its own,
+        // so CBMC tracks its bytes and sees an access past its end. The
+        // block takes no segment, so its filter stays empty and every free
+        // and growth goes to the platform allocator on the path it has.
+        #[cfg(kani)]
+        return Global.allocate(layout);
+        #[cfg(not(kani))]
         match self.block() {
             Some(block) if layout.size() != 0 && layout.align() <= PAGE => {
                 let taken = if *self == Where::Turn {

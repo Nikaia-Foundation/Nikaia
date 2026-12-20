@@ -29,7 +29,9 @@
 //
 // Last, once, the line `not checked: thread-end clean-up (ADR-proof-kani-v1
 // D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor;
-// then `contracts checked from: runtime state: thread start
+// then `allocator: one object per allocation (ADR-proof-kani-v1 D4
+// amendment 3)`: task-block hands out each allocation as an object of its
+// own, so a harness does not check the segment carving; then `contracts checked from: runtime state: thread start
 // (ADR-proof-kani-v1 D4)`: a contract's harness sets them to a thread's
 // start values first (D4 amendment 2); then `field sensitivity: N elements
 // (ADR-proof-kani-v1 D4 amendment 4)`: CBMC tracked the bytes of a heap
@@ -409,6 +411,12 @@ fn main() throws {
 	let limit = "not checked: thread-end clean-up (ADR-proof-kani-v1 D4)"
 	println(limit)
 	lines.push(limit.clone())
+	// **What a program's harness checks instead of the segment carving**
+	// (D4 amendment 3, #4328): under `cfg(kani)` task-block hands out each
+	// allocation as an object of its own; its own tests check the carving.
+	let allocator = "allocator: one object per allocation (ADR-proof-kani-v1 D4 amendment 3)"
+	println(allocator)
+	lines.push(allocator.clone())
 	// **What a contract's check starts from** (D4 amendment 2, #4293): its
 	// harness sets the runtime's thread-locals to a thread's start values,
 	// where Kani's contract mode would start them arbitrary.
