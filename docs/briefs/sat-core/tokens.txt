@@ -1,0 +1,3 @@
+/home/user/nikaia/docs/briefs/sat-core/issue-4441.md 7894384 82 7712222 134112 47890
+/home/user/nikaia/docs/briefs/sat-core/issue-4442.md 148693 4 122773 24890 1022
+/home/user/nikaia/docs/briefs/sat-core/issue-4442.md 7317674 78 7152043 126971 38510
