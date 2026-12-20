@@ -430,6 +430,29 @@ fn report(why: String) -> Config {
     crate::runtime::run_config::config_default()
 }
 
+/// **Runs `body` and catches a panic that leaves it** (ADR-platform-layer-v1:
+/// the unwind is a platform primitive, no decision in it). Every place the
+/// runtime and the emitted code catch a panic goes through here.
+///
+/// Under `cfg(kani)` the body runs directly and its value is `Ok`
+/// (ADR-proof-kani-v1 D4, D8, #4167): Kani compiles no `catch_unwind`, and it
+/// reports any panic in the body as a failed check, so the `Err` arm is
+/// unreachable in a passing proof and the check is only stricter. Without
+/// `cfg(kani)` this is `catch_unwind` (D1).
+#[cfg(not(kani))]
+#[inline(always)]
+pub fn caught<T>(body: impl FnOnce() -> T) -> std::thread::Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+}
+
+/// **Runs `body`; a panic in it is Kani's failed check** (ADR-proof-kani-v1
+/// D4, D8): the `cfg(kani)` arm of the primitive above.
+#[cfg(kani)]
+#[inline(always)]
+pub fn caught<T>(body: impl FnOnce() -> T) -> std::thread::Result<T> {
+    Ok(body())
+}
+
 /// **`main`'s body, and standard output emptied when a panic leaves it**
 /// (ADR-output-buffering-v1 D3.5, "on every end"; ADR-platform-layer-v1:
 /// the unwind is a platform primitive, no decision in it).
@@ -440,7 +463,7 @@ fn report(why: String) -> Config {
 /// emptied as a step of this path, not a `Drop` (ADR-348 D2), and the panic
 /// goes on as it would have.
 pub fn main_body<T>(body: impl FnOnce() -> T) -> T {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+    match caught(body) {
         Ok(outcome) => outcome,
         Err(panic) => {
             crate::io::out_point();
@@ -600,7 +623,7 @@ fn ended_by_the_deadline(said: String) {
     // The hook runs on the way out of this, which is the whole reason for the
     // panic: it is the program's own, and a crash-report collector's if one is
     // installed.
-    let _ = std::panic::catch_unwind(move || panic!("{said}"));
+    let _ = caught(move || panic!("{said}"));
     std::process::exit(EXIT_CLEANUP_EXPIRED);
 }
 
