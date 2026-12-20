@@ -1,15 +1,20 @@
 // The Benchmarks Game's `fannkuch-redux`, written for speed: the permutation
 // held in one `simd::Fixed[u8, 16]` (the game's n stays below 16; a larger n
-// is not counted). A flip reverses a prefix with one lookup whose indices a
-// table picks by the first item, as Rust #6's `pshufb` does. The next
-// permutation is C gcc #6's: its counts are the lanes of a second vector, the
-// level to turn is the first lane of a comparison, one lookup turns the prefix
-// below it, and two selections reset the counts, with no loop. The sign of the
-// checksum needs no flag: each permutation's flips less the sum so far
-// alternate it. The tables are computed by a loop while the program is built,
-// so their lanes, and with them the permutation's, are known below 16: a
-// lookup needs no mask and the first item indexes the table of flips with no
-// check, no `unsafe` (ADR-311 D17, ADR-377 D10). No permutation allocates.
+// is not counted). A flip is C gcc #6's, in registers: the first item k
+// stands in every lane of a second vector, the flip's indices are k - i up
+// to lane k and i above it, a subtraction and one selection by its sign, and
+// the next first item is a lookup of the first, beside the flip's own. A
+// flip of first item 0 leaves the permutation as it is, so the loop flips
+// twice a turn and checks the first item once, taking the second flip back
+// where the first already ended. The next permutation is C gcc #6's too: its counts are the lanes of a third
+// vector, the level to turn is the first lane of a comparison, one lookup
+// turns the prefix below it, and two selections reset the counts, with no
+// loop. The sign of the checksum needs no flag: each permutation's flips less
+// the sum so far alternate it. The tables of turns are computed by a loop
+// while the program is built, so their lanes, and with them the
+// permutation's, are known below 16: a lookup needs no mask beyond the flip's
+// one `& 15`, no `unsafe` (ADR-311 D17, ADR-377 D10). No permutation
+// allocates.
 // The permutations are split by the first item into n blocks, as Rust #6's
 // outer loop splits them: block b starts from the n items turned left b
 // times and counts the (n-1)! permutations below it, and `par_iter` walks the
@@ -37,21 +42,16 @@ struct Counts {
 	flips: i64,
 }
 
-// The table of flips (entry k reverses the first k + 1 items) or, with
-// `reverse` false, of turns: entry k turns the first two items, then the
-// first three, and so on up to the first k + 1, each turn moving the first
-// item behind the others, so entry 0 leaves the permutation as it is. With
-// `once` (and `reverse` false), entry k turns only the first k + 1 items.
-fn table(reverse: bool, once: bool) -> Array[simd::Fixed[u8, 16], 16] sync {
+// The table of turns: entry k turns the first two items, then the first
+// three, and so on up to the first k + 1, each turn moving the first item
+// behind the others, so entry 0 leaves the permutation as it is. With
+// `once`, entry k turns only the first k + 1 items.
+fn table(once: bool) -> Array[simd::Fixed[u8, 16], 16] sync {
 	let mut out: Array[simd::Fixed[u8, 16], 16] = [simd::splat(0); 16]
 	let mut turned: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 	for k in 0..<16 {
 		let mut lanes: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-		if reverse {
-			for i in 0..<k + 1 {
-				lanes[i] = (k - i) as u8
-			}
-		} else if once {
+		if once {
 			for i in 0..<k {
 				lanes[i] = (i + 1) as u8
 			}
@@ -71,9 +71,8 @@ fn table(reverse: bool, once: bool) -> Array[simd::Fixed[u8, 16], 16] sync {
 
 // Computed while the program is built, so each lane is known below the 16
 // lanes and a lookup by them needs no mask (ADR-311 D17, ADR-377 D10).
-comptime REVERSE: Array[simd::Fixed[u8, 16], 16] = table(true, false)
-comptime TURN: Array[simd::Fixed[u8, 16], 16] = table(false, false)
-comptime TURN_ONCE: Array[simd::Fixed[u8, 16], 16] = table(false, true)
+comptime TURN: Array[simd::Fixed[u8, 16], 16] = table(false)
+comptime TURN_ONCE: Array[simd::Fixed[u8, 16], 16] = table(true)
 
 // The permutations in the order of their counts, a number of mixed radix
 // whose digit k runs from 0 to k: the next permutation raises the lowest
@@ -126,6 +125,9 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 		14,
 		15,
 	])
+	let origin: simd::Fixed[u8, 16] = simd::splat(0)
+	let low: simd::Fixed[u8, 16] = simd::splat(15)
+	let above: simd::Fixed[u8, 16] = simd::splat(128)
 	let zero: simd::Fixed[i8, 16] = simd::splat(0)
 	let one: simd::Fixed[i8, 16] = simd::splat(1)
 	let mut perm = ramp
@@ -145,14 +147,33 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 	let mut alternating = 0
 	let mut most = 0
 	while true {
-		let mut k = perm.lane(0) as i64
 		let mut flips = 0
-		if k != 0 {
+		if perm.lane(0) != 0 {
 			let mut flip = perm
-			while k != 0 {
-				flip = flip.lookup(REVERSE[k])
-				flips = flips + 1
-				k = flip.lane(0) as i64
+			// The first item in every lane, k: the flip's indices are k - i
+			// up to lane k and i above it, where k - i wrapped has its top
+			// bit set, which the selection reads with no comparison
+			// (`pblendvb`); the next first item is the lookup of the first.
+			// Two flips a turn: where the first ended at item 0 (`half`), the
+			// second changed nothing and is not counted.
+			let mut first = perm.lookup(origin)
+			while true {
+				let back = first.wrapping_sub(ramp)
+				let at = simd::select(back.ge(above), ramp, back & low)
+				first = flip.lookup(first)
+				flip = flip.lookup(at)
+				let half = first
+				let back_again = first.wrapping_sub(ramp)
+				let at_again = simd::select(back_again.ge(above), ramp, back_again & low)
+				first = flip.lookup(first)
+				flip = flip.lookup(at_again)
+				flips = flips + 2
+				if first.lane(0) == 0 {
+					if half.lane(0) == 0 {
+						flips = flips - 1
+					}
+					break
+				}
 			}
 			if flips > most {
 				most = flips
