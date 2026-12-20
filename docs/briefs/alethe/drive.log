@@ -1,0 +1,42 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika c0ae427b)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika c0ae427b)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 24115
+BACKUP 0b681f69 and docs/briefs/alethe pushed to drive-backup/alethe
+SKIPPED #4259 waits for #4258
+QUEUED #4258 alethe
+QUEUED-FLAG +#4258
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 0b681f69bfae made
+builder done da9420b3 report /home/user/Nikaia/docs/briefs/alethe/issue-4258.md.report.md cost 9.440437000000005 turns 146
+COMMENT #4258 issue-4258
+BACKUP da9420b3 and docs/briefs/alethe pushed to drive-backup/alethe
+BACKUP da9420b3 and docs/briefs/alethe pushed to drive-backup/alethe
+SKIPPED #4263 issue-check: possible missing Needs #798: #798 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED #4262 alethe
+QUEUED-FLAG +#4262
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS da9420b3abc5 made
+WATCH the driver 24115 runs: watched
+WATCH the driver 24115 runs: watched
+builder done c99f881d report /home/user/Nikaia/docs/briefs/alethe/issue-4262.md.report.md cost 9.077547799999998 turns 18
+FOUND issue-4262: Found: the keep walk misses a return nested in an expression (buffers nested_blocks has no Expr::Return or Coalesce arm, traced). This probe...
+FOUND issue-4262: Found: a `let mut` text handed back into a view struct is not put in the keep (cause unknown, suspected buffers escape of a reassigned local...
+FOUND issue-4262: Found: a local that is put in the keep cannot hand on a moving field (suspected: buffers or emit puts the whole local by __keep.put and then...
+FOUND issue-4262: Found: the prover reads none of item 3's 43 asserts (`nikaia check --asserts`, all NK1300). Their kinds: `ruled.why == ""` (28), "`ruled`/`q...
+FILED #4307 issue-4262
+FILED #4308 issue-4262
+FILED #4309 issue-4262
+FILED #4310 issue-4262
+COMMENT #4262 issue-4262
+BACKUP c99f881d and docs/briefs/alethe pushed to drive-backup/alethe
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1159 MB, 51531 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1310 MB, 50347 MB free: target/ledger-target/fast/incremental 1460 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.contracts benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.contracts packages/logic/nikaia.derived packages/logic/nikaia.proofs packages/logic/nikaia.lock packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.contracts packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 3d0479bc short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+SUITE 3d0479bc red in the short checks, not pushed
