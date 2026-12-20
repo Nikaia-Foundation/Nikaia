@@ -2085,6 +2085,26 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	return drive_tests_run(args)
 }
 
+// **No new Nikaia warning** (#4361, owner, 2026-12-20): the warnings of the
+// trees the lane's `.nika` PATHS belong to, counted by scripts/warnings.nika
+// against docs/warnings.baseline, in every short check but documentation
+// alone (`LOCAL warnings`; a compiler `.nika` counts its package by
+// `lower-std --findings`, a few minutes). Red: a file and code above the
+// census, each warning named. Nothing of those changed, or no compiler
+// built: "".
+fn drive_warnings(paths: Vec[String]) -> String throws {
+	let exe = drive_exe()
+	let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
+	for p in paths {
+		if p.ends_with(".nika") && process::is_operand(p) && fs::exists(p, drive_here()) { args.push(p.clone()) }
+	}
+	if exe == "" || args.len() == 3 { return "" }
+	drive_log(f"LOCAL warnings ({args.len() - 3} .nika files)")
+	let out = process::run(exe, args; env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	if out.ok { return "" }
+	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n" + drive_tail(out.stdout + out.stderr, 60)
+}
+
 // The five tests of `it` that turned develop red most often in the 48 hours
 // to 2026-12-05 (owner, 2026-12-05): a corpus, the specification's
 // EXPECTED.txt, the repository's type errors, its naked views and the 1brc
@@ -4011,6 +4031,7 @@ fn drive_launch(dir: String) throws {
 		let base = drive_operand(process::run("git", ["merge-base", "HEAD", "origin/develop"]).stdout.trim().clone())
 		failed = drive_merge_check(base, sha)
 	}
+	if failed == "" && kind != "docs" { failed = drive_warnings(paths) }
 	if failed != "" {
 		drive_short_red(dir, sha, covered, failed)
 		return
