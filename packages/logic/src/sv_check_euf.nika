@@ -99,22 +99,42 @@ impl SvEufClasses {
 /// What the congruence rule needs of the query's applications, built once
 /// per check (#4334). The classes of the applications alone, closed under
 /// congruence: per column its class (`root`), per class the applications
-/// with an argument in it (`uses`) and per key of an application over these
-/// classes its column (`keys`); the highest application and argument
-/// columns, checked against the replay's columns. And the classes a clause
-/// joins these to, kept between clauses: per class of the index the
-/// union-find (`up`), a ring through the classes joined to it (`ring`) and
-/// how many columns they hold (`size`), and the joins to undo (`undo`).
+/// with an argument in it (`uses`) and a hash table of the applications by
+/// their key over these classes (`keys`, open addressing, `-1` free); the
+/// highest application and argument columns, checked against the replay's
+/// columns. And the classes a clause joins these to, kept between clauses:
+/// per class of the index the union-find (`up`), a ring through the classes
+/// joined to it (`ring`) and how many columns they hold (`size`), the joins
+/// to undo (`undo`), and the clause's own table of the applications by
+/// their key now (`seen`), its slots in use (`slots`) and the applications
+/// in it (`signed`).
 struct SvEufIndex {
 	root: Vec[i64],
 	uses: Vec[Vec[i64]],
-	keys: collections::BTreeMap[Vec[i64], i64],
+	keys: Vec[i64],
 	top_col: i64,
 	top_arg: i64,
 	up: Vec[i64],
 	ring: Vec[i64],
 	size: Vec[i64],
 	undo: Vec[i64],
+	seen: Vec[i64],
+	slots: Vec[i64],
+	signed: Vec[i64],
+}
+
+/// The size of a hash table for `n` keys: a power of two, at least twice
+/// `n`.
+fn sv_euf_table(n: i64) -> Vec[i64] {
+	let mut size: i64 = 16
+	while size < 2 * n + 2 {
+		size = size * 2
+	}
+	let mut table: Vec[i64] = []
+	while table.len() < size {
+		table.push(-1)
+	}
+	return table
 }
 
 impl SvEufIndex {
@@ -158,8 +178,100 @@ impl SvEufIndex {
 		return moved
 	}
 
-	/// Undoes the joins of a clause, the last first.
+	/// The class of column `c` now, or in the index where `base`.
+	fn class_of(ref self, c: u32, base: bool) -> i64 {
+		if base {
+			return self.root[c as i64]
+		}
+		return self.find(self.root[c as i64])
+	}
+
+	/// The hash of `app`'s key over the classes now, or over the index's
+	/// where `base`.
+	fn hash(ref self, app: ref SvApp, base: bool) -> i64 {
+		let mut h = (app.func as i64) % 2147483647
+		for c in app.args {
+			h = (h * 1000003 + self.class_of(c, base)) % 2147483647
+		}
+		return h
+	}
+
+	/// Whether `a`'s key now is `b`'s, now or over the index's classes
+	/// where `base`.
+	fn same(ref self, a: ref SvApp, b: ref SvApp, base: bool) -> bool {
+		if a.func != b.func || a.args.len() != b.args.len() {
+			return false
+		}
+		let mut k: i64 = 0
+		while k < a.args.len() {
+			if self.class_of(a.args[k], false) != self.class_of(b.args[k], base) {
+				return false
+			}
+			k = k + 1
+		}
+		return true
+	}
+
+	/// The application of the index whose key over its classes is `app`'s
+	/// key now, or `-1`. Its classes are then all still classes of their
+	/// own, so that is its key now too.
+	fn known(ref self, apps: ref Vec[SvApp], app: ref SvApp) -> i64 {
+		let n = self.keys.len()
+		let mut s = self.hash(app, false) % n
+		while self.keys[s] != -1 {
+			if self.same(app, apps[self.keys[s]], true) {
+				return self.keys[s]
+			}
+			s = (s + 1) % n
+		}
+		return -1
+	}
+
+	/// An application signed in this clause whose key now is application
+	/// `i`'s, or `-1` after signing `i`.
+	fn sign(ref mut self, apps: ref Vec[SvApp], i: i64) -> i64 {
+		if (self.signed.len() + 1) * 2 > self.seen.len() {
+			self.grow(apps)
+		}
+		let n = self.seen.len()
+		let mut s = self.hash(apps[i], false) % n
+		while self.seen[s] != -1 {
+			if self.same(apps[i], apps[self.seen[s]], false) {
+				return self.seen[s]
+			}
+			s = (s + 1) % n
+		}
+		self.seen[s] = i
+		self.slots.push(s)
+		self.signed.push(i)
+		return -1
+	}
+
+	/// Doubles the clause's table and signs its applications again.
+	fn grow(ref mut self, apps: ref Vec[SvApp]) {
+		let old = self.signed.clone()
+		self.seen = sv_euf_table(self.seen.len())
+		self.slots = []
+		self.signed = []
+		let n = self.seen.len()
+		for i in old {
+			let mut s = self.hash(apps[i], false) % n
+			while self.seen[s] != -1 {
+				s = (s + 1) % n
+			}
+			self.seen[s] = i
+			self.slots.push(s)
+			self.signed.push(i)
+		}
+	}
+
+	/// Undoes the joins and the signing of a clause, the last join first.
 	fn reset(ref mut self) {
+		while self.slots.len() > 0 {
+			let s = self.slots.pop() ?? 0
+			self.seen[s] = -1
+		}
+		self.signed = []
 		while self.undo.len() > 0 {
 			let small = self.undo.pop() ?? 0
 			let big = self.up[small]
@@ -258,25 +370,37 @@ fn sv_euf_index(apps: ref Vec[SvApp], columns: u32) -> SvEufIndex {
 		}
 		c = c + 1
 	}
-	let mut keys: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
-	for app in apps {
-		let mut key: Vec[i64] = [app.func as i64]
-		for a in app.args {
-			key.push(root[a as i64])
-		}
-		keys.insert(key, app.col as i64)
-	}
-	return SvEufIndex {
+	let mut index = SvEufIndex {
 		root: root,
 		uses: class_uses,
-		keys: keys,
+		keys: sv_euf_table(apps.len()),
 		top_col: top_col,
 		top_arg: top_arg,
 		up: up,
 		ring: ring,
 		size: size,
 		undo: [],
+		seen: sv_euf_table(apps.len()),
+		slots: [],
+		signed: [],
 	}
+	let n = index.keys.len()
+	i = 0
+	while i < apps.len() {
+		let mut s = index.hash(apps[i], true) % n
+		let mut placed = false
+		while !placed && index.keys[s] != -1 {
+			if index.same(apps[i], apps[index.keys[s]], true) {
+				placed = true
+			}
+			s = (s + 1) % n
+		}
+		if !placed {
+			index.keys[s] = i
+		}
+		i = i + 1
+	}
+	return index
 }
 
 /// Joins the classes of columns `x` and `y`, both in the index, and queues
@@ -336,28 +460,16 @@ fn sv_check_euf(
 			}
 		}
 	}
-	let mut seen: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
 	let mut at: i64 = 0
 	while at < queue.len() {
-		let app = apps[queue[at]]
+		let i = queue[at]
 		at = at + 1
-		let mut key: Vec[i64] = [app.func as i64]
-		for c in app.args {
-			key.push(index.find(index.root[c as i64]))
+		let mut other = index.sign(apps, i)
+		if other == -1 {
+			other = index.known(apps, apps[i])
 		}
-		match seen.get(key) {
-			null => {
-				match index.keys.get(key) {
-					null => {},
-					other => {
-						sv_euf_join(index, queue, app.col as i64, other)
-					},
-				}
-				seen.insert(key, app.col as i64)
-			},
-			other => {
-				sv_euf_join(index, queue, app.col as i64, other)
-			},
+		if other != -1 {
+			sv_euf_join(index, queue, apps[i].col as i64, apps[other].col as i64)
 		}
 	}
 	let mut out = "no equality of the clause follows by congruence from its negated ones"
@@ -494,4 +606,48 @@ test "a clause joins a class of equal applications by congruence" {
 	let alone = sv_check_euf(q.atoms, q.apps, index, q.columns, [sv_lit(2, false)])
 	assert(joined == "")
 	assert(alone != "")
+}
+
+test "the table of a clause grows past its first size" {
+	// `x0 = x1 = … = x11` gives `g(f(x0)) = g(f(x11))` through twelve `f`
+	// and twelve `g`, checked from a table of 16 slots; then the 24
+	// applications signed one by one fill it past its half, so it grows,
+	// and each keeps its place (#4334).
+	let k: u32 = 12
+	let mut atoms: Vec[SvAtom] = []
+	let mut apps: Vec[SvApp] = []
+	let mut lits: Vec[u32] = []
+	let mut i: u32 = 0
+	while i < k {
+		apps.push(SvApp { col: k + i, func: 0, args: [i] })
+		apps.push(SvApp { col: 2 * k + i, func: 1, args: [k + i] })
+		if i + 1 < k {
+			atoms.push(sv_euf_test_eq(i, i + 1))
+			lits.push(sv_lit(i, true))
+		}
+		i = i + 1
+	}
+	atoms.push(sv_euf_test_eq(2 * k, 3 * k - 1))
+	atoms.push(sv_euf_test_eq(2 * k, k - 1))
+	let mut index = sv_euf_index(apps, 3 * k)
+	index.seen = sv_euf_table(0)
+	let mut goal = lits.clone()
+	goal.push(sv_lit(k - 1, false))
+	let grown = sv_check_euf(atoms, apps, index, 3 * k, goal)
+	let mut wrong = lits.clone()
+	wrong.push(sv_lit(k, false))
+	let refused = sv_check_euf(atoms, apps, index, 3 * k, wrong)
+	let mut probe = sv_euf_index(apps, 3 * k)
+	probe.seen = sv_euf_table(0)
+	let mut signs: Vec[i64] = []
+	let mut at: i64 = 0
+	while at < apps.len() {
+		signs.push(probe.sign(apps, at))
+		at = at + 1
+	}
+	signs.push(probe.sign(apps, 0))
+	assert(probe.seen.len() > 16)
+	assert(signs[24] == 0)
+	assert(grown == "")
+	assert(refused != "")
 }
