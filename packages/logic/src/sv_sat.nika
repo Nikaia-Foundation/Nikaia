@@ -14,10 +14,11 @@
 //   keeps its checked index into the per-variable lists: a literal read from
 //   a mixed arena. Splitting it into a literal list and a header list cost
 //   instructions on the rod (callgrind, #3420), so the arena stays one list.
-// * **Watch lists** per literal hold the clauses watching it, each entry a
-//   clause and a *blocking literal*: where that literal is true the clause is
-//   not read. A binary clause carries its other literal as the blocker and
-//   the high bit in its name, so it is never read from the arena.
+// * **Watch lists**: one list per literal of the clauses watching it, each
+//   entry an `SvWatch` holding the clause and a *blocking literal* (one load,
+//   no clone): where that literal is true the clause is not read. A binary
+//   clause carries its other literal as the blocker and the high bit in its
+//   name, so it is never read from the arena.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
 //   to the second highest level of the learned clause, VSIDS activity in a
 //   heap with saved phases, restarts by the Luby sequence.
@@ -55,6 +56,13 @@ pub struct SvSatStats {
 	compactions: i64,
 }
 
+/// One entry of a watch list: the clause watching the literal and its
+/// blocking literal. Two `u32`, so it is `Copy` and read in one load.
+struct SvWatch {
+	clause: u32,
+	blocker: u32,
+}
+
 /// What one conflict's analysis learned: the clause (its asserting literal
 /// first, a literal of the backjump level second), its hints, the level it
 /// jumps back to and its glue.
@@ -82,9 +90,8 @@ pub struct SvSat {
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
 	learnts: Vec[u32],
-	/// Per literal: the clauses watching it, and their blocking literals.
-	watch_clause: Vec[Vec[u32]],
-	watch_blocker: Vec[Vec[u32]],
+	/// Per literal: the clauses watching it, each with its blocking literal.
+	watches: Vec[Vec[SvWatch]],
 	/// Per variable: `1` true, `-1` false, `0` open; its level; the clause
 	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`),
 	/// `sv_pb_reason() - k` where constraint `k` did (`sv_pb.nika`), or
@@ -181,8 +188,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		arena: [],
 		wasted: 0,
 		learnts: [],
-		watch_clause: [],
-		watch_blocker: [],
+		watches: [],
 		value: [],
 		level: [],
 		reason: [],
@@ -203,10 +209,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 	}
 	let mut v: u32 = 0
 	while v < vars {
-		s.watch_clause.push([])
-		s.watch_clause.push([])
-		s.watch_blocker.push([])
-		s.watch_blocker.push([])
+		s.watches.push([])
+		s.watches.push([])
 		s.value.push(0)
 		s.level.push(0)
 		s.reason.push(-1)
@@ -342,10 +346,8 @@ impl SvSat {
 		let b = self.arena[at + 4]
 		// A binary clause is named with the high bit: 0x80000000.
 		let name = if self.arena[at] == 2 { c | 2147483648 } else { c }
-		self.watch_clause[a as i64].push(name)
-		self.watch_blocker[a as i64].push(b)
-		self.watch_clause[b as i64].push(name)
-		self.watch_blocker[b as i64].push(a)
+		self.watches[a as i64].push(SvWatch { clause: name, blocker: b })
+		self.watches[b as i64].push(SvWatch { clause: name, blocker: a })
 	}
 
 	/// The log entry of clause `c`.
@@ -443,43 +445,39 @@ impl SvSat {
 			self.stats.propagations += 1
 			let f = p ^ 1
 			let fl = f as i64
-			let n = self.watch_clause[fl].len()
+			let n = self.watches[fl].len()
 			let mut i = 0
 			let mut j = 0
 			let mut conflict: i64 = -1
 			while i < n {
-				let name = self.watch_clause[fl][i]
-				let blocker = self.watch_blocker[fl][i]
+				let w = self.watches[fl][i]
 				i += 1
-				if self.lit_value(blocker) > 0 {
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = blocker
+				if self.lit_value(w.blocker) > 0 {
+					self.watches[fl][j] = w
 					j += 1
 					continue
 				}
-				if name >= 2147483648 {
+				if w.clause >= 2147483648 {
 					// Binary: the blocker is the other literal.
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = blocker
+					self.watches[fl][j] = w
 					j += 1
-					let c = (name - 2147483648) as i64
-					if self.lit_value(blocker) < 0 {
+					let c = (w.clause - 2147483648) as i64
+					if self.lit_value(w.blocker) < 0 {
 						conflict = c
 						break
 					}
-					self.assign(blocker, c)
+					self.assign(w.blocker, c)
 					continue
 				}
-				let c = name as i64
+				let c = w.clause as i64
 				let at = c + 3
 				if self.arena[at] == f {
 					self.arena[at] = self.arena[at + 1]
 					self.arena[at + 1] = f
 				}
 				let first = self.arena[at]
-				if first != blocker && self.lit_value(first) > 0 {
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = first
+				if first != w.blocker && self.lit_value(first) > 0 {
+					self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
 					j += 1
 					continue
 				}
@@ -491,8 +489,7 @@ impl SvSat {
 					if self.lit_value(l) >= 0 {
 						self.arena[at + 1] = l
 						self.arena[at + k] = f
-						self.watch_clause[l as i64].push(name)
-						self.watch_blocker[l as i64].push(first)
+						self.watches[l as i64].push(SvWatch { clause: w.clause, blocker: first })
 						moved = true
 						break
 					}
@@ -501,8 +498,7 @@ impl SvSat {
 				if moved {
 					continue
 				}
-				self.watch_clause[fl][j] = name
-				self.watch_blocker[fl][j] = first
+				self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
 				j += 1
 				if self.lit_value(first) < 0 {
 					conflict = c
@@ -511,13 +507,11 @@ impl SvSat {
 				self.assign(first, c)
 			}
 			while i < n {
-				self.watch_clause[fl][j] = self.watch_clause[fl][i]
-				self.watch_blocker[fl][j] = self.watch_blocker[fl][i]
+				self.watches[fl][j] = self.watches[fl][i]
 				i += 1
 				j += 1
 			}
-			self.watch_clause[fl].truncate(j)
-			self.watch_blocker[fl].truncate(j)
+			self.watches[fl].truncate(j)
 			if conflict >= 0 {
 				self.head = self.trail.len()
 				return conflict
@@ -999,9 +993,8 @@ impl SvSat {
 	/// Builds every watch list again from the live clauses.
 	fn rewatch(ref mut self) {
 		let mut l = 0
-		while l < self.watch_clause.len() {
-			self.watch_clause[l].truncate(0)
-			self.watch_blocker[l].truncate(0)
+		while l < self.watches.len() {
+			self.watches[l].truncate(0)
 			l += 1
 		}
 		let mut c: i64 = 0
