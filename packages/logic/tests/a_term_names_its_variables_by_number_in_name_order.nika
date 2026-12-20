@@ -1,0 +1,38 @@
+// **A term's variables are named by number** (#4297): `variable_numbers`
+// gives the numbers of the variables a term reads in the order of their
+// names, the order `variables` adds them to a set of names in, with no name
+// copied; `variable_name` reads a name back from the node it was numbered
+// at, `variable_node` is the node `var` gives for it, and `by_name` puts any
+// numbers in the order of their names.
+use logic
+use std::collections
+
+fn main() throws {
+	let mut arena = logic::TermArena::empty()
+	let z = arena.var("z")
+	let a = arena.var("a")
+	let m = arena.var("m.len()")
+	let sum = arena.add(z, a)
+	let twice = arena.add(sum, a)
+	let fact = arena.le(twice, m)
+	let made = [z, a, m]
+	let mut numbered: Vec[String] = []
+	let mut nodes = true
+	for n in arena.variable_numbers(fact) {
+		numbered.push(f"{n}:{arena.variable_name(n)}")
+		nodes = nodes && arena.variable_node(n) == made[n]
+	}
+	println(f"by number: {numbered.join(" ")}")
+	println(f"each number's node is its variable: {nodes}")
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	arena.variables(fact, names)
+	let mut by_set: Vec[String] = []
+	for name in names {
+		by_set.push(name.clone())
+	}
+	println(f"by set: {by_set.join(" ")}")
+	let mut some = [0, 2, 1]
+	arena.by_name(some)
+	println(f"by name: {some:?}")
+	println(f"the sum reads: {arena.variable_numbers(sum):?}")
+}

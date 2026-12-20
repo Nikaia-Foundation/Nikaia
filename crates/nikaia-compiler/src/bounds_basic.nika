@@ -513,8 +513,9 @@ fn path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String
 
 /// The name a path starts at: `t` of `t.slots`, of `t.slots.len()`.
 fn path_root(path: ref String) -> String {
-	let parts: Vec[ref String] = path.split(".").collect()
-	return parts[0].clone()
+	// Cut where the first field starts: no list of the parts is made (#4297).
+	let at = path.find(".") ?? return path.clone()
+	return path.before(at.start).clone()
 }
 
 /// Whether `path` is `within` or a part of it: `t.slots` is within `t` and

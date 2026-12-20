@@ -29,9 +29,10 @@
 
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
-    BLOCK, Block, Boxed, Counting, Entered, Housed, List, Place, Text, Turn, TurnMark, Where,
-    count, enter, extend, full, hand_over, held, here, leftover, list, outside, place, push,
-    raw_alloc, raw_free, reserve, take_over, turn_mark, turn_reset, zeroed_list,
+    BLOCK, Block, Boxed, Classes, Counting, Entered, Housed, List, Place, Text, Turn, TurnMark,
+    Where, count, count_nothing_outside, enter, extend, full, hand_over, held, here, leftover,
+    list, outside, place, push, raw_alloc, raw_free, reserve, take_over, turn_mark, turn_reset,
+    zeroed_list,
 };
 
 use std::cell::Cell;

@@ -306,8 +306,8 @@ pub(crate) fn path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> O
 }
 
 pub(crate) fn path_root(path: &str) -> String {
-    let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
-    nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string())
+    let at = match nikaia_std::text::find_first(&path, &".") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(path.to_string()) };
+    nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&path, 0, __nikaia_at) } }.to_string())
 }
 
 pub(crate) fn path_within(path: &str, within: &str) -> bool {
