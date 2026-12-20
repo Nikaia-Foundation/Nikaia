@@ -1,0 +1,11 @@
+1. **Most time:** running the 21 touched tests. The four ledgers/drive tests went in the background and took the longest. The edits themselves were mechanical. The one real detour was finding that `Dir(".")` refuses a path that goes through a symlink out of the directory. I only found it after editing the tests, so I had to put the literal toolchain lookups back under `Anywhere`.
+2. **Looked up:** how the agent.nika commit (#2471) changed its tests (relative `--dir`, symlinked `target/` and `scripts/`), and the ADR-raw-sinks-1 D11/D12 text. I also probed two things myself: whether `path::is_below(".")` holds (it does), and how `Dir(".")` treats absolute paths (one below the working directory works, one outside throws). The brief could have pointed to the #2471 commit as the pattern to copy.
+3. **Checks run:** `nikaia check` of each script, three probes (`is_below`, absolute path, symlink), the touched tests, pre-push and the commit dry runs. Wasted: `nikaia fmt --check` on the tests, because every test file fails it, untouched ones too, and pre-push's fmt is green anyway.
+4. **One change:** a builder.md or facts line saying that a script given an `is_below` guard has tests passing absolute scratch directories, and that those tests must run in the scratch directory with `DIR` `.`, following the #2471 commit.
+5. **What the issue lacked:**
+   - `rules-gap`: the issue did not say that the tests calling these scripts (8 files) pass absolute `DIR`s and break under the guard.
+   - `knowledge: Core | fs::Root::Dir(".") refuses at run time a name that leaves through a symlink, so literal paths like target/fast/nikaia stay under Anywhere in tests that symlink target/.`
+6. **Facts for the next builder:**
+   - `Fact: Core | fs::Root::Dir(".") checks at run time; a name that goes through a symlink out of the root throws "the name leaves the root", so a test that symlinks target/ into its scratch directory breaks Dir(".") lookups of target/.`
+   - `Fact: Core | nikaia fmt --check fails on almost every tests/compiler/tests/*.nika file, untouched ones too; pre-push's fmt step is the check that counts.`
+   - `Fact: Core | path::is_below(".") is true, so a test can run a guarded script in its scratch directory with DIR "." and keep the realpath output unchanged.`
