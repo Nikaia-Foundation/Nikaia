@@ -93,37 +93,41 @@ pub(crate) fn sv_unit_column(r: &SvRow, uses: &[i64]) -> Option<u32> {
     best
 }
 
+#[inline(always)]
 pub(crate) fn sv_substitute(held: &mut Vec<SvHeld>, lo: i64, hi: i64, x: u32, s: i64, book: &mut SvBook) -> bool {
+    let mut rows: Vec<i64> = vec![];
     let mut i: i64 = 0;
     while i < held.len() as i64 {
-        let b = sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x);
-        if i != lo && i != hi && b != 0 {
-            let same = b > 0;
-            let side = if same == (s > 0) { hi } else { lo };
-            let m = match b.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
-            match sv_row_sum(1, &unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, m, &(&held[nikaia_std::index::at(side)]).row) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        }
+        if i != lo && i != hi && sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x) != 0 { rows.push(i); }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    let mut at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut made: Vec<SvHeld> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    i = 0;
-    while i < held.len() as i64 {
-        let b = sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x);
-        if i != lo && i != hi && b != 0 {
-            let same = b > 0;
-            let side = if same == (s > 0) { hi } else { lo };
-            let m = match b.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
-            let id = match book.combine(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), (&held[nikaia_std::index::at(side)]).src.clone()], vec![1, m]) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            let row = match book.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return false }.row.clone();
-            at.push_in(i, nikaia_std::block::place::Block);
-            made.push_in(SvHeld { row, src: SvSrc::Fact(id) }, nikaia_std::block::place::Block);
-        }
-        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    sv_substitute_rows(held, &rows, lo, hi, x, s, book)
+}
+
+#[inline(always)]
+pub(crate) fn sv_substitute_rows(held: &mut Vec<SvHeld>, rows: &[i64], lo: i64, hi: i64, x: u32, s: i64, book: &mut SvBook) -> bool {
+    for i in rows.iter() {
+        let i = *i;
+        let b = sv_row_coef(&(&held[nikaia_std::index::at(i)]).row, x);
+        let same = b > 0;
+        let side = if same == (s > 0) { hi } else { lo };
+        let m = match b.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        match sv_row_sum(1, &unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, m, &(&held[nikaia_std::index::at(side)]).row) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    }
+    let mut made: Vec<SvHeld> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(rows.len() as i64), nikaia_std::block::place::Block);
+    made.reserve_in(rows.iter().size_hint().0, nikaia_std::block::place::Block); for i in rows.iter() {
+        let i = *i;
+        let b = sv_row_coef(&(&held[nikaia_std::index::at(i)]).row, x);
+        let same = b > 0;
+        let side = if same == (s > 0) { hi } else { lo };
+        let m = match b.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let id = match book.combine(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), (&held[nikaia_std::index::at(side)]).src.clone()], vec![1, m]) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let row = match book.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return false }.row.clone();
+        made.push_in(SvHeld { row, src: SvSrc::Fact(id) }, nikaia_std::block::place::Block);
     }
     let mut k: i64 = 0;
-    while ((k) as usize) < at.len() {
-        { let __nikaia_stored = (*unsafe { nikaia_std::proven::read(&made, (k) as usize) }).clone(); unsafe { nikaia_std::proven::write(&mut *held, (*nikaia_std::proven::read(&at, (k) as usize)) as usize, __nikaia_stored) }; }
+    while ((k) as usize) < rows.len() {
+        { let __nikaia_stored = (*unsafe { nikaia_std::proven::read(&made, (k) as usize) }).clone(); (held)[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&rows, (k) as usize) })] = __nikaia_stored; }
         k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
     }
     { let __nikaia_stored = SvHeld { row: sv_dead_row(), src: unsafe { nikaia_std::proven::read(&held, (lo) as usize) }.src }; unsafe { nikaia_std::proven::write(&mut *held, (lo) as usize, __nikaia_stored) }; }
@@ -296,114 +300,338 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
     false
 }
 
-pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, book: &mut SvBook) -> SvChecked {
-    if !book.reals.is_empty() { return SvChecked::Unknown(LgUnknown::OutsideTheTheory); }
-    let mut skipped: Vec<SvRow> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut extended = false;
-    let mut rounds = 0;
-    while rounds < 4096 {
+pub(crate) fn sv_occ_key(cost: i64, i: i64) -> i64 { cost * 268435456 + i }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvOcc {
+    pub(crate) size: i64,
+    pub(crate) by_own: Vec<Vec<i64>>,
+    pub(crate) by_opp: Vec<Vec<i64>>,
+    pub(crate) own: Vec<i64>,
+    pub(crate) opposite: Vec<i64>,
+    pub(crate) uses: Vec<i64>,
+    pub(crate) rows_of: Vec<Vec<i64>>,
+    pub(crate) cost: Vec<i64>,
+    pub(crate) partner: Vec<i64>,
+    pub(crate) queue: collections::BTreeSet<i64>,
+    pub(crate) pending: Vec<i64>,
+    pub(crate) pended: Vec<bool>,
+    pub(crate) dirty: Vec<i64>,
+    pub(crate) dirtied: Vec<bool>,
+    pub(crate) clash: bool,
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_new(held: &[SvHeld]) -> SvOcc {
+    let mut occ = SvOcc { size: 1, by_own: vec![], by_opp: vec![], own: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), opposite: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), uses: vec![], rows_of: vec![], cost: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), partner: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), queue: collections::BTreeSet::new(), pending: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), pended: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), dirty: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), dirtied: Vec::with_capacity(nikaia_std::count::of(held.len() as i64)), clash: false };
+    sv_occ_grow(&mut occ, held.len() as i64);
+    let mut i: i64 = 0;
+    while i < held.len() as i64 {
+        sv_occ_enter(&mut occ, held, i);
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    occ
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_grow(occ: &mut SvOcc, n: i64) {
+    while occ.own.len() < ((n) as usize) {
+        occ.own.push(-1);
+        occ.opposite.push(-1);
+        occ.cost.push(-1);
+        occ.partner.push(-1);
+        occ.pended.push(false);
+        occ.dirtied.push(false);
+    }
+    if !occ.by_own.is_empty() && occ.size >= unsafe { nikaia_std::proven::mul::<i64>(2, n) } { return; }
+    while occ.size < unsafe { nikaia_std::proven::mul::<i64>(2, n) } { occ.size *= 2; }
+    occ.by_own.clear();
+    occ.by_opp.clear();
+    occ.by_own.resize(nikaia_std::count::of(occ.size), vec![]);
+    occ.by_opp.resize(nikaia_std::count::of(occ.size), vec![]);
+    let mut i: i64 = 0;
+    while i < occ.own.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&occ.own, (i) as usize) } >= 0 {
+            occ.by_own[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&occ.own, (i) as usize) } % occ.size)].push(i);
+            occ.by_opp[nikaia_std::index::at(*(&occ.opposite[nikaia_std::index::at(i)]) % occ.size)].push(i);
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+}
+
+pub(crate) fn sv_occ_pend(occ: &mut SvOcc, i: i64) {
+    if !*(&occ.pended[nikaia_std::index::at(i)]) {
+        { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut occ.pended, (i) as usize, __nikaia_stored) }; }
+        occ.pending.push(i);
+    }
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_pend_bucket(occ: &mut SvOcc, b: i64, i: i64) {
+    let mut k: i64 = 0;
+    while ((k) as usize) < (*(&occ.by_opp[nikaia_std::index::at(b)])).len() {
+        let a = *(&unsafe { nikaia_std::proven::read(&occ.by_opp, (b) as usize) }[(k) as usize]);
+        if a < i { sv_occ_pend(occ, a); }
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+}
+
+pub(crate) fn sv_occ_enter(occ: &mut SvOcc, held: &[SvHeld], i: i64) {
+    sv_occ_pend(occ, i);
+    let row = &(&held[nikaia_std::index::at(i)]).row;
+    if sv_is_dead(row) { return; }
+    for c in row.cols.iter() {
+        let c = *c;
+        let at = c as i64;
+        while (occ.uses.len() as i64) <= at {
+            occ.uses.push(0);
+            occ.rows_of.push(vec![]);
+        }
+        { let __nikaia_stored = 1; let __nikaia_at = (at) as usize; let __nikaia_stored = *unsafe { nikaia_std::proven::read(&occ.uses, __nikaia_at) } + __nikaia_stored; unsafe { nikaia_std::proven::write(&mut occ.uses, __nikaia_at, __nikaia_stored) }; }
+        occ.rows_of[nikaia_std::index::at(at)].push(i);
+        if ((*unsafe { nikaia_std::proven::read(&occ.rows_of, (at) as usize) }).len() as i64) > 2 * *unsafe { nikaia_std::proven::read(&occ.uses, (at) as usize) } + 16 {
+            let mut kept: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(2 * *unsafe { nikaia_std::proven::read(&occ.uses, (at) as usize) }));
+            for j in (*unsafe { nikaia_std::proven::read(&occ.rows_of, (at) as usize) }).iter() {
+                let j = *j;
+                if sv_row_coef(&(&held[nikaia_std::index::at(j)]).row, c) != 0 { kept.push(j); }
+            }
+            kept.sort();
+            kept.dedup();
+            { let __nikaia_stored = kept; unsafe { nikaia_std::proven::write(&mut occ.rows_of, (at) as usize, __nikaia_stored) }; }
+        }
+    }
+    let (s, n) = sv_row_keys(row);
+    { let __nikaia_stored = s; (occ.own)[nikaia_std::index::at(i)] = __nikaia_stored; }
+    { let __nikaia_stored = n; (occ.opposite)[nikaia_std::index::at(i)] = __nikaia_stored; }
+    occ.by_own[nikaia_std::index::at(s % occ.size)].push(i);
+    occ.by_opp[nikaia_std::index::at(n % occ.size)].push(i);
+    ({ let __nikaia_arg1 = s % occ.size; sv_occ_pend_bucket(occ, __nikaia_arg1, i) });
+    if !*(&occ.dirtied[nikaia_std::index::at(i)]) {
+        { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut occ.dirtied, (i) as usize, __nikaia_stored) }; }
+        occ.dirty.push(i);
+    }
+}
+
+pub(crate) fn sv_occ_leave(occ: &mut SvOcc, held: &[SvHeld], i: i64) {
+    sv_occ_pend(occ, i);
+    if *(&occ.own[nikaia_std::index::at(i)]) < 0 { return; }
+    for c in (&held[nikaia_std::index::at(i)]).row.cols.iter() {
+        let c = *c;
+        occ.uses[nikaia_std::index::at(c as i64)] -= 1;
+    }
+    let b = *unsafe { nikaia_std::proven::read(&occ.own, (i) as usize) } % occ.size;
+    let mut k: i64 = 0;
+    while k < (*(&occ.by_own[nikaia_std::index::at(b)])).len() as i64 {
+        if *(&unsafe { nikaia_std::proven::read(&occ.by_own, (b) as usize) }[nikaia_std::index::at(k)]) == i {
+            (*unsafe { nikaia_std::proven::slot(&mut occ.by_own, (b) as usize) }).swap_remove(nikaia_std::count::of(k));
+            break;
+        }
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+    let p = *(&occ.opposite[nikaia_std::index::at(i)]) % occ.size;
+    k = 0;
+    while k < (*(&occ.by_opp[nikaia_std::index::at(p)])).len() as i64 {
+        if *(&unsafe { nikaia_std::proven::read(&occ.by_opp, (p) as usize) }[nikaia_std::index::at(k)]) == i {
+            (*unsafe { nikaia_std::proven::slot(&mut occ.by_opp, (p) as usize) }).swap_remove(nikaia_std::count::of(k));
+            break;
+        }
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+    sv_occ_pend_bucket(occ, b, i);
+    { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut occ.own, (i) as usize, __nikaia_stored) }; }
+    { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut occ.opposite, (i) as usize, __nikaia_stored) }; }
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_rate(occ: &mut SvOcc, held: &[SvHeld], skipped: &[SvRow], i: i64) {
+    if *(&occ.cost[nikaia_std::index::at(i)]) >= 0 {
+        occ.queue.remove(&sv_occ_key(*unsafe { nikaia_std::proven::read(&occ.cost, (i) as usize) }, i));
+        { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut occ.cost, (i) as usize, __nikaia_stored) }; }
+        { let __nikaia_stored = -1; (occ.partner)[nikaia_std::index::at(i)] = __nikaia_stored; }
+    }
+    if *(&occ.own[nikaia_std::index::at(i)]) < 0 { return; }
+    let r = &(&held[nikaia_std::index::at(i)]).row;
+    let b = *(&occ.opposite[nikaia_std::index::at(i)]) % occ.size;
+    let mut best: i64 = -1;
+    let mut clash = false;
+    let mut k: i64 = 0;
+    while ((k) as usize) < (*(&occ.by_own[nikaia_std::index::at(b)])).len() {
+        let j = *(&unsafe { nikaia_std::proven::read(&occ.by_own, (b) as usize) }[(k) as usize]);
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+        if j <= i || !sv_opposite(r, &(&held[nikaia_std::index::at(j)]).row) { continue; }
+        match r.constant.checked_add((&held[nikaia_std::index::at(j)]).row.constant) {
+            None => { clash = true; },
+            Some(total) => {
+                let sum = total;
+                if sum > 0 { clash = true; } else if sum == 0 && (best < 0 || j < best) { best = j; }
+            },
+        }
+    }
+    if clash { occ.clash = true; }
+    if best < 0 { return; }
+    for s in skipped.iter() { if sv_row_same(s, r) { return; } }
+    let cost = r.cols.len() as i64 + if sv_has_unit(r) { 0 } else { 4294967296i64 };
+    { let __nikaia_stored = cost; unsafe { nikaia_std::proven::write(&mut occ.cost, (i) as usize, __nikaia_stored) }; }
+    { let __nikaia_stored = best; (occ.partner)[nikaia_std::index::at(i)] = __nikaia_stored; }
+    occ.queue.insert(sv_occ_key(cost, i));
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_flush(occ: &mut SvOcc, held: &[SvHeld], skipped: &[SvRow]) {
+    let mut k: i64 = 0;
+    while ((k) as usize) < occ.pending.len() {
+        let i = *unsafe { nikaia_std::proven::read(&occ.pending, (k) as usize) };
+        { let __nikaia_stored = false; (occ.pended)[nikaia_std::index::at(i)] = __nikaia_stored; }
+        sv_occ_rate(occ, held, skipped, i);
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+    occ.pending.clear();
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_added(occ: &mut SvOcc, held: &[SvHeld], at: i64) {
+    sv_occ_grow(occ, held.len() as i64);
+    let mut i = at;
+    while i < held.len() as i64 {
+        sv_occ_enter(occ, held, i);
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+}
+
+pub(crate) fn sv_occ_skip(occ: &mut SvOcc, skipped: &mut Vec<SvRow>, eq: SvRow) {
+    let (s, _) = sv_row_keys(&eq);
+    let b = s % occ.size;
+    let mut k: i64 = 0;
+    while ((k) as usize) < (*(&occ.by_own[nikaia_std::index::at(b)])).len() {
+        let j = *(&(&occ.by_own[nikaia_std::index::at(b)])[(k) as usize]);
+        sv_occ_pend(occ, j);
+        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+    }
+    skipped.push_in(eq, nikaia_std::block::place::Outside);
+}
+
+#[inline(always)]
+pub(crate) fn sv_occ_substitute(occ: &mut SvOcc, held: &mut Vec<SvHeld>, lo: i64, hi: i64, x: u32, s: i64, book: &mut SvBook) -> bool {
+    let mut rows: Vec<i64> = vec![];
+    let at = x as i64;
+    if at < occ.rows_of.len() as i64 {
+        for j in (*unsafe { nikaia_std::proven::read(&occ.rows_of, (at) as usize) }).iter() {
+            let j = *j;
+            if j != lo && j != hi && sv_row_coef(&(&held[nikaia_std::index::at(j)]).row, x) != 0 { rows.push(j); }
+        }
+    }
+    rows.sort();
+    rows.dedup();
+    for j in rows.iter() {
+        let j = *j;
+        sv_occ_leave(occ, &held, j);
+    }
+    sv_occ_leave(occ, &held, lo);
+    sv_occ_leave(occ, &held, hi);
+    let done = sv_substitute_rows(held, &rows, lo, hi, x, s, book);
+    if done && at < occ.rows_of.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut occ.rows_of, (at) as usize) }).clear(); }
+    for j in rows.iter() {
+        let j = *j;
+        sv_occ_enter(occ, &held, j);
+    }
+    sv_occ_enter(occ, &held, lo);
+    sv_occ_enter(occ, &held, hi);
+    done
+}
+
+pub(crate) fn sv_occ_clash(held: &[SvHeld], occ: &SvOcc, book: &mut SvBook) -> Option<SvChecked> {
+    let mut i: i64 = 0;
+    while ((i) as usize) < held.len() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
+        if *(&occ.own[(i) as usize]) < 0 {
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            continue;
+        }
+        let mut js: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for j in (*(&occ.by_own[nikaia_std::index::at(*(&occ.opposite[(i) as usize]) % occ.size)])).iter() {
+            let j = *j;
+            if j > i { js.push_in(j, nikaia_std::block::place::Block); }
+        }
+        js.sort();
+        for j in js.iter() {
+            let j = *j;
+            if sv_opposite(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, &(&held[nikaia_std::index::at(j)]).row) {
+                let sum = match unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row.constant.checked_add(unsafe { nikaia_std::proven::read(&held, (j) as usize) }.row.constant) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvChecked::Unknown(LgUnknown::Overflow)) };
+                if sum > 0 {
+                    let clause = match book.farkas(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), unsafe { nikaia_std::proven::read(&held, (j) as usize) }.src.clone()], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvChecked::Unknown(LgUnknown::Overflow)) };
+                    return Some(SvChecked::Conflict(clause));
+                }
+            }
+        }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    None
+}
+
+pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, book: &mut SvBook) -> SvChecked {
+    book.eliminations += 1;
+    if !book.reals.is_empty() { return SvChecked::Unknown(LgUnknown::OutsideTheTheory); }
+    let mut skipped: Vec<SvRow> = vec![];
+    let mut extended = false;
+    let mut occ = sv_occ_new(&held);
+    let cap = 64 * held.len() as i64 + 4096;
+    let mut rounds: i64 = 0;
+    while rounds < cap {
         rounds += 1;
         if book.log.over() { return SvChecked::Unknown(LgUnknown::TooManySteps); }
-        let mut t_at: i64 = 0;
-        let mut dead: i64 = 0;
-        while ((t_at) as usize) < held.len() {
-            if !unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row.cols.is_empty() && nikaia_std::index::or(sv_row_content(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row), || 2) == 1 {
-                t_at = unsafe { nikaia_std::proven::add::<i64>(t_at, 1) };
-                continue;
-            }
-            if sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row) {
-                dead = unsafe { nikaia_std::proven::add::<i64>(dead, 1) };
-                t_at = unsafe { nikaia_std::proven::add::<i64>(t_at, 1) };
-                continue;
-            }
+        let mut order = occ.dirty.copy_owned();
+        occ.dirty.clear();
+        for t_at in order.iter() {
+            let t_at = *t_at;
+            { let __nikaia_stored = false; (occ.dirtied)[nikaia_std::index::at(t_at)] = __nikaia_stored; }
+        }
+        order.sort();
+        for t_at in order.iter() {
+            let t_at = *t_at;
+            if !(&held[nikaia_std::index::at(t_at)]).row.cols.is_empty() && nikaia_std::index::or(sv_row_content(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row), || 2) == 1 { continue; }
+            if sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }.row) { continue; }
             let t = match sv_tidy(&(*unsafe { nikaia_std::proven::read(&held, (t_at) as usize) }).clone(), book) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
-            if !t.row.cols.is_empty() {
-                { let __nikaia_stored = t; unsafe { nikaia_std::proven::write(&mut *held, (t_at) as usize, __nikaia_stored) }; }
-                t_at = unsafe { nikaia_std::proven::add::<i64>(t_at, 1) };
-                continue;
-            }
-            if t.row.constant > 0 {
+            if t.row.cols.is_empty() && t.row.constant > 0 {
                 let clause = match book.farkas(vec![t.src], vec![1]) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
                 return SvChecked::Conflict(clause);
             }
-            { let __nikaia_stored = SvHeld { row: sv_dead_row(), src: t.src }; unsafe { nikaia_std::proven::write(&mut *held, (t_at) as usize, __nikaia_stored) }; }
-            dead = unsafe { nikaia_std::proven::add::<i64>(dead, 1) };
-            t_at = unsafe { nikaia_std::proven::add::<i64>(t_at, 1) };
+            sv_occ_leave(&mut occ, &held, t_at);
+            if !t.row.cols.is_empty() { { let __nikaia_stored = t; unsafe { nikaia_std::proven::write(&mut *held, (t_at) as usize, __nikaia_stored) }; } } else { { let __nikaia_stored = SvHeld { row: sv_dead_row(), src: t.src }; unsafe { nikaia_std::proven::write(&mut *held, (t_at) as usize, __nikaia_stored) }; } }
+            sv_occ_enter(&mut occ, &held, t_at);
         }
-        if ((unsafe { nikaia_std::proven::mul::<i64>(dead, 4) }) as usize) > held.len() { sv_compact(held); }
-        let mut size: i64 = 1;
-        while size < unsafe { nikaia_std::proven::mul::<i64>(2, held.len() as i64) } { size = unsafe { nikaia_std::proven::mul::<i64>(size, 2) }; }
-        let mut head: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        while head.len() < ((size) as usize) { head.push_in(-1, nikaia_std::block::place::Block); }
-        let mut next: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        let mut own: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        let mut opposite: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for h in held.iter() {
-            let (s, n) = sv_row_keys(&h.row);
-            next.push_in(-1, nikaia_std::block::place::Block);
-            own.push_in(s % size, nikaia_std::block::place::Block);
-            opposite.push_in(n % size, nikaia_std::block::place::Block);
+        sv_occ_flush(&mut occ, &held, &skipped);
+        if occ.clash {
+            match sv_occ_clash(&held, &occ, book) {
+                None => { },
+                Some(answer) => { return answer; },
+            }
+            occ.clash = false;
         }
-        let mut at = held.len() as i64;
-        while at > 0 {
-            at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            if sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (at) as usize) }.row) { continue; }
-            let b = *unsafe { nikaia_std::proven::read(&own, (at) as usize) };
-            { let __nikaia_stored = *(&head[nikaia_std::index::at(b)]); unsafe { nikaia_std::proven::write(&mut next, (at) as usize, __nikaia_stored) }; }
-            { let __nikaia_stored = at; unsafe { nikaia_std::proven::write(&mut head, (b) as usize, __nikaia_stored) }; }
-        }
-        let mut lo: i64 = -1;
-        let mut hi: i64 = -1;
-        let mut best: i64 = 0;
-        let mut i: i64 = 0;
-        while ((i) as usize) < held.len() {
-            if sv_is_dead(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row) {
-                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        let first = occ.queue.first();
+        if first.is_none() {
+            if extended && sv_reduce_step(held, solved, book) {
+                occ = sv_occ_new(&held);
                 continue;
             }
-            let mut j = *(&head[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&opposite, (i) as usize) })]);
-            while j >= 0 && j <= i { j = *unsafe { nikaia_std::proven::read(&next, (j) as usize) }; }
-            while j >= 0 {
-                if sv_opposite(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, &(&held[nikaia_std::index::at(j)]).row) {
-                    let sum = match unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row.constant.checked_add(unsafe { nikaia_std::proven::read(&held, (j) as usize) }.row.constant) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
-                    if sum > 0 {
-                        let clause = match book.farkas(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), unsafe { nikaia_std::proven::read(&held, (j) as usize) }.src.clone()], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::Overflow) };
-                        return SvChecked::Conflict(clause);
-                    }
-                    let mut known = false;
-                    for s in skipped.iter() { known = known || sv_row_same(s, &unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row); }
-                    if sum == 0 && !known {
-                        let unit = sv_has_unit(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row);
-                        let cost = unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row.cols.len() as i64 + if unit { 0 } else { 4294967296i64 };
-                        if lo < 0 || cost < best {
-                            lo = i;
-                            hi = j;
-                            best = cost;
-                        }
-                    }
-                }
-                j = *unsafe { nikaia_std::proven::read(&next, (j) as usize) };
-            }
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        }
-        if lo < 0 {
-            if extended && sv_reduce_step(held, solved, book) { continue; }
             break;
         }
-        let column = sv_unit_column(&(&held[nikaia_std::index::at(lo)]).row, &sv_column_uses(&held, &unsafe { nikaia_std::proven::read(&held, (lo) as usize) }.row));
+        let lo = (match first { Some(__nikaia_value) => __nikaia_value, None => break }) % 268435456;
+        let hi = *(&occ.partner[nikaia_std::index::at(lo)]);
+        let column = sv_unit_column(&(&held[nikaia_std::index::at(lo)]).row, &occ.uses);
         if column.is_none() {
             let at = held.len() as i64;
             let eq = unsafe { nikaia_std::proven::read(&held, (lo) as usize) }.row.clone();
-            match sv_extended(held, lo, hi, book) {
-                None => { skipped.push_in(eq, nikaia_std::block::place::Block); },
+            let extension = sv_extended(held, lo, hi, book);
+            sv_occ_added(&mut occ, &held, at);
+            match extension {
+                None => { sv_occ_skip(&mut occ, &mut skipped, eq); },
                 Some(xk) => {
                     extended = true;
                     let x = xk;
                     let s_row = (&held[nikaia_std::index::at(at)]).row.clone();
                     let unit = sv_row_coef(&s_row, x);
-                    if !sv_substitute(held, at, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, x, unit, book) {
-                        skipped.push_in(eq, nikaia_std::block::place::Block);
+                    if !sv_occ_substitute(&mut occ, held, at, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, x, unit, book) {
+                        sv_occ_skip(&mut occ, &mut skipped, eq);
                         continue;
                     }
                     solved.push(SvSolved { column: x, row: s_row });
@@ -414,8 +642,8 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
         let x = match column { Some(__nikaia_value) => __nikaia_value, None => break };
         let s = sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (lo) as usize) }.row, x);
         let row = unsafe { nikaia_std::proven::read(&held, (lo) as usize) }.row.clone();
-        if !sv_substitute(held, lo, hi, x, s, book) {
-            skipped.push_in(row, nikaia_std::block::place::Block);
+        if !sv_occ_substitute(&mut occ, held, lo, hi, x, s, book) {
+            sv_occ_skip(&mut occ, &mut skipped, row);
             continue;
         }
         solved.push(SvSolved { column: x, row });
@@ -758,6 +986,24 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let n: i32 = 5000;
+    let mut names: Vec<String> = vec![];
+    let mut atoms: Vec<SvAtom> = vec![];
+    for i in 0..n + 1 { names.push(format!("x{}", i)); }
+    for i in 0..n {
+        let a = nikaia_std::index::or(u32::try_from(i).ok(), || 0u32);
+        atoms.push(SvAtom { row: SvRow { cols: vec![a, a + 1u32], ks: vec![1, -1], constant: 0 }, rel: SvRel::Le });
+        atoms.push(SvAtom { row: SvRow { cols: vec![a, a + 1u32], ks: vec![-1, 1], constant: 0 }, rel: SvRel::Le });
+    }
+    let last = nikaia_std::index::or(u32::try_from(n).ok(), || 0u32);
+    atoms.push(SvAtom { row: SvRow { cols: vec![0], ks: vec![-1], constant: 1 }, rel: SvRel::Le });
+    atoms.push(SvAtom { row: SvRow { cols: vec![last], ks: vec![1], constant: 0 }, rel: SvRel::Le });
+    let out = sv_omega_test_run("chain-5000", &names, &atoms, "");
+    if !(out == "  chain-5000: conflict; 0 extend, 5000 combine, 0 round, 1 farkas, 1 learn; checked\n") { nikaia_std::abort::assertion_failed("assert(out == \"  chain-5000: conflict; 0 extend, 5000 combine, 0 round, 1 farkas, 1 learn; checked\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sv_elim_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -771,5 +1017,6 @@ pub(crate) fn sv_elim_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), st
         ("sv_elim::the_elimination_s_log_broken_twice_is_rejected_each_time", __nikaia_test_6),
         ("sv_elim::a_row_s_opposite_signature_is_its_negation_s_signature_and_the_uses_count_only_its_columns", __nikaia_test_7),
         ("sv_elim::dead_rows_are_skipped_where_they_stand_and_compacted_away_in_order", __nikaia_test_8),
+        ("sv_elim::a_chain_of_5000_equalities_is_eliminated_to_its_conflict_past_the_old_cap_of_4096_rounds", __nikaia_test_9),
     ]
 }

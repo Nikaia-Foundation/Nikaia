@@ -82,6 +82,48 @@ pub(crate) fn sv_row_sum(a: i64, r: &SvRow, b: i64, s: &SvRow) -> Option<SvRow> 
     Some(out)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvRowSum {
+    pub(crate) row: SvRow,
+    pub(crate) few: Vec<SvTerm>,
+    pub(crate) constant: i64,
+}
+
+pub(crate) fn sv_row_summing() -> SvRowSum { SvRowSum { row: sv_row_constant(0), few: vec![], constant: 0 } }
+
+impl SvRowSum {
+    pub(crate) fn add(&mut self, m: i64, r: &SvRow) -> bool {
+        if r.cols.len() > 2 {
+            self.row = match sv_row_sum(1, &self.row, m, r) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return true;
+        }
+        self.constant = match sv_mul_add(1, self.constant, m, r.constant) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut i: i64 = 0;
+        while ((i) as usize) < r.cols.len() {
+            self.few.push(SvTerm { col: *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) }, k: match m.checked_mul(*(&r.ks[(i) as usize])) { Some(__nikaia_value) => __nikaia_value, None => return false } });
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        true
+    }
+    pub(crate) fn add_lit(&mut self, m: i64, atom: &SvAtom, l: u32, real: bool) -> bool {
+        if l % 2u32 == 0u32 { return self.add(m, &atom.row); }
+        let shift: i64 = match atom.rel {
+            SvRel::Le => if real { 0 } else { m },
+            SvRel::Lt => 0,
+            SvRel::Eq => return false,
+        };
+        let negated = match m.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !self.add(negated, &atom.row) { return false; }
+        self.constant = match self.constant.checked_add(shift) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        true
+    }
+    pub(crate) fn total(&self) -> Option<SvRow> {
+        if self.few.is_empty() && self.constant == 0 { return Some(self.row.clone()); }
+        let short = match sv_row_of(self.few.copy_owned(), self.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        sv_row_sum(1, &self.row, 1, &short)
+    }
+}
+
 pub(crate) fn sv_row_combine(a: i64, r: &SvRow, b: i64, s: &SvRow) -> Option<SvRow> {
     let sum = match sv_row_sum(a, r, b, s) { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(sv_row_reduced(sum))

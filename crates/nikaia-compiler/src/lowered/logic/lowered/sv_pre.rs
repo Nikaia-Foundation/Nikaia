@@ -10,6 +10,42 @@ pub struct SvPre {
 
 pub(crate) fn sv_pre_none() -> SvPre { SvPre { unsat: false, lemmas: vec![], fixed: 0 } }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvPreElim {
+    pub(crate) lits: Vec<u32>,
+    pub(crate) held: Vec<SvHeld>,
+    pub(crate) solved: Vec<SvSolved>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvPreMemo {
+    pub(crate) kept: Option<SvPreKept>,
+    pub(crate) eliminations: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvPreKept {
+    pub(crate) fast: bool,
+    pub(crate) steps: i64,
+    pub(crate) book: SvBook,
+    pub(crate) pre: SvPre,
+}
+
+pub(crate) fn sv_pre_memo() -> SvPreMemo { SvPreMemo { kept: None, eliminations: 0 } }
+
+pub(crate) fn sv_pre_elim_for(book: &SvBook, trail: &[u32]) -> Option<SvPreElim> {
+    let elim = match book.elim.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if (trail.len() as i64) != elim.lits.len() as i64 { return None; }
+    let mut sorted = trail.copy_owned();
+    sorted.sort();
+    let mut i: i64 = 0;
+    while ((i) as usize) < sorted.len() {
+        if *unsafe { nikaia_std::proven::read(&sorted, (i) as usize) } != *unsafe { nikaia_std::proven::read(&elim.lits, (i) as usize) } { return None; }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    Some(elim.clone())
+}
+
 pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { a >= cnf.definition.len() as i64 || !*(&cnf.definition[nikaia_std::index::at(a)]) }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -50,6 +86,17 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
         },
         _ => { return out; },
     }
+    let mut lits: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    for l in unit_lits.iter() {
+        let l = *l;
+        lits.insert(l);
+    }
+    let mut ascending: Vec<u32> = vec![];
+    ascending.reserve(lits.iter().size_hint().0); for l in lits.iter() {
+        let l = *l;
+        ascending.push(l);
+    }
+    book.elim = Some(SvPreElim { lits: ascending, held: held.copy_owned(), solved: solved.copy_owned() });
     let mut lower: collections::BTreeMap<u32, SvPreSide> = collections::BTreeMap::new();
     let mut upper: collections::BTreeMap<u32, SvPreSide> = collections::BTreeMap::new();
     let mut sides = given;

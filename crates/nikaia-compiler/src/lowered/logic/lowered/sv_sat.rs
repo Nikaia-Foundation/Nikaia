@@ -86,7 +86,7 @@ pub(crate) fn sv_luby(i: i64) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![] }) }
+pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![], elim: None, eliminations: 0 }) }
 
 pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
     let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, arena: vec![], wasted: 0, learnts: vec![], watch_clause: vec![], watch_blocker: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], seen: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };

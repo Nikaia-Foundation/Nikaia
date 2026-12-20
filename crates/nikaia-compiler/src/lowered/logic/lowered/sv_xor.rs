@@ -434,7 +434,7 @@ impl SvSat {
                     { let __nikaia_stored = members.len() as i64; unsafe { nikaia_std::proven::write(&mut comp_of_root, (root) as usize, __nikaia_stored) }; }
                     members.push_in(vec![], nikaia_std::block::place::Block);
                 }
-                members[nikaia_std::index::at((*unsafe { nikaia_std::proven::slot(&mut comp_of_root, (root) as usize) }))].push(x_index);
+                members[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&comp_of_root, (root) as usize) })].push(x_index);
             }
             x_index += 1;
         }

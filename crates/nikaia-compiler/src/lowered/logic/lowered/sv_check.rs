@@ -357,26 +357,55 @@ impl SvReplay {
     pub(crate) fn combination(&self, sources: &[SvSrc], multipliers: &[i64]) -> SvSum {
         if (sources.len() as i64) != multipliers.len() as i64 { return SvSum { bound: None, why: format!("{} multipliers for {} sources", multipliers.len() as i64, sources.len() as i64) }; }
         if sources.is_empty() { return SvSum { bound: None, why: String::from("nothing is combined") }; }
-        let mut row = sv_row_constant(0);
+        let mut row = sv_row_summing();
         let mut equality = true;
         let mut strict = false;
         let mut i: i64 = 0;
         while ((i) as usize) < sources.len() {
-            let got = self.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) });
-            let b = match got.bound { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: got.why } };
             let m = *unsafe { nikaia_std::proven::read(&multipliers, (i) as usize) };
-            let is_eq = matches!(b.rel, SvRel::Eq);
+            let mut rel = SvRel::Le;
+            let mut added = false;
+            match *unsafe { nikaia_std::proven::read(&sources, (i) as usize) } {
+                SvSrc::Fact(id) => {
+                    if (id as i64) < self.entries.len() as i64 {
+                        match unsafe { nikaia_std::proven::read(&self.entries, (id as i64) as usize) } {
+                            SvEntry::Bound(b) => {
+                                rel = b.rel;
+                                added = true;
+                                if m != 0 && (m > 0 || sv_rel_eq(&b.rel)) && !row.add(m, &b.row) { return SvSum { bound: None, why: String::from("overflow") }; }
+                            },
+                            _ => { },
+                        }
+                    }
+                },
+                SvSrc::Lit(l) => {
+                    let at = (l / 2u32) as i64;
+                    if at < self.atoms.len() as i64 && (l % 2u32 == 0u32 || !sv_rel_eq(&unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }.rel)) {
+                        let real = sv_row_real(&unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }.row, &self.reals);
+                        rel = match sv_lit_rel(unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }, l, real) { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
+                        added = true;
+                        if m != 0 && (m > 0 || sv_rel_eq(&rel)) && !row.add_lit(m, unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }, l, real) { return SvSum { bound: None, why: String::from("overflow") }; }
+                    }
+                },
+            }
+            if !added {
+                let got = self.source(unsafe { nikaia_std::proven::read(&sources, (i) as usize) });
+                let b = match got.bound { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: got.why } };
+                rel = b.rel;
+                if m != 0 && (m > 0 || sv_rel_eq(&b.rel)) && !row.add(m, &b.row) { return SvSum { bound: None, why: String::from("overflow") }; }
+            }
+            let is_eq = sv_rel_eq(&rel);
             if !is_eq && m < 0 { return SvSum { bound: None, why: format!("multiplier {} of source {} is negative on an inequality", m, i) }; }
             if m != 0 {
                 equality = equality && is_eq;
-                let is_lt = matches!(b.rel, SvRel::Lt);
+                let is_lt = matches!(rel, SvRel::Lt);
                 strict = strict || is_lt && m > 0;
-                row = match sv_row_sum(1, &row, m, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
             }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le };
-        SvSum { bound: Some(SvBound { row: sv_row_reduced(row), rel }), why: String::from("") }
+        let total = match row.total() { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
+        SvSum { bound: Some(SvBound { row: sv_row_reduced(total), rel }), why: String::from("") }
     }
     pub(crate) fn farkas(&mut self, log: &SvSteps, lits: &[u32], sources: &[SvSrc], multipliers: &[i64], den: i64) -> String {
         if den <= 0 { return format!("denominator {} is not positive", den); }
@@ -393,11 +422,8 @@ impl SvReplay {
         };
         if !contradiction { return format!("the combination ends in {} {} 0, no contradiction", c, sv_rel_text(&b.rel)); }
         let assumed = match self.walk.assumed(log, sources, multipliers) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
-        for l in assumed.iter() {
-            let l = *l;
-            let negation = l ^ 1u32;
-            if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
-        }
+        let out = self.walk.left_out(lits, &assumed);
+        if out >= 0 { return format!("the clause leaves out the negation of literal {}", *unsafe { nikaia_std::proven::read(&assumed, (out) as usize) }); }
         self.add_clause(lits.copy_owned())
     }
     #[inline(always)]
@@ -443,11 +469,8 @@ impl SvReplay {
             return format!("the combination ends in {} {} 0, no contradiction", ends, sv_rel_text(&rel));
         }
         let assumed = match self.walk.assumed(log, sources, &signs) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
-        for l in assumed.iter() {
-            let l = *l;
-            let negation = l ^ 1u32;
-            if !lits.contains(&negation) { return format!("the clause leaves out the negation of literal {}", l); }
-        }
+        let out = self.walk.left_out(lits, &assumed);
+        if out >= 0 { return format!("the clause leaves out the negation of literal {}", *unsafe { nikaia_std::proven::read(&assumed, (out) as usize) }); }
         self.add_clause(lits.copy_owned())
     }
     pub(crate) fn round(&mut self, id: u32, d: i64) -> String {
@@ -587,6 +610,8 @@ pub(crate) fn sv_value(value: &[i64], l: u32) -> i64 {
     let v = *(&value[nikaia_std::index::at((l / 2u32) as i64)]);
     if l % 2u32 == 0u32 { v } else { -v }
 }
+
+pub(crate) fn sv_rel_eq(rel: &SvRel) -> bool { matches!(rel, SvRel::Eq) }
 
 pub(crate) fn sv_rel_text(rel: &SvRel) -> String {
     match rel {

@@ -1671,7 +1671,7 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
     starts.push_in(names.len() as i64, nikaia_std::block::place::Block);
     let mut readers: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..count_names { readers.push_in(vec![], nikaia_std::block::place::Block); }
-    for k in 0..ways { for j in *unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } { readers[nikaia_std::index::at(names[nikaia_std::index::at(j)])].push(k); } }
+    for k in 0..ways { for j in *unsafe { nikaia_std::proven::read(&starts, (k) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) } { readers[nikaia_std::index::at(*(&names[nikaia_std::index::at(j)]))].push(k); } }
     let mut reached = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(count_names));
     let mut near: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut taken: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);

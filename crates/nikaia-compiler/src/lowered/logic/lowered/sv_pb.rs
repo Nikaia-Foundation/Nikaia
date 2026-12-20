@@ -58,11 +58,10 @@ pub struct SvPb {
     pub(crate) head: i64,
     pub(crate) pending: Vec<i64>,
     pub(crate) conflict: i64,
-    pub(crate) mark: Vec<i64>,
     pub stats: SvPbStats,
 }
 
-pub(crate) fn sv_pb() -> SvPb { SvPb { on: false, cuts: false, whole: false, through: false, start: vec![], size: vec![], degree: vec![], slack: vec![], most: vec![], src: vec![], sign: vec![], lits: vec![], coefs: vec![], learned: vec![], glue: vec![], used: vec![], occ: vec![], occ_k: vec![], watch_from: 1048576, wide: vec![], next: vec![], full: vec![], epoch: 0, watched: vec![], watch_k: vec![], watch_at: vec![], nn_lit: vec![], nn_k: vec![], col_var: vec![], col_low: vec![], pos: vec![], head: 0, pending: vec![], conflict: -1, mark: vec![], stats: SvPbStats { constraints: 0, propagations: 0, conflicts: 0, cuts: 0, fallbacks: 0, steps: 0, clause_reasons: 0, too_large: 0, deleted: 0, visits: 0 } } }
+pub(crate) fn sv_pb() -> SvPb { SvPb { on: false, cuts: false, whole: false, through: false, start: vec![], size: vec![], degree: vec![], slack: vec![], most: vec![], src: vec![], sign: vec![], lits: vec![], coefs: vec![], learned: vec![], glue: vec![], used: vec![], occ: vec![], occ_k: vec![], watch_from: 1048576, wide: vec![], next: vec![], full: vec![], epoch: 0, watched: vec![], watch_k: vec![], watch_at: vec![], nn_lit: vec![], nn_k: vec![], col_var: vec![], col_low: vec![], pos: vec![], head: 0, pending: vec![], conflict: -1, stats: SvPbStats { constraints: 0, propagations: 0, conflicts: 0, cuts: 0, fallbacks: 0, steps: 0, clause_reasons: 0, too_large: 0, deleted: 0, visits: 0 } } }
 
 pub(crate) fn sv_pb_reason() -> i64 { -4294967296i64 }
 
@@ -83,7 +82,6 @@ impl SvSat {
             self.pb.watch_at.push(vec![]);
             self.pb.nn_lit.push(0u32);
             self.pb.nn_k.push(0);
-            self.pb.mark.push(0);
         }
         let mut x: i64 = 0;
         while ((x) as usize) < encoded.order.len() {
@@ -608,6 +606,7 @@ impl SvSat {
     }
     pub(crate) fn pb_learn(&mut self, k: i64) -> bool {
         let first = self.book.log.entries;
+        let mark = self.book.mark();
         let cuts = self.pb.stats.cuts;
         let learned = self.pb_cut(k);
         let mut keep: u32 = 4294967295u32;
@@ -616,6 +615,10 @@ impl SvSat {
                 SvSrc::Fact(id) => { keep = id; },
                 SvSrc::Lit(_) => { },
             }
+        }
+        if keep == 4294967295u32 {
+            self.book.rewind(&mark);
+            return learned;
         }
         let mut id = first;
         while id < self.book.log.entries {
@@ -657,18 +660,18 @@ impl SvSat {
                 self.pb.stats.too_large += 1;
                 return false;
             }
-            for i in 0..form.lits.len() as i64 { { let __nikaia_stored = *(&form.coefs[(i) as usize]); (self.pb.mark)[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&form.lits, (i) as usize) } as i64)] = __nikaia_stored; } }
-            let mut t = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
-            while t >= 0 && *(&self.pb.mark[nikaia_std::index::at((*unsafe { nikaia_std::proven::read(&self.trail, (t) as usize) } ^ 1u32) as i64)]) == 0 { t = unsafe { nikaia_std::proven::sub::<i64>(t, 1) }; }
-            for l in form.lits.iter() {
-                let l = *l;
-                { let __nikaia_stored = 0; (self.pb.mark)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
+            let mut t: i64 = -1;
+            let mut weight: i64 = 0;
+            for i in 0..form.lits.len() as i64 {
+                let l = *unsafe { nikaia_std::proven::read(&form.lits, (i) as usize) };
+                if self.lit_value(l) < 0 && *(&self.pb.pos[nikaia_std::index::at(sv_sat_var(l))]) >= t {
+                    t = *(&self.pb.pos[nikaia_std::index::at(sv_sat_var(l))]);
+                    weight = *(&form.coefs[(i) as usize]);
+                }
             }
             if t < 0 { return false; }
-            let p = *unsafe { nikaia_std::proven::read(&self.trail, (t) as usize) };
+            let p = *(&self.trail[nikaia_std::index::at(t)]);
             let v = sv_sat_var(p);
-            let mut weight: i64 = 0;
-            for i in 0..form.lits.len() as i64 { if *unsafe { nikaia_std::proven::read(&form.lits, (i) as usize) } == p ^ 1u32 { weight = *(&form.coefs[(i) as usize]); } }
             if *(&self.reason[nikaia_std::index::at(v)]) > sv_pb_reason() {
                 let cb = if self.pb.through { self.pb_clause_bound(v) } else { -1 };
                 if cb < 0 {

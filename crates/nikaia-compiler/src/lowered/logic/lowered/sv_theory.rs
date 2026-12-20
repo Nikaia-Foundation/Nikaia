@@ -236,16 +236,25 @@ impl SvTh for SvTheory {
         }
         let mark = book.mark();
         let mut solved: Vec<SvSolved> = vec![];
-        if self.exact {
-            let done = sv_eliminate(&mut held, &mut solved, book);
-            match done {
-                SvChecked::Consistent => { },
-                SvChecked::Conflict(_) => { return done; },
-                _ => {
-                    book.rewind(&mark);
-                    return done;
-                },
-            }
+        let reused = if self.exact && self.facts.is_empty() { sv_pre_elim_for(&book, &self.trail) } else { None };
+        match reused {
+            None => {
+                if self.exact {
+                    let done = sv_eliminate(&mut held, &mut solved, book);
+                    match done {
+                        SvChecked::Consistent => { },
+                        SvChecked::Conflict(_) => { return done; },
+                        _ => {
+                            book.rewind(&mark);
+                            return done;
+                        },
+                    }
+                }
+            },
+            Some(elim) => {
+                held = elim.held;
+                solved = elim.solved;
+            },
         }
         let mut lins: Vec<LgLin> = vec![];
         lins.reserve(held.iter().size_hint().0); for h in held.iter() { lins.push(sv_lin(&h.row, &self.names)); }
