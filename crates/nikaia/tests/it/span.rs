@@ -1,8 +1,8 @@
 //! Where a node stands: two `u32` byte offsets
 //! ([ADR-294](../../../docs/specification/adr/adr-294.md) D7).
 
-use nikaia::ast::{Item, LONGEST_SOURCE, Span};
-use nikaia::parser::{fits, parse_to_ast};
+use nikaia::testing::ast::{Item, LONGEST_SOURCE, Span};
+use nikaia::testing::parser::{fits, parse_to_ast};
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -54,7 +54,7 @@ fn a_source_over_four_gib_is_refused_with_the_reason() {
 /// two ends of ADR-285 D19's range survive the trip.
 #[test]
 fn an_integer_literal_is_a_magnitude_and_a_sign() {
-    use nikaia::ast::{Expr, Stmt, int_literal};
+    use nikaia::testing::ast::{Expr, Stmt, int_literal};
 
     for (magnitude, sign) in [
         (0u64, false),

@@ -14,8 +14,8 @@
 //! costs no word, which is most of the argument
 //! ([ADR-276](../../../docs/specification/adr/adr-276.md)).
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -48,7 +48,7 @@ fn an_underscore_arm_is_refused() {
     assert!(said.contains("is written `else`"), "{said}");
     // The help says what `_` is for instead: ignoring a part of a value.
     let error = parse_to_ast(source).expect_err("refused by the parser");
-    let finding = nikaia::diagnostics::refused_finding(&error).expect("a parse refusal");
+    let finding = nikaia::testing::diagnostics::refused_finding(&error).expect("a parse refusal");
     assert!(
         finding
             .help

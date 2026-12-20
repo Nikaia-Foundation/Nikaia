@@ -20,8 +20,8 @@
 //! refusal either.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps, Lock};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, Lock};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

@@ -22,13 +22,13 @@
 //! (`NK1137`), and the shadowed binding is a program `rustc` warns about.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 /// The Rust this source lowers to.
 fn lowered(source: &str) -> String {
@@ -72,13 +72,18 @@ fn ran(purpose: &str, source: &str) -> String {
 }
 
 /// Every finding the checker has about a source.
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 /// **And a call, a range or a method call owns what it made.** There is nothing
@@ -327,14 +332,16 @@ fn a_let_that_declares_a_type_over_a_for_binding_is_refused() {
 /// the `&`* was a way out nobody could take.
 #[test]
 fn a_ref_the_compiler_writes_is_named_ref() {
-    let parsed = nikaia::parser::parse_to_ast(
+    let parsed = nikaia::testing::parser::parse_to_ast(
         "fn show(r: ref String?) -> String {\n    return \"x\"\n}\n\nfn main() {\n    \
          let a: String? = \"x\"\n    println(show(ref a))\n}\n",
     )
     .expect("parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library = nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std");
-    let found = nikaia::check::check_program(&parsed, &own, &library, &Default::default()).findings;
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library =
+        nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD).expect("std");
+    let found = nikaia::testing::check::check_program(&parsed, &own, &library, &Default::default())
+        .findings;
     let refusal = found
         .iter()
         .find(|f| f.code == "NK1137")

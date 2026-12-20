@@ -47,12 +47,12 @@ use nikaia_std::block::names::{String, ToText, Vec, format};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::order;
-use nikaia::contracts::send::{self, Crossing};
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD, ty::Ty};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::order;
+use nikaia::testing::contracts::send::{self, Crossing};
+use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, ty::Ty};
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -113,22 +113,22 @@ fn describing(crosses: &str) -> String {
 fn refused(source: &str) -> Option<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
-    nikaia::project::check(
+    nikaia::testing::project::check(
         &parsed,
         &own,
         &BTreeSet::new(),
         // A loose file declares no Rust crate, so ADR-rust-boundary-1 D1 has nothing to
         // ask about here, and nothing has gained an error since a committed
         // ledger, which is every build but the one after a change (ADR-308 D11).
-        nikaia::project::Around {
+        nikaia::testing::project::Around {
             foreign: &nikaia_compiler::project_members::project_members_no_foreign(),
-            newly: &nikaia::check::Newly::new(),
+            newly: &nikaia::testing::check::Newly::new(),
             // …and one file is the whole program here, so a `comptime` has
             // nowhere else to call into.
             beside: &[],
             // …and no allowlist, so it reads nothing while it builds
             // (ADR-310 D4).
-            reads: &nikaia::assets::Reads::none(),
+            reads: &nikaia::testing::assets::Reads::none(),
             // …and it is no package's own test program (ADR-403 D1).
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.
@@ -516,7 +516,7 @@ fn verdict_against_probe(source: &str) -> String {
         .items
         .iter()
         .find_map(|item| match &item.node {
-            nikaia::ast::Item::Fn { body, .. } => Some(body),
+            nikaia::testing::ast::Item::Fn { body, .. } => Some(body),
             _ => None,
         })
         .expect("a function to read");

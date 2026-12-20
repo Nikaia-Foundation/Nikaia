@@ -17,20 +17,25 @@
 //! That the two forms run - `getpid` called in an `unsafe` block - is
 //! `tests/language/src/foreign_declarations.nika`.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 const DECLARED: &str = "extern {\n    fn getpid() -> i32\n}\n";
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 fn lowered(source: &str) -> String {
@@ -157,10 +162,10 @@ fn a_written_convention_is_nk1227() {
             "extern \"{abi}\" {{\n    fn f() -> i32\n}}\nfn main() {{ }}\n"
         ))
         .expect("it parses - the refusal is the checker's");
-        let own = nikaia::contracts::Ledger::infer(&parsed);
-        let library =
-            nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std's ledger");
-        let found = nikaia::check::check(&parsed, &own, &library).findings;
+        let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+        let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+            .expect("std's ledger");
+        let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
         let refusal = found
             .iter()
             .find(|f| f.code == "NK1227")

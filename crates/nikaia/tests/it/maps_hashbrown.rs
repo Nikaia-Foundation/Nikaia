@@ -5,9 +5,9 @@
 //! and prints the same under either.
 
 use crate::common;
-use nikaia::contracts::Provenance;
-use nikaia::emit::{Build, emit_program_with_trust};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::Provenance;
+use nikaia::testing::emit::{Build, emit_program_with_trust};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

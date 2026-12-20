@@ -21,14 +21,14 @@
 //! is the cost [ADR-310](../../../docs/specification/adr/adr-310.md) Q4 named,
 //! and it is paid once per grammar rather than once per build.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::assets::Reads;
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::assets::Reads;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -109,7 +109,7 @@ fn a_grammar_runs_while_the_program_is_built_and_the_answer_is_a_const() {
     );
 
     let parsed = parse_to_ast(&source).expect("parses");
-    let rust = nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads)
+    let rust = nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads)
         .expect("lowers")
         .rust;
     assert!(
@@ -210,7 +210,7 @@ fn an_enum_crosses_from_a_grammar_by_the_variant_the_value_is() {
     );
 
     let parsed = parse_to_ast(&source).expect("parses");
-    let rust = nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads)
+    let rust = nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads)
         .expect("lowers")
         .rust;
     assert!(
@@ -283,12 +283,12 @@ fn a_build_with_nowhere_to_build_says_so() {
 }
 
 /// **The encoder is generated and the decoder is written by hand**, which is
-/// two halves of one format — the shape [`nikaia::fixed`] already carries a
+/// two halves of one format — the shape [`nikaia::testing::fixed`] already carries a
 /// warning about. This is the cheap half of holding them together, and the
 /// running tests above are the half that counts.
 #[test]
 fn the_decoder_reads_every_shape_the_dumper_writes() {
-    use nikaia::grammar_run::decode;
+    use nikaia::testing::grammar_run::decode;
     use nikaia_compiler::build_values::BuildValue as Value;
 
     assert_eq!(
@@ -381,7 +381,7 @@ fn a_rule_that_hands_back_a_run_crosses_as_a_view() {
     );
 
     let parsed = parse_to_ast(&source).expect("parses");
-    let rust = nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads)
+    let rust = nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads)
         .expect("lowers")
         .rust;
     assert!(

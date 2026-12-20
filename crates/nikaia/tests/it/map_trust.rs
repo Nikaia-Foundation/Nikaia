@@ -4,8 +4,8 @@
 //! follow is untrusted.
 
 use crate::common;
-use nikaia::emit::emit_program;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::emit_program;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -140,11 +140,11 @@ fn project(name: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 fn package_rust(dir: &Path) -> String {
-    let program =
-        nikaia::comptime_run::defaults_compiled_in(Some(&common::build_time_dir()), || {
-            nikaia::modules::Program::read(&dir.join("src/main.nika"))
-        })
-        .expect("the program reads");
+    let program = nikaia::testing::comptime_run::defaults_compiled_in(
+        Some(&common::build_time_dir()),
+        || nikaia::testing::modules::Program::read(&dir.join("src/main.nika")),
+    )
+    .expect("the program reads");
     program
         .emit_reading(Default::default(), &common::reads())
         .expect("the program lowers")
@@ -353,7 +353,7 @@ fn tools_lowered(name: &str, files: &[(&str, &str)]) -> String {
     for (file, contents) in files {
         std::fs::write(dir.join(file), contents).expect("write the file");
     }
-    let rust = nikaia::sysroot::lower_compiler_at(&dir, Default::default())
+    let rust = nikaia::testing::sysroot::lower_compiler_at(&dir, Default::default())
         .expect("it lowers")
         .inlined();
     let _ = std::fs::remove_dir_all(&dir);
@@ -816,11 +816,14 @@ fn the_real_tools_package_lowers_the_same_read_backwards() {
         .filter(|path| path.extension().is_some_and(|e| e == "nika"))
         .collect();
     paths.sort();
-    let forward = nikaia::sysroot::Package::committed(&dir).to_text();
+    let forward = nikaia::testing::sysroot::Package::committed(&dir).to_text();
     paths.reverse();
-    let backward = nikaia::sysroot::lower_compiler_files(&paths, nikaia::sysroot::tools_build())
-        .expect("backward")
-        .to_text();
+    let backward = nikaia::testing::sysroot::lower_compiler_files(
+        &paths,
+        nikaia::testing::sysroot::tools_build(),
+    )
+    .expect("backward")
+    .to_text();
     assert!(sections(&forward) == sections(&backward));
 }
 
@@ -832,7 +835,7 @@ fn tools_lowered_in_order(name: &str, files: &[(&str, &str)]) -> String {
         std::fs::write(dir.join(file), contents).expect("write the file");
         paths.push(dir.join(file));
     }
-    let rust = nikaia::sysroot::lower_compiler_files(&paths, Default::default())
+    let rust = nikaia::testing::sysroot::lower_compiler_files(&paths, Default::default())
         .expect("it lowers")
         .inlined();
     let _ = std::fs::remove_dir_all(&dir);

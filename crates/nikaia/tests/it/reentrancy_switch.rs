@@ -17,8 +17,8 @@
 //! rule both builds behave identically; the switch decides only whether a
 //! violation is *noticed*, and nothing observable is switched.
 
-use nikaia::manifest::Manifest;
-use nikaia::project::Settings;
+use nikaia::testing::manifest::Manifest;
+use nikaia::testing::project::Settings;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -84,8 +84,8 @@ fn the_two_builds_do_not_share_an_artifact() {
 /// first one's answer.
 #[test]
 fn the_compiled_std_does_not_share_a_tree() {
-    let sysroot = nikaia::sysroot::Sysroot::resolve();
-    let codegen = nikaia::sysroot::Codegen::default();
+    let sysroot = nikaia::testing::sysroot::Sysroot::resolve();
+    let codegen = nikaia::testing::sysroot::Codegen::default();
     assert_ne!(
         sysroot.rlib_cache("x86_64-linux", &codegen, "yes", ""),
         sysroot.rlib_cache("x86_64-linux", &codegen, "no", "")

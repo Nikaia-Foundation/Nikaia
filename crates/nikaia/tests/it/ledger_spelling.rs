@@ -6,8 +6,8 @@
 //! again to the same bytes - and `std`'s hand-written ledger, which moved to
 //! this spelling at 0.0.254, is read by the same reader.
 
-use nikaia::contracts::{Ledger, LedgerOps, Sync};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, Sync};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -120,19 +120,19 @@ fn a_type_variable_is_declared_in_brackets() {
 /// `sync(f)` - the word ADR-288 D31 gives the source.
 #[test]
 fn stds_ledger_is_written_in_nikaias_spelling() {
-    let std = Ledger::parse(nikaia::contracts::STD).expect("std's ledger parses");
+    let std = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
     let map = std
         .functions
         .iter()
         .find(|(_, c)| matches!(c.sync_claim, Sync::From(_)))
         .expect("std has a function whose lambda decides");
     assert!(
-        nikaia::contracts::STD.contains(&*format!("[fn.\"{}\"]", map.0)),
+        nikaia::testing::contracts::STD.contains(&*format!("[fn.\"{}\"]", map.0)),
         "the entry is there"
     );
-    assert!(nikaia::contracts::STD.contains("sync = \"sync(f)\""));
-    assert!(!nikaia::contracts::STD.contains("sync = \"from("));
-    for line in nikaia::contracts::STD.lines() {
+    assert!(nikaia::testing::contracts::STD.contains("sync = \"sync(f)\""));
+    assert!(!nikaia::testing::contracts::STD.contains("sync = \"from("));
+    for line in nikaia::testing::contracts::STD.lines() {
         if line.starts_with("signature") {
             assert!(!line.contains('$'), "{line}");
         }

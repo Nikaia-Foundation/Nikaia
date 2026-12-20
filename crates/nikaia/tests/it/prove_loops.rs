@@ -9,16 +9,16 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::Path;
 use std::process::{Command, Output};
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
-use nikaia::prove::Held;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
+use nikaia::testing::prove::Held;
 
 /// How each `assert` is held, in the order they stand.
 fn held(source: &str) -> Vec<Held> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .facts
         .claims
         .into_values()

@@ -24,14 +24,14 @@
 //! a program makes one. What the lowering does with the answers is
 //! `tests/shared.rs`, which compiles and runs.
 
-use nikaia::contracts::sharing::{self, Count, Fallback};
-use nikaia::contracts::{Ledger, LedgerOps, STD, TypeContract};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::sharing::{self, Count, Fallback};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, TypeContract};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// A parsed program with the two ledgers every analysis here needs.
-fn ledgers(source: &str) -> (nikaia::parser::Parsed, Ledger, Ledger) {
+fn ledgers(source: &str) -> (nikaia::testing::parser::Parsed, Ledger, Ledger) {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
@@ -777,8 +777,8 @@ fn a_std_entry_that_takes_a_shared_needs_a_second_look() {
 /// is lent can still have a handle cloned out of it. `&Shared[T]` is not, and it
 /// is the only exemption: the view reaches the value inside and produces no
 /// second owner.
-fn carries_a_handle(ty: &nikaia::contracts::ty::Ty) -> bool {
-    use nikaia::contracts::ty::Ty;
+fn carries_a_handle(ty: &nikaia::testing::contracts::ty::Ty) -> bool {
+    use nikaia::testing::contracts::ty::Ty;
     match ty {
         Ty::Named { name, args, view } => {
             if name == "Shared" {

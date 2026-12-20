@@ -4,19 +4,19 @@
 //! of that name. Each of these was lowered as written and answered by `rustc`
 //! about the generated file, or, for `as_str`, ran as Rust.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn errors(source: &str) -> Vec<nikaia::check::Finding> {
+fn errors(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect()
 }
 

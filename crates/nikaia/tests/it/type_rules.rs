@@ -8,9 +8,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::bounds::BoundsChecks;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::bounds::BoundsChecks;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 const RING: &str = r#"
 comptime CAP: i64 = 1024

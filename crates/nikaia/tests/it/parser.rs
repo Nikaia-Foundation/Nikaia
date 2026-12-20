@@ -1,5 +1,5 @@
-use nikaia::ast::{Expr, Item, Stmt};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::ast::{Expr, Item, Stmt};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -172,7 +172,7 @@ fn the_keywords_themselves_are_untouched() {
 /// is `NK1119`, which `typecheck.rs` covers.
 #[test]
 fn every_reserved_word_is_refused_as_a_name() {
-    for word in nikaia::parser::RESERVED_WORDS {
+    for word in nikaia::testing::parser::RESERVED_WORDS {
         // `let mut …` rather than `let …`, so the word stands in the name
         // position for every member of the list: `let mut = 3` would put `mut`
         // itself in the marker's place and be refused for a different reason.
@@ -192,9 +192,9 @@ fn every_reserved_word_is_refused_as_a_name() {
         });
         // The reason is the headline (#799), which is what the reader sees
         // first, and the help names a free spelling.
-        let finding = nikaia::diagnostics::refused_finding(&err)
+        let finding = nikaia::testing::diagnostics::refused_finding(&err)
             .unwrap_or_else(|| panic!("a parse error carries its finding: {err:#}"));
-        let said = nikaia::diagnostics::render_finding(finding, "app.nika", &source);
+        let said = nikaia::testing::diagnostics::render_finding(finding, "app.nika", &source);
         assert!(
             said.contains(&*format!(
                 "error: `{word}` is a reserved word, so it can't be used as a name here."
@@ -213,7 +213,7 @@ fn a_reserved_word_where_no_name_was_wanted_gets_no_note_about_names() {
         let Err(err) = parse_to_ast(source) else {
             panic!("{source} must not parse");
         };
-        let finding = nikaia::diagnostics::refused_finding(&err).expect("a finding");
+        let finding = nikaia::testing::diagnostics::refused_finding(&err).expect("a finding");
         assert!(
             finding.notes.iter().all(|n| !n.contains("reserved word")),
             "{source}: {finding:#?}"

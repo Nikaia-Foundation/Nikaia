@@ -7,9 +7,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 /// Checks a program has no error, compiles it with `rustc` and runs it,
 /// comparing what it prints.
@@ -17,10 +17,10 @@ fn runs(purpose: &str, source: &str, expected: &str) {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    let errors: Vec<_> = nikaia::check::check(&parsed, &own, &library)
+    let errors: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "{purpose}: {errors:#?}");
     let rust = emit_program(&parsed, Build::default())

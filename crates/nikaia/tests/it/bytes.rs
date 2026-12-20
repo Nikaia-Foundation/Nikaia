@@ -11,10 +11,10 @@
 //! toolchain's own corpus tests check per file.
 
 use crate::common;
-use nikaia::check::Finding;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::Finding;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -22,7 +22,7 @@ fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code != "NK1261")
@@ -43,8 +43,8 @@ fn tethers_its_result(source: &str, key: &str) -> bool {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     own.functions[key].views.iter().any(|h| {
-        h.position == nikaia::contracts::tether::RESULT
-            && h.state == nikaia::contracts::tether::State::Tethered
+        h.position == nikaia::testing::contracts::tether::RESULT
+            && h.state == nikaia::testing::contracts::tether::State::Tethered
     })
 }
 

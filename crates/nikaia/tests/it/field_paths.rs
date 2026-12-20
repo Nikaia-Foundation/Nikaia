@@ -12,15 +12,15 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::bounds::{BoundsChecks, OverflowChecks};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::bounds::{BoundsChecks, OverflowChecks};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 
 fn report(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::bounds_report::report(
+    nikaia::testing::bounds_report::report(
         &parsed,
         &[],
         source,

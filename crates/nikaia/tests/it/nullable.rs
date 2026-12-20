@@ -13,15 +13,15 @@
 //! test`. Here stay the refusals, the lowerings, and the one program that
 //! needs a file.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::check;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD, ty::Ty};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, ty::Ty};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -966,9 +966,10 @@ fn a_view_out_of_a_temporary_on_the_lazy_side_is_refused() {
         "let a = find(1)?.label() ?? \"none\"",
         "let given: String? = null\n    let a = given ?? find(1)?.label() ?? \"none\"",
     );
-    let parsed = nikaia::parser::parse_to_ast(&source).expect("parses");
+    let parsed = nikaia::testing::parser::parse_to_ast(&source).expect("parses");
     let refused =
-        nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default()).expect_err("refused");
+        nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
+            .expect_err("refused");
     assert!(
         refused
             .to_text()

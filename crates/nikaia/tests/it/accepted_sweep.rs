@@ -42,7 +42,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-use nikaia::emit::Build;
+use nikaia::testing::emit::Build;
 
 /// A program `rustc` refuses for a known reason: the hash of its source (its
 /// file name's last part), and the issue or record that says why.
@@ -221,11 +221,11 @@ fn checked_and_lowered(path: &Path) -> Result<Option<String>, String> {
     if !checked.status.success() {
         return Err("`nikaia check` refuses it alone".to_text());
     }
-    let read =
-        nikaia::modules::Program::read_one(path).map_err(|e| format!("does not read: {e:#}"))?;
+    let read = nikaia::testing::modules::Program::read_one(path)
+        .map_err(|e| format!("does not read: {e:#}"))?;
     let has_main = read.units.iter().any(|unit| {
         unit.parsed.program.items.iter().any(|item| {
-            matches!(&item.node, nikaia::ast::Item::Fn { name: Some(n), .. }
+            matches!(&item.node, nikaia::testing::ast::Item::Fn { name: Some(n), .. }
                 if unit.parsed.text(*n) == "main")
         })
     });

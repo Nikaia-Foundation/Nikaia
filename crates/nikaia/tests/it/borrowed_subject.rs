@@ -19,14 +19,14 @@
 //! compiler never refuses a correct program — so every shape that worked before
 //! is run, in `tests/language/src/borrowed_subject.nika`, beside every shape
 //! that leaked here.
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::check;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");

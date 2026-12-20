@@ -17,10 +17,10 @@
 //! What a copy holds when the program runs is
 //! `tests/language/src/with_copy.nika`; here are the lowering and the refusals.
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

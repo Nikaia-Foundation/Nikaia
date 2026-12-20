@@ -23,10 +23,10 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps};
-use nikaia::parser::parse_to_ast;
-use nikaia::project::{foreign_library, foreign_of};
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps};
+use nikaia::testing::parser::parse_to_ast;
+use nikaia::testing::project::{foreign_library, foreign_of};
 
 /// A project on disk: `nikaia.toml` declaring one Rust crate, and whatever
 /// description is given for it.
@@ -72,7 +72,7 @@ fn findings_keeping(root: &Path, source: &str) -> Vec<Finding> {
     let library = foreign_library(&foreign).expect("std's ledger and the descriptions");
     let modules = foreign.packages(&BTreeSet::new());
     let mut found = check::check_program(&parsed, &own, &library, &modules).findings;
-    found.extend(nikaia::foreign::check(
+    found.extend(nikaia::testing::foreign::check(
         &parsed,
         &foreign.declared,
         &foreign.described,
@@ -157,7 +157,7 @@ fn a_described_call_that_pauses_is_refused_inside_a_sync_function() {
     let own = Ledger::infer(&parsed);
     let foreign = foreign_of(&root);
     let library = foreign_library(&foreign).expect("std's ledger and the descriptions");
-    let found = nikaia::contracts::sync::check(&parsed, &own, &library);
+    let found = nikaia::testing::contracts::sync::check(&parsed, &own, &library);
     let _ = std::fs::remove_dir_all(&root);
     assert_eq!(found.len(), 1, "{found:#?}");
 
@@ -169,7 +169,7 @@ fn a_described_call_that_pauses_is_refused_inside_a_sync_function() {
     let own = Ledger::infer(&parsed);
     let foreign = foreign_of(&root);
     let library = foreign_library(&foreign).expect("std's ledger and the descriptions");
-    let found = nikaia::contracts::sync::check(&parsed, &own, &library);
+    let found = nikaia::testing::contracts::sync::check(&parsed, &own, &library);
     let _ = std::fs::remove_dir_all(&root);
     assert!(found.is_empty(), "{found:#?}");
 }

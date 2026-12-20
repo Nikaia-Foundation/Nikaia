@@ -12,10 +12,10 @@
 //! `tests/language/src/traits.nika`, run by `nikaia test`; here stay what the
 //! lowering writes and what is refused.
 
-use nikaia::check;
-use nikaia::contracts::{Ledger, LedgerOps, STD, Sync};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -319,7 +319,7 @@ fn a_trait_method_carries_the_word_it_was_written_with() {
 #[test]
 fn trait_is_a_reserved_word() {
     assert!(
-        nikaia::parser::RESERVED_WORDS.contains(&"trait"),
+        nikaia::testing::parser::RESERVED_WORDS.contains(&"trait"),
         "the construct exists, so the word is not a name"
     );
     assert!(
@@ -581,7 +581,7 @@ fn main() throws {
 /// no build writes it.
 #[test]
 fn the_send_bound_follows_the_setting() {
-    use nikaia::emit::{Build, Target, emit_program};
+    use nikaia::testing::emit::{Build, Target, emit_program};
 
     let parsed = parse_to_ast(SUMMARIZE).expect("the source parses");
     for target in [Target::X86_64Linux, Target::Wasm32Unknown] {
@@ -616,9 +616,9 @@ fn the_send_bound_follows_the_setting() {
 /// on a reading failure would refuse a correct toolchain (C.4).
 #[test]
 fn the_rust_floor_is_one_constant_and_this_toolchain_clears_it() {
-    assert_eq!(nikaia::emit::RUST_FLOOR, "1.96");
+    assert_eq!(nikaia::testing::emit::RUST_FLOOR, "1.96");
     assert!(
-        orchestrator::project::toolchain_is_new_enough(nikaia::emit::RUST_FLOOR).is_ok(),
+        orchestrator::project::toolchain_is_new_enough(nikaia::testing::emit::RUST_FLOOR).is_ok(),
         "the toolchain the tests run on clears the floor the emitter writes"
     );
     // A floor nothing could satisfy is refused, which is the half that says the

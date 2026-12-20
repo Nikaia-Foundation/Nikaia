@@ -290,12 +290,13 @@ fn the_target_decides_whether_a_pool_can_start() {
 
     // The command line refuses `wasm32-unknown` until `std` builds there, so
     // its half is the emitter's own answer.
-    let parsed = nikaia::parser::parse_to_ast(READS_AND_WRITES).expect("the source parses");
-    let wasm = nikaia::emit::Build {
-        target: nikaia::emit::Target::Wasm32Unknown,
-        ..nikaia::emit::Build::default()
+    let parsed =
+        nikaia::testing::parser::parse_to_ast(READS_AND_WRITES).expect("the source parses");
+    let wasm = nikaia::testing::emit::Build {
+        target: nikaia::testing::emit::Target::Wasm32Unknown,
+        ..nikaia::testing::emit::Build::default()
     };
-    let sequential = nikaia::emit::emit_program(&parsed, wasm)
+    let sequential = nikaia::testing::emit::emit_program(&parsed, wasm)
         .expect("the source lowers")
         .rust;
     assert!(

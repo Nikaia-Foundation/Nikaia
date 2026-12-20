@@ -5,21 +5,26 @@
 //! `tests/language/src/views_kept.nika`; this file keeps what is refused.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::LedgerOps;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
-        .collect()
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
+    .collect()
 }
 
 /// **A struct of one parameter's view is accepted beside another view**
@@ -86,19 +91,19 @@ fn a_subject_declared_in_another_file_is_known_from_the_ledger() {
          \x20   fn show(ref self, label: ref String) -> i64 {\n        return self.peek(label)\n    }\n}\n",
     )
     .expect("the methods parse");
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    let own = nikaia::contracts::Ledger::infer_package(&[&declaring, &methods], &library);
-    let checked = nikaia::check::check_against(
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    let own = nikaia::testing::contracts::Ledger::infer_package(&[&declaring, &methods], &library);
+    let checked = nikaia::testing::check::check_against(
         &methods,
         &[&declaring],
         &own,
         &library,
         &std::collections::BTreeSet::new(),
-        &nikaia::check::Newly::default(),
-        &nikaia::assets::Reads::none(),
+        &nikaia::testing::check::Newly::default(),
+        &nikaia::testing::assets::Reads::none(),
     );
-    let refused: Vec<&nikaia::check::Finding> = checked
+    let refused: Vec<&nikaia::testing::check::Finding> = checked
         .findings
         .iter()
         .filter(|f| f.code == "NK2302")

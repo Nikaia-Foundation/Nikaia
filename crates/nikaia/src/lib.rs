@@ -55,6 +55,7 @@ pub mod prove;
 pub(crate) mod run_fast;
 pub mod specbook;
 pub mod sysroot;
+pub mod testing;
 pub mod text_tiers;
 pub mod traits;
 pub mod type_rules;

@@ -3,8 +3,8 @@
 //! where its mark says it may stand, with arguments checked as a call's.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -15,7 +15,7 @@ fn codes(source: &str) -> Vec<String> {
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .map(|f| f.code.to_text())
         .collect()
 }

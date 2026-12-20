@@ -13,8 +13,8 @@
 //! What the programs compute is `tests/language/src/mixed_arms.nika`; here
 //! stays how `is_empty` lowers.
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

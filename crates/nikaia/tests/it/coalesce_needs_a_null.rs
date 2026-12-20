@@ -4,26 +4,31 @@
 //! left side; after an index into a list of `T?` it replaces a `null` element,
 //! and an index past the end still stops.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 fn run(purpose: &str, source: &str) -> (bool, String, String) {
     let errors: Vec<_> = findings(source)
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -78,7 +83,12 @@ fn a_plain_number_warns_and_is_its_left_side() {
     let found = findings(source);
     let codes: Vec<(&str, bool)> = found
         .iter()
-        .map(|f| (f.code_str(), f.severity == nikaia::check::Severity::Warning))
+        .map(|f| {
+            (
+                f.code_str(),
+                f.severity == nikaia::testing::check::Severity::Warning,
+            )
+        })
         .collect();
     assert_eq!(codes, vec![("NK1216", true)], "{found:#?}");
     let (ran, out, _) = run("coalesce-plain", source);

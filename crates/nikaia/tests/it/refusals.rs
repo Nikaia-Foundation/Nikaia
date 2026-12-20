@@ -6,7 +6,7 @@
 //! the same door and the door was Rust's - a type error in a `.nika` file ended as
 //! an `anyhow::Error` out of `main`, so after the diagnostics had said their piece
 //! the terminal also got `Error: 1 type error` and, where `RUST_BACKTRACE` is set,
-//! ten frames of `nikaia::project::check` and friends.
+//! ten frames of `nikaia::testing::project::check` and friends.
 //!
 //! Every test here sets `RUST_BACKTRACE=1`, because that is the state the defect
 //! was found in and the state a developer's shell is usually in.
@@ -175,7 +175,7 @@ fn a_refusal_from_anywhere_in_the_compiler_carries_no_trace() {
 /// What every refusal above has to look like: the message, and nothing of this
 /// compiler's insides. `RUST_BACKTRACE` is **set**, which is the case the rule is
 /// about - a developer has it set, and it used to turn every refusal into ten
-/// frames of `nikaia::project`.
+/// frames of `nikaia::testing::project`.
 fn assert_refusal(said: &str, about: &str) {
     assert!(said.contains(about), "{said}");
     assert!(!said.contains("Stack backtrace"), "{said}");

@@ -11,9 +11,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
-use nikaia::check::{self, Finding, Severity};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding, Severity};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -118,7 +118,7 @@ fn no_program_in_the_repository_has_a_type_error() {
                 // A warning is not a type error (`NK1261` and the rest).
                 .filter(|finding| finding.severity != check::Severity::Warning)
             {
-                reported.push_str(&nikaia::diagnostics::render_finding(
+                reported.push_str(&nikaia::testing::diagnostics::render_finding(
                     &finding, &name, &source,
                 ));
             }
@@ -509,8 +509,8 @@ fn a_hole_in_a_template_is_checked_too() {
 fn a_hole_that_does_not_parse_is_not_the_checkers_business() {
     let refused = parse_to_ast("fn main() { println(f\"{let}\") }")
         .expect_err("a broken hole is a parse error");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
     // `{let}`: the `let` is the twenty-fourth byte, where the hole's expression
     // should have started.
     assert_eq!(finding.span.start, 23, "{finding:?}");
@@ -992,14 +992,14 @@ fn the_checker_says_which_method_calls_can_fail() {
                   fn neither(b: B) -> i64 { return b.plain() }\n\
                   fn both_names(a: A, b: B) -> i64 throws { return a.add(1) + b.add(2) }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let fallible = nikaia::check::propagation_against(
+    let fallible = nikaia::testing::check::propagation_against(
         &parsed,
         &[],
         &Ledger::infer(&parsed),
         // No described crates.
         &Ledger::empty(),
         // No allowlist: a build given none reads nothing (ADR-310 D4).
-        &nikaia::assets::Reads::none(),
+        &nikaia::testing::assets::Reads::none(),
     )
     .fallible_methods;
 
@@ -1864,7 +1864,7 @@ fn a_parameter_called_self_is_refused_by_the_grammar() {
         "{message}"
     );
     // The way out is the help, which the finding the refusal carries holds.
-    let help = nikaia::diagnostics::refused_finding(&error)
+    let help = nikaia::testing::diagnostics::refused_finding(&error)
         .and_then(|f| f.help.clone())
         .unwrap_or_default();
     assert!(help.contains("`ref mut self`"), "{message}: {help}");

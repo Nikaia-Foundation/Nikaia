@@ -6,13 +6,13 @@
 //! before: a reference below where the program reads a value.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 const APP_CONF: &str = "# settings\nhost = example.org\nport = 8080\ninclude = extra.conf\n";
 const EXTRA_CONF: &str = "mode = fast\nhost = override.org\n";
@@ -59,16 +59,21 @@ fn ran(purpose: &str, source: &str, how: Build) -> String {
     printed
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
-        .collect()
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
+    .collect()
 }
 
 /// Both settings, the same output, and no refusal on the way.

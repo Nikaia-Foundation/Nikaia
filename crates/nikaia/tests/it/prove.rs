@@ -5,22 +5,22 @@
 //! `NK1300` and builds only at `unproved-claims = "warn"`
 //! ([ADR-380](../../../docs/specification/adr/adr-380.md)), as `ran` does.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect()
 }
 
@@ -29,11 +29,11 @@ fn codes(source: &str) -> Vec<&'static str> {
 }
 
 /// How each `assert` of the program is held, in the order they are written.
-fn held(source: &str) -> Vec<nikaia::prove::Held> {
+fn held(source: &str) -> Vec<nikaia::testing::prove::Held> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .facts
         .claims
         .into_values()
@@ -47,7 +47,7 @@ fn call_checks(rust: &str) -> usize {
     rust.matches("(if !").count() + rust.matches("({ if !").count()
 }
 
-fn the_one(source: &str, code: &str) -> nikaia::check::Finding {
+fn the_one(source: &str, code: &str) -> nikaia::testing::check::Finding {
     let found = findings(source);
     let mut matching: Vec<_> = found.iter().filter(|f| f.code == code).cloned().collect();
     assert_eq!(matching.len(), 1, "{found:#?}");
@@ -157,7 +157,7 @@ fn a_claim_nothing_shows_is_checked_when_the_program_runs() {
                   }\n";
     assert_eq!(
         held(source),
-        [nikaia::prove::Held::AtRunTime(
+        [nikaia::testing::prove::Held::AtRunTime(
             "nothing before it shows it".to_text()
         )]
     );
@@ -181,7 +181,7 @@ fn a_claim_outside_what_the_prover_reads_is_checked() {
                   }\n";
     assert_eq!(
         held(source),
-        [nikaia::prove::Held::AtRunTime(
+        [nikaia::testing::prove::Held::AtRunTime(
             "it is not a comparison of whole numbers the prover reads".to_text()
         )]
     );
@@ -272,8 +272,8 @@ fn a_function_with_a_precondition_has_one_body() {
     assert_eq!(
         held(source),
         [
-            nikaia::prove::Held::Precondition("Counter::add".to_text(), 0),
-            nikaia::prove::Held::Precondition("half".to_text(), 0),
+            nikaia::testing::prove::Held::Precondition("Counter::add".to_text(), 0),
+            nikaia::testing::prove::Held::Precondition("half".to_text(), 0),
         ]
     );
     let (out, rust) = ran("prove-entries", source);
@@ -436,7 +436,7 @@ fn a_lambda_sees_the_facts_around_it_and_not_through_its_parameters() {
     assert!(
         matches!(
             held(shadowed).as_slice(),
-            [nikaia::prove::Held::AtRunTime(_)]
+            [nikaia::testing::prove::Held::AtRunTime(_)]
         ),
         "{:#?}",
         held(shadowed)
@@ -462,7 +462,7 @@ fn a_shadowing_binding_is_not_a_contradiction() {
     assert!(
         held(source)
             .iter()
-            .all(|h| matches!(h, nikaia::prove::Held::AtRunTime(_))),
+            .all(|h| matches!(h, nikaia::testing::prove::Held::AtRunTime(_))),
         "{:#?}",
         held(source)
     );
@@ -471,11 +471,11 @@ fn a_shadowing_binding_is_not_a_contradiction() {
 /// The program's warnings with one code.
 /// **The claims the compiler shows false** (ADR-269 D8), each one an error:
 /// a proof of a defect does not build.
-fn shown_false(source: &str) -> Vec<nikaia::check::Finding> {
+fn shown_false(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    let found: Vec<_> = nikaia::check::check(&parsed, &own, &library)
+    let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code == "NK1207")
@@ -483,7 +483,7 @@ fn shown_false(source: &str) -> Vec<nikaia::check::Finding> {
     assert!(
         found
             .iter()
-            .all(|f| f.severity == nikaia::check::Severity::Error),
+            .all(|f| f.severity == nikaia::testing::check::Severity::Error),
         "{found:#?}"
     );
     found
@@ -523,7 +523,7 @@ fn a_claim_false_every_time_it_is_reached_is_refused_with_values() {
     assert!(
         held(source)
             .iter()
-            .all(|h| matches!(h, nikaia::prove::Held::AtRunTime(why) if why.starts_with("it is false every time"))),
+            .all(|h| matches!(h, nikaia::testing::prove::Held::AtRunTime(why) if why.starts_with("it is false every time"))),
         "{:#?}",
         held(source)
     );
@@ -691,7 +691,10 @@ fn a_recursive_call_is_not_carried_back() {
     assert!(shown_false(source).is_empty());
     assert_eq!(
         held(source),
-        [nikaia::prove::Held::Precondition("down".to_text(), 0)]
+        [nikaia::testing::prove::Held::Precondition(
+            "down".to_text(),
+            0
+        )]
     );
 }
 
@@ -732,7 +735,7 @@ fn a_claim_false_for_a_value_that_reaches_it_is_refused_with_values() {
     assert!(
         held(source).iter().any(|h| matches!(
             h,
-            nikaia::prove::Held::AtRunTime(why) if why.starts_with("it is false when")
+            nikaia::testing::prove::Held::AtRunTime(why) if why.starts_with("it is false when")
         )),
         "{:#?}",
         held(source)
@@ -816,7 +819,7 @@ fn a_claim_carried_back_to_the_entry_is_a_precondition() {
     assert!(
         held(source)
             .iter()
-            .all(|h| matches!(h, nikaia::prove::Held::Precondition(_, 0))),
+            .all(|h| matches!(h, nikaia::testing::prove::Held::Precondition(_, 0))),
         "{:#?}",
         held(source)
     );
@@ -856,7 +859,7 @@ fn a_computed_precondition_names_both_ends() {
     );
     assert_eq!(
         held(source),
-        [nikaia::prove::Held::Precondition("f".to_text(), 1)]
+        [nikaia::testing::prove::Held::Precondition("f".to_text(), 1)]
     );
 }
 
@@ -867,7 +870,7 @@ fn a_computed_precondition_names_both_ends() {
 /// `b >= 0` stays a check.
 #[test]
 fn a_claim_shown_at_every_exit_is_a_postcondition() {
-    use nikaia::prove::Held::Proved;
+    use nikaia::testing::prove::Held::Proved;
     let source = "fn clamp(n: i64) -> i64 {\n\
                   \x20   return 0 if n < 0\n\
                   \x20   assert(n >= 0)\n\
@@ -917,7 +920,7 @@ fn a_claim_shown_at_every_exit_is_a_postcondition() {
 /// claim stands before.
 #[test]
 fn an_exit_that_shows_nothing_makes_no_postcondition() {
-    use nikaia::prove::Held::{AtRunTime, Proved};
+    use nikaia::testing::prove::Held::{AtRunTime, Proved};
     let source = "fn open_end(n: i64) -> i64 throws {\n\
                   \x20   if n > 0 {\n\
                   \x20       assert(n > 0)\n\
@@ -948,7 +951,7 @@ fn an_exit_that_shows_nothing_makes_no_postcondition() {
 /// shown false - as `let r = example(2)` alone already was.
 #[test]
 fn a_call_inside_a_lets_value_is_read_with_what_its_callee_ensures() {
-    use nikaia::prove::Held::*;
+    use nikaia::testing::prove::Held::*;
     let source = "fn example(a: i64) -> i64 sync {\n\
                   \x20   return 10 + a\n\
                   }\n\
@@ -992,7 +995,7 @@ fn a_claim_over_a_name_the_prover_does_not_read_names_it() {
                   }\n";
     assert_eq!(
         held(source),
-        [nikaia::prove::Held::AtRunTime(
+        [nikaia::testing::prove::Held::AtRunTime(
             "`b` is not a whole number the prover reads".to_text()
         )]
     );
@@ -1031,7 +1034,7 @@ fn a_quotient_of_two_literals_is_its_value() {
     assert!(
         answers
             .iter()
-            .all(|h| matches!(h, nikaia::prove::Held::Proved))
+            .all(|h| matches!(h, nikaia::testing::prove::Held::Proved))
             && answers.len() == 4,
         "{answers:#?}"
     );
@@ -1065,7 +1068,7 @@ fn an_integer_comptime_binding_is_its_value() {
     assert!(
         answers
             .iter()
-            .all(|h| matches!(h, nikaia::prove::Held::Proved))
+            .all(|h| matches!(h, nikaia::testing::prove::Held::Proved))
             && answers.len() == 2,
         "{answers:#?}"
     );
@@ -1078,7 +1081,7 @@ fn an_integer_comptime_binding_is_its_value() {
     assert!(
         !held(hidden)
             .iter()
-            .any(|h| matches!(h, nikaia::prove::Held::Proved)),
+            .any(|h| matches!(h, nikaia::testing::prove::Held::Proved)),
         "{:#?}",
         held(hidden)
     );
@@ -1089,33 +1092,33 @@ fn an_integer_comptime_binding_is_its_value() {
 /// **A check with a place to compile build-time code**, as every command-line
 /// build has (ADR-321 D19): one build-time directory for the file, under Cargo's scratch
 /// directory.
-fn checked_building(source: &str) -> nikaia::check::Checked {
+fn checked_building(source: &str) -> nikaia::testing::check::Checked {
     checked_building_under(source, &[])
 }
 
 /// The same under a program's `[trust]` (ADR-trust-v1 D1), as the manifest
 /// reader writes it (`stdin`, `args`, `files`, `files:DIR`).
-fn checked_building_under(source: &str, table: &[&str]) -> nikaia::check::Checked {
+fn checked_building_under(source: &str, table: &[&str]) -> nikaia::testing::check::Checked {
     let build_time_dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("claims-run");
-    let reads = nikaia::assets::Reads::at(&build_time_dir).building_in(&build_time_dir);
+    let reads = nikaia::testing::assets::Reads::at(&build_time_dir).building_in(&build_time_dir);
     let parsed = parse_to_ast(source).expect("the source parses");
     let mut library = Ledger::parse(STD).expect("std's ledger");
     let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
     nikaia_compiler::trust::trust_sources(&mut library, &table);
     // The program's own contracts follow the same `[trust]`.
     let own = Ledger::infer_package(&[&parsed], &library);
-    nikaia::check::check_against(
+    nikaia::testing::check::check_against(
         &parsed,
         &[],
         &own,
         &library,
         &std::collections::BTreeSet::new(),
-        &nikaia::check::Newly::new(),
+        &nikaia::testing::check::Newly::new(),
         &reads,
     )
 }
 
-fn held_building(source: &str) -> Vec<nikaia::prove::Held> {
+fn held_building(source: &str) -> Vec<nikaia::testing::prove::Held> {
     checked_building(source)
         .facts
         .claims
@@ -1124,7 +1127,7 @@ fn held_building(source: &str) -> Vec<nikaia::prove::Held> {
         .collect()
 }
 
-fn refuted_building(source: &str) -> Vec<nikaia::check::Finding> {
+fn refuted_building(source: &str) -> Vec<nikaia::testing::check::Finding> {
     checked_building(source)
         .findings
         .into_iter()
@@ -1156,7 +1159,7 @@ const EXAMPLE: &str = "fn positive(whole: i64) -> i64 {\n\
 /// refused, the note naming the value the run gave.
 #[test]
 fn a_call_with_known_arguments_a_claim_needs_is_run() {
-    use nikaia::prove::Held::Proved;
+    use nikaia::testing::prove::Held::Proved;
     let proved = format!(
         "{FIB}fn main() throws {{\n\
          \x20   assert(fib(10) == 55)\n\
@@ -1195,7 +1198,7 @@ fn a_call_with_known_arguments_a_claim_needs_is_run() {
 /// `positive`, and `4 / example(2)` is 0 (#632's step 1 folds the quotient).
 #[test]
 fn the_value_of_example_is_known_by_running_it() {
-    use nikaia::prove::Held::Proved;
+    use nikaia::testing::prove::Held::Proved;
     let proved = format!(
         "{EXAMPLE}fn main() throws {{\n\
          \x20   assert(example(2) == 12)\n\
@@ -1239,7 +1242,7 @@ fn the_value_of_example_is_known_by_running_it() {
 /// says why.
 #[test]
 fn a_callee_that_reads_the_arguments_or_does_io_is_not_run() {
-    use nikaia::prove::Held::AtRunTime;
+    use nikaia::testing::prove::Held::AtRunTime;
     let source = "use std::cli\n\
                   \n\
                   fn noisy(n: i64) -> i64 throws {\n\
@@ -1262,7 +1265,7 @@ fn a_callee_that_reads_the_arguments_or_does_io_is_not_run() {
                   }\n";
     // The program's `[trust]` names the command line (ADR-trust-v1 D1), so
     // the claim about `counted(1)` is one the compiler checks as any other.
-    let held: Vec<nikaia::prove::Held> = checked_building_under(source, &["args"])
+    let held: Vec<nikaia::testing::prove::Held> = checked_building_under(source, &["args"])
         .facts
         .claims
         .into_values()
@@ -1317,7 +1320,7 @@ fn a_callee_that_overflows_for_its_argument_is_refused() {
 /// known argument.
 #[test]
 fn a_program_whose_claims_are_decided_runs_nothing_at_build_time() {
-    use nikaia::prove::Held::AtRunTime;
+    use nikaia::testing::prove::Held::AtRunTime;
     let decided = format!(
         "{EXAMPLE}fn main() throws {{\n\
          \x20   let x = example(2)\n\
@@ -1327,10 +1330,14 @@ fn a_program_whose_claims_are_decided_runs_nothing_at_build_time() {
          \x20   println(f\"{{y}}\")\n\
          }}\n"
     );
-    let before = nikaia::prove::claim_runs();
+    let before = nikaia::testing::prove::claim_runs();
     let held = held_building(&decided);
     assert!(!held.iter().any(|h| matches!(h, AtRunTime(_))), "{held:#?}");
-    assert_eq!(nikaia::prove::claim_runs(), before, "a run nobody needed");
+    assert_eq!(
+        nikaia::testing::prove::claim_runs(),
+        before,
+        "a run nobody needed"
+    );
     // The same call, where a claim needs it, is run once.
     // A body with an assignment has no summary (ADR-359 D1), so only the run
     // answers.
@@ -1347,17 +1354,17 @@ fn a_program_whose_claims_are_decided_runs_nothing_at_build_time() {
          \x20   println(f\"{{x}}\")\n\
          }}\n"
     );
-    let before = nikaia::prove::claim_runs();
+    let before = nikaia::testing::prove::claim_runs();
     let held = held_building(&needed);
     assert!(!held.iter().any(|h| matches!(h, AtRunTime(_))), "{held:#?}");
-    assert_eq!(nikaia::prove::claim_runs(), before + 1);
+    assert_eq!(nikaia::testing::prove::claim_runs(), before + 1);
 }
 
 /// **D5: a quotient or a remainder by a positive constant is a term**,
 /// truncated toward zero for both signs of the dividend.
 #[test]
 fn a_quotient_by_a_positive_constant_is_a_term() {
-    use nikaia::prove::Held::*;
+    use nikaia::testing::prove::Held::*;
     let source = "fn half(n: i64) {\n\
                   \x20   assert(n > 0)\n\
                   \x20   assert(n / 2 < n)\n\
@@ -1398,7 +1405,7 @@ fn a_quotient_by_a_positive_constant_is_a_term() {
 /// program whose claims are decided without it asks no second query.
 #[test]
 fn a_callees_body_answers_an_open_claim() {
-    use nikaia::prove::Held::*;
+    use nikaia::testing::prove::Held::*;
     let clamp = "fn clamp(n: i64) -> i64 {\n\
                  \x20   if n < 0 {\n\
                  \x20       return 0\n\
@@ -1412,7 +1419,7 @@ fn a_callees_body_answers_an_open_claim() {
                  fn main() {\n    use_it(2)\n}\n";
     assert!(matches!(held(clamp)[0], Proved), "{:#?}", held(clamp));
     let one = format!("{EXAMPLE}fn main() {{\n    assert(example(2) - 1 == 11)\n}}\n");
-    let before = nikaia::prove::second_queries();
+    let before = nikaia::testing::prove::second_queries();
     assert!(
         held(&one)
             .iter()
@@ -1420,12 +1427,12 @@ fn a_callees_body_answers_an_open_claim() {
         "{:#?}",
         held(&one)
     );
-    assert!(nikaia::prove::second_queries() > before);
+    assert!(nikaia::testing::prove::second_queries() > before);
     // Decided without a summary: no second query.
     let decided = format!(
         "{EXAMPLE}fn main() throws {{\n    let x = 3\n    assert(x > 2)\n    let y = example(x)\n    println(f\"{{y}}\")\n}}\n"
     );
-    let before = nikaia::prove::second_queries();
+    let before = nikaia::testing::prove::second_queries();
     assert!(
         held(&decided)
             .iter()
@@ -1434,7 +1441,7 @@ fn a_callees_body_answers_an_open_claim() {
         held(&decided)
     );
     assert_eq!(
-        nikaia::prove::second_queries(),
+        nikaia::testing::prove::second_queries(),
         before,
         "a second query nobody needed"
     );

@@ -6,13 +6,13 @@
 //! `0xFF` was `0` beside `xFF`. That is a **misparse** — [Part III
 //! C.1](../../../docs/specification/30-nikaia-tooling.md)'s class, and the one
 //! `NK1117` was built to report rather than hand to `rustc`.
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::LedgerOps;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::LedgerOps;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(body: &str) -> String {
     let source = format!("fn main() {{\n{body}\n}}\n");
@@ -30,12 +30,12 @@ fn refused(body: &str) -> String {
     }
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
-    use nikaia::contracts::{Ledger, STD};
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
+    use nikaia::testing::contracts::{Ledger, STD};
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 /// **The separator, and it is not in the value** (D1, D3).

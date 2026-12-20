@@ -13,24 +13,24 @@
 //!
 //! That a program naming it runs is in `tests/language/src/from_is_a_name.nika`.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 /// **It left the list** (D1), which is what the rest of this file rests on.
 #[test]
 fn from_left_the_reserved_list() {
     assert!(
-        !nikaia::parser::RESERVED_WORDS.contains(&"from"),
+        !nikaia::testing::parser::RESERVED_WORDS.contains(&"from"),
         "`from` is a name now"
     );
 }
@@ -89,9 +89,9 @@ fn the_paths_two_names_parse_as_the_page_writes_them() {
 fn the_removed_dsl_form_still_says_what_happened() {
     let source = "fn main() { let x = dsl Json from \"a.json\" }";
     let refused = parse_to_ast(source).expect_err("the removed form does not parse");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let said = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
+    let said = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert!(
         said.contains("`dsl X from e` is no longer supported.")
             && said.contains("help: Write `X::rule(e)`"),
@@ -122,7 +122,7 @@ fn the_page_and_the_table_list_the_same_words() {
 
     let mut printed: Vec<&str> = block.split_whitespace().collect();
     printed.sort_unstable();
-    let mut enforced: Vec<&str> = Vec::from(nikaia::parser::RESERVED_WORDS);
+    let mut enforced: Vec<&str> = Vec::from(nikaia::testing::parser::RESERVED_WORDS);
     enforced.sort_unstable();
     assert_eq!(
         printed, enforced,

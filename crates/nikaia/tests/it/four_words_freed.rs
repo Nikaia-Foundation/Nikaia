@@ -10,9 +10,9 @@
 //!
 //! That an escaped one still runs is in `tests/language/src/four_words_freed.nika`.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -25,11 +25,11 @@ fn lowered(source: &str) -> Result<String, String> {
         .map_err(|e| format!("{e:#}"))
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 /// **None of the four is on the reserved list** (D1), which is the claim the
@@ -38,13 +38,13 @@ fn findings(source: &str) -> Vec<nikaia::check::Finding> {
 fn the_four_left_the_list() {
     for word in FREED {
         assert!(
-            !nikaia::parser::RESERVED_WORDS.contains(&word),
+            !nikaia::testing::parser::RESERVED_WORDS.contains(&word),
             "`{word}` is a name now"
         );
     }
     // And `with` did not leave (D3): it is reserved **for** a construct, which
     // is the one ground that holds.
-    assert!(nikaia::parser::RESERVED_WORDS.contains(&"with"));
+    assert!(nikaia::testing::parser::RESERVED_WORDS.contains(&"with"));
 }
 
 /// **Each is a name in every position that declares one** (D1).

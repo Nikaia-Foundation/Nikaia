@@ -10,20 +10,25 @@
 //! `tests/language/src/channels.nika`; here are the ledger, the lowering and
 //! the refusals.
 
-use nikaia::contracts::SignatureOps;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::SignatureOps;
+use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 fn lowered(source: &str) -> String {
@@ -143,8 +148,8 @@ fn there_is_no_unbounded_channel() {
 /// nothing about channels is written anywhere else.
 #[test]
 fn a_channel_is_answered_by_what_it_carries() {
-    use nikaia::contracts::send::{Crossing, Destination, crossing};
-    use nikaia::contracts::ty::Ty;
+    use nikaia::testing::contracts::send::{Crossing, Destination, crossing};
+    use nikaia::testing::contracts::ty::Ty;
     let own = Ledger::blank();
     let library = Ledger::parse(STD).expect("std ships a ledger");
     assert_eq!(

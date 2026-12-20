@@ -15,8 +15,8 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 /// What the compiler says about a file, as `nikaia lower` says it.
 fn said(purpose: &str, source: &str) -> (bool, String, String) {

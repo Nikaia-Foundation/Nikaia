@@ -16,30 +16,30 @@
 //! `tests/build-time/src/build_time.nika`; this file keeps what is refused and
 //! what is lowered.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::Build;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::Build;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// **Where a `comptime`'s program is compiled and run** (ADR-321 D1): one
 /// build-time directory for the file, as a build keeps one beside its cache.
-fn reads() -> nikaia::assets::Reads {
+fn reads() -> nikaia::testing::assets::Reads {
     let at = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("comptime-build-time");
-    nikaia::assets::Reads::at(&at).building_in(&at)
+    nikaia::testing::assets::Reads::at(&at).building_in(&at)
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check_against(
+    nikaia::testing::check::check_against(
         &parsed,
         &[],
         &own,
         &library,
         &std::collections::BTreeSet::new(),
-        &nikaia::check::Newly::new(),
+        &nikaia::testing::check::Newly::new(),
         &reads(),
     )
     .findings
@@ -50,7 +50,7 @@ fn findings(source: &str) -> Vec<nikaia::check::Finding> {
 
 fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    nikaia::emit::emit_program_reading(&parsed, Build::default(), &reads())
+    nikaia::testing::emit::emit_program_reading(&parsed, Build::default(), &reads())
         .expect("it lowers")
         .rust
 }
@@ -847,7 +847,8 @@ fn a_ring_of_constants_is_refused_once_and_named() {
          comptime B: i64 = A\n\
          fn main() throws { println(f\"{A}\") }\n",
     );
-    let rings: Vec<&nikaia::check::Finding> = found.iter().filter(|f| f.code == "NK1168").collect();
+    let rings: Vec<&nikaia::testing::check::Finding> =
+        found.iter().filter(|f| f.code == "NK1168").collect();
     // **One ring, one error.** Both constants are circular and each would
     // report the same loop from a different corner.
     assert_eq!(rings.len(), 1, "{found:#?}");

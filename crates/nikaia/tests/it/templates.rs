@@ -4,9 +4,9 @@
 //! relaxed: every hole escaped unconditionally, "already markup" said with a
 //! type, and a hole only where escaping is enough.
 
-use nikaia::emit::template::{self, Position, Segment};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::template::{self, Position, Segment};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -285,13 +285,13 @@ fn text_outside_ascii_is_scanned_by_character() {
 /// checks, and a `let` that says something else is told so.
 #[test]
 fn an_html_block_is_text_to_the_checker() {
-    use nikaia::contracts::{Ledger, LedgerOps, STD};
+    use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
         let own = Ledger::infer(&parsed);
         let library = Ledger::parse(STD).expect("std's shipped ledger parses");
         // The helper writes `ref String` (`NK1261`, a warning).
-        nikaia::check::check(&parsed, &own, &library)
+        nikaia::testing::check::check(&parsed, &own, &library)
             .findings
             .into_iter()
             .filter(|f| f.code != "NK1261")
@@ -315,12 +315,12 @@ fn an_html_block_is_text_to_the_checker() {
 /// `rustc`.
 #[test]
 fn a_template_loop_name_has_the_element_type() {
-    use nikaia::contracts::{Ledger, LedgerOps, STD};
+    use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
         let own = Ledger::infer(&parsed);
         let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-        nikaia::check::check(&parsed, &own, &library).findings
+        nikaia::testing::check::check(&parsed, &own, &library).findings
     };
     let page = |hole: &str| {
         format!(

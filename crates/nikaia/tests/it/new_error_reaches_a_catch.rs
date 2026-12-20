@@ -24,10 +24,10 @@
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 
-use nikaia::assets::Reads;
-use nikaia::check::{self, Finding, Newly};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::assets::Reads;
+use nikaia::testing::check::{self, Finding, Newly};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str, newly: &[(&str, &[&str])]) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");

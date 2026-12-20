@@ -11,9 +11,9 @@
 //! switches on.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -358,7 +358,7 @@ fn throws_with_a_type_is_refused_with_the_reason() {
     );
     // The reason is the help: the set is worked out, so a written one would
     // only go out of date.
-    let help = nikaia::diagnostics::refused_finding(&refused)
+    let help = nikaia::testing::diagnostics::refused_finding(&refused)
         .and_then(|f| f.help.clone())
         .unwrap_or_default();
     assert!(help.contains("Write `throws` on its own"), "{help}");
@@ -558,7 +558,7 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
     let path = dir.join("prog.nika");
     std::fs::write(&path, source).expect("write the program");
     let parsed = parse_to_ast(source).expect("the source parses");
-    let refused = nikaia::project::check(
+    let refused = nikaia::testing::project::check(
         &parsed,
         &Ledger::infer(&parsed),
         &std::collections::BTreeSet::new(),
@@ -566,15 +566,15 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
         // state: ADR-rust-boundary-1 D1 asks a question about the *build*'s boundary and
         // this one has none. And nothing has gained an error since a committed
         // ledger, which is every build but the one after a change (ADR-308 D11).
-        nikaia::project::Around {
+        nikaia::testing::project::Around {
             foreign: &nikaia_compiler::project_members::project_members_no_foreign(),
-            newly: &nikaia::check::Newly::new(),
+            newly: &nikaia::testing::check::Newly::new(),
             // One file is the whole program here, so a `comptime` has
             // nowhere else to call into.
             beside: &[],
             // …and this build was given no allowlist, so it reads nothing
             // while it builds (ADR-310 D4).
-            reads: &nikaia::assets::Reads::none(),
+            reads: &nikaia::testing::assets::Reads::none(),
             // …and it is no package's own test program (ADR-403 D1).
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.

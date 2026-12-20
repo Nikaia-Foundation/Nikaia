@@ -21,11 +21,11 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 
-use nikaia::contracts::ty::Ty;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::ty::Ty;
+use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit;
+use nikaia::testing::parser::parse_to_ast;
 
 fn rust(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -207,7 +207,7 @@ fn a_walk_of_a_failing_sequence_makes_the_function_say_so() {
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
         let own = Ledger::infer(&parsed);
-        nikaia::check::check_program(&parsed, &own, &library, &BTreeSet::new()).findings
+        nikaia::testing::check::check_program(&parsed, &own, &library, &BTreeSet::new()).findings
     };
 
     let found = findings(

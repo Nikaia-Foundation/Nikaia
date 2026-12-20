@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-use nikaia::emit::Build;
+use nikaia::testing::emit::Build;
 
 fn accepted_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/accepted")
@@ -209,7 +209,7 @@ fn every_accepted_program_compiles_and_prints_what_it_should() {
         if let Some(said) = refused(&case.path) {
             return Err(format!("{}: `nikaia check` refuses it:\n{said}", case.name));
         }
-        let program = nikaia::modules::Program::read_one(&case.path)
+        let program = nikaia::testing::modules::Program::read_one(&case.path)
             .map_err(|e| format!("{}: does not read: {e:#}", case.name))?;
         let emitted = program
             .emit(Build::default())

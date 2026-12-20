@@ -5,8 +5,8 @@
 //! a walk of the tree would have to be kept in step with the variants, and this
 //! one cannot miss a node.
 
-use nikaia::ast::{Expr, Item, Stmt};
-use nikaia::parser::{parse_expression, parse_expression_from, parse_to_ast};
+use nikaia::testing::ast::{Expr, Item, Stmt};
+use nikaia::testing::parser::{parse_expression, parse_expression_from, parse_to_ast};
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
@@ -48,7 +48,7 @@ fn main() {
 "#;
 
 /// The body of `fn main` of a one-function source.
-fn main_body(parsed: &nikaia::parser::Parsed) -> &nikaia::ast::Block {
+fn main_body(parsed: &nikaia::testing::parser::Parsed) -> &nikaia::testing::ast::Block {
     parsed
         .program
         .items
@@ -196,11 +196,11 @@ fn a_rewritten_tree_gives_every_node_an_id_of_its_own() {
     let ids = ids_in(&format!("{:#?}", parsed.program));
     let built = ids
         .iter()
-        .filter(|id| **id >= nikaia::ast::FIRST_BUILT)
+        .filter(|id| **id >= nikaia::testing::ast::FIRST_BUILT)
         .count();
     assert!(built > 0, "the tier pass wrapped something: {ids:?}");
     assert!(
-        ids.iter().any(|id| *id < nikaia::ast::FIRST_BUILT),
+        ids.iter().any(|id| *id < nikaia::testing::ast::FIRST_BUILT),
         "and the parser's nodes are still there"
     );
     let distinct: BTreeSet<u32> = ids.iter().copied().collect();
@@ -216,7 +216,7 @@ fn a_wrapped_hole_keeps_its_ids_and_the_wrapper_takes_a_new_one() {
     let parsed = parse_to_ast("fn main() {}").expect("parse failed");
     let (mut hole, _) = parse_expression_from(&parsed.interner, "a + b", 0).expect("parse");
     let before = ids_in(&format!("{hole:#?}"));
-    let node = nikaia::check::value_node(&hole);
+    let node = nikaia::testing::check::value_node(&hole);
     let wrap = parsed.interner.intern_string("into_either");
     nikaia_compiler::text_tiers_write::tier_wrap_hole(&mut hole, &[(node, wrap)]);
 
@@ -228,7 +228,7 @@ fn a_wrapped_hole_keeps_its_ids_and_the_wrapper_takes_a_new_one() {
     );
     let wrapper: Vec<_> = after.iter().filter(|id| !before.contains(id)).collect();
     assert_eq!(wrapper.len(), 1);
-    assert!(*wrapper[0] >= nikaia::ast::FIRST_BUILT);
+    assert!(*wrapper[0] >= nikaia::testing::ast::FIRST_BUILT);
 }
 
 #[test]
@@ -267,7 +267,10 @@ fn a_node_the_parser_places_twice_is_two_nodes() {
         panic!("a call of len");
     };
     assert_eq!(base, receiver);
-    assert_ne!(nikaia::ast::id_of(base), nikaia::ast::id_of(receiver));
+    assert_ne!(
+        nikaia::testing::ast::id_of(base),
+        nikaia::testing::ast::id_of(receiver)
+    );
 }
 
 /// **The span table is the parse's, and the same for the same source** (#107):
@@ -328,7 +331,7 @@ fn a_number_literal_has_a_parse_order_id_and_its_own_span() {
     let written: Vec<&str> = literals
         .iter()
         .map(|literal| {
-            let id = nikaia::ast::id_of(literal);
+            let id = nikaia::testing::ast::id_of(literal);
             assert!(
                 id < nikaia_std::node_id::FIRST_BUILT,
                 "{literal:?} is numbered"

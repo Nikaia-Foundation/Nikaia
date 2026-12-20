@@ -15,10 +15,10 @@
 //! `tests/build-time/src/comptime.nika`.
 
 use crate::common;
-use nikaia::check::Finding;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::Finding;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

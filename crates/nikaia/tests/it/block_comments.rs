@@ -7,14 +7,14 @@
 //! says two stars is still a comment and not a doc comment the language does not
 //! have.
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// What the source lowers to, or the refusal.
 fn lowered(source: &str) -> Result<String, String> {
     let parsed = parse_to_ast(source).map_err(|e| format!("{e:#}"))?;
-    nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default())
+    nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
         .map(|it| it.rust)
         .map_err(|e| format!("{e:#}"))
 }
@@ -98,9 +98,9 @@ fn an_unclosed_block_comment_is_reported_at_its_opening() {
         "the opening and not the end of the file: {said}"
     );
     let refused = parse_to_ast(source).expect_err("still a refusal");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let rendered = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
+    let rendered = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert!(
         rendered.contains(" 2 |     /* never closed"),
         "the line is shown: {rendered}"

@@ -22,9 +22,9 @@
 //! `tests/language/src/update_doors.nika`, the lambda kept in a field
 //! included; this file keeps the lowering and the refusals.
 
-use nikaia::contracts::LedgerOps;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::LedgerOps;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -82,13 +82,18 @@ fn a_nested_lambda_keeps_the_dereference() {
 }
 
 /// Every finding the checker has about a source.
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 fn refused(code: &str, source: &str) -> bool {
@@ -212,9 +217,10 @@ fn a_pausing_field_called_inside_a_lambda_is_refused_by_name() {
                   \x20   let button = Button { on_click: fn() { let y = 1 } }\n\
                   \x20   a.access fn(x) { button.on_click() }\n\
                   }\n";
-    let parsed = nikaia::parser::parse_to_ast(source).expect("parses");
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("parses");
     let refused =
-        nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default()).expect_err("refused");
+        nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
+            .expect_err("refused");
     assert!(
         refused
             .to_text()

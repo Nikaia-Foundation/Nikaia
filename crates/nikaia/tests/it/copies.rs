@@ -3,8 +3,8 @@
 //! below may copy it, and nothing the language says about the value changes.
 
 use crate::common;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -143,8 +143,8 @@ fn a_type_that_is_dropped_is_not_a_copy() {
 /// says nothing is not: the line is a reviewed claim, and its absence is *no*.
 #[test]
 fn a_described_type_that_copies_is_a_part_that_copies() {
-    use nikaia::check::check_program;
-    use nikaia::contracts::{Ledger, LedgerOps};
+    use nikaia::testing::check::check_program;
+    use nikaia::testing::contracts::{Ledger, LedgerOps};
 
     let library = |copies: &str| {
         Ledger::parse(&format!(

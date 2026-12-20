@@ -11,14 +11,14 @@
 //! that produces plausible-looking Rust which does not build is worth nothing:
 //! that is `tests/language/src/dsl_parameters.nika`.
 
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
-use nikaia::check::Severity;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::Severity;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn fixture(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -37,11 +37,12 @@ fn emit(source: &str) -> String {
 }
 
 /// What the compiler says about a source, in its own words.
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library = nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std's ledger");
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code != "NK1261")
@@ -160,7 +161,7 @@ fn a_missing_parameter_is_an_error_against_the_nika_source() {
     // …and it reads like every other diagnostic this compiler prints: the
     // place, the line it is about, a caret under it, the reason and one way
     // out (ADR-300, Part III C.2).
-    let rendered = nikaia::diagnostics::render_finding(missing, "statement.nika", &source);
+    let rendered = nikaia::testing::diagnostics::render_finding(missing, "statement.nika", &source);
     assert!(rendered.starts_with("error[NK1112]: "), "{rendered}");
     assert!(
         rendered.contains(&*format!("--> statement.nika:{line}:")),

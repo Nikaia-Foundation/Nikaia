@@ -235,7 +235,7 @@ pub fn corpus_trust(path: &Path) -> Vec<String> {
     if path.ends_with("examples/1brc.nika") {
         return vec!["args".to_text(), "files".to_text()];
     }
-    nikaia::manifest::Manifest::find(path)
+    nikaia::testing::manifest::Manifest::find(path)
         .map(|manifest| manifest.file().trust.clone())
         .unwrap_or_default()
 }
@@ -246,8 +246,8 @@ pub fn corpus_trust(path: &Path) -> Vec<String> {
 #[allow(dead_code)]
 pub fn trusted_library(
     path: &Path,
-    library: &nikaia::contracts::Ledger,
-) -> nikaia::contracts::Ledger {
+    library: &nikaia::testing::contracts::Ledger,
+) -> nikaia::testing::contracts::Ledger {
     let mut ledger = library.clone();
     let trust = corpus_trust(path);
     if !trust.is_empty() {
@@ -274,26 +274,26 @@ pub fn trusted_library(
 #[allow(dead_code)]
 pub fn corpus_findings(
     path: &Path,
-    parsed: &nikaia::parser::Parsed,
-    library: &nikaia::contracts::Ledger,
-) -> Vec<nikaia::check::Finding> {
-    use nikaia::contracts::LedgerOps;
+    parsed: &nikaia::testing::parser::Parsed,
+    library: &nikaia::testing::contracts::Ledger,
+) -> Vec<nikaia::testing::check::Finding> {
+    use nikaia::testing::contracts::LedgerOps;
     let library = &trusted_library(path, library);
     let build_time_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("corpus-build-time");
     let root = path.parent().unwrap_or(Path::new("."));
-    let reads = nikaia::assets::Reads::at(root).building_in(build_time_dir);
+    let reads = nikaia::testing::assets::Reads::at(root).building_in(build_time_dir);
     // **A file of `std`'s own source is checked as `std` is** (`@twin_of` is
     // its own, ADR-text-representation-v2 D43; its helpers, #1606).
     let within_std = path.components().any(|c| c.as_os_str() == "nikaia-std")
         && path.components().any(|c| c.as_os_str() == "src");
-    let checked = |own: &nikaia::contracts::Ledger, modules: &BTreeSet<String>| {
-        let mut checked = nikaia::check::check_against(
+    let checked = |own: &nikaia::testing::contracts::Ledger, modules: &BTreeSet<String>| {
+        let mut checked = nikaia::testing::check::check_against(
             parsed,
             &[],
             own,
             library,
             modules,
-            &nikaia::check::Newly::new(),
+            &nikaia::testing::check::Newly::new(),
             &reads,
         );
         if within_std {
@@ -308,14 +308,14 @@ pub fn corpus_findings(
         }
         checked.findings
     };
-    if let Ok((program, packages)) = nikaia::project::read_file(path)
+    if let Ok((program, packages)) = nikaia::testing::project::read_file(path)
         && !packages.is_empty()
     {
         let own = program.contracts_as_promised();
         let modules = program.package_names();
         return checked(&own, &modules);
     }
-    let own = nikaia::contracts::Ledger::infer(parsed);
+    let own = nikaia::testing::contracts::Ledger::infer(parsed);
     checked(&own, &BTreeSet::new())
 }
 
@@ -547,31 +547,31 @@ pub fn build_time_dir() -> PathBuf {
 }
 
 /// What a build may read, with the build-time directory it builds in.
-pub fn reads() -> nikaia::assets::Reads {
-    nikaia::assets::Reads::at(build_time_dir()).building_in(build_time_dir())
+pub fn reads() -> nikaia::testing::assets::Reads {
+    nikaia::testing::assets::Reads::at(build_time_dir()).building_in(build_time_dir())
 }
 
 /// The ledger as a build infers it, its defaults compiled in the build-time directory.
-pub fn infer(parsed: &nikaia::parser::Parsed) -> nikaia::contracts::Ledger {
-    use nikaia::contracts::LedgerOps;
-    nikaia::comptime_run::defaults_compiled_in(Some(&build_time_dir()), || {
-        nikaia::contracts::Ledger::infer(parsed)
+pub fn infer(parsed: &nikaia::testing::parser::Parsed) -> nikaia::testing::contracts::Ledger {
+    use nikaia::testing::contracts::LedgerOps;
+    nikaia::testing::comptime_run::defaults_compiled_in(Some(&build_time_dir()), || {
+        nikaia::testing::contracts::Ledger::infer(parsed)
     })
 }
 
 /// The check a build runs, with the build-time directory.
 pub fn checked(
-    parsed: &nikaia::parser::Parsed,
-    own: &nikaia::contracts::Ledger,
-    library: &nikaia::contracts::Ledger,
-) -> nikaia::check::Checked {
-    nikaia::check::check_against(
+    parsed: &nikaia::testing::parser::Parsed,
+    own: &nikaia::testing::contracts::Ledger,
+    library: &nikaia::testing::contracts::Ledger,
+) -> nikaia::testing::check::Checked {
+    nikaia::testing::check::check_against(
         parsed,
         &[],
         own,
         library,
         &std::collections::BTreeSet::new(),
-        &nikaia::check::Newly::new(),
+        &nikaia::testing::check::Newly::new(),
         &reads(),
     )
 }

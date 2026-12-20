@@ -18,23 +18,24 @@
 //! which is the one question the parser can no longer answer and no longer has
 //! to.
 
-use nikaia::contracts::LedgerOps;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::LedgerOps;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn lowered(source: &str) -> Result<String, String> {
     let parsed = parse_to_ast(source).map_err(|e| format!("{e:#}"))?;
-    nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default())
+    nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
         .map(|it| it.rust)
         .map_err(|e| format!("{e:#}"))
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library = nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library).findings
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std's ledger");
+    nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
 /// **A signature whose parameters are all options writes no `;`** (D1).
@@ -78,9 +79,9 @@ fn a_mixed_signature_keeps_its_semicolon() {
 fn a_leading_semicolon_in_a_signature_is_refused() {
     let source = "fn execute(; target_age: i64 = 0) -> i64 { return target_age }";
     let refused = parse_to_ast(source).expect_err("the leading form is a parse error");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let said = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
+    let said = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert!(said.contains("This `;` has nothing before it."), "{said}");
     assert!(said.contains("with only options, leave it out"), "{said}");
     assert!(
@@ -139,9 +140,9 @@ fn a_leading_semicolon_at_a_call_is_refused() {
     let source = "fn execute(target_age: i64 = 0) -> i64 { return target_age }\n\
                   fn main() { println(f\"{execute(; target_age: 30)}\") }";
     let refused = parse_to_ast(source).expect_err("the leading form is a parse error");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let said = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
+    let said = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert!(said.contains("`;` has nothing before it."), "{said}");
     assert!(
         said.contains("execute(target_age: 30)"),

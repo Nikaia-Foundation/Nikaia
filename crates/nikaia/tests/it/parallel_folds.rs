@@ -311,17 +311,22 @@ fn bytes_are_cut_into_pieces_that_end_after_the_separator() {
     ));
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
-    use nikaia::contracts::LedgerOps;
-    let parsed = nikaia::parser::parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
-        .collect()
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
+    use nikaia::testing::contracts::LedgerOps;
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
+    .collect()
 }
 
 /// **D2: `init`, `step` and `merge` are a walk's lambdas**: they may not

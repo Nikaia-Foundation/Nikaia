@@ -13,9 +13,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::bounds::BoundsChecks;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::bounds::BoundsChecks;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str, level: BoundsChecks) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -269,13 +269,13 @@ fn main() throws {
 /// names and levels are refused with the words they now are.
 #[test]
 fn the_option_is_read_and_a_wrong_word_is_refused() {
-    use nikaia::project::{optimizations, proven_checks};
+    use nikaia::testing::project::{optimizations, proven_checks};
     let bounds = |words: &str| proven_checks(words).unwrap().0;
     // ADR-prover-checks-v2 D11: a name the words leave out is `remove`.
     assert_eq!(bounds(""), BoundsChecks::Removed);
     assert_eq!(
         proven_checks("proven-bounds-checks:keep").unwrap().1,
-        nikaia::bounds::OverflowChecks::Removed
+        nikaia::testing::bounds::OverflowChecks::Removed
     );
     assert_eq!(bounds("proven-bounds-checks:keep"), BoundsChecks::Kept);
     assert_eq!(bounds("proven-bounds-checks:remove"), BoundsChecks::Removed);

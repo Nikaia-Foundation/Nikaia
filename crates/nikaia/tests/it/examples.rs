@@ -23,7 +23,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::emit::Build;
+use nikaia::testing::emit::Build;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -345,8 +345,8 @@ fn build(file: &str, how: Build) -> (PathBuf, PathBuf) {
     // together, which is exactly what `nikaia lower` outside a project makes
     // of them.
     let program = match file.contains('/') {
-        true => nikaia::modules::Program::read(&source_path),
-        false => nikaia::modules::Program::read_one(&source_path),
+        true => nikaia::testing::modules::Program::read(&source_path),
+        false => nikaia::testing::modules::Program::read_one(&source_path),
     }
     .unwrap_or_else(|e| panic!("{file} does not read:\n{e:#}"));
     let lowered = program

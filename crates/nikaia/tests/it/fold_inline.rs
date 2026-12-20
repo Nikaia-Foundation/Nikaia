@@ -4,8 +4,8 @@
 //! 319.1 instructions a row against 300.1 with `#[inline]`, and at one codegen
 //! unit out of line even with that.
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

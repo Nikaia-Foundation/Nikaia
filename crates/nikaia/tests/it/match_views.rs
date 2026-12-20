@@ -8,8 +8,8 @@
 //! before. What the programs compute, at both settings of `user-pool`,
 //! is `tests/language/src/match_views.nika`; here stays how a part is bound.
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

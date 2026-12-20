@@ -12,17 +12,22 @@
 //! printing functions said *they are in the prelude* while Part I's list wrote
 //! three of the four. This is the test that would have said so.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// What the checker says about a source.
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
-    let parsed = nikaia::parser::parse_to_ast(source).expect("the source parses");
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 /// The names Part I 1.3's list writes, read off the page.
@@ -120,7 +125,7 @@ fn the_two_pages_agree_about_printing() {
 #[test]
 fn every_type_a_program_writes_with_no_use_is_on_the_list() {
     let listed = the_list();
-    let unlisted: Vec<_> = nikaia::check::HULLS
+    let unlisted: Vec<_> = nikaia::testing::check::HULLS
         .iter()
         .filter(|name| !listed.iter().any(|n| n == *name))
         .collect();

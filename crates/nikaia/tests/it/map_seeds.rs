@@ -20,17 +20,19 @@ struct Two {
 }
 
 fn lower(dir: &Path, package: &str) -> String {
-    let program =
-        nikaia::comptime_run::defaults_compiled_in(Some(&common::build_time_dir()), || {
+    let program = nikaia::testing::comptime_run::defaults_compiled_in(
+        Some(&common::build_time_dir()),
+        || {
             let root = dir.join(package);
-            let manifest = nikaia::manifest::Manifest::read(&root.join("nikaia.toml"))?;
-            let dependencies = nikaia::project::packages_of(&manifest, &root, false)?;
-            nikaia::modules::Program::read_with(&root.join("src/main.nika"), &dependencies)
-        })
-        .expect("the program reads");
+            let manifest = nikaia::testing::manifest::Manifest::read(&root.join("nikaia.toml"))?;
+            let dependencies = nikaia::testing::project::packages_of(&manifest, &root, false)?;
+            nikaia::testing::modules::Program::read_with(&root.join("src/main.nika"), &dependencies)
+        },
+    )
+    .expect("the program reads");
     // Only a program writes the allocator (ADR-327 D9): the library is linked
     // into one, and two allocators are a rustc error.
-    let build = nikaia::emit::Build {
+    let build = nikaia::testing::emit::Build {
         counts_heap: package != "lib",
         ..Default::default()
     };
@@ -845,7 +847,7 @@ fn a_function_with_a_view_and_a_result_only_map_compiles_in_both_programs() {
 /// map across the call. The description is read the way a project's is.
 #[test]
 fn a_described_crates_map_function_keys_the_callers_map() {
-    use nikaia::contracts::LedgerOps;
+    use nikaia::testing::contracts::LedgerOps;
     let dir = common::scratch_dir("map-seeds-described");
     std::fs::create_dir_all(dir.join("src")).expect("src");
     std::fs::write(
@@ -864,13 +866,14 @@ fn a_described_crates_map_function_keys_the_callers_map() {
         "[fn.\"fremd::count\"]\npub = true\nsignature = \"(m: ref collections::HashMap[String, i64]) -> i64\"\n",
     )
     .expect("a description");
-    let mut program =
-        nikaia::comptime_run::defaults_compiled_in(Some(&common::build_time_dir()), || {
-            nikaia::modules::Program::read_with(&dir.join("src/main.nika"), &[])
-        })
-        .expect("the program reads");
+    let mut program = nikaia::testing::comptime_run::defaults_compiled_in(
+        Some(&common::build_time_dir()),
+        || nikaia::testing::modules::Program::read_with(&dir.join("src/main.nika"), &[]),
+    )
+    .expect("the program reads");
     program.described =
-        nikaia::contracts::Ledger::read_beside(&dir.join("fremd.contracts")).expect("it reads");
+        nikaia::testing::contracts::Ledger::read_beside(&dir.join("fremd.contracts"))
+            .expect("it reads");
     let rust = program
         .emit_reading(Default::default(), &common::reads())
         .expect("the program lowers")

@@ -12,10 +12,10 @@
 //!
 //! What the parts hold when it runs is `tests/language/src/tuple_let.nika`.
 
-use nikaia::check;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -170,9 +170,9 @@ fn an_unrelated_bracket_is_left_alone() {
 /// The whole refusal as a reader sees it: the headline, and the note and help
 /// the finding it carries holds.
 fn rendered(refused: &anyhow::Error, source: &str) -> String {
-    let finding = nikaia::diagnostics::refused_finding(refused)
+    let finding = nikaia::testing::diagnostics::refused_finding(refused)
         .unwrap_or_else(|| panic!("a parse error carries its finding: {refused:#}"));
-    nikaia::diagnostics::render_finding(finding, "main.nika", source)
+    nikaia::testing::diagnostics::render_finding(finding, "main.nika", source)
 }
 
 /// **One name still binds one name**, which is every `let` in the tree.
