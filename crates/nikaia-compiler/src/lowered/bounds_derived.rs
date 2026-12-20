@@ -233,107 +233,37 @@ pub(crate) fn derived_across(around: &Around) -> collections::BTreeMap<String, V
     out
 }
 
-pub fn derived_taken(offered: &[DerivedFunction], beside: &[&BoundsBeside], reports: &[Option<collections::BTreeMap<String, Vec<String>>>]) -> collections::BTreeMap<String, Vec<String>> {
+pub fn derived_standing(offered: &[Vec<DerivedFunction>], beside: &[&BoundsBeside], proving: &[bool], reports: &[Option<collections::BTreeMap<String, Vec<String>>>], at: i64) -> collections::BTreeMap<String, Vec<String>> {
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
-    for function in offered.iter() {
-        let mut held: Option<Vec<String>> = None;
+    if at < 0 || at >= offered.len() as i64 { return out; }
+    for function in (*unsafe { nikaia_std::proven::read(&offered, (at) as usize) }).iter() {
+        let mut held: Vec<String> = vec![];
+        for claim in function.claims.iter() {
+            let written = derived_written(claim);
+            if !nikaia_std::list::contains(&held, &written) { held.push(written); }
+        }
+        let mut called = false;
         let mut complete = true;
         for k in 0..beside.len() as i64 {
-            if !unsafe { nikaia_std::proven::read(&beside, (k) as usize) }.called.contains(nikaia_std::index::as_text(&function.name)) { continue; }
-            if ((k) as usize) >= reports.len() {
+            if k == at || !unsafe { nikaia_std::proven::read(&beside, (k) as usize) }.called.contains(nikaia_std::index::as_text(&function.name)) { continue; }
+            called = true;
+            if ((k) as usize) >= proving.len() || !*unsafe { nikaia_std::proven::read(&proving, (k) as usize) } {
                 complete = false;
                 break;
             }
-            let report = match unsafe { nikaia_std::proven::read(&reports, (k) as usize) }.as_ref() { Some(__nikaia_value) => __nikaia_value, None => {
-                complete = false;
-                break;
-            } };
+            if ((k) as usize) >= reports.len() { continue; }
+            let report = match unsafe { nikaia_std::proven::read(&reports, (k) as usize) }.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let proved = match report.get(nikaia_std::index::as_text(&function.name)) { Some(__nikaia_value) => __nikaia_value, None => {
-                complete = false;
-                break;
+                held = vec![];
+                continue;
             } };
-            let was = nikaia_std::index::or(held, || proved.copy_owned().into());
-            let mut kept: Vec<String> = vec![];
-            for claim in was.iter() { if nikaia_std::list::contains(&proved, &claim) { kept.push(nikaia_std::block::Text::from(claim.to_string())); } }
-            held = Some(kept);
+            let mut kept: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let proved = proved;
+            for claim in held.iter() { if nikaia_std::list::contains(&proved, &claim) { kept.push(nikaia_std::block::Text::from(claim.to_string())); } }
+            held = kept;
         }
-        if !complete { continue; }
-        out.insert(nikaia_std::block::Text::from(function.name.to_string()), match held { Some(__nikaia_value) => __nikaia_value, None => continue });
+        if called && complete { out.insert(nikaia_std::block::Text::from(function.name.to_string()), held); }
     }
     out
-}
-
-pub fn derived_waves(offered: &[Vec<DerivedFunction>], beside: &[&BoundsBeside]) -> Vec<Vec<i64>> {
-    let n = (offered.len() as i64).min(beside.len() as i64);
-    let mut callers: Vec<collections::BTreeSet<i64>> = vec![];
-    for at in 0..n {
-        let mut those: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for function in (*unsafe { nikaia_std::proven::read(&offered, (at) as usize) }).iter() { for other in 0..n { if other != at && unsafe { nikaia_std::proven::read(&beside, (other) as usize) }.called.contains(nikaia_std::index::as_text(&function.name)) { those.insert(other); } } }
-        callers.push(those);
-    }
-    let mut done: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    let mut waves: Vec<Vec<i64>> = vec![];
-    while (done.len() as i64) < n {
-        let mut wave: Vec<i64> = vec![];
-        for at in 0..n { if !done.contains(&at) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match (*unsafe { nikaia_std::proven::read(&callers, (at) as usize) }).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |c| { done.contains(&c) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { wave.push(at); } }
-        if wave.is_empty() { wave = derived_cycle_cut(&callers, &done); }
-        for at in wave.iter() {
-            let at = *at;
-            done.insert(at);
-        }
-        waves.push(wave);
-    }
-    waves
-}
-
-pub(crate) fn derived_cycle_cut(callers: &[collections::BTreeSet<i64>], done: &collections::BTreeSet<i64>) -> Vec<i64> {
-    let n = callers.len() as i64;
-    let mut reach: Vec<collections::BTreeSet<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for at in 0..n {
-        let _nikaia_turn = nikaia_std::block::Turn::start();
-        let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        if !done.contains(&at) {
-            let mut next: Vec<i64> = nikaia_std::block::List::from_array_in([at], nikaia_std::block::place::Turn);
-            while !next.is_empty() {
-                let file = match next.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-                if file < 0 || file >= n { continue; }
-                for caller in (*unsafe { nikaia_std::proven::read(&callers, (file) as usize) }).iter() {
-                    let caller = *caller;
-                    if !done.contains(&caller) && !seen.contains(&caller) {
-                        seen.insert(caller);
-                        next.push_in(caller, nikaia_std::block::place::Block);
-                    }
-                }
-            }
-        }
-        reach.push_in(seen, nikaia_std::block::place::Block);
-    }
-    let mut wave: Vec<i64> = vec![];
-    let mut fewest = n;
-    for at in 0..n {
-        if done.contains(&at) { continue; }
-        let mut closed = true;
-        for caller in (*unsafe { nikaia_std::proven::read(&reach, (at) as usize) }).iter() {
-            let caller = *caller;
-            if caller < 0 || caller >= n || !(*unsafe { nikaia_std::proven::read(&reach, (caller) as usize) }).contains(&at) {
-                closed = false;
-                break;
-            }
-        }
-        if !closed { continue; }
-        let mut left: i64 = 0;
-        for caller in (*unsafe { nikaia_std::proven::read(&callers, (at) as usize) }).iter() {
-            let caller = *caller;
-            if !done.contains(&caller) { left += 1; }
-        }
-        if left < fewest {
-            fewest = left;
-            wave = vec![];
-        }
-        if left == fewest { wave.push(at); }
-    }
-    if wave.is_empty() { for at in 0..n { if !done.contains(&at) { wave.push(at); } } }
-    wave
 }
 
 pub fn derived_asks(offered: &[Vec<DerivedFunction>], beside: &BoundsBeside, at: i64) -> bool {

@@ -1,7 +1,7 @@
 // The package's bounds proof, planned (ADR-prover-found-facts-v1 D4, D11;
 // ADR-prover-graph-v1 D9, #4040): which files are walked for their found
-// returns, which are proved, in which waves and order, and what each file
-// takes from the others. `contracts::panics::infer` (Rust) follows the plan
+// returns, which are proved and in which order, and what each file takes
+// from the others, settled by one worklist (ADR-prover-graph-v1 D3, D4). `contracts::panics::infer` (Rust) follows the plan
 // with the platform calls that hold the build's state (ADR-platform-layer-v1).
 
 use std::collections
@@ -13,12 +13,10 @@ pub struct BoundsPlan {
 	/// The files whose functions' returns are found before any file is
 	/// proved (ADR-prover-found-facts-v1 D4, #3840), in file order.
 	pub finding: Vec[i64],
-	/// The waves (ADR-prover-found-facts-v1 D11, #1402): every file of each,
-	/// each handed what the earlier waves' calls proved of it.
-	pub waves: Vec[Vec[i64]],
-	/// Of each wave, the files proved, the largest first, so no core is left
-	/// with a long file at the end.
-	pub proved: Vec[Vec[i64]],
+	/// The files proved, the largest first, so no core is left with a long
+	/// file at the end: all at once, each with what stands of its
+	/// candidates (`bounds_package_settle`, ADR-prover-graph-v1 D4).
+	pub proved: Vec[i64],
 }
 
 /// **What a file is handed of the other files before any is proved**:
@@ -79,19 +77,14 @@ pub fn bounds_package_plan(
 			}
 		}
 	}
-	let waves = derived_waves(offered, besides)
-	let mut proved: Vec[Vec[i64]] = []
-	for wave in waves {
-		let mut order: Vec[i64] = []
-		for at in wave {
-			if at < proving.len() && proving[at] {
-				order.push(at)
-			}
+	let mut proved: Vec[i64] = []
+	for at in 0..<n {
+		if proving[at] {
+			proved.push(at)
 		}
-		order.sort_by_key(fn(at) { 0 - sizes[at] })
-		proved.push(order)
 	}
-	BoundsPlan { proving, finding, waves, proved }
+	proved.sort_by_key(fn(at) { 0 - sizes[at] })
+	BoundsPlan { proving, finding, proved }
 }
 
 /// Whether another file than `at` says one of `at`'s free functions.
@@ -151,24 +144,64 @@ pub fn bounds_package_handed(
 	BoundsHanded { foreign, returns }
 }
 
-/// **What file `at` takes of the calls the earlier waves proved**
-/// (ADR-prover-found-facts-v1 D11, #1402): `derived_taken` over the other
-/// files and their reports (`null` for a file not proved yet).
-pub fn bounds_package_taken(
+/// **The files proved again, with what stands of their candidates**
+/// (ADR-prover-graph-v1 D4, #4043): of the files proved (`proved`), each
+/// whose standing claims (`derived_standing` over the reports, met with
+/// what it was last proved with) differ from those it was last proved with
+/// (`taken`, `null` for a file not proved yet), every file at first. A
+/// claim is only removed, so the files settle; a file past its limit of
+/// narrowings (`BOUNDS_NARROWINGS`) is proved once more with none of its
+/// candidates' claims, which needs nothing of its callers and stands.
+/// `taken` and `narrowed` are updated for the files woken.
+pub fn bounds_package_settle(
 	offered: ref Vec[Vec[DerivedFunction]],
 	besides: ref Vec[ref BoundsBeside],
+	proving: ref Vec[bool],
+	proved: ref Vec[i64],
 	reports: ref Vec[collections::BTreeMap[String, Vec[String]]?],
-	at: i64,
-) -> collections::BTreeMap[String, Vec[String]] {
-	let mut others: Vec[ref BoundsBeside] = []
-	let mut heard: Vec[collections::BTreeMap[String, Vec[String]]?] = []
-	for other in 0..<besides.len() {
-		if other != at {
-			others.push(besides[other])
-			heard.push(reports[other]?.clone())
+	mut taken: Vec[collections::BTreeMap[String, Vec[String]]?],
+	mut narrowed: Vec[i64],
+) -> Vec[i64] {
+	let mut woken: Vec[i64] = []
+	for at in proved {
+		if at < 0 || at >= taken.len() || at >= narrowed.len() {
+			continue
 		}
+		let standing = derived_standing(offered, besides, proving, reports, at)
+		let was = taken[at] ?? {
+			taken[at] = standing
+			woken.push(at)
+			continue
+		}
+		let mut now: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+		for (name, claims) in standing {
+			let before = was.get(name) ?? continue
+			let mut kept: Vec[String] = []
+			for claim in claims {
+				if before.contains(claim) {
+					kept.push(claim.clone())
+				}
+			}
+			now.insert(name.clone(), kept)
+		}
+		if now == was {
+			continue
+		}
+		if narrowed[at] >= BOUNDS_NARROWINGS {
+			let mut none: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+			for (name, _) in now {
+				none.insert(name.clone(), [])
+			}
+			if none == was {
+				continue
+			}
+			now = none
+		}
+		taken[at] = now
+		narrowed[at] = narrowed[at] + 1
+		woken.push(at)
 	}
-	derived_taken(offered[at], others, heard)
+	woken
 }
 
 /// **How many times a file's found returns are walked again**
