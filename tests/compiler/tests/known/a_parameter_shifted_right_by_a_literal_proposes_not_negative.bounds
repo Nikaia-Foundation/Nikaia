@@ -1,0 +1,5 @@
+bounds in tests/a_parameter_shifted_right_by_a_literal_proposes_not_negative.nika: 0 indexes, 0 proved; 2 operations, 0 proved
+    18  s + half(a) + rest(a)  checked: a call's result, which the walk knows nothing of (#382)
+    18  s + half(a)            checked: a call's result, which the walk knows nothing of (#382)
+  derived  half: 0 <= k, proved at the calls on lines 18
+  derived  rest: 0 <= k, proved at the calls on lines 18
