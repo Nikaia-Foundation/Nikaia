@@ -1999,6 +1999,21 @@ fn bounds_action_range(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> Range? {
+	return bounds_action_field_range(body, "", context, program, words, ask)
+}
+
+/// **The interval one field of the struct an action hands back lies in**
+/// (ADR-prover-stated-facts-v1 D1, ADR-prover-found-facts-v1 D10, #3500):
+/// `bounds_action_range` of `field` in the literal each value builds; the
+/// whole value where `field` is empty.
+fn bounds_action_field_range(
+	body: ref Block,
+	field: ref String,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> Range? {
 	let none: Vec[FnArg] = []
 	let mut walk = bounding_new(
 		none,
@@ -2009,6 +2024,7 @@ fn bounds_action_range(
 		words,
 	)
 	walk.return_ranging = true
+	walk.return_field = field.clone()
 	bounds_rounds(walk, none, body, context, program, words, ask)
 	if walk.return_unranged || walk.return_lost {
 		return null

@@ -1,0 +1,46 @@
+/// **A fold's counter grows by what the folded rule is proved within**
+/// (ADR-prover-stated-facts-v1 D1, ADR-367 D3, #3500): `LEVEL` hands back
+/// -9..=9 in every alternative, so `acc.total += m.level`, reading the field
+/// of the `Reading` the step gets, grows `total` by at most 9 a step;
+/// `STEP`'s 4..=5 reaches `acc.down -= n` as the step's own parameter. Both
+/// fit an `i64` over any input of lines two bytes long at least, so both
+/// are proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn levels() -> String {
+	return "grammar Levels {\n\trule LOW -> i64 = \"3\" -> { 3 } | \"7\" -> { 7 } | \"9\" -> { 9 }\n\trule LEVEL -> i64 = neg:\"-\"? low:LOW -> { if neg != null { -low } else { low } }\n\t@frame(boundary: \"\\n\")\n\trule LINE -> Reading = level:LEVEL frame_end -> { Reading { level } }\n\tentry rule file -> Tally = fold(LINE, Tally { lines: 0, total: 0 }, fn(acc, m) {\n\t\tacc.lines += 1\n\t\tacc.total += m.level\n\t})\n}\n\ngrammar Steps {\n\trule DIGIT -> i64 = \"4\" -> { 4 } | \"5\" -> { 5 }\n\t@frame(boundary: \"\\n\")\n\trule STEP -> i64 = n:DIGIT frame_end -> { n }\n\tentry rule file -> Sum = fold(STEP, Sum { down: 0 }, fn(acc, n) { acc.down -= n })\n}\n\nstruct Reading {\n\tlevel: i64,\n}\n\nstruct Tally {\n\tlines: i64,\n\ttotal: i64,\n}\n\nstruct Sum {\n\tdown: i64,\n}\n\nfn main() throws {\n\tlet t = Levels::file(\"3\\n-7\\n9\\n\") catch {\n\t\treturn\n\t}\n\tlet s = Steps::file(\"4\\n5\\n\") catch {\n\t\treturn\n\t}\n\tprintln(f\"{t.lines} {t.total} {s.down}\")\n}\n"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"levels\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, levels())
+	let bounds = process::run(
+		nikaia,
+		["check", "--bounds", "src/main.nika"]; dir: tmp.path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	for line in bounds.stdout.lines() {
+		if line.contains("acc.") {
+			println(line.trim())
+		}
+	}
+	let ran = process::run(
+		nikaia,
+		["run"]; dir: tmp.path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	print(ran.stdout)
+}
