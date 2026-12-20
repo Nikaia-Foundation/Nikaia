@@ -183,7 +183,7 @@ impl CheckHost for Host<'_> {
     }
 
     fn free_calls(&self, body: &crate::ast::Block) -> BTreeSet<String> {
-        crate::contracts::locks::free_calls(self.parsed, body)
+        crate::ledger_columns::locks_free_calls(self.parsed, body)
     }
 
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr> {

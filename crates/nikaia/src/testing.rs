@@ -60,7 +60,8 @@ pub mod contracts {
     }
 
     pub mod sync {
-        pub use crate::contracts::sync::{Violation, check, infer};
+        pub use crate::contracts::sync::Violation;
+        pub use crate::ledger_columns::{sync_check as check, sync_infer as infer};
     }
 
     pub mod tether {

@@ -35,12 +35,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // **assertion you write where you want it held**, checked against the body,
 // rather than a mode you have to enter.
 
-use std::collections::BTreeMap;
-
 use crate::ast::Expr;
 use crate::parser::Parsed;
-
-use crate::check::MethodCalls;
 
 use super::Ledger;
 
@@ -52,52 +48,6 @@ use super::Ledger;
 /// is a construct rather than a function
 /// ([ADR-292](../../../docs/specification/adr/adr-292.md) D16).
 pub use nikaia_compiler::sync::Violation;
-
-/// Every call a `sync` function makes that the ledgers say can pause.
-///
-/// **The walk is Nikaia** (`compiler/sync.nika`'s `sync_violations`, #125);
-/// this hands it the unit's view and the holes the emitter reads.
-pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Violation> {
-    nikaia_compiler::sync::sync_violations(&parsed.view(), own, library, &mut |expr: &Expr| {
-        crate::emit::literal_expressions(parsed, expr)
-    })
-}
-
-/// Give every function in the ledger the `sync` its body earns: the walk,
-/// the fixpoint (callees first, ADR-100 D7), the column written back and the
-/// notes are `compiler/sync.nika`'s `sync_infer` (#125). Only ever *adds*
-/// [`Sync::Inferred`](super::Sync): an assertion in the source is left as it
-/// was written, so that `NK2202` still has something to contradict. The
-/// fixpoint is a greatest one, so mutual recursion between pure functions
-/// keeps the claim.
-///
-/// `resolved` is the type checker's answer to the one question the walk
-/// cannot ask: what a method call goes to (ADR-288). Handed in, so that the
-/// compiler keeps one type checker.
-///
-/// **Hands back the functions that pause only where their lambdas do**
-/// ([ADR-288](../../../docs/specification/adr/adr-288.md) D29), and why each
-/// function that pauses does (D32), for the build to say.
-pub fn infer(
-    ledger: &mut Ledger,
-    units: &[&Parsed],
-    library: &Ledger,
-    resolved: &BTreeMap<String, MethodCalls>,
-) -> Noted {
-    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
-    let noted = nikaia_compiler::sync::sync_infer(
-        ledger,
-        &views,
-        library,
-        resolved,
-        &mut |unit: i64, expr: &Expr| crate::emit::literal_expressions(units[unit as usize], expr),
-    );
-    Noted {
-        by_code: noted.by_code,
-        why: noted.why,
-        column: nikaia_compiler::modules::modules_noted_none().column,
-    }
-}
 
 /// What [`infer`] learns besides the ledger's own column, for the build to say
 /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D29, D32): in

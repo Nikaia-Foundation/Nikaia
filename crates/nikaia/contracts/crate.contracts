@@ -184,3 +184,14 @@ sync = true
 touches = ["env read", "file write"]
 throws = []
 signature = "()"
+
+# **The holes of a template or an `f"…"`**, parsed into the expressions
+# they are (`emit/mod.rs`, `tools/emit_holes.nika`): a hole that does not
+# parse yields nothing.
+[fn."emit::literal_expressions"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
+

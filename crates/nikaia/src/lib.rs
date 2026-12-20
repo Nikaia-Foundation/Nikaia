@@ -14,11 +14,15 @@
 // emitter's shapes draw, allowed for the whole crate as the compiler crate
 // allows them.
 #![allow(
+    clippy::deref_addrof,
+    clippy::explicit_auto_deref,
     clippy::manual_ok_err,
+    clippy::match_single_binding,
     clippy::needless_borrow,
     clippy::redundant_closure,
     clippy::type_complexity,
-    clippy::unnecessary_unwrap
+    clippy::unnecessary_unwrap,
+    clippy::useless_conversion
 )]
 
 #[allow(unused_imports)]

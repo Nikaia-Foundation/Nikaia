@@ -1,0 +1,85 @@
+use std::collections
+use compiler
+
+// The ledger's derived columns (ADR-288 D22, ADR-281 D3), over the units of a
+// package (#4183, ADR-294 D21): the walks and fixpoints are the compiler's
+// (`touch.nika`, `locks.nika`, `sync.nika`); what is here builds each unit's
+// view of its `Parsed` and hands over the holes the emitter reads in a
+// unit's expression.
+
+/// **Give every function in the ledger the `touches` its body earns**
+/// (ADR-288 D22): the walk, the fixpoint (callees first, ADR-100 D7) and the
+/// answer written only where nobody said are `touch.nika`'s `touches_infer`.
+pub fn touch_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	compiler::touches_infer(ledger, views, library, resolved, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+}
+
+/// **The free calls a lambda's body makes**, for the checker to remember
+/// with the function field it is stored in (ADR-230 D1).
+pub fn locks_free_calls(
+	parsed: ref Parsed,
+	body: ref compiler::Block,
+) -> collections::BTreeSet[String] {
+	return compiler::free_calls(body, parsed.interner, fn(name) {
+		return parsed.unaliased(name)
+	}, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	})
+}
+
+/// **Give every function of this package its `touches_a_lock`** (ADR-281
+/// D3): `locks.nika`'s `locks_infer` (#1913). `resolved` is the checker's
+/// answer about method calls, keyed by the function names the ledger uses;
+/// the walk reads what was resolved **outside** a `spawn`.
+pub fn locks_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
+) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	compiler::locks_infer(ledger, views, library, resolved, stored, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+}
+
+/// **Every place one unit can pause where it promised not to** (ADR-288
+/// D2, `NK2202`): `sync.nika`'s `sync_violations`.
+pub fn sync_check(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::Violation] {
+	return compiler::sync_violations(parsed.view(), own, library, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	})
+}
+
+/// **Give every function the `sync` its body earns** (ADR-288), and what
+/// the inference learned for the build to say (ADR-288 D29 and D32); the
+/// keepers' column is the `keeps` pass's, so it starts empty here.
+pub fn sync_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) -> compiler::ModulesNoted {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let noted = compiler::sync_infer(ledger, views, library, resolved, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+	return compiler::ModulesNoted {
+		by_code: noted.by_code,
+		why: noted.why,
+		column: compiler::modules_noted_none().column,
+	}
+}

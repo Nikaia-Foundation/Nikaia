@@ -2992,7 +2992,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
     }
 
     fn sync_violations(&self) -> i64 {
-        let violations = sync::check(self.parsed, self.own, &self.library);
+        let violations = crate::ledger_columns::sync_check(self.parsed, self.own, &self.library);
         let count = violations.len() as i64;
         *self.violations.borrow_mut() = violations;
         count

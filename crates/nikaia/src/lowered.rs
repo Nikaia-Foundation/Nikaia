@@ -57,6 +57,17 @@ mod host_lowered {
 pub use host_lowered::*;
 
 #[allow(unsafe_code)]
+mod ledger_columns_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/ledger_columns.rs");
+}
+#[allow(unused_imports)]
+pub use ledger_columns_lowered::*;
+
+#[allow(unsafe_code)]
 mod parsed_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -75,6 +86,10 @@ pub mod host {
     #[allow(unused_imports)]
     pub use super::{host_target};
 }
+pub mod ledger_columns {
+    #[allow(unused_imports)]
+    pub use super::{touch_infer, locks_free_calls, locks_infer, sync_check, sync_infer};
+}
 pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{Parsed, parses};
@@ -85,4 +100,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7b305904c6d529280d6af98f5ba3ae425386db7e41501b2d751c0dec34d15e5d";
+pub const LOWERED_DIGEST: &str = "46eaa96d8cfd8d97b5cbf15d455995b2f6ebbc9c029b0d6c32498093387fabc3";

@@ -29,7 +29,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 pub mod keep;
 pub mod keeps;
-pub mod locks;
 pub mod maps;
 pub mod order;
 pub mod panics;
@@ -957,7 +956,12 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_sync(&self, ledger: &mut Ledger) {
         let noted = self.timed("sync", || {
-            sync::infer(ledger, self.units, self.library, &self.resolved.borrow())
+            crate::ledger_columns::sync_infer(
+                ledger,
+                self.units,
+                self.library,
+                &self.resolved.borrow(),
+            )
         });
         *self.noted.borrow_mut() = Some(noted);
     }
@@ -981,7 +985,12 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_touch(&self, ledger: &mut Ledger) {
         self.timed("touch", || {
-            touch::infer(ledger, self.units, self.library, &self.resolved.borrow())
+            crate::ledger_columns::touch_infer(
+                ledger,
+                self.units,
+                self.library,
+                &self.resolved.borrow(),
+            )
         });
     }
 
@@ -1049,7 +1058,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_locks(&self, ledger: &mut Ledger) {
         self.timed("locks", || {
-            locks::infer(
+            crate::ledger_columns::locks_infer(
                 ledger,
                 self.units,
                 self.library,

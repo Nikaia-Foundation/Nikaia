@@ -56,35 +56,3 @@ impl TouchOps for Touch {
 /// Which resource a *call* reaches, with the parameter filled in, and when
 /// two of them force an order: `tools/touch.nika`'s (#125).
 pub use nikaia_compiler::touch::Reached;
-
-// --- what a body reaches (ADR-288 D22) ---------------------------------------
-
-use std::collections::BTreeMap;
-
-use crate::ast::Expr;
-use crate::check::MethodCalls;
-use crate::contracts::Ledger;
-use crate::parser::Parsed;
-use nikaia_compiler::touch as nika;
-
-/// Give every function in the ledger the `touches` its body earns
-/// ([ADR-288](../../../../docs/specification/adr/adr-288.md) D22): the walk,
-/// the fixpoint (callees first, ADR-100 D7) and the answer written only where
-/// nobody said are `touch.nika`'s `touches_infer`. What stays here is building
-/// each unit's view from the Rust `Parsed` and the holes the emitter reads in
-/// a unit's expression, both Rust until `Parsed` itself is Nikaia's.
-pub fn infer(
-    ledger: &mut Ledger,
-    units: &[&Parsed],
-    library: &Ledger,
-    resolved: &BTreeMap<String, MethodCalls>,
-) {
-    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
-    nika::touches_infer(
-        ledger,
-        &views,
-        library,
-        resolved,
-        &mut |unit: i64, expr: &Expr| crate::emit::literal_expressions(units[unit as usize], expr),
-    );
-}
