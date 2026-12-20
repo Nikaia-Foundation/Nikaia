@@ -200,6 +200,10 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if paused && !declared_here { state.flow.paused_args.push(id); }
                     state.flow.lambda_tails.insert(id, came_to.clone());
                     state.flow.lambda_firsts.insert(id, state.flow.last_lambda_first);
+                    if declared_here {
+                        let place: Option<Ty> = Some(code.clone());
+                        check_core_ops_lambda_tail_wrapped(state, world, host, (place).as_ref(), &came_to, body);
+                    }
                     if declared_here || keeps {
                         state.a_lambda_hands_back_text_it_does_not_own(world, &code, params, body, &came_to, span);
                         state.a_lambdas_result_is_its_types(world, &code, body, &came_to, span);
