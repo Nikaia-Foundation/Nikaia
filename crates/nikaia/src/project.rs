@@ -1775,9 +1775,10 @@ impl LowerHost<'_> {
             .borrow_mut()
             .take()
             .expect("the program is read first");
-        let book = match self.layout.in_project {
-            true => crate::proofs::Book::read(&self.layout.root),
-            false => crate::proofs::Book::default(),
+        let book = match (self.layout.in_project, AS_DEPENDENCY.with(|d| d.get())) {
+            (true, false) => crate::proofs::Book::read(&self.layout.root),
+            (true, true) => crate::proofs::Book::read_held(&self.layout.root),
+            (false, _) => crate::proofs::Book::default(),
         };
         let (program, book) = crate::proofs::with_book(book, || {
             crate::comptime_run::defaults_compiled_in(self.reads.build_time_dir().place(), || {
@@ -3501,6 +3502,10 @@ thread_local! {
     /// under `--locked`, checks after (#1569): only a lowering with settled
     /// proofs is recorded in the cache then.
     static PROOFS_WRITTEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Set while a build lowers a member that is not its entry, with the
+    /// entry's settings (ADR-270 D23, #4231): the member's `nikaia.proofs`
+    /// keeps what it held besides what this lowering asks.
+    static AS_DEPENDENCY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// **Whether the member lowered now has its `nikaia.proofs` written after**
@@ -5063,6 +5068,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         };
         let shown_outer = SHOWN_AS.with(|cell| cell.replace(shown));
         let written_outer = PROOFS_WRITTEN.with(|written| written.replace(writes));
+        let dependency_outer = AS_DEPENDENCY.with(|d| d.replace(at != 0));
         let lowered = lower_reading(
             &member.entry,
             settings,
@@ -5071,6 +5077,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             self.allowlist,
         );
         PROOFS_WRITTEN.with(|written| written.set(written_outer));
+        AS_DEPENDENCY.with(|d| d.set(dependency_outer));
         SHOWN_AS.with(|cell| cell.replace(shown_outer));
         WARNED.with(|warned| warned.set(outer));
         let mut lowered = self.held(lowered)?;

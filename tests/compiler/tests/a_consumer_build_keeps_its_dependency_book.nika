@@ -1,0 +1,71 @@
+// #4231, ADR-270 D23: a dependency ships its own `nikaia.proofs` for the
+// questions its own build asks. A program built over the package lowers it
+// at `unproved-checks = "allow"`, which asks fewer of them (the walk without
+// loops of `warn`'s report is not run), so the file it writes keeps what the
+// package's book held besides. Before #4231 it dropped those entries and
+// kept the traces of their walks, and the package's next build adopted the
+// walks with their questions read as not proved: `packages/logic` lost the
+// read of `level_vars[level]` in `sv_simplex.nika` that way.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::run(
+		"sh",
+		["-c", script.clone()]; dir: dir.path().to_text(),
+	).stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::run(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	)
+	let lib = tmp.join("lib")
+	let app = tmp.join("app")
+	fs::write(
+		"nikaia.toml",
+		lib,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"src/lib.nika",
+		lib,
+		"pub fn last(xs: Vec[i64]) -> i64 {\n\tif xs.len() == 0 {\n\t\treturn 0\n\t}\n\tlet mut i = 0\n\twhile i + 1 < xs.len() {\n\t\ti += 1\n\t}\n\treturn xs[i]\n}\n",
+	)
+	fs::write(
+		"nikaia.toml",
+		app,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"src/main.nika",
+		app,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::last([1, 2]))\n}\n",
+	)
+	let own = process::run(nikaia, ["build"]; dir: lib.path().to_text(), env: env.clone())
+	println(f"the package built: {own.code}")
+	process::run("cp", ["nikaia.proofs", "own.proofs"]; dir: lib.path().to_text())
+	let consumer = process::run(nikaia, ["build"]; dir: app.path().to_text(), env: env.clone())
+	println(f"the program over it built: {consumer.code}")
+	println(f"the package's book as its own build wrote it: {sh(lib, "cmp -s nikaia.proofs own.proofs && echo yes || echo no")}")
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: lib.path().to_text(),
+		env: env,
+	)
+	println(f"the package --locked: {locked.code}")
+}
