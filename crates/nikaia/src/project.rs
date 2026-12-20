@@ -1524,10 +1524,13 @@ pub struct PendingRecord {
 }
 
 impl PendingRecord {
-    /// Records the entry against the `nikaia.proofs` `book` was written to;
+    /// Records the entry against the `nikaia.proofs` `book` was written to
+    /// (`project_write_settled`: a dependency's file need only cover it);
     /// a failure is a warning, as [`project_lower::ProjectLowerHost::record`]'s.
-    fn record(self, book: &crate::proofs::Book) {
-        if !book.as_recorded(&self.root) {
+    fn record(self, book: &crate::proofs::Book, dependency: bool) {
+        if !block_on(project_write::project_write_settled(
+            book, &self.root, dependency,
+        )) {
             return;
         }
         let now = std::fs::read_to_string(self.root.join("nikaia.contracts")).ok();
@@ -5194,7 +5197,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
-                pending.record(book);
+                pending.record(book, at != 0);
             }
             Ok(())
         })())
