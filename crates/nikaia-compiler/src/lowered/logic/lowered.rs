@@ -70,6 +70,17 @@ mod logic_lia_lowered {
 pub use logic_lia_lowered::*;
 
 #[allow(unsafe_code)]
+mod logic_meaning_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/logic_meaning.rs");
+}
+#[allow(unused_imports)]
+pub use logic_meaning_lowered::*;
+
+#[allow(unsafe_code)]
 mod logic_normal_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -477,13 +488,17 @@ pub mod logic_lia {
     #[allow(unused_imports)]
     pub use super::{LgUnknown, LgWhy, LgBudget, lg_budget, LgStep, LgRefutation, LgCertificate, LgModel, LgAnswer, LgRejected, LgLin, LgItem, LgIndexed};
 }
+pub mod logic_meaning {
+    #[allow(unused_imports)]
+    pub use super::{lg_name_value, lg_lin_value, lg_lin_holds, lg_branch_holds};
+}
 pub mod logic_normal {
     #[allow(unused_imports)]
     pub use super::{LgNormal, lg_normal_of, lg_write_int, lg_certificate_text, lg_certificate_of, lg_model_text, lg_model_of};
 }
 pub mod logic_search {
     #[allow(unused_imports)]
-    pub use super::{lg_check, lg_verify_model, lg_verify};
+    pub use super::{lg_check, lg_verify_model, LgChecking, lg_verify};
 }
 pub mod logic_smtlib {
     #[allow(unused_imports)]
@@ -614,6 +629,7 @@ pub mod term_text {
 /// name, as `nikaia test --std` runs them.
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
+    all.extend(logic_meaning_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_check_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_cnf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -673,4 +689,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c5f13e6a2c3952ab517882e4460451833f1dd35623d0b8cd3d7f48528300fe05";
+pub const LOWERED_DIGEST: &str = "969b174322987390ad4cbf6f8a44559fa3d16cb8ff7884b4e1e3443dbf0d5a6a";
