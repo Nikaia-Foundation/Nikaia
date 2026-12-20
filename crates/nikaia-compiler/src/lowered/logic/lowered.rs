@@ -136,6 +136,17 @@ mod solver_terms_lowered {
 pub use solver_terms_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_array_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_array.rs");
+}
+#[allow(unused_imports)]
+pub use sv_array_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_ask_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -147,6 +158,28 @@ mod sv_ask_lowered {
 pub use sv_ask_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_bv_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_bv.rs");
+}
+#[allow(unused_imports)]
+pub use sv_bv_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_bv_eval_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_bv_eval.rs");
+}
+#[allow(unused_imports)]
+pub use sv_bv_eval_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_check_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -156,6 +189,17 @@ mod sv_check_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_check_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_check_euf_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_check_euf.rs");
+}
+#[allow(unused_imports)]
+pub use sv_check_euf_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_cnf_lowered {
@@ -178,6 +222,28 @@ mod sv_dimacs_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_dimacs_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_egraph_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_egraph.rs");
+}
+#[allow(unused_imports)]
+pub use sv_egraph_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_egraph_theory_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_egraph_theory.rs");
+}
+#[allow(unused_imports)]
+pub use sv_egraph_theory_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_elim_lowered {
@@ -487,14 +553,24 @@ pub mod solver_terms {
     #[allow(unused_imports)]
     pub use super::{SolverTerm};
 }
+pub mod sv_array {
+    #[allow(unused_imports)]
+    pub use super::{SvArraySort};
+}
 pub mod sv_ask {
     #[allow(unused_imports)]
     pub use super::{SV_ASK_COMPARE, SV_ASK_COUNT, sv_count, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
 }
+pub mod sv_bv {
+    #[allow(unused_imports)]
+    pub use super::{SvBvKept};
+}
+pub mod sv_bv_eval {}
 pub mod sv_check {
     #[allow(unused_imports)]
     pub use super::{SvBound, SvEntry, SvVerdict};
 }
+pub mod sv_check_euf {}
 pub mod sv_cnf {
     #[allow(unused_imports)]
     pub use super::{SvCnf};
@@ -502,6 +578,14 @@ pub mod sv_cnf {
 pub mod sv_dimacs {
     #[allow(unused_imports)]
     pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited};
+}
+pub mod sv_egraph {
+    #[allow(unused_imports)]
+    pub use super::{SvEgraph, sv_egraph, sv_egraph_demo};
+}
+pub mod sv_egraph_theory {
+    #[allow(unused_imports)]
+    pub use super::{SvUf};
 }
 pub mod sv_elim {}
 pub mod sv_encode {
@@ -542,7 +626,7 @@ pub mod sv_pre {
 }
 pub mod sv_proof {
     #[allow(unused_imports)]
-    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
+    pub use super::{SvRel, SvAtom, SvQuery, SvApp, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
@@ -570,7 +654,7 @@ pub mod sv_smt {
 }
 pub mod sv_smtlib {
     #[allow(unused_imports)]
-    pub use super::{SvReadWhy, SvNl, SvSorts, SvSmtRead, sv_smtlib_read};
+    pub use super::{SvReadWhy, SvNl, SvUfTerm, SvSorts, SvSmtRead, sv_smtlib_read};
 }
 pub mod sv_strategy {
     #[allow(unused_imports)]
@@ -599,8 +683,12 @@ pub mod term_text {
 /// name, as `nikaia test --std` runs them.
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
+    all.extend(sv_array_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_bv_eval_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_check_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_check_euf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_cnf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_egraph_theory_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -657,4 +745,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7093aaf5bb8615be20a429d2459994dff715fd3f6e335ac8518329c44ee2358e";
+pub const LOWERED_DIGEST: &str = "0c0c7c12a0ff108691de8d19aef7c4df810a6642326f41b717d6da17d683b17f";
