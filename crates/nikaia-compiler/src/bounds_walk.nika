@@ -6314,11 +6314,14 @@ fn bounding_lin(
 			}
 		},
 		// **`x ?? d` where `x != null` holds is `x`** (#2833): the
-		// default is never taken.
-		Expr::Coalesce { value: held, .. } => match held {
+		// default is never taken. Nor is a default that leaves, `x ?? return`
+		// (#3446): the value taken out of an optional holds its facts
+		// whichever way it is taken out.
+		Expr::Coalesce { value: held, fallback, .. } => match held {
 			Expr::Variable(name, _) => {
 				let text = words.resolve(name)
-				if facts.ints.contains(text) && bounding_present(walk, facts, text) {
+				if facts.ints.contains(text)
+					&& (bounding_leaves(fallback) || bounding_present(walk, facts, text)) {
 					return walk.arena.var(text)
 				}
 			},
@@ -8765,6 +8768,106 @@ fn bounding_nullness(
 		return walk.arena.le(flag, zero)
 	}
 	return walk.arena.gt(flag, zero)
+}
+
+/// **Past `x ?? return` the nullable `x` holds a value** (#3446): `x.null#
+/// <= 0`, as a `x != null` guard states it (`bounding_nullness`), so the
+/// facts of what `x` holds reach the value taken out.
+fn bounding_left_present(
+	mut walk: BoundsWalk,
+	value: ref Expr,
+	mut facts: BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+) {
+	match value {
+		Expr::Coalesce { value: held, fallback, .. } => {
+			if !bounding_leaves(fallback) {
+				return
+			}
+			match held {
+				Expr::Variable(name, _) => {
+					let text = words.resolve(name)
+					if !facts.ints.contains(text) {
+						return
+					}
+					let flag = walk.arena.var(f"{text}.null#")
+					let zero = walk.arena.int(0)
+					let present = walk.arena.le(flag, zero)
+					bounding_push(walk, facts, present)
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+/// **Whether `let name = value` binds a call's nullable result** (#3446):
+/// a call the checker does not mark a whole number (`whole_fields`, #781,
+/// which it does of every call with a plain whole-number result), or a call
+/// under a declared nullable type, `let known: i64? = ...`.
+fn bounding_nullable_call(
+	value: ref Expr,
+	ty: ref Type?,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let call = match value {
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		Expr::SafeMethod { .. } => true,
+		else => false,
+	}
+	if !call {
+		return false
+	}
+	let declared = ty ?? return !context.whole_fields.contains(node_key(value))
+	return declared.is_nullable
+}
+
+/// **What is found of a nullable result holds where it holds a value**
+/// (#3446): a `get` of a map that found nothing, a search that returned
+/// `null`, says nothing of the map's or the list's length. So each fact
+/// stated since `before` that ties `name` to another number becomes
+/// `name.null# > 0 || fact`, which a `!= null` guard or a `?? return`
+/// (`bounding_nullness`, `bounding_left_present`) turns back into `fact`.
+/// Unguarded, `self.xs[known ?? 0]` was proved with no guard and read past
+/// an empty `xs`. A fact of `name` alone (its range) ties nothing else.
+fn bounding_held_only(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	name: ref String,
+	before: ref Vec[i64],
+) {
+	let flag_name = f"{name}.null#"
+	let flag = walk.arena.var(flag_name)
+	let zero = walk.arena.int(0)
+	let absent = walk.arena.gt(flag, zero)
+	let mut stood: collections::BTreeSet[i64] = collections::BTreeSet()
+	for fact in before {
+		stood.insert(fact)
+	}
+	let mut kept: Vec[i64] = []
+	for fact in facts.facts {
+		if stood.contains(fact) || !walk.arena.mentions(fact, name) {
+			kept.push(fact)
+			continue
+		}
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(fact, read)
+		let mut ties = false
+		for other in read {
+			if other != name && other != flag_name {
+				ties = true
+			}
+		}
+		if ties {
+			kept.push(walk.arena.or([absent, fact]))
+		} else {
+			kept.push(fact)
+		}
+	}
+	facts.facts = kept
 }
 
 /// Whether `facts` hold the nullable `name` present: `name.null# <= 0`
@@ -13557,6 +13660,7 @@ fn bounding_let(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) {
 	bounding_expr(walk, value, facts, context, program, words, ask)
+	bounding_left_present(walk, value, facts, words)
 	let value_lin = bounding_lin(walk, value, facts, context, program, words)
 	bounding_settle(walk, facts)
 	// The call a `?? return` unwraps (#1758): what it is found to return
@@ -13727,6 +13831,9 @@ fn bounding_let(
 		let fact = bounding_each_guarded(walk, each)
 		bounding_push(walk, facts, fact)
 	}
+	// Of a call's nullable result, what follows holds only where it holds a
+	// value (#3446).
+	let held_before = facts.facts.clone()
 	// **What a rule between list fields says of the value** (ADR-369 D4):
 	// a method's result inside a list, an element of a list of positions.
 	rules_result_facts(walk, facts, name, value, context, words)
@@ -13751,6 +13858,9 @@ fn bounding_let(
 	}
 	rules_element_facts(walk, facts, name, value, words)
 	rules_ascending_facts(walk, facts, name, value, context, program, words, ask)
+	if bounding_nullable_call(value, ty, context, words) {
+		bounding_held_only(walk, facts, name, held_before)
+	}
 	if whole {
 		facts.ints.insert(name.clone())
 		if value_lin != null {
