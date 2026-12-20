@@ -272,8 +272,20 @@ pub fn cli_commands_lowered_std(std_dir: ref fs::Path, changed: ref Vec[fs::Path
 /// **The refusal of `nikaia bind LANGUAGE`** where no binding for it is
 /// built (ADR-284 D26, D28), or null.
 pub fn cli_commands_bind_refusal(language: String) -> String? sync {
-	if language == "python" || language == "node" || language == "java" {
+	if language == "python" || language == "node" || language == "java" || language == "js" {
 		return null
 	}
-	return f"`nikaia bind {language}` is not built: `python`, `node` and `java` are (ADR-284 D26, D28, D34). JavaScript in a browser is served by the WebAssembly build, which is not built yet."
+	return f"`nikaia bind {language}` is not built: `python`, `node`, `java` and `js` are (ADR-284 D26, D28, D34)."
+}
+
+/// **`nikaia bind js` binds the WebAssembly build** (ADR-284 D22, D26):
+/// its `.js` and `.d.ts` are the module's, so a build for another machine is
+/// refused before it starts, naming the setting, or null. The manifest's
+/// target is not replaced behind the author's back; `bind node` binds a
+/// native library for node (D28).
+pub fn cli_commands_bind_target_refusal(language: String, triple: String) -> String? sync {
+	if language != "js" || triple == Target::Wasm32Unknown.triple() {
+		return null
+	}
+	return f"`nikaia bind js` writes the `.js` and `.d.ts` of a WebAssembly library, and this build is for `{triple}`: set `target = \"wasm32-unknown\"` in `[build]`, or pass `--target wasm32-unknown` (ADR-284 D22, D26). A native library is bound for node by `nikaia bind node` (D28)."
 }

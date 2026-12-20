@@ -539,6 +539,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// not the host, the toolchain may not have its `std`, and Cargo's own
 	// answer is `can't find crate for core` - so that is asked first.
 	let triple = host.target_triple()
+	match cli_commands_bind_target_refusal(host.bind() ?? "", triple.clone()) {
+		null => {},
+		why => throw ProjectDriveRefusal::Failed(why),
+	}
 	if (host.host_triple() ?? "") != triple && !host.toolchain_can_build_for(triple) {
 		throw ProjectDriveRefusal::Failed(project_drive_no_std_for(triple))
 	}
@@ -1787,6 +1791,13 @@ fn project_drive_c_library[H: ProjectDriveHost](
 		match dts {
 			null => {},
 			text => host.write_if_changed(made.join(f"{stem}.d.ts"), text),
+		}
+		// **`nikaia bind js` names what it wrote** (D26), as the other
+		// bindings do.
+		if bind == "js" {
+			for file in [f"{stem}.js", f"{stem}.d.ts"] {
+				println(f"binding: {made.join(file).display()}")
+			}
 		}
 		println(f"library: {made.join(f"{package.replace("-", "_")}.wasm").display()}")
 		return
