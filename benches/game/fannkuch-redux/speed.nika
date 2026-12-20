@@ -1,8 +1,13 @@
 // The Benchmarks Game's `fannkuch-redux`, written for speed: the permutation
-// held in one `simd::Fixed[u8, 16]` (the game's n stays below 16). A flip
-// reverses a prefix with one lookup whose indices a table built once picks by
-// the first item (ADR-377 D10), as Rust #6's `pshufb` does, and the next
-// permutation rotates a prefix the same way. No permutation allocates. One
+// held in one `simd::Fixed[u8, 16]` (the game's n stays below 16; a larger n
+// is not counted). A flip reverses a prefix with one lookup whose indices a
+// table picks by the first item, as Rust #6's `pshufb` does, and the next
+// permutation rotates a prefix the same way. The tables are computed by a
+// loop while the program is built, so their lanes, and with them the
+// permutation's, are known below 16: a lookup needs no mask and the first
+// item indexes the table of flips with no check, no `unsafe` (ADR-311 D17,
+// ADR-377 D10). With `n` at most 16 the counts are indexed with no check
+// either. No permutation allocates. One
 // thread. A CPU level without a lookup of sixteen bytes (the baseline
 // `x86-64`, no `pshufb`) would look each byte up alone, sixteen loads and
 // stores a flip: there the permutation is an array of bytes, a flip reversed
@@ -26,26 +31,30 @@ struct Counts {
 	flips: i64,
 }
 
-fn fannkuch(n: i64) -> Counts sync {
-	// `reverse[k]` reverses the first k + 1 items; `rotate[r]` moves the
-	// first item behind the next r.
-	let mut reverse: Vec[simd::Fixed[u8, 16]] = []
-	let mut rotate: Vec[simd::Fixed[u8, 16]] = []
+// The table of flips (entry k reverses the first k + 1 items) or, with
+// `reverse` false, of turns (entry k moves the first item behind the next k).
+fn table(reverse: bool) -> Array[simd::Fixed[u8, 16], 16] sync {
+	let mut out: Array[simd::Fixed[u8, 16], 16] = [simd::splat(0); 16]
 	for k in 0..<16 {
-		let mut flipped: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-		let mut turned: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+		let mut lanes: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 		for i in 0..<k + 1 {
-			flipped[i] = (k - i) as u8
+			lanes[i] = if reverse { (k - i) as u8 } else { ((i + 1) % (k + 1)) as u8 }
 		}
-		for i in 0..<k {
-			turned[i] = (i + 1) as u8
-		}
-		turned[k] = 0
-		reverse.push(simd::Fixed::from(flipped))
-		rotate.push(simd::Fixed::from(turned))
+		out[k] = simd::Fixed::from(lanes)
 	}
-	// `& simd::splat(15)` proves each index below the 16 lanes.
-	let low: simd::Fixed[u8, 16] = simd::splat(15)
+	return out
+}
+
+// Computed while the program is built, so each lane is known below the 16
+// lanes and a lookup by them needs no mask (ADR-311 D17, ADR-377 D10).
+comptime REVERSE: Array[simd::Fixed[u8, 16], 16] = table(true)
+comptime ROTATE: Array[simd::Fixed[u8, 16], 16] = table(false)
+
+fn fannkuch(n: i64) -> Counts sync {
+	// A permutation of more items than the 16 lanes is not counted.
+	if n < 1 || n > 16 {
+		return Counts { checksum: 0, flips: 0 }
+	}
 	let mut perm: simd::Fixed[u8, 16] = simd::Fixed::from([
 		0,
 		1,
@@ -79,7 +88,7 @@ fn fannkuch(n: i64) -> Counts sync {
 			let mut flip = perm
 			let mut flips = 0
 			while k != 0 {
-				flip = flip.lookup(reverse[k] & low)
+				flip = flip.lookup(REVERSE[k])
 				flips = flips + 1
 				k = flip.lane(0) as i64
 			}
@@ -96,7 +105,7 @@ fn fannkuch(n: i64) -> Counts sync {
 			if r == n {
 				return Counts { checksum: checksum, flips: most }
 			}
-			perm = perm.lookup(rotate[r] & low)
+			perm = perm.lookup(ROTATE[r])
 			count[r] = count[r] - 1
 			if count[r] > 0 {
 				break
@@ -111,6 +120,9 @@ fn fannkuch(n: i64) -> Counts sync {
 // the prefix item by item and the next permutation rotating it the same way:
 // the path at a level without a lookup of sixteen bytes.
 fn fannkuch_bytes(n: i64) -> Counts sync {
+	if n < 1 || n > 16 {
+		return Counts { checksum: 0, flips: 0 }
+	}
 	let mut perm: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 	let mut count: Array[i64, 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 	let mut checksum = 0
