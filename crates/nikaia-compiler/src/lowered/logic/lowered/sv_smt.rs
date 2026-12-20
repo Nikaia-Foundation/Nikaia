@@ -15,6 +15,7 @@ pub struct SvEngineRun {
     pub(crate) path: String,
     pub(crate) carried: Vec<Vec<u32>>,
     pub(crate) stats: SvSmtStats,
+    pub(crate) hints: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,9 +39,10 @@ pub struct SvSmtStats {
     pub(crate) fallbacks: i64,
     pub(crate) clause_reasons: i64,
     pub(crate) too_large: i64,
+    pub(crate) hints: i64,
 }
 
-pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0 } }
+pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0, hints: 0 } }
 
 pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
     let mut text = format!("conflicts {}, theory conflicts {}, lemmas {} (repeated {}), decisions {}, restarts {}", st.conflicts, st.theory_conflicts, st.lemmas, st.repeated, st.decisions, st.restarts);
@@ -53,7 +55,7 @@ pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
     text
 }
 
-pub(crate) fn sv_engine_unknown(why: LgUnknown, work: i64) -> SvEngineRun { SvEngineRun { driven: SvDriven::Answer(LgAnswer::Unknown { why }), work, path: String::from(""), carried: vec![], stats: sv_smt_stats_none() } }
+pub(crate) fn sv_engine_unknown(why: LgUnknown, work: i64) -> SvEngineRun { SvEngineRun { driven: SvDriven::Answer(LgAnswer::Unknown { why }), work, path: String::from(""), carried: vec![], stats: sv_smt_stats_none(), hints: String::from("") } }
 
 pub(crate) fn sv_not(l: u32) -> u32 { if l % 2u32 == 0u32 { unsafe { nikaia_std::proven::add::<u32>(l, 1u32) } } else { unsafe { nikaia_std::proven::sub::<u32>(l, 1u32) } } }
 
@@ -162,6 +164,9 @@ pub struct SvSmt<T: SvTh> {
     pub(crate) fresh: bool,
     pub(crate) since: i64,
     pub(crate) restarts: i64,
+    pub(crate) hints: Vec<SvHint>,
+    pub(crate) hint_at: i64,
+    pub(crate) hinted: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -272,6 +277,10 @@ pub(crate) fn sv_smt_search<T: SvTh>(s: &mut SvSmt<T>) -> SvSmtEnd {
                     s.since = 0;
                     s.restarts += 1;
                     s.sat.pb_restart();
+                    let vars = s.theory_atom.len() as i64;
+                    let (at, took) = sv_hints_apply(&mut s.sat, &s.hints, s.hint_at, s.restarts, vars);
+                    s.hint_at = at;
+                    s.hinted += took;
                 }
             }
             sv_smt_sync(s);
@@ -463,7 +472,7 @@ pub(crate) fn sv_smt_engine_set(arena: &TermArena, facts: &[i64], goal: i64, bud
     Some(sv_strategy_run(arena, facts, goal, budget, &cnf, &p))
 }
 
-pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, phases: &[bool]) -> SvEngineRun {
+pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, hints: &[SvHint]) -> SvEngineRun {
     let theory = &p.theory;
     let real = !cnf.query.reals.is_empty();
     if real && theory == "fm" { return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0); }
@@ -477,13 +486,13 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
     }
     let fast = if p.fast { sv_fast(&mut book, cnf, &ids) } else { sv_fast_skip() };
     match fast.end {
-        SvFastEnd::Unsat => { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none() }; },
-        SvFastEnd::Sat(ref values) => { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none() }; },
+        SvFastEnd::Unsat => { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none(), hints: String::from("") }; },
+        SvFastEnd::Sat(ref values) => { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none(), hints: String::from("") }; },
         SvFastEnd::Skip => { },
     }
     let pre = if p.pre { sv_pre(&mut book, cnf, &ids) } else { sv_pre_none() };
     if book.log.over() { return sv_engine_unknown(LgUnknown::TooManySteps, 0); }
-    if pre.unsat { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: 0, path: String::from("pre"), carried: vec![], stats: sv_smt_stats_none() }; }
+    if pre.unsat { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: 0, path: String::from("pre"), carried: vec![], stats: sv_smt_stats_none(), hints: String::from("") }; }
     let shown = sv_smt_pre_shown(&pre);
     let mut units: Vec<u32> = vec![];
     let mut unit_ids: Vec<u32> = vec![];
@@ -542,24 +551,20 @@ pub(crate) fn sv_smt_search_cnf(arena: &TermArena, facts: &[i64], goal: i64, bud
             sat.xor_build_later();
         }
     }
-    let mut v: i64 = 0;
-    while v < phases.len() as i64 && v < vars as i64 {
-        sat.set_phase(v, *unsafe { nikaia_std::proven::read(&phases, (v) as usize) });
-        v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
-    }
+    let (hint_at, hinted) = sv_hints_apply(&mut sat, hints, 0, 0, vars as i64);
     let mut run = if real {
         let mut sx = sv_strategy_simplex(cnf.names.copy_owned(), p);
         sx.reals = cnf.query.reals.copy_owned();
-        sv_smt_run(sx, sat, theory_atom, &known, cnf, arena, facts, goal, budget)
-    } else if theory == "fm" { sv_smt_run(sv_theory(cnf.names.copy_owned()), sat, theory_atom, &known, cnf, arena, facts, goal, budget) } else if theory == "simplex" {
+        sv_smt_run(sx, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget)
+    } else if theory == "fm" { sv_smt_run(sv_theory(cnf.names.copy_owned()), sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) } else if theory == "simplex" {
         let mut sx = sv_strategy_simplex(cnf.names.copy_owned(), p);
         sx.lattice = lattice.columns.copy_owned();
-        sv_smt_run(sx, sat, theory_atom, &known, cnf, arena, facts, goal, budget)
+        sv_smt_run(sx, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget)
     } else {
         let mut both = sv_both(cnf.names.copy_owned());
         both.simplex = sv_strategy_simplex(cnf.names.copy_owned(), p);
         both.simplex.lattice = lattice.columns.copy_owned();
-        sv_smt_run(both, sat, theory_atom, &known, cnf, arena, facts, goal, budget)
+        sv_smt_run(both, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget)
     };
     run.path = sv_strategy_path(&shown, &sv_encoded_shown(&encoded));
     if !lattice.columns.is_empty() { run.path = sv_strategy_path(&run.path, &format!("lattice:{}", lattice.columns.len() as i64)); }
@@ -574,8 +579,8 @@ pub(crate) fn sv_smt_pre_shown(pre: &SvPre) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, known: &[u32], cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
-    let mut s = SvSmt { sat, th, theory_atom, head: 0, budget: budget.clone(), checks: 0, spent: 0, conflicts: 0, propagated: 0, propagating: true, lemmas: 0, repeated: 0, seen: collections::BTreeSet::new(), fresh: true, since: 0, restarts: 0 };
+pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hints: &[SvHint], hint_at: i64, hinted: i64, known: &[u32], cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
+    let mut s = SvSmt { sat, th, theory_atom, head: 0, budget: budget.clone(), checks: 0, spent: 0, conflicts: 0, propagated: 0, propagating: true, lemmas: 0, repeated: 0, seen: collections::BTreeSet::new(), fresh: true, since: 0, restarts: 0, hints: hints.copy_owned(), hint_at, hinted };
     for f in known.iter() {
         let f = *f;
         match s.th.fact(f, &mut s.sat.book) {
@@ -584,22 +589,25 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, kno
         }
     }
     let end = sv_smt_search(&mut s);
-    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large };
+    let log = sv_hints_text(&s.hints);
+    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large, hints: s.hinted };
     match end {
-        SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() },
+        SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) },
         SvSmtEnd::Sat => {
-            if cnf.query.reals.is_empty() { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &s.th.model())), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() }; }
+            if cnf.query.reals.is_empty() { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &s.th.model())), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) }; }
             let values = s.th.real_values();
             if !sv_real_model_holds(arena, facts, goal, &values) {
                 let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent);
                 none.stats = stats.clone();
+                none.hints = nikaia_std::block::Text::from(log.to_string());
                 return none;
             }
-            SvEngineRun { driven: SvDriven::RealModel(values), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone() }
+            SvEngineRun { driven: SvDriven::RealModel(values), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) }
         },
         SvSmtEnd::Unknown(why) => {
             let mut run = sv_engine_unknown(why.clone(), s.spent);
             run.stats = stats.clone();
+            run.hints = nikaia_std::block::Text::from(log.to_string());
             let atoms = cnf.query.atoms.len() as i64;
             for c in s.sat.carried() {
                 let mut inside = true;

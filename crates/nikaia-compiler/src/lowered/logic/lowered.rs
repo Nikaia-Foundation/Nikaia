@@ -323,6 +323,17 @@ mod sv_row_lowered {
 pub use sv_row_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_sampler_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_sampler.rs");
+}
+#[allow(unused_imports)]
+pub use sv_sampler_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_sat_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -541,6 +552,10 @@ pub mod sv_row {
     #[allow(unused_imports)]
     pub use super::{SvRow, SvTerm, SvVars};
 }
+pub mod sv_sampler {
+    #[allow(unused_imports)]
+    pub use super::{SvSubproblem, SvCandidate, SvSampled, SvHint};
+}
 pub mod sv_sat {
     #[allow(unused_imports)]
     pub use super::{SvSatAnswer, SvSatStats, SvSat, sv_sat};
@@ -593,6 +608,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_num_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_row_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_sampler_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_sat_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_simplex_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_smt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -641,4 +657,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e660303305394c0d231142576ff874e3951ab4cdb83b62d1fd65f624bb6d91d9";
+pub const LOWERED_DIGEST: &str = "e79d54a7d76315e1e7ddd2ad5d13895535faa619dd694aa89badad35f9282371";
