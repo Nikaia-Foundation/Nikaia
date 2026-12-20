@@ -6,7 +6,7 @@ fn main() throws {
 	let mut ss = []
 	for p in ["a", "bb"] {
 		let q = f"{p}"
-		ss.push(xs.iter().filter(fn(x) { x >= q.len() }))
+		ss.push(xs.iter().filter(fn(x) { x >= q.bytes.len() }))
 	}
 	for s in ss.drain() { println(f"{s.count()}") }
 	let mut ms = []
@@ -18,7 +18,7 @@ fn main() throws {
 	for m in ms.drain() { println(m.collect().join(",")) }
 	let t = f"{xs.len()}"
 	let mut ks = []
-	for k in [1, 2] { ks.push(xs.iter().filter(fn(x) { x + k > t.len() })) }
+	for k in [1, 2] { ks.push(xs.iter().filter(fn(x) { x + k > t.bytes.len() })) }
 	for s in ks.drain() { println(f"{s.count()}") }
 	println(t)
 }

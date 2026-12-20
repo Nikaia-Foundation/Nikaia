@@ -4,6 +4,6 @@ use std::io
 fn main() throws {
 	let mut ss = []
 	let n = 1
-	ss.push(io::lines().filter(fn(l) { l.len() >= n }).take(1))
+	ss.push(io::lines().filter(fn(l) { l.bytes.len() >= n }).take(1))
 	for s in ss.drain() { println(f"{s.join("|")}") }
 }

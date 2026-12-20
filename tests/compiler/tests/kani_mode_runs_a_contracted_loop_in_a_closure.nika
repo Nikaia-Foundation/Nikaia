@@ -14,7 +14,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"
@@ -30,7 +30,7 @@ fn bodies(rust: String) -> Vec[String] {
 		}
 		if inside {
 			if line.trim_start().starts_with("#[cfg_attr(kani, kani::loop_invariant(") {
-				let indent = line.len() - line.trim_start().len()
+				let indent = line.bytes.len() - line.trim_start().bytes.len()
 				kept.push(f"{" ".repeat(indent)}#[cfg_attr(kani, kani::loop_invariant(…))]")
 			} else {
 				kept.push(line.clone())

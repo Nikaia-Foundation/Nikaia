@@ -97,7 +97,7 @@ fn the_help_names_the_spelling_nikaia_has() {
 fn a_member_that_is_written_down_passes() {
     let found = errors(
         "use std::text\n\nstruct P {\n    x: i64,\n}\n\nimpl P {\n    fn twice(self) -> i64 {\n        return self.x * 2\n    }\n}\n\n\
-         fn main() throws {\n    let p = P { x: 1 }\n    let n = text::parse_i64(\"3\") ?? 0\n    println(f\"{p.twice()} {\"ab\".len()} {n}\")\n}\n",
+         fn main() throws {\n    let p = P { x: 1 }\n    let n = text::parse_i64(\"3\") ?? 0\n    println(f\"{p.twice()} {\"ab\".bytes.len()} {n}\")\n}\n",
     );
     assert!(found.is_empty(), "{found:#?}");
 }

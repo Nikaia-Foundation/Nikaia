@@ -16,7 +16,7 @@ fn few(requests: i64) -> String {
 fn main() throws {
     let mut start = mem::allocations()
     let mut ss = []
-    ss.push(io::lines().filter(fn(l) { l.len() > 30 }).take(300))
+    ss.push(io::lines().filter(fn(l) { l.bytes.len() > 30 }).take(300))
     let mut long = 0
     for s in ss.drain() {
         long = s.count()
@@ -25,12 +25,12 @@ fn main() throws {
 
     start = mem::allocations()
     let widths = io::lines().skip(10).take(200)
-    let bytes = widths.fold(0, fn(sum, l) { sum + l.len() })
+    let bytes = widths.fold(0, fn(sum, l) { sum + l.bytes.len() })
     println(f"fold: {bytes} bytes, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
     let short = io::lines().step_by(2).take(100)
-    let seen = short.any(fn(l) { l.len() == 14 })
+    let seen = short.any(fn(l) { l.bytes.len() == 14 })
     println(f"any: {seen}, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
@@ -39,7 +39,7 @@ fn main() throws {
     println(f"all: {named}, {few(mem::allocations() - start)}")
 
     start = mem::allocations()
-    let last = io::lines().filter(fn(l) { l.len() < 12 })
+    let last = io::lines().filter(fn(l) { l.bytes.len() < 12 })
     let joined = last.join(",")
-    println(f"join: {joined.len()} bytes, {few(mem::allocations() - start)}")
+    println(f"join: {joined.bytes.len()} bytes, {few(mem::allocations() - start)}")
 }

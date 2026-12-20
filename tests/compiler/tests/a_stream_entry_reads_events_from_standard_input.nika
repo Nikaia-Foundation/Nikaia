@@ -23,15 +23,15 @@ fn main() throws {
 	for ev in Events::events(io::Stream::stdin()) {
 		println(ev.word)
 		count += 1
-		if ev.word.len() > longest {
-			longest = ev.word.len()
+		if ev.word.bytes.len() > longest {
+			longest = ev.word.bytes.len()
 		}
 	}
 	println(f"events: {count}, longest: {longest}")
 	let mut empty = io::Stream::stdin()
 	let mut more = 0
 	for ev in Events::events(empty) {
-		more += ev.word.len()
+		more += ev.word.bytes.len()
 	}
 	println(f"after the end: {more}")
 }

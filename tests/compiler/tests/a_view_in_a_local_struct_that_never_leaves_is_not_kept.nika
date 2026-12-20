@@ -8,10 +8,10 @@ struct Holder {
 fn two(s: ref String, c: bool) -> i64 {
     if c {
         let h = Holder { name: s }
-        return h.name.len()
+        return h.name.bytes.len()
     }
     let g = Holder { name: f"{c}" }
-    return g.name.len()
+    return g.name.bytes.len()
 }
 
 fn main() throws {

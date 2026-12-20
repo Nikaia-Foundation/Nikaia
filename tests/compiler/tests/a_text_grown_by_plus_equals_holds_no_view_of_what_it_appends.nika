@@ -1,6 +1,6 @@
 fn tagged(s: String, p: String) -> String? sync {
 	let mut full = f"{s}"
-	if p.len() > 0 {
+	if !p.is_empty() {
 		full += p
 	}
 	return full.strip_prefix("!!")

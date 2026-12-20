@@ -3,7 +3,7 @@
 use std::io
 
 fn main() throws {
-    let s = io::lines().skip(1).filter(fn(l) { l.len() > 1 })
+    let s = io::lines().skip(1).filter(fn(l) { l.bytes.len() > 1 })
     for l in s {
         println(l)
     }

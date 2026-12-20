@@ -8509,7 +8509,15 @@ pub(crate) fn hb_root_within(way: &Expr, body: &Block, args: &[FnArg], plain_sel
     let root = match hb_place_root(way, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if root != "self" && depth < 8 && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == root }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let value = match hb_let_value(body, &root, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if hb_place_root(value, words).is_none() { return None; }
+        let another_let = match value {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let named = words.resolve(name);
+                !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { words.resolve(arg.name) == named }) { __nikaia_found = true; break; } } __nikaia_found } } })
+            },
+            _ => false,
+        };
+        if hb_place_root(value, words).is_none() || !(another_let || hb_place_indexed(value)) { return None; }
         return hb_root_within(value, body, args, plain_self, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) });
     }
     if root == "self" {
@@ -8571,6 +8579,14 @@ pub(crate) fn hb_place_root(expr: &Expr, words: &winnow_grammar::InternerContext
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); hb_place_root(base, words) },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); hb_place_root(base, words) },
         _ => None,
+    }
+}
+
+pub(crate) fn hb_place_indexed(expr: &Expr) -> bool {
+    match expr {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); hb_place_indexed(base) },
+        Expr::Index { .. } => true,
+        _ => false,
     }
 }
 

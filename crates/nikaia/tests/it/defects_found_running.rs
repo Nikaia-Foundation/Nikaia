@@ -274,7 +274,7 @@ fn a_root_under_a_directory_built_from_a_literal() {
          \x20   let page = fs::map(\"index.html\", fs::Root::Dir(\"site\"))\n\
          \x20   let root = fs::Root::Dir(\"site\")\n\
          \x20   let again = load(root)\n\
-         \x20   println(f\"{again.len()}\")\n\
+         \x20   println(f\"{again.bytes.len()}\")\n\
          }\n",
         "6\n",
         |dir| {
@@ -318,7 +318,7 @@ fn a_branch_that_continues_takes_its_takings_with_it() {
          \x20   let mut kept: Vec[String] = []\n\
          \x20   let first: String = f\"x\"\n\
          \x20   for one in names {\n\
-         \x20       if one.len() > 3 {\n\
+         \x20       if one.bytes.len() > 3 {\n\
          \x20           kept.push(first)\n\
          \x20           continue\n\
          \x20       }\n\
@@ -378,7 +378,7 @@ fn a_fallback_block_that_returns_takes_its_takings_with_it() {
                   \x20       s.insert(name)\n\
                   \x20       return 0\n\
                   \x20   }\n\
-                  \x20   return n + name.len()\n\
+                  \x20   return n + name.bytes.len()\n\
                   }\n\
                   \n\
                   fn main() throws {\n\
@@ -404,12 +404,12 @@ fn a_mapped_file_is_read_as_text() {
         "use std::fs\n\
          \n\
          fn length(text: ref String) -> i64 {\n\
-         \x20   return text.len()\n\
+         \x20   return text.bytes.len()\n\
          }\n\
          \n\
          fn main() throws {\n\
          \x20   let data = fs::map(\"m.txt\", fs::Root::Anywhere)\n\
-         \x20   let a = data[0..<\"Hamburg\".len()].text()\n\
+         \x20   let a = data[0..<\"Hamburg\".bytes.len()].text()\n\
          \x20   let b = data.text()\n\
          \x20   let c: ref String = data.text()\n\
          \x20   let whole = fs::read_to_string(\"m.txt\", fs::Root::Anywhere)\n\
@@ -597,7 +597,7 @@ fn text_literals_beside_names_in_a_tuple_of_text_run() {
     runs_in(
         "tuple-mixed-text",
         "fn take(p: (String, String)) -> i64 {\n\
-         \x20   p.0.len() as i64 + p.1.len() as i64\n\
+         \x20   p.0.bytes.len() as i64 + p.1.bytes.len() as i64\n\
          }\n\
          fn main() throws {\n\
          \x20   let name: String = \"A\"\n\

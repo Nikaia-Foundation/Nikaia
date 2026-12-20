@@ -13,6 +13,6 @@ fn apply(f: fn() -> i64) -> i64 {
 
 fn main() throws {
     let s = make()
-    println(apply(fn { s.len() }))
+    println(apply(fn { s.bytes.len() }))
     println(s)
 }

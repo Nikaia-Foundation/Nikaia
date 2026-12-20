@@ -306,7 +306,7 @@ fn a_read_through_the_brackets_warns_about_nothing() {
                   \x20   let f = xs[2] as f64\n\
                   \x20   let neg = -xs[0]\n\
                   \x20   let words = [\"ab\", \"c\"]\n\
-                  \x20   let n = words[0].len()\n\
+                  \x20   let n = words[0].bytes.len()\n\
                   \x20   println(f\"{a} {v} {w} {f} {neg} {n}\")\n\
                   }\n";
     let rust = lowered(source, Build::default());
@@ -502,7 +502,7 @@ fn a_drained_container_is_taken_away() {
          \x20   b.push(f\"x{1}\")\n\
          \x20   let mut n = 0\n\
          \x20   for s in b.drain() {\n\
-         \x20       n += s.len()\n\
+         \x20       n += s.bytes.len()\n\
          \x20   }\n\
          \x20   println(f\"{n} {b.len()}\")\n\
          }\n",
@@ -515,7 +515,7 @@ fn a_drained_container_is_taken_away() {
          \x20   m.insert(f\"x{1}\", 3)\n\
          \x20   let mut n = 0\n\
          \x20   for (k, v) in m.drain() {\n\
-         \x20       n += k.len() + v\n\
+         \x20       n += k.bytes.len() + v\n\
          \x20   }\n\
          \x20   println(f\"{n} {m.len()}\")\n\
          }\n",
@@ -543,7 +543,7 @@ fn a_drained_mut_parameter_stays_the_callers() {
         "fn take(mut v: Vec[String]) -> i64 {\n\
          \x20   let mut n = 0\n\
          \x20   for s in v.drain() {\n\
-         \x20       n += s.len()\n\
+         \x20       n += s.bytes.len()\n\
          \x20   }\n\
          \x20   return n + v.len()\n\
          }\n\n\

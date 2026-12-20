@@ -2,6 +2,6 @@ fn f() -> String { return "  abc,d  " }
 fn main() throws {
     let v = f().trim_start()
     let w = f().trim().split(",").collect()
-    let n = f().trim_end().len()
+    let n = f().trim_end().bytes.len()
     println(f"[{v}] {w.len()} {n}")
 }

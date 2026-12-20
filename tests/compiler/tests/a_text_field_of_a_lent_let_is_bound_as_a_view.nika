@@ -9,7 +9,7 @@ struct Nl {
 }
 
 fn takes(x: String) -> i64 {
-    x.len()
+    x.bytes.len()
 }
 
 fn by_index(defs: Vec[Nl], i: i64) -> i64 {

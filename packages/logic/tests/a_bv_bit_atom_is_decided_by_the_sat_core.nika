@@ -1,0 +1,14 @@
+// The bits of a bit-vector constant are atoms `|sv!|p:x#i >= 1` without
+// bound facts (ADR-solver-bv-v1 D2): `sv_cnf` makes each a definition atom,
+// so no fast path and no theory takes them and the SAT core decides them
+// alone; on `sat` their SAT values go into the model the facts are checked
+// on. `x = #b10` is two unit bits: before, the interval fast path answered
+// it over two integer columns (`refuted 1/interval`); now the search does.
+use logic
+
+fn main() throws {
+	let fixed = "(set-logic QF_BV)\n(set-info :status sat)\n(declare-const x (_ BitVec 2))\n(assert (= x #b10))\n(check-sat)\n"
+	println(f"x = #b10: {logic::sv_line_stats(fixed, "new", false)}")
+	let either = "(set-logic QF_BV)\n(set-info :status sat)\n(declare-const x (_ BitVec 2))\n(assert (distinct x #b00))\n(assert (distinct x #b01))\n(assert (distinct x #b10))\n(check-sat)\n"
+	println(f"x is #b11: {logic::sv_line_stats(either, "new", false)}")
+}

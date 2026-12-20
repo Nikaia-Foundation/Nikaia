@@ -8,13 +8,13 @@ fn main() throws {
     let mut n = 0
     let mut bad = 0
     for line in io::lines() {
-        n += line.len()
+        n += line.bytes.len()
     } catch {
         io::IoError::NotText(_) => bad += 1
         else => throw error
     }
     for line in io::lines() {
-        n += line.len()
+        n += line.bytes.len()
     } catch {
         io::IoError::NotText(_) => {
             bad += 1

@@ -162,7 +162,7 @@ fn main() throws {
     let n = "grace"
     let grace = Person { name: n }
     let word = first_word("  hi  ")
-    println(f"{ada.name} {config.host.len()} {grace.name} [{word}]")
+    println(f"{ada.name} {config.host.bytes.len()} {grace.name} [{word}]")
 }
 "##;
 
@@ -209,7 +209,7 @@ fn parse(path: String) -> Vec[Entry] throws {
 
 fn describe(line: ref String) -> String {
     if line.starts_with("#") {
-        return f"comment of {line.len()}"
+        return f"comment of {line.bytes.len()}"
     }
     return line.trim()
 }
@@ -219,7 +219,7 @@ fn main() throws {
     for e in entries {
         println(f"{e.key}|{e.note}")
     }
-    println(f"{entries.len()} {entries[1].key.clone().len()}")
+    println(f"{entries.len()} {entries[1].key.clone().bytes.len()}")
     let first = describe("# settings")
     let second = describe("  port = 8080 ")
     println(f"{first}|{second}")
@@ -338,7 +338,7 @@ fn main() throws {
         }
     }
     let ws = words("a b c")
-    println(f"{p.name.len()} {names.len()} {counts["="] ?? 0} {ws.len()} {ws[2]}")
+    println(f"{p.name.bytes.len()} {names.len()} {counts["="] ?? 0} {ws.len()} {ws[2]}")
 }
 "##;
 
@@ -463,7 +463,7 @@ fn find(text: ref String, fallback: bool) -> String? {
         }
     }
     if fallback {
-        return f"none in {text.len()}"
+        return f"none in {text.bytes.len()}"
     }
     return null
 }
@@ -645,7 +645,7 @@ fn main() throws {
     for line in text.lines() {
         names.push(line.trim())
     }
-    println(f"{label(b)} {place(s)} {first(names)} {names.len()} {label(a).len()}")
+    println(f"{label(b)} {place(s)} {first(names)} {names.len()} {label(a).bytes.len()}")
 }
 "##;
 
@@ -682,7 +682,7 @@ use std::collections
 fn count(xs: Vec[String]) -> i64 {
     let mut n = 0
     for x in xs {
-        n = n + x.len()
+        n = n + x.bytes.len()
     }
     return n
 }
@@ -691,7 +691,7 @@ fn main() throws {
     let text = fs::read_to_string("app.conf", fs::Root::Anywhere)
     let mut m: collections::HashMap[String, i64] = collections::HashMap()
     for line in text.lines() {
-        m[line] = line.len()
+        m[line] = line.bytes.len()
     }
     m[f"own"] = 3
     println(f"{m.insert(text.trim(), 1) ?? 0} {m.len()} {count([text.trim(), f"x"])} {count([f"ab"])}")
@@ -839,7 +839,7 @@ fn the_k_nucleotide_example_without_ref_on_its_parameters_lowers_the_same() {
 /// function to another** (#654): `inner(sep, n)`, `opt(n; sep: sep)` and
 /// `shout(s)` lend what they are given as the `ref String` twins do.
 const LENT_HANDED_ON: &str = r##"fn inner(s: ref String, n: i64) -> i64 {
-    return s.len() + n
+    return s.bytes.len() + n
 }
 
 fn opt(n: i64; sep: ref String = ",") -> i64 {
@@ -1141,7 +1141,7 @@ fn main() throws {
 const HANDED_BACK: &str = r##"struct Pair { left: String, right: String }
 fn pair(a: String, b: String) -> Pair { return Pair { left: a, right: b } }
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() { return a }
+    if a.bytes.len() >= b.bytes.len() { return a }
     return b
 }
 fn main() throws {
@@ -1319,7 +1319,7 @@ fn main() throws {
 const HANDED_BACK_THROUGH_A_LET: &str = r##"struct Tag { label: String }
 fn tag(s: String) -> Tag throws {
     let t = Tag { label: s }
-    println(t.label.len())
+    println(t.label.bytes.len())
     return t
 }
 fn main() throws {
@@ -1353,7 +1353,7 @@ fn a_struct_bound_to_a_name_handed_back_lends_its_fields() {
 /// #678): `checked` lowers byte for byte as its `ref String` twin, also where
 /// the reader hands it on to another reader, given text of its own (`x`) and
 /// a view (`w`). One handed to a function that keeps it stays `String`.
-const HANDED_ON_AND_BACK: &str = r##"fn width(a: String) -> i64 { return a.len() as i64 }
+const HANDED_ON_AND_BACK: &str = r##"fn width(a: String) -> i64 { return a.bytes.len() as i64 }
 fn twice(a: String) -> i64 { return width(a) * 2 }
 fn checked(a: String) -> String throws {
     let n = width(a)
@@ -1445,7 +1445,7 @@ fn a_variant_payload_only_views_flow_into_is_a_view() {
     // A list of views as well.
     let list = "enum Tok {\n    Words(Vec[String]),\n    Num(i64),\n}\n\n\
                 fn split(line: String) -> Tok {\n\
-                \x20   if line.len() == 0 {\n        return Tok::Num(0)\n    }\n\
+                \x20   if line.is_empty() {\n        return Tok::Num(0)\n    }\n\
                 \x20   let mut out: Vec[String] = []\n\
                 \x20   for w in line.split(\" \") {\n        out.push(w)\n    }\n\
                 \x20   return Tok::Words(out)\n}\n\n\
@@ -1670,7 +1670,7 @@ impl Seen {
 
 fn cut(dna: String) -> collections::HashMap[String, i64] {
     let mut counts: collections::HashMap[String, i64] = collections::HashMap()
-    for i in 0..<dna.len() {
+    for i in 0..<dna.bytes.len() {
         let one = dna.bytes[i..<i + 1].text() catch {
             continue
         }

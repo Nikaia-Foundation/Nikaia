@@ -8,7 +8,7 @@ use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 
@@ -42,5 +42,5 @@ fn main() throws {
     let resolver = fs::read_to_string("app/target/nikaia/resolve/Cargo.toml", tmp)
     println(f"renamed: {resolver.contains("{ package = \"nikaia_demo\", version = \"0.1\" }")}, {resolver.contains("{ package = \"nikaia_base\", version = \"0.2\" }")}")
     // The fetched package's directory is Cargo's: its ledger is read, not written.
-    println(f"ledger untouched: {fs::read_to_string("demo/nikaia.contracts", tmp).len() == 0}")
+    println(f"ledger untouched: {fs::read_to_string("demo/nikaia.contracts", tmp).is_empty()}")
 }

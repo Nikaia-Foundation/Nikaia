@@ -96,7 +96,7 @@ fn run(name: &str, source: &str, files: &[(&str, &[u8])]) -> String {
     String::from_utf8_lossy(&run.stdout).trim().to_text()
 }
 
-const PAIR: &str = "grammar Pair {\n    entry rule pair -> i64 = name:until(\";\") sep:\";\" rest:any* -> { name.len() * 100 + sep.len() * 10 + rest.len() }\n}\n";
+const PAIR: &str = "grammar Pair {\n    entry rule pair -> i64 = name:until(\";\") sep:\";\" rest:any* -> { name.bytes.len() * 100 + sep.bytes.len() * 10 + rest.bytes.len() }\n}\n";
 
 /// What Nikaia types as text is checked text over bytes (ADR-grammar-input-v1 D2): an
 /// `until` and a literal's capture are taken through the backend's
@@ -197,7 +197,7 @@ fn a_length_prefixed_binary_record() {
     assert_eq!(out, "40");
 }
 
-const ROW: &str = "use std::fs\n\ngrammar Row {\n    rule NAME -> ref String = s:until(\";\") -> { s }\n    entry rule row -> i64 = name:NAME \";\" t:dec[i64](digit+) -> { name.len() + t }\n}\n\nfn main() throws {\n    let raw = fs::read(\"d\", fs::Root::Anywhere) catch { return }\n    let r = Row::row(raw) catch {\n        println(f\"{error}\")\n        return\n    }\n    println(f\"{r}\")\n}\n";
+const ROW: &str = "use std::fs\n\ngrammar Row {\n    rule NAME -> ref String = s:until(\";\") -> { s }\n    entry rule row -> i64 = name:NAME \";\" t:dec[i64](digit+) -> { name.bytes.len() + t }\n}\n\nfn main() throws {\n    let raw = fs::read(\"d\", fs::Root::Anywhere) catch { return }\n    let r = Row::row(raw) catch {\n        println(f\"{error}\")\n        return\n    }\n    println(f\"{r}\")\n}\n";
 
 /// The first line of what the program printed.
 fn first_line(out: &str) -> &str {
@@ -237,7 +237,7 @@ fn a_bad_byte_in_a_digit_run_is_an_ordinary_parse_error() {
 /// over bytes.
 #[test]
 fn a_bad_byte_in_a_later_piece_counts_from_the_start() {
-    let source = "use std::fs\n\ngrammar Sum {\n    rule NAME -> ref String = s:until(\";\" | frame_end) -> { s }\n\n    @frame(boundary: \"\\n\")\n    rule ROW -> i64 = name:NAME \";\" => n:dec[i64](digit+) frame_end -> { n + name.len() }\n\n    entry rule total -> i64 = par_fold(ROW, zero, fn(acc, m) { acc + m }, add)\n}\n\nfn zero() -> i64 { return 0 }\nfn add(a: i64, b: i64) -> i64 { return a + b }\n\nfn main() throws {\n    let ok = fs::read(\"ok\", fs::Root::Anywhere) catch { return }\n    let okt = fs::read_to_string(\"ok\", fs::Root::Anywhere) catch { return }\n    let a = Sum::total(ok) catch { -1 }\n    let b = Sum::total(okt) catch { -1 }\n    println(f\"{a} {b}\")\n    let raw = fs::read(\"d\", fs::Root::Anywhere) catch { return }\n    let r = Sum::total(raw) catch {\n        println(f\"{error}\")\n        return\n    }\n    println(f\"{r}\")\n}\n";
+    let source = "use std::fs\n\ngrammar Sum {\n    rule NAME -> ref String = s:until(\";\" | frame_end) -> { s }\n\n    @frame(boundary: \"\\n\")\n    rule ROW -> i64 = name:NAME \";\" => n:dec[i64](digit+) frame_end -> { n + name.bytes.len() }\n\n    entry rule total -> i64 = par_fold(ROW, zero, fn(acc, m) { acc + m }, add)\n}\n\nfn zero() -> i64 { return 0 }\nfn add(a: i64, b: i64) -> i64 { return a + b }\n\nfn main() throws {\n    let ok = fs::read(\"ok\", fs::Root::Anywhere) catch { return }\n    let okt = fs::read_to_string(\"ok\", fs::Root::Anywhere) catch { return }\n    let a = Sum::total(ok) catch { -1 }\n    let b = Sum::total(okt) catch { -1 }\n    println(f\"{a} {b}\")\n    let raw = fs::read(\"d\", fs::Root::Anywhere) catch { return }\n    let r = Sum::total(raw) catch {\n        println(f\"{error}\")\n        return\n    }\n    println(f\"{r}\")\n}\n";
     let rows: Vec<u8> = (0..4000)
         .flat_map(|i| format!("r{i};{}\n", i % 10).into_bytes())
         .collect();

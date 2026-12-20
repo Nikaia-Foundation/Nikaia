@@ -11,7 +11,7 @@ fn nums(v: Vec[i64?]) -> i64 {
 }
 fn texts(v: Vec[String?]) -> i64 {
     let e = v[0] ?? return 0
-    e.len()
+    e.bytes.len()
 }
 fn nested(v: Vec[Vec[Entry?]]) -> i64 {
     let e = v[0][0] ?? return 0
@@ -50,13 +50,13 @@ enum Shape { Dot, Line(String) }
 fn shaped(v: Vec[Shape?]) -> i64 {
     let e = v[0] ?? return 0
     match e {
-        Shape::Line(s) => s.len(),
+        Shape::Line(s) => s.bytes.len(),
         else => 1,
     }
 }
 fn fields(v: Vec[Entry?]) -> i64 {
     let e = v[0] ?? return 0
-    e.s.len() + e.n
+    e.s.bytes.len() + e.n
 }
 fn main() throws {
     let sh: Vec[Shape?] = [Shape::Line("abc"), Shape::Dot]

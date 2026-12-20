@@ -1,6 +1,6 @@
 // sum after a map over io::lines() adds the lengths (#2895)
 use std::io
 fn main() throws {
-	let total = io::lines().map(fn(l) { l.len() }).sum()
+	let total = io::lines().map(fn(l) { l.bytes.len() }).sum()
 	println(total)
 }

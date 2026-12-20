@@ -5,7 +5,7 @@
 fn maybe(who: String?) -> int {
 	let mut all: Vec[String?] = []
 	all.push(who)
-	return (all[0] ?? "-").len()
+	return (all[0] ?? "-").bytes.len()
 }
 
 fn main() throws {

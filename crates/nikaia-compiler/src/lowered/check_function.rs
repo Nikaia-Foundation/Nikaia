@@ -1005,6 +1005,10 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_function_wrap_tail<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, shown: &Ty, expected: &Ty, value: &Expr, span: &Span) {
+    match shown {
+        Ty::Never => { return; },
+        _ => { },
+    }
     let nullable = check_function_is_nullable(expected);
     let branches = check_function_is_branching(value);
     let how = check_widened_slot(state, world, host, shown, expected, Some(value), span);

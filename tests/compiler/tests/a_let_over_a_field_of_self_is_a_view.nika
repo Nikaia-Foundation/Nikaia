@@ -9,7 +9,7 @@ struct Gen {
 impl Gen {
 	fn name_len(ref self) -> i64 {
 		let rule = self.current
-		return rule.len()
+		return rule.bytes.len()
 	}
 }
 

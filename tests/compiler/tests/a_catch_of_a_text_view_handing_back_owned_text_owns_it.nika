@@ -8,10 +8,10 @@ fn main() throws {
     fs::write("bad", root, data)
     let bad = fs::map("bad", root)
     let t = bad.text() catch { error.message() }
-    println(f"text: {t.len() > 0}")
+    println(f"text: {!t.is_empty()}")
     let b = fs::read("bad", root)
     let u: String = b.text() catch { error.message() }
-    println(f"read: {u.len() > 0}")
+    println(f"read: {!u.is_empty()}")
     let good: Vec[u8] = [104, 105]
     fs::write("good", root, good)
     let g = fs::read("good", root)

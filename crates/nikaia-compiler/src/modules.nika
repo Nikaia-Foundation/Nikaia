@@ -2202,11 +2202,11 @@ fn modules_places_named(
 	for piece in rust.split(MODULES_PLACE_OPEN) {
 		if at == 0 {
 			out.push_str(piece)
-			at = piece.len()
+			at = piece.bytes.len()
 			continue
 		}
 		let here = at
-		at += MODULES_PLACE_OPEN.len() + piece.len()
+		at += MODULES_PLACE_OPEN.bytes.len() + piece.bytes.len()
 		let (number, rest) = piece.split_once(">") ?? ("", "")
 		let byte = text::parse_i64(number) ?? -1
 		let mut named = f"{MODULES_PLACE_OPEN}{piece}"

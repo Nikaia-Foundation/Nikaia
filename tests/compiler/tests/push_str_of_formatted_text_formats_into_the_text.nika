@@ -13,7 +13,7 @@ fn main() throws {
     for i in 0..<3 {
         s.push_str(f"{i},")
     }
-    s.push_str(f"({s.len()})")
+    s.push_str(f"({s.bytes.len()})")
     s.push_str(f"{{{n}}}")
     add_to(s, 42)
     let mut copy = ""

@@ -26,10 +26,10 @@ const READS_AND_WRITES: &str = "use std::fs\n\
      fn main() throws {\n\
      \x20   let a = fs::read_to_string(\"eins.txt\", fs::Root::Anywhere) catch { \"\" }\n\
      \x20   let b = fs::read_to_string(\"zwei.txt\", fs::Root::Anywhere) catch { \"\" }\n\
-     \x20   println(f\"{a.len()} {b.len()}\")\n\
+     \x20   println(f\"{a.bytes.len()} {b.bytes.len()}\")\n\
      \x20   fs::write(\"drei.txt\", fs::Root::Anywhere, f\"{a}{b}\") catch { return }\n\
      \x20   let back = fs::read_to_string(\"drei.txt\", fs::Root::Anywhere) catch { \"\" }\n\
-     \x20   println(f\"{back.len()}\")\n\
+     \x20   println(f\"{back.bytes.len()}\")\n\
      }";
 
 /// Lower `source` and hand back the emitted Rust.
@@ -199,10 +199,10 @@ const READS_OVERLAPPED: &str = "use std::fs\n\
      \x20       async fs::read_to_string(\"eins.txt\", fs::Root::Anywhere) catch { \"\" },\n\
      \x20       async fs::read_to_string(\"zwei.txt\", fs::Root::Anywhere) catch { \"\" },\n\
      \x20   )\n\
-     \x20   println(f\"{eins.len()} {zwei.len()}\")\n\
+     \x20   println(f\"{eins.bytes.len()} {zwei.bytes.len()}\")\n\
      \x20   fs::write(\"drei.txt\", fs::Root::Anywhere, f\"{eins}{zwei}\") catch { return }\n\
      \x20   let back = fs::read_to_string(\"drei.txt\", fs::Root::Anywhere) catch { \"\" }\n\
-     \x20   println(f\"{back.len()}\")\n\
+     \x20   println(f\"{back.bytes.len()}\")\n\
      }";
 
 #[test]
