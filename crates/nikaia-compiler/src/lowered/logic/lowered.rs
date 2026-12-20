@@ -456,7 +456,7 @@ pub use term_text_lowered::*;
 
 pub mod logic_alethe {
     #[allow(unused_imports)]
-    pub use super::{lg_alethe_write};
+    pub use super::{lg_alethe_write, lg_alethe_of, lg_alethe_refused};
 }
 pub mod logic_horn {
     #[allow(unused_imports)]
@@ -657,4 +657,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5ba9fd22c27eb86847cb1a3cbf83fa4cd23e13456d1d5552d42bb2548ae24c48";
+pub const LOWERED_DIGEST: &str = "c1ff21cd55aa785caf5fde27c4f6c1730a58efbdb51e54b99df24875f4a64997";

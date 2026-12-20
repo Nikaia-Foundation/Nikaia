@@ -248,6 +248,11 @@ pub(crate) fn lg_alethe_number(n: i64) -> String {
     format!("{}", n)
 }
 
+pub(crate) fn lg_sum(lin: &LgLin) -> String {
+    let atom = lg_atom(lin);
+    nikaia_std::block::Text::from(nikaia_std::index::or(nikaia_std::index::or(atom.strip_prefix("(<= "), || "").strip_suffix(" 0)"), || "").to_string())
+}
+
 pub(crate) fn lg_atom(lin: &LgLin) -> String {
     let mut items: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in lin.terms.iter() {
@@ -519,4 +524,583 @@ pub fn lg_alethe_write(source: &TermArena, facts: &[i64], goal: i64) -> Option<S
     if last.lits.is_empty() { return Some(nikaia_std::block::Text::from(search.proof.text.to_string())); }
     None
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum LgShaped {
+    True,
+    False,
+    Le(LgLin),
+    And(Vec<LgShown>),
+    Or(Vec<LgShown>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgShown {
+    pub(crate) term: String,
+    pub(crate) shaped: LgShaped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgLemma {
+    pub(crate) shown: LgShown,
+    pub(crate) step: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgExporting {
+    pub(crate) proof: LgProof,
+    pub(crate) refused: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgHolding {
+    pub(crate) step: String,
+    pub(crate) lits: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgWalked {
+    pub(crate) indexed: LgIndexed,
+    pub(crate) held: Vec<LgHolding>,
+    pub(crate) or_held: Vec<LgHolding>,
+    pub(crate) or_term: Vec<String>,
+    pub(crate) or_parts: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgProved {
+    pub(crate) step: String,
+    pub(crate) lits: Vec<String>,
+}
+
+pub(crate) fn lg_refuse(ex: &mut LgExporting, why: &str) { if ex.refused == "" { ex.refused = nikaia_std::block::Text::from(why.to_string()); } }
+
+pub(crate) fn lg_clause(lits: &[String]) -> String { format!("(cl{})", lg_spaced(lits)) }
+
+pub(crate) fn lg_shown(arena: &TermArena, id: i64, holds: bool, ex: &mut LgExporting) -> Option<LgLemma> {
+    let written = lg_term(arena, id);
+    let mut standing = nikaia_std::block::Text::from(written.to_string());
+    if !holds { standing = format!("(not {})", written); }
+    let negated = lg_negation(&standing);
+    match arena.at(id) {
+        SolverTerm::Bool(b) => {
+            if b == holds {
+                let truth = ex.proof.step("(cl true) :rule true");
+                let step = ex.proof.step(&format!("(cl true {}) :rule weakening :premises ({})", negated, truth));
+                return Some(LgLemma { shown: LgShown { term: String::from("true"), shaped: LgShaped::True }, step });
+            }
+            let mut base: String = String::from("");
+            if holds { base = ex.proof.step("(cl (not false)) :rule false"); } else { base = ex.proof.step("(cl true) :rule true"); }
+            let atom = lg_atom(&lg_constant(1));
+            let step = ex.proof.step(&format!("(cl {} {}) :rule weakening :premises ({})", negated, atom, base));
+            return Some(LgLemma { shown: LgShown { term: atom, shaped: LgShaped::False }, step });
+        },
+        SolverTerm::Not(a) => { return lg_shown(arena, a, !holds, ex); },
+        SolverTerm::And(ref parts) => { return lg_junction_shown(arena, parts, true, holds, &negated, ex); },
+        SolverTerm::Or(ref parts) => { return lg_junction_shown(arena, parts, false, holds, &negated, ex); },
+        SolverTerm::Le(a, b) => { return lg_comparison_shown(arena, a, b, 1, holds, &negated, ex); },
+        SolverTerm::Lt(a, b) => { return lg_comparison_shown(arena, a, b, 0, holds, &negated, ex); },
+        SolverTerm::Ge(a, b) => { return lg_comparison_shown(arena, a, b, 3, holds, &negated, ex); },
+        SolverTerm::Gt(a, b) => { return lg_comparison_shown(arena, a, b, 2, holds, &negated, ex); },
+        SolverTerm::Eq(a, b) => { return lg_comparison_shown(arena, a, b, 4, holds, &negated, ex); },
+        SolverTerm::Ne(a, b) => { return lg_comparison_shown(arena, a, b, 5, holds, &negated, ex); },
+        _ => { },
+    }
+    lg_refuse(ex, "a term outside the theory");
+    None
+}
+
+pub(crate) fn lg_junction_shown(arena: &TermArena, parts: &[i64], is_and: bool, holds: bool, negated: &str, ex: &mut LgExporting) -> Option<LgLemma> {
+    let conjunction = is_and == holds;
+    if parts.is_empty() {
+        lg_refuse(ex, "an empty and or or");
+        return None;
+    }
+    if parts.len() == 1 {
+        let one = match lg_shown(arena, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, holds, ex) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let term = nikaia_std::block::Text::from(one.shown.term.to_string());
+        if conjunction { return Some(LgLemma { shown: LgShown { term, shaped: LgShaped::And(vec![one.shown]) }, step: one.step }); }
+        return Some(LgLemma { shown: LgShown { term, shaped: LgShaped::Or(vec![one.shown]) }, step: one.step });
+    }
+    #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut written: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+    written.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        let part = *part;
+        written.push(lg_term(arena, part));
+    }
+    if is_and && holds {
+        let mut i = 0;
+        premises.reserve_in(written.iter().size_hint().0, nikaia_std::block::place::Block); for part in written.iter() {
+            premises.push_in(ex.proof.step(&format!("(cl {} {}) :rule and_pos :args ({})", negated, part, i)), nikaia_std::block::place::Block);
+            i += 1;
+        }
+    } else if is_and {
+        let mut negations: Vec<String> = vec![];
+        negations.reserve(written.iter().size_hint().0); for part in written.iter() { negations.push(format!("(not {})", part)); }
+        premises.push_in(ex.proof.step(&format!("(cl {}{}) :rule and_neg", negated, lg_spaced(&negations))), nikaia_std::block::place::Block);
+    } else if holds { premises.push_in(ex.proof.step(&format!("(cl {}{}) :rule or_pos", negated, lg_spaced(&written))), nikaia_std::block::place::Block); } else {
+        let mut i = 0;
+        premises.reserve_in(written.iter().size_hint().0, nikaia_std::block::place::Block); for part in written.iter() {
+            premises.push_in(ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args ({})", negated, part, i)), nikaia_std::block::place::Block);
+            i += 1;
+        }
+    }
+    let mut shown: Vec<LgShown> = vec![];
+    #[allow(unused_mut)] let mut terms: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+    for part in parts.iter() {
+        let part = *part;
+        let one = match lg_shown(arena, part, holds, ex) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        premises.push_in(nikaia_std::block::Text::from(one.step.to_string()), nikaia_std::block::place::Block);
+        terms.push(nikaia_std::block::Text::from(one.shown.term.to_string()));
+        shown.push(one.shown);
+    }
+    let mut term: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises; #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
+    if conjunction {
+        term = format!("(and{})", lg_spaced(&terms));
+        let mut negations: Vec<String> = vec![];
+        negations.reserve(terms.iter().size_hint().0); for one in terms.iter() { negations.push(format!("(not {})", one)); }
+        premises.push_in(ex.proof.step(&format!("(cl {}{}) :rule and_neg", term, lg_spaced(&negations))), nikaia_std::block::place::Block);
+    } else {
+        term = format!("(or{})", lg_spaced(&terms));
+        let mut i = 0;
+        premises.reserve_in(terms.iter().size_hint().0, nikaia_std::block::place::Block); for one in terms.iter() {
+            premises.push_in(ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args ({})", term, one, i)), nikaia_std::block::place::Block);
+            i += 1;
+        }
+    }
+    let step = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({})", negated, term, nikaia_std::block::Text::from(premises.join(" "))));
+    if conjunction { return Some(LgLemma { shown: LgShown { term, shaped: LgShaped::And(shown) }, step }); }
+    Some(LgLemma { shown: LgShown { term, shaped: LgShaped::Or(shown) }, step })
+}
+
+pub(crate) fn lg_comparison_shown(arena: &TermArena, a: i64, b: i64, op: i64, holds: bool, negated: &str, ex: &mut LgExporting) -> Option<LgLemma> {
+    let mut why = lg_why();
+    let formula = match lg_compare(arena, a, b, op, holds, &mut why) { Some(__nikaia_value) => __nikaia_value, None => {
+        lg_refuse(ex, "a comparison outside the theory");
+        return None;
+    } };
+    let a_text = lg_term(arena, a);
+    let b_text = lg_term(arena, b);
+    let a_flat = lg_flat(arena, a, ex);
+    let b_flat = lg_flat(arena, b, ex);
+    match formula {
+        LgFormula::Le(lin) => {
+            let atom = lg_atom(&lin);
+            let mut kind = op;
+            if !holds { kind = lg_negated(op); }
+            let mut sign: i64 = 1;
+            if kind == 0 || kind == 1 { sign = -1; }
+            let step = lg_linear_lemma(ex, &vec![nikaia_std::block::Text::from(negated.to_string()), nikaia_std::block::Text::from(atom.to_string())], &vec![1, 1], &a_flat, &b_flat, sign);
+            return Some(LgLemma { shown: LgShown { term: atom, shaped: LgShaped::Le(lin) }, step });
+        },
+        LgFormula::And(ref both) => {
+            let below = match lg_bound_of((&both[0])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let above = match lg_bound_of((&both[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let below_atom = lg_atom(&below);
+            let above_atom = lg_atom(&above);
+            let first = lg_linear_lemma(ex, &vec![nikaia_std::block::Text::from(negated.to_string()), nikaia_std::block::Text::from(below_atom.to_string())], &vec![-1, 1], &a_flat, &b_flat, -1);
+            let second = lg_linear_lemma(ex, &vec![nikaia_std::block::Text::from(negated.to_string()), nikaia_std::block::Text::from(above_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, 1);
+            let term = format!("(and {} {})", below_atom, above_atom);
+            let joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", term, below_atom, above_atom));
+            let step = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {} {})", negated, term, first, second, joined));
+            let shown = LgShown { term, shaped: LgShaped::And(vec![LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }]) };
+            return Some(LgLemma { shown, step });
+        },
+        LgFormula::Or(ref either) => {
+            let below = match lg_bound_of((&either[0])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let above = match lg_bound_of((&either[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let below_atom = lg_atom(&below);
+            let above_atom = lg_atom(&above);
+            let a_le_b = format!("(<= {} {})", a_text, b_text);
+            let b_le_a = format!("(<= {} {})", b_text, a_text);
+            let total = ex.proof.step(&format!("(cl (or {} (not {}) (not {}))) :rule la_disequality", negated, a_le_b, b_le_a));
+            let split = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule or :premises ({})", negated, a_le_b, b_le_a, total));
+            let first = lg_linear_lemma(ex, &vec![b_le_a, nikaia_std::block::Text::from(below_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, -1);
+            let second = lg_linear_lemma(ex, &vec![a_le_b, nikaia_std::block::Text::from(above_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, 1);
+            let term = format!("(or {} {})", below_atom, above_atom);
+            let left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", term, below_atom));
+            let right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", term, above_atom));
+            let step = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {} {} {} {})", negated, term, split, first, second, left, right));
+            let shown = LgShown { term, shaped: LgShaped::Or(vec![LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }]) };
+            return Some(LgLemma { shown, step });
+        },
+        _ => { },
+    }
+    lg_refuse(ex, "a comparison of another form");
+    None
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgFlat {
+    pub(crate) step: String,
+    pub(crate) literal: String,
+}
+
+pub(crate) fn lg_flat(arena: &TermArena, id: i64, ex: &mut LgExporting) -> LgFlat {
+    if !lg_opaque(arena, id) { return LgFlat { step: String::from(""), literal: String::from("") }; }
+    let mut why = lg_why();
+    let lin = match lg_linear(arena, id, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return LgFlat { step: String::from(""), literal: String::from("") } };
+    let equal = format!("(= {} {})", lg_term(arena, id), lg_sum(&lin));
+    let step = ex.proof.step(&format!("(cl {}) :rule poly_simp", equal));
+    LgFlat { step, literal: format!("(not {})", equal) }
+}
+
+pub(crate) fn lg_opaque(arena: &TermArena, id: i64) -> bool {
+    match arena.at(id) {
+        SolverTerm::Add(a, b) => lg_opaque(arena, a) || lg_opaque(arena, b),
+        SolverTerm::Sub(a, b) => lg_opaque(arena, a) || lg_opaque(arena, b),
+        SolverTerm::Neg(a) => lg_opaque(arena, a),
+        SolverTerm::Mul(a, b) => { if lg_numeral(arena, a) { lg_opaque(arena, b) } else if lg_numeral(arena, b) { lg_opaque(arena, a) } else { true } },
+        _ => false,
+    }
+}
+
+pub(crate) fn lg_numeral(arena: &TermArena, id: i64) -> bool {
+    match arena.at(id) {
+        SolverTerm::Int(_) => true,
+        SolverTerm::Neg(a) => matches!(arena.at(a), SolverTerm::Int(_)),
+        _ => false,
+    }
+}
+
+pub(crate) fn lg_linear_lemma(ex: &mut LgExporting, lits: &[String], args: &[i64], a: &LgFlat, b: &LgFlat, sign: i64) -> String {
+    #[allow(unused_mut)] let mut all = lits.copy_owned();
+    #[allow(unused_mut)] let mut numbers: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all;
+    numbers.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for k in args.iter() {
+        let k = *k;
+        numbers.push_in(lg_alethe_number(k), nikaia_std::block::place::Block);
+    }
+    #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut all = all; #[allow(unused_mut, clippy::redundant_locals)] let mut numbers = numbers;
+    if a.step != "" {
+        all.push(nikaia_std::block::Text::from(a.literal.to_string()));
+        numbers.push_in(lg_alethe_number(-sign), nikaia_std::block::place::Block);
+        premises.push_in(nikaia_std::block::Text::from(a.step.to_string()), nikaia_std::block::place::Block);
+    }
+    if b.step != "" {
+        all.push(nikaia_std::block::Text::from(b.literal.to_string()));
+        numbers.push_in(lg_alethe_number(sign), nikaia_std::block::place::Block);
+        premises.push_in(nikaia_std::block::Text::from(b.step.to_string()), nikaia_std::block::place::Block);
+    }
+    let lemma = ex.proof.step(&format!("{} :rule la_generic :args ({})", lg_clause(&all), nikaia_std::block::Text::from(numbers.join(" ")))); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+    if premises.is_empty() { return lemma; }
+    ex.proof.step(&format!("{} :rule resolution :premises ({} {})", lg_clause(&lits), lemma, nikaia_std::block::Text::from(premises.join(" "))))
+}
+
+pub(crate) fn lg_bound_of(formula: &LgFormula) -> Option<LgLin> {
+    match formula {
+        LgFormula::Le(lin) => Some(lin.clone()),
+        _ => None,
+    }
+}
+
+pub(crate) fn lg_walk_atom(w: &mut LgWalked, lin: &LgLin, held: &LgHolding) -> Vec<LgItem> {
+    w.held.push(LgHolding { step: nikaia_std::block::Text::from(held.step.to_string()), lits: held.lits.copy_owned() });
+    w.indexed.atom(lin.clone())
+}
+
+pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &mut LgExporting) -> Vec<LgItem> {
+    match &shown.shaped {
+        LgShaped::True => {
+            let none: Vec<LgItem> = vec![];
+            return none;
+        },
+        LgShaped::False => return lg_walk_atom(w, &lg_constant(1), held),
+        LgShaped::Le(lin) => return lg_walk_atom(w, lin, held),
+        LgShaped::And(parts) => {
+            if parts.len() == 1 { return lg_walk(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, held, w, ex); }
+            let mut out: Vec<LgItem> = vec![];
+            let mut i = 0;
+            for part in parts.iter() {
+                let taut = ex.proof.step(&format!("(cl (not {}) {}) :rule and_pos :args ({})", shown.term, part.term, i));
+                let mut step = nikaia_std::block::Text::from(taut.to_string());
+                if held.step != "" {
+                    let mut lits = held.lits.copy_owned();
+                    lits.push(nikaia_std::block::Text::from(part.term.to_string()));
+                    step = ex.proof.step(&format!("{} :rule resolution :premises ({} {})", lg_clause(&lits), held.step, taut));
+                }
+                out.extend(lg_walk(part, &LgHolding { step, lits: held.lits.copy_owned() }, w, ex));
+                i += 1;
+            }
+            return out;
+        },
+        LgShaped::Or(parts) => return lg_walk_or(shown, parts, held, w, ex),
+    }
+}
+
+#[inline(always)]
+pub(crate) fn lg_walk_or(shown: &LgShown, parts: &[LgShown], held: &LgHolding, w: &mut LgWalked, ex: &mut LgExporting) -> Vec<LgItem> {
+    let at = w.indexed.ors.len() as i64;
+    let empty: Vec<Vec<LgItem>> = vec![];
+    w.indexed.ors.push(empty);
+    let mut part_terms: Vec<String> = vec![];
+    part_terms.reserve(parts.iter().size_hint().0); for part in parts.iter() { part_terms.push(nikaia_std::block::Text::from(part.term.to_string())); }
+    w.or_held.push(LgHolding { step: nikaia_std::block::Text::from(held.step.to_string()), lits: held.lits.copy_owned() });
+    w.or_term.push(nikaia_std::block::Text::from(shown.term.to_string()));
+    w.or_parts.push(part_terms);
+    if parts.len() == 1 { return lg_walk(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, held, w, ex); }
+    let mut alternatives: Vec<Vec<LgItem>> = vec![];
+    alternatives.reserve(parts.iter().size_hint().0); for part in parts.iter() { alternatives.push(lg_walk(part, &LgHolding { step: String::from(""), lits: vec![lg_negation(&part.term)] }, w, ex)); }
+    for alternative in alternatives.iter() {
+        if alternative.is_empty() {
+            let none: Vec<LgItem> = vec![];
+            return none;
+        }
+    }
+    let mut items: Vec<LgItem> = vec![LgItem { atom: false, n: at }];
+    for hull in w.indexed.hull(&alternatives) {
+        let hull_held = lg_hull_held(&w, at, &alternatives, &hull, held, ex);
+        items.extend(lg_walk_atom(w, &hull, &hull_held));
+    }
+    { let __nikaia_stored = alternatives; (w.indexed.ors)[nikaia_std::index::at(at)] = __nikaia_stored; }
+    items
+}
+
+pub(crate) fn lg_hull_held(w: &LgWalked, at: i64, alternatives: &[Vec<LgItem>], hull: &LgLin, held: &LgHolding, ex: &mut LgExporting) -> LgHolding {
+    let hull_atom = lg_atom(hull);
+    #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    if held.step != "" { premises.push_in(nikaia_std::block::Text::from(held.step.to_string()), nikaia_std::block::place::Block); }
+    premises.push_in(ex.proof.step(&format!("(cl (not {}){}) :rule or_pos", *(&w.or_term[nikaia_std::index::at(at)]), lg_spaced((&w.or_parts[nikaia_std::index::at(at)])))), nikaia_std::block::place::Block);
+    premises.reserve_in(alternatives.iter().size_hint().0, nikaia_std::block::place::Block); for alternative in alternatives.iter() {
+        let mut found: i64 = -1;
+        for item in alternative.iter() {
+            let item = *item;
+            if item.atom && found < 0 {
+                let atom = (&w.indexed.atoms[nikaia_std::index::at(item.n)]);
+                if lg_terms_cmp(&atom.terms, &hull.terms) == 0 && atom.constant >= hull.constant { found = item.n; }
+            }
+        }
+        if found < 0 {
+            lg_refuse(ex, "a hull without its bound");
+            return LgHolding { step: String::from(""), lits: vec![] };
+        }
+        let own = (&w.held[nikaia_std::index::at(found)]);
+        if own.step != "" { premises.push_in(nikaia_std::block::Text::from(own.step.to_string()), nikaia_std::block::place::Block); }
+        premises.push_in(ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 1)", lg_atom((&w.indexed.atoms[nikaia_std::index::at(found)])), hull_atom)), nikaia_std::block::place::Block);
+    }
+    let mut lits = held.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+    lits.push(hull_atom);
+    let step = ex.proof.step(&format!("{} :rule resolution :premises ({})", lg_clause(&lits), nikaia_std::block::Text::from(premises.join(" "))));
+    LgHolding { step, lits: held.lits.copy_owned() }
+}
+
+#[inline(always)]
+pub(crate) fn lg_lits_add(lits: &mut Vec<String>, more: &[String]) { for lit in more.iter() { if !lg_has(&lits, lit) { lits.push(nikaia_std::block::Text::from(lit.to_string())); } } }
+
+pub(crate) fn lg_same_lin(a: &LgLin, b: &LgLin) -> bool { a.constant == b.constant && lg_terms_cmp(&a.terms, &b.terms) == 0 }
+
+pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &collections::BTreeSet<i64>, certificate: &LgCertificate, ex: &mut LgExporting) -> Option<LgProved> {
+    match certificate {
+        LgCertificate::Refuted(refutation) => return lg_refutation_closed(w, held, refutation, ex),
+        LgCertificate::Split { disjunction, cases } => {
+            let disjunction = *disjunction;
+            let which = disjunction;
+            if !open.contains(&which) || which >= w.indexed.ors.len() as i64 {
+                lg_refuse(ex, "a split of a disjunction not open");
+                return None;
+            }
+            let alternatives = (*(&w.indexed.ors[nikaia_std::index::at(which)])).copy_owned();
+            if (alternatives.len() as i64) != cases.len() as i64 {
+                lg_refuse(ex, "a split with another number of cases");
+                return None;
+            }
+            #[allow(unused_mut)] let mut pivots: Vec<String> = vec![];
+            pivots.reserve((*(&w.or_parts[nikaia_std::index::at(which)])).iter().size_hint().0); for part in (*(&w.or_parts[nikaia_std::index::at(which)])).iter() { pivots.push(lg_negation(part)); }
+            let mut found: Vec<LgProved> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            let mut at: i64 = 0;
+            while ((at) as usize) < alternatives.len() {
+                let mut next_held = held.copy_owned();
+                let mut next_open = open.copy_owned();
+                next_open.remove(&which);
+                for item in (*unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }).iter() {
+                    let item = *item;
+                    if item.atom { next_held.insert(item.n); } else { next_open.insert(item.n); }
+                }
+                let case = match lg_closed(w, &next_held, &next_open, unsafe { nikaia_std::proven::read(&cases, (at) as usize) }, ex) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if !lg_has(&case.lits, (&pivots[(at) as usize])) { return Some(case); }
+                found.push_in(case, nikaia_std::block::place::Block);
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            }
+            let own = (&w.or_held[nikaia_std::index::at(which)]);
+            #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut pivots = pivots;
+            if own.step != "" { premises.push_in(nikaia_std::block::Text::from(own.step.to_string()), nikaia_std::block::place::Block); }
+            premises.push_in(ex.proof.step(&format!("(cl (not {}){}) :rule or_pos", *(&w.or_term[nikaia_std::index::at(which)]), lg_spaced(unsafe { nikaia_std::proven::read(&w.or_parts, (which) as usize) }))), nikaia_std::block::place::Block);
+            let mut lits = own.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut pivots = pivots; #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+            premises.reserve_in(found.iter().size_hint().0, nikaia_std::block::place::Block); for case in found.iter() {
+                premises.push_in(nikaia_std::block::Text::from(case.step.to_string()), nikaia_std::block::place::Block);
+                for lit in case.lits.iter() { if !lg_has(&pivots, lit) && !lg_has(&lits, lit) { lits.push(nikaia_std::block::Text::from(lit.to_string())); } }
+            }
+            let step = ex.proof.step(&format!("{} :rule resolution :premises ({})", lg_clause(&lits), nikaia_std::block::Text::from(premises.join(" "))));
+            return Some(LgProved { step, lits });
+        },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, refutation: &LgRefutation, ex: &mut LgExporting) -> Option<LgProved> {
+    let mut made_lin: Vec<LgLin> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut made_atom: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut lemmas: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut made_atom = made_atom;
+    let mut used: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for step in refutation.steps.iter() {
+        let step = *step;
+        match step {
+            LgStep::Hypothesis(a) => {
+                if !held.contains(&a) || a >= w.indexed.atoms.len() as i64 {
+                    lg_refuse(ex, "a hypothesis the branch does not hold");
+                    return None;
+                }
+                if !used.contains(&a) { used.push_in(a, nikaia_std::block::place::Block); }
+                let lin = (*(&w.indexed.atoms[nikaia_std::index::at(a)])).clone();
+                made_atom.push_in(lg_atom(&lin), nikaia_std::block::place::Block);
+                made_lin.push_in(lin, nikaia_std::block::place::Block);
+            },
+            LgStep::Tighten(from) => {
+                if from < 0 || from >= made_lin.len() as i64 {
+                    lg_refuse(ex, "a step that is not before it");
+                    return None;
+                }
+                let before = (*unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) }).clone();
+                let after = lg_tightened(&before);
+                if lg_same_lin(&before, &after) { made_atom.push_in(nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(from)])).to_string()), nikaia_std::block::place::Block); } else {
+                    let mut factor: i64 = 0;
+                    for (_, k) in before.terms.iter() {
+                        let k = *k;
+                        factor = lg_gcd(factor, k.abs());
+                    }
+                    let atom = lg_atom(&after);
+                    lemmas.push(ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 {})", *(&made_atom[nikaia_std::index::at(from)]), atom, factor)));
+                    made_atom.push_in(atom, nikaia_std::block::place::Block);
+                }
+                made_lin.push_in(after, nikaia_std::block::place::Block);
+            },
+            LgStep::Combine { left, by_left, right, by_right } => {
+                if left < 0 || left >= made_lin.len() as i64 || right < 0 || right >= made_lin.len() as i64 || by_left <= 0 || by_right <= 0 {
+                    lg_refuse(ex, "a combination the checker refuses");
+                    return None;
+                }
+                let scaled_left = match lg_scale(unsafe { nikaia_std::proven::read(&made_lin, (left) as usize) }, by_left) { Some(__nikaia_value) => __nikaia_value, None => {
+                    lg_refuse(ex, "an overflow");
+                    return None;
+                } };
+                let scaled_right = match lg_scale(unsafe { nikaia_std::proven::read(&made_lin, (right) as usize) }, by_right) { Some(__nikaia_value) => __nikaia_value, None => {
+                    lg_refuse(ex, "an overflow");
+                    return None;
+                } };
+                let sum = match lg_add(scaled_left, &scaled_right) { Some(__nikaia_value) => __nikaia_value, None => {
+                    lg_refuse(ex, "an overflow");
+                    return None;
+                } };
+                let atom = lg_atom(&sum);
+                lemmas.push(ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} {} 1)", *(&made_atom[nikaia_std::index::at(left)]), *(&made_atom[nikaia_std::index::at(right)]), atom, by_left, by_right)));
+                made_atom.push_in(atom, nikaia_std::block::place::Block);
+                made_lin.push_in(sum, nikaia_std::block::place::Block);
+            },
+        }
+    }
+    if made_lin.is_empty() {
+        lg_refuse(ex, "a refutation without steps");
+        return None;
+    }
+    let last = unsafe { nikaia_std::proven::read(&made_lin, (nikaia_std::proven::sub::<i64>(made_lin.len() as i64, 1)) as usize) };
+    if !last.terms.is_empty() || last.constant <= 0 {
+        lg_refuse(ex, "a refutation that ends in no contradiction");
+        return None;
+    }
+    let last_atom = (&made_atom[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1) })]); #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
+    lemmas.push(ex.proof.step(&format!("(cl (not {})) :rule la_generic :args (1)", last_atom)));
+    #[allow(unused_mut)] let mut lits: Vec<String> = vec![];
+    let mut premises: Vec<String> = lemmas; #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;
+    for a in used.iter() {
+        let a = *a;
+        let own = (&w.held[nikaia_std::index::at(a)]);
+        if own.step != "" { premises.push(nikaia_std::block::Text::from(own.step.to_string())); }
+        lg_lits_add(&mut lits, &own.lits);
+    }
+    if premises.len() == 1 {
+        let own = format!("(not {})", last_atom);
+        if lits.len() == 1 && *unsafe { nikaia_std::proven::read(&lits, (0) as usize) } == own { return Some(LgProved { step: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&premises, (0) as usize) }).to_string()), lits }); }
+        let mut ordered: Vec<String> = vec![own];
+        lg_lits_add(&mut ordered, &lits);
+        let step = ex.proof.step(&format!("{} :rule weakening :premises ({})", lg_clause(&ordered), *unsafe { nikaia_std::proven::read(&premises, (0) as usize) }));
+        return Some(LgProved { step, lits: ordered });
+    }
+    let step = ex.proof.step(&format!("{} :rule resolution :premises ({})", lg_clause(&lits), nikaia_std::block::Text::from(premises.join(" "))));
+    Some(LgProved { step, lits })
+}
+
+pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certificate: &LgCertificate) -> LgExporting {
+    let mut ex = LgExporting { proof: LgProof { text: String::from(""), count: 0 }, refused: String::from("") };
+    let mut why = lg_why();
+    let read = lg_indexed(source, facts, goal, &mut why);
+    if read.is_none() {
+        lg_refuse(&mut ex, "a query the checker does not read");
+        return ex;
+    }
+    let reference = match read { Some(__nikaia_value) => __nikaia_value, None => return ex };
+    if !why.quotients.is_empty() {
+        lg_refuse(&mut ex, "a quotient");
+        return ex;
+    }
+    if !why.reads.is_empty() {
+        lg_refuse(&mut ex, "a list read");
+        return ex;
+    }
+    let arena = source.clone();
+    #[allow(unused_mut)] let mut w = LgWalked { indexed: LgIndexed { atoms: vec![], ors: vec![], top: vec![] }, held: vec![], or_held: vec![], or_term: vec![], or_parts: vec![] };
+    let mut top: Vec<LgItem> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut assumed: Vec<i64> = facts.copy_owned();
+    assumed.push(goal);
+    let mut assumptions: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut w = w;
+    let mut at: i64 = 0;
+    assumptions.reserve_in(assumed.iter().size_hint().0, nikaia_std::block::place::Block); for id in assumed.iter() {
+        let id = *id;
+        let mut standing = lg_term(&arena, id);
+        if ((at) as usize) >= facts.len() { standing = format!("(not {})", standing); }
+        assumptions.push_in(ex.proof.assume(&standing), nikaia_std::block::place::Block);
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    }
+    at = 0;
+    for id in assumed.iter() {
+        let id = *id;
+        let holds = ((at) as usize) < facts.len();
+        let assumption = unsafe { nikaia_std::proven::read(&assumptions, (at) as usize) };
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        let lemma = match lg_shown(&arena, id, holds, &mut ex) { Some(__nikaia_value) => __nikaia_value, None => return ex };
+        let step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", lemma.shown.term, assumption, lemma.step));
+        let none: Vec<String> = vec![];
+        top.extend_in(lg_walk(&lemma.shown, &LgHolding { step, lits: none }, &mut w, &mut ex), nikaia_std::block::place::Block);
+        if ex.refused != "" { return ex; }
+    }
+    let mut same = (w.indexed.atoms.len() as i64) == reference.atoms.len() as i64 && (w.indexed.ors.len() as i64) == reference.ors.len() as i64 && (top.len() as i64) == reference.top.len() as i64;
+    let mut i: i64 = 0;
+    while same && ((i) as usize) < reference.atoms.len() {
+        same = lg_same_lin((&w.indexed.atoms[(i) as usize]), unsafe { nikaia_std::proven::read(&reference.atoms, (i) as usize) });
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    if !same {
+        lg_refuse(&mut ex, "an indexed form numbered otherwise");
+        return ex;
+    }
+    let mut held: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut open: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for item in top.iter() {
+        let item = *item;
+        if item.atom { held.insert(item.n); } else { open.insert(item.n); }
+    }
+    let closed = match lg_closed(&w, &held, &open, certificate, &mut ex) { Some(__nikaia_value) => __nikaia_value, None => return ex };
+    if !closed.lits.is_empty() { lg_refuse(&mut ex, "a proof that does not close"); }
+    ex
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_alethe_of(arena: &TermArena, facts: &[i64], goal: i64, certificate: &LgCertificate) -> Option<String> {
+    let ex = lg_exported(arena, facts, goal, certificate);
+    if ex.refused != "" { return None; }
+    Some(nikaia_std::block::Text::from(ex.proof.text.to_string()))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_alethe_refused(arena: &TermArena, facts: &[i64], goal: i64, certificate: &LgCertificate) -> String { nikaia_std::block::Text::from(lg_exported(arena, facts, goal, certificate).refused.to_string()) }
 
