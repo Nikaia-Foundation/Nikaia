@@ -48,6 +48,9 @@ pub struct ComptimeBundle {
 pub enum ComptimeBundleFlavour {
 	BuildTime,
 	Run,
+	/// **The run bundle of a program that counts nothing** (ADR-327 D9 as
+	/// amended, #2379): the same crates, declaring plain `Classes`.
+	RunPlain,
 }
 
 /// What Cargo's messages named: the library, and each crate it names.
@@ -143,6 +146,18 @@ pub extern crate winnow_grammar;
 
 #[global_allocator]
 static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;
+"
+
+/// **The plain run bundle's one file** (ADR-327 D9 as amended, #4246): as
+/// [`COMPTIME_BUNDLE_RUN_SOURCE`], with the allocator a program that counts
+/// nothing declares (`emit_program.nika`'s `EMIT_PROGRAM_PLAIN_HEAP`).
+comptime COMPTIME_BUNDLE_RUN_PLAIN_SOURCE: ref String = "// GENERATED: the library `nikaia run` links a program that counts nothing against.
+pub extern crate nikaia_std;
+pub extern crate winnow;
+pub extern crate winnow_grammar;
+
+#[global_allocator]
+static NIKAIA_HEAP: nikaia_std::block::Classes = nikaia_std::block::Classes;
 "
 
 /// The crates the bundle names: `std`, and what a `grammar` lowers to.
@@ -379,9 +394,16 @@ pub fn comptime_bundle_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBun
 	return comptime_bundle_recorded(ComptimeBundleFlavour::BuildTime, host)
 }
 
-/// **The bundle `nikaia run` links a program against.**
-pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBundle throws {
-	return comptime_bundle_recorded(ComptimeBundleFlavour::Run, host)
+/// **The bundle `nikaia run` links a program against**: the counting one,
+/// or the plain one where the program counts nothing (ADR-327 D9 as amended).
+pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](
+	counting: bool,
+	host: ref H,
+) -> ComptimeBundle throws {
+	if counting {
+		return comptime_bundle_recorded(ComptimeBundleFlavour::Run, host)
+	}
+	return comptime_bundle_recorded(ComptimeBundleFlavour::RunPlain, host)
 }
 
 /// **A bundle, built once and then found from its record without starting
@@ -579,6 +601,7 @@ fn comptime_bundle_bundle_text[H: ComptimeBundleHost](
 			cr_bundle_source()
 		},
 		ComptimeBundleFlavour::Run => COMPTIME_BUNDLE_RUN_SOURCE.clone(),
+		ComptimeBundleFlavour::RunPlain => COMPTIME_BUNDLE_RUN_PLAIN_SOURCE.clone(),
 	}
 	return (manifest, source, name)
 }
@@ -682,6 +705,7 @@ fn comptime_bundle_library(
 	let base = match flavour {
 		ComptimeBundleFlavour::BuildTime => "nikaia_bundle",
 		ComptimeBundleFlavour::Run => "nikaia_run_bundle",
+		ComptimeBundleFlavour::RunPlain => "nikaia_run_plain_bundle",
 	}
 	return f"{base}_{short}"
 }
@@ -699,6 +723,7 @@ fn comptime_bundle_bundle_dir[H: ComptimeBundleHost](
 	let kind = match flavour {
 		ComptimeBundleFlavour::BuildTime => "build-time-bundle",
 		ComptimeBundleFlavour::Run => "run-bundle",
+		ComptimeBundleFlavour::RunPlain => "run-plain-bundle",
 	}
 	return host.user_cache_dir().join(kind).join(short)
 }

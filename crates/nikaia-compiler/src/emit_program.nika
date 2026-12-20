@@ -370,10 +370,20 @@ impl EmitState {
 				passing.push("{}")
 			}
 		}
+		// **Counting only where the program can need the count** (ADR-327
+		// D9 as amended, #4244, #2379): plain `Classes` where `main` can
+		// start no child task and reads no `std::mem` count. A program
+		// lowered as a module and one skipping its frees at exit keep their
+		// own allocators.
+		let plain = !self.as_a_module()
+			&& !host.skip_free_at_exit()
+			&& host.counts_heap()
+			&& !emit_entry_counts_outside(self.own_contracts)
 		let entry = self.entry_point(
 			world,
 			host.overlaps_user_code(),
 			host.task_view(),
+			plain,
 			channel,
 			types,
 			passing,
@@ -382,9 +392,11 @@ impl EmitState {
 			return
 		}
 		out.push(entry)
-		// **The program's allocator is the system's**, counting what each
-		// task holds outside its block against its budget (ADR-327 D9, D10),
-		// with a free that `skip-free-at-exit:on` skips once `main` has ended
+		// **The program's allocator is `Classes`** (#3298), counting what
+		// each task holds outside its block against its budget (ADR-327 D9,
+		// D10) where the program can need it, and plain otherwise (D9 as
+		// amended, #4246), with a free that `skip-free-at-exit:on` skips once
+		// `main` has ended
 		// ([ADR-348](../../docs/specification/adr/adr-348.md) D1). Written
 		// here and not in `std`, which has no `unsafe` (ADR-218).
 		//
@@ -395,6 +407,8 @@ impl EmitState {
 		}
 		if host.skip_free_at_exit() {
 			out.push(emit_program_allocator())
+		} else if plain {
+			out.push(f"\n{EMIT_PROGRAM_PLAIN_HEAP}\n")
 		} else if host.counts_heap() {
 			out.push(f"\n{EMIT_PROGRAM_COUNTING_HEAP}\n")
 		}
@@ -406,6 +420,13 @@ impl EmitState {
 /// library it links declares the same allocator for both (#1844).
 pub comptime EMIT_PROGRAM_COUNTING_HEAP: ref String = "#[global_allocator]
 static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;"
+
+/// **The plain allocator a program declares** (ADR-327 D9 as amended,
+/// #4246): `Classes` without counting, where the program can start no child
+/// task and reads no count. `nikaia run` without Cargo blanks it as it does
+/// the counting one, and links the bundle that declares this one (#1844).
+pub comptime EMIT_PROGRAM_PLAIN_HEAP: ref String = "#[global_allocator]
+static NIKAIA_HEAP: nikaia_std::block::Classes = nikaia_std::block::Classes;"
 
 /// **The recursion limit at the root of every crate Nikaia generates**
 /// (#2714): rustc counts how deep winnow's one blanket `impl<F: FnMut>

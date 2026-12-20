@@ -1,0 +1,30 @@
+// A program that reads `std::mem::allocations` or `usage` keeps the counting
+// allocator (ADR-327 D9 as amended, #4244; ADR-400), here through a function
+// it calls: its `reaches` names `counts`. One that reads none runs on plain
+// `Classes` and pays nothing per allocation (#2379).
+use std::mem
+
+fn requests() -> i64 {
+	return mem::allocations()
+}
+
+fn built(n: i64) -> Vec[String] {
+	let mut xs: Vec[String] = []
+	for i in 0..<n {
+		xs.push(f"row {i}")
+	}
+	return xs
+}
+
+fn main() throws {
+	let before = requests()
+	let held = mem::usage()
+	let rows = built(100)
+	let after = requests()
+	println(f"requested: {after - before > 0}")
+	println(f"holds more: {mem::usage() > held}")
+	println(f"rows: {rows.len()}")
+	let still = requests()
+	let again = requests()
+	println(f"a read requests nothing: {again == still}")
+}

@@ -710,10 +710,15 @@ fn skip_free_at_exit_keeps_output_cleanups_and_status() {
         emit_program(&parsed, how).expect("the source lowers").rust
     };
     let default = lowered(Build::default());
-    // The default counts the heap per task (ADR-327 D9); skipping the free
-    // leaves it to the OS instead.
+    // The default declares `Classes`, counting nothing where the program
+    // starts no task and reads no count (ADR-327 D9 as amended, #2379);
+    // skipping the free leaves it to the OS instead.
     assert!(!default.contains("NikaiaHeap"), "{default}");
-    assert!(default.contains("block::Counting"), "{default}");
+    assert!(default.contains("block::Classes"), "{default}");
+    assert!(
+        default.contains("block::count_nothing_outside();"),
+        "{default}"
+    );
     assert!(!default.contains("main_ends"), "{default}");
     let skipped = lowered(on(Build::default()));
     assert!(skipped.contains("NikaiaHeap"), "{skipped}");

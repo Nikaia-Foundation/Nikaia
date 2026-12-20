@@ -52,7 +52,7 @@ use std::cell::{Cell, UnsafeCell};
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// A segment's size (D12, D15): a block is a chain of them up to the task's
 /// budget.
@@ -1535,12 +1535,33 @@ pub fn count(bytes: isize) {
     }
 }
 
+/// **Whether what a task holds outside its block is counted** (ADR-327 D9
+/// as amended, #4244, #4245): on until the program's entry says its
+/// allocator counts nothing ([`count_nothing_outside`]), which a program
+/// that can start no child task and reads no count does. Off, the hand-over,
+/// take-over and leftover below change nothing, so `outside` stays 0: with
+/// frees no longer counted, a take-over would only ever add.
+static OUTSIDE_COUNTED: AtomicBool = AtomicBool::new(true);
+
+/// **The program's allocator counts nothing** (ADR-327 D9 as amended,
+/// #4245): called once by the entry of a program built with plain
+/// [`Classes`], before `main`'s block is in place.
+pub fn count_nothing_outside() {
+    OUTSIDE_COUNTED.store(false, Ordering::Relaxed);
+}
+
+/// Whether [`count_nothing_outside`] has not been called.
+#[inline(always)]
+fn outside_counted() -> bool {
+    OUTSIDE_COUNTED.load(Ordering::Relaxed)
+}
+
 /// **A value of `size` bytes leaves the running task** (D9): sent, set
 /// into a shared value, or handed to a Rust owner.
 #[inline]
 pub fn hand_over(size: usize) {
     // A value of no size changes no count, and needs no block looked up.
-    if size != 0 {
+    if size != 0 && outside_counted() {
         count(-isize::try_from(size).unwrap_or(isize::MAX));
     }
 }
@@ -1552,6 +1573,9 @@ pub fn hand_over(size: usize) {
 /// and a value of no size changes no count.
 #[inline]
 pub fn take_over(size: usize) -> bool {
+    if !outside_counted() {
+        return true;
+    }
     let Some(block) = current() else {
         return true;
     };
@@ -1565,6 +1589,9 @@ pub fn take_over(size: usize) -> bool {
 /// **What the running task still holds outside** (D9) as it ends, taken
 /// off its block: its value's deep size, for whoever joins it.
 pub fn leftover() -> usize {
+    if !outside_counted() {
+        return 0;
+    }
     match current() {
         Some(block) => usize::try_from(block.outside.replace(0)).unwrap_or(0),
         None => 0,

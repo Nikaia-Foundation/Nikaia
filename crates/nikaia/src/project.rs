@@ -940,7 +940,9 @@ fn ran_key(settings: &Settings, allowlist: Option<&Path>) -> Option<std::string:
     if crate::run_fast::cargo_sets_linker_or_flags(triple.triple()) {
         return None;
     }
-    let bundle = crate::comptime_run::run_bundle().ok()?;
+    // The plain bundle's stamp: most programs link that one, and both are
+    // built from the same `std` (ADR-327 D9 as amended).
+    let bundle = crate::comptime_run::run_bundle(false).ok()?;
     let mut key = std::format!(
         "{}\n{}\n{}\n{settings:?}\n{allowlist:?}\n",
         crate::compiler_identity(),
