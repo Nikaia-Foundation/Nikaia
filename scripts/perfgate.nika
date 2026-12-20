@@ -2,7 +2,7 @@
 // counted against the last recorded baseline, by the machine's hardware
 // counter where it has one, under callgrind otherwise.
 //
-//     nikaia run scripts/perfgate.nika [-- --only TEXT] [--bless]
+//     nikaia run scripts/perfgate.nika [-- --only TEXT[,TEXT...]] [--bless]
 //         [--baseline FILE] [--work DIR]
 //
 // Reads `benches/perf.baseline` (or FILE), runs its `build` lines in order
@@ -28,8 +28,9 @@
 // `--bless` writes every counted row's count and output digest back into the
 // baseline (comments and `build` lines kept), and exits 0: after an intended
 // change, a new row, or a toolchain (rustc, valgrind) update, in the same
-// commit. `--only TEXT` counts only the rows whose name contains TEXT (and
-// still runs every build line).
+// commit. `--only TEXT` counts only the rows whose name contains TEXT, or
+// one of several TEXTs written with commas between (the driver's short
+// check, scripts/drive.nika), and still runs every build line.
 //
 // Counts, never a clock (docs/measuring.md): the same binary's time moves
 // 1.4-1.9x between days, its instruction count does not.
@@ -451,7 +452,13 @@ fn main() throws {
 	let mut red: Vec[String] = []
 	let mut stale: Vec[String] = []
 	for row in rows {
-		if !only.is_empty() && !row.name.contains(only) { continue }
+		if !only.is_empty() {
+			let mut named = false
+			for text in only.split(",") {
+				if row.name.contains(text) { named = true }
+			}
+			if !named { continue }
+		}
 		let c = count(row, repo, work, fill(row.command, repo, work, nikaia), perf, tool)
 		let mut recorded = 0
 		if first {
