@@ -300,9 +300,11 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 }
 
 /// The new engine's line on a query with uninterpreted functions `apps`
-/// (ADR-solver-euf-v1 D3, D5): a *proved* is its log replayed by
-/// `sv_check`, congruence included; a model is evaluated on the assertions
-/// and on every function table (`sv_uf_tables_hold`).
+/// (ADR-solver-euf-v1 D3, D4, D5), in the combination's rounds
+/// (`sv_euf_engine`): a *proved* is its log replayed by `sv_check`,
+/// congruence included, on the query re-derived with the round's interface
+/// equalities; a model is evaluated on the assertions and on every
+/// function table (`sv_uf_terms_hold`).
 fn sv_euf_line(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
@@ -315,11 +317,20 @@ fn sv_euf_line(
 	apps: ref Vec[SvUfTerm],
 	unames: ref collections::BTreeSet[String],
 ) -> String {
-	let run = sv_smt_engine_euf(arena, facts, goal, budget, theory, reals, settings, apps, unames)
+	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings.clone(), apps, unames)
 		?? return f"unknown (settings {settings}) 0"
+	let run = done.run
+	if done.why == "budget" {
+		return f"unknown (combination, budget) {run.work}"
+	}
 	let answer = match run.driven {
-		SvDriven::Proved(query, steps) => {
-			let verdict = sv_check(query, steps)
+		SvDriven::Proved(_, steps) => {
+			let mut scratch = arena.clone()
+			let mut why = lg_why()
+			let all = sv_euf_facts(scratch, facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
+			let cnf = sv_cnf_euf(scratch, all, goal, reals, apps, unames, why)
+				?? return f"wrong (query not re-derived) {run.work}"
+			let verdict = sv_check(cnf.query, steps)
 			if !verdict.ok {
 				f"wrong (log rejected at {verdict.step}: {verdict.reason})"
 			} else if status == "sat" {

@@ -140,9 +140,10 @@ impl[T: SvTh] SvUf[T] {
 		return SvChecked::Conflict(self.clause((lit as u32) ^ 1, x, y, book))
 	}
 
-	/// The value of each node's class over the arithmetic's `values`, or
-	/// `null` where two arithmetic members of a class disagree.
-	fn class_values(ref self, values: ref collections::BTreeMap[String, i64]) -> Vec[i64]? {
+	/// The value of each node's class over the arithmetic's `values`; where
+	/// two arithmetic members of a class disagree, `null` if `strict`, else
+	/// the first member's value.
+	fn class_values(ref self, values: ref collections::BTreeMap[String, i64], strict: bool) -> Vec[i64]? {
 		let n = self.eg.nodes()
 		let mut top: i64 = 0
 		for (_, v) in values {
@@ -164,7 +165,7 @@ impl[T: SvTh] SvUf[T] {
 					of_rep.insert(r, v)
 				},
 				w => {
-					if w != v {
+					if strict && w != v {
 						return null
 					}
 				},
@@ -190,12 +191,29 @@ impl[T: SvTh] SvUf[T] {
 	/// or `null` where a function table or a disequality fails on them.
 	fn merged(ref self) -> collections::BTreeMap[String, i64]? {
 		let mut values = self.inner.model()
-		let by_node = self.class_values(values) ?? return null
+		let by_node = self.class_values(values, true) ?? return null
 		for (i, v) in by_node.iter().enumerate() {
 			values.insert(self.names[self.col_of[i] as i64].clone(), v)
 		}
 		if !sv_uf_tables_hold(self.apps, self.names, values) {
 			return null
+		}
+		return values
+	}
+
+	/// The values the combination reads where `merged` fails (D4): the
+	/// arithmetic's, each column outside it given its class's value. They
+	/// break a function table, and the line rejects them as a model; the
+	/// table they break names the interface equalities of the next round
+	/// (`sv_euf_split`).
+	fn relaxed(ref self) -> collections::BTreeMap[String, i64] {
+		let mut values = self.inner.model()
+		let by_node = self.class_values(values, false) ?? return values
+		for (i, v) in by_node.iter().enumerate() {
+			let col = self.col_of[i] as i64
+			if !self.arith[col] {
+				values.insert(self.names[col].clone(), v)
+			}
 		}
 		return values
 	}
@@ -292,8 +310,9 @@ impl[T: SvTh] SvTh for SvUf[T] {
 		self.inner.backtrack(level)
 	}
 
-	/// The arithmetic's check; a final one passes only where the merged
-	/// values make every function a function (D5).
+	/// The arithmetic's check; a final one keeps the merged values where
+	/// they make every function a function (D5), else the relaxed ones,
+	/// which no model check passes and the combination splits on (D4).
 	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
 		let got = self.inner.check(final, limit, book)
 		if !final {
@@ -305,7 +324,7 @@ impl[T: SvTh] SvTh for SvUf[T] {
 				return got
 			},
 		}
-		self.values = self.merged() ?? return SvChecked::Unknown(LgUnknown::OutsideTheTheory)
+		self.values = self.merged() ?? self.relaxed()
 		return SvChecked::Consistent
 	}
 
@@ -358,6 +377,140 @@ fn sv_uf_terms_hold(apps: ref Vec[SvUfTerm], model: ref LgModel) -> bool {
 	return true
 }
 
+// --- The combination with the arithmetic (ADR-solver-euf-v1 D4) ---
+
+/// The rounds of the combination: D28's, its budget shared.
+fn sv_euf_rounds() -> i64 {
+	return sv_nl_rounds()
+}
+
+/// Two columns whose equality the combination hands to both theories.
+struct SvPair {
+	x: String,
+	y: String,
+}
+
+/// An answer of the combination: the run, the pairs whose interface
+/// equalities it added, and `"budget"` where the rounds ran out.
+struct SvEufRun {
+	run: SvEngineRun,
+	pairs: Vec[SvPair],
+	why: String,
+}
+
+/// `facts` with the interface equality of every pair of `pairs` pushed
+/// onto `arena`: `(or (= x y) (not (= x y)))`, a tautology whose atom the
+/// e-graph watches and the arithmetic reads through its bounds (D4).
+fn sv_euf_facts(mut arena: TermArena, facts: ref Vec[i64], pairs: ref Vec[SvPair]) -> Vec[i64]? {
+	let mut all = facts.clone()
+	for p in pairs {
+		let eq = sv_lvv(arena, "=", p.x.clone(), p.y.clone()) ?? return null
+		let ne = arena.not(eq)
+		all.push(arena.or([eq, ne]))
+	}
+	return all
+}
+
+/// The pairs a model's failed function tables name: where two
+/// applications of one function to arguments of equal values have values
+/// that differ, each of the two is paired with every application of its
+/// function, by each pair of distinct argument columns and by the pair of
+/// the applications (D4). One model broken names all its rivals at once,
+/// not the one it met.
+fn sv_euf_split(apps: ref Vec[SvUfTerm], model: ref LgModel) -> Vec[SvPair] {
+	let mut out: Vec[SvPair] = []
+	let mut first: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut broken: collections::BTreeSet[i64] = collections::BTreeSet()
+	for (i, app) in apps.iter().enumerate() {
+		let mut key = app.func.clone()
+		for arg in app.args {
+			key = key + f",{model.values.get(arg) ?? 0}"
+		}
+		match first.get(key) {
+			null => {
+				first.insert(key, i)
+			},
+			j => {
+				let v = model.values.get(app.name) ?? 0
+				let w = model.values.get(apps[j].name) ?? 0
+				if v != w {
+					broken.insert(i)
+					broken.insert(j)
+				}
+			},
+		}
+	}
+	for i in broken {
+		let app = apps[i].clone()
+		for other in apps {
+			if other.func != app.func || other.name == app.name {
+				continue
+			}
+			for k in 0..<app.args.len() {
+				if app.args[k] != other.args[k] {
+					out.push(sv_pair(other.args[k].clone(), app.args[k].clone()))
+				}
+			}
+			out.push(sv_pair(other.name.clone(), app.name.clone()))
+		}
+	}
+	return out
+}
+
+/// The pair of `x` and `y`.
+fn sv_pair(x: String, y: String) -> SvPair {
+	return SvPair { x: x, y: y }
+}
+
+/// The search on `facts` with the applications `apps`, in rounds (D4): a
+/// model whose function tables fail names pairs of columns whose interface
+/// equalities the next round adds, until a proof, a model that holds on the
+/// facts and every table, a round that adds no pair or the rounds' end.
+fn sv_euf_engine(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	theory: String,
+	reals: ref collections::BTreeSet[String],
+	settings: String,
+	apps: ref Vec[SvUfTerm],
+	unames: ref collections::BTreeSet[String],
+) -> SvEufRun? {
+	let mut pairs: Vec[SvPair] = []
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut work = 0
+	for _ in 0..<sv_euf_rounds() {
+		let mut scratch = arena.clone()
+		let all = sv_euf_facts(scratch, facts, pairs) ?? return null
+		let run = sv_smt_engine_euf(scratch, all, goal, budget, theory.clone(), reals, settings.clone(), apps, unames)
+			?? return null
+		work += run.work
+		let model = match run.driven {
+			SvDriven::Answer(LgAnswer::Refuted { model }) => model.clone(),
+			else => {
+				return SvEufRun { run: sv_nl_worked(run, work), pairs: pairs, why: "" }
+			},
+		}
+		if lg_verify_model(arena, facts, goal, model) && sv_uf_terms_hold(apps, model) {
+			return SvEufRun { run: sv_nl_worked(run, work), pairs: pairs, why: "" }
+		}
+		let mut added = 0
+		for p in sv_euf_split(apps, model) {
+			let key = f"{p.x} {p.y}"
+			if !seen.contains(key) && !seen.contains(f"{p.y} {p.x}") {
+				seen.insert(key)
+				pairs.push(p)
+				added += 1
+			}
+		}
+		if added == 0 {
+			break
+		}
+	}
+	return SvEufRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), pairs: pairs, why: "budget" }
+}
+
 // --- Tests: queries with uninterpreted functions answered by the new
 // engines, each answer checked (a log replayed by congruence, a model on
 // its function tables) ---
@@ -399,10 +552,28 @@ test "uninterpreted functions are answered with checked answers" {
 			"integer",
 			"(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (= x y))(assert (> (g x) (g y)))(check-sat)",
 		),
+		(
+			"bounds",
+			"(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (<= x y))(assert (<= y x))(assert (> (g x) (g y)))(check-sat)",
+		),
+		(
+			"apart",
+			"(set-info :status sat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (<= 0 x))(assert (<= x 1))(assert (<= 0 y))(assert (<= y 1))(assert (> (g x) (+ (g y) 1)))(check-sat)",
+		),
+		(
+			"sum",
+			"(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (= (+ x 1) (+ y 1)))(assert (not (= (g x) (g y))))(check-sat)",
+		),
+		(
+			"choice",
+			"(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(assert (= (g (ite (> x 0) x 1)) 1))(assert (= x 0))(assert (not (= (g 1) 1)))(check-sat)",
+		),
 	])
-	// `integer` needs `g(x) = g(y)` in the arithmetic, which the e-graph
-	// knows by congruence: the combination of D4, not built yet, so it is
-	// unknown, never wrong.
+	// `integer`, `bounds` and `sum` need `g(x) = g(y)` in the arithmetic,
+	// which the e-graph knows by congruence once `x = y` is an atom: the
+	// combination's interface equalities (D4) carry it, a round each.
+	// Fourier-Motzkin finds no integer values for `g` and stays unknown,
+	// as it does without functions (`sv_theory.nika`): never wrong.
 	let expected = [
 		"congruence new: proved 0",
 		"congruence new-fm: proved 0",
@@ -419,9 +590,21 @@ test "uninterpreted functions are answered with checked answers" {
 		"case new: proved 1",
 		"case new-fm: proved 1",
 		"case new-simplex: proved 1",
-		"integer new: unknown (theory) 4",
+		"integer new: proved 4",
 		"integer new-fm: unknown (no contradiction) 2",
-		"integer new-simplex: unknown (theory) 4",
+		"integer new-simplex: proved 4",
+		"bounds new: proved 4",
+		"bounds new-fm: unknown (no contradiction) 2",
+		"bounds new-simplex: proved 4",
+		"apart new: refuted 14",
+		"apart new-fm: unknown (no contradiction) 2",
+		"apart new-simplex: refuted 14",
+		"sum new: proved 0",
+		"sum new-fm: proved 0",
+		"sum new-simplex: proved 0",
+		"choice new: proved 10",
+		"choice new-fm: proved 27",
+		"choice new-simplex: proved 10",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
