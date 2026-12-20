@@ -1,9 +1,10 @@
 // crates/nikaia-std/src/time.nika
 //
 // `std::time`'s clocks, written in Nikaia: the trait a clock implements and
-// the real clock (ADR-steps-v1 D5, D7). The span of time, the readings and
-// the waits are Rust, in `time_platform.rs`, which includes what this lowers
-// to (ADR-platform-layer-v1).
+// the real clock (ADR-steps-v1 D5, D7), and on `wasm32-unknown` the reading
+// of the monotonic clock, `HostInstant` (#4291). The span of time, the
+// platform's readings and the waits are Rust, in `time_platform.rs`, which
+// includes what this lowers to (ADR-platform-layer-v1).
 
 use std::time
 
@@ -39,5 +40,86 @@ impl Clock for Real {
 	/// Waits out `span` of real time, as `time::sleep` does.
 	fn sleep(self, span: time::Duration) {
 		time::sleep(span)
+	}
+}
+
+/// **A reading of the host's monotonic clock: `time::Instant` on
+/// `wasm32-unknown`** (#4291, ADR-368 D1). That target has no clock of its
+/// own, so a reading is the span since the host's origin that
+/// `env.nikaia_monotonic` (`performance.now()`) hands over; on every other
+/// target `time::Instant` is the language below's, and this type goes
+/// unused. It never goes back and means something only within the instance
+/// that read it.
+pub struct HostInstant {
+	at: time::Duration,
+}
+
+/// **A host's reading in milliseconds, as a span** (#4291): whole
+/// microseconds, rounded down, and zero for a reading that is not above
+/// zero, so a wall clock set before the Unix epoch reads zero, as
+/// `time::since_epoch` says.
+fn host_span(millis: f64) -> time::Duration sync {
+	if !(millis > 0.0) {
+		return 0.micros()
+	}
+	return (millis * 1000.0).truncating_i64().micros()
+}
+
+/// **`time::since_epoch()` on `wasm32-unknown`** (#4291): the host's wall
+/// clock, `env.nikaia_wall` (`Date.now()`), as the span since the Unix
+/// epoch.
+pub fn host_since_epoch() -> time::Duration sync {
+	return host_span(time::host_wall())
+}
+
+impl HostInstant {
+	/// `time::now()` on `wasm32-unknown`: the host's monotonic clock, read.
+	pub fn now() -> HostInstant sync {
+		return HostInstant { at: host_span(time::host_monotonic()) }
+	}
+
+	/// How long ago the reading was: the span from it to now.
+	pub fn elapsed(self) -> time::Duration sync {
+		return HostInstant::now().span_from(self)
+	}
+
+	/// The span from `earlier` to this reading, or zero where this one is
+	/// earlier: what `i.since(earlier)` and `i - earlier` give on this
+	/// target. Not named `since`, since a method of the type's own would hide
+	/// the trait's `since` the program calls, which takes the reading by
+	/// value.
+	pub fn span_from(self, earlier: HostInstant) -> time::Duration sync {
+		if self.at < earlier.at {
+			return 0.micros()
+		}
+		return self.at - earlier.at
+	}
+
+	/// The reading `span` later: `i + span`.
+	pub fn plus(self, span: time::Duration) -> HostInstant sync {
+		return HostInstant { at: self.at + span }
+	}
+
+	/// The reading `span` earlier: `i - span`, which stops the program where
+	/// it would fall before the clock's origin, as the language below's
+	/// instant does.
+	pub fn minus(self, span: time::Duration) -> HostInstant sync {
+		if span > self.at {
+			panic(f"an instant is before the clock's start: {span.in_micros()} µs before it")
+		}
+		return HostInstant { at: self.at - span }
+	}
+}
+
+impl Eq for HostInstant {
+	fn eq(self, other: HostInstant) -> bool {
+		return self.at == other.at
+	}
+}
+
+/// Readings order as the clock ran: the earlier one first.
+impl Ord for HostInstant {
+	fn compare(self, other: HostInstant) -> Ordering {
+		return self.at.compare(other.at)
 	}
 }

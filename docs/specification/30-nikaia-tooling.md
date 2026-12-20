@@ -1052,6 +1052,17 @@ code never asks for random bytes; what asks is a `HashMap` or a grammar that
 interns. The keys are drawn once per instance, so they are new after
 `shutdown` and `init`, and never written into the `.wasm` (#276).
 
+The target has no clock of its own either. A module whose code reads the
+monotonic clock (`time::now`, `Instant::elapsed`) imports
+`env.nikaia_monotonic()`, and one that reads the wall clock
+(`time::since_epoch`) imports `env.nikaia_wall()`; each returns milliseconds
+as an `f64`, and a module that reads no clock imports neither. The `.js`
+supplies both in `load`, always: `performance.now()` and `Date.now()`, and a
+host that loads the `.wasm` without the `.js` supplies whichever the module
+imports the same way. A `time::Instant` there is a reading of the first,
+kept in whole microseconds: it never goes back and means something only
+within the instance ([ADR-368](adr/adr-368.md) D1, #4291).
+
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
 `<PREFIX>_E_PANICKED` and the message and `.nika` site the panic hook wrote
@@ -1063,8 +1074,9 @@ heap the trap interrupted; a handle made before the reset is dead
 Until 17.2 has its `wasm32` rows and the Promise bridge is built, such a
 library builds only the entry points that touch nothing outside memory: one
 whose ledger entry (13.5) is `sync` and whose `touches` names no `file(path)`,
-`stdin`, `stdout`, `stderr`, `args`, `socket`, `clock`, `env` or `process(p)`
-(`lock`, `handle(p)` and `channel(p)` are memory). Any other entry point is
+`stdin`, `stdout`, `stderr`, `args`, `socket`, `env` or `process(p)`
+(`lock`, `handle(p)` and `channel(p)` are memory; `clock` has its row, read
+from the host). Any other entry point is
 refused at its declaration with `NK1404`, which names the target, the resource
 and the call that reaches it, and says that the rows of 17.2 are not built for
 this target; a pausing one is refused with the same code, naming the Promise
@@ -1943,7 +1955,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
 ### 17.2. Availability by Target
 Some modules are available, or behave restrictively, depending on the target. *Note (2026-12-01): this section also depended on the build option `user_parallelism`, removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
-**`wasm32-unknown` has rows only for `std::fs` and `std::thread` so far.** Standard input and output, `net`, `process`, `env` and the clock have none yet. Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource, and every pausing entry point while the Promise bridge is missing; an entry point that is `sync` and touches only memory builds ([ADR-284](adr/adr-284.md) D36).
+**`wasm32-unknown` has rows only for `std::fs`, `std::thread` and the clock so far.** Standard input and output, `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` pauses, so it waits for the Promise bridge. Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource, and every pausing entry point while the Promise bridge is missing; an entry point that is `sync` and touches only memory builds ([ADR-284](adr/adr-284.md) D36).
 
 **A target without an operating system** is one more column of this section. `user-pool` is one on it. `fs`, `net`, `process`, threads and memory mapping do not exist on it, and neither does the `http` package, which is built on `net`. Everything the language itself is carries over: `async`, a free task as a coroutine, the four doors, `Cleanup`, `Seen`, grammars, `comptime` and Chapter 16's assembly. The emitted Rust is `no_std`, the executor is the target's with interrupts as wakers, an interrupt handler is a `fn() sync` that touches no lock, a lock is a critical section the length of its block, and a build may forbid allocation after start.
 

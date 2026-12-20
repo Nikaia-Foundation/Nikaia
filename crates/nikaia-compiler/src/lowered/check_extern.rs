@@ -165,7 +165,7 @@ impl CheckState {
     }
 }
 
-pub(crate) fn ext_outside_memory(kind: &str) -> bool { kind == "file" || kind == "stdin" || kind == "stdout" || kind == "stderr" || kind == "args" || kind == "socket" || kind == "clock" || kind == "env" || kind == "process" }
+pub(crate) fn ext_outside_memory(kind: &str) -> bool { kind == "file" || kind == "stdin" || kind == "stdout" || kind == "stderr" || kind == "args" || kind == "socket" || kind == "env" || kind == "process" }
 
 pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {
     let mut found: Vec<CheckFinding> = vec![];

@@ -187,6 +187,10 @@ rustix = { version = "1", default-features = false, features = ["event", "fs", "
 # (ADR-218).
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 host-random = { path = "../unsafe/host-random" }
+# **The clocks on `wasm32-unknown` come from the host** (#4291): the imports
+# `env.nikaia_monotonic` and `env.nikaia_wall`, which the `.js` supplies;
+# `time::Instant` there is `time.nika`'s `HostInstant` over them (ADR-218).
+host-clock = { path = "../unsafe/host-clock" }
 
 # **No build dependencies, and that is the point** (ADR-002 D4). This crate used
 # to build the Stage 0 compiler to lower its own `src/*.nika`, which meant Cargo

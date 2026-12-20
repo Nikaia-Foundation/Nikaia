@@ -7859,6 +7859,26 @@ sync = true
 touches = []
 signature = "(since: time::Duration) -> String"
 
+# **The host's clocks in milliseconds** (#4291): platform primitives
+# (ADR-platform-layer-v1 D2), one call each. On `wasm32-unknown` the imports
+# `env.nikaia_monotonic` (`performance.now()`) and `env.nikaia_wall`
+# (`Date.now()`), which the library's `.js` supplies (Part III 15.3); there
+# `time::Instant` is `time.nika`'s `HostInstant` over the first, and
+# `time::since_epoch` reads the second. Not `std`'s surface: the clock's.
+[fn."time::host_monotonic"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> f64"
+
+[fn."time::host_wall"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> f64"
+
 # The span since the run's first reading of the monotonic clock: what
 # `time::Real`'s `now` reads (ADR-steps-v1 D5). `std`'s own.
 [fn."time::since_start"]
