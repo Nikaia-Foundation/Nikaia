@@ -1190,7 +1190,7 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
     }
 
     fn cached_holes(&self) -> std::collections::BTreeMap<(i64, String), Expr> {
-        self.cached_holes()
+        crate::Parsed::cached_holes(self)
             .into_iter()
             .map(|((site, text), expr)| ((site as i64, text), expr))
             .collect()
@@ -1199,11 +1199,11 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
     fn cached_kept_calls(
         &self,
     ) -> std::collections::BTreeMap<(String, i64), nikaia_compiler::emit_state::EmitKeptCall> {
-        self.cached_kept_calls()
+        crate::Parsed::cached_kept_calls(self)
             .into_iter()
-            .map(|((name, arity), (names, call))| {
+            .map(|(key, (names, call))| {
                 (
-                    (name, arity as i64),
+                    key,
                     nikaia_compiler::emit_state::EmitKeptCall { names, call },
                 )
             })
