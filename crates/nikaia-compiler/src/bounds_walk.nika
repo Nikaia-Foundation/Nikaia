@@ -56,6 +56,10 @@ pub struct BoundsContext {
 	/// [`CheckFacts::simd_loads`]: a vector's load, by the called path's
 	/// node, with the bytes it reads (minus the most, for a `Lanes`).
 	pub simd_loads: collections::BTreeMap[i64, i64],
+	/// [`CheckFacts::simd_lanes`]: a lane read of a byte vector whose lanes
+	/// the checker proved at most `c`, by the method call's node, with `c`
+	/// (ADR-377 D10, #4299).
+	pub simd_lanes: collections::BTreeMap[i64, i64],
 	/// Every shift whose count is not a literal, by the byte its operator
 	/// starts at, with the shifted value's type (ADR-prover-walk-v1 D6).
 	pub shifts: collections::BTreeMap[i64, String],
@@ -3818,6 +3822,12 @@ fn bounding_range_shaped(
 			}
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
+			// **A lane read of a vector proved at most `c` is a number from 0
+			// to `c`** (ADR-377 D10, #4299): the checker's proof.
+			let lane_most: i64? = context.simd_lanes[node_key(expr)]
+			if lane_most != null {
+				return Range { lo: 0, hi: lane_most }
+			}
 			if args.is_empty() {
 				let name = words.resolve(method)
 				if name == "len" {

@@ -1,0 +1,51 @@
+// A `let mut` byte vector assigned one value not proved below the lanes has
+// no bound, even where a lookup by it stands before that assignment
+// (ADR-377 D10, #4299): `NK1298` as for any unproved index.
+use std::simd
+
+fn before(table: simd::Fixed[u8, 16], raw: simd::Fixed[u8, 16]) -> u8 sync {
+    let mut idx: simd::Fixed[u8, 16] = simd::splat(0)
+    let mut sum: u8 = 0
+    for _ in 0..<2 {
+        sum = sum | table.lookup(idx).lane(0)
+        idx = raw
+    }
+    return sum
+}
+
+fn after(table: simd::Fixed[u8, 16], raw: simd::Fixed[u8, 16]) -> u8 sync {
+    let mut idx: simd::Fixed[u8, 16] = simd::splat(0)
+    idx = raw
+    return table.lookup(idx).lane(0)
+}
+
+// The `t` assigned is not the proved one outside the loop: the assignment
+// is held to the bound where it stands, and the lookup before it is refused.
+fn shadowed(table: simd::Fixed[u8, 16], raw: simd::Fixed[u8, 16]) -> u8 sync {
+    let t: simd::Fixed[u8, 16] = simd::splat(1)
+    let mut idx: simd::Fixed[u8, 16] = simd::splat(0)
+    let mut sum: u8 = t.lane(0)
+    for _ in 0..<2 {
+        sum = sum | table.lookup(idx).lane(0)
+        let t = raw
+        idx = t
+    }
+    return sum
+}
+
+fn spoil(mut v: simd::Fixed[u8, 16]) sync {
+    v = simd::splat(200)
+}
+
+// A change that is no assignment keeps no bound, before it as after it.
+fn handed(table: simd::Fixed[u8, 16]) -> u8 sync {
+    let mut idx: simd::Fixed[u8, 16] = simd::splat(0)
+    let first = table.lookup(idx).lane(0)
+    spoil(idx)
+    return first | table.lookup(idx).lane(0)
+}
+
+fn main() throws {
+    let table: simd::Fixed[u8, 16] = simd::splat(1)
+    println(f"{before(table, table)} {after(table, table)} {shadowed(table, table)} {handed(table)}")
+}

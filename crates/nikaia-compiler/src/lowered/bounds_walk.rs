@@ -19,6 +19,7 @@ pub struct BoundsContext {
     pub std_receivers: collections::BTreeMap<i64, String>,
     pub wide_calls: collections::BTreeMap<i64, String>,
     pub simd_loads: collections::BTreeMap<i64, i64>,
+    pub simd_lanes: collections::BTreeMap<i64, i64>,
     pub shifts: collections::BTreeMap<i64, String>,
     pub divisions: collections::BTreeMap<i64, String>,
     pub given: collections::BTreeMap<String, Range>,
@@ -2067,6 +2068,8 @@ pub(crate) fn bounding_range_shaped<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let lane_most: Option<i64> = (*nikaia_std::index::get(&context.simd_lanes, &(node_key(expr)))).copied();
+            if lane_most.is_some() { return Some(Range { lo: Some(0), hi: std::convert::identity(lane_most) }); }
             if args.is_empty() {
                 let name = words.resolve(method);
                 if name == "len" { return Some(Range { lo: Some(0), hi: None }); }

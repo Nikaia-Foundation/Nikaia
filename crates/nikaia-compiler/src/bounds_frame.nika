@@ -191,6 +191,7 @@ fn frame_context(
 		std_receivers: std_receivers.clone(),
 		wide_calls: collections::BTreeMap(),
 		simd_loads: simd_loads.clone(),
+		simd_lanes: collections::BTreeMap(),
 		shifts: collections::BTreeMap(),
 		divisions: collections::BTreeMap(),
 		given: collections::BTreeMap(),
