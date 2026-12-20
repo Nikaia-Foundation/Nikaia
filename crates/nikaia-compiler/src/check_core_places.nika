@@ -2927,6 +2927,7 @@ fn check_core_index_of(
 	// **A sequence keeps its `T` and its abort** (ADR-collections-v4 D14).
 	if check_core_places_a_list(b) && args.len() > 0 {
 		state.facts.list_indices.insert(id_of(base) as i64)
+		state.facts.sequence_indices.insert(id_of(base) as i64)
 		// **An element of a whole-number type is a number of the bounds
 		// walk** (ADR-prover-walk-v1 D5), read through its path as a field is (D17).
 		match args[0] {

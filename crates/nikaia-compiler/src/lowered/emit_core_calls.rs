@@ -952,6 +952,34 @@ impl EmitState {
             return Ok(());
         }
         let raw_call = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.raw_calls, &(node_key(func))), || "");
+        if (raw_call == "raw::address" || raw_call == "raw::address_mut") && args.len() == 1 {
+            match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+                Expr::Index { base, index, .. } => {
+                    let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                    if !self.facts.sequence_indices.contains(&node_key(base)) || self.slices(index) {
+                        self.emit_core_call_unwrapped(world, walk, out, host, func, args, config, depth, flow, scope)?;
+                        return Ok(());
+                    }
+                    let writes = raw_call == "raw::address_mut";
+                    if writes {
+                        out.push("nikaia_std::raw::element_address_mut(&mut ");
+                        match base {
+                            Expr::Variable(name, _) => {
+                                let name = *name;
+                                if self.changes_in_place(&scope.function, &emit_text(world, name)) { out.push("*"); }
+                            },
+                            _ => { },
+                        }
+                    } else { out.push("nikaia_std::raw::element_address(&"); }
+                    self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
+                    out.push(", (");
+                    self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
+                    out.push(") as usize)");
+                    return Ok(());
+                },
+                _ => { },
+            }
+        }
         let allocates = raw_call == "raw::alloc" || raw_call == "raw::alloc_in";
         if allocates { out.push("{ let __room = "); } else if raw_call == "raw::free" { out.push("{ let __block = "); }
         self.emit_core_call_unwrapped(world, walk, out, host, func, args, config, depth, flow, scope)?;
@@ -3872,8 +3900,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple288128| {
-        let (i, word) = __nikaia_tuple288128;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple289563| {
+        let (i, word) = __nikaia_tuple289563;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

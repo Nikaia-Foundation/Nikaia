@@ -1809,6 +1809,20 @@ fn check_core_call_named_call[H: CheckHost](
 	// (ADR-pointers-v1 D2).
 	if name == "raw::address" || name == "raw::address_mut" || name == "raw::from_address" {
 		state.a_pointer_operation_outside_unsafe(name, span)
+		// **An element's address is the run's, moved to it** (D2): `p.offset(1)`
+		// of `raw::address_mut(buf[0])` reaches `buf[1]`, so the emitter gives
+		// the pointer the whole run's provenance, not one element's (D11:
+		// Miri's Stacked Borrows refuses a write past a borrow of one
+		// element). Whether the place is an element of a `Vec` or an `Array`
+		// it reads from `sequence_indices`, filled when the argument is typed.
+		if name != "raw::from_address" {
+			// `raw::address[T](..)`: the path its types fill, as for `raw::alloc`.
+			let called = match func {
+				Expr::Index { base: path, .. } => id_of(path),
+				else => id_of(func),
+			}
+			state.facts.raw_calls.insert(called as i64, name.clone())
+		}
 	}
 	// **Raw memory is made and given back inside `unsafe`** (ADR-pointers-v1
 	// D2, D7), and the emitter writes the block's header around the call.
