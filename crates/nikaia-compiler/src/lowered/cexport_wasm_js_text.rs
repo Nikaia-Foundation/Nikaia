@@ -423,6 +423,19 @@ function $close(object) {
   }
 }
 
+/**
+ * The module's random source (#276, ADR-284 D22): getrandom's custom backend
+ * imports it as env.nikaia_random(ptr, len), and it fills those bytes of the
+ * module's memory with crypto.getRandomValues, at most 65536 bytes a call.
+ */
+function $random(at, length) {
+  const start = at >>> 0;
+  const end = start + (length >>> 0);
+  for (let from = start; from < end; from += 65536) {
+    crypto.getRandomValues(new Uint8Array($wasm.memory.buffer, from, Math.min(65536, end - from)));
+  }
+}
+
 function $start(instance) {
   $wasm = instance.exports;
   $epoch += 1;

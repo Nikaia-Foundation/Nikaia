@@ -431,7 +431,9 @@ impl CxWasmJs {
 		return out
 	}
 
-	/// The imports `load()` supplies: per callback shape, the function that
+	/// The imports `load()` supplies: the module's random source
+	/// `env.nikaia_random` (#276), which every module imports, and per
+	/// callback shape, the function that
 	/// decodes what the module lends, calls the host's function and hands its
 	/// answer back.
 	fn imports(ref self) -> String {
@@ -463,7 +465,7 @@ impl CxWasmJs {
 			lines.push(f"  __nikaia_back_{at}: ({params.join(", ")}) => $back(ctx, {zero}, {run}),")
 			at += 1
 		}
-		return f"const $IMPORTS = {{ nikaia: {{\n{lines.join("\n")}\n}} }};\n"
+		return f"const $IMPORTS = {{ env: {{ nikaia_random: $random }}, nikaia: {{\n{lines.join("\n")}\n}} }};\n"
 	}
 
 	/// One entry point: a function, or a handle's constructor, method or

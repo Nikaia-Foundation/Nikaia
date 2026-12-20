@@ -1,0 +1,87 @@
+/// A library for `wasm32-unknown` whose entry point parses with a grammar
+/// runs under node (#276): the grammar's interner hashes with `ahash`, which
+/// asks `getrandom` for its seed, and on this target getrandom's custom
+/// backend takes it from the host through the import `env.nikaia_random`,
+/// which the generated `.js` supplies. Without it the module does not link.
+/// Where node or the target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"grammar Names {",
+		"\trule WS = \" \"* -> { }",
+		"\tentry rule count -> i64 = ns:ident+ eof -> { ns.len() }",
+		"}",
+		"",
+		"pub extern fn words(text: ref String) -> i64 sync {",
+		"\tlet input = Bytes(text.bytes().collect())",
+		"\treturn Names::count(input) catch { -1 }",
+		"}",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as gr from './target/nikaia/c-library/gr.js';",
+		"const bytes = await readFile('target/nikaia/c-library/gr.wasm');",
+		"const m = new WebAssembly.Module(bytes);",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name + ' ' + i.kind).join(' '));",
+		"await gr.load(bytes);",
+		"console.log('words: ' + gr.words('ab cd ab'));",
+		"console.log('not words: ' + gr.words('ab +'));",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"gr\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}

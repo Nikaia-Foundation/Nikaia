@@ -299,7 +299,7 @@ impl CxWasmJs {
             lines.push_in(format!("  __nikaia_back_{}: ({}) => $back(ctx, {}, {}),", at, nikaia_std::block::Text::from(params.join(", ")), zero, run), nikaia_std::block::place::Block);
             at += 1;
         }
-        format!("const $IMPORTS = {{ nikaia: {{\n{}\n}} }};\n", nikaia_std::block::Text::from(lines.join("\n")))
+        format!("const $IMPORTS = {{ env: {{ nikaia_random: $random }}, nikaia: {{\n{}\n}} }};\n", nikaia_std::block::Text::from(lines.join("\n")))
     }
     pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool) {
         let by_value = entry.of_a_record(&ctx.records);

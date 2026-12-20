@@ -442,6 +442,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "host-random"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -588,6 +595,7 @@ dependencies = [
  "crc32c",
  "file-ring",
  "float-lanes",
+ "host-random",
  "joined-borrow",
  "libc",
  "low-bits",
