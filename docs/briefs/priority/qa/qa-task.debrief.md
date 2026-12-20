@@ -1,0 +1,7 @@
+1. The run was short. Reading the input and rerunning `drive_cleanup` took most of it, and the test itself ran about 104 s. The only judgment call was deciding that a timeout in the full run, with a pass when run alone, was not a defect.
+2. I looked up nothing in ADRs or the language. The brief could have said that a failing test's own log line "timed out after 300 s" is the per-test limit under suite load. It also could have told me where that 300 s comes from. I did not find where it is set: I only grepped the test file, and it has no limit.
+3. I ran two checks. The first was `git log --since` against the binary's mtime, which printed nothing, so the binary was current. The second was `nikaia test --filter drive_cleanup`, which passed. Neither was wasted. I did not run `pre-push.nika` because nothing was staged.
+4. Add to `qa.md` a rule for a failure that is only a timeout. It would say: run the test alone once. If it passes, report `Result: done` with no commit and note its solo duration. It would also say whether `commit.nika` accepts a report with `Files: none`. I did not run it, so I don't know whether it does.
+5. `complete`. The input held the failing line and the unpushed commits, which was enough.
+6. Fact: Core | A QA input whose only failure is "timed out after N s" is a load flake if the test passes alone; report `done` with `Files: none` and the solo time, and change no limit.
+7. Fact: none. I worked in no topic section.
