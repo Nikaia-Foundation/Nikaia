@@ -1241,7 +1241,7 @@ pub fn definition(
         let views: Vec<_> = program
             .units
             .iter()
-            .map(|unit| crate::check::parsed_view_of(&unit.parsed))
+            .map(|unit| unit.parsed.view())
             .collect();
         let (file, span, name) =
             nikaia_compiler::check_declared::declared_site(&views, at as i64, facts, offset)?;
@@ -2983,7 +2983,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
 
     fn memory_only(&self, triple: &str) -> Vec<check::Finding> {
         nikaia_compiler::ext_memory_only(
-            &crate::check::parsed_view_of(self.parsed),
+            &self.parsed.view(),
             self.own,
             &self.library,
             &mut |expr: &crate::ast::Expr| crate::emit::literal_expressions(self.parsed, expr),

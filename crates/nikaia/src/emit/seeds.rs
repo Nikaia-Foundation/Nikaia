@@ -57,10 +57,7 @@ impl Seeds {
     /// As [`Seeds::read`], with the names of the functions of described Rust
     /// crates that hold a map position (barriers too).
     pub fn read_with(units: &[&Parsed], described: &[String]) -> Seeds {
-        let views: Vec<_> = units
-            .iter()
-            .map(|p| crate::check::parsed_view_of(p))
-            .collect();
+        let views: Vec<_> = units.iter().map(|p| p.view()).collect();
         let mut seeds = Seeds {
             tables: emit_seeds_read(&SeedsHost { units }, &views, described),
             shapes: BTreeMap::new(),

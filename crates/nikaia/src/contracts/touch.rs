@@ -79,10 +79,7 @@ pub fn infer(
     library: &Ledger,
     resolved: &BTreeMap<String, MethodCalls>,
 ) {
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     nika::touches_infer(
         ledger,
         &views,

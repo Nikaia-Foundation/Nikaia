@@ -40,10 +40,7 @@ pub fn infer(
     resolved: &BTreeMap<String, crate::check::MethodCalls>,
     stored: &BTreeMap<String, crate::check::StoredCode>,
 ) {
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     nika::locks_infer(
         ledger,
         &views,

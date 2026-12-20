@@ -70,10 +70,7 @@ pub fn refine_package(files: &mut [&mut Parsed]) {
 
 /// What `refine_package` reads of the files (`tier_beside`).
 pub fn beside_fields(files: &[&Parsed]) -> TierBeside {
-    let views: Vec<_> = files
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = files.iter().map(|parsed| parsed.view()).collect();
     tier_beside(&views)
 }
 

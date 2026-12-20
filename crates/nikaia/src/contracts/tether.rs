@@ -81,10 +81,7 @@ pub const RESULT: &str = "<result>";
 /// really leave, over the whole package, to a fixpoint (`keep::infer`,
 /// [ADR-tether-v1](../../../../docs/specification/adr/adr-tether-v1.md) D6).
 pub fn infer(ledger: &mut Ledger, units: &[&Parsed], library: &Ledger) {
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     nikaia_compiler::tether::tether_infer(ledger, &views, library);
     super::keep::infer(ledger, units, library);
 }
@@ -125,7 +122,7 @@ pub fn report(parsed: &Parsed, ledger: &Ledger) -> String {
     // the keys are read off that loop, not off an inference of the file
     // whole (#3112).
     let here = nikaia_compiler::ledger_items::ledger_declared_functions(
-        &[crate::check::parsed_view_of(parsed)],
+        &[parsed.view()],
         &mut Ledger::empty(),
     );
     let library = crate::contracts::std_ledger();

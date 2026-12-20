@@ -34,10 +34,7 @@ pub(crate) fn evaluate(
 ) -> Result<BuildValue, BtRefusal> {
     let mut units: Vec<&Parsed> = vec![parsed];
     units.extend(beside.iter().copied());
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     let host = Host {
         units: &units,
         reads,

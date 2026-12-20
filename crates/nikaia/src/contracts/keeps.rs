@@ -113,10 +113,7 @@ pub fn infer(
     library: &Ledger,
     resolved: &BTreeMap<String, crate::check::MethodCalls>,
 ) -> Column {
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     nikaia_compiler::keeps::keeps_infer(ledger, &views, library, resolved, &Host { units })
 }
 

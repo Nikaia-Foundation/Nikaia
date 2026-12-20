@@ -794,14 +794,8 @@ impl<'p> Emitter<'p> {
         let units: Vec<&Parsed> = std::iter::once(parsed)
             .chain(beside.iter().copied())
             .collect();
-        let unit_views: Vec<_> = units
-            .iter()
-            .map(|p| crate::check::parsed_view_of(p))
-            .collect();
-        let beside_views: Vec<_> = beside
-            .iter()
-            .map(|p| crate::check::parsed_view_of(p))
-            .collect();
+        let unit_views: Vec<_> = units.iter().map(|p| p.view()).collect();
+        let beside_views: Vec<_> = beside.iter().map(|p| p.view()).collect();
         let host = ContractsHost {
             parsed,
             beside,
@@ -1098,10 +1092,7 @@ pub(crate) fn borrowing_structs_beside(
 /// until nothing more is found - a struct in one file can hold an `enum` of a
 /// second that holds a struct of a third.
 pub(crate) fn package_borrowing(units: &[&Parsed]) -> std::collections::BTreeSet<String> {
-    let views: Vec<_> = units
-        .iter()
-        .map(|p| crate::check::parsed_view_of(p))
-        .collect();
+    let views: Vec<_> = units.iter().map(|p| p.view()).collect();
     nikaia_compiler::emit_tables::emit_tables_package_borrowing(&views)
 }
 

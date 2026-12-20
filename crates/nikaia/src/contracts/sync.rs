@@ -58,12 +58,9 @@ pub use nikaia_compiler::sync::Violation;
 /// **The walk is Nikaia** (`compiler/sync.nika`'s `sync_violations`, #125);
 /// this hands it the unit's view and the holes the emitter reads.
 pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Violation> {
-    nikaia_compiler::sync::sync_violations(
-        &crate::check::parsed_view_of(parsed),
-        own,
-        library,
-        &mut |expr: &Expr| crate::emit::literal_expressions(parsed, expr),
-    )
+    nikaia_compiler::sync::sync_violations(&parsed.view(), own, library, &mut |expr: &Expr| {
+        crate::emit::literal_expressions(parsed, expr)
+    })
 }
 
 /// Give every function in the ledger the `sync` its body earns: the walk,
@@ -87,10 +84,7 @@ pub fn infer(
     library: &Ledger,
     resolved: &BTreeMap<String, MethodCalls>,
 ) -> Noted {
-    let views: Vec<_> = units
-        .iter()
-        .map(|parsed| crate::check::parsed_view_of(parsed))
-        .collect();
+    let views: Vec<_> = units.iter().map(|parsed| parsed.view()).collect();
     let noted = nikaia_compiler::sync::sync_infer(
         ledger,
         &views,

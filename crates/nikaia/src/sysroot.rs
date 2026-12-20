@@ -1040,7 +1040,7 @@ fn lower_package_in_book(
         .and_then(|key| cache.get(Some(key)))
         .and_then(|text| sysroot_cache::sysroot_ledger_read(&text))
         .map(|kept| (kept.ledger, kept.provenance, kept.found));
-    let views: Vec<_> = parsed.iter().map(crate::check::parsed_view_of).collect();
+    let views: Vec<_> = parsed.iter().map(|p| p.view()).collect();
     let (own, inferred, provenance, graphs, names) = loop {
         let from_cache = kept_ledger.is_some();
         let (inferred, provenance, found) = match kept_ledger.take() {
@@ -1325,10 +1325,7 @@ fn lower_package_in_book(
                 .to_text()
         })
         .collect();
-    let views: Vec<_> = parsed
-        .iter()
-        .map(|unit| crate::check::parsed_view_of(unit))
-        .collect();
+    let views: Vec<_> = parsed.iter().map(|unit| unit.view()).collect();
     let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
     let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
         &files, &theirs, &elsewhere,
