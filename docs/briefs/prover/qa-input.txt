@@ -1,0 +1,92 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 9 tests
+program "a_bound_found_in_a_third_file_reaches_the_first" (tests/a_bound_found_in_a_third_file_reaches_the_first.nika) ... FAILED
+program "a_cycle_of_files_is_cut_where_it_loses_fewest_bounds" (tests/a_cycle_of_files_is_cut_where_it_loses_fewest_bounds.nika) ... ok
+program "a_derived_precondition_refuted_in_another_file_is_removed" (tests/a_derived_precondition_refuted_in_another_file_is_removed.nika) ... FAILED
+program "a_field_writer_reading_a_field_found_later_is_walked_again" (tests/a_field_writer_reading_a_field_found_later_is_walked_again.nika) ... ok
+program "bounds_trace_shows_an_operations_goal" (tests/bounds_trace_shows_an_operations_goal.nika) ... ok
+program "bounds_trace_shows_the_facts" (tests/bounds_trace_shows_the_facts.nika) ... ok
+program "derived_preconditions_in_a_cycle_of_two_files_both_stand" (tests/derived_preconditions_in_a_cycle_of_two_files_both_stand.nika) ... FAILED
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+
+failures:
+
+--- program "a_bound_found_in_a_third_file_reaches_the_first" (tests/a_bound_found_in_a_third_file_reaches_the_first.nika)
+standard output (- expected, + printed):
+- three files: exit 0
+-      3  xs[i]  proved
+error[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_bound_found_in_a_third_file_reaches_the_first.nika:12:5
+    |
+ 12 | \tif exe.len() > 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+1 type error
+
+--- program "a_derived_precondition_refuted_in_another_file_is_removed" (tests/a_derived_precondition_refuted_in_another_file_is_removed.nika)
+standard output (- expected, + printed):
+- two files: exit 0
+-      2  xs[i]      checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+-      4  xs[1]      proved
+-   derived  at: 0 <= i, proved at the calls on lines 11 and in the package's other files
+error[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_derived_precondition_refuted_in_another_file_is_removed.nika:13:5
+    |
+ 13 | \tif exe.len() > 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+1 type error
+
+--- program "derived_preconditions_in_a_cycle_of_two_files_both_stand" (tests/derived_preconditions_in_a_cycle_of_two_files_both_stand.nika)
+standard output (- expected, + printed):
+- exit 0
+- --- src/main.nika
+- --- src/a.nika
+-      3  xs[i]  proved
+- --- src/b.nika
+-      2  ys[j]  proved
+error[NK1383]: `len()` on text does not say what it counts.
+   --> tests/derived_preconditions_in_a_cycle_of_two_files_both_stand.nika:14:5
+    |
+ 14 | \tif exe.len() > 0 {
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+1 type error
+
+test result: FAILED. 6 passed; 3 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+835361b36 the_bounds_graph tests: ask a text's emptiness with is_empty, since len() on text is NK1383
+40760dea8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+acd7bf721 drive: a renamed report the supervisor signed after the rename stays renamed at a resume
+c38a3b427 ledgers: regenerate for the tree under test
+d63e6bd93 bounds: derived preconditions across files settle by removal on one worklist, no waves and no cycle cut
+bccc04a3b ledgers: regenerate for the tree under test
+70ac34d80 bounds: a worklist over the package's found returns walks a file again when what it reads of the other files' returns narrowed, up to BOUNDS_NARROWINGS, on all cores (ADR-prover-graph-v1 D3)
+4253ab671 bounds_trace tests: bless the graph-of-places lines the one-line trace now prints
+f0f5c2665 bounds: the package's fact programs are joined into one graph of places
+9a3d5de64 ledgers: regenerate for the tree under test
+7103f50b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+179c5dae9 a_types_found_rules_are_kept_in_the_book: the book keeps the opened walk's rule seeds under its own phases
+33bb2c157 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+10475ce06 ledgers: regenerate for the tree under test
+6116acf82 bounds_fields: a writer body is walked again only where a field bound, callee return or rule it read changed
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-4340.md
+/home/user/Nikaia/docs/briefs/prover/issue-4340.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
