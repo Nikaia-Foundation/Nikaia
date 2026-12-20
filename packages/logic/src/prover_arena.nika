@@ -118,6 +118,29 @@ impl TermArena {
         return self.var_ids.get(name)
     }
 
+    /// Whether the variables `id` reads are counted, so `variable_ids`
+    /// names them, the same as `variables` (#3399): false only for a node
+    /// appended uncounted since the arena last made one.
+    pub fn counted(ref self, id: i64) -> bool sync {
+        return id < self.reads.len()
+    }
+
+    /// **The number of the variable the node `id` is** (#3399): what
+    /// `variable_id` gives for its name, read off the numbers the node
+    /// reads (a variable reads itself alone) without seeking the name;
+    /// by the name for a node appended uncounted; -1 for no variable.
+    pub fn var_number(ref self, id: i64) -> i64 sync {
+        return match self.nodes[id] {
+            SolverTerm::Var(name) => {
+                if id < self.reads.len() {
+                    return self.reads[id][0]
+                }
+                return self.var_ids.get(name) ?? -1
+            },
+            else => -1,
+        }
+    }
+
     /// How many variables are numbered: every number is below it.
     pub fn variable_count(ref self) -> i64 sync {
         return self.var_nodes.len()

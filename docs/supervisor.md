@@ -250,6 +250,23 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   only refs that touch what is red; a ref that merges clean and touches no
   compiler, `std` or test source (a website page, a document) is landed
   while the red fix runs.
+* **The solver lane works against a pinned compiler** (owner, 2026-12-19).
+  `packages/logic` is built and tested with a compiler binary held fixed in
+  `target/pin/solver/nikaia` (its commit in `target/pin/solver/commit`), not
+  with a compiler built from `develop`: the lane compiles and tests only the
+  package (`nikaia test` inside `packages/logic`, 100 tests in about 4
+  minutes, one test in seconds; a merge of `develop` with its rebuild cost
+  about 17 minutes each time). The lane does not merge `develop` before each
+  issue. It integrates on demand: when a solver change helps the compiler's
+  prover or matters to the other lanes, its queue ref goes to the red lane as
+  before. It takes a new pin on demand: when the compiler gained something
+  the solver profits from (speed, a fixed defect, a new form), it merges
+  `develop`, builds, copies the binary to the pin and runs the package's
+  tests. A compiler defect met under the pin is filed or fixed as its own
+  commit and the pin is renewed once it is on `develop`. The compiler's own
+  prover tests see a solver change only at integration, so the lane runs
+  `solver_` and `prover_` before it hands its ref over. The driver mode is
+  built by #4192.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31;
   straight to `develop` from 2026-12-01 to 2026-12-14, since then through
   the queue above). A
