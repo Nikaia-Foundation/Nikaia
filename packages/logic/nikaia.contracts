@@ -4825,6 +4825,43 @@ panics = true
 places = true
 signature = "() -> Vec[SvAtom]"
 
+[fn."sv_hint_false"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["clause: borrowed", "phases: borrowed"]
+signature = "(clause: ref Vec[u32], phases: ref Vec[bool]) -> bool"
+
+[fn."sv_hints"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["query: borrowed", "sampled: borrowed"]
+signature = "(query: ref SvQuery, sampled: ref SvSampled, bumps: bool) -> Vec[SvHint]"
+
+[fn."sv_hints_apply"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["hints: borrowed"]
+signature = "(mut sat: SvSat, hints: ref Vec[SvHint], at: i64, restart: i64, vars: i64) -> (i64, i64)"
+
+[fn."sv_hints_read"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["log: borrowed"]
+signature = "(log: String) -> Vec[SvHint]?"
+
+[fn."sv_hints_text"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["hints: borrowed"]
+signature = "(hints: ref Vec[SvHint]) -> String"
+
 [fn."sv_hnf"]
 sync = "inferred"
 keeps = ["a"]
@@ -6169,6 +6206,14 @@ touches = []
 views = ["row: borrowed"]
 signature = "(row: ref SvRow) -> String"
 
+[fn."sv_sample_walk"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["query: borrowed", "carried: borrowed", "params: borrowed", "sub: borrowed"]
+signature = "(query: ref SvQuery, carried: ref Vec[Vec[u32]], params: ref SvWalkParams, sub: ref SvSubproblem) -> SvSampled"
+
 [fn."sv_sat"]
 pub = true
 sync = true
@@ -6506,8 +6551,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed", "budget: borrowed"]
-signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], known: Vec[u32], cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvEngineRun"
+views = ["hints: borrowed", "cnf: borrowed", "arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], hints: ref Vec[SvHint], hint_at: i64, hinted: i64, known: Vec[u32], cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvEngineRun"
 
 [fn."sv_smt_search"]
 sync = "inferred"
@@ -6523,8 +6568,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "phases: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, phases: ref Vec[bool]) -> SvEngineRun"
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint]) -> SvEngineRun"
 
 [fn."sv_smt_stats_none"]
 sync = "inferred"
@@ -6759,15 +6804,15 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "phases: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, phases: ref Vec[bool]) -> SvEngineRun?"
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint]) -> SvEngineRun?"
 
 [fn."sv_strategy_model"]
 sync = "inferred"
 panics = true
 touches = []
-views = ["arena: borrowed", "facts: borrowed", "cnf: borrowed", "walk: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, cnf: ref SvCnf, walk: ref SvWalkRun) -> LgAnswer?"
+views = ["arena: borrowed", "facts: borrowed", "cnf: borrowed", "sampled: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, cnf: ref SvCnf, sampled: ref SvSampled) -> LgAnswer?"
 
 [fn."sv_strategy_path"]
 sync = "inferred"
@@ -6841,8 +6886,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "phases: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, phases: ref Vec[bool]) -> SvEngineRun"
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint]) -> SvEngineRun"
 
 [fn."sv_strategy_values"]
 sync = "inferred"
@@ -6850,6 +6895,13 @@ panics = false
 touches = []
 views = ["cnf: borrowed", "values: borrowed"]
 signature = "(cnf: ref SvCnf, values: ref Vec[i64]) -> collections::BTreeMap[String, i64]"
+
+[fn."sv_subproblem_all"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["query: borrowed"]
+signature = "(query: ref SvQuery, moves: i64) -> SvSubproblem"
 
 [fn."sv_substitute"]
 sync = "inferred"
@@ -7906,6 +7958,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvCandidate"]
+pub = true
+fields = ["values: Vec[i64]", "phases: Vec[bool]", "score: i64"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvChecked"]
 pub = true
 variants = ["Consistent", "Conflict(SvClause)", "Lemmas(Vec[SvClause])", "Unknown(LgUnknown)"]
@@ -7986,7 +8045,7 @@ hashes = true
 
 [type."SvEngineRun"]
 pub = true
-fields = ["driven: SvDriven", "work: i64", "path: String", "carried: Vec[Vec[u32]]", "stats: SvSmtStats"]
+fields = ["driven: SvDriven", "work: i64", "path: String", "carried: Vec[Vec[u32]]", "stats: SvSmtStats", "hints: String"]
 compares = true
 equates = true
 hashes = true
@@ -8081,6 +8140,14 @@ fields = ["row: SvRow", "src: SvSrc"]
 compares = true
 equates = true
 hashes = true
+
+[type."SvHint"]
+pub = true
+fields = ["restart: i64", "var: i64", "bump: bool", "phase: bool"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."SvHnf"]
 pub = true
@@ -8202,7 +8269,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64", "lattice: bool", "lattice_coefficient: i64", "stages: String", "table: bool"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64", "lattice: bool", "lattice_coefficient: i64", "stages: String", "table: bool", "hints: String", "log: bool"]
 compares = true
 equates = true
 hashes = true
@@ -8334,6 +8401,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvSampled"]
+pub = true
+fields = ["candidates: Vec[SvCandidate]", "found: bool", "steps: i64"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvSat"]
 pub = true
 fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "seen: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb"]
@@ -8374,7 +8448,7 @@ hashes = true
 
 [type."SvSmt"]
 pub = true
-fields = ["sat: SvSat", "th: $T", "theory_atom: Vec[bool]", "head: i64", "budget: LgBudget", "checks: i64", "spent: i64", "conflicts: i64", "propagated: i64", "propagating: bool", "lemmas: i64", "repeated: i64", "seen: collections::BTreeSet[Vec[u32]]", "fresh: bool", "since: i64", "restarts: i64"]
+fields = ["sat: SvSat", "th: $T", "theory_atom: Vec[bool]", "head: i64", "budget: LgBudget", "checks: i64", "spent: i64", "conflicts: i64", "propagated: i64", "propagating: bool", "lemmas: i64", "repeated: i64", "seen: collections::BTreeSet[Vec[u32]]", "fresh: bool", "since: i64", "restarts: i64", "hints: Vec[SvHint]", "hint_at: i64", "hinted: i64"]
 compares = true
 equates = true
 hashes = true
@@ -8402,7 +8476,7 @@ hashes = true
 
 [type."SvSmtStats"]
 pub = true
-fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64"]
+fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64", "hints: i64"]
 compares = true
 equates = true
 hashes = true
@@ -8459,6 +8533,13 @@ hashes = true
 [type."SvSteps"]
 pub = true
 fields = ["kinds: Vec[u8]", "starts: Vec[i64]", "words: Vec[u32]", "rich: Vec[SvStep]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvSubproblem"]
+pub = true
+fields = ["cols: Vec[i64]", "lo: Vec[i64]", "hi: Vec[i64]", "start: Vec[i64]", "budget: i64"]
 compares = true
 equates = true
 hashes = true

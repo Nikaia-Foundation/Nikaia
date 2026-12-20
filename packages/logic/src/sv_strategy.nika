@@ -142,12 +142,18 @@ pub struct SvParams {
 	/// (`sv_strategy_table`, #4021); `false` keeps the pick's own rules,
 	/// for a test of one path. Named `stages` win over the table.
 	table: bool,
+	/// A hint log (`sv_hints_text`, ADR-solver-reformulation-v1 D5): where
+	/// it is given, the sampler stages do not run and the search takes these
+	/// hints, so that a run replays without sampling. `""` samples.
+	hints: String,
+	/// Whether the rod prints the hint log of a run (`sv_new_line`).
+	log: bool,
 }
 
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-9",
+		version: "sv-params-10",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -181,6 +187,8 @@ fn sv_params() -> SvParams {
 		lattice_coefficient: 10,
 		stages: "",
 		table: true,
+		hints: "",
+		log: false,
 	}
 }
 
@@ -229,6 +237,13 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.lineality = value.clone()
 		return true
 	}
+	if name == "hints" {
+		if sv_hints_read(value) == null {
+			return false
+		}
+		p.hints = value.clone()
+		return true
+	}
 	if name == "stages" {
 		if value != "" && sv_pipeline_read(value) == null {
 			return false
@@ -243,6 +258,7 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		|| name == "cube"
 		|| name == "encode"
 		|| name == "lattice"
+		|| name == "log"
 		|| name == "table" {
 		if value != "true" && value != "false" {
 			return false
@@ -262,6 +278,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			p.lattice = on
 		} else if name == "table" {
 			p.table = on
+		} else if name == "log" {
+			p.log = on
 		} else {
 			p.gcd_test = on
 		}
@@ -582,8 +600,8 @@ pub struct SvStage {
 }
 
 /// **A pipeline**: stages run in order, the first answer kept
-/// (`sv_strategy_run`). A stage that runs is `walk` (the walk, its phases
-/// handed to what follows), `lineality` (the lineality pass, #4016) or
+/// (`sv_strategy_run`). A stage that runs is `walk` (the walk, its candidate
+/// handed to what follows as hints, D5), `lineality` (the lineality pass, #4016) or
 /// `search` (the CDCL(T) search; under `cut_family` `"turns"` the families'
 /// turns, #4017); its settings hold for it alone. A change of representation
 /// changes the search of every stage after it: `cube` (the unit cube test,
@@ -769,16 +787,17 @@ fn sv_strategy_values(cnf: ref SvCnf, values: ref Vec[i64]) -> collections::BTre
 	return named
 }
 
-/// A walk's values as an answer: a *refuted* where `lg_consistent_answer`
-/// refutes the query under them (D3), else `null`.
+/// A sampler's first candidate as an answer (ADR-solver-reformulation-v1
+/// D5): a *refuted* where it left no clause false and `lg_consistent_answer`
+/// refutes the query under its values (D3), else `null`.
 fn sv_strategy_model(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
 	goal: i64,
 	cnf: ref SvCnf,
-	walk: ref SvWalkRun,
+	sampled: ref SvSampled,
 ) -> LgAnswer? {
-	if !walk.found {
+	if !sampled.found || sampled.candidates.len() == 0 {
 		return null
 	}
 	let answer = lg_consistent_answer(
@@ -786,7 +805,7 @@ fn sv_strategy_model(
 		facts,
 		goal,
 		true,
-		sv_strategy_values(cnf, walk.values),
+		sv_strategy_values(cnf, sampled.candidates[0].values),
 	)
 	return match answer {
 		LgAnswer::Refuted { .. } => answer,
@@ -1145,7 +1164,7 @@ fn sv_strategy_lineality(
 	budget: ref LgBudget,
 	cnf: ref SvCnf,
 	p: ref SvParams,
-	phases: ref Vec[bool],
+	hints: ref Vec[SvHint],
 ) -> SvEngineRun? {
 	// A query a fast path decides is decided there at once (#4016).
 	if p.fast && sv_fast_applies(cnf) {
@@ -1166,7 +1185,7 @@ fn sv_strategy_lineality(
 	}
 	open.push(true)
 	let own = cuts.len()
-	let none: Vec[bool] = []
+	let none: Vec[SvHint] = []
 	let mut spent = 0
 	let mut limit: i64 = 1024
 	while spent < cap {
@@ -1178,7 +1197,7 @@ fn sv_strategy_lineality(
 				let mut share = budget
 				share.cases = limit.min(cap - spent)
 				let run = if i == own {
-					sv_smt_search_cnf(arena, facts, goal, share, cnf, p, phases)
+					sv_smt_search_cnf(arena, facts, goal, share, cnf, p, hints)
 				} else {
 					sv_smt_search_cnf(arena, facts, goal, share, cuts[i], p, none)
 				}
@@ -1198,6 +1217,7 @@ fn sv_strategy_lineality(
 						path: sv_strategy_path(if i == own { "" } else { "lineality" }, run.path),
 						carried: run.carried,
 						stats: run.stats,
+						hints: run.hints,
 					}
 				}
 				if !more {
@@ -1232,7 +1252,7 @@ fn sv_strategy_turns(
 	budget: ref LgBudget,
 	cnf: ref SvCnf,
 	p: ref SvParams,
-	phases: ref Vec[bool],
+	hints: ref Vec[SvHint],
 ) -> SvEngineRun {
 	let mut families: Vec[SvParams] = []
 	for family in ["gomory", "hermite"] {
@@ -1257,7 +1277,7 @@ fn sv_strategy_turns(
 				// enough to split on.
 				let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit }
 				share.cases = turn.min(budget.cases - spent)
-				let mut run = sv_smt_search_cnf(arena, facts, goal, share, cnf, families[i], phases)
+				let mut run = sv_smt_search_cnf(arena, facts, goal, share, cnf, families[i], hints)
 				spent += run.work
 				let more = match run.driven {
 					SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => true,
@@ -1338,7 +1358,9 @@ fn sv_strategy_run(
 	let mut q = p.clone()
 	let mut spent = 0
 	let mut charged = 0
-	let mut phases: Vec[bool] = []
+	// A run with a hint log replays it and samples nothing (D5).
+	let replaying = p.hints != ""
+	let mut hints = sv_hints_read(p.hints) ?? []
 	let mut path: String = ""
 	let mut run = sv_engine_unknown(LgUnknown::TooManyCases, 0)
 	let mut searched = false
@@ -1355,7 +1377,7 @@ fn sv_strategy_run(
 			break
 		}
 		if stage.name == "walk" {
-			if real {
+			if real || replaying {
 				continue
 			}
 			// The share is of the build-time budget at most: under a larger
@@ -1367,8 +1389,9 @@ fn sv_strategy_run(
 				left
 			}
 			let moves = units.checked_mul(s.walk.moves_per_unit) ?? 0
-			let walk = sv_walk(cnf.query, run.carried, s.walk, moves)
-			let used = sv_walk_units(walk.moves, s.walk)
+			let sub = sv_subproblem_all(cnf.query, moves)
+			let walk = sv_sample_walk(cnf.query, run.carried, s.walk, sub)
+			let used = sv_walk_units(walk.steps, s.walk)
 			match sv_strategy_model(arena, facts, goal, cnf, walk) {
 				null => {},
 				answer => {
@@ -1378,12 +1401,15 @@ fn sv_strategy_run(
 						path: sv_strategy_path(path, "walk"),
 						carried: [],
 						stats: run.stats.clone(),
+						hints: "",
 					}
 				},
 			}
 			spent += used
 			charged += used
-			phases = walk.phases.clone()
+			// Its phases where it came closest, at restart 0; no bumps, as
+			// before the interface.
+			hints = sv_hints(cnf.query, walk, false)
 			path = sv_strategy_path(path, "walk")
 			continue
 		}
@@ -1396,7 +1422,7 @@ fn sv_strategy_run(
 		let mut share = budget
 		share.cases = sv_stage_cases(budget.cases, left, stage.share)
 		if stage.name == "lineality" {
-			let early = sv_strategy_lineality(arena, facts, goal, share, cnf, s, phases)
+			let early = sv_strategy_lineality(arena, facts, goal, share, cnf, s, hints)
 			match early {
 				null => {},
 				cut => {
@@ -1428,9 +1454,9 @@ fn sv_strategy_run(
 			continue
 		}
 		run = if s.cut_family == "turns" {
-			sv_strategy_turns(arena, facts, goal, share, cnf, s, phases)
+			sv_strategy_turns(arena, facts, goal, share, cnf, s, hints)
 		} else {
-			sv_smt_search_cnf(arena, facts, goal, share, cnf, s, phases)
+			sv_smt_search_cnf(arena, facts, goal, share, cnf, s, hints)
 		}
 		charged += run.work.min(share.cases)
 		run.work += spent
@@ -1533,7 +1559,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-9",
+		"parameters sv-params-10",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
@@ -1671,4 +1697,38 @@ test "a walk first walks no further under a budget above the build-time one" {
 	assert(at == "proved 256/walk+pre")
 	assert(above == at)
 	assert(below == "proved 128/walk+pre")
+}
+
+test "a run replays from its hint log without sampling, to the same search" {
+	// Unsatisfiable with a choice in each clause: the walk spends its share,
+	// its phases go to the search as hints, and the log the run prints
+	// replays that search, the walk skipped (ADR-solver-reformulation-v1 D5).
+	let text = sv_walk_test_smt(
+		"unsat",
+		"Int",
+		["x", "y"],
+		"(assert (or (< x 0) (> x 5)))\n(assert (or (< y 0) (> y 5)))\n(assert (= (+ x y) 2))\n(assert (<= (- x y) 4))\n(assert (<= (- y x) 4))\n",
+	)
+	let sampled = sv_line_stats(
+		text.clone(),
+		"new:stages=walk@100>search,table=false,log=true",
+		true,
+	)
+	let lines = sampled.split("\n").collect()
+	assert(lines.len() == 3)
+	let log = lines[2].strip_prefix("hints: ") ?? ""
+	assert(log != "")
+	let replayed = sv_line_stats(
+		text,
+		f"new:stages=walk@100>search,table=false,log=true,hints={log}",
+		true,
+	)
+	let again = replayed.split("\n").collect()
+	assert(again.len() == 3)
+	assert(lines[0].starts_with("proved "))
+	assert(lines[0].contains("walk"))
+	assert(again[0].starts_with("proved "))
+	assert(!again[0].contains("walk"))
+	assert(again[1] == lines[1])
+	assert(again[2] == lines[2])
 }

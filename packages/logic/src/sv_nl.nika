@@ -112,6 +112,7 @@ fn sv_nl_worked(run: ref SvEngineRun, work: i64) -> SvEngineRun {
 		path: run.path.clone(),
 		carried: run.carried.clone(),
 		stats: run.stats.clone(),
+		hints: run.hints.clone(),
 	}
 }
 
