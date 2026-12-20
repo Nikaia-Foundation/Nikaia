@@ -220,7 +220,12 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 	// its driver has just lowered, inferred it a second time. An entry that
 	// predates an artifact this build needs is a miss, not a gap: adding an
 	// output stays a safe change.
-	let cached = host.cached()
+	let mut cached = host.cached()
+	// **An entry that warned is a miss where the run denies warnings**
+	// (#4269): the check runs again and refuses what the entry only replays.
+	if project_check_denying() && (cached?.warnings ?? "") != "" {
+		cached = null
+	}
 	let reused = cached != null
 	let made = match cached {
 		null => {

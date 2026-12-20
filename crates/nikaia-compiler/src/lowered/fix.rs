@@ -77,7 +77,10 @@ pub(crate) fn fix_planned(path: &str, source: &str, found: &[Shown], only: &[Str
     let mut edits: Vec<FixEdit> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut group: i64 = 0;
     for shown in found.iter() {
-        let edit = match shown.edit.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let edit = match match shown.edit.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => match fix_text_by_ref(shown, source) { Some(__nikaia_value) => __nikaia_value, None => continue } };
         if !only.is_empty() && !nikaia_std::list::contains(&only, &shown.code) { continue; }
         group = unsafe { nikaia_std::proven::add::<i64>(group, 1) };
         let mut parts: Vec<FixEdit> = vec![FixEdit { start: edit.span.start as i64, end: edit.span.end as i64, text: nikaia_std::block::Text::from(edit.text.to_string()), code: nikaia_std::block::Text::from(shown.code.to_string()), group, broke: false, asked: nikaia_std::block::Text::from(edit.text.to_string()) }];
@@ -225,6 +228,19 @@ pub(crate) fn fix_cut(source: &str, a: i64, b: i64) -> Option<String> {
         Err(_error) => { return None; },
     };
     Some(nikaia_std::block::Text::from(cut.to_string()))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn fix_text_by_ref(shown: &Shown, source: &str) -> Option<CheckEdit> {
+    if shown.code != "NK1261" || shown.message.contains("`let`") { return None; }
+    let mut within = shown.span.clone();
+    if !shown.labels.is_empty() { within = unsafe { nikaia_std::proven::read(&shown.labels, (0) as usize) }.span.clone(); }
+    let text = match fix_cut(source, within.start as i64, within.end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let pieces: Vec<&str> = text.split("ref String").collect::<Vec<_>>();
+    if pieces.len() != 2 { return None; }
+    let at = within.start + u32::try_from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+    Some(CheckEdit { span: Span { start: at, end: at + 4u32 }, text: String::from(""), also: vec![] })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

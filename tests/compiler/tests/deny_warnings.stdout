@@ -1,0 +1,27 @@
+check, warnings allowed:
+exit 0
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+check --deny-warnings:
+exit 1
+error[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+= note: `--deny-warnings` makes this warning an error.
+pinned.stderr names NK1261: true
+test, warnings allowed:
+exit 0
+program "pinned" (tests/pinned.nika) ... ok
+program "warns" (tests/warns.nika) ... ok
+test result: ok. 2 passed; 0 failed
+test --deny-warnings:
+exit 1
+program "pinned" (tests/pinned.nika) ... ok
+program "warns" (tests/warns.nika) ... FAILED
+test result: FAILED. 1 passed; 1 failed
+error[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+= note: `--deny-warnings` makes this warning an error.
+test with NIKAIA_DENY_WARNINGS=1:
+exit 1
+program "pinned" (tests/pinned.nika) ... ok
+program "warns" (tests/warns.nika) ... FAILED
+test result: FAILED. 1 passed; 1 failed
+error[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+= note: `--deny-warnings` makes this warning an error.
