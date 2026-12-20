@@ -5738,6 +5738,97 @@ panics = false
 touches = []
 signature = "(r: SvRat?) -> String"
 
+[fn."sv_occ_added"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed"]
+signature = "(mut occ: SvOcc, held: ref Vec[SvHeld], at: i64)"
+
+[fn."sv_occ_clash"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["held: borrowed", "occ: borrowed"]
+signature = "(held: ref Vec[SvHeld], occ: ref SvOcc, mut book: SvBook) -> SvChecked?"
+
+[fn."sv_occ_enter"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed"]
+signature = "(mut occ: SvOcc, held: ref Vec[SvHeld], i: i64)"
+
+[fn."sv_occ_flush"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed", "skipped: borrowed"]
+signature = "(mut occ: SvOcc, held: ref Vec[SvHeld], skipped: ref Vec[SvRow])"
+
+[fn."sv_occ_grow"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut occ: SvOcc, n: i64)"
+
+[fn."sv_occ_key"]
+sync = "inferred"
+panics = true
+touches = []
+ensures = ["result == cost * 268435456 + i"]
+inferred = ["result == cost * 268435456 + i"]
+from = ["return"]
+signature = "(cost: i64, i: i64) -> i64"
+
+[fn."sv_occ_leave"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed"]
+signature = "(mut occ: SvOcc, held: ref Vec[SvHeld], i: i64)"
+
+[fn."sv_occ_new"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed"]
+signature = "(held: ref Vec[SvHeld]) -> SvOcc"
+
+[fn."sv_occ_pend"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut occ: SvOcc, i: i64)"
+
+[fn."sv_occ_pend_bucket"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut occ: SvOcc, b: i64, i: i64)"
+
+[fn."sv_occ_rate"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed", "skipped: borrowed"]
+signature = "(mut occ: SvOcc, held: ref Vec[SvHeld], skipped: ref Vec[SvRow], i: i64)"
+
+[fn."sv_occ_skip"]
+sync = "inferred"
+keeps = ["eq"]
+panics = true
+touches = []
+signature = "(mut occ: SvOcc, mut skipped: Vec[SvRow], keep eq: SvRow)"
+
+[fn."sv_occ_substitute"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(mut occ: SvOcc, mut held: Vec[SvHeld], lo: i64, hi: i64, x: u32, s: i64, mut book: SvBook) -> bool"
+
 [fn."sv_omega_test_big"]
 sync = "inferred"
 panics = true
@@ -7156,6 +7247,14 @@ places = true
 touches = []
 signature = "(mut held: Vec[SvHeld], lo: i64, hi: i64, x: u32, s: i64, mut book: SvBook) -> bool"
 
+[fn."sv_substitute_rows"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rows: borrowed"]
+signature = "(mut held: Vec[SvHeld], rows: ref Vec[i64], lo: i64, hi: i64, x: u32, s: i64, mut book: SvBook) -> bool"
+
 [fn."sv_sx_big_lemma_of"]
 sync = "inferred"
 keeps = ["ms", "sources"]
@@ -8529,6 +8628,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvOcc"]
+fields = ["size: i64", "by_own: Vec[Vec[i64]]", "by_opp: Vec[Vec[i64]]", "own: Vec[i64]", "opposite: Vec[i64]", "uses: Vec[i64]", "rows_of: Vec[Vec[i64]]", "cost: Vec[i64]", "partner: Vec[i64]", "queue: collections::BTreeSet[i64]", "pending: Vec[i64]", "pended: Vec[bool]", "dirty: Vec[i64]", "dirtied: Vec[bool]", "clash: bool"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvParams"]
 pub = true
