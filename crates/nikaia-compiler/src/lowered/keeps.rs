@@ -1559,7 +1559,7 @@ pub(crate) fn by_value(arg: &FnArg) -> bool { !arg.ty.is_view && !arg.mutable }
 
 pub(crate) fn keeps_a_copied_scalar(ty: &Ty) -> bool {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match KEEPS_SCALARS.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match KEEPS_SCALARS.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { AsRef::<str>::as_ref(&(one)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); keeps_a_copied_scalar(inner) },
         _ => false,
     }

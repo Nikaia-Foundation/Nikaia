@@ -6230,6 +6230,7 @@ trace -A)@#-n/FvaJn?^)v.1]L+e[JP?oP^0L[cA(-=~@
 -JX6VXXB$4OUVQ2BlUPGjdRr8ecVn(Cn(cPy6Dpo proved R(h19,h96,c1:1:0:1)
 -J_7Q`mna8bmbtTR:OunYg0{r`Ff*G:x$HU4Crec proved R(h18,h42,c1:1:0:1)
 -Jk:Cgb58^=vzdWS42#*6knEdcb70A^=hu]UvX`K proved R(h9,h45,c1:2:0:2)
+-J{Zp6uLs91~#Q([Ev7cQ[t3cXwcuIY(2(vX4XS= refuted b1.0
 -J}yk-{PNL0@R:KJUJl~VR*_V9g9%??h:MYaELYW proved R(h0,h15,h24,h33,c2:1:1:1,c3:1:4:1,c5:1:0:1)
 -K.=.c9@ZmIg4=cG?Kke-RD6P)^ug_Z@qdjU+o%) proved R(h1,h10,c1:1:0:1)
 -K1~M=wdU+PY*/AnaB]tzFFI6?/a9Zx2eT~/)p7D proved S0[R(h34)|R(h0,h33,h35,c1:1:0:1,c2:1:3:1)]
@@ -17809,6 +17810,7 @@ trace 8)t/4sj6z6N0!)4bac{FrpO{-55xDZ6i?RrV])(d
 8*pI}hg]Nw8$v%Y(~+6VS/Om7O-E{7OcGrl!i8b= proved R(h26,h30,c0:1:1:1)
 8*sE.+({nyR]B{=C(EP/Te4VDpbvNmvWQ+oH1XW# proved R(h0,h12,c1:1:0:1)
 8+6`PW=S#`i4@i$~@h_ke~S$T^:)gkY{mjSIyAbr proved R(h0,h39,c0:1:1:1)
+trace 8+D1`FKn^ege=/JS77RNtki8s}ZA@P_2{KGq1(Hx
 8+Irv5GoG4SxkCE9EC(RiaI^iBAV)GWul*3SN]IK proved R(h2,h119,h138,c0:1:1:1,c2:1:3:1)
 8+R(*-SN~(FfbW4@Qlx1alT73zV(@VYcX7OT2$Sz proved R(h0,h36,c0:1:1:1)
 8+UEW(}sigxOq7ImHM=H5lmR_U$qg-KOp:C6NgJI proved S0[R(h4,h14,c1:1:0:1)|R(h3,h15,c0:1:1:1)]
@@ -40557,6 +40559,7 @@ P(vR[Dtv6L1er}j(3ass*6p[Y2^ZUtJ72wV7z8Fs proved R(h9,h37,c0:1:1:1)
 P)!uM]fDFQ[_KVIEhpcw?~Ng2^)=:ox}1`?Q:ctg proved S0[R(h3,h5,c1:1:0:1)|R(h4,h6,c1:1:0:1)]
 P)3jG^90/0gEw]zF(CSRB5rf1Uu#Ifs@sn+FH_B2 proved R(h7,h202,c0:1:1:1)
 P)?*WZ#9n94G%?V08Wm6ObsEFK8-{:m78Z}fXrua proved R(h1,h11,c1:1:0:1)
+P)K]$oO_nDQr7Dt=TYO{P1Wd%O0-}NAy^*~we1N$ refuted b7.00
 P)Zn^+4guxn(5$Eqy:SZ!y+6b585HkIiY7pSy_oi proved R(h25,h31,c0:1:1:1)
 P)jTv!=D.P()_zSNE~1kNJk@z~)U9D)x{LOZWw(. proved R(h9,h30,c1:1:0:1)
 P)m{}I8aa?NMO1#FR-Pap`Q^0)iWB#t1CeMd4ZPh refuted b8.00
@@ -47272,6 +47275,7 @@ V2E`Z2=(N(-=x$6?SBTxw5d%kz3TJ5BC%{Vg#MfV proved S1[R(h10)|R(h4,h11,c1:1:0:1)]
 V2I7Lkztt90:#ZM+7([tYH}^r[zvbeJ0yA:vK%}U proved R(h28,h29,h37,c2:1:0:1,c1:1:3:1)
 V2QV!zqHN]RIf3:h6=GE*2J)11v73Z(mbxdvj(5v refuted d0,11209335,-1
 V2Sgjy$)?qXlcxxT^.g+MWB}S9%@%=~1@].0l0@P unknown fourier-motzkin-1+sv-1
+V2_[b2F$ffyR[@w~N=8)azD]BOY-#3ZO@QC+-^() refuted b7.20
 V2n!mBi!5Zg$tGmlOUK*RQ5aFXWf[cJrCZKj^piT proved R(h25,h43,c1:1:0:1)
 V2pyo21u7-jGq5cVO9gVA](o{X]L47B8OiLRoi^^ proved R(h14,h39,c0:1:1:1)
 V2r+30qPr8.N/wK?+h`eT^kXbtHFLV_.V-3~IH^n proved R(h1,h15,h41,c2:1:0:1,c3:1:1:1)
