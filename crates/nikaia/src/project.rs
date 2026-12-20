@@ -3042,12 +3042,19 @@ fn keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> BTreeMap<String, V
 /// D22): every question the build asked has an entry that checks, and every
 /// entry is one a question asked, so the file cannot rot. Nothing to do where
 /// the lowering asked nothing - a cache hit, a file outside a project.
-pub fn write_proofs(root: &Path, book: Option<&crate::proofs::Book>, locked: bool) -> Result<()> {
+/// `dependency`: the build lowers this package as another's dependency
+/// (#4401), and checks its book as a cache.
+pub fn write_proofs(
+    root: &Path,
+    book: Option<&crate::proofs::Book>,
+    locked: bool,
+    dependency: bool,
+) -> Result<()> {
     let Some(book) = book else {
         return Ok(());
     };
     block_on(project_write::project_write_proofs(
-        root, book, locked, &mut whole,
+        root, book, locked, dependency, &mut whole,
     ))
     .map_err(write_refusal)
 }
@@ -5155,7 +5162,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             // **The proofs first** (ADR-270 D19 as amended on #2977, D22): a
             // `--locked` build searches nothing, so a contract that moved
             // where the file lacks an entry is only that.
-            write_proofs(root, lowered.proofs.as_ref(), locked)?;
+            write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
             // **Now the entry its key names exists** (#2446).
