@@ -938,6 +938,12 @@ panics = true
 places = true
 signature = "(ref mut self, v: i64) -> i64"
 
+[fn."SvSat::pb_coef"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, r: i64, p: u32) -> i64"
+
 [fn."SvSat::pb_conflict"]
 sync = "inferred"
 locks = "?"
@@ -946,6 +952,25 @@ places = true
 signature = "(ref mut self, k: i64) -> i64"
 
 [fn."SvSat::pb_cut"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, k: i64) -> bool"
+
+[fn."SvSat::pb_cut_end"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, k: i64, resolved: bool, id: u32, form: SvPbForm, jump: i64)"
+
+[fn."SvSat::pb_cut_step"]
+sync = "inferred"
+panics = true
+places = true
+signature = "(ref mut self, id: u32, r: i64, t: i64, weight: i64) -> u32?"
+
+[fn."SvSat::pb_cut_through"]
 sync = "inferred"
 panics = true
 places = true
@@ -976,6 +1001,56 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref self, l: u32) -> bool"
+
+[fn."SvSat::pb_plan"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, k: i64) -> i64"
+
+[fn."SvSat::pb_plan_add"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, l: u32, a: i64) -> bool"
+
+[fn."SvSat::pb_plan_clear"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
+[fn."SvSat::pb_plan_drop"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> bool"
+
+[fn."SvSat::pb_plan_form"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> SvPbForm"
+
+[fn."SvSat::pb_plan_reason"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, r: i64, p: u32, t: i64) -> SvPbForm?"
+
+[fn."SvSat::pb_plan_reduce"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self) -> bool"
+
+[fn."SvSat::pb_plan_same"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["form: borrowed"]
+signature = "(ref self, form: ref SvPbForm) -> bool"
 
 [fn."SvSat::pb_propagate"]
 sync = "inferred"
@@ -8794,7 +8869,7 @@ hashes = true
 
 [type."SvPb"]
 pub = true
-fields = ["pub on: bool", "pub cuts: bool", "pub whole: bool", "pub through: bool", "start: Vec[i64]", "size: Vec[i64]", "degree: Vec[i64]", "slack: Vec[i64]", "most: Vec[i64]", "src: Vec[SvSrc]", "sign: Vec[i64]", "lits: Vec[u32]", "coefs: Vec[i64]", "learned: Vec[bool]", "glue: Vec[i64]", "used: Vec[bool]", "occ: Vec[Vec[u32]]", "occ_k: Vec[Vec[i64]]", "watch_from: i64", "wide: Vec[bool]", "next: Vec[i64]", "full: Vec[i64]", "epoch: i64", "watched: Vec[bool]", "watch_k: Vec[Vec[u32]]", "watch_at: Vec[Vec[i64]]", "nn_lit: Vec[u32]", "nn_k: Vec[i64]", "col_var: Vec[i64]", "col_low: Vec[i64]", "pos: Vec[i64]", "head: i64", "pending: Vec[i64]", "conflict: i64", "pub stats: SvPbStats"]
+fields = ["pub on: bool", "pub cuts: bool", "pub whole: bool", "pub through: bool", "start: Vec[i64]", "size: Vec[i64]", "degree: Vec[i64]", "slack: Vec[i64]", "most: Vec[i64]", "src: Vec[SvSrc]", "sign: Vec[i64]", "lits: Vec[u32]", "coefs: Vec[i64]", "learned: Vec[bool]", "glue: Vec[i64]", "used: Vec[bool]", "occ: Vec[Vec[u32]]", "occ_k: Vec[Vec[i64]]", "watch_from: i64", "wide: Vec[bool]", "next: Vec[i64]", "full: Vec[i64]", "epoch: i64", "watched: Vec[bool]", "watch_k: Vec[Vec[u32]]", "watch_at: Vec[Vec[i64]]", "nn_lit: Vec[u32]", "nn_k: Vec[i64]", "col_var: Vec[i64]", "col_low: Vec[i64]", "pos: Vec[i64]", "head: i64", "pending: Vec[i64]", "conflict: i64", "plan_k: Vec[i64]", "plan_in: Vec[bool]", "plan_vars: Vec[i64]", "plan_degree: i64", "plan_steps: Vec[i64]", "pub stats: SvPbStats"]
 compares = true
 equates = true
 hashes = true
