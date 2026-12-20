@@ -1,0 +1,150 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/safety/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 14 tests
+program "a_call_of_a_function_handing_back_the_proof_proves_the_start" (tests/a_call_of_a_function_handing_back_the_proof_proves_the_start.nika) ... ok
+program "a_function_handing_back_a_root_path_hands_back_the_proof" (tests/a_function_handing_back_a_root_path_hands_back_the_proof.nika) ... ok
+program "a_guard_ending_in_an_own_exit_hidden_in_its_function_proves_nothing" (tests/a_guard_ending_in_an_own_exit_hidden_in_its_function_proves_nothing.nika) ... ok
+program "a_let_handed_to_a_call_in_a_loop_keeps_its_guard" (tests/a_let_handed_to_a_call_in_a_loop_keeps_its_guard.nika) ... ok
+program "a_markup_part_from_outside_throws_not_plain_under_warn" (tests/a_markup_part_from_outside_throws_not_plain_under_warn.nika) ... ok
+program "a_name_holding_either_text_is_lent_to_a_std_function" (tests/a_name_holding_either_text_is_lent_to_a_std_function.nika) ... ok
+program "a_path_made_under_a_root_and_bound_is_no_option" (tests/a_path_made_under_a_root_and_bound_is_no_option.nika) ... ok
+program "a_raw_sink_part_in_a_function_that_does_not_throw_stays_refused" (tests/a_raw_sink_part_in_a_function_that_does_not_throw_stays_refused.nika) ... ok
+program "a_returned_local_or_a_mut_name_keeps_its_operand_proof" (tests/a_returned_local_or_a_mut_name_keeps_its_operand_proof.nika) ... ok
+program "an_argument_of_process_run_is_a_raw_sink" (tests/an_argument_of_process_run_is_a_raw_sink.nika) ... ok
+program "an_sql_part_from_outside_throws_not_identifier_under_warn" (tests/an_sql_part_from_outside_throws_not_identifier_under_warn.nika) ... ok
+program "ioerror_text_payload" (tests/ioerror_text_payload.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "the_compiler_dumps_its_questions_as_smtlib" (tests/the_compiler_dumps_its_questions_as_smtlib.nika) ... FAILED
+
+failures:
+
+--- program "the_compiler_dumps_its_questions_as_smtlib" (tests/the_compiler_dumps_its_questions_as_smtlib.nika)
+built: true
+named by a key: 1
+(set-logic QF_LIA)
+(set-info :status unsat)
+(declare-const v0 Int)
+(assert (< 0 v0))
+(assert (< v0 10))
+(assert (<= 0 v0))
+(assert (not (<= (+ v0 1) 4611686018427387904)))
+(check-sat)
+named by a key: 1
+(set-logic QF_LIA)
+(set-info :status unsat)
+(declare-const v0 Int)
+(assert (< 0 v0))
+(assert (< v0 10))
+(assert (not (< 1 (+ v0 1))))
+(check-sat)
+named by a key: 1
+(set-logic QF_LIA)
+(set-info :status sat)
+(declare-const v0 Int)
+(assert (not (<= v0 0)))
+(check-sat)
+named by a key: 1
+(set-logic QF_LIA)
+(set-info :status unsat)
+(declare-const v0 Int)
+(assert (< 0 v0))
+(assert (< v0 10))
+(assert (not (<= (+ v0 1) 4611686018427387904)))
+(check-sat)
+named by a key: 1
+(set-logic QF_LIA)
+(declare-const v0 Int)
+(assert (< 0 v0))
+(assert (< v0 10))
+(assert (not (not (and (<= (- 9223372036854775808) (+ v0 1)) (<= (+ v0 1) 9223372036854775807)))))
+(check-sat)
+
+test result: FAILED. 13 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+ae1df4881 Merge branches 'develop' and 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+584cd1277 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+cee0b678e prover_start reads a name joined under Root::Anywhere by the start of the first joined part, not as clean (ADR-raw-sinks-1 D18)
+83d256468 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4bfc46da1 Merge origin/develop 0e71ba892 into the safety lane
+99adea47c Merge origin/develop 7bab36e2e into the safety lane
+6361e9eff Merge origin/develop 8deadbfdd into the safety lane
+9c646dfd4 Merge origin/develop 2276d8311 into the safety lane
+967ac95b0 Read a leaving function's body once for all exit names (ADR-raw-sinks-1)
+edbcf28f2 perf baseline: re-record check.drive and check.gate (the prover now proves drive.nika's process::run arguments; digests reproduced locally, counts from CI run 46279704922)
+702fcb6af Merge origin/develop into the safety lane
+015df7d00 pausing_steps tests read the loops the emitter now writes for count, collect, nth and the lazy lines walk, not the removed io::lines() step methods (ADR-chain-loop-v1 D6, D7)
+fb9e5b8e8 drive_cleanup: the process that names a bins directory sleeps 600 s, not 60, so a slow runner's cleanup still sees it
+eb3233d57 drive_queue_waits keeps the filed-Founds case on an unrenamed report: a handled report holds only through its Needs
+fbcd0ef10 ledgers: regenerate for the tree under test
+8d4b3d634 Merge origin/develop into the safety lane
+27ecab46e A returned local or a mut name keeps its operand proof (ADR-raw-sinks-1 D14, D18)
+d1eb3d463 tests: re-record the SMT-LIB dump, a joint guard now asks its parts as separate asserts
+a985c4d45 ledgers: regenerate for the tree under test
+5d6ac6060 drive.nika: prove 35 process::run argument starts (ADR-raw-sinks-1 D18)
+7d7db445b A fixed path keeps its properties through a loop, and a joint guard holds part by part (ADR-381 D2)
+97f355209 A call of a function that hands back a root-prefixed path proves the operand
+6c8bfc26e A function that hands back the path of a root hands back its proof (ADR-raw-sinks-1 D18 items 2 and 4)
+9e551750d perf baseline: check.drive records the 62 NK1308 findings drive.nika still draws; check.gate takes develop's row
+d39587ce7 Revert the perf baseline re-record of check.drive and check.gate
+161215735 perf baseline: re-record check.drive and check.gate (scripts/drive.nika and gate.nika now prove their process::run arguments; digests and counts from the CI run, digests reproduced locally)
+7102754ea ProverLeaving is pub: ProverWalk's pub field leaving named a private type (private-interfaces under -D warnings)
+8bb105f8d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ed779874b The prover finds the calls that never come back once per walk, not at each panic or exit call (ADR-raw-sinks-1 D14, D18)
+a2f1bc522 Merge origin/develop into develop: Thrown keeps raw_sinks_warn and task_caught; ledgers keeps the ./ operands; lowered files re-lowered
+a65d84ee7 Merge origin/develop into develop: a call keeps both the raw-sink check and the scope replacement in check_core_value_of, lowered files re-lowered
+5fb7888ae Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8e65ef62d drive_time_up is split in two programs, each under the 300 s a test may take on a slow runner
+4f6495b73 tests: re-record the specification baseline after ADR-trust-v1 made Part III's [trust] block a toml block
+6d6932142 ledgers_lists_and_checks runs ledgers.nika without --exe: the script takes the compiler running it, an absolute --exe is refused (ADR-raw-sinks-1 D18)
+7e6b81f42 Checking a script no longer re-reads every function per call (ProverLeaving::of), and a name holding EitherText is lent to a std function
+c8571869e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3c79b49b1 slot picks the directory BASE lies below without taking it from BASE (ADR-raw-sinks-1 D18)
+561066370 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3ea203ac1 polled: rustix 1.1.5 -> 1.1.6 (RUSTSEC-2026-0486)
+73f5c0b3b Block text to a std variant holding text goes through Into
+a8424a67e The driver proves the pids, git words and paths it hands process::run (ADR-raw-sinks-1 D18)
+d66fd4ff0 A copy checked by process::is_operand where it is bound proves an argument of process::run (ADR-raw-sinks-1 D18)
+e63470270 Our scripts prove what they hand process::run as an argument (ADR-raw-sinks-1 D18)
+5724e139a A root's path, a proved list and a function that never comes back prove an argument of process::run (ADR-raw-sinks-1 D18)
+d82b6b9de A function that checked process::is_operand of its result hands back the proof (ADR-raw-sinks-1 D18)
+1ddc437c9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6a8627f20 report lowers with the build's raw-path checks (ADR-raw-sinks-1 D7)
+f21a09592 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4a7601a3c Lowered index after merging develop: both sides' exports and the digest lower-std writes
+3c5971b42 ADR-raw-sinks-1 D7: a part from outside that reaches html::Raw or db::raw through a parameter is checked at the site, for every call, unless every call proves it
+fd1841903 Under raw-sinks = warn an unproved part from outside at html::Raw or db::raw throws html::HtmlError::NotPlain or db::NotIdentifier where the value is made (ADR-raw-sinks-1 D7)
+671236870 ADR-trust-v1: trust is set in the program's manifest, not at a call
+
+Briefs and reports of this batch (docs/briefs/safety/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/safety/issue-2524.md
+/home/user/Nikaia/docs/briefs/safety/issue-2524.md.report.md
+/home/user/Nikaia/docs/briefs/safety/issue-2694.md
+/home/user/Nikaia/docs/briefs/safety/issue-2694.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
