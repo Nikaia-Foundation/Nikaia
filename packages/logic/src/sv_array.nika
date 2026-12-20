@@ -1,0 +1,599 @@
+// packages/logic/src/sv_array.nika
+//
+// **Arrays: read-over-write and extensionality** (ADR-solver-euf-v1 D6,
+// #3897): `(Array I E)` is a sort of the D1 kind, its constants columns the
+// e-graph decides; `select` and `store` are applications whose columns the
+// reader makes (`sv_smtlib.nika` hands both here), and the axioms are lemma
+// schemas over that table:
+//
+// * **row-hit** `select(store(a,i,v),i) = v`: a side fact of the reader,
+//   one for every store, before the first run.
+// * **row-miss** `i = j or select(store(a,i,v),j) = select(a,j)`: added
+//   where a model breaks it, with a fresh `select(a,j)` where there is none.
+// * **ext** `a = b or select(a,k) != select(b,k)`, `k` a fresh index
+//   column: added once per pair of arrays the model holds apart but cannot
+//   tell apart.
+//
+// The lemmas are named, never written: the combination of
+// `sv_egraph_theory.nika` keeps their names (`SvArrLemma`) and builds each
+// instance from its schema with `sv_array_facts`, the search's and the
+// checker's alike; the checker's instance is derived as D28's, with no
+// further proof step. A model is an answer only where `sv_array_holds`
+// finds arrays of it: an index or element sort is infinite (an integer, or
+// a declared sort whose domain the model chooses), so two arrays of one
+// chain of stores must differ at an index the script reads, and arrays of
+// two chains differ outside them.
+//
+// Index and element sorts are `Int` or a declared sort; `Bool`, `Real` and
+// arrays of arrays are outside the reader.
+
+use std::collections
+
+/// The sort of an array: the sort of its indices, of its elements; each
+/// `Int` or a declared sort.
+pub struct SvArraySort {
+	index: String,
+	element: String,
+}
+
+/// The function of a `select` application's column.
+fn sv_arr_select() -> String {
+	return "|sv!|ar:select"
+}
+
+/// The function of a `store` application's column.
+fn sv_arr_store() -> String {
+	return "|sv!|ar:store"
+}
+
+impl SvSmtReader {
+	/// The constant `name` of the sort `sort`, a list `(Array I E)`: a
+	/// column of the e-graph (D6).
+	fn declare_array(ref mut self, name: String, sort: ref LgSexp) -> SvReadWhy? {
+		let shown = lg_show(sort)
+		let items = match sort {
+			LgSexp::List(inside) => inside.clone(),
+			LgSexp::Atom(_) => {
+				return SvReadWhy::Unsupported(f"the sort {shown} of {name}")
+			},
+		}
+		if items.len() != 3
+			|| !lg_is_atom(items, 0)
+			|| !lg_is_atom(items, 1)
+			|| !lg_is_atom(items, 2)
+			|| lg_atom_at(items, 0) != "Array" {
+			return SvReadWhy::Unsupported(f"the sort {shown} of {name}")
+		}
+		let index = lg_atom_at(items, 1)
+		let element = lg_atom_at(items, 2)
+		if !self.array_sort_ok(index) || !self.array_sort_ok(element) {
+			return SvReadWhy::Unsupported(f"the sort {shown} of {name}")
+		}
+		self.ints.insert(name.clone())
+		self.unames.insert(name.clone())
+		self.arrays.insert(name, SvArraySort { index: index, element: element })
+		return null
+	}
+
+	/// Whether `s` can be an index or element sort: `Int` or declared.
+	fn array_sort_ok(ref self, s: String) -> bool {
+		return s == "Int" || self.sorts.contains(s)
+	}
+
+	/// The array column `a` is, where it is one.
+	fn array_column(ref self, a: ref SvLin) -> String? {
+		for (name, k) in a.terms {
+			if a.terms.len() == 1 && a.c.num == 0 && k.num == 1 && k.den == 1 && self.arrays.contains_key(name) {
+				return name.clone()
+			}
+		}
+		return null
+	}
+
+	/// The sort of the array `a` is, where it is one.
+	fn array_sort_of(ref self, a: ref SvLin) -> SvArraySort? {
+		let name = self.array_column(a) ?? return null
+		return match self.arrays.get(name) {
+			null => null,
+			found => found.clone(),
+		}
+	}
+
+	/// The sort of an `ite` over `a` and `b`, where both are arrays.
+	fn ite_array(ref self, a: ref SvLin, b: ref SvLin) -> SvArraySort? {
+		let sa = self.array_sort_of(a) ?? return null
+		let sb = self.array_sort_of(b) ?? return null
+		if sa.index != sb.index || sa.element != sb.element {
+			return null
+		}
+		return sa
+	}
+
+	/// Why `v` cannot be an index or element of the sort `sort`, if not.
+	fn array_arg_why(ref self, sexp: ref LgSexp, v: ref SvVal, sort: String) -> SvReadWhy? {
+		let shown = lg_show(sexp)
+		return match v.clone() {
+			SvVal::Lin(l) => {
+				if self.is_real(l) {
+					return SvReadWhy::Unsupported(shown)
+				}
+				if self.array_column(l) != null || (sort != "Int") != self.is_uninterpreted(l) {
+					return SvReadWhy::Malformed(f"an argument of the wrong sort: {shown}")
+				}
+				null
+			},
+			else => SvReadWhy::Malformed(f"an argument of the wrong sort: {shown}"),
+		}
+	}
+
+	/// The column of an index or element `v`, checked by `array_arg_why`.
+	fn array_arg_column(ref mut self, v: ref SvVal) -> String? {
+		return match v.clone() {
+			SvVal::Lin(l) => self.nl_arg(l),
+			else => null,
+		}
+	}
+
+	/// The column of `func` over `columns`, one per text; a new one is an
+	/// integer column, of the e-graph alone where `declared`.
+	fn array_app(ref mut self, func: String, columns: Vec[String], declared: bool) -> String {
+		let key = f"uf {func} {columns.join(" ")}"
+		match self.nl_names.get(key) {
+			null => {},
+			found => {
+				return found.clone()
+			},
+		}
+		let fresh = self.fresh_name("uf")
+		self.ints.insert(fresh.clone())
+		if declared {
+			self.unames.insert(fresh.clone())
+		}
+		self.nl_names.insert(key, fresh.clone())
+		self.apps.push(SvUfTerm { name: fresh.clone(), func: func, args: columns })
+		return fresh
+	}
+
+	/// `(select a i)` or `(store a i v)` over the values `args` (D6); a new
+	/// store brings its row-hit fact.
+	fn array_operation(ref mut self, sexp: ref LgSexp, op: String, args: ref Vec[SvVal]) -> SvGot {
+		let shown = lg_show(sexp)
+		let mut n = 2
+		if op == "store" {
+			n = 3
+		}
+		if args.len() != n {
+			return SvGot::Failed(SvReadWhy::Malformed(f"{op} of {args.len()} arguments: {shown}"))
+		}
+		let mut array: String = ""
+		match args[0].clone() {
+			SvVal::Lin(l) => {
+				array = self.array_column(l) ?? ""
+			},
+			else => {},
+		}
+		let sort = match self.arrays.get(array) {
+			null => {
+				return SvGot::Failed(SvReadWhy::Malformed(f"{op} of a value that is no array: {shown}"))
+			},
+			found => found.clone(),
+		}
+		match self.array_arg_why(sexp, args[1], sort.index) {
+			null => {},
+			why => {
+				return SvGot::Failed(why.clone())
+			},
+		}
+		let index = self.array_arg_column(args[1]) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))
+		let declared = sort.element != "Int"
+		if op == "select" {
+			let column = self.array_app(sv_arr_select(), [array.clone(), index], declared)
+			return SvGot::Val(SvVal::Lin(sv_lin_var(column)))
+		}
+		match self.array_arg_why(sexp, args[2], sort.element) {
+			null => {},
+			why => {
+				return SvGot::Failed(why.clone())
+			},
+		}
+		let v = self.array_arg_column(args[2]) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))
+		let s = self.array_app(sv_arr_store(), [array, index.clone(), v.clone()], true)
+		if !self.arrays.contains_key(s) {
+			self.arrays.insert(s.clone(), sort.clone())
+			let hit = self.array_app(sv_arr_select(), [s.clone(), index], declared)
+			let d = sv_lin_sub(sv_lin_var(hit), sv_lin_var(v)) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))
+			let fact = sv_lin_atom(self.arena, "=", d) ?? return SvGot::Failed(SvReadWhy::Overflow(shown))
+			self.side.push(fact)
+		}
+		return SvGot::Val(SvVal::Lin(sv_lin_var(s)))
+	}
+}
+
+// --- The lemmas (D6) ---
+
+/// A lemma the combination added, by name: `"miss"` of the store `x` at
+/// the index column `y`, `"ext"` of the arrays `x` and `y`.
+struct SvArrLemma {
+	kind: String,
+	x: String,
+	y: String,
+}
+
+/// The facts with the lemmas' instances, and the applications and columns
+/// of the e-graph with the fresh ones they read.
+struct SvArrFacts {
+	facts: Vec[i64],
+	apps: Vec[SvUfTerm],
+	unames: collections::BTreeSet[String],
+	made: i64,
+}
+
+impl SvArrFacts {
+	/// The column of `select(b, j)`: the application there is, else a fresh
+	/// one, named by its place among the fresh.
+	fn select_at(ref mut self, b: String, j: String, sort: ref SvArraySort) -> String {
+		for app in self.apps {
+			if app.func == sv_arr_select() && app.args[0] == b && app.args[1] == j {
+				return app.name.clone()
+			}
+		}
+		let name = f"|sv!|ar:sel:{self.made}"
+		self.made += 1
+		if sort.element != "Int" {
+			self.unames.insert(name.clone())
+		}
+		self.apps.push(SvUfTerm { name: name.clone(), func: sv_arr_select(), args: [b, j] })
+		return name
+	}
+
+	/// The application `name` of `func`, where there is one.
+	fn app(ref self, func: String, name: String) -> SvUfTerm? {
+		for app in self.apps {
+			if app.func == func && app.name == name {
+				return app.clone()
+			}
+		}
+		return null
+	}
+}
+
+/// `facts` with the instance of every lemma of `lemmas` pushed onto
+/// `arena`, each built from its schema (D6); `null` where a lemma names
+/// columns no instance of its schema reads, or a number leaves `i64`.
+fn sv_array_facts(
+	mut arena: TermArena,
+	facts: ref Vec[i64],
+	lemmas: ref Vec[SvArrLemma],
+	apps: ref Vec[SvUfTerm],
+	arrays: ref collections::BTreeMap[String, SvArraySort],
+	unames: ref collections::BTreeSet[String],
+) -> SvArrFacts? {
+	let mut out = SvArrFacts { facts: facts.clone(), apps: apps.clone(), unames: unames.clone(), made: 0 }
+	for l in lemmas {
+		if l.kind == "miss" {
+			let st = out.app(sv_arr_store(), l.x) ?? return null
+			let a = st.args[0].clone()
+			let i = st.args[1]
+			let sort = match arrays.get(a) {
+				null => {
+					return null
+				},
+				found => found.clone(),
+			}
+			if (sort.index != "Int") != out.unames.contains(l.y) {
+				return null
+			}
+			let hit = out.select_at(l.x.clone(), l.y.clone(), sort)
+			let under = out.select_at(a, l.y.clone(), sort)
+			let same = sv_lvv(arena, "=", hit, under) ?? return null
+			let at = sv_lvv(arena, "=", i, l.y.clone()) ?? return null
+			out.facts.push(arena.or([same, at]))
+		} else if l.kind == "ext" {
+			let sx = match arrays.get(l.x) {
+				null => {
+					return null
+				},
+				found => found.clone(),
+			}
+			let sy = match arrays.get(l.y) {
+				null => {
+					return null
+				},
+				found => found.clone(),
+			}
+			if sx.index != sy.index || sx.element != sy.element {
+				return null
+			}
+			let k = f"|sv!|ar:k:{out.made}"
+			out.made += 1
+			if sx.index != "Int" {
+				out.unames.insert(k.clone())
+			}
+			let rx = out.select_at(l.x.clone(), k.clone(), sx)
+			let ry = out.select_at(l.y.clone(), k, sx)
+			let equal = sv_lvv(arena, "=", l.x.clone(), l.y.clone()) ?? return null
+			let read = sv_lvv(arena, "=", rx, ry) ?? return null
+			let apart = arena.not(read)
+			out.facts.push(arena.or([equal, apart]))
+		} else {
+			return null
+		}
+	}
+	return out
+}
+
+// --- The check of a model (D5, D6) ---
+
+/// The class of `x` in the union-find `parent`.
+fn sv_arr_find(parent: ref collections::BTreeMap[i64, i64], x: i64) -> i64 {
+	let mut at = x
+	for _ in 0..<parent.len() + 1 {
+		match parent.get(at) {
+			null => {
+				return at
+			},
+			up => {
+				at = up
+			},
+		}
+	}
+	return at
+}
+
+/// `parent` with the classes of `x` and `y` joined.
+fn sv_arr_union(mut parent: collections::BTreeMap[i64, i64], x: i64, y: i64) {
+	let rx = sv_arr_find(parent, x)
+	let ry = sv_arr_find(parent, y)
+	if rx != ry {
+		parent.insert(rx, ry)
+	}
+}
+
+/// The arrays of a model at one index value `x` the script reads: the
+/// classes of array values that agree there, and the element each class
+/// holds there where an application says.
+struct SvArrAt {
+	x: i64,
+	parent: collections::BTreeMap[i64, i64],
+	known: collections::BTreeMap[i64, i64],
+}
+
+/// What the check of a model found: whether arrays of it exist, and the
+/// lemmas that rule out what it broke.
+struct SvArrScan {
+	ok: bool,
+	lemmas: Vec[SvArrLemma],
+}
+
+/// The value of the column `name` in `model`.
+fn sv_arr_value(model: ref LgModel, name: String) -> i64 {
+	return model.values.get(name) ?? 0
+}
+
+/// The check of a model against the arrays (D6). At each index value `x`
+/// the script reads, a store's value agrees with its array's off its index;
+/// every `select` and every store's own element fixes the element its
+/// class holds at `x`, and two that differ are broken, ruled out by the
+/// row-miss lemmas of the stores that joined the class. Two array values of
+/// one chain of stores agree off the indices read, so they must differ at
+/// one of them; where they cannot, the ext lemma of the two is added.
+fn sv_array_scan(
+	apps: ref Vec[SvUfTerm],
+	arrays: ref collections::BTreeMap[String, SvArraySort],
+	model: ref LgModel,
+) -> SvArrScan {
+	let mut ok = true
+	let mut lemmas: Vec[SvArrLemma] = []
+	let mut selects: Vec[SvUfTerm] = []
+	let mut stores: Vec[SvUfTerm] = []
+	let mut xs: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	for app in apps {
+		if app.func == sv_arr_select() {
+			selects.push(app.clone())
+		} else if app.func == sv_arr_store() {
+			stores.push(app.clone())
+		} else {
+			continue
+		}
+		let x = sv_arr_value(model, app.args[1])
+		if !xs.contains_key(x) {
+			xs.insert(x, app.args[1].clone())
+		}
+	}
+	let mut chains: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	for st in stores {
+		sv_arr_union(chains, sv_arr_value(model, st.name), sv_arr_value(model, st.args[0]))
+	}
+	let mut ats: Vec[SvArrAt] = []
+	for (x, column) in xs {
+		let mut parent: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+		for st in stores {
+			if sv_arr_value(model, st.args[1]) != x {
+				sv_arr_union(parent, sv_arr_value(model, st.name), sv_arr_value(model, st.args[0]))
+			}
+		}
+		let mut held: Vec[(i64, i64)] = []
+		for s in selects {
+			if sv_arr_value(model, s.args[1]) == x {
+				held.push((sv_arr_find(parent, sv_arr_value(model, s.args[0])), sv_arr_value(model, s.name)))
+			}
+		}
+		for st in stores {
+			if sv_arr_value(model, st.args[1]) == x {
+				held.push((sv_arr_find(parent, sv_arr_value(model, st.name)), sv_arr_value(model, st.args[2])))
+			}
+		}
+		let mut known: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+		let mut broken: collections::BTreeSet[i64] = collections::BTreeSet()
+		for (c, v) in held {
+			match known.get(c) {
+				null => {
+					known.insert(c, v)
+				},
+				w => {
+					if w != v {
+						broken.insert(c)
+					}
+				},
+			}
+		}
+		for c in broken {
+			ok = false
+			for st in stores {
+				if sv_arr_value(model, st.args[1]) != x
+					&& sv_arr_find(parent, sv_arr_value(model, st.name)) == c {
+					lemmas.push(SvArrLemma { kind: "miss", x: st.name.clone(), y: column.clone() })
+				}
+			}
+		}
+		ats.push(SvArrAt { x: x, parent: parent, known: known })
+	}
+	let mut reps: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	for (name, _) in arrays {
+		let v = sv_arr_value(model, name)
+		if !reps.contains_key(v) {
+			reps.insert(v, name.clone())
+		}
+	}
+	let mut values: Vec[i64] = []
+	for (v, _) in reps {
+		values.push(v)
+	}
+	for (ia, a) in values.iter().enumerate() {
+		for b in values[ia + 1..] {
+			if sv_arr_find(chains, a) != sv_arr_find(chains, b) {
+				continue
+			}
+			let mut apart = false
+			for at in ats {
+				let ca = sv_arr_find(at.parent, a)
+				let cb = sv_arr_find(at.parent, b)
+				if ca == cb {
+					continue
+				}
+				let ka = at.known.get(ca)
+				let kb = at.known.get(cb)
+				if ka == null || kb == null || ka != kb {
+					apart = true
+					break
+				}
+			}
+			if !apart {
+				ok = false
+				let x = match reps.get(a) {
+					null => "",
+					found => found.clone(),
+				}
+				let y = match reps.get(b) {
+					null => "",
+					found => found.clone(),
+				}
+				lemmas.push(SvArrLemma { kind: "ext", x: x, y: y })
+			}
+		}
+	}
+	return SvArrScan { ok: ok, lemmas: lemmas }
+}
+
+/// Whether arrays of `model` exist that every application of `apps` reads
+/// (D6): the line's check of a refuted answer beside the function tables.
+fn sv_array_holds(
+	apps: ref Vec[SvUfTerm],
+	arrays: ref collections::BTreeMap[String, SvArraySort],
+	model: ref LgModel,
+) -> bool {
+	return sv_array_scan(apps, arrays, model).ok
+}
+
+// --- Tests: queries over arrays answered by the new engines, each answer
+// checked (a log replayed with the lemmas' instances, a model on its
+// arrays) ---
+
+test "row-hit: a select of a store at its index is the stored element" {
+	let head = "(set-logic QF_AX)(declare-sort I 0)(declare-sort E 0)(declare-const a (Array I E))(declare-const i I)(declare-const e E)"
+	let out = sv_uf_test_lines([
+		("hit", f"(set-info :status unsat){head}(assert (not (= (select (store a i e) i) e)))(check-sat)"),
+		("hit sat", f"(set-info :status sat){head}(declare-const f E)(assert (= (select (store a i e) i) f))(check-sat)"),
+	])
+	let expected = [
+		"hit new: proved 0",
+		"hit new-fm: proved 0",
+		"hit new-simplex: proved 0",
+		"hit sat new: refuted 2",
+		"hit sat new-fm: refuted 2",
+		"hit sat new-simplex: refuted 2",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "row-miss: a select of a store off its index reads the array under it" {
+	let head = "(set-logic QF_AX)(declare-sort I 0)(declare-sort E 0)(declare-const a (Array I E))(declare-const i I)(declare-const j I)(declare-const e E)"
+	let out = sv_uf_test_lines([
+		("miss", f"(set-info :status unsat){head}(assert (not (= i j)))(assert (not (= (select (store a i e) j) (select a j))))(check-sat)"),
+		("miss sat", f"(set-info :status sat){head}(assert (not (= (select (store a i e) j) (select a j))))(check-sat)"),
+		("swap", f"(set-info :status unsat){head}(declare-const f E)(assert (not (= i j)))(assert (not (= (store (store a i e) j f) (store (store a j f) i e))))(check-sat)"),
+	])
+	// `swap` needs both lemmas: an extensionality index for the two stores,
+	// then a read-over-write miss at it on each side.
+	let expected = [
+		"miss new: proved 2",
+		"miss new-fm: proved 2",
+		"miss new-simplex: proved 2",
+		"miss sat new: refuted 4",
+		"miss sat new-fm: refuted 4",
+		"miss sat new-simplex: refuted 4",
+		"swap new: proved 7",
+		"swap new-fm: proved 7",
+		"swap new-simplex: proved 7",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "ext: two arrays that differ differ at an index" {
+	let head = "(set-logic QF_AX)(declare-sort I 0)(declare-sort E 0)(declare-const a (Array I E))(declare-const b (Array I E))(declare-const i I)(declare-const e E)"
+	let out = sv_uf_test_lines([
+		("ext", f"(set-info :status unsat){head}(assert (= (store a i e) (store b i e)))(assert (= (select a i) (select b i)))(assert (not (= a b)))(check-sat)"),
+		("ext sat", f"(set-info :status sat){head}(assert (= (store a i e) (store b i e)))(assert (not (= a b)))(check-sat)"),
+		("self", f"(set-info :status unsat){head}(assert (= (select a i) e))(assert (not (= (store a i e) a)))(check-sat)"),
+	])
+	let expected = [
+		"ext new: proved 5",
+		"ext new-fm: proved 5",
+		"ext new-simplex: proved 5",
+		"ext sat new: refuted 2",
+		"ext sat new-fm: refuted 2",
+		"ext sat new-simplex: refuted 2",
+		"self new: proved 4",
+		"self new-fm: proved 4",
+		"self new-simplex: proved 4",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "integer arrays: indices and elements of the arithmetic" {
+	let head = "(set-logic QF_ALIA)(declare-const a (Array Int Int))(declare-const i Int)(declare-const j Int)"
+	let out = sv_uf_test_lines([
+		("int", f"(set-info :status unsat){head}(assert (= j (+ i 1)))(assert (> (select (store a i 5) j) (select a (+ i 1))))(check-sat)"),
+		("int hit", f"(set-info :status unsat){head}(assert (< (select (store a i (+ j 1)) i) j))(check-sat)"),
+		("int sat", f"(set-info :status sat){head}(assert (= (select a i) 3))(assert (= (select (store a j 4) i) 4))(check-sat)"),
+		("int ite", f"(set-info :status unsat){head}(assert (= (select (ite (> i 0) (store a i 1) (store a j 1)) (ite (> i 0) i j)) 2))(check-sat)"),
+	])
+	// Fourier-Motzkin finds no integer values where a select must take a
+	// value apart from its neighbours, and stays unknown as it does with
+	// functions (`sv_egraph_theory.nika`): never wrong.
+	let expected = [
+		"int new: proved 30",
+		"int new-fm: unknown (no contradiction) 2",
+		"int new-simplex: proved 30",
+		"int hit new: proved 5",
+		"int hit new-fm: proved 1",
+		"int hit new-simplex: proved 5",
+		"int sat new: refuted 9",
+		"int sat new-fm: refuted 8",
+		"int sat new-simplex: refuted 9",
+		"int ite new: proved 19",
+		"int ite new-fm: unknown (no contradiction) 7",
+		"int ite new-simplex: proved 19",
+	]
+	assert(out == expected.join("\n") + "\n")
+}

@@ -158,6 +158,7 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
             let parity = if odd { 1 } else { 0 };
             format!("G{}/{}/{}", sv_u32s_text(vars), parity, sv_u32s_text(ids))
         },
+        SvStep::EufClause(lits) => format!("E{}", sv_u32s_text(lits)),
     }
 }
 
@@ -212,7 +213,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
 
 #[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
-    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G"] {
+    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "E"] {
         let rest = match word.strip_prefix(AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = rest.split('/').collect::<Vec<_>>();
         return sv_step_from(letter, &fields);
@@ -238,6 +239,7 @@ pub(crate) fn sv_step_from(kind: &str, fields: &[&str]) -> Option<SvStep> {
         if parity != 0 && parity != 1 { return None; }
         return Some(SvStep::XorGather(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, parity == 1, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }));
     }
+    if kind == "E" && fields.len() == 1 { return Some(SvStep::EufClause(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "x" && fields.len() == 3 { return Some(SvStep::Extend(match sv_row_from(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     None
 }

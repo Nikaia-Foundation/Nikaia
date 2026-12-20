@@ -270,6 +270,7 @@ fn sv_step_text(step: ref SvStep) -> String {
 			let parity = if odd { 1 } else { 0 }
 			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
 		},
+		SvStep::EufClause(lits) => f"E{sv_u32s_text(lits)}",
 	}
 }
 
@@ -326,7 +327,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "E"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -412,6 +413,9 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 			parity == 1,
 			sv_u32s_of(fields[2]) ?? return null,
 		)
+	}
+	if kind == "E" && fields.len() == 1 {
+		return SvStep::EufClause(sv_u32s_of(fields[0]) ?? return null)
 	}
 	if kind == "x" && fields.len() == 3 {
 		return SvStep::Extend(
