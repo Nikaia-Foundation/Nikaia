@@ -1,0 +1,16 @@
+// A sequence a list's `first`, `get` or `iter()` lends is not walked out of
+// it (#2605, ADR-views-v5 D5, ADR-105 D2): `NK2702`, as `for v in ws` says.
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut ws = [xs.iter().map(fn(x) { x * 2 })]
+	let v = ws.first() ?? return
+	println(f"{v.count()}")
+	let g = ws.get(0) ?? return
+	println(f"{g.count()}")
+	for (i, e) in ws.iter().enumerate() {
+		println(f"{i} {e.count()}")
+	}
+	for i in ws.iter() {
+		println(f"{i.count()}")
+	}
+}
