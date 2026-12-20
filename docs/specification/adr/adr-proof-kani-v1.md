@@ -196,6 +196,21 @@ task-block's `SPARE`, the thread heap of `OWNER`) stays as it is. This removes
 no obligation and assumes no fact. It narrows what Kani checks by what happens
 at a thread's end, and the run names that limit, as D5 names an unwound loop.
 
+**Amendment 2 (supervisor, 2026-12-20, from #4209 and #4293).** In contract
+mode (`proof_for_contract`) Kani 0.68.0 gives every static an arbitrary start
+value (`--nondet-static-exclude`). That includes task-block's `CURRENT` and
+`QUICK`, which are then in states that no thread of any program reaches and
+that break task-block's invariant, so a free inside a contracted function
+never finishes. Each generated contract harness therefore first calls one
+`cfg(kani)` entry of task-block that sets the runtime's thread-locals to a
+thread's start values. This is an assignment, not a `kani::assume`. A plain
+`kani::proof` harness already starts in this state. It narrows a contract's
+check to callers on a fresh thread runtime, and the run names that limit
+("runtime state: thread start"), as it names the thread-end clean-up above.
+Statics of the program itself keep Kani's arbitrary start. A check that
+covers every reachable runtime state (an arbitrary state built through
+task-block's own entries) is later work, not a reason to wait.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
