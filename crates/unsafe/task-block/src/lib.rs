@@ -1161,9 +1161,12 @@ impl Block {
         let end = at + size.next_multiple_of(GRAIN);
         if end <= self.turn_end.get() {
             self.turn_at.set(end);
-            self.turn_bytes
-                .set(self.turn_bytes.get().wrapping_add(size));
-            self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
+            #[cfg(feature = "turn-tally")]
+            {
+                self.turn_bytes
+                    .set(self.turn_bytes.get().wrapping_add(size));
+                self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
+            }
             // SAFETY: `at + size` is inside the region's space, which is
             // live while its turn is open.
             return Some(unsafe { self.turn_base.get().add(at) });
@@ -1427,11 +1430,14 @@ impl Block {
         let end = at.wrapping_add(new.next_multiple_of(GRAIN));
         if last && end <= self.turn_end.get() {
             self.turn_at.set(end);
-            self.turn_bytes
-                .set(self.turn_bytes.get().wrapping_add(new).wrapping_sub(old));
-            if new > old {
-                // A growth asks for memory (ADR-400 D1).
-                self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
+            #[cfg(feature = "turn-tally")]
+            {
+                self.turn_bytes
+                    .set(self.turn_bytes.get().wrapping_add(new).wrapping_sub(old));
+                if new > old {
+                    // A growth asks for memory (ADR-400 D1).
+                    self.turn_cuts.set(self.turn_cuts.get().wrapping_add(1));
+                }
             }
             return true;
         }
