@@ -143,26 +143,41 @@ touches = []
 views = ["steps: borrowed", "sources: borrowed", "multipliers: borrowed"]
 signature = "(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> Vec[u32]?"
 
+[fn."SvAssumes::covers"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["steps: borrowed", "sources: borrowed", "multipliers: borrowed", "clause: borrowed"]
+signature = "(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64], clause: ref Vec[u32]) -> i64"
+
 [fn."SvAssumes::gather"]
 sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["steps: borrowed", "sources: borrowed", "multipliers: borrowed"]
-signature = "(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> Vec[u32]?"
+views = ["steps: borrowed", "sources: borrowed", "multipliers: borrowed", "clause: borrowed"]
+signature = "(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64], clause: ref Vec[u32], check: bool, order: bool) -> Vec[u32]?"
 
-[fn."SvAssumes::left_out"]
+[fn."SvAssumes::keeps"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
-views = ["lits: borrowed", "assumed: borrowed"]
-signature = "(ref mut self, lits: ref Vec[u32], assumed: ref Vec[u32]) -> i64"
+signature = "(ref mut self, l: u32, check: bool) -> bool"
 
 [fn."SvAssumes::made"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "(ref mut self, step: u32, made: u32)"
+
+[fn."SvAssumes::memoize"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["steps: borrowed", "sources: borrowed", "multipliers: borrowed"]
+signature = "(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64], order: bool) -> bool"
 
 [fn."SvAssumes::take"]
 sync = "inferred"
@@ -8355,7 +8370,7 @@ hashes = true
 
 [type."SvAssumes"]
 pub = true
-fields = ["made_by: Vec[u32]", "seen: Vec[i64]", "stamp: i64", "took: Vec[i64]", "memo: Vec[Vec[u32]]", "memoed: Vec[bool]"]
+fields = ["made_by: Vec[u32]", "seen: Vec[i64]", "stamp: i64", "took: Vec[i64]", "memo: Vec[Vec[u32]]", "memoed: Vec[bool]", "in_clause: Vec[i64]"]
 compares = true
 equates = true
 hashes = true

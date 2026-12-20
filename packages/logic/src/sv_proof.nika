@@ -440,10 +440,23 @@ pub struct SvAssumes {
 	/// almost3reg-l030, in the search and again in the check).
 	memo: Vec[Vec[u32]],
 	memoed: Vec[bool],
+	/// Per literal, the stamp of the walk whose clause holds it: the
+	/// replay tests each literal a lemma assumes against its clause as the
+	/// walk finds it, with no list built and sorted (#4357: the sort and the
+	/// copies of the memo were 2.7 G of SMPT RwMutex-PT-r0010w1000-RF-00).
+	in_clause: Vec[i64],
 }
 
 fn sv_assumes() -> SvAssumes {
-	return SvAssumes { made_by: [], seen: [], stamp: 0, took: [], memo: [], memoed: [] }
+	return SvAssumes {
+		made_by: [],
+		seen: [],
+		stamp: 0,
+		took: [],
+		memo: [],
+		memoed: [],
+		in_clause: [],
+	}
 }
 
 impl SvAssumes {
@@ -472,27 +485,16 @@ impl SvAssumes {
 		return true
 	}
 
-	/// The first literal of `assumed` whose negation `lits` leaves out,
-	/// `-1` where `lits` holds every negation: one pass over each, not a
-	/// search of `lits` per literal (#4351).
-	fn left_out(ref mut self, lits: ref Vec[u32], assumed: ref Vec[u32]) -> i64 {
-		self.stamp += 1
-		for l in lits {
-			let at = l as i64
-			while self.took.len() <= at {
-				self.took.push(0)
+	/// Whether this walk keeps `l`: not taken yet, and, where it checks a
+	/// clause (`check`), one whose negation the clause leaves out.
+	fn keeps(ref mut self, l: u32, check: bool) -> bool {
+		if check {
+			let at = (l ^ 1) as i64
+			if at < self.in_clause.len() && self.in_clause[at] == self.stamp {
+				return false
 			}
-			self.took[at] = self.stamp
 		}
-		let mut i = 0
-		while i < assumed.len() {
-			let at = (assumed[i] ^ 1) as i64
-			if at >= self.took.len() || self.took[at] != self.stamp {
-				return i
-			}
-			i += 1
-		}
-		return -1
+		return self.take(l)
 	}
 
 	/// The literals the combination of `sources` with `multipliers`
@@ -508,6 +510,47 @@ impl SvAssumes {
 		sources: ref Vec[SvSrc],
 		multipliers: ref Vec[i64],
 	) -> Vec[u32]? {
+		if !self.memoize(steps, sources, multipliers, true) {
+			return null
+		}
+		return self.gather(steps, sources, multipliers, [], false, true)
+	}
+
+	/// The least literal the combination of `sources` with `multipliers`
+	/// assumes whose negation `clause` leaves out, `-1` where `clause` holds
+	/// every negation, `-2` where an entry was made by no bound step: the
+	/// walk of [`assumed`], each literal tested as it is found (#4357).
+	fn covers(
+		ref mut self,
+		steps: ref SvSteps,
+		sources: ref Vec[SvSrc],
+		multipliers: ref Vec[i64],
+		clause: ref Vec[u32],
+	) -> i64 {
+		// Its memos kept in the walk's order: only `covers` reads them.
+		if !self.memoize(steps, sources, multipliers, false) {
+			return -2
+		}
+		let out = self.gather(steps, sources, multipliers, clause, true, false) ?? return -2
+		let mut least: i64 = -1
+		for l in out {
+			if least < 0 || (l as i64) < least {
+				least = l as i64
+			}
+		}
+		return least
+	}
+
+	/// Keeps what the one bound source of a lemma assumes (`memo`), where
+	/// it has one and that is not kept yet, ascending where `order`;
+	/// `false` where its walk fails.
+	fn memoize(
+		ref mut self,
+		steps: ref SvSteps,
+		sources: ref Vec[SvSrc],
+		multipliers: ref Vec[i64],
+		order: bool,
+	) -> bool {
 		let mut lone: i64 = -1
 		let mut facts = 0
 		let mut i = 0
@@ -524,22 +567,36 @@ impl SvAssumes {
 			i += 1
 		}
 		if facts == 1 && lone < self.memoed.len() && !self.memoed[lone] {
-			let only = lone.checked_u32() ?? return null
-			let own = self.gather(steps, [SvSrc::Fact(only)], [1]) ?? return null
+			let only = lone.checked_u32() ?? return false
+			let own = self.gather(steps, [SvSrc::Fact(only)], [1], [], false, order) ?? return false
 			self.memo[lone] = own
 			self.memoed[lone] = true
 		}
-		return self.gather(steps, sources, multipliers)
+		return true
 	}
 
-	/// `assumed` without keeping a `memo`, reading those kept.
+	/// `assumed` without keeping a `memo`, reading those kept, and sorted
+	/// only where `order`; where it checks `clause` (`check`), only the
+	/// literals whose negation it leaves out.
 	fn gather(
 		ref mut self,
 		steps: ref SvSteps,
 		sources: ref Vec[SvSrc],
 		multipliers: ref Vec[i64],
+		clause: ref Vec[u32],
+		check: bool,
+		order: bool,
 	) -> Vec[u32]? {
 		self.stamp += 1
+		if check {
+			for l in clause {
+				let at = l as i64
+				while self.in_clause.len() <= at {
+					self.in_clause.push(0)
+				}
+				self.in_clause[at] = self.stamp
+			}
+		}
 		let mut lits: Vec[u32] = []
 		let mut queue: Vec[u32] = []
 		let mut i = 0
@@ -547,7 +604,7 @@ impl SvAssumes {
 			if multipliers[i] != 0 {
 				match sources[i] {
 					SvSrc::Lit(l) => {
-						if self.take(l) {
+						if self.keeps(l, check) {
 							lits.push(l)
 						}
 					},
@@ -573,7 +630,7 @@ impl SvAssumes {
 				let mut q = 0
 				while q < self.memo[entry].len() {
 					let l = self.memo[entry][q]
-					if self.take(l) {
+					if self.keeps(l, check) {
 						lits.push(l)
 					}
 					q += 1
@@ -595,7 +652,7 @@ impl SvAssumes {
 						if ms[j] != 0 {
 							match srcs[j] {
 								SvSrc::Lit(l) => {
-									if self.take(l) {
+									if self.keeps(l, check) {
 										lits.push(l)
 									}
 								},
@@ -630,7 +687,7 @@ impl SvAssumes {
 						if ms[j] != 0 {
 							match srcs[j] {
 								SvSrc::Lit(l) => {
-									if self.take(l) {
+									if self.keeps(l, check) {
 										lits.push(l)
 									}
 								},
@@ -653,7 +710,9 @@ impl SvAssumes {
 				else => return null,
 			}
 		}
-		lits.sort()
+		if order {
+			lits.sort()
+		}
 		return lits
 	}
 }

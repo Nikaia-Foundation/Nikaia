@@ -652,11 +652,12 @@ impl SvReplay {
 		if !contradiction {
 			return f"the combination ends in {c} {sv_rel_text(b.rel)} 0, no contradiction"
 		}
-		let assumed = self.walk.assumed(log, sources, multipliers)
-			?? return "a source was made by no bound step"
-		let out = self.walk.left_out(lits, assumed)
+		let out = self.walk.covers(log, sources, multipliers, lits)
+		if out == -2 {
+			return "a source was made by no bound step"
+		}
 		if out >= 0 {
-			return f"the clause leaves out the negation of literal {assumed[out]}"
+			return f"the clause leaves out the negation of literal {out}"
 		}
 		return self.add_clause(lits.clone())
 	}
@@ -727,11 +728,12 @@ impl SvReplay {
 			let ends = sum.constant.to_text()
 			return f"the combination ends in {ends} {sv_rel_text(rel)} 0, no contradiction"
 		}
-		let assumed = self.walk.assumed(log, sources, signs)
-			?? return "a source was made by no bound step"
-		let out = self.walk.left_out(lits, assumed)
+		let out = self.walk.covers(log, sources, signs, lits)
+		if out == -2 {
+			return "a source was made by no bound step"
+		}
 		if out >= 0 {
-			return f"the clause leaves out the negation of literal {assumed[out]}"
+			return f"the clause leaves out the negation of literal {out}"
 		}
 		return self.add_clause(lits.clone())
 	}
