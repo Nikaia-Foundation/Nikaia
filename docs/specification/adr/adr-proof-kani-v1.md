@@ -211,6 +211,21 @@ Statics of the program itself keep Kani's arbitrary start. A check that
 covers every reachable runtime state (an arbitrary state built through
 task-block's own entries) is later work, not a reason to wait.
 
+**Amendment 3 (supervisor, 2026-12-20, from #2732).** CBMC tracks the bytes
+of a heap object only up to 64 elements (`--max-field-sensitivity-array-size`).
+task-block carves every allocation out of a 64 KiB segment, so no read from a
+map folds, and every loop over the table unrolls to its bound. Worse for this
+ADR's purpose: CBMC sees an access past the end of a block as an access inside
+its segment, so it cannot report it. Under `cfg(kani)`, task-block therefore
+hands out each allocation as an object of its own, through the platform
+allocator. Each one has its exact size, and the free path stays the same.
+Raising the limit is refused: one 64 KiB object alone took 331 s.
+This narrows what a program's harness checks by the segment carving itself.
+task-block's own harnesses and its Miri tests keep checking the carving
+(ADR-platform-layer-v1), and the run names the limit ("allocator: one object
+per allocation"). The program's bounds, the ones the prover removes, are
+checked more strictly than before.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
