@@ -1,0 +1,527 @@
+// The package `logic_sound` (ADR-270 D30): **what each rule of the `st:`
+// checker proves**, one `sv_sound_<kind>` per step kind of `logic`'s
+// `sv_check.nika`. Its first asserts say the rule accepts the step and its
+// premises hold under the assignment `a`; its last assert says every entry
+// the rule derives holds under `a` (`logic`'s `sv_meaning.nika`, over
+// `std::bigint`). Where the prover shows the last from the first, the rule
+// is sound; the claims it does not show yet are listed by
+// `nikaia check --asserts` and checked where the tests below reach them
+// (`unproved-claims = "warn"`, `nikaia.toml`). These functions are never on
+// the checker's path.
+
+use logic
+use std::bigint
+
+/// Whether every entry of `got` holds under `a`.
+pub fn sv_sound_all_hold(
+	atoms: ref Vec[logic::SvAtom],
+	got: ref Vec[logic::SvEntry],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	for e in got {
+		if !logic::sv_entry_holds(atoms, e, a) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether the entries `ids` of `entries` hold under `a`; an id past the
+/// end holds nowhere.
+pub fn sv_sound_cited_hold(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	for id in ids {
+		let at = id as i64
+		if at >= entries.len() || !logic::sv_entry_holds(atoms, entries[at], a) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether the bound of `sum` holds under `a`; no bound holds nowhere.
+pub fn sv_sound_sum_holds(sum: ref logic::SvSum, a: ref Vec[bigint::BigInt]) -> bool {
+	let b = sum.bound ?? return false
+	return logic::sv_bound_holds(b, a)
+}
+
+/// What a lemma's walk gives: where every literal of `assumed` holds under
+/// `a`, every source's bound in `got` holds.
+pub fn sv_sound_sources_hold(
+	atoms: ref Vec[logic::SvAtom],
+	assumed: ref Vec[u32]?,
+	got: ref Vec[logic::SvSum],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let all = assumed ?? return false
+	for l in all {
+		if !logic::sv_lit_holds(atoms, l, a) {
+			return true
+		}
+	}
+	for sum in got {
+		if !sv_sound_sum_holds(sum, a) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Input: the query's clause `c` holds, so does the entry.
+pub fn sv_sound_input(query: ref logic::SvQuery, c: u32, a: ref Vec[bigint::BigInt]) -> bool {
+	let ruled = logic::sv_rule_input(query, c, query.atoms.len())
+	assert(ruled.why == "")
+	assert(logic::sv_clause_holds(query.atoms, query.clauses[c as i64], a))
+	assert(sv_sound_all_hold(query.atoms, ruled.got, a))
+	return true
+}
+
+/// Learn: the hints hold, so does the clause unit propagation reaches.
+pub fn sv_sound_learn(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	mut value: Vec[i64],
+	lits: ref Vec[u32],
+	hints: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_learn(entries, value, atoms.len(), lits, hints)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, hints, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Delete: it derives nothing.
+pub fn sv_sound_delete(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	id: u32,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_delete(entries, id)
+	assert(ruled.why == "")
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Farkas: where the assumed literals hold, the sources do; the combination
+/// is a contradiction, so some assumed literal fails and its negation in
+/// the clause holds.
+pub fn sv_sound_farkas(
+	atoms: ref Vec[logic::SvAtom],
+	got: ref Vec[logic::SvSum],
+	assumed: ref Vec[u32]?,
+	lits: ref Vec[u32],
+	multipliers: ref Vec[i64],
+	den: i64,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_farkas(got, assumed, atoms.len(), lits, multipliers, den)
+	assert(ruled.why == "")
+	assert(sv_sound_sources_hold(atoms, assumed, got, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Farkas with `BigInt` multipliers.
+pub fn sv_sound_big_farkas(
+	atoms: ref Vec[logic::SvAtom],
+	got: ref Vec[logic::SvSum],
+	assumed: ref Vec[u32]?,
+	lits: ref Vec[u32],
+	multipliers: ref Vec[bigint::BigInt],
+	den: i64,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_big_farkas(got, assumed, atoms.len(), lits, multipliers, den)
+	assert(ruled.why == "")
+	assert(sv_sound_sources_hold(atoms, assumed, got, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Combine: the sources hold, so does their combination.
+pub fn sv_sound_combine(
+	atoms: ref Vec[logic::SvAtom],
+	got: ref Vec[logic::SvSum],
+	multipliers: ref Vec[i64],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_combine(got, multipliers)
+	assert(ruled.why == "")
+	for sum in got {
+		assert(sv_sound_sum_holds(sum, a))
+	}
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Round: the source holds over the integers, so does it divided and
+/// rounded.
+pub fn sv_sound_round(
+	atoms: ref Vec[logic::SvAtom],
+	got: ref logic::SvSum,
+	reals: ref Vec[u32],
+	d: i64,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_round(got, reals, d)
+	assert(ruled.why == "")
+	assert(sv_sound_sum_holds(got, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Clause bound: the clause and the guards hold, and each literal that
+/// holds makes its bound hold.
+pub fn sv_sound_clause_bound(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	id: u32,
+	lits: ref Vec[u32],
+	lit_got: ref Vec[logic::SvSum],
+	guard_got: ref Vec[logic::SvSum],
+	ks: ref Vec[i64],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_clause_bound(entries, id, lits, lit_got, guard_got, ks)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, [id], a))
+	for guard in guard_got {
+		assert(sv_sound_sum_holds(guard, a))
+	}
+	let mut i = 0
+	while i < lits.len() {
+		assert(!logic::sv_lit_holds(atoms, lits[i], a) || sv_sound_sum_holds(lit_got[i], a))
+		i += 1
+	}
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Split: over the integers one side holds; the clause names the two atoms
+/// the step adds after `atoms`.
+pub fn sv_sound_split(
+	atoms: ref Vec[logic::SvAtom],
+	columns: u32,
+	reals: ref Vec[u32],
+	le: ref logic::SvRow,
+	ge: ref logic::SvRow,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_split(columns, reals, atoms.len(), le, ge)
+	assert(ruled.why == "")
+	let mut after = atoms.clone()
+	after.push(logic::SvAtom { row: le.clone(), rel: logic::SvRel::Le })
+	after.push(logic::SvAtom { row: ge.clone(), rel: logic::SvRel::Le })
+	assert(sv_sound_all_hold(after, ruled.got, a))
+	return true
+}
+
+/// Extend: where the fresh column `q` is `⌊l / m⌋` under `a`, that is
+/// `m·q <= l <= m·q + m - 1`, both bounds hold.
+pub fn sv_sound_extend(
+	atoms: ref Vec[logic::SvAtom],
+	columns: u32,
+	reals: ref Vec[u32],
+	l: ref logic::SvRow,
+	m: i64,
+	q: u32,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_extend(columns, reals, l, m, q)
+	assert(ruled.why == "")
+	let mq = bigint::BigInt::of(m).mul(logic::sv_column_value(q, a))
+	let lv = logic::sv_row_value(l, a)
+	assert(mq <= lv)
+	let top = mq.add(bigint::BigInt::of(m - 1))
+	assert(lv <= top)
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// XOR input: the query's XOR `k` holds, so does the entry.
+pub fn sv_sound_xor_input(query: ref logic::SvQuery, k: u32, a: ref Vec[bigint::BigInt]) -> bool {
+	let ruled = logic::sv_rule_xor_input(query, k, query.atoms.len())
+	assert(ruled.why == "")
+	let x = query.xors[k as i64]
+	assert(logic::sv_xor_holds(query.atoms, x.vars, x.odd, a))
+	assert(sv_sound_all_hold(query.atoms, ruled.got, a))
+	return true
+}
+
+/// XOR sum: the cited XORs hold, so does their sum.
+pub fn sv_sound_xor_sum(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	mut odd_in: Vec[bool],
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_xor_sum(entries, odd_in, ids)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, ids, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// XOR clause: the cited XORs hold, and the clause's falsifying assignment
+/// breaks their sum, so the clause holds.
+pub fn sv_sound_xor_clause(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	mut odd_in: Vec[bool],
+	mut value: Vec[i64],
+	lits: ref Vec[u32],
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_xor_clause(entries, odd_in, value, atoms.len(), lits, ids)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, ids, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// XOR gather: the cited clauses hold, and they forbid every assignment of
+/// the other parity, so the XOR holds.
+pub fn sv_sound_xor_gather(
+	atoms: ref Vec[logic::SvAtom],
+	entries: ref Vec[logic::SvEntry],
+	vars: ref Vec[u32],
+	odd: bool,
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = logic::sv_rule_xor_gather(entries, atoms.len(), vars, odd, ids)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, ids, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+// --- Tests: the steps of the accepted logs of `sv_check.nika`'s tests,
+// each under two assignments where its premises hold. A claim the prover
+// does not prove is checked here where it is reached (`warn`). ---
+
+fn sv_sound_test_a(xs: Vec[i64]) -> Vec[bigint::BigInt] {
+	let mut a: Vec[bigint::BigInt] = []
+	for x in xs {
+		a.push(bigint::BigInt::of(x))
+	}
+	return a
+}
+
+fn sv_sound_test_sum(atom: ref logic::SvAtom) -> logic::SvSum {
+	return logic::SvSum {
+		bound: logic::SvBound { row: atom.row.clone(), rel: atom.rel.clone() },
+		why: "",
+	}
+}
+
+fn sv_sound_test_clause_entries() -> Vec[logic::SvEntry] {
+	let mut entries: Vec[logic::SvEntry] = []
+	for c in logic::sv_check_test_clauses().clauses {
+		entries.push(logic::SvEntry::Clause(c.clone()))
+	}
+	return entries
+}
+
+// x <= 2 and x >= 3, each a source of a Farkas lemma.
+fn sv_sound_test_bounds_got() -> Vec[logic::SvSum] {
+	let bounds = logic::sv_check_test_bounds()
+	return [sv_sound_test_sum(bounds.atoms[0]), sv_sound_test_sum(bounds.atoms[1])]
+}
+
+// Atoms x0 <= 0, x1 <= 0, x2 <= 0.
+fn sv_sound_test_xor_atoms() -> Vec[logic::SvAtom] {
+	return [
+		logic::sv_check_test_le([1], 0),
+		logic::sv_check_test_le([0, 1], 0),
+		logic::sv_check_test_le([0, 0, 1], 0),
+	]
+}
+
+test "the input rule's claim holds on an accepted step" {
+	let clauses = logic::sv_check_test_clauses()
+	for xs in [[0, 0], [1, -3]] {
+		assert(sv_sound_input(clauses, 0, sv_sound_test_a(xs)))
+	}
+}
+
+test "the delete rule's claim holds on an accepted step" {
+	let clauses = logic::sv_check_test_clauses()
+	let entries = sv_sound_test_clause_entries()
+	for xs in [[0, 0], [1, -3]] {
+		assert(sv_sound_delete(clauses.atoms, entries, 0, sv_sound_test_a(xs)))
+	}
+}
+
+test "the learn rule's claim holds on an accepted step" {
+	let clauses = logic::sv_check_test_clauses()
+	let entries = sv_sound_test_clause_entries()
+	let pos0 = logic::sv_check_test_pos(0)
+	for xs in [[0, 0], [-2, 7]] {
+		assert(sv_sound_learn(clauses.atoms, entries, [0, 0], [pos0], [0, 1], sv_sound_test_a(xs)))
+	}
+}
+
+// x <= 2 and x >= 3: the clause not x <= 2 or not x >= 3.
+test "the farkas rule's claim holds on an accepted step" {
+	let bounds = logic::sv_check_test_bounds()
+	let got = sv_sound_test_bounds_got()
+	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
+	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
+	for xs in [[0], [5]] {
+		assert(sv_sound_farkas(bounds.atoms, got, assumed, lits, [1, 1], 1, sv_sound_test_a(xs)))
+	}
+}
+
+// 2x < 3 and 2x >= 3, multipliers 1/2 each over the denominator 2.
+test "the farkas rule's claim holds on an accepted strict step" {
+	let strict = logic::sv_check_test_strict()
+	let got = [sv_sound_test_sum(strict.atoms[0]), sv_sound_test_sum(strict.atoms[1])]
+	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
+	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
+	for xs in [[0], [5]] {
+		assert(sv_sound_farkas(strict.atoms, got, assumed, lits, [1, 1], 2, sv_sound_test_a(xs)))
+	}
+}
+
+test "the big farkas rule's claim holds on an accepted step" {
+	let bounds = logic::sv_check_test_bounds()
+	let got = sv_sound_test_bounds_got()
+	let assumed: Vec[u32]? = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
+	let lits = [logic::sv_check_test_neg(0), logic::sv_check_test_neg(1)]
+	for xs in [[0], [5]] {
+		let one = bigint::BigInt::of(1)
+		assert(sv_sound_big_farkas(
+			bounds.atoms,
+			got,
+			assumed,
+			lits,
+			[one.clone(), one],
+			1,
+			sv_sound_test_a(xs),
+		))
+	}
+}
+
+// x = 2y and x = 5, and q = ⌊x / 2⌋ in the third column.
+test "the extend rule's claim holds on an accepted step" {
+	let parity = logic::sv_check_test_parity()
+	let x = logic::sv_check_test_row([1], 0)
+	for xs in [[5, 0, 2], [5, 9, 2]] {
+		assert(sv_sound_extend(parity.atoms, 2, parity.reals, x, 2, 2, sv_sound_test_a(xs)))
+	}
+}
+
+// x - 2q - 1 <= 0 minus x - 5 = 0.
+test "the combine rule's claim holds on an accepted step" {
+	let parity = logic::sv_check_test_parity()
+	for xs in [[5, 0, 2], [5, 9, 2]] {
+		let below = sv_sound_test_sum(logic::sv_check_test_le([1, 0, -2], -1))
+		let five = sv_sound_test_sum(parity.atoms[1])
+		assert(sv_sound_combine(parity.atoms, [below, five], [1, -1], sv_sound_test_a(xs)))
+	}
+}
+
+// 2q - 5 <= 0, rounded: q - 2 <= 0.
+test "the round rule's claim holds on an accepted step" {
+	let parity = logic::sv_check_test_parity()
+	for xs in [[5, 0, 2], [5, 9, 2]] {
+		let upper = sv_sound_test_sum(logic::sv_check_test_le([0, 0, 2], -5))
+		assert(sv_sound_round(parity.atoms, upper, parity.reals, 2, sv_sound_test_a(xs)))
+	}
+}
+
+// 2x <= 1 and 2x >= 1, split on x <= 0 or x >= 1.
+test "the split rule's claim holds on an accepted step" {
+	let half = logic::sv_check_test_half()
+	let le = logic::sv_check_test_row([1], 0)
+	let ge = logic::sv_check_test_row([-1], 1)
+	for xs in [[0], [4]] {
+		assert(sv_sound_split(half.atoms, 1, half.reals, le, ge, sv_sound_test_a(xs)))
+	}
+}
+
+// b0 >= 1 or b1 >= 1, b0 >= 0 and b1 >= 0: b0 + b1 >= 1.
+test "the clause bound rule's claim holds on an accepted step" {
+	let pos0 = logic::sv_check_test_pos(0)
+	let pos1 = logic::sv_check_test_pos(1)
+	let ones = [logic::sv_check_test_le([-1], 1), logic::sv_check_test_le([0, -1], 1)]
+	let either = [logic::SvEntry::Clause([pos0, pos1])]
+	let lit_got = [sv_sound_test_sum(ones[0]), sv_sound_test_sum(ones[1])]
+	let guard_got = [
+		sv_sound_test_sum(logic::sv_check_test_le([-1], 0)),
+		sv_sound_test_sum(logic::sv_check_test_le([0, -1], 0)),
+	]
+	for xs in [[1, 0], [0, 3]] {
+		assert(sv_sound_clause_bound(
+			ones,
+			either,
+			0,
+			[pos0, pos1],
+			lit_got,
+			guard_got,
+			[1, 1],
+			sv_sound_test_a(xs),
+		))
+	}
+}
+
+// The XOR of x0 <= 0 and x1 <= 0 is odd.
+test "the xor input rule's claim holds on an accepted step" {
+	let query = logic::SvQuery {
+		atoms: sv_sound_test_xor_atoms(),
+		clauses: [],
+		columns: 3,
+		reals: [],
+		xors: [logic::SvXor { vars: [0, 1], odd: true }],
+	}
+	for xs in [[0, 1, 1], [1, 0, 0]] {
+		assert(sv_sound_xor_input(query, 0, sv_sound_test_a(xs)))
+	}
+}
+
+test "the xor sum rule's claim holds on an accepted step" {
+	let atoms = sv_sound_test_xor_atoms()
+	let xors = [logic::SvEntry::Xor([0, 1], true), logic::SvEntry::Xor([1, 2], false)]
+	for xs in [[0, 1, 1], [1, 0, 0]] {
+		assert(sv_sound_xor_sum(atoms, xors, [false, false, false], [0, 1], sv_sound_test_a(xs)))
+	}
+}
+
+test "the xor clause rule's claim holds on an accepted step" {
+	let atoms = sv_sound_test_xor_atoms()
+	let xors = [logic::SvEntry::Xor([0, 1], true), logic::SvEntry::Xor([1, 2], false)]
+	let lits = [logic::sv_check_test_pos(0), logic::sv_check_test_pos(1)]
+	for xs in [[0, 1, 1], [1, 0, 0]] {
+		assert(sv_sound_xor_clause(
+			atoms,
+			xors,
+			[false, false, false],
+			[0, 0, 0],
+			lits,
+			[0],
+			sv_sound_test_a(xs),
+		))
+	}
+}
+
+test "the xor gather rule's claim holds on an accepted step" {
+	let atoms = sv_sound_test_xor_atoms()
+	let pos0 = logic::sv_check_test_pos(0)
+	let pos1 = logic::sv_check_test_pos(1)
+	let neg0 = logic::sv_check_test_neg(0)
+	let neg1 = logic::sv_check_test_neg(1)
+	let gathered = [logic::SvEntry::Clause([pos0, pos1]), logic::SvEntry::Clause([neg0, neg1])]
+	for xs in [[0, 1, 1], [1, 0, 0]] {
+		assert(sv_sound_xor_gather(atoms, gathered, [0, 1], true, [0, 1], sv_sound_test_a(xs)))
+	}
+}

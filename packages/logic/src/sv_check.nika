@@ -19,8 +19,8 @@ use std::bigint
 /// A bound `row REL 0`. The literals it assumes are found by walking the
 /// steps that made it (`SvAssumes`), only where a lemma needs them (#2012).
 pub struct SvBound {
-	row: SvRow,
-	rel: SvRel,
+	pub row: SvRow,
+	pub rel: SvRel,
 }
 
 /// What an entry of the log holds.
@@ -68,9 +68,9 @@ struct SvXorSum {
 }
 
 /// A combination's result, or why there is none.
-struct SvSum {
-	bound: SvBound?,
-	why: String,
+pub struct SvSum {
+	pub bound: SvBound?,
+	pub why: String,
 }
 
 /// Replays `log` against `query`.
@@ -347,9 +347,9 @@ impl SvReplay {
 
 /// What a rule makes of one step: the entries it derives, or why it
 /// refuses (`why` not `""`, `got` empty).
-struct SvRuled {
-	got: Vec[SvEntry],
-	why: String,
+pub struct SvRuled {
+	pub got: Vec[SvEntry],
+	pub why: String,
 }
 
 /// The verdict owns its reason: it outlives the step that made it.
@@ -394,7 +394,7 @@ fn sv_lits_known(atoms: i64, lits: ref Vec[u32]) -> String {
 }
 
 /// Clause `c` of the query, its literals naming the `atoms` atoms.
-fn sv_rule_input(query: ref SvQuery, c: u32, atoms: i64) -> SvRuled {
+pub fn sv_rule_input(query: ref SvQuery, c: u32, atoms: i64) -> SvRuled sync {
 	let at = c as i64
 	if at >= query.clauses.len() {
 		return sv_refused(f"the query has no clause {c}")
@@ -409,13 +409,13 @@ fn sv_rule_input(query: ref SvQuery, c: u32, atoms: i64) -> SvRuled {
 /// Reverse unit propagation: every literal of `lits` false, then each hint
 /// in turn unit (its one open literal becomes true) until one is false
 /// throughout. `value` is all 0 before and after, as long as the atoms.
-fn sv_rule_learn(
+pub fn sv_rule_learn(
 	entries: ref Vec[SvEntry],
 	mut value: Vec[i64],
 	atoms: i64,
 	lits: ref Vec[u32],
 	hints: ref Vec[u32],
-) -> SvRuled {
+) -> SvRuled sync {
 	let why = sv_lits_known(atoms, lits)
 	if why != "" {
 		return sv_refused(why)
@@ -432,7 +432,7 @@ fn sv_rule_learn(
 }
 
 /// Entry `id` exists and is not deleted yet; it derives nothing.
-fn sv_rule_delete(entries: ref Vec[SvEntry], id: u32) -> SvRuled {
+pub fn sv_rule_delete(entries: ref Vec[SvEntry], id: u32) -> SvRuled sync {
 	let at = id as i64
 	if at >= entries.len() {
 		return sv_refused(f"entry {id} does not exist")
@@ -496,7 +496,7 @@ fn sv_combination(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvSum {
 }
 
 /// A combination of the sources' bounds `got`, as an entry.
-fn sv_rule_combine(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvRuled {
+pub fn sv_rule_combine(got: ref Vec[SvSum], multipliers: ref Vec[i64]) -> SvRuled sync {
 	let sum = sv_combination(got, multipliers)
 	let bound = sum.bound ?? return sv_refused(sum.why)
 	return sv_derived(SvEntry::Bound(bound))
@@ -518,14 +518,14 @@ fn sv_assumed_negated(assumed: ref Vec[u32]?, lits: ref Vec[u32]) -> String {
 /// A theory lemma: the combination of the sources' bounds `got` ends in a
 /// contradiction, and the clause `lits` holds the negation of every literal
 /// it assumed (`assumed`, walked by the replay).
-fn sv_rule_farkas(
+pub fn sv_rule_farkas(
 	got: ref Vec[SvSum],
 	assumed: ref Vec[u32]?,
 	atoms: i64,
 	lits: ref Vec[u32],
 	multipliers: ref Vec[i64],
 	den: i64,
-) -> SvRuled {
+) -> SvRuled sync {
 	if den <= 0 {
 		return sv_refused(f"denominator {den} is not positive")
 	}
@@ -556,14 +556,14 @@ fn sv_rule_farkas(
 
 /// `sv_rule_farkas` with multipliers past `i64` (#2749): the combination
 /// added up in `BigInt`.
-fn sv_rule_big_farkas(
+pub fn sv_rule_big_farkas(
 	got: ref Vec[SvSum],
 	assumed: ref Vec[u32]?,
 	atoms: i64,
 	lits: ref Vec[u32],
 	multipliers: ref Vec[bigint::BigInt],
 	den: i64,
-) -> SvRuled {
+) -> SvRuled sync {
 	if den <= 0 {
 		return sv_refused(f"denominator {den} is not positive")
 	}
@@ -625,7 +625,7 @@ fn sv_rule_big_farkas(
 }
 
 /// Chvátal-Gomory: the bound `got` over the integers divided by `d`.
-fn sv_rule_round(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled {
+pub fn sv_rule_round(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled sync {
 	if d == 0 {
 		return sv_refused("a rounding by zero")
 	}
@@ -676,14 +676,14 @@ fn sv_rule_round(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled {
 /// entry `id`, once each, `lit_got[i]` the bound `rowᵢ` of literal `i`, and
 /// guard `i` (`guard_got[i]`) times its multiplier `ks[i]` is `rowᵢ - 1 <=
 /// 0`; the bound `Σ rowᵢ + 1 - k <= 0`.
-fn sv_rule_clause_bound(
+pub fn sv_rule_clause_bound(
 	entries: ref Vec[SvEntry],
 	id: u32,
 	lits: ref Vec[u32],
 	lit_got: ref Vec[SvSum],
 	guard_got: ref Vec[SvSum],
 	ks: ref Vec[i64],
-) -> SvRuled {
+) -> SvRuled sync {
 	let at = id as i64
 	if at >= entries.len() {
 		return sv_refused(f"entry {id} is no earlier entry")
@@ -725,13 +725,13 @@ fn sv_rule_clause_bound(
 /// `le <= 0 ∨ ge <= 0` with `le + ge = 1`: every integer value of `le` is on
 /// one side. The clause names the two atoms the replay adds after the
 /// `atoms` it has.
-fn sv_rule_split(
+pub fn sv_rule_split(
 	columns: u32,
 	reals: ref Vec[u32],
 	atoms: i64,
 	le: ref SvRow,
 	ge: ref SvRow,
-) -> SvRuled {
+) -> SvRuled sync {
 	let why = sv_row_known(columns, le)
 	if why != "" {
 		return sv_refused(why)
@@ -758,7 +758,13 @@ fn sv_rule_split(
 
 /// `q = ⌊l / m⌋` for the next fresh column `q` after the `columns`: `0 <= l
 /// - m·q <= m - 1`, two bounds.
-fn sv_rule_extend(columns: u32, reals: ref Vec[u32], l: ref SvRow, m: i64, q: u32) -> SvRuled {
+pub fn sv_rule_extend(
+	columns: u32,
+	reals: ref Vec[u32],
+	l: ref SvRow,
+	m: i64,
+	q: u32,
+) -> SvRuled sync {
 	if m <= 0 {
 		return sv_refused(f"divisor {m} is not positive")
 	}
@@ -787,7 +793,7 @@ fn sv_rule_extend(columns: u32, reals: ref Vec[u32], l: ref SvRow, m: i64, q: u3
 }
 
 /// XOR `k` of the query: its atoms among the `atoms`, ascending, each once.
-fn sv_rule_xor_input(query: ref SvQuery, k: u32, atoms: i64) -> SvRuled {
+pub fn sv_rule_xor_input(query: ref SvQuery, k: u32, atoms: i64) -> SvRuled sync {
 	let at = k as i64
 	if at >= query.xors.len() {
 		return sv_refused(f"the query has no XOR {k}")
@@ -849,7 +855,11 @@ fn sv_xor_sum(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], ids: ref Vec[u32
 }
 
 /// The sum of the XOR entries `ids`, as an entry.
-fn sv_rule_xor_sum(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], ids: ref Vec[u32]) -> SvRuled {
+pub fn sv_rule_xor_sum(
+	entries: ref Vec[SvEntry],
+	mut odd_in: Vec[bool],
+	ids: ref Vec[u32],
+) -> SvRuled sync {
 	let sum = sv_xor_sum(entries, odd_in, ids)
 	if sum.why != "" {
 		return sv_refused(sum.why)
@@ -861,14 +871,14 @@ fn sv_rule_xor_sum(entries: ref Vec[SvEntry], mut odd_in: Vec[bool], ids: ref Ve
 /// the sum is named by one of `lits`, and the assignment that makes every
 /// literal false gives the sum the other parity. `odd_in` and `value` are
 /// as in `sv_xor_sum` and `sv_rule_learn`.
-fn sv_rule_xor_clause(
+pub fn sv_rule_xor_clause(
 	entries: ref Vec[SvEntry],
 	mut odd_in: Vec[bool],
 	mut value: Vec[i64],
 	atoms: i64,
 	lits: ref Vec[u32],
 	ids: ref Vec[u32],
-) -> SvRuled {
+) -> SvRuled sync {
 	let why = sv_lits_known(atoms, lits)
 	if why != "" {
 		return sv_refused(why)
@@ -918,13 +928,13 @@ fn sv_rule_xor_clause(
 /// forbid all 2^(k-1) of them; then every model of the clauses has parity
 /// `odd`. The assignments the clauses forbid, counted with their repeats,
 /// are at most 2^(k+2), so the check stays linear in the size of the XOR.
-fn sv_rule_xor_gather(
+pub fn sv_rule_xor_gather(
 	entries: ref Vec[SvEntry],
 	atoms: i64,
 	vars: ref Vec[u32],
 	odd: bool,
 	ids: ref Vec[u32],
-) -> SvRuled {
+) -> SvRuled sync {
 	let k = vars.len()
 	if k == 0 || k > 20 {
 		return sv_refused(f"a gathered XOR has 1 to 20 atoms, not {k}")
@@ -1098,7 +1108,7 @@ fn sv_rel_text(rel: SvRel) -> String {
 // broken ones rejected with their reasons ---
 
 // `Σ ks[i]·x_i + c` over the first columns.
-fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow {
+pub fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow sync {
 	let mut terms: Vec[SvTerm] = []
 	let mut i: u32 = 0
 	for k in ks {
@@ -1108,7 +1118,7 @@ fn sv_check_test_row(ks: Vec[i64], c: i64) -> SvRow {
 	return sv_row_of(terms, c) ?? sv_row_constant(0)
 }
 
-fn sv_check_test_le(ks: Vec[i64], c: i64) -> SvAtom {
+pub fn sv_check_test_le(ks: Vec[i64], c: i64) -> SvAtom sync {
 	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Le }
 }
 
@@ -1120,11 +1130,11 @@ fn sv_check_test_lt(ks: Vec[i64], c: i64) -> SvAtom {
 	return SvAtom { row: sv_check_test_row(ks, c), rel: SvRel::Lt }
 }
 
-fn sv_check_test_pos(a: u32) -> u32 {
+pub fn sv_check_test_pos(a: u32) -> u32 sync {
 	return sv_lit(a, false)
 }
 
-fn sv_check_test_neg(a: u32) -> u32 {
+pub fn sv_check_test_neg(a: u32) -> u32 sync {
 	return sv_lit(a, true)
 }
 
@@ -1148,7 +1158,7 @@ fn sv_check_test_report(name: String, query: ref SvQuery, log: ref SvLog) -> Str
 }
 
 // p and q both ways: four clauses, refuted by two learned ones.
-fn sv_check_test_clauses() -> SvQuery {
+pub fn sv_check_test_clauses() -> SvQuery sync {
 	let clauses: Vec[Vec[u32]] = [
 		[sv_check_test_pos(0), sv_check_test_pos(1)],
 		[sv_check_test_pos(0), sv_check_test_neg(1)],
@@ -1187,7 +1197,7 @@ fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
 }
 
 // x <= 2 and x >= 3.
-fn sv_check_test_bounds() -> SvQuery {
+pub fn sv_check_test_bounds() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_le([1], -2), sv_check_test_le([-1], 3)], 1)
 }
 
@@ -1214,7 +1224,7 @@ fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec[u32]) -> SvLog {
 }
 
 // 2x < 3 and 2x >= 3, multipliers 1/2 each over the denominator 2.
-fn sv_check_test_strict() -> SvQuery {
+pub fn sv_check_test_strict() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_lt([2], -3), sv_check_test_le([-2], 3)], 1)
 }
 
@@ -1246,7 +1256,7 @@ fn sv_check_test_lemma_log(query: ref SvQuery, m: Vec[i64], den: i64) -> SvLog {
 }
 
 // x = 2y and x = 5: odd and even.
-fn sv_check_test_parity() -> SvQuery {
+pub fn sv_check_test_parity() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_eq([1, -2], 0), sv_check_test_eq([1], -5)], 2)
 }
 
@@ -1298,7 +1308,7 @@ fn sv_check_test_fits() -> SvQuery {
 }
 
 // 2x <= 1 and 2x >= 1: x = 1/2 over the rationals, no integer.
-fn sv_check_test_half() -> SvQuery {
+pub fn sv_check_test_half() -> SvQuery sync {
 	return sv_check_test_units([sv_check_test_le([2], -1), sv_check_test_le([-2], 1)], 1)
 }
 

@@ -12,7 +12,7 @@
 use std::bigint
 
 /// The value of column `c` under `a`; 0 where `a` gives it none.
-fn sv_column_value(c: u32, a: ref Vec[bigint::BigInt]) -> bigint::BigInt {
+pub fn sv_column_value(c: u32, a: ref Vec[bigint::BigInt]) -> bigint::BigInt sync {
 	let at = c as i64
 	if at >= a.len() {
 		return bigint::BigInt::of(0)
@@ -21,7 +21,7 @@ fn sv_column_value(c: u32, a: ref Vec[bigint::BigInt]) -> bigint::BigInt {
 }
 
 /// `Σ ks[i]·a[cols[i]] + constant`, over unbounded integers.
-fn sv_row_value(row: ref SvRow, a: ref Vec[bigint::BigInt]) -> bigint::BigInt {
+pub fn sv_row_value(row: ref SvRow, a: ref Vec[bigint::BigInt]) -> bigint::BigInt sync {
 	let mut sum = bigint::BigInt::of(row.constant)
 	let mut i = 0
 	while i < row.cols.len() && i < row.ks.len() {
@@ -49,7 +49,7 @@ fn sv_atom_holds(atom: ref SvAtom, a: ref Vec[bigint::BigInt]) -> bool {
 
 /// Whether literal `l` (atom `l / 2`, negated where `l` is odd) holds under
 /// `a`; a literal naming no atom of `atoms` holds nowhere.
-fn sv_lit_holds(atoms: ref Vec[SvAtom], l: u32, a: ref Vec[bigint::BigInt]) -> bool {
+pub fn sv_lit_holds(atoms: ref Vec[SvAtom], l: u32, a: ref Vec[bigint::BigInt]) -> bool sync {
 	let at = (l / 2) as i64
 	if at >= atoms.len() {
 		return false
@@ -59,7 +59,11 @@ fn sv_lit_holds(atoms: ref Vec[SvAtom], l: u32, a: ref Vec[bigint::BigInt]) -> b
 }
 
 /// Whether the clause `lits` holds under `a`: some literal of it holds.
-fn sv_clause_holds(atoms: ref Vec[SvAtom], lits: ref Vec[u32], a: ref Vec[bigint::BigInt]) -> bool {
+pub fn sv_clause_holds(
+	atoms: ref Vec[SvAtom],
+	lits: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
 	for l in lits {
 		if sv_lit_holds(atoms, l, a) {
 			return true
@@ -69,19 +73,19 @@ fn sv_clause_holds(atoms: ref Vec[SvAtom], lits: ref Vec[u32], a: ref Vec[bigint
 }
 
 /// Whether the bound `b` holds under `a`.
-fn sv_bound_holds(b: ref SvBound, a: ref Vec[bigint::BigInt]) -> bool {
+pub fn sv_bound_holds(b: ref SvBound, a: ref Vec[bigint::BigInt]) -> bool sync {
 	return sv_row_holds(b.row, b.rel, a)
 }
 
 /// Whether the XOR over the atoms `vars` with parity `odd` holds under `a`:
 /// the number of its true atoms is odd exactly where `odd`. An atom outside
 /// `atoms` makes it hold nowhere.
-fn sv_xor_holds(
+pub fn sv_xor_holds(
 	atoms: ref Vec[SvAtom],
 	vars: ref Vec[u32],
 	odd: bool,
 	a: ref Vec[bigint::BigInt],
-) -> bool {
+) -> bool sync {
 	let mut parity = false
 	for v in vars {
 		let at = v as i64
@@ -97,7 +101,11 @@ fn sv_xor_holds(
 
 /// Whether the entry `e` holds under `a`; a deleted entry says nothing and
 /// holds everywhere.
-fn sv_entry_holds(atoms: ref Vec[SvAtom], e: ref SvEntry, a: ref Vec[bigint::BigInt]) -> bool {
+pub fn sv_entry_holds(
+	atoms: ref Vec[SvAtom],
+	e: ref SvEntry,
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
 	return match e {
 		SvEntry::Clause(lits) => sv_clause_holds(atoms, lits, a),
 		SvEntry::Bound(b) => sv_bound_holds(b, a),

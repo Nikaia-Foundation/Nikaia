@@ -504,7 +504,7 @@ pub mod sv_ask {
 }
 pub mod sv_check {
     #[allow(unused_imports)]
-    pub use super::{SvBound, SvEntry, SvVerdict};
+    pub use super::{SvBound, SvEntry, SvVerdict, SvSum, SvRuled, sv_rule_input, sv_rule_learn, sv_rule_delete, sv_rule_combine, sv_rule_farkas, sv_rule_big_farkas, sv_rule_round, sv_rule_clause_bound, sv_rule_split, sv_rule_extend, sv_rule_xor_input, sv_rule_xor_sum, sv_rule_xor_clause, sv_rule_xor_gather, sv_check_test_row, sv_check_test_le, sv_check_test_pos, sv_check_test_neg, sv_check_test_clauses, sv_check_test_bounds, sv_check_test_strict, sv_check_test_parity, sv_check_test_half};
 }
 pub mod sv_cnf {
     #[allow(unused_imports)]
@@ -535,7 +535,10 @@ pub mod sv_lemma {
     #[allow(unused_imports)]
     pub use super::{SvLemma, sv_lemma_alethe};
 }
-pub mod sv_meaning {}
+pub mod sv_meaning {
+    #[allow(unused_imports)]
+    pub use super::{sv_column_value, sv_row_value, sv_lit_holds, sv_clause_holds, sv_bound_holds, sv_xor_holds, sv_entry_holds};
+}
 pub mod sv_nl {
     #[allow(unused_imports)]
     pub use super::{SvNlRun};
@@ -670,4 +673,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3a6679c70578e6cafb3240db8e5cf05753e82824d08a989a810d497113bd06ec";
+pub const LOWERED_DIGEST: &str = "c5f13e6a2c3952ab517882e4460451833f1dd35623d0b8cd3d7f48528300fe05";

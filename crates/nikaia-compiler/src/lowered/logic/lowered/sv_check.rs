@@ -3,8 +3,8 @@
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBound {
-    pub(crate) row: SvRow,
-    pub(crate) rel: SvRel,
+    pub row: SvRow,
+    pub rel: SvRel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -42,9 +42,9 @@ pub(crate) struct SvXorSum {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct SvSum {
-    pub(crate) bound: Option<SvBound>,
-    pub(crate) why: String,
+pub struct SvSum {
+    pub bound: Option<SvBound>,
+    pub why: String,
 }
 
 pub(crate) fn sv_check(query: &SvQuery, log: &SvSteps) -> SvVerdict { sv_check_from(query, log, false) }
@@ -237,9 +237,9 @@ impl SvReplay {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct SvRuled {
-    pub(crate) got: Vec<SvEntry>,
-    pub(crate) why: String,
+pub struct SvRuled {
+    pub got: Vec<SvEntry>,
+    pub why: String,
 }
 
 pub(crate) fn sv_refused(why: &str) -> SvRuled { SvRuled { got: vec![], why: nikaia_std::block::Text::from(why.to_string()) } }
@@ -270,7 +270,9 @@ pub(crate) fn sv_lits_known(atoms: i64, lits: &[u32]) -> String {
     String::from("")
 }
 
-pub(crate) fn sv_rule_input(query: &SvQuery, c: u32, atoms: i64) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_input(query: &SvQuery, c: u32, atoms: i64) -> SvRuled {
     let at = c as i64;
     if at >= query.clauses.len() as i64 { return sv_refused(&format!("the query has no clause {}", c)); }
     let why = sv_lits_known(atoms, unsafe { nikaia_std::proven::read(&query.clauses, (at) as usize) });
@@ -278,8 +280,9 @@ pub(crate) fn sv_rule_input(query: &SvQuery, c: u32, atoms: i64) -> SvRuled {
     sv_derived(SvEntry::Clause((*unsafe { nikaia_std::proven::read(&query.clauses, (at) as usize) }).copy_owned()))
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_learn(entries: &[SvEntry], value: &mut Vec<i64>, atoms: i64, lits: &[u32], hints: &[u32]) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_learn(entries: &[SvEntry], value: &mut Vec<i64>, atoms: i64, lits: &[u32], hints: &[u32]) -> SvRuled {
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
     let mut touched: Vec<u32> = vec![];
@@ -292,7 +295,9 @@ pub(crate) fn sv_rule_learn(entries: &[SvEntry], value: &mut Vec<i64>, atoms: i6
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
 
-pub(crate) fn sv_rule_delete(entries: &[SvEntry], id: u32) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_delete(entries: &[SvEntry], id: u32) -> SvRuled {
     let at = id as i64;
     if at >= entries.len() as i64 { return sv_refused(&format!("entry {} does not exist", id)); }
     let gone = matches!(*unsafe { nikaia_std::proven::read(&entries, (at) as usize) }, SvEntry::Gone);
@@ -324,7 +329,9 @@ pub(crate) fn sv_combination(got: &[SvSum], multipliers: &[i64]) -> SvSum {
     SvSum { bound: Some(SvBound { row: sv_row_reduced(row), rel }), why: String::from("") }
 }
 
-pub(crate) fn sv_rule_combine(got: &[SvSum], multipliers: &[i64]) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_combine(got: &[SvSum], multipliers: &[i64]) -> SvRuled {
     let sum = sv_combination(got, multipliers);
     let bound = match sum.bound { Some(__nikaia_value) => __nikaia_value, None => return sv_refused(&sum.why) };
     sv_derived(SvEntry::Bound(bound))
@@ -340,7 +347,9 @@ pub(crate) fn sv_assumed_negated(assumed: Option<&Vec<u32>>, lits: &[u32]) -> St
     String::from("")
 }
 
-pub(crate) fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
     if den <= 0 { return sv_refused(&format!("denominator {} is not positive", den)); }
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
@@ -359,8 +368,9 @@ pub(crate) fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[bigint::BigInt], den: i64) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[bigint::BigInt], den: i64) -> SvRuled {
     if den <= 0 { return sv_refused(&format!("denominator {} is not positive", den)); }
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
@@ -403,8 +413,9 @@ pub(crate) fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atom
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_round(got: &SvSum, reals: &[u32], d: i64) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_round(got: &SvSum, reals: &[u32], d: i64) -> SvRuled {
     if d == 0 { return sv_refused("a rounding by zero"); }
     if d < 0 { return sv_refused(&format!("a rounding by {}, not positive", d)); }
     let b = match got.bound.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return sv_refused(&nikaia_std::block::Text::from(got.why.to_string())) };
@@ -439,8 +450,9 @@ pub(crate) fn sv_rule_round(got: &SvSum, reals: &[u32], d: i64) -> SvRuled {
     sv_derived(SvEntry::Bound(SvBound { row, rel }))
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_clause_bound(entries: &[SvEntry], id: u32, lits: &[u32], lit_got: &[SvSum], guard_got: &[SvSum], ks: &[i64]) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_clause_bound(entries: &[SvEntry], id: u32, lits: &[u32], lit_got: &[SvSum], guard_got: &[SvSum], ks: &[i64]) -> SvRuled {
     let at = id as i64;
     if at >= entries.len() as i64 { return sv_refused(&format!("entry {} is no earlier entry", id)); }
     let mut clause = match unsafe { nikaia_std::proven::read(&entries, (at) as usize) } {
@@ -469,7 +481,9 @@ pub(crate) fn sv_rule_clause_bound(entries: &[SvEntry], id: u32, lits: &[u32], l
     sv_derived(SvEntry::Bound(SvBound { row: sv_row_reduced(row), rel: SvRel::Le }))
 }
 
-pub(crate) fn sv_rule_split(columns: u32, reals: &[u32], atoms: i64, le: &SvRow, ge: &SvRow) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_split(columns: u32, reals: &[u32], atoms: i64, le: &SvRow, ge: &SvRow) -> SvRuled {
     let why = sv_row_known(columns, le);
     if why != "" { return sv_refused(&why); }
     let real = sv_real_in(reals, le);
@@ -482,7 +496,9 @@ pub(crate) fn sv_rule_split(columns: u32, reals: &[u32], atoms: i64, le: &SvRow,
     sv_derived(SvEntry::Clause(vec![sv_lit(first, false), sv_lit(first + 1u32, false)]))
 }
 
-pub(crate) fn sv_rule_extend(columns: u32, reals: &[u32], l: &SvRow, m: i64, q: u32) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_extend(columns: u32, reals: &[u32], l: &SvRow, m: i64, q: u32) -> SvRuled {
     if m <= 0 { return sv_refused(&format!("divisor {} is not positive", m)); }
     let why = sv_row_known(columns, l);
     if why != "" { return sv_refused(&why); }
@@ -496,8 +512,9 @@ pub(crate) fn sv_rule_extend(columns: u32, reals: &[u32], l: &SvRow, m: i64, q: 
     SvRuled { got: vec![SvEntry::Bound(SvBound { row: below, rel: SvRel::Le }), SvEntry::Bound(SvBound { row: above, rel: SvRel::Le })], why: String::from("") }
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_xor_input(query: &SvQuery, k: u32, atoms: i64) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_xor_input(query: &SvQuery, k: u32, atoms: i64) -> SvRuled {
     let at = k as i64;
     if at >= query.xors.len() as i64 { return sv_refused(&format!("the query has no XOR {}", k)); }
     let x = unsafe { nikaia_std::proven::read(&query.xors, (at) as usize) };
@@ -549,14 +566,17 @@ pub(crate) fn sv_xor_sum(entries: &[SvEntry], odd_in: &mut Vec<bool>, ids: &[u32
     SvXorSum { vars, odd, why }
 }
 
-pub(crate) fn sv_rule_xor_sum(entries: &[SvEntry], odd_in: &mut Vec<bool>, ids: &[u32]) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_xor_sum(entries: &[SvEntry], odd_in: &mut Vec<bool>, ids: &[u32]) -> SvRuled {
     let sum = sv_xor_sum(entries, odd_in, ids);
     if sum.why != "" { return sv_refused(&sum.why); }
     sv_derived(SvEntry::Xor(sum.vars, sum.odd))
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_xor_clause(entries: &[SvEntry], odd_in: &mut Vec<bool>, value: &mut Vec<i64>, atoms: i64, lits: &[u32], ids: &[u32]) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_xor_clause(entries: &[SvEntry], odd_in: &mut Vec<bool>, value: &mut Vec<i64>, atoms: i64, lits: &[u32], ids: &[u32]) -> SvRuled {
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
     let sum = sv_xor_sum(entries, odd_in, ids);
@@ -586,8 +606,9 @@ pub(crate) fn sv_rule_xor_clause(entries: &[SvEntry], odd_in: &mut Vec<bool>, va
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
 
-#[inline(always)]
-pub(crate) fn sv_rule_xor_gather(entries: &[SvEntry], atoms: i64, vars: &[u32], odd: bool, ids: &[u32]) -> SvRuled {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_rule_xor_gather(entries: &[SvEntry], atoms: i64, vars: &[u32], odd: bool, ids: &[u32]) -> SvRuled {
     let k = vars.len() as i64;
     if k == 0 || k > 20 { return sv_refused(&format!("a gathered XOR has 1 to 20 atoms, not {}", k)); }
     let mut i: i64 = 0;
@@ -711,7 +732,9 @@ pub(crate) fn sv_rel_text(rel: &SvRel) -> String {
     }
 }
 
-pub(crate) fn sv_check_test_row(ks: &[i64], c: i64) -> SvRow {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_row(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
     terms.reserve(ks.iter().size_hint().0); for k in ks.iter() {
@@ -722,15 +745,21 @@ pub(crate) fn sv_check_test_row(ks: &[i64], c: i64) -> SvRow {
     nikaia_std::index::or(sv_row_of(terms, c), || sv_row_constant(0).into())
 }
 
-pub(crate) fn sv_check_test_le(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Le } }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_le(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Le } }
 
 pub(crate) fn sv_check_test_eq(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Eq } }
 
 pub(crate) fn sv_check_test_lt(ks: &[i64], c: i64) -> SvAtom { SvAtom { row: sv_check_test_row(&ks, c), rel: SvRel::Lt } }
 
-pub(crate) fn sv_check_test_pos(a: u32) -> u32 { sv_lit(a, false) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_pos(a: u32) -> u32 { sv_lit(a, false) }
 
-pub(crate) fn sv_check_test_neg(a: u32) -> u32 { sv_lit(a, true) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_neg(a: u32) -> u32 { sv_lit(a, true) }
 
 pub(crate) fn sv_check_test_units(atoms: Vec<SvAtom>, columns: u32) -> SvQuery {
     let mut clauses: Vec<Vec<u32>> = vec![];
@@ -748,7 +777,9 @@ pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> 
     format!("{}: rejected at step {}: {}\n", name, v.step, v.reason)
 }
 
-pub(crate) fn sv_check_test_clauses() -> SvQuery {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_clauses() -> SvQuery {
     let clauses: Vec<Vec<u32>> = vec![vec![sv_check_test_pos(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_pos(0u32), sv_check_test_neg(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]];
     SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![], xors: vec![] }
 }
@@ -767,7 +798,9 @@ pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
     log
 }
 
-pub(crate) fn sv_check_test_bounds() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 3)], 1u32) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_bounds() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 3)], 1u32) }
 
 pub(crate) fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec<u32>) -> SvLog {
     let mut log = nikaia_std::index::or(sv_log(&sv_check_test_bounds()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
@@ -778,7 +811,9 @@ pub(crate) fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec<u32>) -> SvLo
     log
 }
 
-pub(crate) fn sv_check_test_strict() -> SvQuery { sv_check_test_units(vec![sv_check_test_lt(&vec![2], -3), sv_check_test_le(&vec![-2], 3)], 1u32) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_strict() -> SvQuery { sv_check_test_units(vec![sv_check_test_lt(&vec![2], -3), sv_check_test_le(&vec![-2], 3)], 1u32) }
 
 pub(crate) fn sv_check_test_equal() -> SvQuery { sv_check_test_units(vec![sv_check_test_eq(&vec![-1, 1], 0), sv_check_test_le(&vec![-1, 1], 1)], 2u32) }
 
@@ -791,7 +826,9 @@ pub(crate) fn sv_check_test_lemma_log(query: &SvQuery, m: Vec<i64>, den: i64) ->
     log
 }
 
-pub(crate) fn sv_check_test_parity() -> SvQuery { sv_check_test_units(vec![sv_check_test_eq(&vec![1, -2], 0), sv_check_test_eq(&vec![1], -5)], 2u32) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_parity() -> SvQuery { sv_check_test_units(vec![sv_check_test_eq(&vec![1, -2], 0), sv_check_test_eq(&vec![1], -5)], 2u32) }
 
 pub(crate) fn sv_check_test_parity_log(divisor: i64, m: i64, q: u32) -> SvLog { sv_check_test_parity_lits(divisor, m, q, vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]) }
 
@@ -816,7 +853,9 @@ pub(crate) fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec<
 
 pub(crate) fn sv_check_test_fits() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![1], -2), sv_check_test_le(&vec![-1], 1)], 1u32) }
 
-pub(crate) fn sv_check_test_half() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![2], -1), sv_check_test_le(&vec![-2], 1)], 1u32) }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_check_test_half() -> SvQuery { sv_check_test_units(vec![sv_check_test_le(&vec![2], -1), sv_check_test_le(&vec![-2], 1)], 1u32) }
 
 pub(crate) fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
     let mut log = nikaia_std::index::or(sv_log(&sv_check_test_half()), || SvLog { steps: sv_steps(), entries: 0, atoms: 0, columns: 0, limit: 0, walk: sv_assumes() });
