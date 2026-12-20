@@ -1,0 +1,44 @@
+// Known defect: a struct or tuple result viewing a parameter is refused (#3718)
+// A result handed back through a `let` over a place of a lent parameter is a
+// view of it (ADR-views-v5 D5, D8, D12), and so is a tuple's part built from
+// one (D16), with `from` written or inferred.
+struct Shelved { n: i64, s: String }
+
+fn first(xs: Vec[Shelved]) -> Shelved sync {
+	let entry = xs[0]
+	return entry
+}
+
+fn last(xs: Vec[Shelved]) -> Shelved sync {
+	let entry = xs[xs.len() - 1]
+	entry
+}
+
+fn pair(xs: Vec[Shelved], name: String) -> (String, Shelved) from xs sync {
+	let entry = xs[0]
+	return (name.clone(), entry)
+}
+
+fn pair_inferred(xs: Vec[Shelved], name: String) -> (String, Shelved) sync {
+	let entry = xs[1]
+	return (name.clone(), entry)
+}
+
+fn main() throws {
+	let mut a = String()
+	a.push_str("a")
+	let mut b = String()
+	b.push_str("b")
+	let xs = [Shelved { n: 1, s: a }, Shelved { n: 2, s: b }]
+	let e = first(xs)
+	println(f"{e.n} {e.s}")
+	let l = last(xs)
+	println(f"{l.n} {l.s}")
+	let mut nm = String()
+	nm.push_str("k")
+	let p = pair(xs, nm)
+	println(f"{p.0} {p.1.n} {p.1.s}")
+	let q = pair_inferred(xs, nm)
+	println(f"{q.0} {q.1.n} {q.1.s}")
+	println(f"{xs.len()} {nm}")
+}

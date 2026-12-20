@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "9.0"
+pub comptime WALK_VERSION: ref String = "9.1"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -318,7 +318,7 @@ fn bp_proven_run(
 	for k in order {
 		let item = bodies[k]
 		match item.node {
-			Item::Fn { name, args, body, .. } => {
+			Item::Fn { name, args, config, body, .. } => {
 				for at in basic_indices(body, words) {
 					out.indices.insert(at)
 				}
@@ -330,7 +330,7 @@ fn bp_proven_run(
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
-					args,
+					walked_params(args, config),
 					body,
 					bp_names(counters, words),
 					context,
@@ -1121,14 +1121,14 @@ fn bp_rules_again(
 		}
 		let item = bodies[k]
 		match item.node {
-			Item::Fn { name, args, body, .. } => {
+			Item::Fn { name, args, config, body, .. } => {
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
 				let counters = nonnegative_locals(body)
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
-					args,
+					walked_params(args, config),
 					body,
 					bp_names(counters, words),
 					context,
