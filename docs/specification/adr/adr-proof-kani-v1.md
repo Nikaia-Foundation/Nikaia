@@ -248,6 +248,17 @@ A loop over a form outside Kani's list (a map's `values_mut()`,
 contract; Kani unwinds it to the run's bound, and the run reports each such
 loop by file and line as checked to a bound, not by contract.
 
+**Amendment 1 (supervisor, 2026-12-20, from #4358).** The run's bound is 17.
+Every map read goes through `std`'s group load, whose lane operations are
+loops of 16 turns (`simd::Fixed<u8, 16>`, built with `std::array::from_fn`),
+and Kani needs one turn past a loop's end to show that the loop ended. A
+lower bound fails every harness that reads a map, with an unwinding
+assertion rather than a verdict. The bound costs more only where a loop's
+trip count is chosen by Kani; a loop with a fixed count unrolls only as far
+as it runs. Rewriting `std`'s lane loops under `cfg(kani)` so that they stay
+under a lower bound is refused: Kani would then check other code than the
+code that ships. A wider lane type in `std` raises the bound with it.
+
 ### D6 — harnesses are generated under `cfg(kani)`
 
 In the mode, the emitter writes a `#[kani::proof_for_contract(f)]` harness for
