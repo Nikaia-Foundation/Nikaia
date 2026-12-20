@@ -276,6 +276,7 @@ fn check_core_args_lambda[H: CheckHost](
 			match code {
 				Ty::Fn { params: given, result, is_sync, can_throw, .. } => {
 					check_core_ops_written_against(state, world, params, types, given, span)
+					check_core_ops_lent_code(state, world, code, params, id)
 					let pauses: bool = !is_sync
 					let fails: bool = can_throw
 					// `fn(T)` hands back nothing, in `std`'s signatures as in
