@@ -511,12 +511,17 @@ pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &C
         Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("{}: {}", nikaia_std::fs::path::display(&(dir)), error)), &"comptime_bundle_bundle_of")); },
     };
     let cargo_toml = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("Cargo.toml")));
-    comptime_bundle_write_if_changed(&cargo_toml, &manifest, &host.unique_beside(&cargo_toml)).await?;
+    let held = cr_std_tree_held(&dir).await;
+    comptime_bundle_write_if_changed(&cargo_toml, &format!("{}{}", manifest, cr_std_tree_profile(&held)), &host.unique_beside(&cargo_toml)).await?;
     let lib_rs = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("src")))), std::path::Path::new(&("lib.rs")));
     comptime_bundle_write_if_changed(&lib_rs, &bundle_source, &host.unique_beside(&lib_rs)).await?;
     let cargo = nikaia_std::index::or(env::var("CARGO"), || "cargo".into());
     let target = host.shared_target();
     let triple = host.build_target();
+    let no_config: Vec<String> = vec![];
+    let no_env: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let no_config = no_config;
+    let names = cr_std_tree(&cargo_toml, &manifest, &triple, &cargo, &no_config, false, &nikaia_std::fs::path::display(&(host.where_tools_start())), &no_env, &no_config).await; #[allow(clippy::redundant_locals)] let held = held;
+    if names != held { comptime_bundle_write_if_changed(&cargo_toml, &format!("{}{}", manifest, cr_std_tree_profile(&names)), &host.unique_beside(&cargo_toml)).await?; }
     let elf = triple.contains("-linux");
     let mut args: Vec<String> = vec![String::from("rustc"), String::from("--quiet"), String::from("--lib"), String::from("--crate-type"), String::from("dylib"), String::from("--message-format=json"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(cargo_toml)), String::from("--target-dir"), nikaia_std::fs::path::display(&(target)), String::from("--target"), triple, String::from("--"), String::from("-C"), String::from("prefer-dynamic")];
     if elf {

@@ -9993,7 +9993,51 @@ fn bounding_kani_loop(
 			},
 		}
 	}
-	walk.proven.kani_loops.insert(key, if parts.is_empty() { "true" } else { parts.join("\n") })
+	let mut kept = if parts.is_empty() { "true" } else { parts.join("\n") }
+	let changes = bounding_kani_changes(changed, bound)
+	if changes != null {
+		kept = f"{kept}\nchanges: {changes ?? ""}"
+	}
+	walk.proven.kani_loops.insert(key, kept)
+}
+
+/// **The names a loop changes, as Rust spells them** (ADR-proof-kani-v1 D2,
+/// amendment of 2026-12-19, #4168): the root of each value, length, part
+/// and element `changed` holds, a `for`'s own bindings (`bound`) left out,
+/// sorted and joined by spaces; the emitter hands them back from the
+/// closure it may wrap the loop in. Null where one has no plain spelling,
+/// and then the loop keeps its form.
+fn bounding_kani_changes(
+	changed: ref BoundsChanged,
+	bound: ref collections::BTreeSet[String],
+) -> String? {
+	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
+	for path in changed.values {
+		roots.insert(bounding_kani_root(path))
+	}
+	for path in changed.lengths {
+		roots.insert(bounding_kani_root(path))
+	}
+	for path in changed.parts {
+		roots.insert(bounding_kani_root(path))
+	}
+	for path in changed.elements {
+		roots.insert(bounding_kani_root(path))
+	}
+	let mut spelled: Vec[String] = []
+	for root in roots {
+		if bound.contains(root) {
+			continue
+		}
+		spelled.push(bounding_kani_plain(root) ?? return null)
+	}
+	return spelled.join(" ")
+}
+
+/// The name a path of the walk starts at: `xs` of `xs.f`, of `xs|k|.f`.
+fn bounding_kani_root(path: ref String) -> String {
+	let field = path.split(".").next() ?? ""
+	return (field.split("|").next() ?? "").clone()
 }
 
 /// **The bound of a name a turn scales, as Kani can hold it** (ADR-proof-kani-v1
@@ -10142,21 +10186,32 @@ fn bounding_kani_plain(name: ref String) -> String? {
 pub struct BoundsKaniLoop {
 	pub facts: Vec[String],
 	pub why: String,
+	/// **The names the loop changes, as Rust spells them** (#4168,
+	/// `bounding_kani_changes`); null where the walk could not spell one.
+	pub changes: Vec[String]?,
 }
 
 pub fn bounds_kani_loop(loops: ref collections::BTreeMap[i64, String], key: i64) -> BoundsKaniLoop {
 	let kept = loops[key] ?? return BoundsKaniLoop {
 		facts: [],
 		why: "the prover kept no facts of it",
+		changes: null,
 	}
 	let why = kept.strip_prefix("unwound: ")
 	if why != null {
-		return BoundsKaniLoop { facts: [], why: (why ?? "").clone() }
+		return BoundsKaniLoop { facts: [], why: (why ?? "").clone(), changes: null }
 	}
-	return BoundsKaniLoop {
-		facts: kept.split("\n").map(fn(part) { part.clone() }).collect(),
-		why: "",
+	let mut facts: Vec[String] = []
+	let mut changes: Vec[String]? = null
+	for part in kept.split("\n") {
+		let names = part.strip_prefix("changes: ")
+		if names != null {
+			changes = (names ?? "").split_whitespace().map(fn(name) { name.clone() }).collect()
+		} else {
+			facts.push(part.clone())
+		}
 	}
+	return BoundsKaniLoop { facts: facts, why: "", changes: changes }
 }
 
 /// What a guess a `break` need not keep says of the names the loop changes
