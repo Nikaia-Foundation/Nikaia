@@ -96,7 +96,7 @@ fn a_match_on_a_lent_part_runs() {
          \x20                   return take(n)\n\
          \x20               },\n\
          \x20               Inner::Name(text) => {\n\
-         \x20                   return text.len() as i64\n\
+         \x20                   return text.bytes.len() as i64\n\
          \x20               },\n\
          \x20           }\n\
          \x20       },\n\

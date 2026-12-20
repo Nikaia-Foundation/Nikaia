@@ -336,7 +336,7 @@ pub(crate) fn sv_bv_eval_test_agree(w: i64, body: &str) -> i64 {
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let bodies = vec!["(assert (= x y))\n", "(assert (distinct x y))\n", "(assert (= x (ite b y (_ bv5 @W))))\n", "(assert (distinct x y (_ bv1 @W)))\n", "(assert (= (ite b x y) #b@ONES))\n"];
-    for w in 1..=4 {
+    for w in 1..5 {
         let mut ones = String::from("");
         for _ in 0..w { ones = nikaia_std::block::Text::from(nikaia_std::concat::plus(ones, "1")); }
         for body in bodies.iter() {
