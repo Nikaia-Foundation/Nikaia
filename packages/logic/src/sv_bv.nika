@@ -15,6 +15,10 @@
 //   operations (`bvnot`, `bvand`, … `bvxnor`) one gate per bit and `bvcomp`
 //   the equality as a word of one bit; a gate with a constant input is
 //   folded when it is built, so a literal operand costs nothing.
+// * **Arithmetic** (D4): `bvadd` a ripple-carry adder, `bvneg` the
+//   complement plus one, `bvsub` `a + ¬b + 1`; the orderings `bvult` …
+//   `bvsge` one comparator decided by the most significant differing bit,
+//   the signed ones with the sign bits swapped.
 // * **Wiring** (D4): `concat`, `extract`, `zero_extend`, `sign_extend`,
 //   `repeat`, `rotate_left` and `rotate_right` rearrange bits, no gate.
 //   Operands of two widths are malformed (an ill-sorted term).
@@ -308,6 +312,65 @@ impl SvSmtReader {
 		return self.bv_and(links)
 	}
 
+	/// `a ⊕ b`, a negated `iff` (gathered as an XOR by `sv_cnf`, D3).
+	fn bv_xor(ref mut self, a: i64, b: i64) -> i64 {
+		let same = self.bv_iff(a, b)
+		return self.bv_not(same)
+	}
+
+	/// The word of `w` false bits.
+	fn bv_zero(ref mut self, w: i64) -> Vec[i64] {
+		let mut bits: Vec[i64] = []
+		for _ in 0..<w {
+			bits.push(self.truth_node(false))
+		}
+		return bits
+	}
+
+	/// `bvnot` of the word `a`, bit by bit.
+	fn bv_complement(ref mut self, a: ref Vec[i64]) -> Vec[i64] {
+		let mut bits: Vec[i64] = []
+		for b in a {
+			bits.push(self.bv_not(b))
+		}
+		return bits
+	}
+
+	/// **The ripple-carry adder** (D4): `a + b + carry` modulo `2^w`, bit
+	/// `i` the parity of `a_i`, `b_i` and the carry into it, the carry out
+	/// the majority of the three; the last carry is dropped.
+	fn bv_adder(ref mut self, a: ref Vec[i64], b: ref Vec[i64], carry: bool) -> Vec[i64] {
+		let mut c = self.truth_node(carry)
+		let mut bits: Vec[i64] = []
+		for i in 0..<a.len() {
+			let half = self.bv_xor(a[i], b[i])
+			bits.push(self.bv_xor(half, c))
+			if i + 1 < a.len() {
+				let both = self.bv_and([a[i], b[i]])
+				let passed = self.bv_and([half, c])
+				c = self.bv_or([both, passed])
+			}
+		}
+		return bits
+	}
+
+	/// **The unsigned comparator** (D4): whether `a < b`, decided by the
+	/// most significant bit where they differ. Built from bit 0 up, so the
+	/// most significant bit is the outermost choice: below bit `i` and at it,
+	/// `a < b` where `a_i` is 0 and `b_i` is 1, or the two are equal and
+	/// `a < b` below.
+	fn bv_less(ref mut self, a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
+		let mut less = self.truth_node(false)
+		for i in 0..<a.len() {
+			let low = self.bv_not(a[i])
+			let here = self.bv_and([low, b[i]])
+			let same = self.bv_iff(a[i], b[i])
+			let below = self.bv_and([same, less])
+			less = self.bv_or([here, below])
+		}
+		return less
+	}
+
 	/// `ite` over the words `a` and `b`: a choice per bit (D4).
 	fn bv_ite(ref mut self, sexp: ref LgSexp, c: i64, a: ref Vec[i64], b: ref Vec[i64]) -> SvGot {
 		if a.len() != b.len() {
@@ -415,7 +478,63 @@ impl SvSmtReader {
 			}
 			return SvGot::Val(SvVal::Bv([self.bv_equal(words[0], words[1])]))
 		}
+		let summed = op == "bvadd" && n >= 2
+		if summed || ((op == "bvneg") && n == 1) || (op == "bvsub" && n == 2) {
+			// An adder per operand after the first (bvneg: one), a sum and a
+			// carry per bit.
+			let adders = if n == 1 { 1 } else { n - 1 }
+			match self.bv_spend(2 * w * adders) {
+				null => {},
+				why => {
+					return SvGot::Failed(why.clone())
+				},
+			}
+			if op == "bvneg" {
+				let zero = self.bv_zero(w)
+				let flipped = self.bv_complement(words[0])
+				return SvGot::Val(SvVal::Bv(self.bv_adder(flipped, zero, true)))
+			}
+			if op == "bvsub" {
+				let flipped = self.bv_complement(words[1])
+				return SvGot::Val(SvVal::Bv(self.bv_adder(words[0], flipped, true)))
+			}
+			let mut bits = words[0].clone()
+			for at in 1..<n {
+				bits = self.bv_adder(bits, words[at], false)
+			}
+			return SvGot::Val(SvVal::Bv(bits))
+		}
+		let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge"
+		let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge"
+		if (unsigned || signed) && n == 2 {
+			match self.bv_spend(2 * w) {
+				null => {},
+				why => {
+					return SvGot::Failed(why.clone())
+				},
+			}
+			// `a > b` is `b < a`, `a <= b` is `¬(b < a)`, `a >= b` is
+			// `¬(a < b)`: one strict comparator, its operands in order.
+			let swapped = op.ends_with("gt") || op.ends_with("le")
+			let negated = op.ends_with("le") || op.ends_with("ge")
+			let mut left = if swapped { words[1].clone() } else { words[0].clone() }
+			let mut right = if swapped { words[0].clone() } else { words[1].clone() }
+			if signed {
+				// The signed order is the unsigned one with the sign bits
+				// swapped (D4): a negative word, sign 1, below any other.
+				let sign = left[w - 1]
+				left[w - 1] = right[w - 1]
+				right[w - 1] = sign
+			}
+			let less = self.bv_less(left, right)
+			return SvGot::Val(SvVal::Formula(if negated { self.bv_not(less) } else { less }))
+		}
 		let known = op == "bvnot"
+			|| op == "bvadd"
+			|| op == "bvneg"
+			|| op == "bvsub"
+			|| unsigned
+			|| signed
 			|| op == "bvand"
 			|| op == "bvor"
 			|| op == "bvxor"
