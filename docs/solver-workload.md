@@ -716,34 +716,36 @@ D6 says. No wrong answer, no `unknown`, no disagreement.
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
 | QF_AX storecomm | 46 | 46 (0.0 s) | 0 | 46 (0.0 s) | | level | |
 | QF_AX storeinv | 38 | 38 (0.2 s) | 0 | 38 (0.0 s) | | level | |
-| QF_AX swap | 261 | 259 (0.5 s) | 0 | 261 (0.0 s) | | behind | proof check |
+| QF_AX swap | 261 | 261 (0.3 s) | 0 | 261 (0.0 s) | | level | |
 | QF_AX read5 | 1 | 1 (0.0 s) | 0 | 1 (0.0 s) | | level | |
 | QF_ALIA ios | 24 | 24 (0.0 s) | 0 | 24 (0.0 s) | | level | |
 | QF_ALIA piVC | 5 | 5 (0.0 s) | 0 | 5 (0.0 s) | | level | |
 | QF_ALIA read2, stack | 2 | 2 (0.1 s) | 0 | 2 (0.0 s) | | level | |
-| **QF_AX** | 346 | 344 (0.4 s) | 0 | 346 (0.0 s) | | behind | proof check |
+| **QF_AX** | 346 | 346 (0.2 s) | 0 | 346 (0.0 s) | | level | |
 | **QF_ALIA** | 31 | 31 (0.0 s) | 0 | 31 (0.0 s) | | level | |
 
-The QF_AX rows are of the run after #4367's "the proof check of a
-congruence clause costs what the clause names, so the last QF_AX swap files
-finish" (the same command, ours only, z3's column from the first run).
-Behind only on swap: the 2 files past the limit are `unsat` swap files (the arrays
-proved equal after a chain of swaps), and their time is in the check of the
-certificate, which replays each congruence clause against the closure of the
-query (ADR-solver-euf-v1 D7), not in the search. The lemma rounds are still
-each a new search; what was slow was the check, which now builds the query's
-closure once and undoes each clause's merges in a hashed table, and the
-making of the lemmas, which now finds a `select` by a map instead of a walk
-over every application: `unsat-swap_t1_np_nf_ai_00005_005` went from 50 s to
-1.0 s, `sat-swap_invalid_t1_np_sf_ai_00008_005` from past the limit to 6.2 s.
-Since #4367 the check no longer closes the query's equalities for each clause
-anew: the closure is that of the equalities the clause negates, which do not
-depend on their order, so the index keeps the last clause's on a stack, takes
-off what the next one does not name and closes only what it adds.
-`unsat-swap_t1_np_nf_ai_00009_006` went from 11.5 s to 3.3 s. The two files
-left, `unsat-swap_t1_np_nf_ai_00010_001` (about 16 s) and `00010_009` (near
-the limit, inside it in an earlier run), spend their time in the replay of
-the other steps of the certificate, not in the congruence clauses. Ours is
+The QF_AX rows are of the run after #4387's "the proof check replays the
+other steps of a QF_AX swap certificate in what the step names, so the last
+two files finish" (the same command, ours only, z3's column from the first
+run). Every file answers inside the limit; the slowest are the `unsat` swap
+files (the arrays proved equal after a chain of swaps), whose time is in the
+check of the certificate, which replays each congruence clause against the
+closure of its negated equalities (ADR-solver-euf-v1 D7), not in the search.
+The lemma rounds are still each a new search; what was slow was the check,
+which builds the closure once and undoes each clause's merges in a hashed
+table, and the making of the lemmas, which finds a `select` by a map instead
+of a walk over every application: `unsat-swap_t1_np_nf_ai_00005_005` went
+from 50 s to 1.0 s, `sat-swap_invalid_t1_np_sf_ai_00008_005` from past the
+limit to 6.2 s. Since #4367 the index keeps the last clause's negated
+equalities on a stack, takes off what the next clause does not name and
+closes only what it adds. Since #4387 a clause stops at the first added
+equality after which one of its equalities holds, adds first those it took
+off last, so the stack stays near the next clause's, and a merge appends the
+pending applications to one queue instead of returning a vector per join;
+the e-graph of the search keys its signatures by numbers, not strings.
+`unsat-swap_t1_np_nf_ai_00009_006` went from 11.5 s (before #4367) to 2.0 s,
+`00010_001` from about 16 s to 7.8 s, `00010_009` from near the limit to
+6.6 s. Ours is
 right on every file it answers. The peak is
 ours 158 MiB (a swap file), z3 35 MiB.
 
