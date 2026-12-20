@@ -115,6 +115,10 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	own_contracts: Ledger,
 	described: ref Ledger,
 	library: ref Ledger,
+	// **The two ledgers' method indexes** (#4388): `own_contracts`' and
+	// `library`'s, which the caller makes once for a package's files.
+	own_methods: ref MethodIndex,
+	library_methods: ref MethodIndex,
 	checked: CheckFacts?,
 	checked_plans: Vec[BufferPlan]?,
 	refused: ref collections::BTreeMap[i64, TierRefusal],
@@ -374,8 +378,6 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		built_at_build_time: emit_holes_built_at_build_time(parsed, words, items),
 		pausing_reach: made_graphs.pausing_reach,
 		code_cycle_graph: made_graphs.code_cycle_graph,
-		own_methods: method_index(own_contracts),
-		library_methods: method_index(library),
 		own_contracts: own_contracts,
 		dsl_drivers: drivers(words, items).drain().collect(),
 		foreign_params: foreign_params(words, items),
@@ -395,6 +397,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		aliases: units[0].aliases,
 		items: items,
 		library: library,
+		own_methods: own_methods,
+		library_methods: library_methods,
 		weights: units[0].weights,
 	}
 	state.here_functions = state.emit_here_functions(world)

@@ -1215,6 +1215,9 @@ fn lower_package_in_book(
             .collect();
         // **Checked before it is lowered** (Part III C.1), with the package
         // beside it.
+        let package_facts = facts
+            .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &library))
+            .as_ref();
         let checked = check_tools_file(
             unit,
             &beside,
@@ -1222,9 +1225,7 @@ fn lower_package_in_book(
             &library,
             &packages,
             manifest.within_std,
-            facts
-                .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &library))
-                .as_ref(),
+            package_facts,
         );
         let refusals: Vec<&crate::check::Finding> = checked
             .findings
@@ -1288,6 +1289,13 @@ fn lower_package_in_book(
                 })
                 .clone()
         });
+        // The package's index of `own`'s methods, made once with its check
+        // facts (#4388); a file lowered with its tests has a ledger of its own.
+        let file_methods = tests
+            .is_none()
+            .then_some(package_facts)
+            .flatten()
+            .map(|package| &package.own_methods);
         let lowered = crate::emit::emit_std_items_against_at(
             unit,
             &beside,
@@ -1298,6 +1306,7 @@ fn lower_package_in_book(
             facts,
             file_graphs,
             file_seeds,
+            file_methods,
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);
