@@ -1,7 +1,7 @@
 # ADR-grammar-variants-v1: A Call Chooses How Its Grammar Is Built, and Each Choice in Use Is a Copy of Its Own
 
-**Status:** Open
-**Date:** December 20, 2026 (owner: an option at the call that shapes the grammar's build, two copies where both are wanted)
+**Status:** Accepted
+**Date:** December 20, 2026 (owner: an option at the call that shapes the grammar's build, two copies where both are wanted; accepted by the owner the same day)
 **Answers:** who decides how a grammar is built where the choice trades a
 service for speed, and how a program that wants both gets both; first case:
 whether an error names its line, which a stream pays for on every byte
