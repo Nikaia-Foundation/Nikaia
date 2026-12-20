@@ -1,0 +1,13 @@
+[package]
+name = "sockets"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "One system call per socket primitive, the sockaddr laid out inside the call from an address's bytes and a port."
+publish = false
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[workspace]

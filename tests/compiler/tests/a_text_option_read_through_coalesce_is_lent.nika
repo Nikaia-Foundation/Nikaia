@@ -14,7 +14,7 @@ fn show(p: String?) -> String {
 
 fn size(p: String?) -> i64 {
     let f = p ?? return 0
-    return f.len()
+    return f.bytes.len()
 }
 
 fn name(c: Cmd) -> String {

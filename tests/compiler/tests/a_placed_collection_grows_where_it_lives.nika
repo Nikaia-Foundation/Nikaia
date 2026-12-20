@@ -39,7 +39,7 @@ fn text(n: i64) -> i64 {
 	for _ in 0..<n {
 		s.push_str("abcdefgh")
 	}
-	return s.len()
+	return s.bytes.len()
 }
 
 fn main() throws {

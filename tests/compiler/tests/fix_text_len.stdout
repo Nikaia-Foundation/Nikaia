@@ -1,3 +1,4 @@
+before: exit 1, 9 NK1383 refusals
 fix: TMP/main.nika:9: NK1383: replaced `.len()` with `.bytes.len()`
 TMP/main.nika:10: NK1383: replaced `.len()` with `.is_empty()`
 TMP/main.nika:10: NK1383: deleted ` == 0`
@@ -33,7 +34,6 @@ fn main() throws {
     println(p.note?.bytes?.len() ?? 0)
 }
 check: Checked TMP/main.nika
-same output: true
 3
 full
 named

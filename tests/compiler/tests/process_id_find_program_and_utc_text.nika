@@ -18,5 +18,5 @@ fn main() throws {
     println(time::utc_text(951782400.seconds()))
     println(time::utc_text(1709251199.seconds()))
     println(time::utc_text(253402300799.seconds()))
-    println(f"now: {time::utc_text(time::since_epoch()).len()}")
+    println(f"now: {time::utc_text(time::since_epoch()).bytes.len()}")
 }

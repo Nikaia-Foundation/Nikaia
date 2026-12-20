@@ -2,7 +2,7 @@
 // over, so each turn reads it again (ADR-279 D5, ADR-views-v5 D2; #1458).
 
 fn measure(s: String) -> i64 {
-    s.len()
+    s.bytes.len()
 }
 
 fn guarded(key: String?, xs: Vec[i64]) -> i64 {
@@ -10,7 +10,7 @@ fn guarded(key: String?, xs: Vec[i64]) -> i64 {
     for x in xs {
         if key != null {
             let k = key ?? ""
-            n += k.len() + x
+            n += k.bytes.len() + x
         }
     }
     return n
@@ -20,7 +20,7 @@ fn unguarded(key: String?, xs: Vec[i64]) -> i64 {
     let mut n = 0
     for x in xs {
         let k = key ?? ""
-        n += k.len() + x
+        n += k.bytes.len() + x
     }
     return n
 }
@@ -28,7 +28,7 @@ fn unguarded(key: String?, xs: Vec[i64]) -> i64 {
 fn in_place(key: String?, xs: Vec[i64]) -> i64 {
     let mut n = 0
     for x in xs {
-        n += (key ?? "").len() + x
+        n += (key ?? "").bytes.len() + x
     }
     return n
 }

@@ -25,7 +25,7 @@ fn main() throws {
 		if p == "0.0.0.0" {
 			scrubbed += 1
 		}
-		bytes += p.len()
+		bytes += p.bytes.len()
 		if lines < 3 || items % 997 == 0 {
 			print(p)
 		}

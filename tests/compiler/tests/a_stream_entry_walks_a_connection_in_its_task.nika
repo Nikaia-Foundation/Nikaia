@@ -20,7 +20,7 @@ fn words(conn: net::Connection) -> i64 throws {
 	let mut n = 0
 	for ev in Events::events(net::Stream::of(conn)) {
 		println(ev.word)
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	return n
 }

@@ -16,7 +16,7 @@ fn main() throws {
 	let mut total = 0
 	for it in Words::items(input) {
 		let same = it.clone()
-		total += same.word.len() as i64
+		total += same.word.bytes.len() as i64
 		println(it.word)
 	}
 	println(f"{total} letters")

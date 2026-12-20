@@ -1120,6 +1120,28 @@ body {
   padding: 72px 0;
 }
 
+/* The thanks under the hero (#4142): one standing line while the list is
+   short; a carousel reads the same list once it is long. */
+.home-thanks {
+  padding: 28px 0;
+  border-bottom: 1px solid var(--nk-border);
+  text-align: center;
+  color: var(--nk-fg-muted);
+}
+
+.home-thanks p {
+  max-width: 820px;
+  margin: 0 auto;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.home-thanks-sign {
+  display: block;
+  margin-top: 6px;
+  font-style: italic;
+}
+
 .home-section-alt {
   border-top: 1px solid var(--nk-border);
   border-bottom: 1px solid var(--nk-border);

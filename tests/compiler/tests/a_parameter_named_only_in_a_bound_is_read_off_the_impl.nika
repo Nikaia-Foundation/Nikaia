@@ -63,7 +63,7 @@ fn main() throws {
 	s.put("box")
 	println(f"{size(s)}")
 	let head = first(s)
-	println(f"{head} {head.len()}")
+	println(f"{head} {head.bytes.len()}")
 	let mut m: collections::BTreeMap[i64, String] = collections::BTreeMap()
 	m.insert(2, "b")
 	m.insert(1, "a")

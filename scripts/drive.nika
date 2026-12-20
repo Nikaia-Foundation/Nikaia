@@ -4748,8 +4748,39 @@ fn drive_tests_run(args: String) -> String throws {
 		drive_log(f"SUITE {drive_short(sha)} local tests interrupted (compiler rebuilt)")
 		out = drive_tests_once(own, args)
 	}
+	// A heavy test that only ran past its time limit while the batch loaded
+	// the machine (drive_cleanup, target_has_answers_..., 2026-12-20) is run
+	// once more without the batch; it is not skipped: red alone stays red.
+	let slow = drive_timed_out_only(out)
+	if slow.len() > 0 {
+		let sha = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+		drive_log(f"SUITE {drive_short(sha)} timed out in the batch, once more alone: {slow.join(" ")}")
+		let mut again: String = ""
+		for name in slow { again = again + f" --filter '{name}'" }
+		out = drive_tests_once(own, again)
+	}
 	process::run("rm", ["-rf", own])
 	return out
+}
+
+// The programs of a red `nikaia test` run when each of its failures is a
+// time limit (`timed out after`); any other failure, or none named: empty.
+fn drive_timed_out_only(out: String) -> Vec[String] {
+	let mut names: Vec[String] = []
+	let mut timed = 0
+	let mut open = false
+	for line in out.lines() {
+		if line.starts_with("--- program \"") {
+			let rest = (line.strip_prefix("--- program \"") ?? "").clone()
+			names.push(rest.split("\"").collect()[0].clone())
+			open = true
+		} else if open && line.starts_with("timed out after ") {
+			timed = timed + 1
+			open = false
+		}
+	}
+	if names.len() == 0 || timed != names.len() { return [] }
+	return names
 }
 
 // One run of drive_tests_run: copies the compiler to OWN/nikaia (the script

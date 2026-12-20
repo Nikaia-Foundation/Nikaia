@@ -9,7 +9,7 @@ use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 
@@ -17,7 +17,9 @@ fn root() -> String throws {
     return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
 }
 
-// MODE: `lost` loses the compiler on the first run only, `red` fails a test.
+// MODE: `lost` loses the compiler on the first run only, `red` fails a test,
+// `slow` runs past the time limit on the first run only (it passes alone),
+// `slowred` runs past it every time (it stays red).
 fn case(nikaia: String, repo: String, name: String, mode: String) throws {
     let tmp = fs::scratch()
     process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/fast", f"{tmp.path().to_text()}/tests/compiler/tests"])
@@ -25,6 +27,8 @@ fn case(nikaia: String, repo: String, name: String, mode: String) throws {
     let stub = "#!/bin/sh\n"
         + f"case \"$0\" in */target/drive-*/nikaia) echo copy >> {tmp.path().to_text()}/ran ;; *) echo shared >> {tmp.path().to_text()}/ran ;; esac\n"
         + f"if [ {mode} = lost ] && [ ! -e {tmp.path().to_text()}/once ]; then touch {tmp.path().to_text()}/once; echo \"Error: running $0 (deleted)\"; echo 'Caused by:'; echo '    No such file or directory (os error 2)'; exit 1; fi\n"
+        + f"if [ {mode} = slow ] && [ ! -e {tmp.path().to_text()}/once ]; then touch {tmp.path().to_text()}/once; mode=slowred; else mode={mode}; fi\n"
+        + "if [ $mode = slowred ]; then echo 'failures:'; echo; echo '--- program \"drive_x\" (tests/drive_x.nika)'; echo 'timed out after 300 s'; echo; echo 'test result: FAILED. 0 passed; 1 failed'; exit 1; fi\n"
         + f"if [ {mode} = red ]; then echo 'program \"drive_x\" ... FAILED'; exit 1; fi\n"
         + "echo ok\n"
     fs::write("target/fast/nikaia", tmp, stub)
@@ -43,7 +47,9 @@ fn case(nikaia: String, repo: String, name: String, mode: String) throws {
 fn main() throws {
     let repo = root()
     let nikaia = toolchain()
-    case(nikaia.clone(), repo.clone(), "green", "green")
-    case(nikaia.clone(), repo.clone(), "compiler lost once", "lost")
-    case(nikaia.clone(), repo.clone(), "a failing test", "red")
+    case(nikaia, repo, "green", "green")
+    case(nikaia, repo, "compiler lost once", "lost")
+    case(nikaia, repo, "a failing test", "red")
+    case(nikaia, repo, "timed out in the batch only", "slow")
+    case(nikaia, repo, "timed out alone too", "slowred")
 }

@@ -14,7 +14,6 @@
 //! it.
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -23,6 +22,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 
 use crate::io::IoError;
 use crate::net::ReadFailed;
+use crate::net::raw::Socket;
 use crate::rt::{Interest, io as readiness};
 
 /// How much one `read` hands back at most, as a plain socket's read does.
@@ -172,7 +172,7 @@ impl Session {
     /// connection's first read or write runs it too; `Listener::serve` runs it
     /// in the connection's task before the handler, so a failed one ends that
     /// connection alone.
-    pub(crate) async fn handshake(&mut self, socket: &TcpStream) -> Result<(), IoError> {
+    pub(crate) async fn handshake(&mut self, socket: &Socket) -> Result<(), IoError> {
         self.handshake_by(socket, None).await.map_err(plain)
     }
 
@@ -180,7 +180,7 @@ impl Session {
     /// `within:` (ADR-external-waits-v1) sets.
     pub(crate) async fn handshake_by(
         &mut self,
-        socket: &TcpStream,
+        socket: &Socket,
         deadline: Option<Instant>,
     ) -> Result<(), ReadFailed> {
         while self.0.is_handshaking() {
@@ -204,7 +204,7 @@ impl Session {
     /// bounds the waits, as `read(within:)` does on a plain socket.
     pub(crate) async fn read(
         &mut self,
-        socket: &TcpStream,
+        socket: &Socket,
         deadline: Option<Instant>,
     ) -> Result<Vec<u8>, ReadFailed> {
         if self.0.is_handshaking() {
@@ -234,7 +234,7 @@ impl Session {
     }
 
     /// All of `bytes`, encrypted and sent, awaiting room where there is none.
-    pub(crate) async fn write(&mut self, socket: &TcpStream, bytes: &[u8]) -> Result<(), IoError> {
+    pub(crate) async fn write(&mut self, socket: &Socket, bytes: &[u8]) -> Result<(), IoError> {
         self.write_by(socket, bytes, None).await.map_err(plain)
     }
 
@@ -242,7 +242,7 @@ impl Session {
     /// `within:` (ADR-external-waits-v1) sets.
     pub(crate) async fn write_by(
         &mut self,
-        socket: &TcpStream,
+        socket: &Socket,
         bytes: &[u8],
         deadline: Option<Instant>,
     ) -> Result<(), ReadFailed> {
@@ -267,30 +267,28 @@ impl Session {
 
     /// Says `close_notify` where the socket has room for it now; a close is
     /// never held up for it.
-    pub(crate) fn close(&mut self, socket: &TcpStream) {
+    pub(crate) fn close(&mut self, socket: &Socket) {
         self.0.send_close_notify();
-        let mut socket = socket;
         while self.0.wants_write() {
-            if !matches!(self.0.write_tls(&mut socket), Ok(n) if n > 0) {
+            if !matches!(self.0.write_tls(&mut Writing(socket)), Ok(n) if n > 0) {
                 break;
             }
         }
     }
 
     /// Sends what `rustls` has to send, awaiting room.
-    async fn flush(&mut self, socket: &TcpStream) -> Result<(), IoError> {
+    async fn flush(&mut self, socket: &Socket) -> Result<(), IoError> {
         self.flush_by(socket, None).await.map_err(plain)
     }
 
     /// [`Session::flush`] with `deadline` on its waits.
     async fn flush_by(
         &mut self,
-        socket: &TcpStream,
+        socket: &Socket,
         deadline: Option<Instant>,
     ) -> Result<(), ReadFailed> {
         while self.0.wants_write() {
-            let mut writing = socket;
-            match self.0.write_tls(&mut writing) {
+            match self.0.write_tls(&mut Writing(socket)) {
                 Ok(0) => {
                     return Err(IoError::Other("a connection closed while writing".into()).into());
                 }
@@ -308,12 +306,11 @@ impl Session {
     /// closed. A record `rustls` refuses sends its alert and is the error.
     async fn fill(
         &mut self,
-        socket: &TcpStream,
+        socket: &Socket,
         deadline: Option<Instant>,
     ) -> Result<bool, ReadFailed> {
         loop {
-            let mut reading = socket;
-            match self.0.read_tls(&mut reading) {
+            match self.0.read_tls(&mut Reading(socket)) {
                 Ok(0) => return Ok(false),
                 Ok(_) => {
                     if let Err(error) = self.0.process_new_packets() {
@@ -341,7 +338,7 @@ fn plain(failed: ReadFailed) -> IoError {
 
 /// Give the thread up until the socket is ready, or until `deadline`.
 async fn wait(
-    socket: &TcpStream,
+    socket: &Socket,
     interest: Interest,
     deadline: Option<Instant>,
 ) -> Result<(), ReadFailed> {
@@ -370,4 +367,29 @@ fn would_block(error: &std::io::Error) -> bool {
         error.kind(),
         std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
     )
+}
+
+/// **`rustls` reads the socket through `net::raw::read`'s call**
+/// ([ADR-net-syscalls-v1](../../../docs/specification/adr/adr-net-syscalls-v1.md)
+/// D6): *not yet* is `WouldBlock` to it, which [`Session::fill`] awaits.
+struct Reading<'a>(&'a Socket);
+
+impl Read for Reading<'_> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        sockets::read(self.0, into)?.ok_or_else(|| std::io::ErrorKind::WouldBlock.into())
+    }
+}
+
+/// **`rustls` writes the socket through `net::raw::write`'s call** (D6):
+/// no room yet is `WouldBlock` to it, which [`Session::flush_by`] awaits.
+struct Writing<'a>(&'a Socket);
+
+impl Write for Writing<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        sockets::write(self.0, bytes)?.ok_or_else(|| std::io::ErrorKind::WouldBlock.into())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }

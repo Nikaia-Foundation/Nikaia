@@ -1,9 +1,9 @@
 bounds in tests/a_range_over_a_for_elements_field_proves_its_index_on_outside_data.nika: 2 indexes, 2 proved; 2 operations, 0 proved
-    14  n += f.lines[i].len()  checked: a counter the loop on line 13 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    14  f.lines[i]             proved
-    24  n += f.lines[i].len()  checked: a counter the loop on line 23 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    24  f.lines[i]             proved
+    14  n += f.lines[i].bytes.len()  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
+    14  f.lines[i]                   proved
+    24  n += f.lines[i].bytes.len()  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
+    24  f.lines[i]                   proved
   outside  14  `f.lines[i]`, `i` from `i`: proved
-  outside  14  `n + f.lines[i].len()`, `f.lines[i].len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+  outside  14  `n + f.lines[i].bytes.len()`, `f.lines[i].bytes.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
   outside  24  `f.lines[i]`, `i` from `i`: proved
-  outside  24  `n + f.lines[i].len()`, `f.lines[i].len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+  outside  24  `n + f.lines[i].bytes.len()`, `f.lines[i].bytes.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)

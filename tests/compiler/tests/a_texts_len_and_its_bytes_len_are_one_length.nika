@@ -4,7 +4,7 @@
 /// `s.bytes.len()` is, and a guard on another text proves nothing.
 fn first_space(s: String) -> i64 sync {
 	let mut at = 0
-	while at < s.len() {
+	while at < s.bytes.len() {
 		if s.bytes[at] == 32 {
 			return at
 		}
@@ -26,13 +26,13 @@ fn first_space_by_bytes(s: String) -> i64 sync {
 
 fn last_byte(s: String) -> i64 sync {
 	if s.bytes.len() > 0 {
-		return s.bytes[s.len() - 1] as i64
+		return s.bytes[s.bytes.len() - 1] as i64
 	}
 	return -1
 }
 
 fn across(s: String, t: String) -> i64 sync {
-	if t.len() > 0 {
+	if !t.is_empty() {
 		return s.bytes[0] as i64
 	}
 	return -1

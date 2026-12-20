@@ -27,7 +27,7 @@ fn main() throws {
 	)
 	fs::write("inner/tests/seeded.stdout", tmp, "the outer seed: true\n")
 	let seed = env::var("NIKAIA_CACHE_SEED") ?? ""
-	println(f"handed a seed: {seed.len() > 0}")
+	println(f"handed a seed: {!seed.is_empty()}")
 	let out = process::run(
 		toolchain(),
 		["test"]; dir: dir,

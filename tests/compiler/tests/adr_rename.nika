@@ -58,7 +58,7 @@ fn run(dir: String, nikaia: String, args: Vec[String]) throws {
 	for a in args { all.push(a.clone()) }
 	let out = process::run(nikaia, all; dir: dir)
 	println(masked(out.stdout.trim()))
-	if out.stderr.trim().len() > 0 { println(masked(out.stderr.trim())) }
+	if !out.stderr.trim().is_empty() { println(masked(out.stderr.trim())) }
 	println(f"exit {out.code}")
 }
 

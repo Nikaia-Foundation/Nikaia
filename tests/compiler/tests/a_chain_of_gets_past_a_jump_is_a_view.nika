@@ -19,7 +19,7 @@ fn made(t: String) -> String {
 fn length(a: ref collections::HashMap[String, Entry], b: ref collections::HashMap[String, Entry], k: String) -> i64 {
     let entry = a.get(k) ?? b.get(k) ?? return 0
     let name = entry.name ?? return 1
-    return name.len()
+    return name.bytes.len()
 }
 
 fn main() throws {

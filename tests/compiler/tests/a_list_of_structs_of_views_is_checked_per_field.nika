@@ -18,7 +18,7 @@ fn make(i: i64) -> String {
 fn count(pairs: Vec[Pair]) -> i64 {
 	let mut n = 0
 	for p in pairs {
-		n += p.key.len() as i64 + p.line.len() as i64 + p.at
+		n += p.key.bytes.len() as i64 + p.line.bytes.len() as i64 + p.at
 	}
 	return n
 }
@@ -30,7 +30,7 @@ fn main() throws {
 		let tail = make(i + 7)
 		let line = tail.trim()
 		for w in text.split(" ") {
-			if w.len() > 0 {
+			if !w.is_empty() {
 				pairs.push(Pair { key: w, line, at: i % 3 })
 			}
 		}

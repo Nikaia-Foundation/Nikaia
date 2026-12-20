@@ -126,7 +126,7 @@ percent(140)</code></pre></div><div class="home-code markdown-body"><pre class="
         <h3><a href="{{ "/safe/outside-data.html" | relative_url }}">A guard where the data arrives</a></h3>
         <p>Everything read while the program runs is from outside: the command line, the environment, standard input, files, other programs and the network. A claim about such a value, an <code>assert</code> or a function's precondition, is refused until a guard handles the bad case. After the guard the claim is proved. Words taken as parameters of <code>main</code> are checked against its preconditions before the body runs.</p>
 <div class="home-code markdown-body"><pre><code class="language-nika">let out = process::run("git", ["rev-parse", "HEAD"])
-let n: int = out.stdout.len()
+let n: int = out.stdout.bytes.len()
 assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `n == 41` is a claim about data from outside the program.</b></code></pre></div>
         <a class="safe-more" href="{{ "/safe/outside-data.html" | relative_url }}">In depth →</a>
       </div>

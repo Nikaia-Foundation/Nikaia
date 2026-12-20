@@ -23,6 +23,6 @@ fn main() throws {
         fs::write(path, tmp, "hi")
         println(fs::read_to_string(path, tmp))
         println(fs::exists(path, tmp))
-        println(base.len() > 0)
+        println(!base.is_empty())
     }
 }

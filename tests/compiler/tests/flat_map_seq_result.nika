@@ -2,20 +2,20 @@
 // a `Vec` or an `Array`, and the element type reaches the next lambda.
 
 fn lengths(l: String) -> Vec[i64] {
-	return [l.len(), 0]
+	return [l.bytes.len(), 0]
 }
 
 fn main() throws {
 	let lines = ["a;bb", "ccc"]
 	// A `Seq` of views (`split`): the parts keep their text kind.
-	let parts = lines.iter().flat_map(fn(l) { l.split(";") }).map(fn(p) { p.len() }).collect()
+	let parts = lines.iter().flat_map(fn(l) { l.split(";") }).map(fn(p) { p.bytes.len() }).collect()
 	println(parts.len())
 	let trimmed = lines.iter().flat_map(fn(l) { l.split(";") }).map(fn(p) { p.trim() }).collect()
 	for p in trimmed {
 		println(p)
 	}
 	// A `Vec` from a lambda.
-	let more = lines.iter().flat_map(fn(l) { [l.len(), 1] }).map(fn(n) { n + 1 }).collect()
+	let more = lines.iter().flat_map(fn(l) { [l.bytes.len(), 1] }).map(fn(n) { n + 1 }).collect()
 	println(more.len())
 	// A named function handing back a `Vec` (over `split`: a named function
 	// over `iter()` is #1098).

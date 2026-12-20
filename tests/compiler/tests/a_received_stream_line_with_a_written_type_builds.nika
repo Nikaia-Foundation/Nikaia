@@ -10,7 +10,7 @@ fn main() throws {
         let mut total = 0
         while true {
             let line: String = rx.recv() ?? break
-            total += line.len()
+            total += line.bytes.len()
             println(line)
         }
         println(total)

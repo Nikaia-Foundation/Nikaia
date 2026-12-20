@@ -11,7 +11,7 @@ fn main() throws {
     println(f"{n}")
     let doubled: Vec[i64] = pairs.iter().map(fn(pair) {
         let (name, v) = pair
-        if name == "b" { v * 10 } else { v + name.len() }
+        if name == "b" { v * 10 } else { v + name.bytes.len() }
     }).collect()
     println(f"{doubled[0]} {doubled[1]}")
     let named: Vec[String] = pairs.iter().filter(fn(pair) {

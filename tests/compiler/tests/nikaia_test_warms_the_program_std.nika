@@ -18,9 +18,9 @@ fn toolchain() -> String throws {
 // The user cache `nikaia` uses (`Layout::user_cache_dir`).
 fn cache() -> String throws {
 	let given = env::var("NIKAIA_CACHE_DIR") ?? ""
-	if given.len() > 0 { return given }
+	if !given.is_empty() { return given }
 	let xdg = env::var("XDG_CACHE_HOME") ?? ""
-	if xdg.len() > 0 { return f"{xdg}/nikaia" }
+	if !xdg.is_empty() { return f"{xdg}/nikaia" }
 	let home = env::var("HOME") ?? ""
 	return f"{home}/.cache/nikaia"
 }
@@ -74,7 +74,7 @@ fn main() throws {
 	project(
 		tmp.clone(),
 		"starts",
-		"use std::env\nuse std::fs\nuse std::process\n\nfn main() throws {\n    let cache = env::var(\"NIKAIA_CACHE_DIR\") ?? \"\"\n    let trees = process::run(\"ls\", [f\"{cache}/rlib\"]).stdout.trim().len() > 0\n    println(f\"rlib tree: {trees}\")\n    let warm = env::var(\"WARM_AT\") ?? \"\"\n    let found = fs::exists(warm, fs::Root::Anywhere)\n    println(f\"warmed up: {found}\")\n}\n",
+		"use std::env\nuse std::fs\nuse std::process\n\nfn main() throws {\n    let cache = env::var(\"NIKAIA_CACHE_DIR\") ?? \"\"\n    let trees = process::run(\"ls\", [f\"{cache}/rlib\"]).stdout.trim().bytes.len() > 0\n    println(f\"rlib tree: {trees}\")\n    let warm = env::var(\"WARM_AT\") ?? \"\"\n    let found = fs::exists(warm, fs::Root::Anywhere)\n    println(f\"warmed up: {found}\")\n}\n",
 		"rlib tree: true\nwarmed up: true\n",
 	)
 	project(

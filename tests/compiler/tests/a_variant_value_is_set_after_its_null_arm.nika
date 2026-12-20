@@ -17,7 +17,7 @@ fn show(r: R) -> String {
 fn pair(v: V) -> i64 {
     match v {
         V::Pair(null, _) => 0,
-        V::Pair(name, n) => name.len() + n,
+        V::Pair(name, n) => name.bytes.len() + n,
         V::Other => -1,
     }
 }
