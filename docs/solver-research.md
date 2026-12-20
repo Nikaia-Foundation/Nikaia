@@ -369,6 +369,47 @@ roundings, splits, extensions).
   the cut learning itself, 53 % inclusive at 150 cases (`pb_cut` 30 %,
   the book's `sum` 16 %, `farkas` 16 %, `combine` 11 %, `sv_row_sum` 9 %
   of 25.17 G): a book `Combine` and a row sum per resolution step.
+* **Finished under #4075 r4** (2026-12-20, from eb994a815, after #4408
+  set `pb=clauses` where every row is at most, at least or exactly one).
+  At HEAD 16/19 colouring files within 10 s; open `3COL`
+  `almost3reg-l040` (12.5 s, 140396 conflicts), `left3reg-l070` (9.9 s)
+  and `Instances3col` `almost3reg-l045` (12.5 s), all with no case cap.
+  Callgrind of `almost3reg-l040`: 70.61 G instructions, clause
+  propagation 52.8 % self, `pb_propagate` 8.7 %, `learn_conflict` 6.5 %,
+  the checker's replay 4.6 %; the constraints built 143k-323k reason
+  clauses on these files although each row (3984 at-most-one pairs, 738
+  exactly-one triples) is clausal. Two changes:
+  * Under `pb=clauses` a row with no more cover clauses than columns goes
+    in as its cover clauses (`pb_covered`, the path's `c` with no `p`),
+    the core keeping the whole-query search: `left3reg-l070` 4.3 s,
+    `almost3reg-l040` 10.5 s.
+  * Learned clauses are minimized (MiniSat's recursive form): a literal
+    whose reason holds only literals of the clause, of level zero or so
+    implied in turn leaves the clause, and each such reason joins the
+    hints in trail order, which the checker replays unit by unit. 70.61 G
+    to 40.13 G on `almost3reg-l040` (95356 conflicts, 421k instructions
+    each, was 503k). It stays off in the CDCL(T) search with partial
+    theory checks, where it cost `c_inference` two sat files
+    (`40_40_78_15_sat` 5.0 s to past 15 s).
+
+  At 10 s (`target/research/issue-4075-r4-pb.txt`): ours **75/77**, z3
+  75/77, 0 wrong, every colouring file proved with its certificate
+  checked, the slowest `Instances3col` `almost3reg-l045` in 6.6 s:
+
+  | family | files | #4018 | #4075 r3 | #4155 | #4075 r4 |
+  | :--- | ---: | ---: | ---: | ---: | ---: |
+  | `3COL` | 11 | 0 | 6 | 6 | 11 |
+  | `elffers-Instances3col` | 8 | 0 | 4 | 4 | 8 |
+  | `SUMINEQ` | 13 | 11 | 11 | 11 | 11 |
+  | others | 45 | 45 | 45 | 45 | 45 |
+
+  QF_LIA at 10 s (`target/research/issue-4075-r4-qflia.txt`): ours
+  578/581, z3 573, 0 wrong, no family lost a file against #4018 (SMPT 365
+  to 371, seeds 163 to 164, `c_inference` 30) or #4234. `run` with the
+  build-time budget still stops `3COL` `almost3reg-l040` and
+  `Instances3col` `almost3reg-l045` at 1024 cases (65536 conflicts in the
+  whole-query mode, about 95500 needed); `compare` scores without it.
+  Left: the two `SUMINEQ` pyramids at 64, which z3 proves in 2.5-4.3 s.
 
 ### 3.4 Lattice reduction: branching in the lattice's thin directions (new for SMT)
 
