@@ -1851,6 +1851,11 @@ impl LowerHost<'_> {
             (true, true) => crate::proofs::Book::read_held(&self.layout.root),
             (false, _) => crate::proofs::Book::default(),
         };
+        // **The bundle a `comptime` links against, started now** (#4407):
+        // it builds while the ledger is inferred, not alone in the check.
+        if self.reads.build_time_dir().somewhere() {
+            crate::comptime_run::bundle_ahead_for(gathered.parsed());
+        }
         let (program, book) = crate::proofs::with_book(book, || {
             crate::comptime_run::defaults_compiled_in(self.reads.build_time_dir().place(), || {
                 gathered.infer(self.packages)

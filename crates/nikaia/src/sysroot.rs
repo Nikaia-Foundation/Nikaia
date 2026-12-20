@@ -986,6 +986,9 @@ fn lower_package_in_book(
     let mut timer = sysroot_cache::sysroot_phases_from_env();
     let (sizes, texts, parsed, beside) = read_tools_package(paths)?;
     timer.lap("parse");
+    // **The bundle a `comptime` links against, started now** (#4407): it
+    // builds while the ledger is inferred, not alone in a file's check.
+    crate::comptime_run::bundle_ahead_for(&parsed);
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
     // **A path into the crate's own Rust** (ADR-294 D23, ADR-rust-boundary-1
     // D24): where the described ledger is `crate.contracts` (D25), the first
@@ -1727,6 +1730,8 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
             changed.push(rs);
         }
     }
+    // A bundle started ahead and never asked for ends with the run.
+    crate::comptime_run::ahead_ended();
     Ok(changed)
 }
 
