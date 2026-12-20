@@ -95,6 +95,7 @@ pub enum SvStep {
     BigFarkas(Vec<u32>, Vec<SvSrc>, Vec<bigint::BigInt>, i64),
     Combine(Vec<SvSrc>, Vec<i64>),
     Round(u32, i64),
+    ClauseBound(u32, Vec<u32>, Vec<SvSrc>, Vec<i64>),
     Split(SvRow, SvRow),
     Extend(SvRow, i64, u32),
     XorInput(u32),
@@ -340,6 +341,25 @@ impl SvAssumes {
                         queue.push_in(id, nikaia_std::block::place::Block);
                     }
                 },
+                SvStep::ClauseBound(_, _, srcs, ms) => {
+                    let mut j: i64 = 0;
+                    while ((j) as usize) < srcs.len() {
+                        if *(&ms[(j) as usize]) != 0 {
+                            match *unsafe { nikaia_std::proven::read(&srcs, (j) as usize) } {
+                                SvSrc::Lit(l) => { lits.push_in(l, nikaia_std::block::place::Block); },
+                                SvSrc::Fact(id) => {
+                                    let at = id as i64;
+                                    if at >= self.seen.len() as i64 { return None; }
+                                    if *unsafe { nikaia_std::proven::read(&self.seen, (at) as usize) } != self.stamp {
+                                        { let __nikaia_stored = self.stamp; unsafe { nikaia_std::proven::write(&mut self.seen, (at) as usize, __nikaia_stored) }; }
+                                        queue.push_in(id, nikaia_std::block::place::Block);
+                                    }
+                                },
+                            }
+                        }
+                        j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                    }
+                },
                 SvStep::Extend(_, _, _) => { },
                 _ => { return None; },
             }
@@ -384,6 +404,7 @@ impl SvLog {
     pub(crate) fn big_farkas(&mut self, lits: Vec<u32>, sources: Vec<SvSrc>, multipliers: Vec<bigint::BigInt>, den: i64) -> u32 { self.add(SvStep::BigFarkas(lits, sources, multipliers, den), 1u32) }
     pub(crate) fn combine(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> u32 { self.add(SvStep::Combine(sources, multipliers), 1u32) }
     pub(crate) fn round(&mut self, id: u32, d: i64) -> u32 { self.add(SvStep::Round(id, d), 1u32) }
+    pub(crate) fn clause_bound(&mut self, id: u32, lits: Vec<u32>, guards: Vec<SvSrc>, multipliers: Vec<i64>) -> u32 { self.add(SvStep::ClauseBound(id, lits, guards, multipliers), 1u32) }
     pub(crate) fn split(&mut self, le: SvRow, ge: SvRow) -> u32 {
         self.atoms += 2;
         self.add(SvStep::Split(le, ge), 1u32)
@@ -404,6 +425,7 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::BigFarkas(_, _, _, _) => String::from("farkas"),
         SvStep::Combine(_, _) => String::from("combine"),
         SvStep::Round(_, _) => String::from("round"),
+        SvStep::ClauseBound(_, _, _, _) => String::from("clause bound"),
         SvStep::Split(_, _) => String::from("split"),
         SvStep::Extend(_, _, _) => String::from("extend"),
         SvStep::XorInput(_) => String::from("xor input"),
@@ -575,6 +597,22 @@ impl SvBook {
         if g <= 1 { return Some(id); }
         let made = self.log.round(id, g);
         self.bounds.insert(made, match sv_rounded(&b, g) { Some(__nikaia_value) => __nikaia_value, None => return None });
+        Some(made)
+    }
+    pub(crate) fn clause_bound(&mut self, id: u32, lits: Vec<u32>, guards: Vec<SvSrc>, multipliers: Vec<i64>) -> Option<u32> {
+        let n = lits.len() as i64;
+        let mut row = sv_row_constant(unsafe { nikaia_std::proven::sub::<i64>(1, n) });
+        let mut i: i64 = 0;
+        while i < n {
+            let b = match self.lit_bound(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let need = sv_row_reduced(match sv_row_sum(1, &b.row, 1, &sv_row_constant(-1)) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            let g = match self.sum(&vec![(*(&guards[(i) as usize])).clone()], &vec![*(&multipliers[(i) as usize])]) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !sv_row_same(&g.row, &need) { return None; }
+            row = match sv_row_sum(1, &row, 1, &b.row) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        let made = self.log.clause_bound(id, lits, guards, multipliers);
+        self.bounds.insert(made, SvBound { row: sv_row_reduced(row), rel: SvRel::Le });
         Some(made)
     }
     pub(crate) fn farkas(&mut self, sources: Vec<SvSrc>, multipliers: Vec<i64>) -> Option<SvClause> {

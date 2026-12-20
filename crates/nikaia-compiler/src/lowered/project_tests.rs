@@ -702,7 +702,8 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
         nikaia_std::io::println(format_args!("\nissues:"))?;
         for issue in done.iter() {
             let issue = *issue;
-            let open: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |entry| { entry.1.contains(&issue) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::block::Text::from(entry.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let open: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match left_issues.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |entry| { entry.1.contains(&issue) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::block::Text::from(entry.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             match open.is_empty() {
                 true => { nikaia_std::io::println(format_args!("  #{}: no known defect left names it, the commit may say `Fixes #{}`", issue, issue))?; },
                 false => { nikaia_std::io::println(format_args!("  #{}: still named by {} in tests/known/, the commit says `Part of #{}`", issue, nikaia_std::block::Text::from(open.join(", ")), issue))?; },
@@ -1117,7 +1118,8 @@ pub async fn project_tests_batches<H: ProjectTestsProgramHost>(host: &H, program
                     Err(_error) => { String::from("") },
                 };
                 let cited = project_batch_cited(&said, &ranges, "program_test");
-                let rest: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&program| { !nikaia_std::list::contains(&cited, &program.name) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                let rest: Vec<ProgramTest> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match chunk.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&program| { !nikaia_std::list::contains(&cited, &program.name) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
                 if !cited.is_empty() && (rest.len() as i64) < chunk.len() as i64 {
                     if (rest.len() as i64) >= project_tests_batch_least() { chunks.push_in(rest, nikaia_std::block::place::Block); }
                     continue;

@@ -246,7 +246,10 @@ pub fn project_check_check<H: ProjectCheckHost>(host: &H, path: &str, source: &s
     let walked = host.check_against();
     let mut all = host.adjusted(&walked);
     let level = if package == "" { unproved_checks } else { "allow" };
-    if building_a_library { all = { let __nikaia_value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&finding| { finding.code != "NK1238" }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |finding| { finding.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); __nikaia_value }; }
+    if building_a_library {
+        all = { let __nikaia_value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&finding| { finding.code != "NK1238" }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |finding| { finding.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); __nikaia_value };
+    }
     all.extend(host.foreign_check());
     all.extend(project_check_pointers_admitted(&host.pointer_operations(), allow, package));
     if level == "error" || level == "warn" { all.extend(host.unproved_checks(source, level == "error")); }
@@ -276,7 +279,8 @@ pub fn project_check_gained(committed: &Ledger, inferred: &Ledger) -> collection
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (name, contract) in inferred.functions.iter() {
         let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let gained: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&error| { !nikaia_std::list::contains(&before.fails_with, &error) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let gained: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&error| { !nikaia_std::list::contains(&before.fails_with, &error) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if !gained.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string()), gained); }
     }
     out

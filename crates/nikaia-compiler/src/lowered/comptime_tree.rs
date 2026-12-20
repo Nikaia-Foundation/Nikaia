@@ -25,6 +25,8 @@ pub fn comptime_sub_program(items: &mut Vec<Spanned<Item>>, source: &[Spanned<It
     let value_fn = intern(VALUE_FN);
     items.push(Spanned { node: comptime_a_function(Some(main), None, vec![]), span: Span::nowhere(), doc: None, attributes: vec![] });
     let mut stmts = comptime_constants_as_lets(source, words, bound, &mut *known, &mut *intern);
+    let locals = match comptime_locals_as_lets(source, words, bound, value, &mut *known, &mut *typed, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for stmt in locals { stmts.push(stmt); }
     let mut handed: Expr = value.clone();
     let turn: Option<ComptimeTurn> = comptime_turn_of(value);
     if turn.is_some() {
@@ -172,6 +174,43 @@ pub(crate) fn comptime_constants_as_lets(source: &[Spanned<Item>], words: &winno
         }
     }
     out
+}
+
+pub(crate) fn comptime_locals_as_lets(source: &[Spanned<Item>], words: &winnow_grammar::InternerContext, bound: &str, value: &Expr, known: &mut impl FnMut(&str) -> Option<BuildValue>, typed: &mut impl FnMut(&str) -> Option<Ty>, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Option<Vec<Spanned<Stmt>>> {
+    let mut out: Vec<Spanned<Stmt>> = vec![];
+    for (named, held) in comptime_locals_read(source, words, bound, value, &mut *known) {
+        let node = Stmt::Let { names: vec![intern(&named)], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: comptime_carried_type(None, &nikaia_std::block::Text::from(named.to_string()), &held, &mut *typed, &mut *intern), value: match comptime_literal_of(&held, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+        out.push(Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] });
+    }
+    Some(out)
+}
+
+pub(crate) fn comptime_locals_read(source: &[Spanned<Item>], words: &winnow_grammar::InternerContext, bound: &str, value: &Expr, known: &mut impl FnMut(&str) -> Option<BuildValue>) -> Vec<(String, BuildValue)> {
+    let mut items: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in source.iter() {
+        match &item.node {
+            Item::Comptime { name, .. } => { let name = *name; items.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
+            _ => { },
+        }
+    }
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    comptime_reach_expr(words, value, &mut read);
+    let mut out: Vec<(String, BuildValue)> = vec![];
+    out.reserve(read.iter().size_hint().0); for named in read.iter() {
+        if named == bound || items.contains(nikaia_std::index::as_text(&named)) { continue; }
+        let held = match known(named) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        out.push((nikaia_std::block::Text::from(named.to_string()), held));
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn comptime_remembered_as<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, known: &mut impl FnMut(&str) -> Option<BuildValue>) -> String {
+    let mut keyed: String = nikaia_std::block::Text::from(bound.to_string());
+    for (named, held) in comptime_locals_read(host.file_items(here), host.file_words(here), bound, value, &mut *known) { { use ::core::fmt::Write as _; let _ = keyed.write_fmt(format_args!("\n{} = {:?}", named, held)); }; }
+    keyed
 }
 
 #[inline(always)]
@@ -388,8 +427,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
         Item::Enum { name, variants, .. } => {
             let name = *name;
             names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
-            names.reserve(variants.iter().size_hint().0); for variant in variants.iter() {
-                names.push(nikaia_std::block::Text::from(words.resolve(variant.name).to_string()));
+            for variant in variants.iter() {
                 comptime_reach_attributes(words, &variant.attributes, &mut reads);
                 match &variant.fields {
                     VariantFields::Unit => { },
@@ -458,11 +496,17 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
         },
         Item::Import { path, alias } => {
             let alias = *alias;
-            for segment in path.iter() {
-                let segment = *segment;
-                comptime_reach_symbol(words, segment, &mut reads);
+            let from_std = match path.first().copied() {
+                None => false,
+                Some(head) => comptime_reach_std(words.resolve(head)),
+            };
+            if !from_std {
+                for segment in path.iter() {
+                    let segment = *segment;
+                    comptime_reach_symbol(words, segment, &mut reads);
+                }
+                comptime_reach_maybe(words, alias, &mut reads);
             }
-            comptime_reach_maybe(words, alias, &mut reads);
         },
     }
     ComptimePiece { names, owner, reads }
@@ -471,8 +515,13 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
 #[inline(always)]
 pub(crate) fn comptime_reach_word(text: String, out: &mut collections::BTreeSet<String>) {
     if text.is_empty() { return; }
-    if text.contains("::") { for part in text.split("::") { out.insert(nikaia_std::block::Text::from(part.to_string())); } }
+    if text.contains("::") && !comptime_reach_std(&text) { for part in text.split("::") { out.insert(nikaia_std::block::Text::from(part.to_string())); } }
     out.insert(text);
+}
+
+pub(crate) fn comptime_reach_std(text: &str) -> bool {
+    let head = nikaia_std::index::or(text.split("::").next(), || "");
+    head == "std" || head == "meta"
 }
 
 pub(crate) fn comptime_reach_symbol(words: &winnow_grammar::InternerContext, name: winnow_grammar::Symbol, out: &mut collections::BTreeSet<String>) { comptime_reach_word(nikaia_std::block::Text::from(words.resolve(name).to_string()), out); }
@@ -511,6 +560,7 @@ pub(crate) fn comptime_reach_generics(words: &winnow_grammar::InternerContext, g
 
 pub(crate) fn comptime_reach_attributes(words: &winnow_grammar::InternerContext, attributes: &[Attribute], out: &mut collections::BTreeSet<String>) {
     for attribute in attributes.iter() {
+        if comptime_reach_std(words.resolve(attribute.name)) { continue; }
         comptime_reach_symbol(words, attribute.name, out);
         for arg in attribute.args.iter() { comptime_reach_expr(words, arg, out); }
         comptime_reach_options(words, &attribute.config, out);
@@ -656,9 +706,15 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
         },
         Expr::Variable(name, _) => { let name = *name; comptime_reach_symbol(words, name, out); },
         Expr::Path(segments, _) => {
-            for segment in segments.iter() {
-                let segment = *segment;
-                comptime_reach_symbol(words, segment, out);
+            let into_std = match segments.first().copied() {
+                None => false,
+                Some(head) => comptime_reach_std(words.resolve(head)),
+            };
+            if !into_std {
+                for segment in segments.iter() {
+                    let segment = *segment;
+                    comptime_reach_symbol(words, segment, out);
+                }
             }
         },
         Expr::Block(block, _) => { comptime_reach_block(words, block, out); },
@@ -712,18 +768,16 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
             comptime_reach_maybe(words, context, out);
             comptime_reach_text(content, out);
         },
-        Expr::MethodCall { receiver, method, types, args, config, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+        Expr::MethodCall { receiver, types, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
             comptime_reach_expr(words, receiver, out);
-            comptime_reach_symbol(words, method, out);
             for ty in types.iter() { comptime_reach_type(words, ty, out); }
             comptime_reach_exprs(words, args, out);
             comptime_reach_options(words, config, out);
         },
-        Expr::SafeMethod { receiver, method, args, config, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+        Expr::SafeMethod { receiver, args, config, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
             comptime_reach_expr(words, receiver, out);
-            comptime_reach_symbol(words, method, out);
             comptime_reach_exprs(words, args, out);
             comptime_reach_options(words, config, out);
         },
@@ -1332,12 +1386,13 @@ pub trait ComptimeComputeHost {
 }
 
 pub async fn comptime_value_computed<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, ty: &Ty, known: &mut impl FnMut(&str) -> Option<BuildValue>, typed: &mut impl FnMut(&str) -> Option<Ty>) -> CheckComputed {
-    match host.remembered(here, bound, value, ty) {
+    let keyed = comptime_remembered_as(host, here, bound, value, &mut *known);
+    match host.remembered(here, &keyed, value, ty) {
         None => { },
         Some(value) => { return CheckComputed::Value(value); },
     }
     let mut answered: String = String::from("");
-    let key = host.value_key(here, bound, value, ty);
+    let key = host.value_key(here, &keyed, value, ty);
     if key.is_empty() { return comptime_computed(host, here, bound, value, ty, &mut *known, &mut *typed, &mut answered); }
     let bytes: Vec<u8> = key.bytes().collect::<Vec<_>>();
     let entry = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(host.user_cache_dir()), std::path::Path::new(&(COMPTIME_VALUE_DIR)))), std::path::Path::new(&(hash::sha256_hex(&bytes))));
@@ -1352,7 +1407,7 @@ pub async fn comptime_value_computed<H: ComptimeComputeHost>(host: &H, here: i64
             match host.decode(text) {
                 None => { },
                 Some(found) => {
-                    host.remember(here, bound, value, ty, &found);
+                    host.remember(here, &keyed, value, ty, &found);
                     return CheckComputed::Value(found);
                 },
             }
@@ -1375,7 +1430,8 @@ pub const COMPTIME_VALUE_DIR: &str = "comptime-value";
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, ty: &Ty, known: &mut dyn FnMut(&str) -> Option<BuildValue>, typed: &mut dyn FnMut(&str) -> Option<Ty>, answered: &mut String) -> CheckComputed {
     #[allow(unused_mut)] let mut not_here: nikaia_std::func::Kept<dyn Fn(&str) -> CheckComputed + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |why| { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) }));
-    match host.remembered(here, bound, value, ty) {
+    let keyed = comptime_remembered_as(host, here, bound, value, &mut &mut *known);
+    match host.remembered(here, &keyed, value, ty) {
         None => { },
         Some(value) => { return CheckComputed::Value(value); },
     }
@@ -1451,7 +1507,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     let wall = match host.run_comptime(&program, bound, &mut answer) { Some(__nikaia_value) => __nikaia_value, None => return match host.decode(&answer) {
         None => not_here(COMPTIME_NOT_READ),
         Some(computed) => {
-            host.remember(here, bound, value, ty, &computed);
+            host.remember(here, &keyed, value, ty, &computed);
             *answered = nikaia_std::block::Text::from(answer.to_string());
             CheckComputed::Value(computed)
         },

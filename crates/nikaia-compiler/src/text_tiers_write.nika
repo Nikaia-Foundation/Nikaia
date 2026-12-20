@@ -118,7 +118,8 @@ pub fn tier_refine(
 	]
 	let mut wraps: collections::BTreeMap[i64, winnow_grammar::Symbol] = collections::BTreeMap()
 	for (at, hand) in decided.wraps {
-		wraps.insert(at, into[hand_number(hand)])
+		let symbol = into.get(hand_number(hand)) ?? continue
+		wraps.insert(at, symbol)
 	}
 	// By the value's id, which is what the hole is matched by wherever a
 	// reader takes a copy of it (ADR-340).
@@ -129,7 +130,8 @@ pub fn tier_refine(
 		}
 		let mut one: Vec[(i64, winnow_grammar::Symbol)] = []
 		for (node, hand) in nodes {
-			one.push((node, into[hand]))
+			let symbol = into.get(hand) ?? continue
+			one.push((node, symbol))
 		}
 		refined.hole_wraps.insert(at as u32, one)
 	}

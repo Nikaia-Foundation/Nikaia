@@ -33,6 +33,15 @@
 // * `Round(id, d)`: Chvátal-Gomory: bound `id`, every coefficient divisible
 //   by `d > 0`, divided by `d` and its constant rounded towards the integers;
 //   an equality whose constant `d` does not divide is `1 <= 0` (the GCD test).
+// * `ClauseBound(id, lits, guards, multipliers)`: clause entry `id`, its
+//   literals `lits` once each, read as the bound `Σ (1 - rowᵢ) >= 1`, which
+//   is `Σ rowᵢ + 1 - k <= 0` for its `k` literals, `rowᵢ <= 0` (or `< 0`, or
+//   `= 0`) the bound of literal `i`: a disjunction of 0/1 literals as a
+//   pseudo-Boolean bound (Elffers and Nordström, IJCAI 2018). The columns
+//   are integers, so each literal needs `rowᵢ - 1 <= 0`, which makes
+//   `1 - rowᵢ` its 0/1 value where it is false: guard `i` times multiplier
+//   `i` is that bound, and the entry assumes what the guards assume
+//   (#4075, ADR-270 D5).
 // * `Split(le, ge)`: two new atoms `le <= 0` and `ge <= 0` with `le + ge = 1`
 //   (`L - k <= 0 ∨ k + 1 - L <= 0`) and the clause of both.
 // * `Extend(l, m, q)`: the fresh column `q = ⌊l / m⌋` for `m > 0`, the two
@@ -171,6 +180,7 @@ pub enum SvStep {
 	BigFarkas(Vec[u32], Vec[SvSrc], Vec[bigint::BigInt], i64),
 	Combine(Vec[SvSrc], Vec[i64]),
 	Round(u32, i64),
+	ClauseBound(u32, Vec[u32], Vec[SvSrc], Vec[i64]),
 	Split(SvRow, SvRow),
 	Extend(SvRow, i64, u32),
 	XorInput(u32),
@@ -388,7 +398,14 @@ pub struct SvLog {
 /// An empty log over `query`.
 fn sv_log(query: ref SvQuery) -> SvLog? {
 	let atoms = query.atoms.len().checked_u32() ?? return null
-	return SvLog { steps: sv_steps(), entries: 0, atoms: atoms, columns: query.columns, limit: 0, walk: sv_assumes() }
+	return SvLog {
+		steps: sv_steps(),
+		entries: 0,
+		atoms: atoms,
+		columns: query.columns,
+		limit: 0,
+		walk: sv_assumes(),
+	}
 }
 
 /// What a bound assumes, found when a lemma needs it (#2012): per entry the
@@ -423,7 +440,12 @@ impl SvAssumes {
 	/// them - a combination its sources with a multiplier other than zero, a
 	/// rounding its bound, an extension nothing; `null` where an entry was
 	/// made by no such step.
-	fn assumed(ref mut self, steps: ref SvSteps, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> Vec[u32]? {
+	fn assumed(
+		ref mut self,
+		steps: ref SvSteps,
+		sources: ref Vec[SvSrc],
+		multipliers: ref Vec[i64],
+	) -> Vec[u32]? {
 		self.stamp += 1
 		let mut lits: Vec[u32] = []
 		let mut queue: Vec[u32] = []
@@ -487,6 +509,27 @@ impl SvAssumes {
 					if self.seen[at] != self.stamp {
 						self.seen[at] = self.stamp
 						queue.push(id)
+					}
+				},
+				SvStep::ClauseBound(_, _, srcs, ms) => {
+					let mut j = 0
+					while j < srcs.len() {
+						if ms[j] != 0 {
+							match srcs[j] {
+								SvSrc::Lit(l) => lits.push(l),
+								SvSrc::Fact(id) => {
+									let at = id as i64
+									if at >= self.seen.len() {
+										return null
+									}
+									if self.seen[at] != self.stamp {
+										self.seen[at] = self.stamp
+										queue.push(id)
+									}
+								},
+							}
+						}
+						j += 1
 					}
 				},
 				SvStep::Extend(_, _, _) => {},
@@ -586,6 +629,16 @@ impl SvLog {
 		return self.add(SvStep::Round(id, d), 1)
 	}
 
+	fn clause_bound(
+		ref mut self,
+		id: u32,
+		lits: Vec[u32],
+		guards: Vec[SvSrc],
+		multipliers: Vec[i64],
+	) -> u32 {
+		return self.add(SvStep::ClauseBound(id, lits, guards, multipliers), 1)
+	}
+
 	/// The split `le <= 0 ∨ ge <= 0`: its clause's id; its atoms are the
 	/// two after `atoms` before the call.
 	fn split(ref mut self, le: SvRow, ge: SvRow) -> u32 {
@@ -612,6 +665,7 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::BigFarkas(_, _, _, _) => "farkas",
 		SvStep::Combine(_, _) => "combine",
 		SvStep::Round(_, _) => "round",
+		SvStep::ClauseBound(_, _, _, _) => "clause bound",
 		SvStep::Split(_, _) => "split",
 		SvStep::Extend(_, _, _) => "extend",
 		SvStep::XorInput(_) => "xor input",
@@ -716,7 +770,11 @@ fn sv_lits_ascending(ls: ref Vec[u32]) -> bool {
 impl SvBook {
 	/// Where the log stands now, for `rewind`.
 	fn mark(ref self) -> SvMark {
-		return SvMark { steps: self.log.steps.len(), entries: self.log.entries, columns: self.log.columns }
+		return SvMark {
+			steps: self.log.steps.len(),
+			entries: self.log.entries,
+			columns: self.log.columns,
+		}
 	}
 
 	/// Back to the book it was at `mark`: the steps since and the bound
@@ -861,6 +919,36 @@ impl SvBook {
 		}
 		let made = self.log.round(id, g)
 		self.bounds.insert(made, sv_rounded(b, g) ?? return null)
+		return made
+	}
+
+	/// The clause entry `id` with the literals `lits`, once each, read as a
+	/// bound (`ClauseBound`), each literal's guard `ℓ >= 0` the bound of
+	/// `guards[i]` times `multipliers[i]`; its id. `null`, and nothing
+	/// written, where a literal has no bound, a guard is not that bound or a
+	/// step leaves `i64`.
+	fn clause_bound(
+		ref mut self,
+		id: u32,
+		lits: Vec[u32],
+		guards: Vec[SvSrc],
+		multipliers: Vec[i64],
+	) -> u32? {
+		let n = lits.len()
+		let mut row = sv_row_constant(1 - n)
+		let mut i = 0
+		while i < n {
+			let b = self.lit_bound(lits[i]) ?? return null
+			let need = sv_row_reduced(sv_row_sum(1, b.row, 1, sv_row_constant(-1)) ?? return null)
+			let g = self.sum([guards[i].clone()], [multipliers[i]]) ?? return null
+			if !sv_row_same(g.row, need) {
+				return null
+			}
+			row = sv_row_sum(1, row, 1, b.row) ?? return null
+			i += 1
+		}
+		let made = self.log.clause_bound(id, lits, guards, multipliers)
+		self.bounds.insert(made, SvBound { row: sv_row_reduced(row), rel: SvRel::Le })
 		return made
 	}
 

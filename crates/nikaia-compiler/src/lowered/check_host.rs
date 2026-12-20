@@ -479,6 +479,20 @@ impl CheckState {
                 }
             }
         }
+        let mut frame: i64 = 1;
+        while ((frame) as usize) < self.scope.len() {
+            for local in (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).iter() {
+                let one: Option<BuildValue> = host_known(local);
+                if one.is_some() {
+                    outermost.insert(nikaia_std::block::Text::from(local.name.to_string()), match one { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    typed.insert(nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone());
+                } else {
+                    outermost.remove(nikaia_std::index::as_text(&local.name));
+                    typed.remove(nikaia_std::index::as_text(&local.name));
+                }
+            }
+            frame = unsafe { nikaia_std::proven::add::<i64>(frame, 1) };
+        }
         match host.compute_comptime(&rewritten, found, bound, &outermost, &typed, self.flow.raised.0, self.flow.raised.1) {
             CheckComputed::Value(computed) => { return CheckCompiled { answered: true, value: Some(computed), said: false }; },
             CheckComputed::Forbidden { ref callee, ref because } => { self.a_body_that_may_not_run_at_build_time(callee, because, span); },

@@ -210,10 +210,10 @@ impl EmitState {
 			// arm that is a `String?` already as it is (#696).
 			if nullable
 				&& (self.facts.some_tails.contains(at) || self.facts.wrapped.contains_key(at)) {
-					self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
-				} else {
-					self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
-				}
+				self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			} else {
+				self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
+			}
 			out.push(")")
 			return
 		}
@@ -243,8 +243,8 @@ impl EmitState {
 		if at != walk.uncopied
 			&& self.facts.kept_fn_copies.contains(at)
 			&& !self.facts.kept_functions.contains_key(at) {
-				out.push(".clone()")
-			}
+			out.push(".clone()")
+		}
 	}
 
 	/// A narrowed read of `name`, by the checker's flags in `how`: 1 copied,
@@ -559,9 +559,9 @@ impl EmitState {
 			// (ADR-373 D1, D3, #2190); a text's bytes are copied (ADR-320 D11).
 			if self.facts.counted_cuts.contains(node_key(node))
 				&& self.emit_cut_has_an_owner(world, node, scope) {
-					self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)
-					return
-				}
+				self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)
+				return
+			}
 			out.push("nikaia_std::bytes::Bytes::from(")
 			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
@@ -751,10 +751,10 @@ impl EmitState {
 					&& context == null
 					&& self.grammars.contains_key(target_text)
 					&& self.facts.dsl_values.contains_key(at) {
-						let (below, written) = self.facts.dsl_values.get(at) ?? return
-						out.push(f"{{ const __NIKAIA_DSL: {below} = {written}; __NIKAIA_DSL }}")
-						return
-					}
+					let (below, written) = self.facts.dsl_values.get(at) ?? return
+					out.push(f"{{ const __NIKAIA_DSL: {below} = {written}; __NIKAIA_DSL }}")
+					return
+				}
 				let name = if package != null {
 					f"{emit_text(world, package ?? target)}::{target_text}"
 				} else {
@@ -1331,58 +1331,58 @@ impl EmitState {
 				},
 				Expr::Async(task, aid, within, admission, _) if self.emit_async_kind(aid.get())
 					== "spawn" => {
-						walk.async_within = self.emit_async_deadline(
-							world,
-							walk,
-							host,
-							within,
-							depth,
-							flow,
-							scope,
-						)
-						walk.async_admission = self.emit_async_option(
-							world,
-							walk,
-							host,
-							admission,
-							depth,
-							flow,
-							scope,
-						)
-						// The guarded task is a block of the `async` node, so a
-						// deadline binds it inside the fallback, which stands in
-						// for `task::TimedOut` too (D16).
-						let mut at: u32 = 0
-						if flow.statement > 0 {
-							at = flow.statement as u32
-						}
-						let guarded = Expr::Block(
-							Block {
-								stmts: [Spanned(
-									Stmt::Expr(task.clone()),
-									Span { start: at, end: at },
-								)]
-							},
-							numbered_id(aid.get()),
-						)
-						let caught = Expr::TryCatch {
-							expr: guarded,
-							handler: handler.clone(),
-							id: numbered_id(id.get()),
-						}
-						self.emit_async_task(
-							world,
-							walk,
-							out,
-							host,
-							caught,
-							aid.get(),
-							"spawn",
-							depth,
-							flow,
-							scope,
-						)
-					},
+					walk.async_within = self.emit_async_deadline(
+						world,
+						walk,
+						host,
+						within,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_admission = self.emit_async_option(
+						world,
+						walk,
+						host,
+						admission,
+						depth,
+						flow,
+						scope,
+					)
+					// The guarded task is a block of the `async` node, so a
+					// deadline binds it inside the fallback, which stands in
+					// for `task::TimedOut` too (D16).
+					let mut at: u32 = 0
+					if flow.statement > 0 {
+						at = flow.statement as u32
+					}
+					let guarded = Expr::Block(
+						Block {
+							stmts: [Spanned(
+								Stmt::Expr(task.clone()),
+								Span { start: at, end: at },
+							)]
+						},
+						numbered_id(aid.get()),
+					)
+					let caught = Expr::TryCatch {
+						expr: guarded,
+						handler: handler.clone(),
+						id: numbered_id(id.get()),
+					}
+					self.emit_async_task(
+						world,
+						walk,
+						out,
+						host,
+						caught,
+						aid.get(),
+						"spawn",
+						depth,
+						flow,
+						scope,
+					)
+				},
 				else => self.emit_core_try_catch(
 					world,
 					walk,
@@ -1653,7 +1653,15 @@ impl EmitState {
 			return
 		}
 		// **An integer `comptime` where a use asks a type is its value in that
-		// type** (ADR-287 D21, `comptime_uses`).
+		// type** (ADR-287 D21, `comptime_uses`), in a copy the copy's (#4105).
+		let copy: String = (walk.value_copy?.first ?? "").clone()
+		if copy != "" {
+			let used: String? = self.facts.copy_comptime_uses.get(f"{at}:{copy}")?.clone()
+			if used != null {
+				out.push(used ?? "")
+				return
+			}
+		}
 		if self.facts.comptime_uses.contains_key(at) {
 			out.push((self.facts.comptime_uses.get(at) ?? "").clone())
 			return

@@ -10,3 +10,5 @@ crates/nikaia-compiler/src/bounds_           bounds_ prover_
 crates/nikaia-compiler/src/prove             bounds_ prover_
 crates/nikaia-compiler/src/fold_bound        bounds_ prover_
 crates/nikaia/src/bounds.rs                  bounds_ prover_
+crates/nikaia-std/std.contracts              std_contracts_hand_
+crates/nikaia-std/src/                       std_contracts_hand_

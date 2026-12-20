@@ -870,6 +870,20 @@ fn tr_readers_of(
 	return []
 }
 
+/// Whether `func` is one of the print builtins (`println`, `print`,
+/// `eprintln`, `eprint`): each only reads what it is handed, so a field
+/// handed to one is no change of its owner (ADR-369 D2, #3665). A file's
+/// own function of that name is read by `tr_readers_of` instead.
+fn tr_prints(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
+	return match func {
+		Expr::Variable(name, _) => match words.resolve(name) {
+			"println" | "print" | "eprintln" | "eprint" => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// A field read off something other than `self` in a type's own method.
 fn tr_mark_arg(
 	words: ref winnow_grammar::InternerContext,
@@ -952,8 +966,9 @@ pub fn tr_changed_outside(
 					},
 					Expr::Call { func, args, .. } => {
 						let readers = tr_readers_of(words, items, func)
+						let prints = readers.len() == 0 && tr_prints(words, func)
 						for at in 0..<args.len() {
-							if at < readers.len() && readers[at] {
+							if prints || (at < readers.len() && readers[at]) {
 								continue
 							}
 							tr_mark_arg(words, ruled, in_impl, args[at], changed)

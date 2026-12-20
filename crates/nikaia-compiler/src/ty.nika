@@ -1588,10 +1588,13 @@ pub struct Touch {
 	/// resource, whatever it passes. `null` with `parameter`.
 	pub named: String?,
 	pub write: bool,
-	/// **It writes only whole lines** (ADR-races-v1 D1): a write whose
-	/// every piece is a line and its newline, put out at once, as `println`
-	/// does; a ledger says `stdout line`. `write` is true with it.
-	pub line: bool,
+	/// **How it writes, where two such writes may run in any order**
+	/// (ADR-races-v1 D1, D3): `line` where every piece is a line and its
+	/// newline, put out at once, as `println` does (a ledger says `stdout
+	/// line`); `add`, `max`, `min` or `insert` where it is an `update` of a
+	/// lock of that commuting family (`lock(n) add`, #3676); empty for any
+	/// other access. `write` is true with any of them.
+	pub how: String,
 }
 
 impl Touch {
@@ -1602,7 +1605,10 @@ impl Touch {
 	/// `file(path) write`, as a ledger writes it; `file('a.txt') write`
 	/// where the body named the resource with a literal.
 	pub fn text(ref self) -> String {
-		let access = if self.line { "line" } else if self.write { "write" } else { "read" }
+		let mut access: String = self.how.clone()
+		if access.is_empty() {
+			access = if self.write { "write" } else { "read" }
+		}
 		if self.named != null {
 			let named_text = self.named ?? ""
 			return f"{self.kind}('{named_text}') {access}"

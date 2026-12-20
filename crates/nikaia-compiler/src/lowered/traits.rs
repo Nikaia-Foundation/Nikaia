@@ -159,7 +159,7 @@ pub(crate) fn described_receiver(contract: &FnContract) -> Option<Receiver> {
         Ty::Named { view, .. } => { let view = *view; view },
         _ => false,
     };
-    Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false })
+    Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false })
 }
 
 #[inline(always)]
@@ -390,8 +390,8 @@ pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[
             _ => { },
         }
     }
-    let shared = Receiver { is_ref: true, is_mut: false, is_keep: false };
-    let changed = Receiver { is_ref: true, is_mut: true, is_keep: false };
+    let shared = Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false };
+    let changed = Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false };
     if trait_name == "Error" && method == "message" || trait_name == "Eq" && method == "eq" || trait_name == "Ord" && method == "compare" || trait_name == "Hash" && method == "hash" { return Wanted { known: true, receiver: Some(shared) }; }
     if trait_name == "Iterator" && method == "len" { return Wanted { known: true, receiver: Some(shared) }; }
     if trait_name == "Drop" && method == "drop" || trait_name == "Cleanup" && method == "cleanup" || trait_name == "Iterator" && (method == "next" || method == "next_back") { return Wanted { known: true, receiver: Some(changed) }; }
@@ -400,8 +400,8 @@ pub(crate) fn wanted_receiver(names: &winnow_grammar::InternerContext, items: &[
 
 pub(crate) fn same_receiver(a: Option<&Receiver>, b: Option<&Receiver>) -> bool {
     if a.is_none() || b.is_none() { return a.is_none() && b.is_none(); }
-    let one = nikaia_std::index::or(a, || Receiver { is_ref: false, is_mut: false, is_keep: false });
-    let other = nikaia_std::index::or(b, || Receiver { is_ref: false, is_mut: false, is_keep: false });
+    let one = nikaia_std::index::or(a, || Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false });
+    let other = nikaia_std::index::or(b, || Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false });
     one.is_ref == other.is_ref && one.is_mut == other.is_mut
 }
 

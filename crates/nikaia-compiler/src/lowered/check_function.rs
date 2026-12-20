@@ -859,7 +859,21 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
             }, || "".into()), args: state.subject_arguments.copy_owned(), view: nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) };
         }
         let id = state.a_new_binding();
-        frame.push(CheckLocal::free(String::from("self"), ty, id));
+        let mut subject = CheckLocal::free(String::from("self"), ty, id);
+        let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if copy.is_some() && nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false) {
+            subject.built = match match copy.as_ref().map(|__nikaia_it| &__nikaia_it.values) {
+                Some(__nikaia_it) => __nikaia_it.get("self"),
+                None => None,
+            } {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        }
+        frame.push(subject);
     }
     let mut at: i64 = 0;
     frame.reserve(args.iter().size_hint().0); for arg in args.iter() {
@@ -881,6 +895,19 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         let mut local = CheckLocal::free(name, ty.erase(parameters), id);
         if !arg.mutable { local.without_mut = Some(CheckImmutable { at: Span { start: arg.span.start, end: arg.span.end }, kind: CheckKind::Parameter, over: String::from("") }); }
         local.changing = arg.mutable;
+        let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if copy.is_some() && (arg.is_comptime || arg.maybe_comptime) {
+            local.built = match match copy.as_ref().map(|__nikaia_it| &__nikaia_it.values) {
+                Some(__nikaia_it) => __nikaia_it.get(nikaia_std::index::as_text(&local.name)),
+                None => None,
+            } {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        }
         frame.push(local);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -957,7 +984,10 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
             if state.a_way_out_writes_no_reference(value, &Span { start: last.span.start, end: last.span.end }) { return; }
             if !lending && !tail_view && check_core_a_lent_value_last(state, world, value, expected, span) { return; }
             if !state.flow.expected_either && check_core_a_text_option_into_a_view(&shown, expected) { state.facts.text_option_results.insert(node_key(value)); }
-            if lending && nullable && tail_nullable && check_core_a_field(value) { state.facts.lent_option_results.insert(node_key(value)); } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
+            if lending && nullable && tail_nullable && check_core_a_part_read(&state, value) {
+                state.facts.lent_option_results.insert(node_key(value));
+                if check_core_an_element_read(&state, value) { state.facts.lent_reads.insert(id_of(value) as i64); }
+            } else if lending && nullable { state.facts.lent_reads.insert(id_of(value) as i64); } else if lending { state.facts.lent_returns.insert(span.start as i64); }
             if !lending {
                 if !tail_view { state.narrowed_reads_given_back(value); }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
@@ -1089,7 +1119,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     }
     let by_value = inherent && !is_extern && state.lent_by_value(world, host, receiver, target, args, ret_type);
     if by_value { state.facts.by_value_self.insert(nikaia_std::block::Text::from(key.to_string())); }
-    let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false }) } else {
+    let lent: Option<Receiver> = if by_value { Some(Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }) } else {
         match receiver {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,

@@ -352,7 +352,8 @@ pub fn render(untrusted: bool, reasons: &[Reason], places: &[Place], path: &str)
 
 pub fn render_allowed(allow: &[String]) -> String {
     let mut out: String = String::from("raw sinks allowed data from outside unproved ([allow] and --allow):\n");
-    let sinks: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match allow.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&word| { !word.ends_with(":unsafe-pointers") }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |word| { nikaia_std::block::Text::from(word.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let sinks: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match allow.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&word| { !word.ends_with(":unsafe-pointers") }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |word| { nikaia_std::block::Text::from(word.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if sinks.is_empty() { out.push_str("    none - every raw sink asks for a proof\n"); }
     for word in sinks.iter() { out.push_str(&format!("    {}\n", word)); }
     out
