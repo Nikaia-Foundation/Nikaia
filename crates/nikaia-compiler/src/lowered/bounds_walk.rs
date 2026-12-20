@@ -10338,6 +10338,9 @@ pub(crate) fn bounding_returns_settle(context: &mut BoundsContext, found: collec
 pub(crate) struct ReturnsWalked {
     pub(crate) asked: BoundsReturns,
     pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
+    pub(crate) looked: collections::BTreeSet<String>,
+    pub(crate) entries_asked: collections::BTreeSet<String>,
+    pub(crate) returning: collections::BTreeMap<String, bool>,
     pub(crate) rules: Vec<BoundsRule>,
     pub(crate) returned: Option<collections::BTreeSet<i64>>,
     pub(crate) sized: collections::BTreeSet<i64>,
@@ -10357,6 +10360,9 @@ pub(crate) struct ReturnsMeasured {
     pub(crate) filled_asked: collections::BTreeSet<String>,
     pub(crate) listed: collections::BTreeSet<i64>,
     pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
+    pub(crate) looked: collections::BTreeSet<String>,
+    pub(crate) entries_asked: collections::BTreeSet<String>,
+    pub(crate) returning: collections::BTreeMap<String, bool>,
     pub(crate) rules: Vec<BoundsRule>,
     pub(crate) lengths: collections::BTreeMap<String, collections::BTreeSet<i64>>,
     pub(crate) reaches: collections::BTreeMap<String, collections::BTreeSet<i64>>,
@@ -10364,6 +10370,15 @@ pub(crate) struct ReturnsMeasured {
     pub(crate) filled: collections::BTreeSet<String>,
     pub(crate) fixed: collections::BTreeMap<String, i64>,
     pub(crate) guards: collections::BTreeSet<i64>,
+}
+
+#[inline(always)]
+pub(crate) fn bounding_returning_holds(returning: &collections::BTreeMap<String, bool>, context: &BoundsContext) -> bool {
+    for (name, answer) in returning.iter() {
+        let answer = *answer;
+        if context.around.returning.contains(nikaia_std::index::as_text(&name)) != answer { return false; }
+    }
+    true
 }
 
 pub(crate) fn bounding_returns_asked(wanted: &BoundsReturns) -> BoundsReturns {
@@ -10447,7 +10462,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                 let mut seen: Option<ReturnsWalked> = None;
                 if fresh && walked.contains_key(nikaia_std::index::as_text(&key)) {
                     let got = match walked.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if got.asked == asked && got.reads == reads && got.rules == rules { seen = Some(got.clone()); }
+                    if got.asked == asked && rules_reads_kept(&reads, &got.looked, &got.entries_asked) == got.reads && got.rules == rules && bounding_returning_holds(&got.returning, &context) { seen = Some(got.clone()); }
                 }
                 if seen.is_none() {
                     let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, args, body, &context, program, words, &mut *ask);
@@ -10467,7 +10482,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                         };
                     }
                     let related = !wanted.each && !walk.return_lost && !seek_block(body, &Seek::Unvisited(walk.return_seen.copy_owned()), words);
-                    let made = ReturnsWalked { asked, reads: reads.copy_owned(), rules: rules.copy_owned(), returned: match proven.returned.as_ref() {
+                    let made = ReturnsWalked { asked, reads: rules_reads_kept(&reads, &walk.found_read, &walk.found_asked), looked: walk.found_read.copy_owned(), entries_asked: walk.found_asked.copy_owned(), returning: walk.shape.returning.copy_owned(), rules: rules.copy_owned(), returned: match proven.returned.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, sized: sized_seen, range: range_seen, related, at_least: nikaia_std::index::or(match walk.return_at_least.as_ref() {
@@ -10533,7 +10548,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                     let mut kept: Option<ReturnsMeasured> = None;
                     if fresh && measured.contains_key(nikaia_std::index::as_text(&key)) {
                         let got = match measured.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        if got.lengths_asked == wanted.lengths && got.alike_asked == wanted.alike && got.filled_asked == wanted.filled && got.listed == wanted.listed && got.reads == reads && got.rules == rules { kept = Some(got.clone()); }
+                        if got.lengths_asked == wanted.lengths && got.alike_asked == wanted.alike && got.filled_asked == wanted.filled && got.listed == wanted.listed && rules_reads_kept(&reads, &got.looked, &got.entries_asked) == got.reads && got.rules == rules && bounding_returning_holds(&got.returning, &context) { kept = Some(got.clone()); }
                     }
                     if kept.is_none() {
                         let mut measuring = bounding_new::<nikaia_std::hash::Keyed>(args, body, bp_names(&nonnegative_locals(body), words), &context, program, words);
@@ -10555,7 +10570,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                             measuring.return_sources.push(if stays { param } else { String::from("") });
                         }
                         bounds_rounds(&mut measuring, args, body, &context, program, words, &mut *ask);
-                        let mut made = ReturnsMeasured { lengths_asked: wanted.lengths.copy_owned(), alike_asked: wanted.alike.copy_owned(), filled_asked: wanted.filled.copy_owned(), listed: wanted.listed.copy_owned(), reads: reads.copy_owned(), rules: rules.copy_owned(), lengths: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), alike: collections::BTreeSet::new(), filled: collections::BTreeSet::new(), fixed: collections::BTreeMap::new(), guards: guards_seen };
+                        let mut made = ReturnsMeasured { lengths_asked: wanted.lengths.copy_owned(), alike_asked: wanted.alike.copy_owned(), filled_asked: wanted.filled.copy_owned(), listed: wanted.listed.copy_owned(), reads: collections::BTreeMap::new(), looked: measuring.found_read.copy_owned(), entries_asked: measuring.found_asked.copy_owned(), returning: measuring.shape.returning.copy_owned(), rules: rules.copy_owned(), lengths: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), alike: collections::BTreeSet::new(), filled: collections::BTreeSet::new(), fixed: collections::BTreeMap::new(), guards: guards_seen };
                         if !seek_block(body, &Seek::Unvisited(measuring.return_measured.copy_owned()), words) {
                             made.lengths = bounding_nonempty(&nikaia_std::index::or(measuring.return_lengths, || collections::BTreeMap::new().into()));
                             made.reaches = bounding_nonempty(&nikaia_std::index::or(measuring.return_reaches, || collections::BTreeMap::new().into()));
@@ -10580,6 +10595,12 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                                 plain.return_wanted_filled.insert(nikaia_std::block::Text::from(m.to_string()));
                             }
                             bounds_rounds(&mut plain, args, body, &context, program, words, &mut *ask);
+                            made.looked.extend(plain.found_read.iter().cloned());
+                            made.entries_asked.extend(plain.found_asked.iter().cloned());
+                            for (name, answer) in plain.shape.returning.iter() {
+                                let answer = *answer;
+                                made.returning.insert(nikaia_std::block::Text::from(name.to_string()), answer);
+                            }
                             let was_filled = made.filled.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut plain = plain;
                             let was_fixed = made.fixed.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut plain = plain;
                             made.filled = collections::BTreeSet::new();
@@ -10592,6 +10613,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                                 }
                             }
                         }
+                        made.reads = rules_reads_kept(&reads, &made.looked, &made.entries_asked);
                         if fresh { measured.insert(nikaia_std::block::Text::from(key.to_string()), made.clone()); }
                         kept = Some(made);
                     }
