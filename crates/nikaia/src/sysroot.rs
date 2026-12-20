@@ -1644,7 +1644,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                 // **Its book, as this lowering asked it** (#2931, ADR-270
                 // D21): written where it changed; a hit above asked nothing
                 // and writes nothing.
-                crate::project::write_proofs(&package, rust.proofs(), false)?;
+                crate::project::write_proofs(&package, rust.proofs(), false, false)?;
                 eprintln!(
                     "lower-std: {}: {reused} of {} files from the cache",
                     package.display(),
