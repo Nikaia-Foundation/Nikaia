@@ -424,8 +424,8 @@ pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mu
             BinaryOp::Le => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
             BinaryOp::Gt => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
             BinaryOp::Ge => compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out),
-            BinaryOp::Eq => nikaia_std::index::or_maybe(null_compared(true, lhs, rhs, words, &mut &mut *var, out), || compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out)),
-            BinaryOp::Ne => nikaia_std::index::or_maybe(null_compared(false, lhs, rhs, words, &mut &mut *var, out), || compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out)),
+            BinaryOp::Eq => nikaia_std::index::or_maybe(null_compared(true, lhs, rhs, words, &mut &mut *var, out), || nikaia_std::index::or_maybe(compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out), || value_compared(true, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out))),
+            BinaryOp::Ne => nikaia_std::index::or_maybe(null_compared(false, lhs, rhs, words, &mut &mut *var, out), || nikaia_std::index::or_maybe(compared(op, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out), || value_compared(false, lhs, rhs, words, &mut &mut *var, &mut &mut *pinned, out))),
             _ => None,
         } },
         _ => None,
@@ -473,6 +473,55 @@ pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar:
     }
     let part = match claim_term(expr, words, &mut &mut *var, &mut &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return };
     if holds { parts.push(part); } else { parts.push(built(logic::SolverTerm::Not(part), out)); }
+}
+
+pub(crate) fn value_key(name: &str) -> String { format!("{} =", name) }
+
+pub(crate) fn case_key(path: &str) -> String { format!("=case {}", path) }
+
+pub(crate) fn value_compared(equal: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+    let a = match value_operand(lhs, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let b = match value_operand(rhs, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !a.1 && !b.1 { return None; }
+    if equal { return Some(built(logic::SolverTerm::Eq(a.0, b.0), out)); }
+    Some(built(logic::SolverTerm::Ne(a.0, b.0), out))
+}
+
+pub(crate) fn value_side(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
+    let side = match value_operand(expr, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(side.0)
+}
+
+pub(crate) fn value_operand(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<(i64, bool)> {
+    Some(match expr {
+        Expr::LitBool(b, _) => { let b = *b; (built(logic::SolverTerm::Int(if b { 1 } else { 0 }), out), false) },
+        Expr::LitStr { text, .. } => {
+            let number = match text_constant(text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            (built(logic::SolverTerm::Int(number), out), false)
+        },
+        Expr::Path(segments, _) => {
+            if segments.len() < 2 { return None; }
+            let at = unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 2) };
+            let case = format!("{}::{}", words.resolve(*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }), words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }));
+            let number = match pinned(&case_key(&case)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            (built(logic::SolverTerm::Int(number), out), false)
+        },
+        _ => {
+            let path = match path_of(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !var(&value_key(&path)) && !var(&path) { return None; }
+            (built(logic::SolverTerm::Var(path), out), true)
+        },
+    })
+}
+
+pub(crate) fn text_constant(text: &str) -> Option<i64> {
+    if text.as_bytes().len() > 7 { return None; }
+    let mut number: i64 = 0;
+    for b in text.as_bytes().iter() {
+        let b = *b;
+        number = number * 256 + b as i64;
+    }
+    Some(number * 8 + text.as_bytes().len() as i64)
 }
 
 pub(crate) fn compared(op: &BinaryOp, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {

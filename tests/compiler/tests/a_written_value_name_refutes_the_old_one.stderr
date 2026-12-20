@@ -1,0 +1,9 @@
+error[NK1207]: `r.why == ""` is false every time it is reached.
+   --> tests/a_written_value_name_refutes_the_old_one.nika:11:2
+    |
+ 11 | 	assert(r.why == "")
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: the value written before it is not the one it names.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false

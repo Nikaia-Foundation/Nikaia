@@ -1,0 +1,6 @@
+asserts in tests/value_names_follow_writes_and_branches.nika: 5 - not proved 1 (refused 1, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 4 (proved 4, preconditions proved at every call 0)
+  tests/value_names_follow_writes_and_branches.nika:34  assert(r.why == "")  refused, not proved: `r.why` is not a whole number the prover reads: the function may change it, and a field of `r` it changes is not followed
+  tests/value_names_follow_writes_and_branches.nika:13  assert(r.why == "")  proved
+  tests/value_names_follow_writes_and_branches.nika:18  assert(s != "b")  proved
+  tests/value_names_follow_writes_and_branches.nika:24  assert(r.why != "x")  proved
+  tests/value_names_follow_writes_and_branches.nika:26  assert(s == "ab")  proved

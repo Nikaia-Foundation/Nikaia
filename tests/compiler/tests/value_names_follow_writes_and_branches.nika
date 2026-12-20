@@ -1,0 +1,39 @@
+// A write and a branch give a value name what they say
+// (ADR-prover-opaque-values-v1 D3, #4343): `r.why = ""` makes `r.why` the
+// constant of `""`, `if s == "a"` knows it inside, and a write in a loop
+// leaves the field unknown after it.
+
+struct R {
+	pub why: String,
+}
+
+pub fn written() {
+	let mut r = R { why: "no" }
+	r.why = ""
+	assert(r.why == "")
+}
+
+pub fn branched(s: String) {
+	if s == "a" {
+		assert(s != "b")
+	}
+}
+
+pub fn built() {
+	let r = R { why: "" }
+	assert(r.why != "x")
+	let s = "ab"
+	assert(s == "ab")
+}
+
+pub fn looped(n: i64) {
+	let mut r = R { why: "" }
+	for _ in 0..<n {
+		r.why = "x"
+	}
+	assert(r.why == "")
+}
+
+fn main() throws {
+	println("ok")
+}
