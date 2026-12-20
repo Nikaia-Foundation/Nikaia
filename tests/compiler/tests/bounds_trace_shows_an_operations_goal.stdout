@@ -4,7 +4,16 @@ bounds trace 2:
     rules: none
     open part: a + b >= -4611686018427387904, a + b <= 4611686018427387904
     nothing known of: a, b
+graph place result add
+  port out add: return
+  port in main: call
+  readers: main
 bounds trace 7:
   goal i + 1 <= 4611686018427387904: proved
     facts (2 asked; 2 connected of 2 held, 0 evicted by the cap of 256): i >= 0, i < 100
     rules: none
+graph place result next
+  port out next: return
+  port out next: return
+  port in main: call
+  readers: main
