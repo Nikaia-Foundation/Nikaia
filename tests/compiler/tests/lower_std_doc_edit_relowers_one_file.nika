@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 
 // Lowers the sysroot in `tmp` and prints how many files came from the cache.
 fn lower(nikaia: String, tmp: ref fs::Root, what: String) throws {
-    let out = process::run(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]; dir: tmp.path().to_text(), env: [("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"), ("NIKAIA_LOWER_CACHE_SALT", "doc-edit")])
+    let out = process::command(nikaia, ["lower-std", "--sysroot", f"{tmp.path().to_text()}/crates"]).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").env("NIKAIA_LOWER_CACHE_SALT", "doc-edit").run()
     for line in out.stderr.lines() {
         if line.contains(" files from the cache") {
             let parts: Vec[String] = line.split(": ").collect()
@@ -31,7 +31,7 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     let dir = tmp.join("crates/nikaia-compiler/src")
-    process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
+    process::command("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"]).run()
     fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
     fs::write("a.nika", dir, "/// A number.\npub fn a_one() -> i64 sync {\n    let x = 1\n    return x\n}\n")
     fs::write("b.nika", dir, "/// Two.\npub fn b_two() -> i64 sync {\n    return a_one() + 1\n}\n")

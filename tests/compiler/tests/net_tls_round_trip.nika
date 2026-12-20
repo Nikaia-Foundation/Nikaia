@@ -15,10 +15,10 @@ fn toolchain() -> String throws {
 }
 
 fn main() throws {
-	let repo = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 	let tls = f"{repo}/tests/compiler/tls"
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write(
 		"app/nikaia.toml",
 		tmp,
@@ -49,7 +49,7 @@ fn main() throws {
 			+ tls
 			+ "/localhost.key.pem\")\n\thttp::listen(at; idle_timeout: 500.millis(), connections: 3, tls: tls) fn(request) {\n\t\treturn http::Response::text(f\"answered {request.path()}\")\n\t}\n\tclient.join()\n\tprintln(\"listen returned after three connections\")\n}\n",
 	)
-	let out = process::run(toolchain(), ["run"]; dir: f"{tmp.path().to_text()}/app")
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
 	for line in out.stdout.lines() {
 		if !line.starts_with("http: listening on ") {
 			println(line.replace(tls, "TLS"))

@@ -30,10 +30,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	fs::create_dir("src", tmp; recursive: true)
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"libraries_flags\"\nversion = \"0.1.0\"\n")
-	let source = process::run("cat", [f"{repo}/crates/nikaia-compiler/src/libraries.nika"]).stdout
+	let source = process::command("cat", [f"{repo}/crates/nikaia-compiler/src/libraries.nika"]).run().stdout
 	let probe = "\nfn main() throws {\n\tlet flags = libraries_taken(\"p\", \"x\", \"-L/opt/x/lib -lx -pthread\\n\", false)\n\tprintln(flags.iter().join(\" \"))\n\tprintln(as_rustc_args(flags).iter().join(\" \"))\n\tlibraries_taken(\"p\", \"x\", \"-lx -Wl,-plugin,/x.so\", false) catch {\n\t\tprintln(error.message())\n\t\treturn\n\t}\n\tprintln(\"the plugin was taken\")\n}\n"
 	fs::write("src/main.nika", tmp, source + probe)
-	let ran = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let ran = process::command(nikaia, ["run"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	print(ran.stdout)
 	if !ran.ok {
 		println(ran.stderr)

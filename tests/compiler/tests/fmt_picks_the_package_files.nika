@@ -22,9 +22,9 @@ fn main() throws {
 	let dir = tmp.path().to_text()
 	let nikaia = toolchain()
 	println("the package:")
-	show(process::run(nikaia, ["fmt", "--check"]; dir: f"{dir}/src/sub"), dir)
+	show(process::command(nikaia, ["fmt", "--check"]).dir(f"{dir}/src/sub").run(), dir)
 	println("a directory named:")
-	show(process::run(nikaia, ["fmt", "--check", "inner"]; dir: dir), dir)
+	show(process::command(nikaia, ["fmt", "--check", "inner"]).dir(dir).run(), dir)
 }
 
 fn show(out: process::Output, dir: String) throws {

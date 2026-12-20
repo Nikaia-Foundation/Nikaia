@@ -19,7 +19,7 @@ fn names(root: ref fs::Root) -> Vec[fs::Path] throws {
 fn main() throws {
     let root = fs::scratch()
     let base = fs::canonical(".", root).to_text()
-    process::run("sh", ["-c", "printf hallo > \"$(printf 'caf\\351.txt')\"; printf x > \"$(printf 'caf\\351')\""]; dir: base.clone())
+    process::command("sh", ["-c", "printf hallo > \"$(printf 'caf\\351.txt')\"; printf x > \"$(printf 'caf\\351')\""]).dir(base).run()
     let found = names(root)
     println(f"walk: {found.len()}")
     let p = found[1]
@@ -44,5 +44,5 @@ fn main() throws {
     for q in names(root) {
         println(f"listed: {q.display()}")
     }
-    println(process::run("sh", ["-c", "LC_ALL=C ls | od -c"]; dir: base).stdout.trim_end())
+    println(process::command("sh", ["-c", "LC_ALL=C ls | od -c"]).dir(base).run().stdout.trim_end())
 }

@@ -22,10 +22,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let source = "fn pairs(mut out: Vec[u8], k: i64) {\n\tlet mut i = 0\n\twhile i < k {\n\t\tout.push(1)\n\t\tout.push(2)\n\t\ti += 1\n\t}\n}\n\nfn inc(x: i64) -> i64 {\n\treturn x + 1\n}\n\nfn bump(mut out: Vec[u8]) {\n\tif out.len() > 0 {\n\t\tout[0] = 7\n\t}\n}\n\nfn main() throws {\n\tlet mut out: Vec[u8] = Vec(capacity: 7)\n\tpairs(out, 3)\n\tout.push(0)\n\tbump(out)\n\tlet mut none: Vec[u8] = []\n\tbump(none)\n\tprintln(f\"{out.len()} {out[0]} {inc(3)}\")\n}\n"
 	fs::write("p.nika", tmp, source)
-	let lowered = process::run(
+	let lowered = process::command(
 		toolchain(),
-		["lower", "--kani", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "--kani", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
 	if !lowered.stdout.contains("Lowered p.nika") {
 		println(lowered.stderr)
 	}
