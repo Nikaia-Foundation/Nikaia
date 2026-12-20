@@ -187,15 +187,15 @@ fn games() -> Vec[Game] {
 			},
 			cpu: "ivybridge",
 		},
-		// `speed-unsafe.nika` claims the first item of the permutation
-		// indexes the table of flips.
+		// `speed.nika` serves both rows: its tables are computed at the
+		// build, so the first item of the permutation is proved to index the
+		// table of flips with no `unsafe` (#4301).
 		Game {
 			name: "fannkuch-redux",
 			args: "10",
 			units: 3628800,
 			unit: "permutation",
 			speed: "benches/game/fannkuch-redux/speed.nika",
-			speed_unsafe: "benches/game/fannkuch-redux/speed-unsafe.nika",
 			rust: Entry {
 				source: "benches/game/fannkuch-redux/rust-6.rs",
 				label: "Rust #6",
