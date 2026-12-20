@@ -11,3 +11,4 @@ bounds in tests/a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds.nika: 
   derived  halved: 0 <= l, proved at the calls on lines 43
   derived  pick: 0 <= l, l <= pairs.len(), l < pairs.len(), l < 2 * half.len(), proved at the calls on lines 41
   derived  small: 0 <= x, proved at the calls on lines 44
+  derived  var_of: 0 <= l, proved at the calls on lines 13
