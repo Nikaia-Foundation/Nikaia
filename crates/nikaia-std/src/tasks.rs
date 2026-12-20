@@ -236,7 +236,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         // cleanups run as a cancelled task's do, and whoever joins it is told.
         let polled = {
             let _inside = InATask::enter();
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body.as_mut().poll(context)))
+            crate::rt::caught(|| body.as_mut().poll(context))
         };
         let polled = match polled {
             Ok(polled) => polled,
@@ -2847,7 +2847,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
 /// half the budget was over it (#3148).
 fn in_place<T>(body: impl FnOnce() -> T) -> Result<(T, usize), PoolCrash> {
     if rayon::current_thread_index().is_some() {
-        return std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+        return crate::rt::caught(body)
             .map(|value| (value, 0))
             .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
     }
@@ -2866,7 +2866,7 @@ fn pooled<T>(budget: Option<usize>, body: impl FnOnce() -> T) -> Result<(T, usiz
     let block = budget.map(crate::block::Block::with_budget);
     let _block = block.as_ref().map(crate::block::enter);
     let _task = InATask::enter();
-    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body))
+    let ended = crate::rt::caught(body)
         .map(|value| (value, crate::block::leftover()))
         .map_err(|crash| (crash, SITE.with(|held| held.borrow().clone())));
     // **What it printed goes out before its value lands** (ADR-output-
@@ -3031,5 +3031,5 @@ fn locked<T>(held: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// One task of a scope, its panic caught at its edge as a task's is (ADR-326 D4).
 fn caught(body: impl FnOnce()) -> Result<(), Crashed> {
     let _inside = InATask::enter();
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).map_err(Crashed::of)
+    crate::rt::caught(body).map_err(Crashed::of)
 }

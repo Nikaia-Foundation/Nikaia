@@ -18,6 +18,11 @@ test = false
 # false`, which the orchestrator writes into the generated manifest from the
 # `[build]` key. It is a Cargo feature because the check lives in this crate,
 # and a switch the compiler acts on has to reach the crate the code is in.
+# `cfg(kani)` holds under `cargo kani` (ADR-proof-kani-v1 D4): `rt::caught`
+# runs its body directly there, since Kani compiles no `catch_unwind`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [features]
 default = ["reentrancy-check", "async-io"]
 reentrancy-check = []

@@ -1037,7 +1037,7 @@ pub fn in_block<A, U, E: From<crate::error::Thrown<crate::task::OverBudget>>>(
         PIECE.with(|piece| {
             let block = piece.get_or_init(crate::block::for_a_piece);
             let _entered = crate::block::enter(block);
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(item))) {
+            match crate::rt::caught(|| f(item)) {
                 Ok(done) => done,
                 Err(payload) if payload.is::<task_block::OverBudget>() => {
                     Err(E::from(crate::error::Thrown::from(crate::task::OverBudget)))

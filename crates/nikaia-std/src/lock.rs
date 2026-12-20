@@ -785,9 +785,7 @@ impl<T> Crossing<T> {
     /// value's block is not in place, as in [`Local`]'s (D9, #1554).
     #[track_caller]
     fn unmarked<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
-        let ended = self.hold_in(false, |slot| {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(slot)))
-        });
+        let ended = self.hold_in(false, |slot| crate::rt::caught(|| f(slot)));
         match ended {
             Ok(result) => result,
             Err(panic) => std::panic::resume_unwind(panic),

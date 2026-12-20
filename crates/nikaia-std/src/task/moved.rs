@@ -156,7 +156,7 @@ impl<F: Future> Future for Polled<F> {
         #[cfg(feature = "task-view")]
         let _view = this.view.enter();
         let future = this.future.as_mut();
-        let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.poll(cx)));
+        let polled = crate::rt::caught(|| future.poll(cx));
         // **Its end or a pause it may resume from on another worker**: what
         // it printed goes out first (ADR-output-buffering-v1 D3.6, D3.7).
         crate::io::out_point();
