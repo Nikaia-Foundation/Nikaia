@@ -3845,6 +3845,83 @@ fn bounding_type_of(
 	return ty.clone()
 }
 
+/// **What the type of `expr` holds** (#386): a name's, a field's or an
+/// element's type, and a conversion's, met with what its operand's type
+/// holds, since a conversion keeps its value or stops the program. `null`
+/// for an `i64`, whose range says nothing a goal of the walk does not.
+fn bounding_type_held(
+	walk: ref BoundsWalk,
+	expr: ref Expr,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> Range? {
+	match expr {
+		Expr::Cast { expr, ty, .. } => {
+			if !ty.generics.is_empty() {
+				return null
+			}
+			let into = Range::held_by_type(words.resolve(ty.name)) ?? return null
+			let got = bounding_type_held(walk, expr, context, words) ?? return into
+			return got.meet(into)
+		},
+		else => {},
+	}
+	let ty = bounding_type_of(walk, expr, context, words) ?? return null
+	if ty == "i64" || ty == "isize" || ty == "int" {
+		return null
+	}
+	return Range::held_by_type(ty)
+}
+
+/// **The largest value a `u64` sum or product of values not below zero
+/// takes** (#386), past what an `i64` holds: each side's upper end by
+/// `bounding_range`, or by this rule where the side is a sum or a product
+/// itself, added or multiplied as `u64`. `null` where a side has no upper
+/// end, may lie below zero, or the result passes `u64::MAX`. An interval
+/// rule of its own (ADR-prover-found-facts-v1 D9), as `bounding_range_of`'s
+/// for an `i64`: `(x as u64) * (y as u64) + (o as u64) + (c as u64)` of
+/// four `u32` is at most `2^64 - 1`.
+fn bounding_wide_most(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> u64? {
+	match expr {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let adds = op == BinaryOp::Add
+			if adds || op == BinaryOp::Mul {
+				let a = bounding_wide_most(walk, lhs, facts, context, program, words, ask)
+					?? return null
+				let b = bounding_wide_most(walk, rhs, facts, context, program, words, ask)
+					?? return null
+				if adds {
+					return a.checked_add(b)
+				}
+				return a.checked_mul(b)
+			}
+		},
+		else => {},
+	}
+	let mut range = bounding_range(walk, expr, facts, context, program, words, ask) ?? Range::open()
+	// What the types of a name or a conversion hold, where the walk finds no
+	// end: `(x as u64)` with `x: u32` lies in `0..=4294967295` with no fact
+	// said of `x`.
+	if range.lo == null || range.hi == null {
+		let held = bounding_type_held(walk, expr, context, words) ?? return null
+		range = range.meet(held)
+	}
+	let lo = range.lo ?? return null
+	let hi = range.hi ?? return null
+	if lo < 0 || hi < 0 {
+		return null
+	}
+	return hi as u64
+}
+
 /// **The constants a whole number lies between**, where the walk can tell:
 /// a linear term by the solver, and around it `%` (ADR-prover-walk-v1 D9), `>>`, `&`, a
 /// conversion, a truncation, and a value read out of a list whose values are
@@ -4572,8 +4649,19 @@ fn bounding_fits_asked(
 		return true
 	}
 	let range = bounding_range_of(walk, op, lhs, rhs, -1, facts, context, program, words, ask)
-		?? return false
-	return bounds.holds(range)
+	if range != null && bounds.holds(range ?? Range::open()) {
+		return true
+	}
+	// **A `u64` sum or product past what an `i64` holds** (#386): both
+	// sides are `u64` values, so not below zero, and the largest the
+	// operation reaches stays within `u64::MAX`.
+	if (ty == "u64" || ty == "usize") && (adds || op == BinaryOp::Mul) {
+		let a = bounding_wide_most(walk, lhs, facts, context, program, words, ask) ?? return false
+		let b = bounding_wide_most(walk, rhs, facts, context, program, words, ask) ?? return false
+		let most = if adds { a.checked_add(b) } else { a.checked_mul(b) }
+		return most != null
+	}
+	return false
 }
 
 /// How many names a goal is stated against (`bounding_relative`).
@@ -7940,14 +8028,21 @@ fn bounding_reads_own(walk: ref BoundsWalk, term: i64) -> bool {
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	walk.arena.variables(term, read)
 	for name in read {
-		if name.starts_with("quotient#")
-			|| name.starts_with("shifted#")
-			|| name.starts_with("half#")
-			|| name.starts_with("masked#") {
+		if bounding_own_name(name) {
 			return true
 		}
 	}
 	return false
+}
+
+/// Whether `name` is a number of its own `bounding_defined` made for a `/`,
+/// `>>`, `^`, `&` or a product (#1631, #3105, #386).
+fn bounding_own_name(name: ref String) -> bool {
+	return name.starts_with("quotient#")
+		|| name.starts_with("shifted#")
+		|| name.starts_with("half#")
+		|| name.starts_with("masked#")
+		|| name.starts_with("product#")
 }
 
 /// Whether `term` reads an element of a list (`chars[i]`), which a change
@@ -8227,10 +8322,38 @@ fn bounding_flipped(mut walk: BoundsWalk, l: i64) -> i64 {
 	return walk.arena.sub(raised, l)
 }
 
-/// `l * r`, linear where one side is a constant.
+/// `l * r`, linear where one side is a constant; **in a comparison, a
+/// product of two unknowns is a number of its own** (#386), `p`, with what
+/// the signs of its sides say of it: `i * i >= i` and `i * i >= 0` for a
+/// square, `p >= r` where `l >= 1` and `r >= 0` (and the other way round)
+/// for two sides. Where the product overflows the program stops, so where
+/// the walk goes on `p` is the value written: `while i * i <= n` holds
+/// `i <= n` inside. Outside a comparison it stays no term, and its
+/// interval rule (`bounding_range_of`) bounds it.
 fn bounding_product(mut walk: BoundsWalk, l: i64, r: i64) -> i64? {
 	if walk.arena.constant(l) == null && walk.arena.constant(r) == null {
-		return null
+		if !walk.comparing {
+			return null
+		}
+		let (name, p) = bounding_defined(walk, "product")
+		let zero = walk.arena.int(0)
+		if bounding_same(walk.arena, l, r) {
+			let above = walk.arena.ge(p, l)
+			let held = walk.arena.ge(p, zero)
+			walk.defining.insert(name, [above, held])
+			return p
+		}
+		let one = walk.arena.int(1)
+		let l_small = walk.arena.lt(l, one)
+		let r_below = walk.arena.lt(r, zero)
+		let past_r = walk.arena.ge(p, r)
+		let by_l = walk.arena.or([l_small, r_below, past_r])
+		let r_small = walk.arena.lt(r, one)
+		let l_below = walk.arena.lt(l, zero)
+		let past_l = walk.arena.ge(p, l)
+		let by_r = walk.arena.or([r_small, l_below, past_l])
+		walk.defining.insert(name, [by_l, by_r])
+		return p
 	}
 	return walk.arena.mul(l, r)
 }
@@ -10250,6 +10373,11 @@ fn bounding_kani_list(
 fn bounding_kani_name(name: ref String, names: ref BoundsKaniNames) -> String? {
 	if !names.turn.is_empty() && name == names.turn {
 		return names.turn_spelled?.clone()
+	}
+	// A number of its own of the walk (`quotient#N`, `product#N`) is no
+	// value of the program, though it is spelled like `x#N`.
+	if bounding_own_name(name) {
+		return null
 	}
 	if name.starts_with("#") {
 		let (number, rest) = name.split_once(":") ?? return null

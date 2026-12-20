@@ -2084,6 +2084,47 @@ pub(crate) fn bounding_type_of<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<_
     Some(nikaia_std::block::Text::from(ty.to_string()))
 }
 
+pub(crate) fn bounding_type_held<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, expr: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Range> {
+    match expr {
+        Expr::Cast { expr, ty, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            if !ty.generics.is_empty() { return None; }
+            let into = match Range::held_by_type(words.resolve(ty.name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let got = match bounding_type_held(walk, expr, context, words) { Some(__nikaia_value) => __nikaia_value, None => return Some(into) };
+            return Some(got.meet(&into));
+        },
+        _ => { },
+    }
+    let ty = match bounding_type_of(walk, expr, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if ty == "i64" || ty == "isize" || ty == "int" { return None; }
+    Range::held_by_type(&ty)
+}
+
+pub(crate) fn bounding_wide_most<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<u64> {
+    match expr {
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let adds = *op == BinaryOp::Add;
+            if adds || *op == BinaryOp::Mul {
+                let a = match bounding_wide_most(walk, lhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let b = match bounding_wide_most(walk, rhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if adds { return a.checked_add(b); }
+                return a.checked_mul(b);
+            }
+        },
+        _ => { },
+    }
+    let mut range = nikaia_std::index::or(bounding_range(walk, expr, facts, context, program, words, &mut &mut *ask), || Range::open());
+    if range.lo.is_none() || range.hi.is_none() {
+        let held = match bounding_type_held(&walk, expr, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        range = range.meet(&held);
+    }
+    let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if lo < 0 || hi < 0 { return None; }
+    Some(hi as u64)
+}
+
 pub(crate) fn bounding_range<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<Range> {
     let term = bounding_lin(walk, expr, facts, context, program, words);
     if term.is_some() {
@@ -2485,8 +2526,15 @@ pub(crate) fn bounding_fits_asked<__S0: nikaia_std::hash::Seed>(walk: &mut Bound
     let subtracts = matches!(op, BinaryOp::Sub);
     if (adds || subtracts) && bounding_mixed_fits(walk, lhs, rhs, subtracts, lo, hi, facts, context, program, words, &mut *ask) { return true; }
     if adds && bounding_mixed_fits(walk, rhs, lhs, false, lo, hi, facts, context, program, words, &mut *ask) { return true; }
-    let range = match bounding_range_of(walk, op, lhs, rhs, -1, facts, context, program, words, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    bounds.holds(&range)
+    let range = bounding_range_of(walk, op, lhs, rhs, -1, facts, context, program, words, &mut *ask);
+    if range.is_some() && bounds.holds(&nikaia_std::index::or(range, || Range::open())) { return true; }
+    if (ty == "u64" || ty == "usize") && (adds || *op == BinaryOp::Mul) {
+        let a = match bounding_wide_most(walk, lhs, facts, context, program, words, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let b = match bounding_wide_most(walk, rhs, facts, context, program, words, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let most = if adds { a.checked_add(b) } else { a.checked_mul(b) };
+        return most.is_some();
+    }
+    false
 }
 
 pub(crate) fn most_relatives() -> i64 { 8 }
@@ -4541,9 +4589,11 @@ pub(crate) fn bounding_combined<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 pub(crate) fn bounding_reads_own<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, term: i64) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(term, &mut read);
-    for name in read.iter() { if name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") || name.starts_with("masked#") { return true; } }
+    for name in read.iter() { if bounding_own_name(name) { return true; } }
     false
 }
+
+pub(crate) fn bounding_own_name(name: &str) -> bool { name.starts_with("quotient#") || name.starts_with("shifted#") || name.starts_with("half#") || name.starts_with("masked#") || name.starts_with("product#") }
 
 pub(crate) fn bounding_reads_element<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, term: i64) -> bool {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -4744,7 +4794,28 @@ pub(crate) fn bounding_flipped<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWa
 }
 
 pub(crate) fn bounding_product<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, l: i64, r: i64) -> Option<i64> {
-    if walk.arena.constant(l).is_none() && walk.arena.constant(r).is_none() { return None; }
+    if walk.arena.constant(l).is_none() && walk.arena.constant(r).is_none() {
+        if !walk.comparing { return None; }
+        let (name, p) = bounding_defined(walk, "product");
+        let zero = walk.arena.int(0);
+        if bounding_same(&walk.arena, l, r) {
+            let above = walk.arena.ge(p, l);
+            let held = walk.arena.ge(p, zero);
+            walk.defining.insert(name, vec![above, held]);
+            return Some(p);
+        }
+        let one = walk.arena.int(1);
+        let l_small = walk.arena.lt(l, one);
+        let r_below = walk.arena.lt(r, zero);
+        let past_r = walk.arena.ge(p, r);
+        let by_l = walk.arena.or(vec![l_small, r_below, past_r]);
+        let r_small = walk.arena.lt(r, one);
+        let l_below = walk.arena.lt(l, zero);
+        let past_l = walk.arena.ge(p, l);
+        let by_r = walk.arena.or(vec![r_small, l_below, past_l]);
+        walk.defining.insert(name, vec![by_l, by_r]);
+        return Some(p);
+    }
     Some(walk.arena.mul(l, r))
 }
 
@@ -5915,6 +5986,7 @@ pub(crate) fn bounding_kani_name(name: &str, names: &BoundsKaniNames) -> Option<
             None => None,
         };
     }
+    if bounding_own_name(name) { return None; }
     if name.starts_with('#') {
         let (number, rest) = match name.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return None };
         let n = match text::parse_i64(nikaia_std::index::or(number.strip_prefix('#'), || "")) { Some(__nikaia_value) => __nikaia_value, None => return None };
