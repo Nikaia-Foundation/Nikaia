@@ -1,0 +1,11 @@
+// A vector repeated in a list of vectors is of the element type the list is
+// declared with, as in a list written out: `[simd::splat(0); 4]` where
+// `Array[simd::Fixed[u8, 16], 4]` is (ADR-377 D3).
+use std::simd
+
+fn main() throws {
+	let mut rows: Array[simd::Fixed[u8, 16], 4] = [simd::splat(0); 4]
+	rows[2] = simd::splat(7)
+	let wide: Vec[simd::Fixed[f64, 2]] = [simd::splat(1.5); 3]
+	println(f"{rows[1].lane(0)} {rows[2].lane(15)} {wide.len()} {wide[2].lane(1)}")
+}
