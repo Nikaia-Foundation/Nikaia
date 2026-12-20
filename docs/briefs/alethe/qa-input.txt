@@ -1,0 +1,70 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/alethe/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it (the watched tests)
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error[E0432]: unresolved import `nikaia_compiler::logic::logic_alethe::lg_alethe_write`
+ --> crates/nikaia/tests/it/../common/nikaia_logic.rs:8:5
+  |
+8 | use nikaia_compiler::logic::logic_alethe::lg_alethe_write;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^---------------
+  |                                           |
+  |                                           no `lg_alethe_write` in `logic::logic_alethe`
+  |
+help: a similar name exists in the module
+  |
+8 - use nikaia_compiler::logic::logic_alethe::lg_alethe_write;
+8 + use nikaia_compiler::logic::logic_alethe::lg_alethe_of;
+  |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `nikaia` (test "it") due to 1 previous error
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+3d0479bc6 ledgers: regenerate for the tree under test
+c99f881dc logic: the st checker's 14 rules as pure sv_rule_<kind>; keeps: an arm's tail hands back its locals' keep, a keeping method is known by its receiver's type
+bc1ede6b5 views: a struct field whose type holds no view adds no reach, so NK2302 no longer blames what built it (ADR-views-v5 D5)
+cc54c032c logic: sv_meaning, the truth of an st checker entry under an assignment (ADR-270 D30)
+da9420b3a logic: the Alethe writer that solved a query again goes (lg_alethe_write)
+bcb71d41c tools/alethe: a book's R and S certificates over a dump, written as Alethe and checked by Carcara
+3585aa8fc logic: an R or S certificate written as Alethe, step by step (lg_alethe_of); a dumped question names its book key
+225d79ba4 ADR-270 D30: the checker proved sound by Nikaia's own prover, cross-checked
+0b681f69b docs: the Alethe lane (docs/briefs/alethe/, label alethe)
+
+Briefs and reports of this batch (docs/briefs/alethe/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/alethe/issue-4258.md
+/home/user/Nikaia/docs/briefs/alethe/issue-4258.md.report.md
+/home/user/Nikaia/docs/briefs/alethe/issue-4262.md
+/home/user/Nikaia/docs/briefs/alethe/issue-4262.md.report.md
