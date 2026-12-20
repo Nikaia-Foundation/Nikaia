@@ -1,0 +1,62 @@
+// A view a call puts in its keep, held by a local of a `match` or `if` arm
+// and handed back as the arm's value, leaves the function: the call is given
+// the caller's keep, not one that ends with the statement (#4262).
+struct Ruled {
+	got: Vec[i64],
+	why: String,
+}
+
+struct Replay {
+	kept: Vec[i64],
+}
+
+fn refused(why: String) -> Ruled {
+	return Ruled { got: [], why: why }
+}
+
+fn rule(n: i64) -> Ruled {
+	if n < 0 {
+		return refused(f"no {n}")
+	}
+	return Ruled { got: [n], why: "" }
+}
+
+impl Replay {
+	fn keep(ref mut self, ruled: Ruled) -> String {
+		if ruled.why != "" {
+			return ruled.why
+		}
+		for e in ruled.got {
+			self.kept.push(e)
+		}
+		return ""
+	}
+
+	fn step(ref mut self, n: i64) -> String {
+		return match n {
+			0 => "zero",
+			else => {
+				let ruled = rule(n)
+				self.keep(ruled)
+			},
+		}
+	}
+
+	fn step_if(ref mut self, n: i64) -> String {
+		return if n == 0 {
+			"zero"
+		} else {
+			let ruled = rule(n)
+			self.keep(ruled)
+		}
+	}
+}
+
+fn main() throws {
+	let mut r = Replay { kept: [] }
+	let a = r.step(2)
+	let b = r.step(-1)
+	let c = r.step_if(-3)
+	let d = r.step_if(0)
+	print(f"{r.kept.len()} [{a}] [{b}] [{c}] [{d}]")
+}
