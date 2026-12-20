@@ -67,13 +67,24 @@ impl SvEufClasses {
 pub(crate) struct SvEufIndex {
     pub(crate) root: Vec<i64>,
     pub(crate) uses: Vec<Vec<i64>>,
-    pub(crate) keys: collections::BTreeMap<Vec<i64>, i64>,
+    pub(crate) keys: Vec<i64>,
     pub(crate) top_col: i64,
     pub(crate) top_arg: i64,
     pub(crate) up: Vec<i64>,
     pub(crate) ring: Vec<i64>,
     pub(crate) size: Vec<i64>,
     pub(crate) undo: Vec<i64>,
+    pub(crate) seen: Vec<i64>,
+    pub(crate) slots: Vec<i64>,
+    pub(crate) signed: Vec<i64>,
+}
+
+pub(crate) fn sv_euf_table(n: i64) -> Vec<i64> {
+    let mut size: i64 = 16;
+    while size < 2 * n + 2 { size = size * 2; }
+    let mut table: Vec<i64> = vec![];
+    while (table.len() as i64) < size { table.push(-1); }
+    table
 }
 
 impl SvEufIndex {
@@ -108,7 +119,72 @@ impl SvEufIndex {
         self.undo.push(small);
         moved
     }
+    pub(crate) fn class_of(&self, c: u32, base: bool) -> i64 {
+        if base { return *(&self.root[nikaia_std::index::at(c as i64)]); }
+        self.find(*(&self.root[nikaia_std::index::at(c as i64)]))
+    }
+    pub(crate) fn hash(&self, app: &SvApp, base: bool) -> i64 {
+        let mut h = app.func as i64 % 2147483647;
+        for c in app.args.iter() {
+            let c = *c;
+            h = (unsafe { nikaia_std::proven::mul::<i64>(h, 1000003) } + self.class_of(c, base)) % 2147483647;
+        }
+        h
+    }
+    pub(crate) fn same(&self, a: &SvApp, b: &SvApp, base: bool) -> bool {
+        if a.func != b.func || (a.args.len() as i64) != b.args.len() as i64 { return false; }
+        let mut k: i64 = 0;
+        while k < a.args.len() as i64 {
+            if self.class_of(*unsafe { nikaia_std::proven::read(&a.args, (k) as usize) }, false) != self.class_of(*unsafe { nikaia_std::proven::read(&b.args, (k) as usize) }, base) { return false; }
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+        }
+        true
+    }
+    #[inline(always)]
+    pub(crate) fn known(&self, apps: &[SvApp], app: &SvApp) -> i64 {
+        let n = self.keys.len() as i64;
+        let mut s = self.hash(app, false) % n;
+        while *(&self.keys[nikaia_std::index::at(s)]) != -1 {
+            if self.same(app, (&apps[nikaia_std::index::at(*(&self.keys[nikaia_std::index::at(s)]))]), true) { return *(&self.keys[nikaia_std::index::at(s)]); }
+            s = (s + 1) % n;
+        }
+        -1
+    }
+    pub(crate) fn sign(&mut self, apps: &[SvApp], i: i64) -> i64 {
+        if unsafe { nikaia_std::proven::mul::<i64>(nikaia_std::proven::add::<i64>(self.signed.len() as i64, 1), 2) } > self.seen.len() as i64 { self.grow(apps); }
+        let n = self.seen.len() as i64;
+        let mut s = self.hash((&apps[nikaia_std::index::at(i)]), false) % n;
+        while *(&self.seen[nikaia_std::index::at(s)]) != -1 {
+            if self.same(unsafe { nikaia_std::proven::read(&apps, (i) as usize) }, (&apps[nikaia_std::index::at(*(&self.seen[nikaia_std::index::at(s)]))]), false) { return *(&self.seen[nikaia_std::index::at(s)]); }
+            s = (s + 1) % n;
+        }
+        { let __nikaia_stored = i; (self.seen)[nikaia_std::index::at(s)] = __nikaia_stored; }
+        self.slots.push(s);
+        self.signed.push(i);
+        -1
+    }
+    #[inline(always)]
+    pub(crate) fn grow(&mut self, apps: &[SvApp]) {
+        let old = self.signed.copy_owned();
+        self.seen = sv_euf_table(self.seen.len() as i64);
+        self.slots = vec![];
+        self.signed = vec![];
+        let n = self.seen.len() as i64;
+        for i in old.iter() {
+            let i = *i;
+            let mut s = self.hash((&apps[nikaia_std::index::at(i)]), false) % n;
+            while *(&self.seen[nikaia_std::index::at(s)]) != -1 { s = (s + 1) % n; }
+            { let __nikaia_stored = i; (self.seen)[nikaia_std::index::at(s)] = __nikaia_stored; }
+            self.slots.push(s);
+            self.signed.push(i);
+        }
+    }
     pub(crate) fn reset(&mut self) {
+        while !self.slots.is_empty() {
+            let s = nikaia_std::index::or(self.slots.pop(), || 0);
+            { let __nikaia_stored = -1; (self.seen)[nikaia_std::index::at(s)] = __nikaia_stored; }
+        }
+        self.signed = vec![];
         while !self.undo.is_empty() {
             let small = nikaia_std::index::or(self.undo.pop(), || 0);
             let big = *(&self.up[nikaia_std::index::at(small)]);
@@ -201,16 +277,20 @@ pub(crate) fn sv_euf_index(apps: &[SvApp], columns: u32) -> SvEufIndex {
         }
         c = c + 1;
     }
-    let mut keys: collections::BTreeMap<Vec<i64>, i64> = collections::BTreeMap::new();
-    for app in apps.iter() {
-        let mut key: Vec<i64> = vec![app.func as i64];
-        key.reserve(app.args.iter().size_hint().0); for a in app.args.iter() {
-            let a = *a;
-            key.push(*(&root[nikaia_std::index::at(a as i64)]));
+    let mut index = SvEufIndex { root, uses: class_uses, keys: sv_euf_table(apps.len() as i64), top_col, top_arg, up, ring, size, undo: vec![], seen: sv_euf_table(apps.len() as i64), slots: vec![], signed: vec![] };
+    let n = index.keys.len() as i64;
+    i = 0;
+    while i < apps.len() as i64 {
+        let mut s = index.hash(unsafe { nikaia_std::proven::read(&apps, (i) as usize) }, true) % n;
+        let mut placed = false;
+        while !placed && *(&index.keys[nikaia_std::index::at(s)]) != -1 {
+            if index.same(unsafe { nikaia_std::proven::read(&apps, (i) as usize) }, (&apps[nikaia_std::index::at(*(&index.keys[nikaia_std::index::at(s)]))]), true) { placed = true; }
+            s = (s + 1) % n;
         }
-        keys.insert(key, app.col as i64);
+        if !placed { { let __nikaia_stored = i; (index.keys)[nikaia_std::index::at(s)] = __nikaia_stored; } }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    SvEufIndex { root, uses: class_uses, keys, top_col, top_arg, up, ring, size, undo: vec![] }
+    index
 }
 
 pub(crate) fn sv_euf_join(index: &mut SvEufIndex, queue: &mut Vec<i64>, x: i64, y: i64) {
@@ -243,26 +323,13 @@ pub(crate) fn sv_check_euf(atoms: &[SvAtom], apps: &[SvApp], index: &mut SvEufIn
             }
         }
     }
-    let mut seen: collections::BTreeMap<Vec<i64>, i64> = collections::BTreeMap::new();
     let mut at: i64 = 0;
     while at < queue.len() as i64 {
-        let app = (&apps[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&queue, (at) as usize) })]);
+        let i = *unsafe { nikaia_std::proven::read(&queue, (at) as usize) };
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        let mut key: Vec<i64> = vec![app.func as i64];
-        key.reserve(app.args.iter().size_hint().0); for c in app.args.iter() {
-            let c = *c;
-            key.push(index.find(*(&index.root[nikaia_std::index::at(c as i64)])));
-        }
-        match seen.get(&key).copied() {
-            None => {
-                match index.keys.get(&key).copied() {
-                    None => { },
-                    Some(other) => { sv_euf_join(index, &mut queue, app.col as i64, other); },
-                }
-                seen.insert(key, app.col as i64);
-            },
-            Some(other) => { sv_euf_join(index, &mut queue, app.col as i64, other); },
-        }
+        let mut other = index.sign(apps, i);
+        if other == -1 { other = index.known(apps, (&apps[nikaia_std::index::at(i)])); }
+        if other != -1 { sv_euf_join(index, &mut queue, (&apps[nikaia_std::index::at(i)]).col as i64, unsafe { nikaia_std::proven::read(&apps, (other) as usize) }.col as i64); }
     }
     let mut out: String = String::from("no equality of the clause follows by congruence from its negated ones");
     for l in lits.iter() {
@@ -342,6 +409,47 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let k: u32 = 12u32;
+    let mut atoms: Vec<SvAtom> = vec![];
+    let mut apps: Vec<SvApp> = vec![];
+    let mut lits: Vec<u32> = vec![];
+    let mut i: u32 = 0u32;
+    while i < k {
+        apps.push(SvApp { col: k + i, func: 0, args: vec![i] });
+        apps.push(SvApp { col: 2u32 * k + i, func: 1, args: vec![k + i] });
+        if i + 1u32 < k {
+            atoms.push(sv_euf_test_eq(i, i + 1u32));
+            lits.push(sv_lit(i, true));
+        }
+        i = i + 1u32;
+    }
+    atoms.push(sv_euf_test_eq(2u32 * k, 3u32 * k - 1u32));
+    atoms.push(sv_euf_test_eq(2u32 * k, k - 1u32));
+    let mut index = sv_euf_index(&apps, 3u32 * k);
+    index.seen = sv_euf_table(0);
+    let mut goal = lits.copy_owned();
+    goal.push(sv_lit(k - 1u32, false));
+    let grown = sv_check_euf(&atoms, &apps, &mut index, 3u32 * k, &goal);
+    let mut wrong = lits.copy_owned();
+    wrong.push(sv_lit(k, false));
+    let refused = sv_check_euf(&atoms, &apps, &mut index, 3u32 * k, &wrong);
+    let mut probe = sv_euf_index(&apps, 3u32 * k);
+    probe.seen = sv_euf_table(0);
+    let mut signs: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut at: i64 = 0;
+    while at < apps.len() as i64 {
+        signs.push_in(probe.sign(&apps, at), nikaia_std::block::place::Block);
+        at = at + 1;
+    }
+    signs.push_in(probe.sign(&apps, 0), nikaia_std::block::place::Block);
+    if !(probe.seen.len() > 16) { nikaia_std::abort::assertion_failed("assert(probe.seen.len() > 16)", None, &[("probe.seen.len()", (&&nikaia_std::abort::Operand(&(probe.seen.len() as i64))).shown()), ]) };
+    if !(*(&signs[24]) == 0) { nikaia_std::abort::assertion_failed("assert(signs[24] == 0)", None, &[("signs[24]", (&&nikaia_std::abort::Operand(&(*(&signs[24])))).shown()), ]) };
+    if !(grown == "") { nikaia_std::abort::assertion_failed("assert(grown == \"\")", None, &[("grown", (&&nikaia_std::abort::Operand(&(grown))).shown()), ]) };
+    if !(refused != "") { nikaia_std::abort::assertion_failed("assert(refused != \"\")", None, &[("refused", (&&nikaia_std::abort::Operand(&(refused))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sv_check_euf_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -349,5 +457,6 @@ pub(crate) fn sv_check_euf_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(
         ("sv_check_euf::a_clause_by_congruence_is_checked", __nikaia_test_0),
         ("sv_check_euf::two_equal_applications_are_equal_without_a_negated_literal", __nikaia_test_1),
         ("sv_check_euf::a_clause_joins_a_class_of_equal_applications_by_congruence", __nikaia_test_2),
+        ("sv_check_euf::the_table_of_a_clause_grows_past_its_first_size", __nikaia_test_3),
     ]
 }

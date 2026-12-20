@@ -137,7 +137,7 @@ signature = "(ref self) -> String"
 
 [fn."SvArrFacts::app"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 views = ["func: borrowed", "name: borrowed"]
 signature = "(ref self, func: String, name: String) -> SvUfTerm?"
@@ -596,11 +596,38 @@ panics = true
 touches = []
 signature = "(ref mut self, x: i64, y: i64) -> Vec[i64]"
 
+[fn."SvEufIndex::class_of"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: u32, base: bool) -> i64"
+
 [fn."SvEufIndex::find"]
 sync = "inferred"
 panics = true
 touches = []
 signature = "(ref self, c: i64) -> i64"
+
+[fn."SvEufIndex::grow"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["apps: borrowed"]
+signature = "(ref mut self, apps: ref Vec[SvApp])"
+
+[fn."SvEufIndex::hash"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["app: borrowed"]
+signature = "(ref self, app: ref SvApp, base: bool) -> i64"
+
+[fn."SvEufIndex::known"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["apps: borrowed", "app: borrowed"]
+signature = "(ref self, apps: ref Vec[SvApp], app: ref SvApp) -> i64"
 
 [fn."SvEufIndex::merge"]
 sync = "inferred"
@@ -613,6 +640,20 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self)"
+
+[fn."SvEufIndex::same"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(ref self, a: ref SvApp, b: ref SvApp, base: bool) -> bool"
+
+[fn."SvEufIndex::sign"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["apps: borrowed"]
+signature = "(ref mut self, apps: ref Vec[SvApp], i: i64) -> i64"
 
 [fn."SvLllState::gram"]
 sync = "inferred"
@@ -5445,6 +5486,12 @@ touches = []
 views = ["apps: borrowed", "model: borrowed"]
 signature = "(apps: ref Vec[SvUfTerm], model: ref LgModel) -> Vec[SvPair]"
 
+[fn."sv_euf_table"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> Vec[i64]"
+
 [fn."sv_euf_test_eq"]
 sync = "inferred"
 panics = false
@@ -8796,7 +8843,7 @@ equates = true
 hashes = true
 
 [type."SvArrFacts"]
-fields = ["facts: Vec[i64]", "apps: Vec[SvUfTerm]", "unames: collections::BTreeSet[String]", "made: i64"]
+fields = ["facts: Vec[i64]", "apps: Vec[SvUfTerm]", "unames: collections::BTreeSet[String]", "made: i64", "selects: collections::BTreeMap[Vec[String], String]", "named: collections::BTreeMap[Vec[String], i64]"]
 compares = true
 equates = true
 hashes = true
@@ -9035,7 +9082,7 @@ equates = true
 hashes = true
 
 [type."SvEufIndex"]
-fields = ["root: Vec[i64]", "uses: Vec[Vec[i64]]", "keys: collections::BTreeMap[Vec[i64], i64]", "top_col: i64", "top_arg: i64", "up: Vec[i64]", "ring: Vec[i64]", "size: Vec[i64]", "undo: Vec[i64]"]
+fields = ["root: Vec[i64]", "uses: Vec[Vec[i64]]", "keys: Vec[i64]", "top_col: i64", "top_arg: i64", "up: Vec[i64]", "ring: Vec[i64]", "size: Vec[i64]", "undo: Vec[i64]", "seen: Vec[i64]", "slots: Vec[i64]", "signed: Vec[i64]"]
 compares = true
 equates = true
 hashes = true
