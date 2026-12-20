@@ -17,6 +17,9 @@ let $wasm = null;
 let $running = false;
 let $poisoned = null;
 let $epoch = 0;
+// The directory a file read or written is asked of: `load`'s `storage`, else
+// the origin private file system, asked for at the first file (#4338).
+let $storage = null;
 
 function $failure(status, message) {
   const code = $NAMES.get(status) ?? $UPPER + '_E_' + status;
@@ -509,6 +512,93 @@ function $timer(id, millis) {
   }, millis);
 }
 
+// The module reads (kind 0) or writes (kind 1) a whole file (#4338): `path`
+// names it from the storage's root by `/`, and its first `flags >> 8` names
+// are the root's directories, made on a write; bit 0 of `flags` appends, bit 1
+// creates. The path and the bytes are copied before this returns; the answer
+// comes through `_io_done(id, status, at, len)`, a status 0 or a WASI errno.
+function $io(id, kind, pathAt, pathLen, dataAt, dataLen, flags) {
+  const epoch = $epoch;
+  const memory = $wasm.memory.buffer;
+  const path = $DECODER.decode(new Uint8Array(memory, pathAt >>> 0, pathLen >>> 0));
+  const data = kind === 1 ? new Uint8Array(memory, dataAt >>> 0, dataLen >>> 0).slice() : null;
+  $file(kind === 1, path, data, flags).then(
+    (bytes) => $ioDone(epoch, id, 0, bytes),
+    (error) => $ioDone(epoch, id, $ioStatus(error), null),
+  );
+}
+
+async function $file(write, path, data, flags) {
+  const names = path.split('/');
+  const name = names.pop();
+  const root = flags >>> 8;
+  let dir = await ($storage ??= navigator.storage.getDirectory());
+  for (let at = 0; at < names.length; at += 1) {
+    dir = await dir.getDirectoryHandle(names[at], { create: write && at < root });
+  }
+  const handle = await dir.getFileHandle(name, { create: write && (flags & 2) !== 0 });
+  if (!write) {
+    return new Uint8Array(await (await handle.getFile()).arrayBuffer());
+  }
+  const append = (flags & 1) !== 0;
+  const writable = await handle.createWritable({ keepExistingData: append });
+  try {
+    if (append) {
+      await writable.seek((await handle.getFile()).size);
+    }
+    await writable.write(data);
+    await writable.close();
+  } catch (error) {
+    await writable.abort().catch(() => {});
+    throw error;
+  }
+  return null;
+}
+
+// What the storage threw, as the WASI errno `_io_done` reads (#4338): not
+// found, refused, a file or directory of the other kind already there, or
+// anything else, the host's own failure.
+function $ioStatus(error) {
+  switch (error?.name) {
+    case 'NotFoundError':
+      return 44;
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 2;
+    case 'TypeMismatchError':
+      return 20;
+    default:
+      return 1001;
+  }
+}
+
+// A file's answer, for the instance that asked: a read's bytes copied into
+// memory from `_alloc`, which the module owns from here.
+function $ioDone(epoch, id, status, bytes) {
+  if (epoch !== $epoch || $wasm === null || !$running || $poisoned !== null) {
+    return;
+  }
+  try {
+    let at = 0;
+    let length = 0;
+    if (bytes !== null) {
+      length = bytes.length;
+      at = $wasm.@P@_alloc(length, 1) >>> 0;
+      if (at === 0) {
+        status = 1001;
+        length = 0;
+      } else {
+        new Uint8Array($wasm.memory.buffer, at, length).set(bytes);
+      }
+    }
+    if ($wasm.@P@_io_done(id, status, at, length) !== 0 && at !== 0) {
+      $wasm.@P@_free(at, length, 1);
+    }
+  } catch (error) {
+    $hostTrapped(error);
+  }
+}
+
 // A trap while the module ran a paused call: it is poisoned, and every call
 // still waiting rejects with E_PANICKED (ADR-284 D35).
 function $trapped(error) {
@@ -655,9 +745,13 @@ export function shutdown() {
 
 /**
  * Compiles and starts the module: from a Response, a promise of one, its
- * bytes or a WebAssembly.Module (ADR-284 D22).
+ * bytes or a WebAssembly.Module (ADR-284 D22). `storage`, a directory handle
+ * or a promise of one, is where its files are read and written; it is the
+ * origin private file system, navigator.storage.getDirectory(), without it
+ * (#4338).
  */
-export async function load(source) {
+export async function load(source, options) {
+  $storage = options?.storage ?? null;
   let from = await source;
   if (typeof Response === 'function' && from instanceof Response) {
     if (!from.ok) {

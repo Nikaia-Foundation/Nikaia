@@ -1,0 +1,159 @@
+/// A library for `wasm32-unknown` reads and writes whole files through its
+/// host (#4338, ADR-284 D36): `fs::write`, `fs::read_to_string` and
+/// `fs::read` ask the import `env.nikaia_io`, the `.js` does the work on the
+/// directory handle `load`'s `storage` names (the origin private file system
+/// without it) and answers through the export `<prefix>_io_done`. Node hands
+/// an in-memory directory handle as `storage`: a write is read back, a write
+/// with `append: true` adds to the end, a missing name rejects as not found,
+/// and `../x` rejects as `Outside` before anything is asked of the storage.
+/// Where node or the target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"use std::fs",
+		"",
+		"pub extern fn keep(name: ref String, text: ref String) throws {",
+		"\tfs::write(name, fs::Root::Dir(\"notes\"), text)",
+		"}",
+		"",
+		"pub extern fn add(name: ref String, text: ref String) throws {",
+		"\tfs::write(name, fs::Root::Dir(\"notes\"), text; append: true)",
+		"}",
+		"",
+		"pub extern fn load_note(name: ref String) -> String throws {",
+		"\treturn fs::read_to_string(name, fs::Root::Dir(\"notes\"))",
+		"}",
+		"",
+		"pub extern fn size(name: ref String) -> i64 throws {",
+		"\treturn fs::read(name, fs::Root::Dir(\"notes\")).len()",
+		"}",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as ck from './target/nikaia/c-library/ck.js';",
+		"const bytes = await readFile('target/nikaia/c-library/ck.wasm');",
+		"const m = new WebAssembly.Module(bytes);",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name).sort().join(' '));",
+		"const asked = [];",
+		"function missing(name) {",
+		"  const error = new Error(name + ' is not there');",
+		"  error.name = 'NotFoundError';",
+		"  return error;",
+		"}",
+		"function file(name) {",
+		"  const made = { kind: 'file', name, bytes: new Uint8Array(0) };",
+		"  made.getFile = async () => {",
+		"    const now = made.bytes;",
+		"    return { size: now.length, arrayBuffer: async () => now.slice().buffer };",
+		"  };",
+		"  made.createWritable = async (options = {}) => {",
+		"    let now = options.keepExistingData ? made.bytes.slice() : new Uint8Array(0);",
+		"    let at = 0;",
+		"    return {",
+		"      seek: async (to) => { at = to; },",
+		"      write: async (data) => {",
+		"        const grown = new Uint8Array(Math.max(now.length, at + data.length));",
+		"        grown.set(now);",
+		"        grown.set(data, at);",
+		"        now = grown;",
+		"        at += data.length;",
+		"      },",
+		"      close: async () => { made.bytes = now; },",
+		"      abort: async () => {},",
+		"    };",
+		"  };",
+		"  return made;",
+		"}",
+		"function dir(name) {",
+		"  const entries = new Map();",
+		"  const open = (make) => async (n, options = {}) => {",
+		"    asked.push(n);",
+		"    if (!entries.has(n)) {",
+		"      if (!options.create) throw missing(n);",
+		"      entries.set(n, make(n));",
+		"    }",
+		"    return entries.get(n);",
+		"  };",
+		"  return { kind: 'directory', name, entries, getDirectoryHandle: open(dir), getFileHandle: open(file) };",
+		"}",
+		"const storage = dir('');",
+		"await ck.load(bytes, { storage });",
+		"await ck.keep('a.txt', 'hello');",
+		"console.log('read: ' + await ck.load_note('a.txt'));",
+		"await ck.add('a.txt', ', world');",
+		"console.log('appended: ' + await ck.load_note('a.txt'));",
+		"console.log('bytes: ' + await ck.size('a.txt'));",
+		"await ck.keep('a.txt', 'new');",
+		"console.log('replaced: ' + await ck.load_note('a.txt'));",
+		"try {",
+		"  console.log('missing: resolved ' + await ck.load_note('b.txt'));",
+		"} catch (error) {",
+		"  console.log('missing: ' + error.code);",
+		"}",
+		"asked.length = 0;",
+		"try {",
+		"  console.log('outside: resolved ' + await ck.load_note('../x'));",
+		"} catch (error) {",
+		"  console.log('outside: ' + error.code);",
+		"}",
+		"console.log('asked of the storage: ' + asked.length);",
+		"console.log('stored: ' + [...storage.entries.keys()].join(' ') + ' / ' + [...storage.entries.get('notes').entries.keys()].join(' '));",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"ck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}

@@ -191,6 +191,10 @@ host-random = { path = "../unsafe/host-random" }
 # `env.nikaia_monotonic` and `env.nikaia_wall`, which the `.js` supplies;
 # `time::Instant` there is `time.nika`'s `HostInstant` over them (ADR-218).
 host-clock = { path = "../unsafe/host-clock" }
+# **A whole file on `wasm32-unknown` is read and written by the host**
+# (#4338): the import `env.nikaia_io`, which the `.js` supplies over OPFS
+# (ADR-218, ADR-platform-layer-v1).
+host-io = { path = "../unsafe/host-io" }
 
 # **No build dependencies, and that is the point** (ADR-002 D4). This crate used
 # to build the Stage 0 compiler to lower its own `src/*.nika`, which meant Cargo

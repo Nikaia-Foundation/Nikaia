@@ -297,6 +297,59 @@ impl<'a> Named<'a> {
             None => Err(std::io::Error::other(Left)),
         }
     }
+
+    /// **The name as the host's storage is asked for it, on `wasm32-unknown`**
+    /// (#4338): the names from the storage's root joined by `/`, and how many
+    /// of the leading ones are the root's. `Root::Dir(d)` is the directory
+    /// `d` under the storage's root, `Root::Anywhere` that root itself.
+    ///
+    /// **Compared by component, nothing canonicalised**: the storage has no
+    /// links and the module no working directory, so `.` is dropped, `..`
+    /// takes the name before it, and a `..` with nothing of the name's own
+    /// left before it leaves the root ([ADR-010](../../../docs/specification/adr/adr-010.md)
+    /// D1): the error [`crate::io::IoError::of`] reads as `Outside`, found
+    /// here, before anything is asked of the host. An absolute name is read
+    /// from the storage's root and has to land under the root.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn hosted(&self) -> std::io::Result<(String, usize)> {
+        fn walk<'p>(
+            path: &'p FilePath,
+            mut names: Vec<&'p str>,
+            floor: usize,
+        ) -> std::io::Result<Vec<&'p str>> {
+            use std::path::Component;
+            for part in path.components() {
+                match part {
+                    Component::Normal(name) => names.push(name.to_str().ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidInput,
+                            "a name the host's storage cannot hold: not UTF-8",
+                        )
+                    })?),
+                    Component::ParentDir if names.len() > floor => {
+                        names.pop();
+                    }
+                    Component::ParentDir => return Err(std::io::Error::other(Left)),
+                    Component::CurDir => {}
+                    Component::RootDir | Component::Prefix(_) => names.clear(),
+                }
+            }
+            Ok(names)
+        }
+        let root = match self.root {
+            Some(dir) => walk(dir, Vec::new(), 0)?,
+            None => Vec::new(),
+        };
+        let depth = root.len();
+        let names = match self.name.has_root() {
+            true => walk(self.name, Vec::new(), 0)?,
+            false => walk(self.name, root.clone(), depth)?,
+        };
+        match names.starts_with(&root) {
+            true => Ok((names.join("/"), depth)),
+            false => Err(std::io::Error::other(Left)),
+        }
+    }
 }
 
 /// A name with no root: the program answers for it (`Root::Anywhere`).

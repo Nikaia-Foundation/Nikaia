@@ -1075,6 +1075,17 @@ which settles the Promise; an `AbortSignal` that fires calls
 `<prefix>_cancel` and `<prefix>_wake(0)`, and the Promise rejects with
 `<PREFIX>_E_CANCELLED` ([ADR-284](adr/adr-284.md) D19, D24, D25, #4292).
 
+A file is the host's too (#4338): `fs::read`, `fs::read_to_string` and
+`fs::write` import `env.nikaia_io(id, kind, path_at, path_len, data_at,
+data_len, flags)`, kind 0 a read and 1 a write, the flags a write's append and
+create. The `.js` answers over the origin private file system: the directory
+handle `load(source, { storage })` names, else
+`navigator.storage.getDirectory()`; then the export `<prefix>_io_done(id,
+status, at, len)`, status 0 or the errno of not found, permission or already
+exists, polls every paused call again. A read's bytes come in memory the `.js`
+took with `<prefix>_alloc`, which the module owns from then on. A name that
+leaves its root is `IoError::Outside` before the host is asked (17.1).
+
 A pausing entry point that hands back a `String`, bytes or a list of structs
 cannot be asked again with more room, since the call has run. Its `_async`
 form takes no `out, cap, written`, but two slots `int32_t *at, int32_t *len`
@@ -1833,7 +1844,7 @@ Every value of every build option has the same `std::fs` surface; only the targe
 
 `std::thread` (17.2) and `fs::map` are barred only by the **target**.
 
-The `wasm32-*` column is the decision, not yet the build: until the OPFS `fs` is built, a library entry point on `wasm32-unknown` that reaches a file is refused with `NK1404` (15.3, [ADR-284](adr/adr-284.md) D36).
+The `wasm32-*` column is the decision, not yet the whole build: on `wasm32-unknown`, `read`, `read_to_string` and `write` are built, done by the host over OPFS (15.3, #4338); a library entry point there that reaches a file through any other call is refused with `NK1404`, which names the call (15.3, [ADR-284](adr/adr-284.md) D36). A name is checked against its root by component, nothing canonicalised, before the host is asked: one that leaves its root is `IoError::Outside`. `Root::Dir(d)` is the directory `d` under the OPFS root, made by a write where it is missing; `Root::Anywhere` is the OPFS root itself.
 
 **`std::collections` — and where keys come from**
 
@@ -1980,7 +1991,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
 ### 17.2. Availability by Target
 Some modules are available, or behave restrictively, depending on the target. *Note (2026-12-01): this section also depended on the build option `user_parallelism`, removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
-**`wasm32-unknown` has rows only for `std::fs`, `std::thread` and the clock so far.** Standard input and output, `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` waits through a host timer, `env.nikaia_timer`, answered by `<prefix>_wake` (15.3). Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource; an entry point that touches only memory builds, a pausing one as a Promise ([ADR-284](adr/adr-284.md) D36).
+**`wasm32-unknown` has rows only for `std::fs`, `std::thread` and the clock so far**, and of `std::fs` only `fs::read`, `fs::read_to_string` and `fs::write` are built: the host reads and writes the whole file over OPFS (15.3, #4338). Standard input and output, `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` waits through a host timer, `env.nikaia_timer`, answered by `<prefix>_wake` (15.3). Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource; an entry point that touches only memory builds, a pausing one as a Promise ([ADR-284](adr/adr-284.md) D36).
 
 **A target without an operating system** is one more column of this section. `user-pool` is one on it. `fs`, `net`, `process`, threads and memory mapping do not exist on it, and neither does the `http` package, which is built on `net`. Everything the language itself is carries over: `async`, a free task as a coroutine, the four doors, `Cleanup`, `Seen`, grammars, `comptime` and Chapter 16's assembly. The emitted Rust is `no_std`, the executor is the target's with interrupts as wakers, an interrupt handler is a `fn() sync` that touches no lock, a lock is a critical section the length of its block, and a build may forbid allocation after start.
 
