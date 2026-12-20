@@ -1,0 +1,9 @@
+1. The run was short, so no step cost much. The longest wait was the two `--bless` runs of `solver_run` and `solver_sample`. Reading the failure output took the most thought: the diff lines come in `-`/`+` pairs and it is easy to misread which side is expected.
+2. I looked up nothing outside the brief. I did have to find that the input file sits in `docs/briefs/solver/qa-input.txt`, while the brief's own path text says `docs/briefs/solver/qa/…`. That is already a Core fact.
+3. I ran the binary-staleness check, both blesses, the diff review, and the `commit.nika` dry run followed by the real commit.
+   - The staleness check showed `target/fast/nikaia` predates two commits that only touch Alethe. The package's own code is read from the working tree, so it did not matter here.
+   - I skipped `pre-push.nika` and the re-run of the two tests after blessing, because the blesses ran the tests. Nothing was wasted.
+4. Add a line to `qa-task.md`: when the only red tests are counter or PAR-2 expectations and the counters fell, bless them and check that solved/proved/refuted are unchanged. That would have removed the open question about whether to bless or investigate.
+5. `complete`. The input named the failing tests and showed the expected-versus-printed diff, which was enough.
+6. Fact: Core | A solver counter drop (PAR-2 or step count) in `solver_run` and `solver_sample` is fixed with `nikaia test --filter NAME --bless` from `tests/compiler`. Review that solved, proved and refuted counts are unchanged and that every figure only fell.
+7. Fact: Solver and prover | `solver_run` and `solver_sample` pin step counts and PAR-2: on 2026-12-20, after commits e9ec4b04c and cae95ee58, they moved to cut_lemma_03_011 1164 (was 3812), unbd-sage2 5386 (was 7722), qflia/seeds PAR-2 146.6 (was 185.1) and all PAR-2 41.8 (was 48.0). The re-record was committed as 10f73d7c.

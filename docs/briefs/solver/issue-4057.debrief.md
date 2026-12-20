@@ -1,0 +1,12 @@
+1. **What cost the most:** reading the code before checking the ADRs. I went through `sv_proof`, `sv_check`, `sv_trim`, `sv_ask` and the lineality code in `sv_strategy` and designed the step. Only then did I read ADR-solver-reformulation-v1 D1, which forbids a new step kind without its own decision. About 15 turns were spent before the blocker showed. The interruption cost nothing, since nothing had been edited.
+2. **What I looked up that the brief could have handed me:** D1's text, ADR-270 D5's 1 500-line cap on the checker, the current length of `sv_check.nika` (1455 lines), and every place that matches on `SvStep` (`sv_ask` log text, `sv_trim`, `sv_elim`, the walk in `sv_proof`).
+3. **Checks:** the grep of ADRs and docs for "lineality", the line count and the git checks. All of them were needed. The detailed reading of `sv_trim` and `sv_ask` was wasted for this run, but it gave the design written into the report.
+4. **One change that would have saved the most:** builder.md could say: "an order for a new proof step, rule, syntax or entry kind: grep the ADRs it cites for 'no new … without' before reading code".
+5. **What the issue lacked:**
+   - broke I6: it orders a step kind that ADR-solver-reformulation-v1 D1 says needs its own decision, and names none.
+   - wrong I3: To build 2 says "all cases", but the bound and equality cuts are alternatives; either one refuted proves the original unsat.
+   - broke I4: no probe, and no measure command for sage8 and sage14.
+   - rules-gap: no rule asks an issue that grows `sv_check` to state the line budget left under ADR-270 D5.
+6. Fact: Core | ADR-solver-reformulation-v1 D1 refuses a new ADR-270 D5 proof step kind without its own decision, and ADR-270 D5 caps `sv_check.nika` at 1 500 lines (1455 on 2026-12-19, commit 9fffc96ad), so a solver issue that adds a step stops at once unless it names both records.
+7. Fact: Solver | A new `SvStep` kind touches `sv_proof.nika` (enum, `sv_step_kind`, the walk in `SvAssumes.assumed`), `sv_check.nika` (`step`), `sv_trim.nika` (scan, reach, renumber), `sv_ask.nika` (`sv_step_text` and its parser) and `sv_elim.nika`'s test matches (2026-12-19, commit 9fffc96ad).
+   Fact: Solver | `sv_lineality_query` (`sv_strategy.nika`) appends the cut atoms and their unit clauses after the query's, so a head step that recreates them in that order lets a cut query's refutation log run unchanged against the original query (2026-12-19, commit 9fffc96ad).
