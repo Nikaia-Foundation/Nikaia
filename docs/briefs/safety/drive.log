@@ -1,0 +1,250 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 6998
+RESUME 1cbad7dd from drive-backup/safety: 0 commits, 452 lane files
+BACKUP 36fd21ef and docs/briefs/safety pushed to drive-backup/safety
+DROPPED #3869 closed
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 57082 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1309 MB, 53503 MB free: target/ledger-target/fast/incremental 1458 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE c2ddcb87 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+KNOWN timing 4 s
+BLAME develop red at 4d56137e run 50580567043 by (no commit of develop missing here)
+SUITE c2ddcb87 short checks green, develop red at 4d56137e: pushed
+QUEUED c2ddcb87 on queue/safety, 0 reports
+RELEASE ROWS none
+SUITE c2ddcb87 queued for the integration
+ESCALATE CUT issue-3868.md: Result: partial: item 2 left (NK2306 for a pointer used after a move the compiler inserted into the anchor, D23) -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/safety/issue-3868.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3868.md: Result: partial: item 2 left (NK2306 for a pointer used after a move the compiler inserted into the anchor, D23) -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 6998 has ended: started again
+STARTED 25729
+RESUME 36fd21ef from drive-backup/safety: 0 commits, 0 lane files
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52447 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 25729 has ended: started again
+STARTED 26632
+RESUME c2ddcb87 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED #4274 safety
+QUEUED #4282 safety
+QUEUED-FLAG +#4274
+QUEUED-FLAG +#4282
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS c2ddcb876186 made
+builder done c2ddcb87 report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 0.3940712 turns 8
+FOUND issue-4274: Found: #4274 asks for at least two new build-time refusals with no reserved NK code: a stream into itself (`process::command("p", []).stdout...
+FILED #4283 issue-4274
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+DROPPED #4274 waits for #4283
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 09845a42 report /home/user/Nikaia/docs/briefs/safety/issue-4282.md.report.md cost 4.967876399999998 turns 110
+COMMENT #3868 issue-4282
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51682 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1174 MB, 51510 MB free: target/ledger-target/fast/incremental 1315 MB, 0 stale sandboxes
+MERGE 09845a42 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_write_through_a_pointer_moves_the_keep_after_it
+KNOWN timing 3 s
+SUITE 09845a42 short checks green, develop red at 4d56137e: pushed
+QUEUED 09845a42 on queue/safety, 2 reports
+RELEASE ROWS none
+SUITE 09845a42 queued for the integration
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51459 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 26632 has ended: started again
+STARTED 11192
+RESUME 09845a42 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51415 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 11192 has ended: started again
+STARTED 11661
+RESUME 09845a42 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED #4274 safety
+QUEUED-FLAG +#4274
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 09845a42c207 made
+builder done 3f5f46f6 report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 9.027087000000003 turns 174
+FOUND issue-4274: Found: a std function written in Nikaia whose throws set holds two types (in runtime/process_command.nika, `pub fn text(self) -> String thro...
+FOUND issue-4274: Found: no decision yet: ADR-process-command-v1 D2 has only `.env(name, value)` and `.env_remove(name)`. About 45 call sites hand run a compu...
+FILED #4313 issue-4274
+FILED #4314 issue-4274
+BACKUP 3f5f46f6 and docs/briefs/safety pushed to drive-backup/safety
+BACKUP 3f5f46f6 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 723 MB, 50949 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1273 MB, 50939 MB free: target/ledger-target/fast/incremental 1422 MB, 0 stale sandboxes
+MERGE 3f5f46f6 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1317 MB, 49677 MB free: target/release/incremental 1467 MB, 1 stale sandboxes
+LOCAL tests a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_endings process_command_into_itself_is_refused process_command_links
+KNOWN timing 3 s
+SUITE 3f5f46f6 short checks green, develop red at 4d56137e: pushed
+QUEUED 3f5f46f6 on queue/safety, 4 reports
+RELEASE ROWS none
+SUITE 3f5f46f6 queued for the integration
+ESCALATE CUT issue-4274.md: Result: partial (built: To build 1 and 2; left: 3 pipe/and/or, 4 raw-sink checks at process::command, 5 the migration tool, 6 the moved cal...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/safety/issue-4274.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4274.md: Result: partial (built: To build 1 and 2; left: 3 pipe/and/or, 4 raw-sink checks at process::command, 5 the migration tool, 6 the moved cal...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 11661 has ended: started again
+STARTED 851
+RESUME 3f5f46f6 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP 635f5157 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 50048 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 388 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 0 MB, 50040 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 635f5157 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 49546 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_endings process_command_into_itself_is_refused process_command_links
+KNOWN timing 1 s
+SUITE 635f5157 short checks green, develop red at 4d56137e: pushed
+QUEUED 635f5157 on queue/safety, 4 reports
+RELEASE ROWS none
+SUITE 635f5157 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 851 has ended: started again
+STARTED 29878
+RESUME 635f5157 from drive-backup/safety: 0 commits, 1 lane files
+BACKUP 635f5157 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED-FLAG +#4274
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 635f51575b0d made
+WATCH the driver 29878 ended with the container (uptime 93 s, its pid file 1255 s old): started again
+STARTED 959
+RESUME 635f5157 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP f2f91653 and docs/briefs/safety pushed to drive-backup/safety
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS f2f916536d4b made
+builder done c975446f report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 9.291483599999998 turns 15
+COMMENT #4274 issue-4274
+BACKUP c975446f and docs/briefs/safety pushed to drive-backup/safety
+BACKUP c975446f and docs/briefs/safety pushed to drive-backup/safety
+RESTART drive: scripts/drive.nika changed
+WATCH the driver 959 runs: watched
+RESUME c975446f from drive-backup/safety: 0 commits, 0 lane files
+BACKUP c975446f and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47021 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 388 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1274 MB, 48287 MB free: target/ledger-target/fast/incremental 1423 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/yaml/nikaia.proofs
+MERGE 8893b27b short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+SUITE 8893b27b red in the short checks, not pushed
+SUITE 8893b27b red short-checks
+BINS 8893b27ba983 made
+no issue for qa-task
+qa done 415aba00 report /home/user/Nikaia/docs/briefs/safety/qa/qa-task.md.report.md cost 1.1061722999999999 turns 64
+WATCH the driver 959 runs: watched
+CLEANUP after the ledgers freed 1174 MB, 48244 MB free: target/ledger-target/fast/incremental 1316 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.lock
+MERGE 4752ffb9 short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+SUITE 4752ffb9 red in the short checks, not pushed
+SUITE 4752ffb9 red short-checks
+BINS 4752ffb9f466 made
+no issue for qa-task
+qa done 8f59ad56 report /home/user/Nikaia/docs/briefs/safety/qa/qa-task.md.report.md cost 1.5775609000000002 turns 9
+CLEANUP after the ledgers freed 1174 MB, 48764 MB free: target/ledger-target/fast/incremental 1316 MB, 1 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.lock
+MERGE 5f7273c8 short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1274 MB, 47998 MB free: target/release/incremental 1423 MB, 1 stale sandboxes
+LOCAL tests a_list_moved_into_a_receiver_of_a_call_is_not_dropped_again a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_a_list_filled_from_outside_is_outside process_command_a_parameter_pushed_into_a_list_carries_the_sink process_command_a_pub_parameter_at_a_raw_sink_is_from_outside process_command_a_stream_file_from_outside_is_a_raw_sink process_command_endings process_command_into_itself_is_refused process_command_join process_command_links process_command_tool
+KNOWN timing 4 s
+BLAME develop red at a99e17b5 run 50639739872 by Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhdZmgAcHsfeR6A3PQJ https://claude.ai/code/session_01EPffhegiAdeTrG2dL94YxY https://claude.ai/code/session_01EPffhf7BpkQqdgexnBTF1S
+ESCALATE drive: merging origin/develop before the push, merge conflicted in docs/specification/adr/README.md scripts/drive.nika (lowered files re-lowered after), merge aborted (drive.nika c26f74320)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in docs/specification/adr/README.md scripts/drive.nika (lowered files re-lowered after), merge aborted (drive.nika c26f74320)
+WATCH the driver 959 has ended: started again
+STARTED 13921
+RESUME c975446f from drive-backup/safety: 0 commits, 0 lane files
+BLOCK 3 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46212 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 391 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at a99e17b5
+CLEANUP after the ledgers freed 1285 MB, 45572 MB free: target/ledger-target/fast/incremental 1435 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/rod/nikaia.lock
+MERGE 47036f4d short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+SUITE 47036f4d red in the short checks, not pushed
+BACKUP 47036f4d and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46129 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 586 MiB in entries, limit 2.0 GiB, 0 removed
+SUITE 47036f4d red short-checks
+BINS 47036f4d4d90 made
+no issue for qa-task
+qa done e0684189 report /home/user/Nikaia/docs/briefs/safety/qa/qa-task.md.report.md cost 0.18115970000000003 turns 7
+CLEANUP after the ledgers freed 0 MB, 45868 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE e0684189 short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1284 MB, 44394 MB free: target/release/incremental 1434 MB, 1 stale sandboxes
+LOCAL tests a_list_moved_into_a_receiver_of_a_call_is_not_dropped_again a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_a_list_filled_from_outside_is_outside process_command_a_parameter_pushed_into_a_list_carries_the_sink process_command_a_pub_parameter_at_a_raw_sink_is_from_outside process_command_a_stream_file_from_outside_is_a_raw_sink process_command_endings process_command_into_itself_is_refused process_command_join process_command_links process_command_tool
+KNOWN timing 2 s
+SUITE e0684189 short checks green, develop red at a99e17b5: pushed
+QUEUED e0684189 on queue/safety, 12 reports
+RELEASE ROWS none
+SUITE e0684189 queued for the integration
+MERGE skipped before the suite: develop red at a99e17b5
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika fbc2a12d2)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika fbc2a12d2)
+WATCH the driver 13921 has ended: started again
+STARTED 17810
+RESUME 47036f4d from drive-backup/safety: 0 commits, 1 lane files
