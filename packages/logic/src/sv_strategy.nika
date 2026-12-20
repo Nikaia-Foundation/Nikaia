@@ -1609,8 +1609,8 @@ fn sv_stage_goes_on(run: ref SvEngineRun) -> bool {
 /// `budget`: its stages in order, the first answer kept.
 ///
 /// * Each stage that runs spends its share of the budget, or all that is
-///   left; a stage is charged what it spent, its share at most (a check can
-///   spend past it), the lineality pass half of its cases at most.
+///   left, and is charged what it spent: no check spends past the share its
+///   search has left (#4089), the lineality pass no more than half.
 /// * A walk with a share walks no further than its share of the build-time
 ///   budget (#2090); one that finds nothing hands the atoms' truth where it
 ///   came closest to the stages after it, as the SAT core's phases. A walk
@@ -1708,10 +1708,9 @@ fn sv_strategy_run(
 				cut => {
 					match cut.driven {
 						SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
-							// Charged its half at most: a check of a cut query
-							// can spend past its share, and the stages after it
-							// keep the rest of the budget all the same.
-							charged += cut.work.min(share.cases / 2)
+							// Charged what it spent: no check spends past its
+							// share (#4089).
+							charged += cut.work
 							spent += cut.work
 							path = sv_strategy_path(path, cut.path)
 						},
@@ -1719,7 +1718,7 @@ fn sv_strategy_run(
 							run = cut
 							run.work += spent
 							spent = run.work
-							charged += run.work.min(share.cases)
+							charged += run.work
 							run.path = sv_strategy_path(path, run.path)
 							path = run.path.clone()
 							searched = true
@@ -1738,7 +1737,7 @@ fn sv_strategy_run(
 		} else {
 			sv_smt_search_cnf(arena, facts, goal, share, cnf, s, hints)
 		}
-		charged += run.work.min(share.cases)
+		charged += run.work
 		run.work += spent
 		spent = run.work
 		run.path = sv_strategy_path(path, run.path)
@@ -1924,16 +1923,18 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 	}
 	// The pick's pipeline, written out, answers alike: the walk first on the
 	// dense file, the rest without it; `choice`'s class has a row of the
-	// table (`sv_strategy_table`), whose pipeline walks first too.
+	// table (`sv_strategy_table`), whose pipeline walks first too. The
+	// dense file's search needs past the 1024 cases (2152 while a check
+	// could spend past its share), so it ends unknown within them (#4089).
 	let expected = [
-		"dense: refuted 2/walk; refuted 2/walk; refuted 2152",
+		"dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024",
 		"choice: refuted 1/walk; refuted 1/walk; refuted 5",
 		"unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre",
 		"walk: refuted 2/walk; unknown (cases) 1024/walk",
-		"search: refuted 2152; proved 0/pre",
+		"search: unknown (cases) 1024; proved 0/pre",
 		"walk@500>search: refuted 2/walk; proved 512/walk+pre",
-		"search@1>walk: refuted 165/walk; proved 0/pre",
-		"cube>gomory>search: refuted 2252; proved 0/pre",
+		"search@1>walk: refuted 5/walk; proved 0/pre",
+		"cube>gomory>search: unknown (cases) 1024; proved 0/pre",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

@@ -277,6 +277,10 @@ pub struct SvSimplex {
 	pub bland_after: i64,
 	/// Pivots in one check before the check gives up.
 	pub pivot_limit: i64,
+	/// The count of `pivots` at which a check stops, `Unknown(TooManyCases)`:
+	/// the search sets it before each check from the share it has left
+	/// (`stop_after`, #4089), so no check spends past it.
+	pub pivot_stop: i64,
 	/// Whether a final check runs the GCD test on the tableau's rows.
 	pub gcd_test: bool,
 	/// The cut a final check tries before a split: `"gmi"` (Gomory
@@ -402,6 +406,7 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		branching: true,
 		bland_after: 64,
 		pivot_limit: 100000,
+		pivot_stop: 9223372036854775807,
 		gcd_test: true,
 		cut_kind: "gmi",
 		cut_rounds: 8,
@@ -1425,7 +1430,7 @@ impl SvSimplex {
 			if at.row < 0 {
 				return SvStaged::Answer(SvChecked::Consistent)
 			}
-			if count >= self.pivot_limit {
+			if count >= self.pivot_limit || self.pivots >= self.pivot_stop {
 				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
@@ -2202,7 +2207,7 @@ impl SvSimplex {
 			if self.big_work > self.big_budget {
 				return SvStaged::Answer(self.big_unknown())
 			}
-			if count >= self.pivot_limit {
+			if count >= self.pivot_limit || self.pivots >= self.pivot_stop {
 				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
 			let bland = count >= self.bland_after
@@ -2661,6 +2666,11 @@ impl SvTh for SvSimplex {
 	/// `pivots()`: the pivots of every check so far.
 	fn pivots(ref self) -> i64 {
 		return self.pivots
+	}
+
+	/// `stop_after(n)`: a check stops once `pivots` reaches `n` (#4089).
+	fn stop_after(ref mut self, n: i64) {
+		self.pivot_stop = n
 	}
 
 	/// `overflows()`: the steps that left `i64` (#2707).

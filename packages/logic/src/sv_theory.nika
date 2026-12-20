@@ -216,6 +216,10 @@ pub trait SvTh {
 	/// `pivots()`: the simplex pivots run so far, never falling; the
 	/// search's budget counts their growth across a check (#2048).
 	fn pivots(ref self) -> i64 sync
+	/// `stop_after(n)`: a check stops, `Unknown(TooManyCases)`, once
+	/// `pivots()` reaches `n`; the search sets it before each check from
+	/// the share it has left, so a check spends no more than that (#4089).
+	fn stop_after(ref mut self, n: i64) sync
 	/// `overflows()`: the steps that left `i64`; `resumed()`: how often
 	/// the query went on past it in `BigInt` (#2707).
 	fn overflows(ref self) -> i64 sync
@@ -424,6 +428,9 @@ impl SvTh for SvTheory {
 	fn pivots(ref self) -> i64 {
 		return 0
 	}
+
+	/// `stop_after(n)`: nothing, Fourier-Motzkin does not pivot.
+	fn stop_after(ref mut self, n: i64) {}
 
 	/// `overflows()`, `resumed()`: Fourier-Motzkin has no stage past `i64`.
 	fn overflows(ref self) -> i64 {

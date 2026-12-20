@@ -245,7 +245,12 @@ impl SvTh for SvBoth {
 					else => got,
 				}
 			},
-			SvChecked::Unknown(_) => {},
+			SvChecked::Unknown(_) => {
+				// Stopped at its share: the check has spent what it had.
+				if self.simplex.pivots >= self.simplex.pivot_stop {
+					return got
+				}
+			},
 			else => {
 				return got
 			},
@@ -287,6 +292,10 @@ impl SvTh for SvBoth {
 		return self.simplex.pivots
 	}
 
+	fn stop_after(ref mut self, n: i64) {
+		self.simplex.pivot_stop = n
+	}
+
 	fn overflows(ref self) -> i64 {
 		return self.simplex.overflows
 	}
@@ -307,7 +316,7 @@ pub struct SvSmt[T: SvTh] {
 	budget: LgBudget,
 	/// Theory checks, partial and final.
 	checks: i64,
-	/// The work of those checks, capped by `budget.cases`: each costs
+	/// The work of those checks, within `budget.cases`: each costs
 	/// `1 + sv_cases_per_pivot() * pivots`, its pivots the growth of the
 	/// theory's count during it (#2048).
 	spent: i64,
@@ -456,9 +465,14 @@ fn sv_conflicts_per_case() -> i64 {
 	return 64
 }
 
-/// One theory check, partial or final, and its work added to `spent`.
+/// One theory check, partial or final, and its work added to `spent`,
+/// which ends no further than `budget.cases` (#4089).
 fn sv_smt_check[T: SvTh](mut s: SvSmt[T], final: bool) -> SvChecked {
 	let before = s.th.pivots()
+	// The check stops at the share the search has left (#4089): its case
+	// and pivots at `sv_cases_per_pivot()` cases each spend no more.
+	let left = (s.budget.cases - s.spent - 1).max(0)
+	s.th.stop_after(before + left / sv_cases_per_pivot())
 	let got = s.th.check(final, s.budget, s.sat.book)
 	let pivots = s.th.pivots() - before
 	s.checks += 1
