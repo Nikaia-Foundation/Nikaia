@@ -108,6 +108,7 @@ impl SvReplay {
             },
             SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
             SvStep::XorGather(vars, odd, ids) => { let odd = *odd; self.xor_gather(vars, odd, ids) },
+            SvStep::EufClause(lits) => self.euf_clause(query, lits),
         }
     }
     #[inline(always)]
@@ -193,6 +194,13 @@ impl SvReplay {
         }
         if result != "" { return result; }
         if parity == odd { return String::from("the clause's falsifying assignment satisfies the sum"); }
+        self.add_clause(lits.copy_owned())
+    }
+    pub(crate) fn euf_clause(&mut self, query: &SvQuery, lits: &[u32]) -> String {
+        let why = self.lits_known(lits);
+        if why != "" { return why; }
+        let held = sv_check_euf(&self.atoms, &query.apps, self.columns, lits);
+        if held != "" { return held; }
         self.add_clause(lits.copy_owned())
     }
     pub(crate) fn row_known(&self, row: &SvRow) -> String {

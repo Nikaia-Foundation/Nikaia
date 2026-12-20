@@ -1875,7 +1875,7 @@ impl SvSimplex {
     #[inline(always)]
     pub(crate) fn gcd_unchanged(&self, r: i64) -> bool {
         let at = *(&self.gcd_at[nikaia_std::index::at(r)]);
-        if at < *unsafe { nikaia_std::proven::read(&self.row_at, (r) as usize) } { return false; }
+        if at < *(&self.row_at[nikaia_std::index::at(r)]) { return false; }
         for c in (&self.rows[nikaia_std::index::at(r)]).cols.iter() {
             let c = *c;
             if *(&self.bound_at[nikaia_std::index::at(c as i64)]) > at { return false; }
