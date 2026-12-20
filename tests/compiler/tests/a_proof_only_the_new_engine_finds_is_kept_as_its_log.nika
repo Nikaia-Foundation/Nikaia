@@ -52,9 +52,14 @@ fn main() throws {
 	println(f"entries holding a log: {logs(tmp) > 0}")
 	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(tmp.path().to_text()).run()
 	println(f"--locked with the log as written: {locked.stderr.contains("--locked") == false}")
-	// One step of the inline log changed: `l0/129.131` becomes `l0/129.132`
-	// (a trimmed log holds no inputs, so the step changed is a derived one).
-	process::command("sed", ["-i", "-E", "/ proved st:/ s/,l0\\/129\\.131,/,l0\\/129.132,/", "nikaia.proofs"]).dir(tmp.path().to_text()).run()
+	// One derived step of the first log changed: its last premise gets a
+	// digit more, `l0/129.131` becomes `l0/129.1317` (a trimmed log holds no
+	// inputs, so the step changed is a derived one). Which entry is inline and
+	// which in `nikaia.proofs.d`, and the steps' numbers, change with std, so
+	// the step is found, not named.
+	let step = "s/,(l[0-9.]+)\\/([0-9.]+),/,\\1\\/\\27,/"
+	let tamper = f"if grep -q ' proved st:' nikaia.proofs; then sed -i -E '0,/ proved st:/ {{/ proved st:/ {step}}}' nikaia.proofs; else sed -i -E '1 {step}' \"$(grep -l '^st:' nikaia.proofs.d/* | head -1)\"; fi"
+	process::command("sh", ["-c", tamper]).dir(tmp.path().to_text()).run()
 	let tampered = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(tmp.path().to_text()).run()
 	println(f"--locked with one step changed: {tampered.stderr.contains("commit `nikaia.proofs`")}")
 }

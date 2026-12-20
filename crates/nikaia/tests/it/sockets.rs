@@ -32,7 +32,7 @@ fn talk(address: String) throws {
 fn main() throws {
     let listener = net::listen(\"127.0.0.1:0\")
     let address = listener.address()
-    println(f\"bound {address.len() > 10}\")
+    println(f\"bound {address.bytes.len() > 10}\")
 
     let asking = async(detached) fn() { talk(address) catch { } }
 
