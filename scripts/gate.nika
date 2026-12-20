@@ -72,6 +72,14 @@ fn gate_cargo(extra: Vec[String]) -> String throws {
     return gate_cargo_failed(args, "2G")
 }
 
+// The failed tests of one `cargo test` run of exactly the tests named; its
+// `--exact` is this script's own (ADR-raw-sinks-1 D18, #3612).
+fn gate_cargo_exact(names: Vec[String]) -> String throws {
+    let mut args: Vec[String] = ["test", "--profile", "fast", "-p", "nikaia", "--test", "it", "--", "--exact"]
+    for a in names { args.push(a.clone()) }
+    return gate_cargo_failed(args, "2G")
+}
+
 // The failed tests of one `cargo test` run, space-separated; "" when it passed.
 fn gate_cargo_failed(args: Vec[String], limit: String) -> String throws {
     let out = process::run("cargo", args; env: [("NIKAIA_CACHE_LIMIT", limit)])
@@ -505,7 +513,7 @@ fn main() throws {
             process::exit(2)
         }
         let listed = process::run("cargo", ["test", "--profile", "fast", "-p", "nikaia", "--test", "it", "--", "--list", "--format", "terse"])
-        let mut mine: Vec[String] = ["--exact"]
+        let mut mine: Vec[String] = []
         let mut idx: i64 = 0
         for line in listed.stdout.split("\n") {
             let l = line.trim()
@@ -513,7 +521,7 @@ fn main() throws {
             idx += 1
             if (idx % n) == (k % n) { mine.push((l.strip_suffix(": test") ?? "").clone()) }
         }
-        let more = gate_cargo(mine)
+        let more = gate_cargo_exact(mine)
         if more != "" { red = (red + " " + more).trim().clone() }
     }
     if red == "" {

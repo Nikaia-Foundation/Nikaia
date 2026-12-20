@@ -849,6 +849,8 @@ fn prover_function(
 			walk.state.unsummed = was_a_test || of_a_trait || key == null || !prover_summable(body)
 			walk.state.option_lists.clear()
 			walk.state.option_carried.clear()
+			walk.state.option_carried_from.clear()
+			walk.state.option_carried_each.clear()
 			walk.state.code_params = prover_code_params(args, body, words)
 			raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
 			let leaves = prover_block(
@@ -8755,6 +8757,9 @@ fn raw_sink_carried_param(
 	let function = free_function(program, words, owner) ?? return null
 	for (k, name) in function.params.iter().enumerate() {
 		if name == from {
+			if raw_sink_carried_each(walk, kind, function.texts.get(k) ?? false, part) {
+				return (owner, k, "options")
+			}
 			if raw_sink_picked_element(kind, function.texts.get(k) ?? false, part, scope, words) {
 				return (owner, k, "element")
 			}
@@ -8762,6 +8767,21 @@ fn raw_sink_carried_param(
 		}
 	}
 	return null
+}
+
+/// **The start of a value put into a followed list that is an element a
+/// `for` binds from a list parameter** (#3612, `ProverState::option_carried_each`):
+/// carried as the whole list, judged at the call item by item (`options`);
+/// a check at the push would also refuse the caller's own literals. A text
+/// parameter (`text`) a `for` reaches through a call it is handed to stays
+/// that text (`for a in lines(dir)`).
+fn raw_sink_carried_each(
+	walk: ref ProverWalk,
+	kind: ref String,
+	text: bool,
+	part: ref Expr,
+) -> bool {
+	return kind == "option" && !text && walk.state.option_carried_each.contains(node_key(part))
 }
 
 /// **The start of one argument that picks an element of a list
@@ -8933,7 +8953,10 @@ fn raw_sink_part(
 	// (`raw_sink_carried_checks`), never on the caller's whole list.
 	let mut kind = sink.kind.clone()
 	let mut shown = sink.sink.clone()
-	if raw_sink_picked_element(
+	if raw_sink_carried_each(walk, sink.kind, function.texts.get(index) ?? false, part) {
+		kind = "options"
+		shown = "the arguments of `process::run`, each of which the program may read as an option"
+	} else if raw_sink_picked_element(
 		sink.kind,
 		function.texts.get(index) ?? false,
 		part,
@@ -9045,6 +9068,12 @@ fn carried_param(
 	state: ref ProverState,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> String? {
+	// The start of a value put into a followed list reads the parameter it
+	// read where it was put in (`ProverState::option_carried_from`, #3612).
+	match state.option_carried_from[node_key(expr)] {
+		from => return from.clone(),
+		null => {},
+	}
 	if scope.carried.is_empty()
 		|| !from_outside(expr, scope.carried, words, library, state, holes_of) {
 		return null
@@ -9442,10 +9471,11 @@ fn raw_sink_element_carried(
 	return walk.state.option_carried[name]?.clone() ?? []
 }
 
-/// **A value put into a followed list that starts with a text parameter**
-/// of the function walked (#3131): one that starts with an element of a
-/// list parameter would be checked at the call as that whole list, the
-/// elements it never puts in too (`FreeFunction::texts`), so it is left out.
+/// **A value put into a followed list that starts with a parameter** of
+/// the function walked (#3131, #3612): a text parameter, or an element of a
+/// list parameter, which `raw_sink_part` carries as that element where it
+/// is picked (`args[i]`, checked here where it runs, #3353) and as the
+/// whole list where a `for` binds it (`ProverScope::carried_each`).
 fn raw_sink_text_param_item(
 	walk: ref ProverWalk,
 	item: ref Expr,
@@ -9461,12 +9491,7 @@ fn raw_sink_text_param_item(
 	let from = carried_param(first, scope, words, library, walk.state, holes_of) ?? return false
 	let owner = carrying_function(at.function) ?? return false
 	let function = free_function(program, words, owner) ?? return false
-	for (k, name) in function.params.iter().enumerate() {
-		if name == from {
-			return function.texts.get(k) ?? false
-		}
-	}
-	return false
+	return function.params.contains(from)
 }
 
 /// **The part an argument starts with** (ADR-raw-sinks-1 D18 item 1): the
@@ -10499,10 +10524,22 @@ fn raw_sink_option_pushed(
 		&& !raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
 		return 2
 	}
-	if carried_param(first, scope, words, library, walk.state, holes_of) != null {
-		let mut kept = walk.state.option_carried.remove(list) ?? []
-		kept.push(item.clone())
-		walk.state.option_carried.insert(list.clone(), kept)
+	match carried_param(first, scope, words, library, walk.state, holes_of) {
+		from => {
+			// A start the guard proves here stays proved (#3612): a `for`
+			// that checks each element before it puts it in.
+			if raw_sink_passes(walk, "process::is_operand", first, scope, words, ask) {
+				return 0
+			}
+			walk.state.option_carried_from.insert(node_key(first), from)
+			if scope.carried_each.contains(raw_sink_name(first, words) ?? "") {
+				walk.state.option_carried_each.insert(node_key(first))
+			}
+			let mut kept = walk.state.option_carried.remove(list) ?? []
+			kept.push(item.clone())
+			walk.state.option_carried.insert(list.clone(), kept)
+		},
+		null => {},
 	}
 	return 0
 }
