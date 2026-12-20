@@ -416,9 +416,9 @@ fn rsv_guard_moved(lines: Vec[String], g: ref RsvGuard, value: String) -> String
 // the check said.
 fn rsv_said(nikaia: String, case: String, label: String, src: String) -> String throws {
 	let dir = f"target/raw-sink-variants/{case}/{label}"
-	process::run("mkdir", ["-p", dir.clone()])
+	process::command("mkdir", ["-p", dir.clone()]).run()
 	fs::write(f"{dir}/main.nika", fs::Root::Dir("."), src)
-	let out = process::run(nikaia, ["check", f"{dir}/main.nika"])
+	let out = process::command(nikaia, ["check", f"{dir}/main.nika"]).run()
 	return out.stdout + "\n" + out.stderr
 }
 
@@ -449,7 +449,7 @@ fn main() throws {
 		rsv_usage()
 	}
 	let nikaia = env::current_exe()?.display() ?? "target/fast/nikaia"
-	let listed = process::run("sh", ["-c", "grep -l NK1308 tests/compiler/tests/*.stderr"])
+	let listed = process::command("sh", ["-c", "grep -l NK1308 tests/compiler/tests/*.stderr"]).run()
 	let mut tests: Vec[String] = []
 	for line in listed.stdout.lines() {
 		let name = (line.strip_prefix("tests/compiler/tests/") ?? "").strip_suffix(".stderr") ?? ""
@@ -461,7 +461,7 @@ fn main() throws {
 		println(f"no test with NK1308 in its .stderr is named {only}")
 		process::exit(2)
 	}
-	process::run("rm", ["-rf", "target/raw-sink-variants"])
+	process::command("rm", ["-rf", "target/raw-sink-variants"]).run()
 	println(f"raw-sink-variants: {tests.len()} tests whose .stderr expects NK1308")
 	let mut variants = 0
 	let mut kept = 0

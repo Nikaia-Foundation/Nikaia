@@ -29,7 +29,7 @@ fn status_field(text: String, key: String) -> String {
 }
 
 fn status_ci() -> String throws {
-    let runs = process::run("gh", ["api", "repos/:owner/:repo/actions/runs?branch=develop&per_page=10", "--jq", ".workflow_runs[] | [.head_sha[0:8], .status, (.conclusion // \"none\"), (.id|tostring)] | join(\" \")"])
+    let runs = process::command("gh", ["api", "repos/:owner/:repo/actions/runs?branch=develop&per_page=10", "--jq", ".workflow_runs[] | [.head_sha[0:8], .status, (.conclusion // \"none\"), (.id|tostring)] | join(\" \")"]).run()
     if !runs.ok { return "CI unknown" }
     let lines = runs.stdout.trim().split("\n").collect()
     if lines.len() == 0 || lines[0] == "" { return "CI unknown" }
@@ -39,7 +39,7 @@ fn status_ci() -> String throws {
     let mut state = parts[1].clone()
     if state == "completed" { state = parts[2].clone() }
     if state != "failure" { return f"CI {sha} {state}" }
-    let jobs = process::run("gh", ["api", f"repos/:owner/:repo/actions/runs/{parts[3]}/jobs", "--jq", ".jobs[] | select(.conclusion == \"failure\") | .name"])
+    let jobs = process::command("gh", ["api", f"repos/:owner/:repo/actions/runs/{parts[3]}/jobs", "--jq", ".jobs[] | select(.conclusion == \"failure\") | .name"]).run()
     let names = jobs.stdout.trim().split("\n").collect().join(",")
     return f"CI {sha} failure {names}"
 }
@@ -47,7 +47,7 @@ fn status_ci() -> String throws {
 fn status_batch(dir: String) -> String throws {
     for exe in ["target/fast/nikaia", "target/release/nikaia"] {
         if !fs::exists(exe, fs::Root::Anywhere) { continue }
-        let out = process::run(exe, ["run", "scripts/batch.nika", "--", dir.clone()])
+        let out = process::command(exe, ["run", "scripts/batch.nika", "--", dir.clone()]).run()
         if out.ok { return out.stdout.trim().split("\n").collect()[0].clone() }
         let mut msg = out.stderr.trim().split("\n").collect()[0].clone()
         if msg == "" { msg = out.stdout.trim().split("\n").collect()[0].clone() }

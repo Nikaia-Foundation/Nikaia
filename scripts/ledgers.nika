@@ -80,8 +80,8 @@ fn ledgers_keep_lock(copy: ref fs::Root, dir: String) throws {
 	if !fs::exists(f"{dir}/nikaia.lock", copy) { return }
 	let tmp = copy.path().to_text()
 	let lock = f"{tmp}/{dir}/nikaia.lock"
-	process::run("mkdir", ["-p", f"{tmp}/committed/{dir}"])
-	process::run("cp", [lock, f"{tmp}/committed/{dir}/nikaia.lock"])
+	process::command("mkdir", ["-p", f"{tmp}/committed/{dir}"]).run()
+	process::command("cp", [lock, f"{tmp}/committed/{dir}/nikaia.lock"]).run()
 }
 
 // Whether the build left the kept `nikaia.lock` of COPY/DIR as it was: true
@@ -93,7 +93,7 @@ fn ledgers_lock_current(copy: ref fs::Root, dir: String) -> (bool, String) throw
 	if !fs::exists(f"committed/{dir}/nikaia.lock", copy) { return (true, "") }
 	let tmp = copy.path().to_text()
 	let kept = f"{tmp}/committed/{dir}/nikaia.lock"
-	let diff = process::run("diff", ["-u", "-I", "^toolchain = ", kept, f"{tmp}/{dir}/nikaia.lock"])
+	let diff = process::command("diff", ["-u", "-I", "^toolchain = ", kept, f"{tmp}/{dir}/nikaia.lock"]).run()
 	return (diff.ok, diff.stdout)
 }
 
@@ -108,13 +108,13 @@ fn ledgers_flags(dir: String) -> Vec[String] {
 // The ledger directories of the copy at TMP, sorted, so `examples/http` is
 // built after `examples/hello-http`, which writes the dependency's ledger too.
 fn ledgers_dirs(tmp: String) -> Vec[String] throws {
-	let found = process::run(
+	let found = process::command(
 		"sh",
 		[
 			"-c",
 			f"cd '{tmp}' && ls -d examples/*/nikaia.toml examples/foreign-runtime/serve/nikaia.toml packages/*/nikaia.toml packages/logic/rod/nikaia.toml benches/lowering/nikaia.toml tests/page-examples/nikaia.toml tests/language/nikaia.toml tests/build-time/nikaia.toml tests/compiler/nikaia.toml 2>/dev/null | grep -v '^examples/fortunes/' | xargs -n1 dirname | sort -u",
 		],
-	).stdout
+	).run().stdout
 	let mut dirs: Vec[String] = []
 	for line in found.split("\n") {
 		let d = line.trim().clone()
@@ -138,22 +138,22 @@ fn ledgers_copy(tree: String) -> fs::Root throws {
 	let tmp = copy.path().to_text()
 	let roots = "examples packages benches/lowering tests/page-examples tests/language tests/build-time 'tests/compiler/nikaia.*' tests/compiler/src"
 	let copied = if tree == "" {
-		process::run(
+		process::command(
 			"sh",
 			[
 				"-c",
 				f"git ls-files -co --exclude-standard -- {roots} | tar --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C '{tmp}'",
 			],
-		)
+		).run()
 	} else {
-		process::run("sh", ["-c", f"git archive '{tree}' -- {roots} | tar -xf - -C '{tmp}'"])
+		process::command("sh", ["-c", f"git archive '{tree}' -- {roots} | tar -xf - -C '{tmp}'"]).run()
 	}
 	if !copied.ok {
 		eprintln(f"copying the ledger directories failed: {copied.stderr.trim()}")
 		process::exit(2)
 	}
 	let here = fs::canonical(".", fs::Root::Dir(".")).display()
-	process::run("ln", ["-s", f"{here}/crates", f"{tmp}/crates"])
+	process::command("ln", ["-s", f"{here}/crates", f"{tmp}/crates"]).run()
 	return copy
 }
 
@@ -166,7 +166,7 @@ fn ledgers_build(
 ) -> (String, bool) throws {
 	let mut line = f"cd '{tmp}/{dir}' && env -u CARGO_TARGET_DIR RUST_BACKTRACE=0 NIKAIA_CACHE_DIR='{tmp}/cache' '{nikaia}'"
 	for a in args { line = line + f" '{a}'" }
-	let out = process::run("sh", ["-c", line + " 2>&1"])
+	let out = process::command("sh", ["-c", line + " 2>&1"]).run()
 	return (out.stdout, out.ok)
 }
 
@@ -246,9 +246,9 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root) -> bool throws {
 			let path = f"{dir}/{name}"
 			let built = f"{tmp}/{path}"
 			if !fs::exists(path, copy) { continue }
-			if process::run("git", ["check-ignore", "-q", "./" + path]).ok { continue }
-			if process::run("cmp", ["-s", built.clone(), "./" + path]).ok { continue }
-			process::run("cp", [built, "./" + path])
+			if process::command("git", ["check-ignore", "-q", "./" + path]).run().ok { continue }
+			if process::command("cmp", ["-s", built.clone(), "./" + path]).run().ok { continue }
+			process::command("cp", [built, "./" + path]).run()
 			println(f"refreshed {path}")
 		}
 		// The long certificates go with `nikaia.proofs`, a removed one too:
@@ -260,9 +260,9 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root) -> bool throws {
 		if !has_built && !has_path { continue }
 		if has_built
 			&& has_path
-			&& process::run("diff", ["-rq", built.clone(), "./" + path]).ok { continue }
-		process::run("rm", ["-rf", "./" + path])
-		if has_built { process::run("cp", ["-r", built, "./" + path]) }
+			&& process::command("diff", ["-rq", built.clone(), "./" + path]).run().ok { continue }
+		process::command("rm", ["-rf", "./" + path]).run()
+		if has_built { process::command("cp", ["-r", built, "./" + path]).run() }
 		println(f"refreshed {path}")
 	}
 	return green
@@ -317,6 +317,6 @@ fn main() throws {
 	} else {
 		green = ledgers_refresh(exe, copy)
 	}
-	process::run("rm", ["-rf", tmp])
+	process::command("rm", ["-rf", tmp]).run()
 	if !green { process::exit(1) }
 }

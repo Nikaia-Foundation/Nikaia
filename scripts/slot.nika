@@ -77,7 +77,7 @@ fn slot_take(base: String, n: i64, command: Vec[String], wait: bool) -> i64 thro
 	}
 	args.push(f"{dir}.lock")
 	for a in slot_line(dir, command) { args.push(a.clone()) }
-	let ran = process::run("flock", args; stdout: process::Stream::Inherited, stderr: process::Stream::Inherited)
+	let ran = process::command("flock", args).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run()
 	return ran.code
 }
 
@@ -104,7 +104,7 @@ fn main() throws {
 		process::exit(2)
 	}
 	let base = fs::Root::Dir(under).join(rel).path().to_text()
-	process::run("mkdir", ["-p", base.clone()])
+	process::command("mkdir", ["-p", base.clone()]).run()
 	let mut command: Vec[String] = []
 	let mut i = 2
 	while i < args.len() {

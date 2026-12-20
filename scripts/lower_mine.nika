@@ -34,7 +34,7 @@ fn mine_usage() throws {
 }
 
 fn mine_sh(command: String) -> process::Output throws {
-	return process::run("sh", ["-c", command])
+	return process::command("sh", ["-c", command]).run()
 }
 
 // `Lowered to target/lower-mine/crates/X` -> `crates/X`, or "" for any other line.

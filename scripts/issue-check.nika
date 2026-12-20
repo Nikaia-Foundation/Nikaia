@@ -174,7 +174,7 @@ fn check_named(lines: Vec[String]) -> Vec[String] {
 
 // Whether issue N is open on GitHub (a failed call counts as not open).
 fn check_open(n: String) -> bool throws {
-    let got = process::run("gh", ["api", f"repos/{check_repo()}/issues/{n}", "--jq", ".state"])
+    let got = process::command("gh", ["api", f"repos/{check_repo()}/issues/{n}", "--jq", ".state"]).run()
     return got.ok && got.stdout.trim() == "open"
 }
 
@@ -213,7 +213,7 @@ fn main() throws {
         }
     } else if args.len() == 2 && !args[1].starts_with("-") {
         own = args[1].clone()
-        let got = process::run("gh", ["api", f"repos/{check_repo()}/issues/{own}", "--jq", ".body // \"\""])
+        let got = process::command("gh", ["api", f"repos/{check_repo()}/issues/{own}", "--jq", ".body // \"\""]).run()
         if !got.ok {
             println(f"issue-check: cannot read issue #{own}: {got.stderr.trim()}")
             process::exit(2)

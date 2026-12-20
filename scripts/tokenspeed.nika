@@ -49,7 +49,7 @@ fn ts_gap_ms() -> i64 {
 fn ts_git(root: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["-C", root.clone()]
     for a in args { all.push(a.clone()) }
-    return process::run("git", all).stdout.clone()
+    return process::command("git", all).run().stdout.clone()
 }
 
 // Code lines as `scripts/self_hosting.py` counts them.
@@ -361,7 +361,7 @@ fn ts_agent(at: fs::Root, path: String, name: String, root: String) -> TsAgent t
 fn ts_agents(at: fs::Root, location: String, root: String) -> Vec[TsAgent] throws {
     let mut found: Vec[TsAgent] = []
     if fs::metadata(location, at).is_file() {
-        let base = process::run("basename", [location.clone()]).stdout.trim().clone()
+        let base = process::command("basename", [location.clone()]).run().stdout.trim().clone()
         let stem = match base.strip_suffix(".jsonl") {
             null => base.clone(),
             cut => cut,
@@ -489,7 +489,7 @@ fn ts_progress(root: String, since: String) -> Vec[String] throws {
 }
 
 fn ts_day(end_ms: i64) -> String throws {
-    return process::run("date", ["-d", f"@{end_ms / 1000}", "+%F"]).stdout.trim().clone()
+    return process::command("date", ["-d", f"@{end_ms / 1000}", "+%F"]).run().stdout.trim().clone()
 }
 
 fn ts_short(at: fs::Root, location: String, root: String, top: String) throws {
@@ -537,10 +537,10 @@ fn main() throws {
         println("usage: nikaia run scripts/tokenspeed.nika -- AGENTS_DIR [SINCE_COMMIT] | --short DIR|FILE | --usage FILE")
         process::exit(2)
     }
-    let root = process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+    let root = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
     // `git -C` gets the top as a path relative to here, which starts with
     // text the program wrote (ADR-raw-sinks-1 D18 item 6, #3131).
-    let top = "./" + process::run("git", ["rev-parse", "--show-cdup"]).stdout.trim().clone()
+    let top = "./" + process::command("git", ["rev-parse", "--show-cdup"]).run().stdout.trim().clone()
     let named = if args[1] == "--short" || args[1] == "--usage" { if args.len() > 2 { args[2].clone() } else { "" } } else { args[1].clone() }
     let at = if named.starts_with(ts_projects() + "/") { fs::Root::Dir(ts_projects()) } else { fs::Root::Dir(".") }
     let location = ts_below(named)

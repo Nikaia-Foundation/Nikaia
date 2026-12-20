@@ -70,13 +70,13 @@ fn probe_source(file: String, parts: Vec[String]) -> String throws {
 fn probe_stale_note() -> String throws {
 	let exe = "target/fast/nikaia"
 	if !fs::exists(exe, fs::Root::Anywhere) { return "" }
-	let found = process::run(
+	let found = process::command(
 		"sh",
 		[
 			"-c",
 			f"find crates/*/src -newer {exe} -type f \\( -name '*.rs' -o -name '*.nika' \\) 2>/dev/null",
 		],
-	)
+	).run()
 	let newer: Vec[String] = found.stdout.trim().split("\n").filter(fn(l) { !l.is_empty() }).collect()
 	if newer.len() == 0 { return "" }
 	let first = newer[0].clone()
@@ -109,14 +109,14 @@ fn main() throws {
 		process::exit(2)
 	}
 	let src = probe_source(file, parts)
-	process::run("mkdir", ["-p", "target/probe"])
+	process::command("mkdir", ["-p", "target/probe"]).run()
 	fs::write("target/probe/main.nika", fs::Root::Anywhere, src)
 	let mut verb: String = "run"
 	if check { verb = "check" }
-	let out = process::run(
+	let out = process::command(
 		"sh",
 		["-c", f"NIKAIA_CACHE_LIMIT=2G target/fast/nikaia {verb} target/probe/main.nika"],
-	)
+	).run()
 	let note = probe_stale_note()
 	if note != "" { println(note) }
 	let all = out.stdout + out.stderr

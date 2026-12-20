@@ -132,7 +132,7 @@ fn main() throws {
         println("BUILD cargo build --profile fast -p nikaia (first build about 3 min, run it in the background)")
         process::exit(1)
     }
-    let out = process::run(exe, ["run", "scripts/status.nika", "--", dir.clone()])
+    let out = process::command(exe, ["run", "scripts/status.nika", "--", dir.clone()]).run()
     let lines = out.stdout.trim().split("\n").collect()
     if !out.ok || lines.len() < 3 {
         println("CI unknown (status.nika failed)")
@@ -154,7 +154,7 @@ fn main() throws {
     if batch.starts_with("CUT") { println(cycle_cap(batch.clone() + " -> SUPERVISOR")) } else { println(cycle_cap(batch.clone())) }
     let mut bump = cycle_bump(lines[2])
     if apply && ci.ends_with("green") && !batch.starts_with("NEXT") && bump.starts_with("BUMP pending") {
-        let rel = process::run(exe, ["run", "scripts/release.nika", "--", dir.clone()])
+        let rel = process::command(exe, ["run", "scripts/release.nika", "--", dir.clone()]).run()
         bump = "NO BUMP: release.nika printed nothing"
         for l in rel.stdout.trim().split("\n") {
             if l.starts_with("BUMP") { bump = cycle_cap(l.replace("BUMP ", "BUMP ").clone()) }

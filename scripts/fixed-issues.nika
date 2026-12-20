@@ -82,7 +82,7 @@ fn main() throws {
         println(f"refused: {range} reads as an option")
         process::exit(2)
     }
-    let log = process::run("git", ["log", "--reverse", "--format=%H%x00%B%x01", range])
+    let log = process::command("git", ["log", "--reverse", "--format=%H%x00%B%x01", range]).run()
     if !log.ok { process::exit(1) }
     let mut seen: Vec[i64] = []
     for entry in log.stdout.split("\x01") {

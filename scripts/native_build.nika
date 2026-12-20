@@ -12,7 +12,7 @@ use std::process
 use std::cli
 
 fn main() throws {
-    let cpus = process::run("rustc", ["--print", "target-cpus"]).stdout
+    let cpus = process::command("rustc", ["--print", "target-cpus"]).run().stdout
     let mut name: String = ""
     for line in cpus.split("\n") {
         if line.contains("native") && line.contains("(currently ") {
@@ -35,7 +35,7 @@ fn main() throws {
     }
     let dir = f"target/cpu-{name}"
     let flags = "-C\u{1f}target-cpu=" + name
-    let built = process::run("cargo", ["build", f"--profile={profile}", "-p", "nikaia"]; env: [("CARGO_ENCODED_RUSTFLAGS", flags), ("CARGO_TARGET_DIR", dir.clone())])
+    let built = process::command("cargo", ["build", f"--profile={profile}", "-p", "nikaia"]).env("CARGO_ENCODED_RUSTFLAGS", flags).env("CARGO_TARGET_DIR", dir).run()
     if !built.ok {
         println(built.stderr)
         process::exit(built.code)
