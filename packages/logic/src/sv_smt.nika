@@ -96,6 +96,10 @@ pub struct SvSmtStats {
 	/// The sampler's hints the search took (D5 of
 	/// ADR-solver-reformulation-v1).
 	hints: i64,
+	/// The runs of the equality elimination (`sv_eliminate`): those of
+	/// the search's theory checks, and across a strategy's searches those
+	/// of every search with the preprocessing's (#4286).
+	eliminations: i64,
 }
 
 fn sv_smt_stats_none() -> SvSmtStats {
@@ -120,6 +124,7 @@ fn sv_smt_stats_none() -> SvSmtStats {
 		clause_reasons: 0,
 		too_large: 0,
 		hints: 0,
+		eliminations: 0,
 	}
 }
 
@@ -137,6 +142,9 @@ fn sv_smt_stats_text(st: ref SvSmtStats) -> String {
 	}
 	if st.pb > 0 {
 		text = f"{text}, pseudo-Boolean {st.pb} (conflicts {st.pb_conflicts}, visits {st.pb_visits}, cuts {st.cuts} ({st.cuts_deleted} deleted), fallbacks {st.fallbacks}: {st.clause_reasons} at a clause's literal, {st.too_large} too large)"
+	}
+	if st.eliminations > 0 {
+		text = f"{text}, eliminations {st.eliminations}"
 	}
 	return text
 }
@@ -816,7 +824,9 @@ fn sv_smt_engine_set(
 /// under `p`: the fast paths, the preprocessing, the CDCL(T) search over
 /// `p.theory`, its SAT core taking `hints` (`SvHint`, D5 of
 /// ADR-solver-reformulation-v1): those of restart 0 before the first
-/// decision, the others at the restarts they name.
+/// decision, the others at the restarts they name. `memo` keeps the
+/// preprocessing of `cnf` for its next search and counts the eliminations
+/// (#4286).
 fn sv_smt_search_cnf(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
@@ -825,6 +835,7 @@ fn sv_smt_search_cnf(
 	cnf: ref SvCnf,
 	p: ref SvParams,
 	hints: ref Vec[SvHint],
+	mut memo: SvPreMemo,
 ) -> SvEngineRun {
 	let theory = p.theory
 	let real = cnf.query.reals.len() > 0
@@ -839,7 +850,24 @@ fn sv_smt_search_cnf(
 		ids.push(book.input(c))
 		c += 1
 	}
-	let fast = if p.fast { sv_fast(book, cnf, ids) } else { sv_fast_skip() }
+	// A search of the same query before ran the fast paths, which left it
+	// to the search, and the preprocessing: its book after them is this
+	// one's (#4286).
+	let mut pre = sv_pre_none()
+	let mut kept = false
+	if p.pre {
+		match memo.kept {
+			null => {},
+			had => {
+				if had.fast == p.fast && had.steps == p.steps {
+					book = had.book.clone()
+					pre = had.pre.clone()
+					kept = true
+				}
+			},
+		}
+	}
+	let fast = if p.fast && !kept { sv_fast(book, cnf, ids) } else { sv_fast_skip() }
 	match fast.end {
 		SvFastEnd::Unsat => return SvEngineRun {
 			driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
@@ -859,7 +887,12 @@ fn sv_smt_search_cnf(
 		},
 		SvFastEnd::Skip => {},
 	}
-	let pre = if p.pre { sv_pre(book, cnf, ids) } else { sv_pre_none() }
+	if p.pre && !kept {
+		pre = sv_pre(book, cnf, ids)
+		memo.eliminations += book.eliminations
+		book.eliminations = 0
+		memo.kept = SvPreKept { fast: p.fast, steps: p.steps, book: book.clone(), pre: pre.clone() }
+	}
 	// An elimination stopped by the step budget leaves the rest unproved:
 	// the search would only stop at its first check (#2107).
 	if book.log.over() {
@@ -1016,6 +1049,7 @@ fn sv_smt_search_cnf(
 			budget,
 		)
 	}
+	memo.eliminations += run.stats.eliminations
 	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
 	if lattice.columns.len() > 0 {
 		run.path = sv_strategy_path(run.path, f"lattice:{lattice.columns.len()}")
@@ -1113,6 +1147,7 @@ fn sv_smt_run[T: SvTh](
 		clause_reasons: s.sat.pb.stats.clause_reasons,
 		too_large: s.sat.pb.stats.too_large,
 		hints: s.hinted,
+		eliminations: s.sat.book.eliminations,
 	}
 	return match end {
 		SvSmtEnd::Unsat => SvEngineRun {
@@ -1382,9 +1417,9 @@ test "two-way disjunctions are searched with learned clauses over each theory" {
 	let out = sv_smt_test_lines(files)
 	let expected = [
 		"bits-20.smt2: simplex proved 384; fm proved 402; both proved 384",
-		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0",
+		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18",
 		"bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69",
-		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0",
+		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1404,11 +1439,11 @@ test "a congruence, a deep equality and contradicting bounds are answered before
 	let out = sv_smt_test_lines(files)
 	let expected = [
 		"threes-10.smt2: simplex proved 23; fm proved 1; both proved 23",
-		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0",
+		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1",
 		"branch-depth.smt2: simplex refuted 2/lineality+pre:l2f4; fm refuted 2/lineality+pre:l2f4; both refuted 2/lineality+pre:l2f4",
-		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
+		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1",
 		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",
-		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
+		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1446,9 +1481,9 @@ test "xor chains over formulas are summed by Gauss-Jordan elimination in the sea
 	let out = sv_smt_test_lines(files)
 	let expected = [
 		"chains-200.smt2: simplex proved 185/pre:l400f0; fm proved 185/pre:l400f0; both proved 185/pre:l400f0",
-		"  stats: conflicts 3, theory conflicts 0, lemmas 1 (repeated 0), decisions 185, restarts 0, xors 397 (propagations 0, conflicts 4)",
+		"  stats: conflicts 3, theory conflicts 0, lemmas 1 (repeated 0), decisions 185, restarts 0, xors 397 (propagations 0, conflicts 4), eliminations 2",
 		"chains-200-sat.smt2: simplex refuted 201/pre:l400f0; fm refuted 201/pre:l400f0; both refuted 201/pre:l400f0",
-		"  stats: conflicts 0, theory conflicts 0, lemmas 1 (repeated 0), decisions 198, restarts 0, xors 398 (propagations 0, conflicts 0)",
+		"  stats: conflicts 0, theory conflicts 0, lemmas 1 (repeated 0), decisions 198, restarts 0, xors 398 (propagations 0, conflicts 0), eliminations 1",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

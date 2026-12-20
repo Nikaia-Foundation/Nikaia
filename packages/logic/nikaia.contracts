@@ -5924,6 +5924,19 @@ inferred = ["result == 65536"]
 from = ["return"]
 signature = "() -> i64"
 
+[fn."sv_pre_elim_for"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["book: borrowed", "trail: borrowed"]
+signature = "(book: ref SvBook, trail: ref Vec[u32]) -> SvPreElim?"
+
+[fn."sv_pre_memo"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvPreMemo"
+
 [fn."sv_pre_none"]
 sync = "inferred"
 panics = false
@@ -6793,7 +6806,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint]) -> SvEngineRun"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
 
 [fn."sv_smt_stats_none"]
 sync = "inferred"
@@ -7029,7 +7042,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint]) -> SvEngineRun?"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun?"
 
 [fn."sv_strategy_model"]
 sync = "inferred"
@@ -7082,6 +7095,15 @@ panics = false
 touches = []
 signature = "(n: i64) -> i64"
 
+[fn."sv_strategy_stages"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "given: borrowed", "cnf: borrowed", "p: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, given: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, mut memo: SvPreMemo) -> SvEngineRun"
+
 [fn."sv_strategy_table"]
 sync = "inferred"
 panics = false
@@ -7111,7 +7133,7 @@ panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint]) -> SvEngineRun"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
 
 [fn."sv_strategy_values"]
 sync = "inferred"
@@ -8166,7 +8188,7 @@ hashes = true
 
 [type."SvBook"]
 pub = true
-fields = ["log: SvLog", "atoms: Vec[SvAtom]", "bounds: collections::BTreeMap[u32, SvBound]", "pre: collections::BTreeMap[u32, u32]", "reals: Vec[u32]"]
+fields = ["log: SvLog", "atoms: Vec[SvAtom]", "bounds: collections::BTreeMap[u32, SvBound]", "pre: collections::BTreeMap[u32, u32]", "reals: Vec[u32]", "elim: SvPreElim?", "eliminations: i64"]
 compares = true
 equates = true
 hashes = true
@@ -8571,6 +8593,26 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvPreElim"]
+pub = true
+fields = ["lits: Vec[u32]", "held: Vec[SvHeld]", "solved: Vec[SvSolved]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvPreKept"]
+fields = ["fast: bool", "steps: i64", "book: SvBook", "pre: SvPre"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvPreMemo"]
+pub = true
+fields = ["kept: SvPreKept?", "eliminations: i64"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvPreSide"]
 fields = ["value: i64", "src: SvSrc"]
 compares = true
@@ -8723,7 +8765,7 @@ hashes = true
 
 [type."SvSmtStats"]
 pub = true
-fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64", "hints: i64"]
+fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64", "hints: i64", "eliminations: i64"]
 compares = true
 equates = true
 hashes = true

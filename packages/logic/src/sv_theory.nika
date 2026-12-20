@@ -363,18 +363,33 @@ impl SvTh for SvTheory {
 		// nothing of it otherwise (#2377).
 		let mark = book.mark()
 		let mut solved: Vec[SvSolved] = []
-		if self.exact {
-			let done = sv_eliminate(held, solved, book)
-			match done {
-				SvChecked::Consistent => {},
-				SvChecked::Conflict(_) => {
-					return done
-				},
-				else => {
-					book.rewind(mark)
-					return done
-				},
-			}
+		// A trail of the unit clauses alone was eliminated by the
+		// preprocessing already: its result is taken (#4286).
+		let reused = if self.exact && self.facts.len() == 0 {
+			sv_pre_elim_for(book, self.trail)
+		} else {
+			null
+		}
+		match reused {
+			null => {
+				if self.exact {
+					let done = sv_eliminate(held, solved, book)
+					match done {
+						SvChecked::Consistent => {},
+						SvChecked::Conflict(_) => {
+							return done
+						},
+						else => {
+							book.rewind(mark)
+							return done
+						},
+					}
+				}
+			},
+			elim => {
+				held = elim.held
+				solved = elim.solved
+			},
 		}
 		let mut lins: Vec[LgLin] = []
 		for h in held {

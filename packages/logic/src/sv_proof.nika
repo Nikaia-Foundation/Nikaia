@@ -686,6 +686,13 @@ pub struct SvBook {
 	pre: collections::BTreeMap[u32, u32],
 	/// The query's real columns (ADR-270 D27).
 	reals: Vec[u32],
+	/// What the preprocessing's elimination left of the unit clauses
+	/// (`sv_pre.nika`), which the Fourier-Motzkin theory takes in place of
+	/// its own while its trail is those units (#4286).
+	elim: SvPreElim?,
+	/// The runs of `sv_eliminate` on this book, which the search's counters
+	/// carry (#4286).
+	eliminations: i64,
 }
 
 /// Where a book's log stood, which `SvBook.rewind` returns it to.
@@ -704,6 +711,8 @@ fn sv_book(query: ref SvQuery) -> SvBook? {
 		bounds: collections::BTreeMap(),
 		pre: collections::BTreeMap(),
 		reals: query.reals.clone(),
+		elim: null,
+		eliminations: 0,
 	}
 }
 

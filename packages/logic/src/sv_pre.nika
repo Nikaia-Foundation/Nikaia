@@ -43,6 +43,66 @@ fn sv_pre_none() -> SvPre {
 	return SvPre { unsat: false, lemmas: [], fixed: 0 }
 }
 
+/// What the elimination of step 1 left of the unit clauses: their
+/// literals, ascending and once each, the rows left and the columns
+/// solved. The Fourier-Motzkin theory's `check` takes them in place of an
+/// elimination of its own where its trail is those literals and it holds
+/// no fact (#4286): a literal step 3 rewrote is asserted as a bound the
+/// unit rows imply over the integers, so the trail's rows and the unit
+/// rows have the same integer points, and what is left here cites only
+/// the units and the entries this book keeps.
+pub struct SvPreElim {
+	lits: Vec[u32],
+	held: Vec[SvHeld],
+	solved: Vec[SvSolved],
+}
+
+/// The preprocessing of one query kept across its searches (#4286): the
+/// stages of `sv_strategy_run`, the lineality pass's turns and the cut
+/// families' each search the same query from a fresh book, and each ran
+/// the elimination again on the same rows (a third of SMPT's five slowest
+/// files). `kept` is the book after `sv_pre` and its result, under the
+/// parameters the book before it depends on; `eliminations` counts the
+/// runs of `sv_eliminate` of every search that took this memo.
+pub struct SvPreMemo {
+	kept: SvPreKept?,
+	eliminations: i64,
+}
+
+/// A book after `sv_pre` and what `sv_pre` gave, made with the fast paths
+/// on or off (`fast`) under the step limit `steps`: the book before
+/// `sv_pre` is the query's, its input clauses and what `sv_fast` added,
+/// so these two and the query fix it.
+struct SvPreKept {
+	fast: bool,
+	steps: i64,
+	book: SvBook,
+	pre: SvPre,
+}
+
+fn sv_pre_memo() -> SvPreMemo {
+	return SvPreMemo { kept: null, eliminations: 0 }
+}
+
+/// What the preprocessing's elimination left, where `trail` is its unit
+/// literals (in any order); `null` otherwise.
+fn sv_pre_elim_for(book: ref SvBook, trail: ref Vec[u32]) -> SvPreElim? {
+	let elim = book.elim ?? return null
+	if trail.len() != elim.lits.len() {
+		return null
+	}
+	let mut sorted = trail.clone()
+	sorted.sort()
+	let mut i = 0
+	while i < sorted.len() {
+		if sorted[i] != elim.lits[i] {
+			return null
+		}
+		i += 1
+	}
+	return elim.clone()
+}
+
 /// Whether atom `a` of `cnf` is a theory atom.
 fn sv_pre_theory_atom(cnf: ref SvCnf, a: i64) -> bool {
 	return a >= cnf.definition.len() || !cnf.definition[a]
@@ -97,6 +157,16 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 		},
 		else => return out,
 	}
+	// Kept for the theory's checks (#4286).
+	let mut lits: collections::BTreeSet[u32] = collections::BTreeSet()
+	for l in unit_lits {
+		lits.insert(l)
+	}
+	let mut ascending: Vec[u32] = []
+	for l in lits {
+		ascending.push(l)
+	}
+	book.elim = SvPreElim { lits: ascending, held: held.clone(), solved: solved.clone() }
 	// The columns' bounds at level zero, given and left by the elimination.
 	let mut lower: collections::BTreeMap[u32, SvPreSide] = collections::BTreeMap()
 	let mut upper: collections::BTreeMap[u32, SvPreSide] = collections::BTreeMap()

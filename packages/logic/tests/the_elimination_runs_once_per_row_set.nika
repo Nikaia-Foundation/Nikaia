@@ -1,0 +1,22 @@
+// SMPT's SharedMemory-PT-000005-RC-00 (status `sat`), a Petri net's state
+// equation of 274 unit rows: the stages of the strategy each searched it
+// from a fresh book, and each ran the preprocessing's equality elimination
+// again on the same rows, and the Fourier-Motzkin theory's first check a
+// third time on its trail of those same units (#4286). The preprocessing is
+// kept for the query's next search and its result taken by the theory: one
+// elimination, and the answer as before (`refuted`: the model holds in the
+// script, `sv_new_line`).
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/shared_memory_5.smt2", root)
+	let line = logic::sv_line_stats(source, "new:cases=1099511627776", true)
+	println(line.split(" ").next() ?? "")
+	for part in line.split(", ") {
+		if part.starts_with("eliminations") {
+			println(part)
+		}
+	}
+}

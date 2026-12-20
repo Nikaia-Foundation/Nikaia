@@ -155,6 +155,8 @@ pub fn sv_sat(vars: u32, log: SvLog) -> SvSat sync {
 			bounds: collections::BTreeMap(),
 			pre: collections::BTreeMap(),
 			reals: [],
+			elim: null,
+			eliminations: 0,
 		},
 	)
 }
