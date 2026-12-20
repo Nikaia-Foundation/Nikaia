@@ -2884,6 +2884,37 @@ impl EmitState {
 		return value_copy
 	}
 
+	/// `target.extend(xs.iter().cloned())` for `target.extend(xs.clone())`
+	/// (ADR-collections-v4 D4), with `.either_items()` after the `cloned()`
+	/// where the tier pass hands the copy into a mixed list (#4345).
+	fn emit_core_extend_copy[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		target: ref Expr,
+		copy: ref Expr,
+		either: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match copy {
+			Expr::MethodCall { receiver: source, .. } => {
+				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+				out.push(".extend(")
+				self.emit_core_postfix_base(world, walk, out, host, source, depth, flow, scope)
+				out.push(".iter().cloned()")
+				if either {
+					out.push(".either_items()")
+				}
+				out.push(")")
+			},
+			else => {},
+		}
+	}
+
 	fn emit_core_method_call_body[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3466,41 +3497,49 @@ impl EmitState {
 				}
 		}
 		// **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
-		// D4): the elements are the copy, and no list is built in between.
-		if name == "extend"
-			&& args.len() == 1
-			&& receiver != null
-			&& self.facts.collection_clones.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				match args[0] {
-					Expr::MethodCall { receiver: source, .. } => {
-						self.emit_core_postfix_base(
+		// D4): the elements are the copy, and no list is built in between. Into
+		// a mixed list the tier pass wraps the copy in `either_items()` (#4345),
+		// which then follows the `cloned()`.
+		if name == "extend" && args.len() == 1 && receiver != null {
+			let target = receiver ?? return
+			if self.facts.collection_clones.contains(node_key(args[0])) {
+				self.emit_core_extend_copy(
+					world,
+					walk,
+					out,
+					host,
+					target,
+					args[0],
+					false,
+					depth,
+					flow,
+					scope,
+				)
+				return
+			}
+			match args[0] {
+				Expr::MethodCall { receiver: inner, method, args: none, .. } => {
+					if none.len() == 0
+						&& emit_text(world, method) == "either_items"
+						&& self.facts.collection_clones.contains(node_key(inner)) {
+						self.emit_core_extend_copy(
 							world,
 							walk,
 							out,
 							host,
 							target,
+							inner,
+							true,
 							depth,
 							flow,
 							scope,
 						)
-						out.push(".extend(")
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							source,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(".iter().cloned())")
 						return
-					},
-					else => {},
-				}
+					}
+				},
+				else => {},
 			}
+		}
 		// **An append proved within the list's room** (ADR-prover-checks-v2
 		// D13): `proven::push` and `proven::extend`, without the growth path.
 		// What is appended is made first, so the list is not read while it

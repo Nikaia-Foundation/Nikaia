@@ -9454,8 +9454,12 @@ fn put_into_container(
 		// **Items of a walk going into a mixed list are handed over each**
 		// (ADR-text-representation-v2 D16, #4323), as a `collect` into it
 		// hands them: `out.extend(xs.iter().map(fn(k) { k.clone() }))` beside
-		// a `push` of static text puts text of its own into `EitherText`.
-		if plain_string(ask.names, ty.generics[0]) && walks_items(args[0], ask) {
+		// a `push` of static text puts text of its own into `EitherText`. So
+		// does a copy of a list this walk does not link (`known.clone()` of a
+		// `ref Vec[String]`, #4345), which `extend` takes item by item
+		// (ADR-collections-v4 D4).
+		if plain_string(ask.names, ty.generics[0])
+			&& (walks_items(args[0], ask) || a_list_copy(args[0], ask)) {
 			let word = seen(place.owner, [0], walk)
 			if walk.in_hole && walk.hole_text < 0 {
 				walk.flows.unwrappable.insert(word)
@@ -9485,6 +9489,16 @@ fn walks_items(value: ref Expr, ask: ref TierAsk) -> bool {
 				|| name == "chain"
 				|| name == "flat_map"
 		}
+		else => false,
+	}
+}
+
+/// Whether a value is a copy of a list, `xs.clone()`: what `extend` takes
+/// item by item (ADR-collections-v4 D4), as it takes a walk.
+fn a_list_copy(value: ref Expr, ask: ref TierAsk) -> bool {
+	return match value {
+		Expr::MethodCall { method, args, .. } => args.len() == 0
+			&& ask.names.resolve(method) == "clone",
 		else => false,
 	}
 }

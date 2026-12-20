@@ -5812,7 +5812,7 @@ pub(crate) fn put_into_container(place: &Declaring, method: &str, args: &[Expr],
     flow_value(&going_into(&place.owner, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, vec![0], wrap), Some(unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) }), &kinds, ask, walk);
     if method == "extend" && args.len() == 1 {
         extended_from(place, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask, walk);
-        if plain_string(ask.names, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }) && walks_items(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask) {
+        if plain_string(ask.names, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }) && (walks_items(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask) || a_list_copy(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask)) {
             let word = seen(&place.owner, &vec![0], walk);
             if walk.in_hole && walk.hole_text < 0 { walk.flows.unwrappable.insert(word); } else if mixed_at(&word, walk) { hand_value_over(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, Hand::Items, walk); }
         }
@@ -5826,6 +5826,13 @@ pub(crate) fn walks_items(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
             let name = ask.names.resolve(method);
             name == "iter" || name == "into_iter" || name == "map" || name == "filter_map" || name == "filter" || name == "cloned" || name == "rev" || name == "skip" || name == "take" || name == "step_by" || name == "chain" || name == "flat_map"
         },
+        _ => false,
+    }
+}
+
+pub(crate) fn a_list_copy(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    match value {
+        Expr::MethodCall { method, args, .. } => { let method = *method; args.is_empty() && ask.names.resolve(method) == "clone" },
         _ => false,
     }
 }
@@ -8445,7 +8452,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_448765 = nikaia_std::tether::Keep::new();
+    let __keep_449316 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
