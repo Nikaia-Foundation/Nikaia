@@ -15,8 +15,18 @@
 // object, its methods functions of `<Struct>` taking it first; an `enum` a
 // frozen object of numbers; `null` the absent value. A trap is `E_PANICKED`
 // with what the panic hook wrote, its `.nika` site with it, and every later
-// call throws the same until `shutdown()` and `init()` (D35). A callback does
-// not cross into a module yet: its entry throws, naming itself.
+// call throws the same until `shutdown()` and `init()` (D35). A callback
+// (D20) is a JavaScript function: the module calls it through an import of
+// its shape, which `load()` supplies, and the `.js` hands the entry point that
+// import's address and a number naming the function for the call.
+
+/// One shape of callback the module calls back through: the kinds of what it
+/// lends (`text`, or a converter's name), and what it answers (`""` for none).
+pub struct CxJsBack {
+	pub key: String,
+	pub kinds: Vec[String],
+	pub result: String,
+}
 
 /// The `.js` and `.d.ts` of one library, gathered entry by entry.
 pub struct CxWasmJs {
@@ -35,6 +45,8 @@ pub struct CxWasmJs {
 	/// Per `extern` struct: its methods, `name: function`, and their declarations.
 	pub methods: Vec[(String, String)],
 	pub method_types: Vec[(String, String)],
+	/// The callback shapes, each the import `__nikaia_back_<place>`.
+	pub backs: Vec[CxJsBack],
 }
 
 /// Words a parameter of the `.d.ts` may not be called.
@@ -82,6 +94,31 @@ fn cx_js_scalar_size(kind: ref String) -> i64 {
 		return 1
 	}
 	return 4
+}
+
+/// The Rust type of a value a callback lends or answers, by its converter.
+fn cx_js_rust(kind: ref String) -> String {
+	if kind == "scalar" {
+		return "u32"
+	}
+	return kind.clone()
+}
+
+/// What a callback's import makes of a value the module lends it.
+fn cx_js_lent(kind: ref String, value: ref String) -> String {
+	if kind == "text" {
+		return f"$text({value}, {value}_len)"
+	}
+	if kind == "i64" {
+		return f"$number({value})"
+	}
+	if kind == "bool" {
+		return f"{value} !== 0"
+	}
+	if kind == "scalar" {
+		return f"String.fromCodePoint({value} >>> 0)"
+	}
+	return value.clone()
 }
 
 /// The TypeScript of a value crossing by value: what it takes, what it gives.
@@ -348,7 +385,85 @@ impl CxWasmJs {
 			constructor_types: [],
 			methods: [],
 			method_types: [],
+			backs: [],
 		}
+	}
+
+	/// The import a callback of this shape is called through: its place.
+	fn back_slot(ref mut self, kinds: Vec[String], result: String) -> i64 {
+		let key = f"{kinds.join(",")}>{result}"
+		let mut at = 0
+		while at < self.backs.len() {
+			if self.backs[at].key == key {
+				return at
+			}
+			at += 1
+		}
+		self.backs.push(CxJsBack { key: key, kinds: kinds, result: result })
+		return self.backs.len() - 1
+	}
+
+	/// **The module's side of the callbacks** (D20, D22): per shape, the
+	/// import the `.js` supplies, and an export handing its address, which is
+	/// what an entry point takes as the function pointer.
+	pub fn rust(ref self) -> String {
+		let mut out: String = ""
+		let mut at = 0
+		for back in self.backs {
+			let mut params: Vec[String] = []
+			let mut number = 0
+			for kind in back.kinds {
+				if kind == "text" {
+					params.push(f"a{number}: *const u8, a{number}_len: usize")
+				} else {
+					params.push(f"a{number}: {cx_js_rust(kind)}")
+				}
+				number += 1
+			}
+			params.push("ctx: *mut std::ffi::c_void")
+			let mut answer: String = ""
+			if !back.result.is_empty() {
+				answer = f" -> {cx_js_rust(back.result)}"
+			}
+			out.push_str(f"\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A callback of one shape: the `.js` supplies it in `load()` and calls the\n    /// host's function `ctx` names through it (ADR-284 D20, D22).\n    fn __nikaia_back_{at}({params.join(", ")}){answer};\n}}\n\n/// The address of `__nikaia_back_{at}`, which the `.js` hands an entry point as\n/// its callback (ADR-284 D22).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_back_{at}_at() -> usize {{\n    __nikaia_back_{at} as *const () as usize\n}}\n")
+			at += 1
+		}
+		return out
+	}
+
+	/// The imports `load()` supplies: per callback shape, the function that
+	/// decodes what the module lends, calls the host's function and hands its
+	/// answer back.
+	fn imports(ref self) -> String {
+		let mut lines: Vec[String] = []
+		let mut at = 0
+		for back in self.backs {
+			let mut params: Vec[String] = []
+			let mut handed: Vec[String] = []
+			let mut number = 0
+			for kind in back.kinds {
+				params.push(f"a{number}")
+				if kind == "text" {
+					params.push(f"a{number}_len")
+				}
+				handed.push(cx_js_lent(kind, f"a{number}"))
+				number += 1
+			}
+			params.push("ctx")
+			let called = f"fn({handed.join(", ")})"
+			let mut zero: String = "undefined"
+			let mut run = f"(fn) => {{\n      {called};\n    }}"
+			if !back.result.is_empty() {
+				zero = "0"
+				if back.result == "i64" {
+					zero = "0n"
+				}
+				run = f"(fn) => $IN.{back.result}({called}, 'the callback\\'s result')"
+			}
+			lines.push(f"  __nikaia_back_{at}: ({params.join(", ")}) => $back(ctx, {zero}, {run}),")
+			at += 1
+		}
+		return f"const $IMPORTS = {{ nikaia: {{\n{lines.join("\n")}\n}} }};\n"
 	}
 
 	/// One entry point: a function, or a handle's constructor, method or
@@ -472,9 +587,43 @@ impl CxWasmJs {
 					args.push(f"n{at}")
 					typed.push(f"{shown}: ArrayLike<{ty_name}>")
 				},
-				CxIn::Callback { .. } => {
-					refused = f"`{written}` takes a callback (`{name}`), which a WebAssembly module does not cross yet"
-					typed.push(f"{shown}: never")
+				CxIn::Callback { lent, result } => {
+					// **A JavaScript function** (D20): the import of its shape is
+					// the function pointer, and its number for this call the
+					// context the module hands back.
+					let mut kinds: Vec[String] = []
+					let mut handed: Vec[String] = []
+					let mut number = 0
+					for part in lent {
+						match part {
+							CxLent::Value(shape) => {
+								let kind = cx_node_scalar(shape)
+								handed.push(f"a{number}: {cx_js_ts_value(kind)}")
+								kinds.push(kind)
+							},
+							CxLent::Choice(which) => {
+								kinds.push("i32")
+								handed.push(f"a{number}: {ctx.plains[which].name}")
+							},
+							CxLent::Text => {
+								kinds.push("text")
+								handed.push(f"a{number}: string")
+							},
+						}
+						number += 1
+					}
+					let mut answer: String = ""
+					let mut answer_type: String = "void"
+					if result != null {
+						let shape = result ?? continue
+						answer = cx_node_scalar(shape)
+						answer_type = cx_js_ts_value(answer)
+					}
+					let slot = self.back_slot(kinds, answer)
+					steps.push(f"const b{at} = s.back({value}, {said});")
+					args.push(f"$wasm.__nikaia_back_{slot}_at()")
+					args.push(f"b{at}")
+					typed.push(f"{shown}: ({handed.join(", ")}) => {answer_type}")
 				},
 			}
 		}
@@ -635,6 +784,7 @@ impl CxWasmJs {
 		}
 		let mut js = f"// GENERATED by `nikaia build` for {stem}.wasm, from the ledger {digest}. Do not edit.\n// The library as an ES module (ADR-284 D22): `await load(fetch('{stem}.wasm'))`, then call it.\n\nconst $UPPER = '{upper}';\nconst $NAMES = new Map([\n  {statuses.join(",\n  ")},\n]);\nconst $ERRNOS = new Set([{errnos.join(", ")}]);\n"
 		js.push_str(cx_wasm_js_runtime(prefix))
+		js.push_str(self.imports())
 		let mut dts = f"// GENERATED by `nikaia build` for {stem}.wasm, from the ledger {digest}. Do not edit.\n\n/** What a call throws: `code` names the status (ADR-284 D7, D33). */\nexport interface NikaiaError extends Error {{\n  readonly code: string;\n  readonly status: number;\n  readonly errno?: number;\n}}\n\nexport function load(\n  source: Response | PromiseLike<Response> | ArrayBuffer | ArrayBufferView | WebAssembly.Module,\n): Promise<typeof import('./{stem}.js')>;\nexport function init(): void;\nexport function shutdown(): void;\n"
 		let mut library: Vec[String] = ["load", "init", "shutdown"]
 		let mut exports: Vec[String] = []

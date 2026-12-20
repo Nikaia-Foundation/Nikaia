@@ -245,6 +245,8 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         let (made_js, made_dts) = build.wasm_js.module(package, prefix, &ctx, &held);
         js = made_js;
         dts = made_dts;
+        let backs = build.wasm_js.rust();
+        build.rust.push_str(&backs);
     }
     if build.declarations.is_empty() { return Ok(None); }
     Ok(Some(CxExported { rust: build.rust, header, python, node, java, js, dts }))

@@ -1027,6 +1027,20 @@ where it is exact and a `bigint` where it is not, an absent value as `null`, an
 is thrown as an `Error` whose `code` is the header's name, such as
 `VCFCHECK_E_NEGATIVE`, and whose message is the library's last error.
 
+An entry point that takes a callback (`each: fn(ref String) -> bool sync`,
+the stream of [ADR-284](adr/adr-284.md) D20) takes a JavaScript function, which
+the `.js` calls once per item with the item decoded as above, text as a
+`string`; its `false` ends the stream (D21), and the `.d.ts` declares its
+type, `(a0: string) => boolean`. The module reaches the function through an
+import of the callback's shape, which `load` supplies: a WebAssembly module
+calls no function it was not given. What the callback throws, or an answer of
+the wrong type, ends the stream, and the call throws it once the module has
+returned, as Node's binding does:
+
+```js
+vcfcheck.words('a b c', (word) => { console.log(word); return word !== 'b'; });  // a, b
+```
+
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
 `<PREFIX>_E_PANICKED` and the message and `.nika` site the panic hook wrote

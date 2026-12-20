@@ -2,6 +2,13 @@
 // Edit cexport_wasm_js.nika in the directory above, not this file.
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CxJsBack {
+    pub key: String,
+    pub kinds: Vec<String>,
+    pub result: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxWasmJs {
     pub functions: Vec<String>,
     pub exported: Vec<(String, String)>,
@@ -12,6 +19,7 @@ pub struct CxWasmJs {
     pub constructor_types: Vec<(String, String)>,
     pub methods: Vec<(String, String)>,
     pub method_types: Vec<(String, String)>,
+    pub backs: Vec<CxJsBack>,
 }
 
 #[inline(always)]
@@ -28,6 +36,19 @@ pub(crate) fn cx_js_scalar_size(kind: &str) -> i64 {
     if kind == "i64" || kind == "f64" { return 8; }
     if kind == "u8" || kind == "bool" { return 1; }
     4
+}
+
+pub(crate) fn cx_js_rust(kind: &str) -> String {
+    if kind == "scalar" { return String::from("u32"); }
+    nikaia_std::block::Text::from(kind.to_string())
+}
+
+pub(crate) fn cx_js_lent(kind: &str, value: &str) -> String {
+    if kind == "text" { return format!("$text({}, {}_len)", value, value); }
+    if kind == "i64" { return format!("$number({})", value); }
+    if kind == "bool" { return format!("{} !== 0", value); }
+    if kind == "scalar" { return format!("String.fromCodePoint({} >>> 0)", value); }
+    nikaia_std::block::Text::from(value.to_string())
 }
 
 pub(crate) fn cx_js_ts_value(kind: &str) -> String {
@@ -221,7 +242,65 @@ pub(crate) fn cx_js_record(record: &CxRecord, ctx: &CxCtx) -> (String, String) {
 }
 
 impl CxWasmJs {
-    pub fn empty() -> CxWasmJs { CxWasmJs { functions: vec![], exported: vec![], declared: vec![], members: vec![], typed: vec![], constructors: vec![], constructor_types: vec![], methods: vec![], method_types: vec![] } }
+    pub fn empty() -> CxWasmJs { CxWasmJs { functions: vec![], exported: vec![], declared: vec![], members: vec![], typed: vec![], constructors: vec![], constructor_types: vec![], methods: vec![], method_types: vec![], backs: vec![] } }
+    #[inline(always)]
+    pub(crate) fn back_slot(&mut self, kinds: Vec<String>, result: String) -> i64 {
+        let key = format!("{}>{}", nikaia_std::block::Text::from(kinds.join(",")), result);
+        let mut at: i64 = 0;
+        while ((at) as usize) < self.backs.len() {
+            if unsafe { nikaia_std::proven::read(&self.backs, (at) as usize) }.key == key { return at; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        self.backs.push(CxJsBack { key, kinds, result });
+        unsafe { nikaia_std::proven::sub::<i64>(self.backs.len() as i64, 1) }
+    }
+    pub fn rust(&self) -> String {
+        let mut out: String = String::from("");
+        let mut at = 0;
+        for back in self.backs.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            let mut number = 0;
+            for kind in back.kinds.iter() {
+                if kind == "text" { params.push_in(format!("a{}: *const u8, a{}_len: usize", number, number), nikaia_std::block::place::Block); } else { params.push_in(format!("a{}: {}", number, cx_js_rust(kind)), nikaia_std::block::place::Block); }
+                number += 1;
+            }
+            params.push_in(String::from("ctx: *mut std::ffi::c_void"), nikaia_std::block::place::Turn);
+            let mut answer: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+            if !back.result.is_empty() { answer = format!(" -> {}", cx_js_rust(&back.result)); }
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A callback of one shape: the `.js` supplies it in `load()` and calls the\n    /// host's function `ctx` names through it (ADR-284 D20, D22).\n    fn __nikaia_back_{}({}){};\n}}\n\n/// The address of `__nikaia_back_{}`, which the `.js` hands an entry point as\n/// its callback (ADR-284 D22).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_back_{}_at() -> usize {{\n    __nikaia_back_{} as *const () as usize\n}}\n", at, nikaia_std::block::Text::from(params.join(", ")), answer, at, at, at)); };
+            at += 1;
+        }
+        out
+    }
+    pub(crate) fn imports(&self) -> String {
+        let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut at = 0;
+        for back in self.backs.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+            let mut number = 0;
+            for kind in back.kinds.iter() {
+                params.push_in(format!("a{}", number), nikaia_std::block::place::Block);
+                if kind == "text" { params.push_in(format!("a{}_len", number), nikaia_std::block::place::Block); }
+                handed.push_in(cx_js_lent(kind, &format!("a{}", number)), nikaia_std::block::place::Block);
+                number += 1;
+            }
+            params.push_in(String::from("ctx"), nikaia_std::block::place::Turn);
+            let called = format!("fn({})", nikaia_std::block::Text::from(handed.join(", ")));
+            let mut zero: &'static str = "undefined"; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+            let mut run = format!("(fn) => {{\n      {};\n    }}", called); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+            if !back.result.is_empty() {
+                zero = "0";
+                if back.result == "i64" { zero = "0n"; }
+                run = format!("(fn) => $IN.{}({}, 'the callback\\'s result')", back.result, called);
+            }
+            lines.push_in(format!("  __nikaia_back_{}: ({}) => $back(ctx, {}, {}),", at, nikaia_std::block::Text::from(params.join(", ")), zero, run), nikaia_std::block::place::Block);
+            at += 1;
+        }
+        format!("const $IMPORTS = {{ nikaia: {{\n{}\n}} }};\n", nikaia_std::block::Text::from(lines.join("\n")))
+    }
     pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool) {
         let by_value = entry.of_a_record(&ctx.records);
         let owner_name = match entry.owner.as_ref() {
@@ -239,7 +318,7 @@ impl CxWasmJs {
         #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         #[allow(unused_mut)] let mut args: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;
         #[allow(unused_mut)] let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
-        let mut refused: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut typed = typed;
+        let mut refused: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
         if entry.receiver.is_some() && owner_name.is_some() {
             params.push_in(String::from("self"), nikaia_std::block::place::Block);
             if by_value {
@@ -250,6 +329,7 @@ impl CxWasmJs {
         }
         let mut place: i64 = 0;
         while ((place) as usize) < entry.arg_names.len() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (place) as usize) }).to_string());
             let ty = (*(&entry.arg_types[(place) as usize])).clone();
             let at: i64 = place;
@@ -317,9 +397,41 @@ impl CxWasmJs {
                     args.push(format!("n{}", at));
                     typed.push_in(format!("{}: ArrayLike<{}>", shown, ty_name), nikaia_std::block::place::Block);
                 },
-                CxIn::Callback { .. } => {
-                    refused = Some(format!("`{}` takes a callback (`{}`), which a WebAssembly module does not cross yet", written, name));
-                    typed.push_in(format!("{}: never", shown), nikaia_std::block::place::Block);
+                CxIn::Callback { ref lent, result } => {
+                    #[allow(unused_mut)] let mut kinds: Vec<String> = vec![];
+                    #[allow(unused_mut)] let mut handed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds;
+                    let mut number = 0;
+                    for part in lent.iter() {
+                        match part {
+                            CxLent::Value(shape) => {
+                                let kind = cx_node_scalar(shape);
+                                handed.push_in(format!("a{}: {}", number, cx_js_ts_value(&kind)), nikaia_std::block::place::Block);
+                                kinds.push(kind);
+                            },
+                            CxLent::Choice(which) => {
+                                let which = *which;
+                                kinds.push(String::from("i32"));
+                                handed.push_in(format!("a{}: {}", number, (&ctx.plains[nikaia_std::index::at(which)]).name), nikaia_std::block::place::Block);
+                            },
+                            CxLent::Text => {
+                                kinds.push(String::from("text"));
+                                handed.push_in(format!("a{}: string", number), nikaia_std::block::place::Block);
+                            },
+                        }
+                        number += 1;
+                    }
+                    let mut answer: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds;
+                    let mut answer_type: String = String::from("void"); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
+                    if result.is_some() {
+                        let shape = match result { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        answer = cx_node_scalar(&shape);
+                        answer_type = cx_js_ts_value(&answer);
+                    }
+                    let slot = self.back_slot(kinds, answer);
+                    steps.push_in(format!("const b{} = s.back({}, {});", at, value, said), nikaia_std::block::place::Block);
+                    args.push(format!("$wasm.__nikaia_back_{}_at()", slot));
+                    args.push(format!("b{}", at));
+                    typed.push_in(format!("{}: ({}) => {}", shown, nikaia_std::block::Text::from(handed.join(", ")), answer_type), nikaia_std::block::place::Block);
                 },
             }
         }
@@ -440,6 +552,7 @@ impl CxWasmJs {
         }
         let mut js = format!("// GENERATED by `nikaia build` for {}.wasm, from the ledger {}. Do not edit.\n// The library as an ES module (ADR-284 D22): `await load(fetch('{}.wasm'))`, then call it.\n\nconst $UPPER = '{}';\nconst $NAMES = new Map([\n  {},\n]);\nconst $ERRNOS = new Set([{}]);\n", stem, digest, stem, upper, nikaia_std::block::Text::from(statuses.join(",\n  ")), nikaia_std::block::Text::from(errnos.join(", ")));
         js.push_str(&cx_wasm_js_runtime(prefix));
+        js.push_str(&self.imports());
         let mut dts = format!("// GENERATED by `nikaia build` for {}.wasm, from the ledger {}. Do not edit.\n\n/** What a call throws: `code` names the status (ADR-284 D7, D33). */\nexport interface NikaiaError extends Error {{\n  readonly code: string;\n  readonly status: number;\n  readonly errno?: number;\n}}\n\nexport function load(\n  source: Response | PromiseLike<Response> | ArrayBuffer | ArrayBufferView | WebAssembly.Module,\n): Promise<typeof import('./{}.js')>;\nexport function init(): void;\nexport function shutdown(): void;\n", stem, digest, stem);
         #[allow(unused_mut)] let mut library: Vec<String> = nikaia_std::block::List::from_array_in([String::from("load"), String::from("init"), String::from("shutdown")], nikaia_std::block::place::Block);
         let mut exports: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut library = library;

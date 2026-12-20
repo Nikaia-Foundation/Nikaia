@@ -1,0 +1,170 @@
+/// An entry point of a `wasm32-unknown` c-library that takes a callback (the
+/// stream of ADR-284 D20) takes a JavaScript function from its `.js`: the
+/// module calls it through an import `load()` supplies, once per item, with
+/// text as a `string`, and its `false` ends the stream (D21). What it throws
+/// ends the call and is thrown by it; the `.d.ts` declares the function's
+/// type, and `tsc --strict` accepts a caller (D22, D23, #4239). Where node or
+/// the target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub extern fn words(text: ref String, each: fn(ref String) -> bool sync) sync {",
+		"\tfor word in text.split(\" \") {",
+		"\t\tif !each(word) { return }",
+		"\t}",
+		"}",
+		"",
+		"pub extern fn lines(data: Bytes, each: fn(i64, i64) -> bool sync) -> i64 sync {",
+		"\tlet mut n = 0",
+		"\tlet mut length = 0",
+		"\tfor b in data {",
+		"\t\tif b == 10 {",
+		"\t\t\tn = n + 1",
+		"\t\t\tif !each(n, length) { return n }",
+		"\t\t\tlength = 0",
+		"\t\t} else {",
+		"\t\t\tlength = length + 1",
+		"\t\t}",
+		"\t}",
+		"\treturn n",
+		"}",
+		"",
+		"pub enum Mood {",
+		"\tCalm,",
+		"\tLoud,",
+		"}",
+		"",
+		"pub extern fn tally(count: i64, each: fn(i64, bool, scalar, Mood) -> i64 sync) -> i64 sync {",
+		"\tlet mut sum = 0",
+		"\tlet mut i = 0",
+		"\twhile i < count {",
+		"\t\tlet mood = if i % 2 == 0 { Mood::Calm } else { Mood::Loud }",
+		"\t\tsum = sum + each(i * 1000000000000, i % 2 == 0, 'é', mood)",
+		"\t\ti = i + 1",
+		"\t}",
+		"\treturn sum",
+		"}",
+		"",
+		"pub extern fn ticks(count: i64, each: fn(f64) sync) sync {",
+		"\tlet mut i = 0",
+		"\twhile i < count {",
+		"\t\teach(0.5)",
+		"\t\ti = i + 1",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as vcf from './target/nikaia/c-library/vcf.js';",
+		"await vcf.load(readFile('target/nikaia/c-library/vcf.wasm'));",
+		"const seen = [];",
+		"vcf.words('a b c', (w) => { seen.push(w); return true; });",
+		"console.log('words: ' + seen.join(' '));",
+		"seen.length = 0;",
+		"vcf.words('a b c', (w) => { seen.push(w); return w !== 'b'; });",
+		"console.log('stopped after b: ' + seen.join(' '));",
+		"const got = [];",
+		"const n = vcf.lines(new TextEncoder().encode(['één', 'twee', 'drie', ''].join(String.fromCharCode(10))), (at, length) => { got.push(at + ':' + length); return at < 2; });",
+		"console.log('lines: ' + got.join(' ') + ', returned ' + n);",
+		"const moods = [];",
+		"const sum = vcf.tally(3, (big, even, ch, mood) => { moods.push(typeof big + ' ' + even + ' ' + ch + ' ' + (mood === vcf.Mood.Loud ? 'loud' : 'calm')); return 1n; });",
+		"console.log('tally: ' + sum + '; ' + moods.join(', '));",
+		"let ticks = 0;",
+		"vcf.ticks(4, (x) => { ticks += x; });",
+		"console.log('ticks: ' + ticks);",
+		"seen.length = 0;",
+		"try { vcf.words('a b c', (w) => { seen.push(w); if (w === 'b') { throw new Error('no b'); } return true; }); } catch (e) { console.log('thrown: ' + e.message + ' after ' + seen.join(' ')); }",
+		"try { vcf.words('a b c', (w) => 'yes'); } catch (e) { console.log('thrown: ' + e.message); }",
+		"try { vcf.words('a b c', 'each'); } catch (e) { console.log('thrown: ' + e.message); }",
+		"console.log('after: ' + vcf.lines(new Uint8Array([120, 10]), () => true));",
+		"vcf.shutdown();",
+	]
+	return lines.join("\n")
+}
+
+fn caller() -> String {
+	let lines: Vec[String] = [
+		"import * as vcf from './target/nikaia/c-library/vcf.js';",
+		"const n: number | bigint = vcf.lines(new Uint8Array(0), (at: number | bigint, length: number | bigint): boolean => length > 0);",
+		"vcf.words('a', (w: string) => w.length > 0);",
+		"vcf.ticks(1, (x: number) => {});",
+		"vcf.tally(1, (big, even, ch, mood) => (even && ch === 'x' && mood === vcf.Mood.Calm ? 1 : 0) + Number(big));",
+		"console.log(n);",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"vcf\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+	let js = process::run("grep", ["-c", "does not cross yet", "target/nikaia/c-library/vcf.js"]; dir: dir)
+	println(f"does not cross yet: {js.stdout.trim()}")
+	let declared = process::run("grep", ["-o", "export function words.*", "target/nikaia/c-library/vcf.d.ts"]; dir: dir)
+	print(declared.stdout)
+	if process::run("sh", ["-c", "command -v tsc"]).code != 0 {
+		println("tsc: not installed")
+		return
+	}
+	fs::write("caller.ts", tmp, caller())
+	let typed = process::run(
+		"tsc",
+		["--strict", "--noEmit", "--target", "es2022", "--module", "es2022", "--moduleResolution", "bundler", "--allowJs", "false", "caller.ts"];
+		dir: dir,
+	)
+	println(f"tsc --strict: exit {typed.code}")
+	if typed.code != 0 {
+		print(typed.stdout)
+	}
+}

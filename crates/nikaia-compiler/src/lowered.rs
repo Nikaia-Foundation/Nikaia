@@ -3321,7 +3321,7 @@ pub mod cexport_python {
 }
 pub mod cexport_wasm_js {
     #[allow(unused_imports)]
-    pub use super::{CxWasmJs};
+    pub use super::{CxJsBack, CxWasmJs};
 }
 pub mod cexport_wasm_js_text {}
 pub mod check_access {
@@ -4187,4 +4187,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e535456af2c90acfbf6be44b11f4fc58bf4ea7e015a543ee303a03719f2b4d77";
+pub const LOWERED_DIGEST: &str = "f23bd856faec7cdafca2a2dfc0a850c6d9b583da3ff7129df1d962739960e70e";

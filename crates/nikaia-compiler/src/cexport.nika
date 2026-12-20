@@ -416,6 +416,9 @@ pub fn cx_export(
 		let (made_js, made_dts) = build.wasm_js.module(package, prefix, ctx, held)
 		js = made_js
 		dts = made_dts
+		// The imports a callback is called through (D20, D22).
+		let backs = build.wasm_js.rust()
+		build.rust.push_str(backs)
 	}
 	if build.declarations.is_empty() {
 		return null

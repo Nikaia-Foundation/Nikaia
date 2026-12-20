@@ -37,6 +37,38 @@ function $bytesAt(at, length) {
   return new Uint8Array($wasm.memory.buffer, at, length);
 }
 
+// An `i64` a callback is lent: a number where it is a safe integer, a bigint beyond.
+function $number(value) {
+  return value >= -$SAFE && value <= $SAFE ? Number(value) : value;
+}
+
+// Text the module lends a callback, read before the callback runs.
+function $text(at, length) {
+  return $DECODER.decode($bytesAt(at >>> 0, length >>> 0));
+}
+
+// The JavaScript functions the calls running now hand as callbacks, by the
+// number the module hands back as their context (ADR-284 D20, D22).
+const $BACKS = new Map();
+let $backs = 0;
+
+// A callback's import: the function its context names, called with what the
+// module lent, its answer handed back. What it throws ends the stream (`zero`
+// is false, and every later item gets it without a call) and is thrown by the
+// call once the module returns, as Node's binding does (ADR-284 D21, D28).
+function $back(ctx, zero, run) {
+  const back = $BACKS.get(ctx);
+  if (back === undefined || back.scope.failed !== null) {
+    return zero;
+  }
+  try {
+    return run(back.fn);
+  } catch (error) {
+    back.scope.failed = { error };
+    return zero;
+  }
+}
+
 function $wrong(name, wanted) {
   return new TypeError(name + ': wanted ' + wanted);
 }
@@ -76,6 +108,26 @@ function $stopped() {
 class $Scope {
   constructor() {
     this.held = [];
+    this.backs = [];
+    this.failed = null;
+  }
+
+  // A JavaScript function as a callback: its number for this call.
+  back(value, name) {
+    if (typeof value !== 'function') {
+      throw $wrong(name, 'a function');
+    }
+    $backs = $backs >= 0x7fffffff ? 1 : $backs + 1;
+    $BACKS.set($backs, { fn: value, scope: this });
+    this.backs.push($backs);
+    return $backs;
+  }
+
+  unback() {
+    for (const ctx of this.backs) {
+      $BACKS.delete(ctx);
+    }
+    this.backs = [];
   }
 
   alloc(size, align) {
@@ -290,8 +342,9 @@ function $call(body) {
   }
   const scope = new $Scope();
   let trapped = false;
+  let result;
   try {
-    return body(scope);
+    result = body(scope);
   } catch (error) {
     if (error instanceof WebAssembly.RuntimeError) {
       trapped = true;
@@ -300,12 +353,21 @@ function $call(body) {
       panicked.cause = error;
       throw panicked;
     }
+    if (scope.failed !== null) {
+      throw scope.failed.error;
+    }
     throw error;
   } finally {
+    scope.unback();
     if (!trapped) {
       scope.free();
     }
   }
+  // A callback that threw: the call throws what it threw.
+  if (scope.failed !== null) {
+    throw scope.failed.error;
+  }
+  return result;
 }
 
 // A handle is an offset wrapped in its class, freed by close() or, where the
@@ -380,7 +442,7 @@ export function init() {
     throw $failure(-3, 'the library is not loaded: load() starts it');
   }
   if (!$running) {
-    $start(new WebAssembly.Instance($compiled, {}));
+    $start(new WebAssembly.Instance($compiled, $IMPORTS));
   }
 }
 
@@ -429,13 +491,15 @@ export async function load(source) {
     }
     module = await WebAssembly.compile(from);
   }
-  const wanted = WebAssembly.Module.imports(module).map((one) => one.module + '.' + one.name);
+  const wanted = WebAssembly.Module.imports(module)
+    .filter((one) => !Object.hasOwn($IMPORTS[one.module] ?? {}, one.name))
+    .map((one) => one.module + '.' + one.name);
   if (wanted.length > 0) {
     throw new Error('load: the module imports ' + wanted.join(', ') + ', which this .js does not offer');
   }
   shutdown();
   $compiled = module;
-  $start(await WebAssembly.instantiate(module, {}));
+  $start(await WebAssembly.instantiate(module, $IMPORTS));
   return $LIBRARY;
 }
 ";
