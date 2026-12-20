@@ -1,0 +1,12 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 16865
+BACKUP 3325d310 and docs/briefs/bv pushed to drive-backup/bv
+QUEUED-FLAG +#4249
+BINS 3325d31096b0 made
+WATCH the driver 16865 ended with the container (uptime 47 s, its pid file 486 s old): started again
+STARTED 763
+RESUME 3325d310 from drive-backup/bv: 0 commits, 0 lane files
+BACKUP 3325d310 and docs/briefs/bv pushed to drive-backup/bv
+builder done fadb448f report /home/user/nikaia/docs/briefs/bv/issue-4249.md.report.md cost 6.155296599999999 turns 100
+FOUND issue-4249: Found: A fresh build of the compiler with rustc 1.100.1 accepts a use after a move that NK2105 refuses with rustc 1.97.0: tests/compiler/tes...
+FILED #4268 issue-4249
