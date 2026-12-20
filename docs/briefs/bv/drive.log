@@ -1,0 +1,8 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 16865
+BACKUP 3325d310 and docs/briefs/bv pushed to drive-backup/bv
+QUEUED-FLAG +#4249
+BINS 3325d31096b0 made
+WATCH the driver 16865 ended with the container (uptime 47 s, its pid file 486 s old): started again
+STARTED 763
+RESUME 3325d310 from drive-backup/bv: 0 commits, 0 lane files
