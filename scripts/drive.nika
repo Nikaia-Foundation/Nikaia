@@ -608,7 +608,7 @@ fn drive_restart(line: String) throws {
 // absolute path, or "" with the reason printed.
 fn drive_child_exe() -> String throws {
 	// Named from drive_tree_target, relative to the working directory the
-	// child runs in, not from realpath's output: a program process::run runs
+	// child runs in, not from realpath's output: a program process::command names
 	// is a literal's (ADR-raw-sinks-1 D2), and drive_tree_exe builds the same file.
 	let exe = f"{drive_tree_target()}/fast/nikaia"
 	let crates = process::command("git", ["rev-parse", "HEAD:crates"]).run().stdout.trim().clone()
@@ -8767,7 +8767,7 @@ fn main() throws {
 }
 
 
-// A word handed to `process::run` as an argument that a program or the
+// A word handed to `process::command` as an argument that a program or the
 // lane's files gave (a sha, a pid, a path git or realpath printed): it reads
 // as no option, or the driver stops here (ADR-raw-sinks-1 D18).
 fn drive_operand(word: String) -> String throws {

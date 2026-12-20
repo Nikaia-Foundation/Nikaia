@@ -7670,7 +7670,7 @@ fn late_literal_node(part: ref Expr, ask: ref TierAsk, late: ref TierLate, mut o
 }
 
 /// **A binding of a literal handed whole to a `std` parameter that keeps
-/// its text** (`process::run`'s `args: Vec[String]`, #2631) gives up the
+/// its text** (`process::command`'s `args: Vec[String]`, #2631) gives up the
 /// names the literal was built of: they are moved into it.
 fn late_kept_literals(
 	callee: ref String,
@@ -8566,7 +8566,7 @@ fn std_container_args(
 			if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
 				demote_inside(found.owner, found.ty, [], ask, walk)
 				// **A container handed whole to a `std` parameter that owns
-				// its text is never both kinds** (#2916): `process::run`'s
+				// its text is never both kinds** (#2916): `process::command`'s
 				// `Vec[String]` is `List<Text>` below, so a view pushed into
 				// the list is refused (`NK1102`) and static text is built
 				// into text of its own, as for one lent whole (`lent_whole`),
@@ -8586,7 +8586,7 @@ fn std_container_args(
 /// **A call's options are walked as its arguments are** (#2655): a variant
 /// or a struct written out in an option keeps its parts, so a name bound to
 /// a literal and put there is text of its own, as it is in `E::T(text)`
-/// handed to a parameter; `process::run(..; stdin: process::Input::Text(t))`
+/// handed to a parameter; `process::command(..).stdin(process::Input::Text(t))`
 /// left `t` a view the checker then refused (NK1106).
 fn option_values(config: ref Vec[ConfigArg], ask: ref TierAsk, mut walk: TierWalk) {
 	for option in config {
@@ -8745,7 +8745,7 @@ fn program_option_texts(
 /// **A list literal a `let` binds, handed whole to `std` where it is a list
 /// of text of its own, is declared as that list** (#1592), as one handed to
 /// this program's function is (#1501): `let e = [("A", "0"), ("B", f"{x}")]`
-/// handed to `process::run`'s `env: Vec[(String, String)]` builds its
+/// handed to `process::Command`'s `envs: Vec[(String, String)]` builds its
 /// literals' text there, as the same list written at the call does (#1269),
 /// and so does a copy of it, `env: e.clone()` (#1759).
 fn std_whole_list(value: ref Expr, want: ref Ty, ask: ref TierAsk, mut walk: TierWalk) {
@@ -9354,7 +9354,7 @@ fn std_kept_arguments(
 /// list of text of its own**, is declared as that list (`std_whole_list`),
 /// as one handed to a function's parameter (`std_container_args`) or option
 /// (`std_option_lists`) is: `.envs(pairs)` of a `process::Command` with
-/// `pairs` (or `pairs.clone()`) a list of text literals, as `process::run`'s
+/// `pairs` (or `pairs.clone()`) a list of text literals, as `process::command`'s
 /// `env: pairs` took it (ADR-process-command-v1 D2).
 fn std_method_lists(
 	method: ref String,

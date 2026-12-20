@@ -1383,7 +1383,7 @@ fn project_drive_cargo_program() -> String sync {
 }
 
 /// **Why `cargo command` did not start**, as the refusal says it: the error
-/// of `process::run`, and, when the program was not found, what is missing
+/// of `process::command`, and, when the program was not found, what is missing
 /// and where it usually lives, since a Nikaia installation requires a stable
 /// Rust toolchain (Part III, *Prerequisites*) and a fresh rustup install
 /// whose `~/.cargo/bin` the shell has not picked up yet is the common case

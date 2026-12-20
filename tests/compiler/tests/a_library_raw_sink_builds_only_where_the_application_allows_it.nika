@@ -1,5 +1,5 @@
 // #2520, ADR-raw-sinks-1 D5: a library's `[allow]` lets its own build hand
-// data from outside to a raw sink (here the program of `process::run`,
+// data from outside to a raw sink (here the program of `process::command`,
 // `untrusted-program`, D10), but in an application that uses it the call
 // builds only where the application's manifest repeats the key under
 // `[allow.packages.lib]`, or `--allow=lib:untrusted-program` gives it;

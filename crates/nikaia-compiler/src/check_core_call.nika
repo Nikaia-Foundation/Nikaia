@@ -1726,7 +1726,7 @@ fn check_core_a_constructor_with_options(world: ref CheckWorld, name: ref String
 /// Where the option `within` stands when the call reaches its entry
 /// `{name}(within)` (ADR-external-waits-v1 D4), or -1: the ledgers hold that
 /// entry, and the plain function takes no option of that name itself
-/// (`process::run(within:)` stays an option).
+/// (`process::Command::within` stays a link).
 fn check_core_call_within_at(
 	world: ref CheckWorld,
 	name: ref String,
@@ -1905,7 +1905,6 @@ fn check_core_call_named_call[H: CheckHost](
 	state.flow.paused_args = []
 	if have {
 		state.an_exit_code_out_of_range(key, args, span)
-		state.an_environment_entry_invalid(world, host, key, config, span)
 		state.a_byte_set_written_empty(world, key, args, span)
 	}
 	let declared_here = have && world.own.functions.contains_key(key)

@@ -1,4 +1,4 @@
-// #2694, ADR-raw-sinks-1 D18: the start of an argument of `process::run` is
+// #2694, ADR-raw-sinks-1 D18: the start of an argument of `process::command` is
 // a raw sink, since a program reads an argument that starts with `-` as an
 // option. A name read from stdin as an argument is `NK1308`; it passes where
 // `process::is_operand` proves it, or behind a literal piece the program

@@ -2,7 +2,7 @@
 // ADR-raw-sinks-1 D14, D18, ADR-381 D1, #3159): `dir` passed
 // `path::is_below` and `process::is_operand`, and handed whole to a function
 // of the program that takes it without `mut` (in a statement, a branch or a
-// loop) it is unchanged, so an argument of `process::run` it starts is
+// loop) it is unchanged, so an argument of `process::command` it starts is
 // proved, as after `released(dir.clone())`. `other`, handed to a `mut`
 // parameter, may be changed there: the argument it starts is `NK1308`
 // again, a warning under `raw-sinks = "warn"`, the default. The program

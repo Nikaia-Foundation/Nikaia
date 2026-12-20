@@ -1,4 +1,4 @@
-// ADR-243 D11 (#2748): `process::spawn` takes `run`'s options but `within`,
+// ADR-243 D11 (#2748): `process::command(..).spawn()` takes `run`'s links but `within`,
 // with `run`'s defaults and rules, and `Child::id` is the process id. Each
 // option is shown on its own; the defaults stay: input closed, both streams
 // captured.

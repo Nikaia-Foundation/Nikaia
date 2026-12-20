@@ -1,4 +1,4 @@
-// A list of text a function returns, handed to `process::run`, and a
+// A list of text a function returns, handed to `process::command`, and a
 // literal list's element returned from a loop both run (#1359): the text is
 // built as text of its own (ADR-text-representation-v2 D4).
 use std::process

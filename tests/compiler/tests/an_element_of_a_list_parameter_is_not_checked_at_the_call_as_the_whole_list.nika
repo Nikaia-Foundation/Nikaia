@@ -1,4 +1,4 @@
-// An element of a list parameter at the start of a `process::run`
+// An element of a list parameter at the start of a `process::command`
 // argument is not carried to the callers as an option sink (ADR-raw-sinks-1
 // D18, #3131): it would be checked at the call as that whole list, the
 // elements the function never puts in too. `assigned` reads the element
@@ -8,7 +8,7 @@
 // stop the run. `paired` binds a part of each element of a list of
 // tuples (`scripts/solver.nika`'s `solver_tune_rows`): the whole list,
 // whose elements are not texts, is not what is checked either; each part
-// that reaches `process::run` is (D18.1, #3353), so it is handed the words
+// that reaches `process::command` is (D18.1, #3353), so it is handed the words
 // after the program's path.
 use std::cli
 use std::process

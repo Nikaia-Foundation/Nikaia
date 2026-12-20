@@ -1,4 +1,4 @@
-// `process::spawn` starts a program and hands it back running (#1177):
+// `process::command(..).spawn()` starts a program and hands it back running (#1177):
 // `try_wait` polls it without waiting, `kill` ends it, and `wait` hands back
 // what it said, its output read lossily (a byte that is not UTF-8 becomes
 // U+FFFD instead of failing the wait).

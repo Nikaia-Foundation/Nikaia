@@ -1079,7 +1079,6 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     state.flow.paused_args = vec![];
     if have {
         state.an_exit_code_out_of_range(&key, args, span);
-        state.an_environment_entry_invalid(world, host, &key, config, span);
         state.a_byte_set_written_empty(world, &key, args, span);
     }
     let declared_here = have && world.own.functions.contains_key(nikaia_std::index::as_text(&key));

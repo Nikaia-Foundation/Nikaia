@@ -3,7 +3,7 @@
 // `exit` throws `Exit` (ADR-345) and never comes back. So `name` joined
 // after a clean part passes a sink under `Anywhere`, for
 // `path::is_component` and `path::is_below`, and as the program
-// `process::run` runs (D10). The same name with no guard stays `NK1308`,
+// `process::command` runs (D10). The same name with no guard stays `NK1308`,
 // here a warning under `raw-sinks = "warn"`. The runs sit in a branch not
 // taken.
 use std::cli

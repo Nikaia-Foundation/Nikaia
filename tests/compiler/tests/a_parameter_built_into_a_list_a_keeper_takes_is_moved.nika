@@ -1,5 +1,5 @@
 // A `String` parameter built into a `let`-bound list that a `std` parameter
-// keeps (`process::run`'s `args: Vec[String]`) is moved into the list, so
+// keeps (`process::command`'s `args: Vec[String]`) is moved into the list, so
 // reading it again is NK2105 (ADR-views-v5 D5, #2818), not a list lowered
 // as `EitherText` and refused by rustc (NK1343). The fix came with #2631
 // ("A name built into a let-bound list a std keeper takes is moved into

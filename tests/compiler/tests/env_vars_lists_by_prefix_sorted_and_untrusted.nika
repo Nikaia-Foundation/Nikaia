@@ -1,6 +1,6 @@
 // #1601, ADR-397: `env::vars(prefix)` lists the variables whose name starts
 // with `prefix`, sorted by name, and leaves out an empty value as `env::var`
-// does. The child gets its variables through `process::run`'s `env:`. The
+// does. The child gets its variables through `process::Command`'s `.env` link. The
 // values are the operator's (ADR-397 D1, #2216): an `assert` about one is a
 // claim as any other (`NK1300`), unless a name a CGI host fills can start
 // with the prefix (D2): `env::vars("")`, `env::vars("HTTP")` and

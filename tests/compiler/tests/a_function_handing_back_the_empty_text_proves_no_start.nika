@@ -1,7 +1,7 @@
 // #3576: a function that may hand back the empty text proves nothing of
 // what follows its call (ADR-raw-sinks-1 D18 item 1: the start is the
 // outside argument). Each function but the twin passes text from
-// `cli::args` to the start of an argument of `process::run`, so each warns
+// `cli::args` to the start of an argument of `process::command`, so each warns
 // `NK1308`: a call of `lead`, which hands back `""` (`called`), a name
 // bound to such a call (`bound`), a function one branch of which hands it
 // back (`branched`), a function that hands back such a call (`wrapped`)

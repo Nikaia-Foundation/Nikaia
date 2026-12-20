@@ -1,5 +1,5 @@
 // #2694, ADR-raw-sinks-1 D7, D18: under `raw-sinks = "warn"` an argument of
-// `process::run` that starts with data from outside and stays unproved is
+// `process::command` that starts with data from outside and stays unproved is
 // checked where it runs: one `process::is_operand` refuses makes the call
 // throw `io::IoError::Other` naming it, before anything starts. The check
 // stands where the value is written in the list, and at the call of a

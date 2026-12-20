@@ -3041,12 +3041,12 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
         raw_sink_parts(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut *holes_of, &mut parts);
         let sink = ParamSink { index: -1, kind: String::from("sql"), sink: String::from("the text of `db::raw`, sent to the database as SQL"), operation: String::from(""), root_part: false, guard: String::from("db::is_identifier"), stated: false };
         raw_sink_checked_parts(walk, &sink, &parts, raw_check_sql(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of);
-    } else if (callee == "process::run" || callee == "process::command") && !args.is_empty() {
+    } else if callee == "process::command" && !args.is_empty() {
         let mut parts: Vec<Expr> = vec![];
         raw_sink_parts(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut *holes_of, &mut parts);
         let mut guard = String::new();
         if raw_sink_clean_lead(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, scope, words, library, &walk.state, &mut *holes_of) { guard.push_str("path"); }
-        let sink = ParamSink { index: -1, kind: String::from("program"), sink: if callee == "process::run" { String::from("the program `process::run` runs") } else { format!("the program `{}` names", callee) }, operation: String::from(""), root_part: false, guard, stated: false };
+        let sink = ParamSink { index: -1, kind: String::from("program"), sink: String::from("the program `process::command` names"), operation: String::from(""), root_part: false, guard, stated: false };
         for part in parts.iter() { raw_sink_part(walk, &sink, &sink.sink, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
         if args.len() > 1 { raw_sink_options(walk, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, "", callee, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
     } else if raw_sink_process_file(callee) && !args.is_empty() {
@@ -3310,7 +3310,7 @@ pub fn raw_sink_unchecked_note() -> String { String::from("`raw-sinks = \"warn\"
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn raw_sink_unchecked_option_note() -> String { String::from("`raw-sinks = \"warn\"` checks an argument of `process::run` where it runs only in a function that `throws` or under a `catch` that guards the call, so it refuses it here too.") }
+pub fn raw_sink_unchecked_option_note() -> String { String::from("`raw-sinks = \"warn\"` checks an argument of `process::command` where it runs only in a function that `throws` or under a `catch` that guards the call, so it refuses it here too.") }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -3538,7 +3538,7 @@ pub(crate) fn raw_sink_options(walk: &mut ProverWalk, list: &Expr, through: &str
                 return;
             }
             if raw_sink_operand_call(&walk, list, words) { return; }
-            let sink = ParamSink { index: -1, kind: String::from("options"), sink: format!("the arguments of `{}`, each of which the program may read as an option", runner), operation: raw_sink_runner_kept(runner), root_part: false, guard: String::from(""), stated: false };
+            let sink = ParamSink { index: -1, kind: String::from("options"), sink: format!("the arguments of `{}`, each of which the program may read as an option", runner), operation: nikaia_std::block::Text::from(runner.to_string()), root_part: false, guard: String::from(""), stated: false };
             ({ let __nikaia_arg2 = &format!("{}{}", sink.sink, through); let __nikaia_arg5 = raw_check_options(); let __nikaia_arg6 = raw_sink_option_checked(&walk, at); raw_sink_checked_part(walk, &sink, __nikaia_arg2, list, list, __nikaia_arg5, __nikaia_arg6, &raw_sink_unchecked_option_note(), span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of) });
         },
     }
@@ -3551,20 +3551,13 @@ pub(crate) fn raw_sink_process_file(callee: &str) -> bool { callee == "process::
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn raw_sink_runner(operation: &str) -> String {
-    if operation.is_empty() { return String::from("process::run"); }
+    if operation.is_empty() { return String::from("process::command"); }
     nikaia_std::block::Text::from(operation.to_string())
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
-pub(crate) fn raw_sink_runner_kept(runner: &str) -> String {
-    if runner == "process::run" { return String::from(""); }
-    nikaia_std::block::Text::from(runner.to_string())
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raw_sink_option_items(walk: &mut ProverWalk, items: &[Expr], through: &str, runner: &str, span: Span, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, library: &Ledger, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, ask: &mut dyn FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, written_of: &mut dyn FnMut(&Expr) -> String) {
-    let sink = ParamSink { index: -1, kind: String::from("option"), sink: format!("the start of an argument of `{}`, which the program may read as an option", runner), operation: raw_sink_runner_kept(runner), root_part: false, guard: String::from("process::is_operand"), stated: false };
+    let sink = ParamSink { index: -1, kind: String::from("option"), sink: format!("the start of an argument of `{}`, which the program may read as an option", runner), operation: nikaia_std::block::Text::from(runner.to_string()), root_part: false, guard: String::from("process::is_operand"), stated: false };
     let shown = format!("{}{}", sink.sink, through);
     for item in items.iter() {
         let start = raw_sink_first_part_seen(&walk, item, scope, words, &mut &mut *written_of);

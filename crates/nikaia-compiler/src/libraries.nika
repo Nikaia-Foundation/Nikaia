@@ -10,7 +10,7 @@
 //
 // Finding the `extern` blocks is the host's (`ProjectDriveHost::extern_libraries`):
 // it reads the parsed tree, and the parser is Rust until #557. Starting
-// `pkg-config` is `std`'s `process::run` (ADR-platform-layer-v1).
+// `pkg-config` is `std`'s `process::command` (ADR-platform-layer-v1).
 
 use std::collections
 use std::fs

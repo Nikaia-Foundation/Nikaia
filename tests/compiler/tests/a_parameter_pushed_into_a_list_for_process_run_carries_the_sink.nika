@@ -1,4 +1,4 @@
-// A parameter put into a list that fills the arguments of `process::run`
+// A parameter put into a list that fills the arguments of `process::command`
 // carries the sink to the callers, as one written in a list literal at the
 // call does (ADR-raw-sinks-1 D18 item 3, #3131; here warnings,
 // `raw-sinks = "warn"`, the default): `pushed` pushes it, `bound` binds a

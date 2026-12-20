@@ -2,7 +2,7 @@
 // stands in as its own `.nika` file (`env::current_main`, D2), and the
 // program that was started is the toolchain itself (`env::current_exe`, D1).
 // The variables that carry both are the launcher's (D3): `env::var` and
-// `env::vars` do not show them, and a child started with `process::run` does
+// `env::vars` do not show them, and a child started with `process::command` does
 // not inherit them.
 use std::env
 use std::fs

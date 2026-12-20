@@ -1,5 +1,5 @@
 // #2694, ADR-raw-sinks-1 D18 item 4: a path made under a root starts with the
-// root's own text, so it passes as an argument of `process::run`, written at
+// root's own text, so it passes as an argument of `process::command`, written at
 // the call or bound to a name first. Joined to a root of the program's own
 // directory, a name from stdin passes; a root of a name from outside does
 // not, nor a name joined under `fs::Root::Anywhere`, which has no text of its

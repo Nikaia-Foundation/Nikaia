@@ -1,6 +1,6 @@
 // A list of text literals a `let` binds goes whole to `envs` and
 // `env_removes` of a `process::Command`, the list or a copy of it, as it went
-// to `process::run`'s `env:` (ADR-process-command-v1 D2): the list links keep
+// to the `env:` option the chain replaced (ADR-process-command-v1 D2): the list links keep
 // text of their own, and the literals become it.
 use std::process
 

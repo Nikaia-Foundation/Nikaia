@@ -1,4 +1,4 @@
-// #2217, ADR-raw-sinks-1 D10: the program `process::run` runs is a raw sink.
+// #2217, ADR-raw-sinks-1 D10: the program `process::command` runs is a raw sink.
 // A name read from stdin and handed to it is `NK1308`, and the help shows the
 // `match` whose arms are literals; a literal program passes, and so does that
 // `match`, while one arm that is not a literal keeps `NK1308`. `[allow]

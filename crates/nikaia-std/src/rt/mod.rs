@@ -1676,7 +1676,7 @@ pub mod io {
 
     /// **Blocking work on a thread of its own, as a future**
     /// ([ADR-243](../../../docs/specification/adr/adr-243.md) D3): what
-    /// `process::run` waits on. The park is [`stdin_whole`]'s, and the thread
+    /// `process::command` waits on. The park is [`stdin_whole`]'s, and the thread
     /// is not an I/O worker's, so a child that runs for a minute holds up no
     /// read.
     pub fn beside<T: Send + 'static>(

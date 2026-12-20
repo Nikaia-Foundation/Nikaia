@@ -88,13 +88,13 @@ website/easy/index.html #1 refused (a body) [NK1117,NK1117,NK1117,NK1117]  let a
 website/easy/index.html #2 fragment (as written) [sketch]  grammar Calc {
 website/index.html #1 refused (as written) [NK1117,NK2605]  fn load() -> String {
 website/index.html #2 refused (items, then a body) [NK1207]  fn partition(mut a: Vec[int], lo: int, hi: int) -> int {
-website/index.html #3 refused (a body) [NK1117,NK1202]  let out = process::run("git", ["rev-parse", "HEAD"])
+website/index.html #3 refused (a body) [NK1117,NK1202]  let out = process::command("git", ["rev-parse", "HEAD"]…
 website/index.html #4 refused (a body) [NK2110,NK1117,NK1117]  let price = async(within: 100.millis()) lookup()
 website/index.html #5 refused (a body) [NK1117,NK1117]  a.update fn(mut acc) {
 website/index.html #6 refused (a body) [NK1117,NK1117,NK1117,NK1117]  let a = async count_words(first)    // starts at once
 website/index.html #7 fragment (as written) [sketch]  grammar Calc {
 website/safe/broken-promises.html #1 refused (as written) [NK1207]  fn percent(n: int) -> int {
-website/safe/broken-promises.html #2 refused (a body) [NK1117]  let out = process::run("git", ["rev-parse", "HEAD"])
+website/safe/broken-promises.html #2 refused (a body) [NK1117]  let out = process::command("git", ["rev-parse", "HEAD"]…
 website/safe/broken-promises.html #3 refused (as written) [NK1207]  fn percent(part: int, whole: int) -> int {
 website/safe/broken-promises.html #4 refused (as written) [NK1207]  fn fib(n: int) -> int {
 website/safe/broken-promises.html #5 lowered (as written)  fn steps(n: int) -> int {
@@ -108,7 +108,7 @@ website/safe/deadlines.html #2 lowered (as written)  use std::time
 website/safe/index.html #1 refused (as written) [NK1117,NK2605]  fn load() -> String {
 website/safe/index.html #2 refused (items, then a body) [NK1207]  fn percent(n: int) -> int {
 website/safe/index.html #3 refused (a body) [NK1117,NK1117]  async {
-website/safe/index.html #4 refused (a body) [NK1117,NK1202]  let out = process::run("git", ["rev-parse", "HEAD"])
+website/safe/index.html #4 refused (a body) [NK1117,NK1202]  let out = process::command("git", ["rev-parse", "HEAD"]…
 website/safe/index.html #5 refused (a body) [NK1117,NK1117]  fs::read_to_string(name, fs::Root::Dir("store"))
 website/safe/index.html #6 refused (a body) [NK1117,NK1117,NK1181,NK1181]  let column = form.get("sort") ?? "name"
 website/safe/index.html #7 refused (a body) [NK2110,NK1117,NK1117]  let price = async(within: 100.millis()) lookup()

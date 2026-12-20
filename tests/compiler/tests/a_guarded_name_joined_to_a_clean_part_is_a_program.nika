@@ -1,4 +1,4 @@
-// The program `process::run` runs is a raw sink (ADR-raw-sinks-1 D10). A
+// The program `process::command` runs is a raw sink (ADR-raw-sinks-1 D10). A
 // name from outside that passed `path::is_component` and is joined after a
 // clean part, `f"/r/{k}/x"`, names a file inside a directory the program
 // chose, so it is admitted, as for a path (D14, 2026-11-20). The bare name

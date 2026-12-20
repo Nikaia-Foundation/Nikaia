@@ -1,5 +1,5 @@
 // A parameter put into a list and read back from it, each element at the
-// start of its own `process::run` argument list, carries the sink to the
+// start of its own `process::command` argument list, carries the sink to the
 // callers as one passed straight on does (ADR-raw-sinks-1 D18, #3354;
 // here warnings, `raw-sinks = "warn"`, the default): `looped` pushes it
 // and reads it back in a `for`, `literal` loops over a list literal

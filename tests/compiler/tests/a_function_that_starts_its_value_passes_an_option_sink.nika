@@ -1,7 +1,7 @@
 // #2810, ADR-raw-sinks-1 D18 item 1: a call of a function of the program
 // starts as the values it hands back. One whose every value starts with a
 // literal piece or a part not from outside (a root's path under a clean
-// directory, D18 item 4) passes the start of an argument of `process::run`,
+// directory, D18 item 4) passes the start of an argument of `process::command`,
 // whatever its arguments are; one whose values start with a parameter starts
 // as the argument there; one whose value starts otherwise stays `NK1308`.
 use std::env

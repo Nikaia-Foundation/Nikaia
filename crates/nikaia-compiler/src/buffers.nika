@@ -3578,9 +3578,9 @@ fn made_here(
 		return Buffer::Named("String")
 	}
 	// **A text field of a struct a call hands back is this frame's own**
-	// (#1261): in `let out = process::run(…).stdout` nothing else holds the
+	// (#1261): in `let out = process::command(…).run().stdout` nothing else holds the
 	// struct, so `out` owns its text, and a view of it that leaves lives in
-	// the caller's keep, as one of `let r = process::run(…)` and `r.stdout`.
+	// the caller's keep, as one of `let r = process::command(…).run()` and `r.stdout`.
 	let field_text = text_field_of_a_call(value, ask, unaliased)
 	if field_text != null {
 		return Buffer::Named(field_text ?? "")
@@ -3840,7 +3840,7 @@ fn struct_made_by(
 		Expr::Call { func, .. } => written_callee(ask.names, func, unaliased) ?? return null,
 		// **An ending of a chain of `std` methods** (ADR-process-command-v1
 		// D3): `process::command(..).run()` hands back its `Output` as
-		// `process::run(..)` did.
+		// `process::command(..).run()` does.
 		Expr::MethodCall { receiver, method, .. } => {
 			let of = std_chain_type(receiver, ask, unaliased) ?? return null
 			f"{of}::{ask.names.resolve(method)}"

@@ -759,7 +759,7 @@ impl EmitState {
 			// A `?.` field too (#3937): `shown(3).rsplit_once("\n")?.0`.
 			// **And of a `std` method's result** (ADR-process-command-v1 D3):
 			// `process::command(..).run().stdout.trim()` holds the `Output`
-			// `run()` makes, as `process::run(..).stdout.trim()` held the call.
+			// `run()` makes, as `process::command(..).run().stdout.trim()` holds the call.
 			Expr::Field { base, .. } | Expr::SafeField { base, .. } => if viewed
 				&& node_key(base) != whole
 				&& self.emit_core_a_made_struct(world, base) {

@@ -476,39 +476,6 @@ fn started(
     })
 }
 
-/// Start `program` with `args` in the directory `dir`, wait for it to finish,
-/// and hand back what it said.
-///
-/// `program` is looked for on the caller's `PATH` where it has no path
-/// separator in it, and started by the full name found (ADR-243 D6). The
-/// child's environment is the caller's, changed by `env_clear`, then
-/// `env_remove`, then `env` (D5); an entry no platform accepts starts nothing
-/// and throws `IoError::Other` naming every one (D7). It fails with
-/// `IoError::NotFound(program)` where nothing is there,
-/// `IoError::PermissionDenied(program)` where it may not be run, and
-/// `IoError::NotText` where either stream is not UTF-8.
-///
-/// `stdin` is what the child reads, `stdout` and `stderr` where its output
-/// goes (D10); the defaults close its input and capture both streams.
-#[allow(clippy::too_many_arguments)]
-pub async fn run(
-    program: &str,
-    args: crate::block::List<crate::block::Text>,
-    dir: &str,
-    env: crate::block::List<(crate::block::Text, crate::block::Text)>,
-    env_remove: crate::block::List<crate::block::Text>,
-    env_clear: bool,
-    within: Option<Duration>,
-    stdin: Input,
-    stdout: Stream,
-    stderr: Stream,
-) -> Result<Output, IoError> {
-    command_run(
-        program, args, dir, env, env_remove, env_clear, within, stdin, stdout, stderr, false,
-    )
-    .await
-}
-
 /// **`process::Command::run`'s platform call** (ADR-process-command-v1 D3,
 /// ADR-platform-layer-v1): `run` with `group`, which starts the child in a
 /// process group of its own (D2). `std`'s own.
@@ -1178,7 +1145,7 @@ pub fn found_on_path(
     None
 }
 
-/// **Where `process::run(program, ..)` would start `program` from**
+/// **Where `process::command(program, ..)` would start `program` from**
 /// (#3609): what [`found_on_path`] answers for this process's `PATH` and
 /// `PATHEXT`, the lookup `run` and `spawn` make, so the two never disagree.
 /// Null where there is none, a name with a path separator included: it is
@@ -1262,37 +1229,6 @@ pub struct Child {
 /// is left out.
 fn drained(pipe: Option<Reading>) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || pipe.map_or(Vec::new(), |pipe| pipe.drained().unwrap_or_default()))
-}
-
-/// Start `program` with `args` and hand it back running. It takes `run`'s
-/// options but `within`, with `run`'s rules (ADR-243 D5-D7, D10, D11): the
-/// same call starts the same child. By default its standard input is closed
-/// and its standard output and standard error are read on threads of their
-/// own; a stream that is `Inherited`, `Discarded` or a `File` is not read,
-/// and `wait` hands back `""` for it. It fails with
-/// `IoError::NotFound(program)` where nothing is there,
-/// `IoError::PermissionDenied(program)` where it may not be run, and with
-/// the path where a `File` stream cannot be opened.
-///
-/// **A spawned child outlives the program** (D11): neither dropping the
-/// `Child` nor the program's end stops it, as with `Command::spawn`. An
-/// input `Text` is written on a thread of its own, which the program's end
-/// does not wait for either.
-#[allow(clippy::too_many_arguments)]
-pub fn spawn(
-    program: &str,
-    args: crate::block::List<crate::block::Text>,
-    dir: &str,
-    env: crate::block::List<(crate::block::Text, crate::block::Text)>,
-    env_remove: crate::block::List<crate::block::Text>,
-    env_clear: bool,
-    stdin: Input,
-    stdout: Stream,
-    stderr: Stream,
-) -> Result<Child, IoError> {
-    command_spawn(
-        program, args, dir, env, env_remove, env_clear, stdin, stdout, stderr, false,
-    )
 }
 
 /// **`process::Command::spawn`'s platform call** (ADR-process-command-v1

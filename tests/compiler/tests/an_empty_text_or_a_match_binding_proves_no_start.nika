@@ -1,7 +1,7 @@
 // #2919: the empty text proves nothing of what follows it, and a name a
 // `match` arm binds takes the scrutinee's origin (ADR-raw-sinks-1 D18
 // item 1). Each function but the twins passes text from `cli::args` to the
-// start of an argument of `process::run`, so each warns `NK1308`: through a
+// start of an argument of `process::command`, so each warns `NK1308`: through a
 // name bound to `""` (`joined`, `fstr`, `chained`), a `mut` name one value
 // of which is `""` (`muts`), a function that hands back such a join
 // (`handed`) and a match binding (`matched`, `matched_let`). The twins

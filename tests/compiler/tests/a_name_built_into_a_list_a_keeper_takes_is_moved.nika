@@ -1,6 +1,6 @@
 // A `let`-bound list literal lends the names built into it only while it
 // stays in the function (ADR-views-v5 D5, #2631). Handed whole to a `std`
-// parameter that keeps its text (`process::run`'s `args: Vec[String]`), the
+// parameter that keeps its text (`process::command`'s `args: Vec[String]`), the
 // list keeps them: `t` is moved into it, and reading it again is NK2105, as
 // for the list written at the call, not a list of views refused at the
 // `let` (NK1103) or lowered as `EitherText` and refused by rustc (NK1343).

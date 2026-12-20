@@ -446,7 +446,7 @@ impl EmitState {
 	/// `html::Raw(...)` the prover did not prove is the text it makes when
 	/// `html::is_plain` holds of it, and throws `html::HtmlError::NotPlain`
 	/// otherwise; one of a `db::raw(...)` the same with `db::is_identifier`
-	/// and `db::NotIdentifier`; the start of an argument of `process::run`
+	/// and `db::NotIdentifier`; the start of an argument of `process::command`
 	/// with `process::is_operand` and the call's own `io::IoError::Other`
 	/// (D18). The part in the error is escaped as the log
 	/// escapes it (ADR-398 D4). The error leaves as a failing call's does:
@@ -491,9 +491,9 @@ impl EmitState {
 			}
 			// A list (`each`) asks each element; the first refused names it.
 			if each {
-				out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+				out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
 			} else {
-				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::run that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
 			}
 			if breaks {
 				self.emit_expr_break_close(out, flow)

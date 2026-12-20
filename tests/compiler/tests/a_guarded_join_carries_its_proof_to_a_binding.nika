@@ -2,7 +2,7 @@
 // clean part is admitted at a path or program sink (ADR-raw-sinks-1 D14),
 // and a binding made from that text carries the proof to the sink: `kept`,
 // `kept.clone()`, `f"{kept}/y"`, a binding of `kept` and `"/r/" + k` pass
-// under `fs::Root::Anywhere` and as the program of `process::run` (#2370).
+// under `fs::Root::Anywhere` and as the program of `process::command` (#2370).
 // The join with no clean part before the name (`f"{k}/x"`, `k + "/x"`,
 // relative to where the program runs), bound or written at the sink, and
 // the join of an unguarded name stay `NK1308`, here warnings under

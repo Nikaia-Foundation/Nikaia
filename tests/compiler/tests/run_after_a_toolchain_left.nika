@@ -18,7 +18,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
 	let sysroot = process::command("rustc", ["--print", "sysroot"]).run().stdout.trim().clone()
-	// An absolute path from outside starts with `/`, which `process::run` refuses as an
+	// An absolute path from outside starts with `/`, which `process::command` refuses as an
 	// argument (ADR-raw-sinks-1 D18): it goes below `dir: "/"`, checked.
 	let below = sysroot.strip_prefix("/") ?? ""
 	if !process::is_operand(below) {

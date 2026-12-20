@@ -112,7 +112,7 @@ pub struct ProverState {
 	/// node, as the checker's `method_callees` keys it (#1446).
 	pub method_callees: collections::BTreeMap[i64, String],
 	/// **The lists of the function walked that fill the arguments of
-	/// `process::run`** (ADR-raw-sinks-1 D18), by name: 0 where every
+	/// `process::command`** (ADR-raw-sinks-1 D18), by name: 0 where every
 	/// value from outside pushed into one starts with a part that is not
 	/// outside or is proved `process::is_operand`, 2 where one that is not
 	/// was pushed (a literal `"--"` before it proves nothing, D18 item 6). A
@@ -120,11 +120,11 @@ pub struct ProverState {
 	pub option_lists: collections::BTreeMap[String, i64],
 	/// **The values put into a followed list that start with a parameter
 	/// of the function walked** (ADR-raw-sinks-1 D18 item 3, #3131), by the
-	/// list's name: judged at `process::run` as the items of a list literal
+	/// list's name: judged at `process::command` as the items of a list literal
 	/// there are, so the parameter carries the sink to the callers.
 	pub option_carried: collections::BTreeMap[String, Vec[Expr]],
 	/// **How many `catch`es guard the expression walked**
-	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::run` checked
+	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::command` checked
 	/// where it runs fails with the call's own error, which the `catch`
 	/// takes, so it is checked in a function that does not `throw` too.
 	pub caught: i64,

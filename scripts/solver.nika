@@ -152,14 +152,14 @@ fn solver_rod_cases() -> i64 {
 // The `nikaia` this program runs under (`env::current_exe`, set by `nikaia
 // run`, ADR-program-path-1 D3), which the compiler trusts as no outside value
 // does (ADR-397): a path out of `/proc` or a shell would come from outside
-// and reach `process::run` (ADR-raw-sinks-1, #2364).
+// and reach `process::command` (ADR-raw-sinks-1, #2364).
 fn solver_toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
 	if exe.is_empty() {
 		// `$NIKAIA` first: a copy of the repository (a `git archive` tree for
 		// an instrumented solver) has no build of its own (#2006).
 		let named = env::var("NIKAIA") ?? ""
-		// A path from outside, where it reaches `process::run` as an
+		// A path from outside, where it reaches `process::command` as an
 		// argument: refused where it starts with `-` or `/` (ADR-raw-sinks-1
 		// D18 item 6, #2722); a relative one passes.
 		if named != "" {
