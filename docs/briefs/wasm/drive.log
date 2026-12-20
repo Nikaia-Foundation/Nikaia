@@ -1,0 +1,755 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika beb7c8d4)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika beb7c8d4)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; develop green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the next issue: develop <state>
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/4146/comments -F body=@<Brief queued: issue-4146, the brief, the footer>; write /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/4146/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/wasm/issue-4146.md --dir docs/briefs/wasm
+would run: append <date> issue-4146 <seconds from /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.posted to its run.json, else duration_ms> to docs/briefs/wasm/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-4146>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #4146
+would run: append /home/user/Nikaia/docs/briefs/wasm/issue-4146.md to docs/briefs/wasm/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 12056
+BACKUP a48801ac and docs/briefs/wasm pushed to drive-backup/wasm
+SKIPPED #4146 issue-check: possible missing Needs #4148: #4148 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#4146
+QUEUED-FLAG +#4147
+QUEUED-FLAG +#4148
+QUEUED-FLAG +#4151
+MERGE skipped before the next issue: develop red at 689c4291
+BINS a48801ac1c7c made
+builder done bbcad31a report /home/user/Nikaia/docs/briefs/wasm/issue-4146.md.report.md cost 1.0366756000000001 turns 32
+COMMENT #4146 issue-4146
+BACKUP bbcad31a and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP bbcad31a and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at 689c4291
+BINS bbcad31a5ca1 made
+builder done 39fd8a54 report /home/user/Nikaia/docs/briefs/wasm/issue-4147.md.report.md cost 0.46333300000000005 turns 12
+BACKUP 39fd8a54 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 248 MB, 53171 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at 689c4291
+CLEANUP after the ledgers freed 1271 MB, 51973 MB free: target/ledger-target/fast/incremental 1416 MB, 0 stale sandboxes
+MERGE 39fd8a54 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1281 MB, 50445 MB free: target/release/incremental 1426 MB, 1 stale sandboxes
+KNOWN timing 4 s
+BLAME develop red at 689c4291 run 50487033811 by (no commit of develop missing here)
+SUITE 39fd8a54 short checks green, develop red at 689c4291: pushed
+QUEUED 39fd8a54 on queue/wasm, 4 reports
+RELEASE ROWS none
+SUITE 39fd8a54 queued for the integration
+BACKUP 39fd8a54 and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 39fd8a54ca7a made
+builder done 4b78efcd report /home/user/Nikaia/docs/briefs/wasm/issue-4148.md.report.md cost 0.586051 turns 14
+COMMENT #4149 issue-4148
+BACKUP 4b78efcd and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 4b78efcd and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 4b78efcd1e75 made
+builder done 73bb7653 report /home/user/Nikaia/docs/briefs/wasm/issue-4151.md.report.md cost 1.0494008 turns 5
+BACKUP 73bb7653 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1198 MB, 50183 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.1 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1224 MB, 49878 MB free: target/ledger-target/fast/incremental 1369 MB, 0 stale sandboxes
+MERGE timing build 417s, round 1 build 0s, lower-std 283s, badges 1s, ledgers 466s, total 1169s
+MERGE d64bff10 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE d64bff10 pulled 50 commits
+CLEANUP after the ledgers freed 1126 MB, 49763 MB free: target/ledger-target/fast/incremental 1264 MB, 0 stale sandboxes
+MERGE d64bff10 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1223 MB, 49403 MB free: target/release/incremental 1369 MB, 1 stale sandboxes
+LOCAL tests c_library_method_takes_bytes
+KNOWN timing 4 s
+BLAME develop red at 7cd1db72 run 50515958861 by (no commit of develop missing here)
+SUITE d64bff10 short checks green, develop red at 7cd1db72: pushed
+QUEUED d64bff10 on queue/wasm, 6 reports
+RELEASE ROWS none
+SUITE d64bff10 queued for the integration
+BACKUP d64bff10 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49202 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 7cd1db72
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WATCH the driver 12056 ended with the container (uptime 275 s, its pid file 15206 s old): started again
+STARTED 1138
+RESUME d64bff10 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP d64bff10 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4149
+CLEANUP after the ledgers freed 1224 MB, 48968 MB free: target/ledger-target/fast/incremental 1369 MB, 0 stale sandboxes
+MERGE timing build 332s, round 1 build 0s, lower-std 250s, badges 3s, ledgers 392s, total 979s
+MERGE c5ecd95c re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE c5ecd95c pulled 3 commits
+BINS c5ecd95ca812 made
+builder done c5ecd95c report /home/user/Nikaia/docs/briefs/wasm/issue-4149.md.report.md cost 0.2817112 turns 3
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4149
+builder done c5ecd95c report /home/user/Nikaia/docs/briefs/wasm/issue-4149.md.report.md cost 0.1160844 turns 6
+FOUND issue-4149: Found: #4146, #4147 and #4148 are still open: their fixes (`ci: check that std builds for wasm32-unknown-unknown`, `ADR-284 D35 ...`, `ADR-2...
+FILED #4193 issue-4149
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 48871 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1125 MB, 48870 MB free: target/ledger-target/fast/incremental 1264 MB, 0 stale sandboxes
+MERGE c5ecd95c short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1223 MB, 48909 MB free: target/release/incremental 1369 MB, 1 stale sandboxes
+LOCAL tests c_library_method_takes_bytes
+KNOWN timing 2 s
+SUITE c5ecd95c short checks green, develop green at a7ce7c6e: pushed
+QUEUED c5ecd95c on queue/wasm, 6 reports
+RELEASE ROWS none
+SUITE c5ecd95c queued for the integration
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+DROPPED #4149 waits for #4193
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49456 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WATCH the driver 1138 has ended: started again
+STARTED 16544
+RESUME c5ecd95c from drive-backup/wasm: 0 commits, 1 lane files
+BACKUP c5ecd95c and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4149
+CLEANUP after the ledgers freed 1238 MB, 48601 MB free: target/ledger-target/fast/incremental 1386 MB, 0 stale sandboxes
+MERGE timing build 345s, round 1 build 0s, lower-std 228s, badges 1s, ledgers 396s, total 973s
+MERGE 4bbba058 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 4bbba058 pulled 75 commits
+BINS 4bbba05846c3 made
+builder done 0e3086d9 report /home/user/Nikaia/docs/briefs/wasm/issue-4149.md.report.md cost 6.503960000000001 turns 192
+COMMENT #557 issue-4149
+BACKUP 0e3086d9 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 0e3086d9 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1204 MB, 44686 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.8 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1241 MB, 44543 MB free: target/ledger-target/fast/incremental 1387 MB, 0 stale sandboxes
+MERGE 0e3086d9 short checks
+LOCAL tests std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1252 MB, 43914 MB free: target/release/incremental 1398 MB, 1 stale sandboxes
+LOCAL tests wasm_entry_point_that_prints_is_refused wasm_library_exports_its_entry_points wasm_program_is_refused_naming_the_library_artifact
+KNOWN timing 2 s
+   |
+32 |         Book(answers::proofs_book_empty())
+   |         ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `ProofsBook`, found future
+   |         |
+   |         arguments to this struct are incorrect
+   |
+note: tuple struct defined here
+  --> crates/nikaia/src/proofs.rs:28:12
+   |
+28 | pub struct Book(ProofsBook);
+   |            ^^^^
+
+error[E0308]: mismatched types
+   --> crates/nikaia/src/proofs.rs:298:61
+    |
+298 |                     let (result, mut part) = with_book(Book(shared.clone()), || work(at));
+    |                                                        ---- ^^^^^^^^^^^^^^ expected `ProofsBook`, found `&impl Future<Output = ProofsBook>`
+    |                                                        |
+    |                                                        arguments to this struct are incorrect
+    |
+    = note: expected struct `ProofsBook`
+            found reference `&impl Future<Output = ProofsBook>`
+note: tuple struct defined here
+   --> crates/nikaia/src/proofs.rs:28:12
+    |
+ 28 | pub struct Book(ProofsBook);
+    |            ^^^^
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `nikaia` (lib) due to 2 previous errors
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+   |
+32 |         Book(answers::proofs_book_empty())
+   |         ---- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `ProofsBook`, found future
+   |         |
+   |         arguments to this struct are incorrect
+   |
+note: tuple struct defined here
+  --> crates/nikaia/src/proofs.rs:28:12
+   |
+28 | pub struct Book(ProofsBook);
+   |            ^^^^
+
+error[E0308]: mismatched types
+   --> crates/nikaia/src/proofs.rs:298:61
+    |
+298 |                     let (result, mut part) = with_book(Book(shared.clone()), || work(at));
+    |                                                        ---- ^^^^^^^^^^^^^^ expected `ProofsBook`, found `&impl Future<Output = ProofsBook>`
+    |                                                        |
+    |                                                        arguments to this struct are incorrect
+    |
+    = note: expected struct `ProofsBook`
+            found reference `&impl Future<Output = ProofsBook>`
+note: tuple struct defined here
+   --> crates/nikaia/src/proofs.rs:28:12
+    |
+ 28 | pub struct Book(ProofsBook);
+    |            ^^^^
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `nikaia` (lib) due to 2 previous errors
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+WATCH the driver 16544 runs: watched
+CLEANUP after the ledgers freed 2444 MB, 43406 MB free: target/ledger-target/fast/incremental 2790 MB, 0 stale sandboxes
+MERGE timing build 217s, old lower-std 201s, round 1 build 101s, ours, build 97s, old lower-std 0s, round 1 build 99s, their emitter, their build 234s, their lower-std 182s, round 1 build 195s, lower-std 170s, badges 2s, ledgers 344s, total 1845s
+MERGE becb7f5a re-lowered with their emitter crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_check.rs
+MERGE becb7f5a pulled 43 commits
+MERGE becb7f5a short checks
+LOCAL tests solver self_hosting solver_ prover_ bounds_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_comptime_run_or_table_of_text_is_a_view_without_ref a_dependency_is_built_at_allow_under_unproved_checks_error a_nested_match_handing_on_a_copied_part_keeps_nothing a_parameter_handed_back_beside_a_static_one_stays_lent a_struct_named_seen_leaves_std_seen_ordered a_sync_function_builds_a_hull kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec kani_mode_writes_the_frame main_is_written_only_from_the_entry_file
+SUITE becb7f5a short checks green, develop pending at 516d17e9: pushed
+QUEUED becb7f5a on queue/wasm, 1 reports
+RELEASE ROWS none
+SUITE becb7f5a queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WATCH the driver 16544 has ended: started again
+STARTED 22940
+RESUME 0e3086d9 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP becb7f5a and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4150
+MERGE skipped before the next issue: develop red at 516d17e9
+BINS becb7f5ac3c7 made
+builder done e4032d51 report /home/user/Nikaia/docs/briefs/wasm/issue-4150.md.report.md cost 8.125683400000002 turns 170
+BACKUP e4032d51 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP e4032d51 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1988 MB, 43208 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.9 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 516d17e9
+CLEANUP after the ledgers freed 1232 MB, 43001 MB free: target/ledger-target/fast/incremental 1380 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs
+MERGE ba480034 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1235 MB, 41956 MB free: target/release/incremental 1383 MB, 1 stale sandboxes
+LOCAL tests wasm_entry_point_that_prints_is_refused wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_program_is_refused_naming_the_library_artifact
+SUITE ba480034 red in the short checks, not pushed
+SUITE ba480034 red short-checks
+BINS ba480034868b made
+no issue for qa-task
+qa done c3dfc437 report /home/user/Nikaia/docs/briefs/wasm/qa/qa-task.md.report.md cost 0.6331370000000001 turns 38
+CLEANUP after the ledgers freed 1134 MB, 41365 MB free: target/ledger-target/fast/incremental 1276 MB, 0 stale sandboxes
+MERGE c3dfc437 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1134 MB, 41291 MB free: target/release/incremental 1275 MB, 1 stale sandboxes
+LOCAL tests wasm_entry_point_that_prints_is_refused wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_program_is_refused_naming_the_library_artifact
+KNOWN timing 3 s
+BLAME develop red at f9ee2b74 run 50567734064 by Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+WATCH the driver 22940 runs: watched
+CLEANUP after the ledgers freed 1247 MB, 40574 MB free: target/ledger-target/fast/incremental 1395 MB, 0 stale sandboxes
+MERGE timing build 86s, old lower-std 193s, round 1 build 356s, lower-std 218s, badges 1s, ledgers 435s, total 1291s
+MERGE 717beee9 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_drive.rs
+MERGE 717beee9 pulled 17 commits
+MERGE 717beee9 short checks
+LOCAL tests drive bounds_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1246 MB, 41050 MB free: target/release/incremental 1394 MB, 1 stale sandboxes
+LOCAL tests byte_lines_count_over_several_reads_for_a_later_not_text byte_lines_hands_out_a_line_longer_than_a_read byte_lines_kept_over_several_reads_stay_whole kani_driver_names_a_refusal kani_mode_off_writes_the_same_rust kani_mode_runs_a_contracted_loop_in_a_closure std_is_compiled_optimized_in_every_build std_s_dependency_tree_is_compiled_optimized
+SUITE 717beee9 short checks green, develop red at f9ee2b74: pushed
+QUEUED 717beee9 on queue/wasm, 2 reports
+RELEASE ROWS none
+SUITE 717beee9 queued for the integration
+ESCALATE CUT issue-4150.md: Deviation: a callback (D21) or pausing (D24) entry point is written as a function that throws TypeError naming the shape, not refused at bu...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 94f0ab20f)
+WAKE CUT read=docs/briefs/wasm/issue-4150.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4150.md: Deviation: a callback (D21) or pausing (D24) entry point is written as a function that throws TypeError naming the shape, not refused at bu...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 94f0ab20f)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 22940 has ended: started again
+STARTED 6186
+RESUME e4032d51 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP 717beee9 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED #4239 wasm
+QUEUED-FLAG +#4152
+QUEUED-FLAG +#4239
+MERGE skipped before the next issue: develop red at f9ee2b74
+BINS 717beee94d33 made
+builder done b0d8b618 report /home/user/Nikaia/docs/briefs/wasm/issue-4152.md.report.md cost 3.1150586 turns 87
+FOUND issue-4152: Found: A dependency crate's rustc warning is printed at an unrelated line of the user's `.nika`: a wasm32-unknown c-library package (`[build...
+FOUND issue-4152: Found: tests/page-examples records a library block of guide/ as refused: guide/web-library.md block #1 (a `pub struct Stats` with `pub exter...
+FILED #4241 issue-4152
+FILED #4242 issue-4152
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+MERGE skipped before the next issue: develop red at f9ee2b74
+BINS b0d8b618ec2f made
+builder done b0d8b618 report /home/user/Nikaia/docs/briefs/wasm/issue-4239.md.report.md cost 0.2616864 turns 6
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1506 MB, 41831 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 2.0 GiB in entries, limit 2.0 GiB, 15 removed
+MERGE skipped before the suite: develop red at f9ee2b74
+CLEANUP after the ledgers freed 1136 MB, 41646 MB free: target/ledger-target/fast/incremental 1277 MB, 0 stale sandboxes
+MERGE b0d8b618 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 42097 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests wasm_entry_point_that_prints_is_refused wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_reads_a_file_in_chunks wasm_program_is_refused_naming_the_library_artifact
+KNOWN timing 2 s
+SUITE b0d8b618 short checks green, develop red at f9ee2b74: pushed
+QUEUED b0d8b618 on queue/wasm, 3 reports
+RELEASE ROWS none
+SUITE b0d8b618 queued for the integration
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4239
+MERGE skipped before the next issue: develop red at f9ee2b74
+builder done b0d8b618 report /home/user/Nikaia/docs/briefs/wasm/issue-4239.md.report.md cost 0.0951854 turns 5
+FOUND issue-4239: Found: #4239 says `Needs #4150`, and the prompt lists #4150 as open. Its fix commit e4032d51a ("A WebAssembly library comes with <package>.j...
+FILED #4247 issue-4239
+COMMENT #4239 issue-4239
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+DROPPED #4239 waits for #4247
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 42200 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 2.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at f9ee2b74
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 94f0ab20f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 94f0ab20f)
+WATCH the driver 6186 has ended: started again
+STARTED 31052
+RESUME b0d8b618 from drive-backup/wasm: 0 commits, 1 lane files
+BACKUP b0d8b618 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4239
+MERGE skipped before the next issue: develop red at f9ee2b74
+builder done 95222e15 report /home/user/Nikaia/docs/briefs/wasm/issue-4239.md.report.md cost 2.6580645999999994 turns 19
+BACKUP 95222e15 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 95222e15 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 42068 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 2.0 GiB in entries, limit 2.0 GiB, 0 removed
+   |
+38 |     pub wasm_js: CxWasmJs,
+   |                  ^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `CxWasmJs` in this scope
+  --> crates/nikaia-compiler/src/lowered/cexport.rs:38:18
+   |
+38 |     pub wasm_js: CxWasmJs,
+   |                  ^^^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+29 | pub struct CxBuild<CxWasmJs> {
+   |                   ++++++++++
+
+error[E0433]: cannot find type `CxWasmJs` in this scope
+   --> crates/nikaia-compiler/src/lowered/cexport.rs:193:188
+    |
+193 | ...::empty(), java: CxJava::empty(), wasm_js: CxWasmJs::empty() };
+    |                                               ^^^^^^^^ use of undeclared type `CxWasmJs`
+
+Some errors have detailed explanations: E0425, E0433.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src: 0 of 288 files from the cache
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime: 0 of 31 files from the cache
+Error: reading /home/user/Nikaia/target/ledger-tree/crates/nikaia/src/../../nikaia-compiler/src/src
+
+Caused by:
+    no such file or directory: /home/user/Nikaia/target/ledger-tree/crates/nikaia/src/../../nikaia-compiler/src/src
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:744:24
+    |
+744 |             let walk = sv_sample_walk(&cnf.query, &run.carried, &s.walk, &sub);
+    |                        ^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find function `sv_hints` in this scope
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:752:21
+    |
+752 |             hints = sv_hints(&cnf.query, &walk, false);
+    |                     ^^^^^^^^
+    |
+   ::: crates/nikaia-compiler/src/lowered/logic/lowered/sv_num.rs:156:1
+    |
+156 | pub(crate) fn sv_int(n: i64) -> SvRat { SvRat { num: n, den: 1 } }
+    | ------------------------------------- similarly named function `sv_int` defined here
+    |
+help: a function with a similar name exists
+    |
+752 -             hints = sv_hints(&cnf.query, &walk, false);
+752 +             hints = sv_int(&cnf.query, &walk, false);
+    |
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `nikaia-compiler` (lib) due to 16 previous errors
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src: 288 of 288 files from the cache
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime: unchanged
+Error: reading /home/user/Nikaia/target/ledger-tree/crates/nikaia/src/../../nikaia-compiler/src/src
+
+Caused by:
+    no such file or directory: /home/user/Nikaia/target/ledger-tree/crates/nikaia/src/../../nikaia-compiler/src/src
+MERGE re-lowering from ours failed (lower-std before the build), trying their emitter
+CLEANUP after the ledgers freed 2451 MB, 41576 MB free: target/ledger-target/fast/incremental 2791 MB, 0 stale sandboxes
+MERGE timing build 104s, old lower-std 263s, ours, build 93s, old lower-std 130s, their emitter, their build 364s, their lower-std 275s, round 1 build 270s, lower-std 261s, badges 1s, ledgers 415s, total 2181s
+MERGE fec1b923 re-lowered with their emitter crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/project_drive.rs
+MERGE fec1b923 pulled 65 commits
+RESTART drive: the merge brought scripts/drive.nika scripts/solver.nika
+RESUME 95222e15 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP fec1b923 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41368 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 2.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1139 MB, 41326 MB free: target/ledger-target/fast/incremental 1281 MB, 0 stale sandboxes
+MERGE fec1b923 short checks
+LOCAL tests std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1247 MB, 41753 MB free: target/release/incremental 1396 MB, 1 stale sandboxes
+LOCAL tests wasm_library_dts_declares_its_entry_points wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_reads_a_file_in_chunks
+KNOWN timing 4 s
+BLAME develop red at 4d56137e run 50580567043 by (no commit of develop missing here)
+SUITE fec1b923 short checks green, develop red at 4d56137e: pushed
+QUEUED fec1b923 on queue/wasm, 3 reports
+RELEASE ROWS none
+SUITE fec1b923 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 31052 has ended: started again
+STARTED 2424
+RESUME fec1b923 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP fec1b923 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#276
+QUEUED-FLAG +#2207
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS fec1b923480c made
+builder done fec1b923 report /home/user/Nikaia/docs/briefs/wasm/issue-276.md.report.md cost 3.6118956000000018 turns 96
+FOUND issue-276: Found: stable Rust exports every #[no_mangle] symbol of every linked crate from a cdylib, so getrandom 0.3's `__getrandom_v03_custom` defined...
+FILED #4267 issue-276
+COMMENT #276 issue-276
+COMMENT #557 issue-276
+BACKUP fec1b923 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP fec1b923 and docs/briefs/wasm pushed to drive-backup/wasm
+DROPPED #276 waits for #4267
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 0c1d15a4 report /home/user/Nikaia/docs/briefs/wasm/issue-2207.md.report.md cost 1.2885711999999998 turns 15
+BACKUP 0c1d15a4 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 2331 MB, 41597 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 53 MiB in entries, limit 2.0 GiB, 196 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1140 MB, 41412 MB free: target/ledger-target/fast/incremental 1281 MB, 0 stale sandboxes
+MERGE 0c1d15a4 short checks
+LOCAL tests std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1237 MB, 40450 MB free: target/release/incremental 1386 MB, 1 stale sandboxes
+LOCAL tests bind_js_writes_the_wasm_librarys_js_and_dts wasm_library_dts_declares_its_entry_points wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_reads_a_file_in_chunks
+KNOWN timing 3 s
+SUITE 0c1d15a4 short checks green, develop red at 4d56137e: pushed
+QUEUED 0c1d15a4 on queue/wasm, 4 reports
+RELEASE ROWS none
+SUITE 0c1d15a4 queued for the integration
+BACKUP 0c1d15a4 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 41416 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 446 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 2424 has ended: started again
+STARTED 970
+RESUME 0c1d15a4 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP 0c1d15a4 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#276
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 0c1d15a4c9c9 made
+builder done 24bc07d7 report /home/user/Nikaia/docs/briefs/wasm/issue-276.md.report.md cost 1.5548632000000004 turns 21
+BACKUP 24bc07d7 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 24bc07d7 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1212 MB, 39139 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 446 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1238 MB, 38527 MB free: target/ledger-target/fast/incremental 1386 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 6512f395 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1238 MB, 37818 MB free: target/release/incremental 1386 MB, 1 stale sandboxes
+LOCAL tests bind_js_writes_the_wasm_librarys_js_and_dts wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_grammar_runs_under_node wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_keyed_map_is_seeded wasm_library_reads_a_file_in_chunks
+KNOWN timing 3 s
+SUITE 6512f395 short checks green, develop red at 4d56137e: pushed
+QUEUED 6512f395 on queue/wasm, 6 reports
+RELEASE ROWS none
+SUITE 6512f395 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 970 ended with the container (uptime 197 s, its pid file 2907 s old): started again
+STARTED 1354
+RESUME 24bc07d7 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP 6512f395 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4291
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 6512f39544fe made
+builder done 3e6dc51a report /home/user/Nikaia/docs/briefs/wasm/issue-4291.md.report.md cost 3.2824890000000004 turns 86
+FOUND issue-4291: Found: `use std::time` + `fn main() throws { let span = 5.millis(); println(f"{span}") }` passes the checker and fails in rustc: NK1343 Inte...
+FILED #4305 issue-4291
+BACKUP 3e6dc51a and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 3e6dc51a and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1212 MB, 39241 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 570 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1238 MB, 39072 MB free: target/ledger-target/fast/incremental 1386 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE d12b1411 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+SUITE d12b1411 red in the short checks, not pushed
+SUITE d12b1411 red short-checks
+BINS d12b14112a9b made
+no issue for qa-task
+qa done f383f2ee report /home/user/Nikaia/docs/briefs/wasm/qa/qa-task.md.report.md cost 0.3528797 turns 25
+CLEANUP after the ledgers freed 389 MB, 37655 MB free: target/ledger-target/fast/incremental 398 MB, 0 stale sandboxes
+MERGE f383f2ee short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1238 MB, 37022 MB free: target/release/incremental 1387 MB, 1 stale sandboxes
+LOCAL tests bind_js_writes_the_wasm_librarys_js_and_dts wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_grammar_runs_under_node wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_keyed_map_is_seeded wasm_library_reads_a_file_in_chunks wasm_library_reads_the_clock
+KNOWN timing 3 s
+SUITE f383f2ee short checks green, develop red at 4d56137e: pushed
+QUEUED f383f2ee on queue/wasm, 7 reports
+RELEASE ROWS none
+SUITE f383f2ee queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 1354 has ended: started again
+STARTED 2909
+RESUME 3e6dc51a from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP f383f2ee and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4292
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS f383f2ee6345 made
+builder done 949079a1 report /home/user/Nikaia/docs/briefs/wasm/issue-4292.md.report.md cost 5.0968046 turns 1
+FOUND issue-4292: Found: a pausing wasm entry point that gives a String, bytes or a list builds, but its .js throws TypeError "`name` pauses and gives a buffe...
+FILED #4329 issue-4292
+COMMENT #4292 issue-4292
+BACKUP 949079a1 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP 949079a1 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1212 MB, 36835 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1238 MB, 36727 MB free: target/ledger-target/fast/incremental 1387 MB, 0 stale sandboxes
+MERGE 949079a1 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1238 MB, 36778 MB free: target/release/incremental 1387 MB, 1 stale sandboxes
+LOCAL tests bind_js_writes_the_wasm_librarys_js_and_dts wasm_entry_point_that_prints_is_refused wasm_library_awaits_a_sleep wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_grammar_runs_under_node wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_keyed_map_is_seeded wasm_library_reads_a_file_in_chunks wasm_library_reads_the_clock
+KNOWN timing 3 s
+SUITE 949079a1 short checks green, develop red at 4d56137e: pushed
+QUEUED 949079a1 on queue/wasm, 8 reports
+RELEASE ROWS none
+SUITE 949079a1 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 2909 has ended: started again
+STARTED 7336
+RESUME 949079a1 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP 949079a1 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4337
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 949079a17bb3 made
+builder done b4cdf9c1 report /home/user/Nikaia/docs/briefs/wasm/issue-4337.md.report.md cost 2.734791 turns 13
+BACKUP b4cdf9c1 and docs/briefs/wasm pushed to drive-backup/wasm
+BACKUP b4cdf9c1 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4338
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS b4cdf9c1734d made
+builder done 82c2ca35 report /home/user/Nikaia/docs/briefs/wasm/issue-4338.md.report.md cost 5.871530599999996 turns 10
+BACKUP 82c2ca35 and docs/briefs/wasm pushed to drive-backup/wasm
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 2129 MB, 37322 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+WATCH the driver 7336 ended with the container (uptime 51 s, its pid file 5159 s old): started again
+STARTED 970
+RESUME 82c2ca35 from drive-backup/wasm: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 36839 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1239 MB, 37076 MB free: target/ledger-target/fast/incremental 1387 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 4b9dd108 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1238 MB, 36898 MB free: target/release/incremental 1387 MB, 1 stale sandboxes
+LOCAL tests bind_js_writes_the_wasm_librarys_js_and_dts wasm_entry_point_that_prints_is_refused wasm_entry_point_that_touches_a_file wasm_library_awaits_a_sleep wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_grammar_runs_under_node wasm_library_hands_back_a_buffer_after_a_pause wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_keyed_map_is_seeded wasm_library_reads_a_file_in_chunks wasm_library_reads_and_writes_a_file wasm_library_reads_the_clock
+KNOWN timing 4 s
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src: 0 of 288 files from the cache
+Error: error[NK1245]: The compiler can't tell what type `net::raw::resolve(host)` is.
+   --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/net.nika:37:2
+    |
+ 37 | 	return net::raw::resolve(host)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one.
+
+error[NK1245]: The compiler can't tell what type `net::raw::socket(at.is_v6())` is.
+   --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/net.nika:42:2
+    |
+ 42 | 	let socket = net::raw::socket(at.is_v6())
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one.
+
+error[NK1245]: The compiler can't tell what type `net::raw::socket(at.is_v6())` is.
+   --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/net.nika:70:2
+    |
+ 70 | 	let socket = net::raw::socket(at.is_v6())
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one.
+
+3 refusals in /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime/net.nika
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+CLEANUP after the ledgers freed 1242 MB, 36140 MB free: target/ledger-target/fast/incremental 1390 MB, 0 stale sandboxes
+MERGE timing build 86s, old lower-std 189s, ours, build 329s, round 1 build 0s, lower-std 264s, badges 2s, ledgers 411s, total 1283s
+MERGE 0cb8f6ce re-lowered from ours crates/nikaia-compiler/src/lowered.rs
+MERGE 0cb8f6ce pulled 37 commits
+MERGE 0cb8f6ce short checks
+LOCAL tests drive bounds_census bounds kani solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1242 MB, 33959 MB free: target/release/incremental 1390 MB, 1 stale sandboxes
+LOCAL tests a_batched_test_program_keeps_a_rustc_warning a_batched_test_program_keeps_its_warnings a_binding_carries_the_core_and_the_features_chosen a_body_with_a_loop_one_call_below_a_loop_is_inlined a_body_with_nested_loops_called_in_a_loop_is_left_to_rustc a_book_that_lost_a_long_certificate_searches_its_walks_again a_bound_by_a_rust_trait a_bound_bytes_is_a_rule_argument a_bounded_i64_add_asks_no_constant_goal a_branch_ending_in_a_never_path_call_narrows a_branch_weight_reaches_the_rust a_buffer_assigned_again_keeps_its_place a_buffer_freed_in_a_loop_is_the_next_reads a_buffer_nothing_outlives_runs_as_a_plain_local a_build_key_under_package_is_refused a_c_export_lends_a_callback_run_one_call_at_a_time_as_fnmut a_cache_hit_does_not_hide_a_missing_proof a_cached_comptime_asks_no_toolchain a_cached_crate_infers_no_ledger a_cached_lowering_is_lowered_again_once_the_book_proves_its_check a_call_in_a_loop_from_two_places_is_inlined a_call_into_a_file_after_main_is_held_to_its_precondition a_call_into_another_file_proves_the_precondition a_call_of_code_takes_what_fits_its_type a_call_that_fails_with_self_s_rule_broken_stops_at_the_claim_before_it a_call_that_leaves_an_unwritten_check_open_builds a_call_with_a_type_lends_the_value_beside_it a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition a_catch_beside_text_of_both_kinds_makes_it_owned a_catch_of_a_text_view_handing_back_owned_text_owns_it a_catch_of_a_tuple_of_text_and_a_number_builds_its_text a_caught_error_field_is_proved_once a_caught_error_with_a_computed_default_is_proved_once a_chain_of_gets_past_a_jump_is_a_view a_chain_over_a_list_collects_joins_zips_and_walks_in_a_for a_chain_over_a_list_is_one_loop a_chain_over_a_map_is_one_loop a_chain_over_lines_carries_a_throwing_lambda a_chain_over_lines_kept_in_a_field_is_a_state a_chain_over_lines_named_and_walked_later_is_a_state a_chain_whose_step_pauses_over_a_list_is_one_loop a_change_after_the_results_last_use_is_accepted a_choice_of_fields_of_self_is_a_view_of_self a_choice_of_made_text_and_a_lent_view_is_handed_back_from_the_keep a_coalesce_lends_a_field_fallback a_coalesce_of_a_pattern_bound_view_with_a_view_fallback a_coalesce_over_optional_text_of_either_kind_is_a_view a_coalesce_return_over_a_list_of_options_binds_a_view_of_the_element a_collect_of_text_views_from_string_slots_builds a_comptime_folds_a_variant_and_a_constant_of_another_file a_comptime_is_not_rebuilt_for_an_edit_it_does_not_reach a_comptime_maybe_parameter_is_handed_on_inside_its_copy a_comptime_maybe_self_makes_a_copy_per_receiver a_comptime_parameter_gets_a_copy_per_value a_comptime_program_is_lowered_from_the_ledger_once a_comptime_program_of_two_files_is_lowered_from_the_ledger_once a_comptime_reads_the_reflected_field a_comptime_table_reaches_described_rust a_comptime_value_follows_its_dependency a_comptime_value_is_found_before_its_program_is_written a_comptime_with_an_unwritable_build_time_dir_is_refused a_connect_in_progress_gives_the_thread_up a_connect_to_localhost_resolves_the_name a_copied_part_handed_to_a_lent_method_parameter a_copy_of_a_local_view_hands_back_text_of_its_own a_crate_under_the_prefix_that_is_no_package_is_refused a_cut_pushed_into_the_callers_list_owns_its_buffer a_cycle_of_files_is_cut_where_it_loses_fewest_bounds a_default_computed_or_cached_writes_one_book a_dependency_default_beside_a_type_error_is_not_refused_again a_dependency_error_message_is_public a_dependency_whose_shipped_ledger_lies_runs_nothing_at_build_time a_dependency_without_src_is_refused a_described_rust_trait_has_an_associated_type a_described_rust_trait_is_read a_door_over_a_copy_hands_the_value a_failed_test_program_shows_its_output_against_its_stdout a_failing_call_that_succeeds_touches_no_stack a_fallback_through_a_slot_in_a_throwing_tail_declares_it_before_ok a_feature_list_naming_an_undeclared_feature_is_refused a_feature_root_that_names_no_pub_item_is_refused a_feature_set_rustc_refuses_is_refused_at_the_manifest a_field_of_a_lent_struct_into_a_mut_parameter_lowers_to_a_shared_lifetime a_field_of_a_list_literal_element_owns_its_text_form a_field_overwritten_in_a_list_frees_the_buffer_it_replaced a_field_overwritten_keeps_the_other_fields_handles a_field_rule_proved_by_the_ledger_drops_the_check_in_the_lowering a_file_or_stdin_read_is_untrusted_unless_the_manifest_trusts_it a_filter_after_a_throwing_map_over_lines_collects a_for_over_an_array_parameter_binds_each_element a_for_over_an_array_parameter_pushes_its_bytes a_for_over_lines_mapped_by_a_throwing_lambda a_for_over_mapped_lines_is_one_loop a_foreign_impl_keeping_beyond_the_column_is_refused a_found_floor_keeps_a_field_a_parameter_of_a_generic_type_writes a_found_rule_drops_a_field_written_beside a_found_rule_keeps_a_field_a_let_clone_of_a_type_declared_in_a_third_file_writes a_found_rule_keeps_a_field_a_list_item_or_a_clone_of_another_type_writes a_found_rule_keeps_a_field_a_local_of_another_type_writes a_found_rule_keeps_a_field_an_if_of_another_type_hands_on a_found_rule_over_pub_fields_library a_frame_keep_holds_buffers_whose_views_died a_free_function_named_like_a_method_leaves_its_calls_alone a_fresh_project_infers_its_ledger_once a_function_field_is_lent_the_text_it_takes a_function_field_of_a_parameter_keeps_nothing_it_is_lent a_function_field_of_no_sync_type_is_lent_an_owned_string a_function_type_lends_a_struct_or_a_type_variable_parameter a_function_type_with_two_views a_function_with_a_precondition_is_emitted_once a_generic_rust_trait_impl a_given_cut_is_shrunk_where_it_leaves a_group_catch_prints_the_full_form_with_what_joined a_group_catch_throw_error_keeps_what_joined a_grown_lent_view_is_handed_back_from_the_keep a_guard_on_a_std_predicate_proves_it_after a_guard_with_and_narrows_both a_guarded_character_run_is_one_scan a_guarded_whole_element_is_in_bounds a_held_list_is_walked_by_for a_held_list_of_views_is_handed_to_a_function a_host_called_function_returns_its_failure a_keep_is_forwarded_two_frames_up a_keeper_is_named_with_its_file_and_line a_kept_chain_over_lines_lends_its_lines a_kept_chain_whose_step_pauses_over_a_list_is_a_state a_kept_lazy_step_over_lines_takes_the_local_it_reads a_kept_lazy_step_takes_the_owned_text_it_reads a_lambda_handed_round_a_cycle_runs a_lambda_handed_to_an_owning_function_type_keeps_its_last_value a_lambda_keeps_the_owned_text_it_returns a_lambda_kept_by_a_callee_keeps_the_parameter_it_names a_lambda_kept_by_a_trait_method_keeps_the_parameter_it_names a_lambda_run_during_the_call_leaves_the_parameter_lent a_lending_function_fits_a_keeping_function_type a_lent_argument_from_arms_view_and_new a_lent_fixed_array_is_lowered_as_a_reference a_lent_optional_parameter_binds_its_payload_as_a_view a_lent_optional_part_beside_a_null_arm_is_the_option_of_a_view a_let_over_a_field_of_a_local_cloned a_let_over_a_field_of_self_is_a_view a_library_lends_a_generic_parameter_it_only_reads a_library_next_beside_split_next_keeps_the_held_list a_library_text_view_is_lent a_library_trait_with_no_impl_runs a_line_assigned_to_a_string_is_counted a_line_read_as_a_view_is_not_copied a_list_a_map_and_a_walk_have_what_converted_code_calls a_list_filled_under_a_length_test_proves_the_length a_list_made_with_room_that_stays_is_placed_in_the_block a_list_of_a_turn_grown_in_an_inner_loop_moves_to_the_blocks_pages a_list_of_chains_over_lines_of_different_shapes_is_an_enum a_list_of_handles_is_one_class a_list_of_open_numbers_is_placed_in_the_block a_list_of_structs_of_views_is_checked_per_field a_list_of_structs_of_views_that_drops_entries_is_held a_list_pushed_once_a_turn_is_sized_before_the_loop a_list_read_is_rusts_own_index a_list_that_drops_views_counts_once_per_buffer a_list_write_is_rusts_own_index a_literal_changed_after_the_last_use_of_its_view a_literal_is_the_same_part a_literal_name_into_a_kept_string_option_beside_is_refused a_literal_reassigned_in_a_loop_under_a_view a_literal_reassigned_then_changed a_literal_tail_beside_made_text_is_kept a_literal_written_into_a_field_of_a_shedding_list_is_copied_into_its_keeps a_locked_build_with_missing_entries_searches_nothing a_lookup_key_is_not_kept_for_the_result a_loop_catch_is_parsed_and_formatted a_loop_over_filtered_lines_reads_views a_loose_file_without_main_is_refused a_manifest_naming_user_parallelism_is_refused a_map_field_no_untrusted_key_reaches_keeps_the_fast_hash a_map_handed_to_a_call_whose_result_does_not_hold_it a_map_of_trusted_text_keys_answers_its_lookups a_map_over_lines_copies_no_line a_map_overwritten_by_key_frees_the_buffer_it_replaced a_map_removes_and_retains_by_key_and_value a_match_on_a_list_element_binds_its_parts_as_views a_matched_parameter_stays_lent a_method_comptime_parameter_is_bound_by_its_copy a_method_of_a_file_beside_changes_only_what_it_takes_mut a_method_of_another_file_changes_only_what_it_takes_mut a_method_result_stored_into_a_map_field_takes_its_seed a_mixed_text_local_goes_into_a_nullable_text_parameter a_move_in_a_loop_every_path_leaves_runs a_mut_list_parameter_handed_lists_outside_grows_outside a_name_set_only_to_the_for_binding_lies_below_it a_named_property_goes_where_any_argument_changes a_named_property_in_method_form_is_proved_by_name a_named_property_is_known_after_a_guard_that_leaves_when_it_is_false a_named_property_is_known_from_a_postcondition_and_a_rule a_named_property_is_proved_by_name_until_its_list_changes a_named_property_of_two_arguments_is_proved_by_name a_named_property_over_a_ref_list_is_a_precondition_checked_at_the_call a_named_property_precondition_is_checked_once_at_the_first_caller a_nikaia_type_implements_a_rust_trait a_nullable_view_parameter_of_another_package_lends_a_plain_value a_number_field_written_in_a_list_sheds_nothing a_package_built_as_a_rust_library_is_used_by_a_rust_crate a_package_by_git_is_fetched_once_and_pinned a_package_by_git_is_pinned_to_a_whole_commit a_package_by_version_is_found_through_cargo a_package_calls_its_own_rust a_package_of_three_files_is_proved_in_its_planned_order a_package_tests_its_own_rust a_parameter_every_caller_keeps_never_negative_divides_unsigned a_parameter_named_only_in_a_bound_is_read_off_the_impl a_parameter_put_into_a_list_literal_that_stays_is_not_kept a_path_of_fields_narrows_in_each_test_place a_pausing_task_that_shares_nothing_moves_to_the_pool a_pausing_two_view_field a_placed_collection_grows_where_it_lives a_plain_lambda_capturing_a_local_passed_on_inside_a_kept_lambda a_plain_value_in_a_tuple_at_a_nullable_part_is_wrapped a_postcondition_holds_after_a_loop_no_break_leaves a_print_after_a_longer_one_keeps_only_its_own_bytes a_private_callee_s_key_adds_reach_the_pub_ledger a_private_function_takes_the_bounds_its_callers_in_another_file_prove a_privileged_start_ends_before_main_unless_untrusted a_program_checking_text_binds_no_thread_start a_program_with_no_task_links_no_thread_start a_proof_only_the_new_engine_finds_is_kept_as_its_log a_proved_check_at_off_is_the_language_check a_proved_check_is_dropped_by_default a_proved_read_in_a_proved_index_is_one_unsafe a_proven_read_of_a_lent_fixed_array_reads_through_its_reference a_pub_keeps_or_source_change_warns a_pub_mixed_column_change_warns a_pub_type_rule_is_published_and_a_change_warns a_published_position_parameter_carries_its_text_in_the_ledger a_range_over_a_for_elements_field_proves_its_index_on_outside_data a_raw_pointer_compares_a_text_key_in_place a_reach_off_a_map_read_matches_the_option_it_is a_reach_off_a_nested_element_and_a_number_matches_on_the_reference a_read_of_standard_input_gives_up_after_its_deadline a_reassignment_while_the_results_view_lives_is_accepted a_received_stream_line_with_a_written_type_builds a_received_text_is_printed_as_its_bytes a_recorded_rust_impl_meets_a_bound a_recursive_function_hands_a_new_lambda_to_itself a_refuted_entry_keeps_its_model_as_bits a_refuted_index_or_divisor_builds_under_warn a_rejected_guess_keeps_its_proved_answers a_rejected_loop_guess_leaves_no_entry a_result_from_either_parameter_is_accepted a_result_summary_with_a_list_argument_proves_a_precondition a_result_view_path_is_written_from_its_sources a_rule_stays_a_fact_where_another_file_hands_on_a_field_of_a_name_it_does_not_read a_run_time_table_to_described_rust_is_refused a_rust_library_offers_features_chosen_by_roots a_rust_library_reads_a_stream_entry a_rust_library_splice_is_refused_without_a_root_file a_rust_library_splices_a_hand_written_root a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method a_rustc_refusal_is_an_internal_compiler_error a_set_built_in_a_task_counts_against_its_budget_under_run a_set_is_walked_by_iter a_shadowing_lambda_is_lent a_shared_number_handed_to_a_lent_number_is_copied_out a_sibling_write_keeps_a_path_proved a_single_file_run_takes_the_command_line_claim_words a_small_copy_of_views_takes_self_by_value a_small_copys_self_is_lowered_by_value a_stale_trace_is_searched_again_under_search_unproved a_step_on_a_kept_chain_over_lines_is_a_state_of_its_own a_stream_entry_of_another_package_is_walked a_stream_entry_over_standard_input_stays_sync_beside_a_connection_walk a_stream_entry_reads_events_from_standard_input a_stream_entry_walks_a_connection_in_its_task a_stream_entry_walks_a_stream_parameter a_stream_entry_with_values_of_another_package a_stream_item_is_lent_from_its_input a_stream_item_views_its_input a_stream_kept_in_a_name_is_walked_by_a_loop a_stream_kept_in_a_name_takes_steps a_stream_reader_of_a_non_send_item_is_refused a_stream_walk_over_a_string_reads_it_as_text a_stream_walk_takes_an_item_longer_than_a_reader_frame a_struct_default_is_written_whole_in_the_ledger a_struct_field_is_set_after_its_null_arm a_struct_of_views_into_two_buffers_holds_both a_sum_after_a_map_over_lines_adds_the_lengths a_swap_remove_frees_the_buffer_it_takes a_sync_tool_that_calls_a_pausing_read_is_refused a_task_calling_a_small_function_stays_in_place a_task_list_of_views_of_many_buffers_is_linear a_task_reading_past_its_block_into_a_text_ends_over_budget a_test_place_keeps_only_its_project a_test_program_reaches_its_package_dependencies a_test_program_reaches_its_package_rust_crates a_test_program_with_an_unpromised_pub_fn_says_no_note a_tethered_result_joined_with_a_fallback_leaves_its_parameter_lent a_text_cuts_at_the_ends_of_a_found_match a_text_escape_control_result_is_kept_and_handed_on a_text_fallback_after_next_of_a_kept_stream a_text_fallback_after_nth_over_kept_lines a_text_fallback_after_nth_over_kept_lines_finds_none a_text_field_of_a_lent_let_is_bound_as_a_view a_text_field_of_ref_self_is_lent_to_a_reader a_text_grown_by_plus_equals_holds_no_view_of_what_it_appends a_text_let_in_a_tuple_argument_or_typed_let_is_text_of_its_own a_text_literal_meets_a_bound_of_string a_text_option_parameter_read_through_coalesce_in_a_loop_is_lent a_text_option_read_through_coalesce_is_lent a_text_option_read_with_coalesce_is_lent a_text_parameter_put_into_a_list_that_stays_is_read_again a_text_parameter_read_through_find_stays_lent a_text_plus_of_a_lent_field a_text_pushed_wide_characters_into_growth_keeps_its_length a_texts_len_and_its_bytes_len_are_one_length a_throw_ending_a_function_that_returns_an_option_builds a_throws_function_walking_lines_fails_with_the_read_too a_tools_impl_hash_finds_its_hasher a_tools_raw_to_address_finds_its_trait a_trait_column_change_warns a_trait_column_does_not_depend_on_item_order a_tuple_let_over_a_lent_lambda_parameter_reads_its_parts a_tuple_let_part_of_a_lent_tuple_reads_as_a_view a_tuple_match_with_guards_picks_the_set_one a_tuple_part_bound_without_a_type_is_a_number_of_the_walk a_tuple_position_is_set_after_its_null_arms a_type_variables_method_is_its_bounds a_types_found_rules_are_kept_in_the_book a_variant_text_or_number_list_part_an_arm_returns a_variant_value_is_set_after_its_null_arm a_view_cut_from_text_a_method_made_holds_it a_view_in_a_local_struct_that_never_leaves_is_not_kept a_view_into_a_nullable_text_parameter_only_read_is_not_wrapped a_view_into_a_text_parameter_only_read_is_not_wrapped a_view_into_a_text_parameter_read_alone_is_not_wrapped a_view_of_a_concatenated_local_is_returned_owned a_view_of_a_formatted_local_is_returned_owned a_view_of_a_list_in_a_field_takes_a_parameters_view a_view_of_a_text_field_of_a_struct_a_call_made_lives_in_the_callers_keep a_view_or_a_literal_held_is_checked_on_its_view a_view_read_off_a_field_is_lent_to_a_literal a_walk_after_a_step_over_lines_sums_compares_and_finds a_walk_of_numbers_is_lent_and_read_through_a_deref_for_kani a_walk_of_standard_input_resumes_after_a_step_times_out a_warned_claim_over_a_call_argument_runs a_word_by_its_kind_read_past_a_jump_is_the_word a_wrong_proof_at_off_stops_naming_the_compiler abort_a_failed_claim_names_its_line_and_its_operands abort_an_operand_of_a_type_parameter_is_left_out adr_refs adr_rename agent_commits agent_effort agent_facts agent_facts_by_paths agent_named_numbers agent_script an_annotated_mixed_let_fed_by_a_choice_wraps_each_arm an_array_is_walked_with_iter_and_zip an_assert_in_a_test_fallback_is_checked_by_the_test an_assert_on_a_setting_bounds_the_arithmetic_after_it an_eager_map_whose_lambda_reads_its_list_maps_a_copy an_element_taken_out_stays_held_and_a_field_is_written_through_the_handle an_environment_variable_is_the_operators_unless_a_host_fills_it an_exported_function_with_a_precondition_is_refused an_if_arm_of_either_text_beside_owned_text_is_made_owned an_impl_bounds_its_parameter an_index_reached_by_outside_data_builds_at_warn_and_is_checked an_index_reads_a_call_results_fields_and_a_loop_elements_length an_index_resting_on_a_pub_field_another_package_may_write_names_it an_item_received_before_the_send_that_types_its_channel_builds an_option_defaults_to_a_dependencys_struct an_option_field_read_past_a_jump_keeps_nothing an_option_opened_past_a_jump_is_not_borrowed_again an_optional_text_read_through_a_default_is_lent an_outside_let_mut_with_an_unreadable_value_reads_a_goal an_outside_operation_reads_a_method_result_as_a_fresh_variable an_owned_local_lent_through_arms an_owned_text_moves_into_a_nullable_field_of_either_kind an_uncalled_pub_own_entry_is_refused an_unchanged_build_starts_no_cargo an_undescribed_rust_trait_is_refused an_unknown_artifact_is_refused an_unmet_rust_trait_bound_is_refused analysis_cost_names_every_analysis analysis_cost_per_file_names_every_analysis analysis_scale_sums_a_two_file_report assign_either_text assign_mixed_arms async_a_task_reading_stdin_runs_beside_a_print async_a_task_waiting_for_a_later_sibling_ends_at_one_worker async_fail_crossing_trace async_fail_crossing_uncaught async_gated_task_in_an_inner_block async_group_a_crash_is_thrown_at_its_end_at_each_setting async_group_a_moved_crash_leads_at_each_setting async_group_keeps_every_failure_and_the_first_wins async_limit_a_task_joining_its_own_child async_limit_holds_in_a_moved_tasks_callee async_parse_fmt_formats_every_form async_task_and_main_line_both_read batch_auto_accept batch_dependency_refused batch_frontmatter batch_lines batch_supervisor bench_brc_tsv bench_brc_tsv_disagrees bench_game_time_rows bench_game_tsv bench_history_append bench_history_marks bench_history_page bench_history_progress bench_history_time bench_yaml_tsv bind_features_naming_an_undeclared_feature_or_a_program_is_refused bind_java_writes_a_class_per_handle_and_a_record_per_struct bounds_census bounds_expectation_guards_a_proof bounds_loops_in_a_row_walk_once bounds_sum_chain bounds_trace_all bounds_trace_lists_the_asks bounds_trace_shows_a_lost_rule bounds_trace_shows_an_operations_goal bounds_trace_shows_the_facts bounds_trace_shows_why_a_goal_is_open bytes_a_word_outside_the_buffer_stops bytes_text_lossy_replaces_what_is_not_utf8 c_library_method_takes_bytes cache_prune_counts_a_rust_library_cargo_directory chains_over_lines_joined_by_match_are_an_enum chains_over_lines_pushed_from_two_sites_are_one_enum channel_programs_with_an_order_of_waits_are_accepted check_constructs check_of_a_test_program_reports_that_program check_rustc_without_main cli_article cli_words_are_sorted_into_the_parameters coalesce_ref_optional_argument commit_already_committed commit_dry_run commit_dry_run_bytes commit_index_locked commit_inside_a_merge commit_local commit_lowered_digest commit_others_staged commit_partial commit_reviewed commit_reviewed_before_attribution commit_rules_note comptime_carried_type comptime_string_is_a_view comptime_text_from_a_call_read_in_a_loop corpus_crossings_and_counters_are_the_toolchains corpus_shares_one_undecided_value_and_needs_no_tether declared_twice_in_a_package_nk1148 dependency_ledger_of_another_inference dependency_struct_in_a_hole dependency_type_compares describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method describe_reads_a_slice_parameter describe_reads_a_tuple_parameter drain_field_of_an_immutable_local drive_actions drive_backup drive_badges_head drive_blocked_on drive_changed drive_cleanup drive_close_fixed drive_docs drive_improve_plan drive_integrate drive_issue drive_issue_check drive_known drive_ledgers_tree drive_local_tests drive_merge_one_side drive_merge_shared_checkout drive_named_filters drive_perf_lines drive_pickup drive_pin drive_post_body drive_proved drive_pull drive_push_rounds drive_queue_add drive_queue_fixed drive_queue_trust drive_queue_waits drive_queued drive_rejected_push drive_relower drive_run_body drive_scripts_only drive_slow_lines drive_time_up drive_waiter_state drive_wake drive_watch drive_wip each_run_bundle_names_a_library_of_its_own each_tuple_position_narrows_on_its_own either_call_returned_owned either_text_view_argument entries_dropped_only_after_the_loop_need_no_handle env_current_main_and_exe_per_launch_mode env_vars_lists_by_prefix_sorted_and_untrusted error_a_site_alone_requests_no_memory error_secondary_indent error_sum_leaving_main error_with_the_trace_switch_the_note_is_gone facts_collect_knowledge features_in_a_program_are_refused find_of_one_byte_reads_the_head_as_words first_last_past_a_jump_matched fix_only_nk2126_breaks_arms_on_one_line fix_only_nk2126_writes_async_race fix_only_one_code fix_text_len fix_writes_a_file_that_checks_with_its_sibling fix_writes_needless_collects fix_writes_scalars fix_writes_scalars_in_a_test_and_after_parentheses flat_map_seq_result fmt_breaks_a_block_before_a_condition fmt_keeps_a_block_statement_on_its_own_line fmt_keeps_a_broken_heads_block_at_its_level fmt_picks_the_package_files fn_type_from_fits fn_type_plain_param_lent fn_type_plain_param_lent_in_field focus_rotation for_element_struct_fields_have_lengths for_takes_beside_a_list_pushed_alike found_collected found_returns_cross_the_files_of_a_package fstring_no_hole_braces gate_full_dry_run generic_fn_value_lent_text grammar_a_call_in_a_guard_is_a_call_site grammar_a_guard_reads_a_binding_text_label grammar_a_label_on_a_one_element_group_binds_its_value grammar_a_struct_and_an_enum_result_take_views grammar_an_entry_lends_its_values grammar_an_entry_takes_values_after_its_input grammar_bound_peek grammar_emit_folds_the_emitter grammar_move_reproduces_the_moved_rules grammar_stream_item_not_cloned_still_views grammar_stream_items_many grammar_words_handed_to_another_package grammar_words_handed_to_another_package_refused guide_prover_shapes_example_matches_the_compiler http_listen_answers_a_second_client_while_a_first_is_silent http_listen_counts_a_body_from_its_first_byte http_listen_keeps_a_connection_open http_listen_times_out_a_slow_head_and_body if_text_arms_to_fs_write immutable_binding_is_read index_an_index_is_converted_and_a_negative_one_is_named io_a_character_split_by_a_read_is_one_line io_a_line_that_is_not_text_past_the_first_read_fails_its_step io_lines_are_text io_lines_of_every_length_are_cut_at_their_newlines io_standard_input_arrives_in_pieces ioerror_text_payload kani_compiler_runs_past_the_rustc_store kani_driver_names_a_refusal kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec kani_mode_off_writes_the_same_rust kani_mode_runs_a_contracted_loop_in_a_closure kani_mode_spells_a_scaled_loop_by_its_turns kani_mode_writes_a_harness_for_each_proved_function kani_mode_writes_requires_and_ensures kani_mode_writes_the_frame kani_mode_writes_the_loop_invariant keep_mut_self_and_keep_self_are_parsed kind_test_called_by_a_generic kind_test_in_a_program kind_test_is_written_once kind_test_taking_ref_is_unsized ledgers_lists_and_checks len_on_text_is_refused lent_option_param_bare_arg let_lent_field_arms let_lent_field_plain let_over_arms_lends_option libraries_flags library_lends_a_text_view list_buffer_ops list_literal_sorted_by_a_named_fn_owns_its_text list_literal_walked_by_a_lambda_owns_its_text list_push_keeps_its_growth_out_of_line loop_assert_is_invariant_proved lower_std_cache_count_leaves_dependencies_out lower_std_doc_edit_relowers_one_file lower_std_signature_change_relowers_namers lower_std_test_block_grown_literal lower_std_tested_file_proved_once lsp_definition lsp_diagnostics lsp_diagnostics_unopened lsp_diagnostics_unsaved lsp_inlay_hints lsp_lifecycle main_is_written_only_from_the_entry_file match_on_a_kind_narrows_a_part match_on_a_kind_narrows_bytes match_on_a_kind_narrows_in_a_guard match_on_a_kind_narrows_the_value match_ref_map_key mem_allocations memory_nobody_checks_touches_everything_and_may_lock migrate_print_throws migrate_views3_a_copy_parameter_keeps_nothing migrate_views3_a_ref_parameter_is_never_kept migrate_views3_lends_to_a_from_function_type migrate_views3_markdown_names_an_unwritten_result migrate_views3_reads_package_tests_with_the_package migrate_views3_reads_through_an_option_keep_nothing migrate_views3_rewrites_each_form migrate_views3_slices migrate_views3_trait_ref_result migrate_views3_type_forms migrate_views3_vec_of_views migrate_views3_writes_keep_self net_tls_round_trip nikaia_lock_changes_only_with_its_inputs nikaia_lock_pins_the_crates nikaia_run_without_cargo_says_what_is_missing nikaia_test_bless_refused nikaia_test_build_time_limit nikaia_test_compares_order_free_lines_as_a_multiset nikaia_test_filter_and_bless nikaia_test_filter_runs_the_test_it_names nikaia_test_hands_on_its_seed nikaia_test_known_moves_the_fixed_defects nikaia_test_process_limit nikaia_test_proves_as_the_build nikaia_test_std nikaia_test_time_limit nikaia_test_warms_the_program_std null_into_a_published_optional_text_of_both_kinds_is_typed one_function_two_representations one_std_build_for_programs_with_and_without_tasks opened_walk_once_per_file_and_seeded outside_data_of_a_dependency_is_untrusted_at_the_call overlaps_lists_every_async_task overlaps_names_each_par_iter_execution ownership_matrix_owned_kept_capture ownership_matrix_owned_kept_fn_field ownership_matrix_owned_lent_capture ownership_matrix_owned_lent_fn_field ownership_matrix_owned_lent_for ownership_matrix_owned_lent_index ownership_matrix_owned_lent_parameter ownership_matrix_view_lent_capture ownership_matrix_view_lent_fn_field ownership_matrix_view_lent_for ownership_matrix_view_lent_index ownership_matrix_view_lent_parameter packages_yaml_reaches_its_book_fixpoint_in_one_build par_iter_lambda_that_starts_to_pause_warns parameter_pushed_into_a_local_list_of_views perfgate_baseline perfgate_trust places_in_the_arms_of_a_choice_are_lent_to_a_ref_parameter pre_push_area_tests pre_push_expectations pre_push_generated pre_push_walk_version print_throws_closed_pipe private_names_only_for_own_tests probe_names_a_stale_binary process_a_childs_environment_is_cleared_removed_then_set process_a_spawned_child_outlives_the_program process_exit_ends_the_program_with_its_code process_id_find_program_and_utc_text project_fresh_roots project_target_dir_choice project_target_dir_env prove_a_checked_read_of_a_typed_list prove_a_test_of_a_tuple_part_bounds_its_read prove_a_value_read_out_of_a_map prove_a_whole_number_a_for_binds_is_tested prove_element_bound_pub_field_library prove_through_loops_in_the_manifest_is_refused proved_reasons pub_callers push_str_of_formatted_text_formats_into_the_text races_file_line_line races_level_deny_shared_any_order races_level_dependency_ignored races_level_warn_stdout races_report_all races_report_filter_kind races_report_filter_status races_report_json raw_sinks_manifest_keys refusal_in_a_callee_file_is_said regex_find release_heading release_released_list release_rows_added release_rows_commit release_sha release_stages_own_version_lines rt_a_body_on_the_pool_is_waited_for_at_one_user_thread rt_a_c_library_call_keeps_its_thread_and_can_be_cancelled rt_a_detached_task_still_runs_after_main_ends rt_a_fifo_read_in_a_task_lets_main_go_on rt_a_moved_sleeping_task_runs_once_per_wake rt_a_pair_of_reads_answers_the_same_on_either_mechanism rt_a_pausing_task_moves_also_where_it_fails rt_a_pausing_task_moves_only_where_it_shares_nothing rt_a_pool_task_shares_a_lock rt_a_pool_task_shares_a_lock_made_of_a_literal rt_a_pool_task_takes_an_owned_value_at_its_last_use rt_a_sleeping_task_runs_once_per_sleep rt_a_task_that_never_pauses_runs_on_the_pool rt_an_expired_drain_ends_with_70 rt_one_worker_runs_on_the_programs_thread rt_pool_tasks_borrow_for_a_stretch rt_pool_tasks_share_for_their_run rt_pool_tasks_that_fail_hold_or_wait rt_pool_tasks_wait_in_a_par_iter_group rt_pool_tasks_wait_in_written_order rt_reads_in_flight_at_once_each_get_their_own_bytes rt_the_pool_runs_tasks_and_wakes_them rt_the_runtime_config_is_read_and_its_mistakes_named run_a_test_program_names_nikaia_test run_after_a_toolchain_left run_again_ignores_variables_the_compiler_reads_not run_again_says_its_warning_once_and_reads_nothing run_by_relative_and_absolute_path_compiles_once run_rebuilds_after_a_std_path_dependency_changed run_same_script_at_once runtime_parts_a_program_reaches rust_lends_a_list_without_a_copy rust_owner_followed_through_the_package_is_nk2506 rust_owner_method_of_a_known_receiver rust_owner_of_a_pub_parameter_is_nk2506 rust_owner_rebound_to_a_copy_is_followed rust_owns_a_list_where_it_was_built rust_owns_lists_in_options_tuples_and_texts rustc_runs_once_on_the_same_rust rustc_store_reads_only_below_the_generated_sources rustc_store_records_a_c_library self_hosting_share settings_disagree_shows_each_setting shards_dealt_by_duration simd_f64_lanes_answer_their_scalars_at_every_level slot_fixed_dir solver_compare_reasons solver_compare_tsv solver_fuzz solver_reads_deep_nesting solver_run solver_sample sort_by_key_named_fn_lent_text spec_coverage_table std_compiled_once std_handing_on_requests_no_memory std_is_compiled_optimized_in_every_build std_method_named_fn_lent_text std_process_spawn_polls_and_kills_a_child std_read_from_a_seed_being_written std_read_from_the_seed_cache std_sources_need_no_tether stdout_a_task_text_goes_out_before_its_end stdout_per_thread_buffers_keep_each_call_whole steps_over_lines_copy_no_line string_pop_insert_str sysroot_ledger_text_round_trip target_has_answers_each_named_level_at_build_time target_has_answers_the_baseline_of_the_targets_architecture task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no temp_arg_returned test_variants_built_once tethers_name_a_stream_loop_inside_a_task tethers_name_each_counting_step tethers_narrate_consuming_twins tethers_narrate_gives_and_reuses text_bytes_collected_to_be_lent_are_the_texts_own text_cut_pushed_reuses_buffer text_from_utf8_takes_a_vector_over text_normalized_forms text_pos_cut_at_proven_positions_has_no_boundary_check text_push_is_inlined_into_a_loop text_push_is_inlined_into_the_json_package the_allocator_hands_back_what_it_was_given the_build_writes_the_crate_cargo_publish_takes the_command_line_is_untrusted_unless_the_manifest_trusts_it the_compiler_dumps_its_questions_as_smtlib the_language_package_is_a_book_fixpoint_after_one_build the_log_escapes_untrusted_text the_old_check_words_are_refused_naming_checks the_scratch_root_tool_rewrites_a_temporary_directory the_unproved_claims_flag_wins_over_the_manifest throws_dependency_error_question to_string_of_a_lent_parameter_stored tokenspeed_row_formatting trust_comes_from_the_programs_manifest trusted_reads_are_recorded_in_the_ledger turn_region_exits turn_region_reset twins_counts_the_checked_entries two_chains_over_lines_joined_by_if_are_an_enum unproved_checks_error_refuses_what_is_not_proved unproved_checks_warn_names_the_pub_field_another_package_may_write unproved_ratchet_fails_when_a_count_grows use_official_package_taken_in use_refused_alone_nk1339 use_refused_beside_nk1340 use_refused_no_dependency_nk1341 use_refused_path_nk1337 use_refused_twice_nk1338 view_of_a_call_result view_of_a_mixed_field_in_a_result views_a_bare_self_is_lent views_a_mixed_field_of_a_lent_struct_handed_back views_call_slice_result_to_slice_param views_result_source_accepted views_view_result_as_argument wasm_entry_point_that_prints_is_refused wasm_library_exports_its_entry_points wasm_program_is_refused_naming_the_library_artifact where_outline workgate_baseline yaml_and_lowering_from_no_book_give_the_committed_contracts
+SUITE 0cb8f6ce red in the short checks, not pushed
+BACKUP 0cb8f6ce and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 2431 MB, 33589 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.1 GiB in entries, limit 2.0 GiB, 243 removed
+SUITE 0cb8f6ce red short-checks
+BINS 0cb8f6ce424f made
+no issue for qa-task
+qa done 069354cb report /home/user/Nikaia/docs/briefs/wasm/qa/qa-task.md.report.md cost 0.4736283999999999 turns 32
+CLEANUP after the ledgers freed 1239 MB, 32125 MB free: target/ledger-target/fast/incremental 1388 MB, 0 stale sandboxes
+MERGE 069354cb short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1240 MB, 31585 MB free: target/release/incremental 1388 MB, 1 stale sandboxes
+LOCAL tests a_proof_only_the_new_engine_finds_is_kept_as_its_log bind_js_writes_the_wasm_librarys_js_and_dts wasm_entry_point_that_prints_is_refused wasm_entry_point_that_touches_a_file wasm_library_awaits_a_sleep wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_grammar_runs_under_node wasm_library_hands_back_a_buffer_after_a_pause wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_keyed_map_is_seeded wasm_library_reads_a_file_in_chunks wasm_library_reads_and_writes_a_file wasm_library_reads_the_clock
+SUITE 069354cb red in the short checks, not pushed
+SUITE 069354cb red short-checks
+BINS 069354cbc624 made
+no issue for qa-task
+qa done 14aedafc report /home/user/Nikaia/docs/briefs/wasm/qa/qa-task.md.report.md cost 0.0642608 turns 7
+WATCH the driver 970 ended with the container (uptime 41 s, its pid file 8991 s old): started again
+STARTED 975
+RESUME 0cb8f6ce from drive-backup/wasm: 0 commits, 0 lane files
+BLOCK 4 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 819 MB, 32888 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.1 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at ae2bd01a
+CLEANUP after the ledgers freed 0 MB, 32888 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 14aedafc short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 31690 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests a_proof_only_the_new_engine_finds_is_kept_as_its_log bind_js_writes_the_wasm_librarys_js_and_dts wasm_entry_point_that_prints_is_refused wasm_entry_point_that_touches_a_file wasm_library_awaits_a_sleep wasm_library_dts_declares_its_entry_points wasm_library_exports_its_entry_points wasm_library_grammar_runs_under_node wasm_library_hands_back_a_buffer_after_a_pause wasm_library_js_calls_its_entry_points wasm_library_js_poisons_after_a_trap wasm_library_js_streams_through_a_callback wasm_library_keyed_map_is_seeded wasm_library_reads_a_file_in_chunks wasm_library_reads_and_writes_a_file wasm_library_reads_the_clock
+KNOWN timing 3 s
+BLAME develop red at ae2bd01a run 50632879341 by https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ Claude https://claude.ai/code/session_01EPffhdZmgAcHsfeR6A3PQJ https://claude.ai/code/session_01EPffhegiAdeTrG2dL94YxY
+CLEANUP after the ledgers freed 1148 MB, 32011 MB free: target/ledger-target/fast/incremental 1290 MB, 0 stale sandboxes
+MERGE timing build 77s, old lower-std 298s, round 1 build 371s, lower-std 294s, badges 1s, ledgers 452s, total 1496s
+MERGE 88f3deb0 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 88f3deb0 pulled 34 commits
+MERGE 88f3deb0 short checks
+LOCAL tests solver solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests match_tuple_headed_by_an_indexed_compare solver_run
+SUITE 88f3deb0 short checks green, develop red at ae2bd01a: pushed
+QUEUED 88f3deb0 on queue/wasm, 10 reports
+RELEASE ROWS none
+SUITE 88f3deb0 queued for the integration
+BACKUP 88f3deb0 and docs/briefs/wasm pushed to drive-backup/wasm
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 31822 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.1 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at a99e17b5
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 3fb16d010)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 3fb16d010)
+WATCH the driver 975 has ended: started again
+STARTED 8929
+RESUME 88f3deb0 from drive-backup/wasm: 0 commits, 0 lane files
+BACKUP 88f3deb0 and docs/briefs/wasm pushed to drive-backup/wasm
+QUEUED-FLAG +#4380
+MERGE skipped before the next issue: develop red at a99e17b5
+BINS 88f3deb05ad2 made
+builder done 0a4058de report /home/user/Nikaia/docs/briefs/wasm/issue-4380.md.report.md cost 3.073594799999999 turns 77
+COMMENT #557 issue-4380
