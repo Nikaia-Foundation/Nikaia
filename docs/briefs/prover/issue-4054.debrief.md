@@ -1,0 +1,13 @@
+1. **Most time:** the two build cycles. The second one was needed because a correct probe (b2, a plain `let` literal as base) was refused, which I only saw after the first build. That plain-`let` probe was already in my matrix, but I had not foreseen it failing. Next came tracing where literal checks live (type_rules, then prover_walk's `prover_rule_with`).
+2. **Looked up:** I read ADR-369 D2 for the list of constructions. I found that `prover_ruled_type` returns null for the program's own types, and that the ledger publishes rules of `pub` structs only. I also found the `WALK_VERSION` rule (x vs y) in bounds_proven.nika. The brief could have pointed to `prover_rule_with` / #714 as the existing route for another package's types.
+3. **Checks:** both cycles, the probe matrix on old and new binaries, test filters (rule, literal, fact, type_rule, `with`), the fails-before run, clippy on nikaia-compiler, and pre-push with expectations. Wasted: the first `--bless`, which wrote no `.stderr` because none existed beforehand, and one commit dry-run that failed because I had put files in the wrong `known/` directory.
+4. **Change that would save the most:** builder.md should say that a fix that adds a claim must probe a correct program of each base shape (let, let mut, call result, parameter) on the old binary *with the fix's idea in mind*, because new claims can refuse correct code.
+5. **Issue judged by docs/issues.md:**
+   - wrong I7: the cause traced to `tr_changed_outside` was not where the check was missing. The missing route was `prover_ruled_type` returning null for own types, so `prover_rule_with` skipped them.
+   - knowledge: Lowering and lower-std | The run-time check of a rule at a `with` or a write comes from the prover (`prover_rule_kept` → `emit_rule_checks_of`), not from type_rules.
+6. Traps for the next builder:
+   - Fact: Core | `nikaia test --bless` does not create an expectation file that is missing; create an empty `NAME.stderr` first, then bless.
+   - Fact: Core | A known-defect test goes in `tests/compiler/tests/known/`, not `tests/compiler/known/`; a `mv` run from `tests/compiler` puts it in the wrong place.
+7. Work area: Ledger and bounds proofs.
+   - Fact: Ledger and bounds proofs | A type's rule at a `with`, a write or a literal of another package's type is asked by prover_walk.nika `prover_rule_with`/`prover_field_write`/`prover_rule_literal`; since 2547bf76 (2026-12-18) the `with` case also covers the program's own types (`prover_own_ruled_type`), while field writes to own types are still unchecked outside the type's methods (probe `s.items = 9` printed 9 at 6d15ffc6f).
+   - Fact: Ledger and bounds proofs | WALK_VERSION is 5.0 since 2547bf76 (2026-12-18).
