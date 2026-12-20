@@ -1,0 +1,15 @@
+// A function type that writes `keep` before a code parameter lets the lambda
+// keep it (ADR-views-v5 D2, #2428).
+
+struct Box {
+    f: fn() -> i64 sync,
+}
+
+fn twice(scoped: fn(i64, keep fn() -> i64 sync) -> Box sync) -> i64 throws {
+    let b = scoped(1, fn() { return 2 })
+    return b.f()
+}
+
+fn main() throws {
+    println(f"{twice(fn(_at, run) { return Box { f: run } })}")
+}
