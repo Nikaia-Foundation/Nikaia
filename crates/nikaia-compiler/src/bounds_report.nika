@@ -366,6 +366,10 @@ fn bounds_report_outside(facts: ref BoundsReportFacts, source: ref String) -> Ve
 				// leaves it unstated.
 				verdict = "checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"
 			}
+		} else if found.proved && found.by_ranges {
+			// **The bounds walk proved the index** (ADR-prover-refusals-v1 D3, D7, #3629):
+			// by ranges, where the prover cannot state its bound or leaves it open.
+			verdict = "proved by the bounds walk's ranges"
 		} else if found.proved {
 			verdict = "proved"
 			if found.guard_at >= 0 {

@@ -7700,6 +7700,7 @@ fn prover_outside_index(
 			true,
 			"",
 			-1,
+			id_of(base) as i64,
 		)
 		return
 	}
@@ -7715,6 +7716,7 @@ fn prover_outside_index(
 		goal != null,
 		"",
 		-1,
+		id_of(base) as i64,
 	)
 	let mut notes: Vec[String] = [outside_note(first, source)]
 	if goal != null {
@@ -11054,7 +11056,8 @@ fn raw_sink_anywhere(
 /// (ADR-prover-refusals-v1 D10): where it stands, the name and its source, and whether it
 /// is proved, by the guard `guard` where one proves it; an `operation` (a
 /// `/`, `%`, `+`, `-` or `*`, D7) likewise, and whether its goal was
-/// `stated` at all.
+/// `stated` at all. `base` is the node of the list an index reads, for
+/// the bounds walk (`check_walked_outside_ranges`), -1 for an operation.
 fn prover_outside_record(
 	mut walk: ProverWalk,
 	span: Span,
@@ -11067,6 +11070,7 @@ fn prover_outside_record(
 	stated: bool,
 	within: String,
 	site: i64,
+	base: i64,
 ) {
 	let mut guard_at: i64 = -1
 	let mut condition: String = ""
@@ -11092,6 +11096,8 @@ fn prover_outside_record(
 			stated: stated,
 			within: within.clone(),
 			site: site,
+			base: base,
+			by_ranges: false,
 		},
 	)
 }
@@ -11138,6 +11144,7 @@ fn prover_outside_operation(
 			true,
 			"",
 			site,
+			-1,
 		)
 		return
 	}
@@ -11157,6 +11164,7 @@ fn prover_outside_operation(
 		goal != null,
 		within,
 		site,
+		-1,
 	)
 }
 

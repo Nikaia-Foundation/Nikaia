@@ -1376,6 +1376,8 @@ impl ProverState {
 			stated: true,
 			within: "",
 			site: -1,
+			base: -1,
+			by_ranges: false,
 		}
 		if is_proved(ask(arena, scope.facts, goal))
 			|| (scope.history_reads(
