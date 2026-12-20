@@ -271,7 +271,7 @@ pub fn check_against_in<'a>(
     package: Option<&PackageFacts>,
 ) -> Checked {
     let mut checked = walked(
-        parsed, beside, own, library, modules, newly, reads, false, true, package,
+        parsed, beside, own, library, modules, newly, reads, false, true, package, None,
     );
     // **The steps after the walk** (#4161): their order is
     // `project_check_finished`'s; they come before the dump, which writes
@@ -350,6 +350,7 @@ pub(crate) fn check_for_the_ledger<'a>(
         false,
         false,
         package,
+        None,
     )
 }
 
@@ -382,6 +383,7 @@ fn instantiations_in<'a>(
         true,
         true,
         None,
+        None,
     )
     .facts
     .unrolled
@@ -402,14 +404,18 @@ fn walked<'a>(
     // **The package's facts made once for all its files** (#2685), or `None`
     // where the walk works them out itself.
     package: Option<&'a PackageFacts>,
+    // **`own`'s method index, where the caller holds it** (#4396) and has no
+    // package facts.
+    own_methods: Option<&'a MethodIndex>,
 ) -> Checked {
     let views: Vec<_> = beside.iter().map(|other| parsed_view_of(other)).collect();
     let here_at = beside
         .iter()
         .position(|other| std::ptr::eq(*other, parsed))
         .map_or(-1, |at| at as i64);
-    let mut built = None;
-    let (own_methods, library_methods) = method_indexes(package, own, library, &mut built);
+    let mut built = (None, None);
+    let (own_methods, library_methods) =
+        method_indexes(package, own_methods, own, library, &mut built);
     let world = CheckWorld {
         words: &parsed.interner,
         own,
@@ -463,17 +469,21 @@ fn walked<'a>(
 /// for all its files, else built here into `built`, which the caller holds.
 fn method_indexes<'a>(
     package: Option<&'a PackageFacts>,
+    // `own`'s index where the caller holds it (#4396).
+    given_own: Option<&'a MethodIndex>,
     own: &Ledger,
     library: &Ledger,
-    built: &'a mut Option<(MethodIndex, MethodIndex)>,
+    built: &'a mut (Option<MethodIndex>, Option<MethodIndex>),
 ) -> (&'a MethodIndex, &'a MethodIndex) {
     match package {
         Some(facts) => (&facts.own_methods, &facts.library_methods),
         None => {
-            let (own_methods, library_methods) = built.insert((
-                nikaia_compiler::ty::method_index(own),
-                nikaia_compiler::ty::method_index(library),
-            ));
+            let (built_own, built_library) = built;
+            let own_methods = match given_own {
+                Some(given) => given,
+                None => built_own.insert(nikaia_compiler::ty::method_index(own)),
+            };
+            let library_methods = built_library.insert(nikaia_compiler::ty::method_index(library));
             (own_methods, library_methods)
         }
     }
@@ -562,7 +572,29 @@ pub fn propagation_against(
     described: &Ledger,
     reads: &Reads,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, true, None)
+    propagation(parsed, beside, own, described, reads, true, None, None)
+}
+
+/// [`propagation_against`] handed `own`'s method index, which the emitter
+/// made once for the file (#4396).
+pub(crate) fn propagation_against_indexed(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    own: &Ledger,
+    described: &Ledger,
+    reads: &Reads,
+    own_methods: &MethodIndex,
+) -> CheckFacts {
+    propagation(
+        parsed,
+        beside,
+        own,
+        described,
+        reads,
+        true,
+        None,
+        Some(own_methods),
+    )
 }
 
 /// [`propagation_against`] handed the package's facts, made once for all its
@@ -575,7 +607,7 @@ pub fn propagation_against_in(
     reads: &Reads,
     package: Option<&PackageFacts>,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, true, package)
+    propagation(parsed, beside, own, described, reads, true, package, None)
 }
 
 /// **The library a propagation walks against**: `std`'s, and the described
@@ -598,10 +630,22 @@ pub(crate) fn propagation_leaving_values(
     own: &Ledger,
     described: &Ledger,
     reads: &Reads,
+    // `own`'s method index, which the emitter made once for the file (#4396).
+    own_methods: &MethodIndex,
 ) -> CheckFacts {
-    propagation(parsed, beside, own, described, reads, false, None)
+    propagation(
+        parsed,
+        beside,
+        own,
+        described,
+        reads,
+        false,
+        None,
+        Some(own_methods),
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn propagation(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -610,6 +654,8 @@ fn propagation(
     reads: &Reads,
     computes: bool,
     package: Option<&PackageFacts>,
+    // `own`'s method index, where the caller holds it (#4396).
+    own_methods: Option<&MethodIndex>,
 ) -> CheckFacts {
     let library = propagation_library(described);
     // **The same walk the refusal ran**, `beside` included: a `comptime` that
@@ -632,6 +678,7 @@ fn propagation(
         false,
         computes,
         package,
+        own_methods,
     );
     checked.facts
 }
@@ -694,6 +741,8 @@ impl<'a> Checker<'a> {
             reads: self.reads,
             own: self.world.own,
             library: self.world.library,
+            own_methods: self.world.own_methods,
+            library_methods: self.world.library_methods,
             package: self.package,
             keys: self.keys,
         }
@@ -870,8 +919,8 @@ fn finish(
     checked: &mut Checked,
 ) {
     let findings = std::mem::take(&mut checked.findings);
-    let mut built = None;
-    let (own_methods, library_methods) = method_indexes(package, own, library, &mut built);
+    let mut built = (None, None);
+    let (own_methods, library_methods) = method_indexes(package, None, own, library, &mut built);
     let host = Finishing {
         parsed,
         beside,
