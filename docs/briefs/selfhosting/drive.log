@@ -1,0 +1,1462 @@
+would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+would run: rm -rf each target/bins/<sha> but HEAD's, the 2 newest of HEAD's history and those a running process names (its args or environment)
+would run: for each docs/briefs/selfhosting/issue-N.md with a .posted whose issue N is closed (and its debrief reviewed in docs/briefs/facts-reviewed.txt): rm its .md, .posted, .running, .session, .run.json, .report.md, .run*.report.md, .debrief.md and its claude session dir; print CLEANUP removed <N> briefs, <M> MB
+would run: a landing still held or followed (target/suite.lock/testing): handle it first (SUITE <sha8> waiting, SUITE held: develop <state>, waiting)
+would run: git fetch origin develop; develop's CI state (gh api repos/.../actions/workflows/nikaia.yml/runs, the develop push run of <origin/develop> picked in jq); green: new commits there merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART), else MERGE skipped before the suite: develop <state>
+would run: git rev-list --count origin/develop..HEAD (0: nothing to land, empty docs/briefs/selfhosting/unpushed.txt)
+would run: mkdir target/suite.lock (wait while its owner's pid lives); count again (SUITE nothing new after the lock)
+would run: short checks: documentation alone none (SUITE <sha8> docs-only, no short checks); helper scripts alone their named tests (LOCAL tests ...); else the badges and ledgers, cargo build --profile fast -p nikaia, the named and changed tests against the merge base with origin/develop; red: Gate: red short-checks, QA; green and not documentation or helper scripts alone: nikaia test --known in tests/compiler (KNOWN timing <s> s), each known test it moved committed alone (known: <name>.nika passes, moved into tests/; Fixes #N where no known test names #N any more; KNOWN moved <name>.nika (#N))
+would run: queued, not pushed to develop (#3826): an origin/develop HEAD lacks merged in and short-checked, git push --atomic --force origin HEAD:refs/heads/queue/<lane> <reports commit>:refs/heads/queue-reports/<lane> (QUEUED <sha8> on queue/<lane>, <n> reports), empty docs/briefs/selfhosting/unpushed.txt, HEAD noted in docs/briefs/selfhosting/queued.txt; no release and no CI run followed: the red lane integrates the queue (--integrate)
+would run: develop green, pending or red: an origin/develop HEAD lacks merged in and short-checked, git push origin HEAD:develop (SUITE <sha8> short checks green, develop <state>: pushed), empty docs/briefs/selfhosting/unpushed.txt, then unless --no-bump target/fast/nikaia run scripts/release.nika -- docs/briefs/selfhosting (RELEASE lines) and WAKE PUSHED; the new develop head noted in docs/briefs/selfhosting/develop-pushed.txt
+would run: develop red from another lane's push: landed the same way, once per red head the log line BLAME develop red at <sha8> run <id> by <the Claude-Session trailers of its commits>, nobody woken, the red lane's (docs/briefs/selfhosting/develop-blamed.txt); develop unknown: nothing merged or pushed, target/suite.lock/testing <sha> <n> held (SUITE <sha8> short checks green, develop <state>: held), builders go on, landed once develop's state is known
+would run: pushed: in the background, with the compiler of HEAD: run scripts/drive.nika -- --ci-wait <head> docs/briefs/selfhosting/suite.log target/suite.lock/exit-<head> develop (gh api every 30 s; Gate: green, or Gate: red <failed jobs> with their log tails); target/suite.lock/testing <head> 0 watch
+would run: red short checks: write docs/briefs/selfhosting/qa-input.txt, mkdir -p docs/briefs/selfhosting/qa, copy docs/qa-task.md to docs/briefs/selfhosting/qa/qa-task.md (its report path made docs/briefs/selfhosting/qa/qa-task.md.report.md), rm -f docs/briefs/selfhosting/qa/qa-task.md.report.md, target/fast/nikaia run scripts/agent.nika -- docs/briefs/selfhosting/qa/qa-task.md --dir docs/briefs/selfhosting, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released
+would run: wait for the suite (drive_settle), then stop for the supervisor (exit 2)
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 8a817d70)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 11874
+BACKUP 521ce822 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #557 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #583 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #584 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #586 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #2603 waits for #2602
+QUEUED #2044 selfhosting
+QUEUED-FLAG +#2044
+MERGE skipped before the next issue: develop red at 7ad9cae6
+BINS 521ce822a64e made
+builder done 1129c847 report /home/user/Nikaia/docs/briefs/selfhosting/issue-2044.md.report.md cost 1.1262756000000003 turns 17
+BACKUP 1129c847 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 1129c847 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4024 waits for #4023
+QUEUED #4023 selfhosting
+QUEUED #4025 selfhosting
+QUEUED #4026 selfhosting
+QUEUED #4027 selfhosting
+QUEUED-FLAG +#4023
+QUEUED-FLAG +#4025
+QUEUED-FLAG +#4026
+QUEUED-FLAG +#4027
+WATCH the driver 11874 runs: watched
+CLEANUP after the ledgers freed 2240 MB, 52551 MB free: target/ledger-target/fast/incremental 2595 MB, 0 stale sandboxes
+MERGE timing build 170s, round 1 build 0s, lower-std 373s, round 2 build 0s, lower-std 0s, badges 1s, ledgers 278s, total 827s
+MERGE 3a7b4048 regenerated crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_simplex.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs crates/nikaia-std/src/runtime/nikaia.proofs packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE 3a7b4048 pulled 3 commits
+BINS 3a7b40486675 made
+builder done 4d198d36 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4023.md.report.md cost 3.0624218000000005 turns 66
+FOUND issue-4023: Found: a pattern through a `use ... as` alias lowers the alias into Rust: `use std::process\nuse std::process as proc\nfn main() throws {\n\...
+FOUND issue-4023: Found: a function that throws through a `use ... as` alias is not matched exhaustively by its catch: `use std::process\nuse std::process as ...
+FOUND issue-4023: Found: assigning a binding of a `mut` match value is accepted and then refused by rustc: `enum Tree { Leaf(i64), Node { left: Tree, right: T...
+FILED #4034 issue-4023
+FILED #4035 issue-4023
+FILED #4036 issue-4023
+BACKUP 4d198d36 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52266 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 0 B in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1841 MB, 51957 MB free: target/ledger-target/fast/incremental 2064 MB, 0 stale sandboxes
+MERGE timing build 247s, old lower-std 348s, round 1 build 301s, lower-std 286s, badges 2s, ledgers 269s, total 1454s
+MERGE 25782a55 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 25782a55 pulled 3 commits
+CLEANUP after the ledgers freed 1089 MB, 52012 MB free: target/ledger-target/fast/incremental 1223 MB, 0 stale sandboxes
+MERGE 25782a55 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1245 MB, 50216 MB free: target/release/incremental 1386 MB, 1 stale sandboxes
+LOCAL tests one_variant_several_is_nk1252 one_variant_short_forms
+KNOWN timing 8 s
+MERGE 9b9ae895 pulled 2 commits
+MERGE 9b9ae895 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+SUITE 9b9ae895 short checks green, develop pending at 40aa36d1: pushed
+QUEUED 9b9ae895 on queue/selfhosting, 3 reports
+RELEASE ROWS none
+SUITE 9b9ae895 queued for the integration
+BACKUP 9b9ae895 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4032 waits for #4031
+QUEUED #4031 selfhosting
+QUEUED-FLAG +#4031
+BINS 9b9ae89523ca made
+WATCH the driver 11874 runs: watched
+builder done b0adb248 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4025.md.report.md cost 2.2615157999999997 turns 65
+BACKUP b0adb248 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP b0adb248 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BINS b0adb248cb33 made
+builder done 5f0dcd13 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4026.md.report.md cost 5.6160126 turns 177
+FOUND issue-4026: Found: `use std::time` / `fn main() throws { let a = time::now(); let b = time::now(); let d: time::Duration = b - a; println(f"{d.in_nanos(...
+FILED #4064 issue-4026
+BACKUP 5f0dcd13 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49523 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, target/nikaia-project-tests: 418 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 8771ce10
+BADGES regenerated and committed
+WATCH the driver 11874 runs: watched
+CLEANUP after the ledgers freed 1089 MB, 49474 MB free: target/ledger-target/fast/incremental 1224 MB, 0 stale sandboxes
+MERGE 2c15a2da short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1090 MB, 49116 MB free: target/release/incremental 1224 MB, 1 stale sandboxes
+LOCAL tests a_lent_tuple_part_that_copies_is_the_value libraries_flags one_variant_several_is_nk1252 one_variant_short_forms sysroot_ledger_text_round_trip
+KNOWN timing 8 s
+    |
+468 |                 share.cases = limit.min(cap - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+467 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+warning: variable does not need to be mutable
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:503:21
+    |
+503 |                 let mut share = budget;
+    |                     ----^^^^^
+    |                     |
+    |                     help: remove this `mut`
+
+error[E0594]: cannot assign to `share.cases`, which is behind a `&` reference
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:505:17
+    |
+505 |                 share.cases = turn.min(budget.cases - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+503 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+For more information about this error, try `rustc --explain E0594`.
+error: could not compile `nikaia-compiler` (lib) due to 2 previous errors; 2 warnings emitted
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+    |
+468 |                 share.cases = limit.min(cap - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+467 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+warning: variable does not need to be mutable
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:503:21
+    |
+503 |                 let mut share = budget;
+    |                     ----^^^^^
+    |                     |
+    |                     help: remove this `mut`
+
+error[E0594]: cannot assign to `share.cases`, which is behind a `&` reference
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:505:17
+    |
+505 |                 share.cases = turn.min(budget.cases - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+503 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+For more information about this error, try `rustc --explain E0594`.
+error: could not compile `nikaia-compiler` (lib) due to 2 previous errors; 2 warnings emitted
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+LEDGERS not refreshed: the compiler of 8bc821361a62cffda1282cf707433ebed83a0fe0 did not build
+error: couldn't read `crates/nikaia-compiler/src/lowered/logic/lowered/sv_hermite.rs`: No such file or directory (os error 2)
+   --> crates/nikaia-compiler/src/lowered/logic/lowered.rs:210:5
+    |
+210 |     include!("lowered/sv_hermite.rs");
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `nikaia-compiler` (lib) due to 1 previous error
+MERGE timing build 2s, old lower-std 285s, round 1 build 60s, ours, build 1s, old lower-std 0s, round 1 build 62s, their emitter, their build 15s, total 425s
+ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_drive.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, and the compiler of theirs did not build), merge aborted (drive.nika 8a817d70e)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_drive.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, and the compiler of theirs did not build), merge aborted (drive.nika 8a817d70e)
+WATCH the driver 11874 ended with the container (uptime 14453 s, its pid file 37272 s old): started again
+STARTED 1252
+RESUME 5f0dcd13 from drive-backup/selfhosting: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49055 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 418 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 6bf401da
+CLEANUP after the ledgers freed 1298 MB, 49035 MB free: target/ledger-target/fast/incremental 1450 MB, 0 stale sandboxes
+MERGE 2c15a2da short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_lent_tuple_part_that_copies_is_the_value libraries_flags sysroot_ledger_text_round_trip
+KNOWN timing 3 s
+BLAME develop red at 6bf401da run 50434173892 by https://claude.ai/code/session_01EPffhfDULz92b3pCHuS9ox https://claude.ai/code/session_01EPffhdZmgAcHsfeR6A3PQJ Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhf7BpkQqdgexnBTF1S https://claude.ai/code/session_01EPffhh5STUvMhR6eYrPtmJ https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9 https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ https://claude.ai/code/session_01JCXBR9ZyDyjzGL7zNznCUz
+475 |                 share.cases = limit.min(cap - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+474 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+warning: variable does not need to be mutable
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:510:21
+    |
+510 |                 let mut share = budget;
+    |                     ----^^^^^
+    |                     |
+    |                     help: remove this `mut`
+
+error[E0594]: cannot assign to `share.cases`, which is behind a `&` reference
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:512:17
+    |
+512 |                 share.cases = turn.min(budget.cases - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+510 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+Some errors have detailed explanations: E0277, E0308, E0594.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `nikaia-compiler` (lib) due to 4 previous errors; 2 warnings emitted
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+475 |                 share.cases = limit.min(cap - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+474 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+warning: variable does not need to be mutable
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:510:21
+    |
+510 |                 let mut share = budget;
+    |                     ----^^^^^
+    |                     |
+    |                     help: remove this `mut`
+
+error[E0594]: cannot assign to `share.cases`, which is behind a `&` reference
+   --> crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs:512:17
+    |
+512 |                 share.cases = turn.min(budget.cases - spent);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `share` is a `&` reference, so it cannot be written to
+    |
+help: consider specifying this binding's type
+    |
+510 |                 let mut share: &mut logic_lia_lowered::LgBudget = budget;
+    |                              ++++++++++++++++++++++++++++++++++
+
+Some errors have detailed explanations: E0277, E0308, E0594.
+For more information about an error, try `rustc --explain E0277`.
+error: could not compile `nikaia-compiler` (lib) due to 4 previous errors; 2 warnings emitted
+MERGE re-lowering from ours failed (the build of the re-lowered files), trying their emitter
+error[E0308]: mismatched types
+   --> crates/nikaia-compiler/src/lowered/sysroot_cache.rs:767:272
+    |
+767 | ...scape_control(&format!("{:>8.3}", sysroot_seconds(spent))))) {
+    |                                      --------------- ^^^^^ expected `Duration`, found `&Duration`
+    |                                      |
+    |                                      arguments to this function are incorrect
+    |
+note: function defined here
+   --> crates/nikaia-compiler/src/lowered/sysroot_cache.rs:715:15
+    |
+715 | pub(crate) fn sysroot_seconds(spent: time::Duration) -> f64 { spent.in_nanos() as f64 / 1000000000.0 }
+    |               ^^^^^^^^^^^^^^^ ---------------------
+help: consider dereferencing the borrow
+    |
+767 |             match nikaia_std::io::eprintln(format_args!("lower-std:   {} {} {}s", nikaia_std::text::escape_control(&format!("{:<6}", phase)), nikaia_std::text::escape_control(&format!("{:<32}", file)), nikaia_std::text::escape_control(&format!("{:>8.3}", sysroot_seconds(*spent))))) {
+    |                                                                                                                                                                                                                                                                                +
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `nikaia-compiler` (lib) due to 1 previous error
+MERGE timing build 189s, old lower-std 301s, round 1 build 13s, ours, build 39s, old lower-std 199s, round 1 build 13s, their emitter, their build 246s, their lower-std 265s, round 1 build 37s, total 1303s
+ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_drive.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), merge aborted (drive.nika 8a817d70e)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_drive.rs, re-lowering failed (the build of the re-lowered files from theirs, the build of the re-lowered files from ours, the build of the re-lowered files with their emitter), merge aborted (drive.nika 8a817d70e)
+WATCH the driver 1252 has ended: started again
+STARTED 713
+RESUME 5f0dcd13 from drive-backup/selfhosting: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47160 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 418 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 6753136d
+CLEANUP after the ledgers freed 2307 MB, 48352 MB free: target/ledger-target/fast/incremental 2636 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE dd548f77 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_lent_tuple_part_that_copies_is_the_value libraries_flags sysroot_ledger_text_round_trip
+KNOWN timing 3 s
+BLAME develop red at 6753136d run 50440070539 by Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhh5STUvMhR6eYrPtmJ https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9
+error[E0308]: mismatched types
+   --> crates/nikaia-compiler/src/lowered/project_drive.rs:889:133
+    |
+889 | ...ch process::run(&project_drive_cargo_program(), args, &nikaia_std::fs::path::display(&(host.where_tools_start())), project_drive_cargo_vars(cargo, &more), c...
+    |       ------------ arguments to this function are incorrect                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `List<(Text, Text)>`, found `Result<List<(Text, Text)>, Thrown<...>>`
+    |
+    = note: expected struct `List<_>`
+                 found enum `Result<List<_>, nikaia_std::error::Thrown<IoError>>`
+note: function defined here
+   --> crates/nikaia-std/src/process.rs:273:14
+    |
+273 | pub async fn run(
+    |              ^^^
+help: use the `?` operator to extract the `Result<List<(nikaia_std::block::Text, nikaia_std::block::Text)>, nikaia_std::error::Thrown<IoError>>` value, propagating a `Result::Err` value to the caller
+    |
+889 |     let ran = match process::run(&project_drive_cargo_program(), args, &nikaia_std::fs::path::display(&(host.where_tools_start())), project_drive_cargo_vars(cargo, &more)?, cargo.unset.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    |                                                                                                                                                                           +
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `nikaia-compiler` (lib) due to 1 previous error
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+LEDGERS failed
+    = help: Run `nikaia describe low_bits` and review the diff before committing it.
+1 description of a crate that has moved
+
+benches/lowering: built in 34 s
+examples/access-log: built in 20 s
+examples/c-library: built in 20 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 16 s
+examples/hello-http: built in 21 s
+examples/http: built in 0 s
+examples/inventory: built in 1 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 1 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 35 s
+packages/logic/rod: built in 15 s
+packages/yaml: built in 1 s
+tests/build-time: built in 27 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 1 s
+CLEANUP after the ledgers freed 2302 MB, 47947 MB free: target/ledger-target/fast/incremental 2631 MB, 1 stale sandboxes
+MERGE timing build 205s, old lower-std 271s, round 1 build 12s, ours, build 217s, round 1 build 0s, lower-std 268s, round 2 build 166s, lower-std 251s, badges 1s, ledgers 214s, total 1607s
+MERGE 005f6174 re-lowered from ours crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs crates/nikaia-compiler/src/lowered/project_drive.rs
+MERGE 005f6174 pulled 63 commits
+MERGE 005f6174 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1237 MB, 48055 MB free: target/release/incremental 1380 MB, 1 stale sandboxes
+LOCAL tests a_comptime_parameter_gets_a_copy_per_value a_failing_call_in_a_named_argument_breaks_out_to_its_catch a_for_over_a_receiver_walks_what_the_channel_sends a_found_rule_over_pub_fields_library a_let_mut_of_a_checked_literal_is_read_through_its_fields a_place_handed_to_address_mut_in_a_lambda_or_a_branch_is_known_of_no_more a_place_handed_to_address_mut_is_known_of_no_more a_return_in_a_detached_task_draws_no_warning a_run_time_argument_of_a_comptime_parameter_is_refused a_test_place_harness_is_verified_by_kani a_view_field_replaced_by_a_cut_of_itself_keeps_the_cut a_with_copy_is_checked_against_its_types_rule a_with_copy_of_a_literal_bound_by_let_is_proved an_index_resting_on_a_pub_field_another_package_may_write_names_it kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec kani_mode_off_writes_the_same_rust kani_mode_spells_a_scaled_loop_by_its_turns kani_mode_writes_a_harness_for_each_proved_function kani_mode_writes_the_loop_invariant regex_a_search_from_a_position_of_another_text_is_refused regex_captures_from_a_position regex_find_from_a_position two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length
+SUITE 005f6174 short checks green, develop red at 6753136d: pushed
+QUEUED 005f6174 on queue/selfhosting, 2 reports
+RELEASE ROWS none
+SUITE 005f6174 queued for the integration
+BACKUP 005f6174 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 6753136d
+BINS 005f6174c4eb made
+builder done 2a0637d8 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4027.md.report.md cost 2.0980592 turns 57
+BACKUP 2a0637d8 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 2a0637d8 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at d9058a85
+BINS 2a0637d888d3 made
+builder done ee8f5dc0 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4031.md.report.md cost 1.4870457999999993 turns 5
+BACKUP ee8f5dc0 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1188 MB, 48096 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 539 MiB in entries, limit 2.0 GiB, 0 removed
+LEDGERS failed
+    = help: Run `nikaia describe low_bits` and review the diff before committing it.
+1 description of a crate that has moved
+
+benches/lowering: built in 32 s
+examples/access-log: built in 18 s
+examples/c-library: built in 18 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 14 s
+examples/hello-http: built in 19 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 32 s
+packages/logic/rod: built in 13 s
+packages/yaml: built in 1 s
+tests/build-time: built in 24 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 1 s
+CLEANUP after the ledgers freed 1972 MB, 47726 MB free: target/ledger-target/fast/incremental 2208 MB, 0 stale sandboxes
+MERGE timing build 182s, old lower-std 264s, round 1 build 193s, lower-std 241s, badges 1s, ledgers 202s, total 1084s
+MERGE f15d06d6 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE f15d06d6 pulled 4 commits
+RESTART drive: the merge brought scripts/check-adr-refs.nika
+RESUME ee8f5dc0 from drive-backup/selfhosting: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47663 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 539 MiB in entries, limit 2.0 GiB, 0 removed
+WATCH the driver 713 runs: watched
+LEDGERS failed
+
+refreshed packages/logic/rod/nikaia.contracts
+refreshed packages/logic/rod/nikaia.lock
+benches/lowering: built in 31 s
+examples/access-log: built in 18 s
+examples/c-library: built in 18 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 14 s
+examples/hello-http: built in 18 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 34 s
+packages/logic/rod: built in 13 s
+packages/yaml: built in 1 s
+tests/build-time: built in 24 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1879 MB, 47468 MB free: target/ledger-target/fast/incremental 2109 MB, 0 stale sandboxes
+ESCALATE drive: merging origin/develop before the suite, merge conflicted in crates/nikaia-compiler/src/lowered.rs, the merge commit failed, merge aborted (drive.nika 226ec60a5)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the suite, merge conflicted in crates/nikaia-compiler/src/lowered.rs, the merge commit failed, merge aborted (drive.nika 226ec60a5)
+WATCH the driver 713 has ended: started again
+STARTED 31060
+RESUME ee8f5dc0 from drive-backup/selfhosting: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47495 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 539 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at c0697fdc
+LEDGERS failed
+
+refreshed packages/logic/rod/nikaia.contracts
+refreshed packages/logic/rod/nikaia.lock
+benches/lowering: built in 32 s
+examples/access-log: built in 18 s
+examples/c-library: built in 17 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 14 s
+examples/hello-http: built in 18 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 0 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 34 s
+packages/logic/rod: built in 13 s
+packages/yaml: built in 1 s
+tests/build-time: built in 23 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1112 MB, 47688 MB free: target/ledger-target/fast/incremental 1248 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE ea76e90f short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_lent_tuple_part_that_copies_is_the_value fmt_picks_the_package_files libraries_flags sysroot_ledger_text_round_trip throw_a_clone_of_an_element_into_a_sum
+KNOWN timing 3 s
+BLAME develop red at c0697fdc run 50451433317 by (no commit of develop missing here)
+SUITE ea76e90f short checks green, develop red at c0697fdc: pushed
+QUEUED ea76e90f on queue/selfhosting, 4 reports
+RELEASE ROWS none
+SUITE ea76e90f queued for the integration
+BACKUP ea76e90f and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED #3925 selfhosting
+QUEUED-FLAG +#3925
+MERGE skipped before the next issue: develop red at c0697fdc
+BINS ea76e90f99cb made
+builder done efb5e43b report /home/user/Nikaia/docs/briefs/selfhosting/issue-3925.md.report.md cost 4.087270999999999 turns 11
+FOUND issue-3925: Found: winnow-grammar's Nikaia port at 831e1c2 promises no sync on its entry points, so the compiler's emitter (sync throughout) cannot call...
+FILED #4104 issue-3925
+COMMENT #3925 issue-3925
+BACKUP efb5e43b and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP efb5e43b and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+DROPPED #3925 waits for #4104
+QUEUED #3933 selfhosting
+QUEUED-FLAG +#3933
+MERGE skipped before the next issue: develop red at 2fe19ad0
+BINS efb5e43b8c94 made
+builder done bd414f3b report /home/user/Nikaia/docs/briefs/selfhosting/issue-3933.md.report.md cost 2.081834799999999 turns 57
+BACKUP bd414f3b and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 20 MB, 47044 MB free: target/debug, target/nikaia-example-tests, 19 stale sandboxes, target/nikaia-project-tests: 537 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 2fe19ad0
+BADGES regenerated and committed
+LEDGERS failed
+    = help: Run `nikaia describe low_bits` and review the diff before committing it.
+1 description of a crate that has moved
+
+benches/lowering: built in 33 s
+examples/access-log: built in 19 s
+examples/c-library: built in 18 s
+examples/calc: built in 0 s
+examples/config: built in 0 s
+examples/crate-ledger: built in 0 s
+examples/escaping: built in 0 s
+examples/foreign-runtime/serve: built in 15 s
+examples/hello-http: built in 19 s
+examples/http: built in 0 s
+examples/inventory: built in 0 s
+examples/json: built in 1 s
+examples/k-nucleotide: built in 0 s
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/json: built in 0 s
+packages/logic: built in 37 s
+packages/logic/rod: built in 13 s
+packages/yaml: built in 1 s
+tests/build-time: built in 24 s
+tests/compiler: built in 1 s
+tests/language: built in 3 s
+tests/page-examples: built in 0 s
+CLEANUP after the ledgers freed 1217 MB, 46915 MB free: target/ledger-target/fast/incremental 1361 MB, 0 stale sandboxes
+MERGE c3d750c3 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_lent_tuple_part_that_copies_is_the_value a_sync_f_method_called_from_a_sync_method_settles fmt_picks_the_package_files libraries_flags sysroot_ledger_text_round_trip throw_a_clone_of_an_element_into_a_sum
+KNOWN timing 2 s
+CLEANUP after the ledgers freed 1880 MB, 46990 MB free: target/ledger-target/fast/incremental 2110 MB, 1 stale sandboxes
+MERGE timing build 170s, old lower-std 251s, round 1 build 192s, lower-std 247s, badges 1s, ledgers 218s, total 1080s
+MERGE 78bfb3c1 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 78bfb3c1 pulled 9 commits
+MERGE 78bfb3c1 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_fold_step_named_by_a_function_that_hands_back_nothing_is_refused
+SUITE 78bfb3c1 short checks green, develop pending at 84c38e6b: pushed
+QUEUED 78bfb3c1 on queue/selfhosting, 6 reports
+RELEASE ROWS none
+SUITE 78bfb3c1 queued for the integration
+BACKUP 78bfb3c1 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED #4107 selfhosting
+QUEUED #4108 selfhosting
+QUEUED-FLAG +#4107
+QUEUED-FLAG +#4108
+MERGE skipped before the next issue: develop red at 84c38e6b
+BINS 78bfb3c194d9 made
+builder done ae83129f report /home/user/Nikaia/docs/briefs/selfhosting/issue-4107.md.report.md cost 2.7558743999999997 turns 18
+BACKUP ae83129f and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP ae83129f and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED #4113 selfhosting
+QUEUED-FLAG +#4113
+MERGE skipped before the next issue: develop red at 84c38e6b
+BINS ae83129f5b88 made
+WATCH the driver 31060 runs: watched
+builder done 09207b56 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4108.md.report.md cost 3.334673400000001 turns 98
+FOUND issue-4108: Found: `struct Shelf { n: i64, } impl[T] Shelf { fn twice(ref self) -> i64 { return self.n * 2 } } fn main() throws { let s = Shelf { n: 2 }...
+FOUND issue-4108: Found: `trait Show { fn show(ref self) -> String } fn put[T: Show](item: T) -> i64 { return 1 } fn main() throws { println(put(3)) }` gives ...
+FILED #4119 issue-4108
+FILED #4120 issue-4108
+COMMENT #4108 issue-4108
+BACKUP 09207b56 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47591 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 538 MiB in entries, limit 2.0 GiB, 0 removed
+WATCH the driver 31060 runs: watched
+CLEANUP after the ledgers freed 1880 MB, 47232 MB free: target/ledger-target/fast/incremental 2110 MB, 0 stale sandboxes
+MERGE timing build 176s, old lower-std 267s, round 1 build 202s, lower-std 248s, badges 1s, ledgers 229s, total 1125s
+MERGE 9764a7a9 re-lowered crates/nikaia-compiler/src/lowered.rs packages/logic/rod/nikaia.lock
+MERGE 9764a7a9 pulled 5 commits
+CLEANUP after the ledgers freed 1113 MB, 47180 MB free: target/ledger-target/fast/incremental 1250 MB, 0 stale sandboxes
+MERGE 9764a7a9 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_described_rust_trait_is_read a_lent_tuple_part_that_copies_is_the_value a_sync_f_method_called_from_a_sync_method_settles an_impl_argument_no_bracket_declares_is_refused an_impl_declares_its_own_parameters an_impl_parameter_bound_is_checked an_undescribed_rust_trait_is_refused fmt_picks_the_package_files libraries_flags sysroot_ledger_text_round_trip throw_a_clone_of_an_element_into_a_sum
+KNOWN timing 17 s
+SUITE 9764a7a9 short checks green, develop green at 8e6b78bb: pushed
+QUEUED 9764a7a9 on queue/selfhosting, 8 reports
+RELEASE ROWS none
+SUITE 9764a7a9 queued for the integration
+BACKUP 9764a7a9 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BINS 9764a7a92342 made
+ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika 226ec60a5)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika 226ec60a5)
+WATCH the driver 31060 has ended: started again
+STARTED 32297
+RESUME 9764a7a9 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP c52abad9 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1191 MB, 46974 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 538 MiB in entries, limit 2.0 GiB, 0 removed
+BADGES regenerated and committed
+CLEANUP after the ledgers freed 1117 MB, 46973 MB free: target/ledger-target/fast/incremental 1254 MB, 0 stale sandboxes
+MERGE 69e5337d short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_bound_fixes_an_associated_type a_bound_fixing_another_type_is_refused a_described_rust_trait_is_read a_lent_tuple_part_that_copies_is_the_value a_sync_f_method_called_from_a_sync_method_settles a_trait_declares_an_associated_type an_ambiguous_projection_is_refused an_associated_type_bound_is_checked an_associated_type_is_in_the_ledger an_impl_argument_no_bracket_declares_is_refused an_impl_declares_its_own_parameters an_impl_leaves_out_an_associated_type an_impl_parameter_bound_is_checked an_undescribed_rust_trait_is_refused an_unknown_projection_is_refused fmt_picks_the_package_files libraries_flags sysroot_ledger_text_round_trip throw_a_clone_of_an_element_into_a_sum
+KNOWN timing 2 s
+SUITE 69e5337d short checks green, develop green at 8e6b78bb: pushed
+QUEUED 69e5337d on queue/selfhosting, 9 reports
+RELEASE ROWS none
+SUITE 69e5337d queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 226ec60a5)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 226ec60a5)
+WATCH the driver 32297 has ended: started again
+STARTED 19936
+RESUME c52abad9 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 9e15516c and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED #4109 selfhosting
+QUEUED #4111 selfhosting
+QUEUED #4114 selfhosting
+QUEUED #4119 selfhosting
+QUEUED-FLAG +#4109
+QUEUED-FLAG +#4111
+QUEUED-FLAG +#4114
+QUEUED-FLAG +#4119
+BINS 9e15516cb473 made
+builder done 69ad8669 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4109.md.report.md cost 4.144148199999999 turns 130
+FOUND issue-4109: Found: an impl method whose return type differs from its trait's passes check and fails in rustc, for a Nikaia trait and for a described one...
+FOUND issue-4109: Found: scripts/check-adr-refs.nika refs_headings reads decisions only as `#{2,4} Dn` headings, while adr-rust-traits-v1.md and adr-associate...
+FILED #4130 issue-4109
+FILED #4131 issue-4109
+BACKUP 69ad8669 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 69ad8669 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE 882138a9 pulled 2 commits
+BINS 882138a971c0 made
+builder done 4faa84f3 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4111.md.report.md cost 4.638168 turns 116
+FOUND issue-4111: Found: scripts/check-adr-refs.nika finds no decision in docs/specification/adr/adr-rust-traits-v1.md or adr-associated-types-v1.md: both wri...
+FILED #4132 issue-4111
+BACKUP 4faa84f3 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1967 MB, 44985 MB free: target/debug, target/nikaia-example-tests, 6 stale sandboxes, target/nikaia-project-tests: 538 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE 166af2dc pulled 3 commits
+BADGES regenerated and committed
+CLEANUP after the ledgers freed 1122 MB, 44837 MB free: target/ledger-target/fast/incremental 1259 MB, 0 stale sandboxes
+MERGE 864a7ad8 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_bound_fixes_an_associated_type a_bound_fixing_another_type_is_refused a_described_rust_trait_is_read a_generic_rust_trait_impl a_lent_tuple_part_that_copies_is_the_value a_nikaia_type_implements_a_rust_trait a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_misses_a_method a_sync_f_method_called_from_a_sync_method_settles a_trait_declares_an_associated_type an_ambiguous_projection_is_refused an_associated_type_bound_is_checked an_associated_type_is_in_the_ledger an_impl_argument_no_bracket_declares_is_refused an_impl_declares_its_own_parameters an_impl_leaves_out_an_associated_type an_impl_parameter_bound_is_checked an_undescribed_rust_trait_is_refused an_unknown_projection_is_refused describe_drafts_a_rust_trait describe_drafts_an_opaque_trait_method fmt_picks_the_package_files libraries_flags sysroot_ledger_text_round_trip throw_a_clone_of_an_element_into_a_sum
+KNOWN timing 3 s
+SUITE 864a7ad8 short checks green, develop green at a0216d66: pushed
+QUEUED 864a7ad8 on queue/selfhosting, 11 reports
+RELEASE ROWS none
+SUITE 864a7ad8 queued for the integration
+BACKUP 864a7ad8 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4119
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 44873 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 538 MiB in entries, limit 2.0 GiB, 0 removed
+ESCALATE CUT issue-4111.md: Deviation: drafts the traits the program writes plus their crate supertraits, not every public trait of the crate, the same scope rust-boun...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+WAKE CUT read=docs/briefs/selfhosting/issue-4111.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4111.md: Deviation: drafts the traits the program writes plus their crate supertraits, not every public trait of the crate, the same scope rust-boun...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika 226ec60a5)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 19936 has ended: started again
+STARTED 16192
+RESUME 864a7ad8 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP f6016c8d and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED #4110 selfhosting
+QUEUED-FLAG +#4110
+BINS f6016c8d04f7 made
+builder done 6e08cb1d report /home/user/Nikaia/docs/briefs/selfhosting/issue-4114.md.report.md cost 3.5218602000000003 turns 8
+COMMENT #4114 issue-4114
+BACKUP 6e08cb1d and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 6e08cb1d and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED #4133 selfhosting
+QUEUED-FLAG +#4119
+QUEUED-FLAG +#4133
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 6e08cb1d66b4 made
+builder done 45579bb5 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4119.md.report.md cost 1.2933388000000003 turns 20
+BACKUP 45579bb5 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 43574 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+CLEANUP after the ledgers freed 1123 MB, 43555 MB free: target/ledger-target/fast/incremental 1260 MB, 0 stale sandboxes
+MERGE 45579bb5 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_bound_fixes_an_associated_type a_bound_fixing_another_type_is_refused a_described_rust_trait_has_an_associated_type a_described_rust_trait_is_read a_generic_rust_trait_impl a_lent_tuple_part_that_copies_is_the_value a_nikaia_type_implements_a_rust_trait a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method a_sync_f_method_called_from_a_sync_method_settles a_trait_declares_an_associated_type an_ambiguous_projection_is_refused an_associated_type_bound_is_checked an_associated_type_is_in_the_ledger an_impl_argument_no_bracket_declares_is_refused an_impl_declares_its_own_parameters an_impl_leaves_out_an_associated_type an_impl_parameter_bound_is_checked an_impl_parameter_the_target_does_not_name_is_refused an_undescribed_rust_trait_is_refused an_unknown_projection_is_refused describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method fmt_picks_the_package_files libraries_flags sysroot_ledger_text_round_trip throw_a_clone_of_an_element_into_a_sum
+KNOWN timing 3 s
+BLAME develop red at 689c4291 run 50487033811 by Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ https://claude.ai/code/session_01UVxJDuAnAW4t6UTRVxPHB4 https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9 https://claude.ai/code/session_01EPffhh5STUvMhR6eYrPtmJ https://claude.ai/code/session_01EPffhf7BpkQqdgexnBTF1S https://claude.ai/code/session_01UVxJDunH6XKed6nytmuX9R
+ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/ledger.nika docs/specification/adr/adr-associated-types-v1.md docs/specification/adr/adr-rust-traits-v1.md (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in crates/nikaia-compiler/src/ledger.nika docs/specification/adr/adr-associated-types-v1.md docs/specification/adr/adr-rust-traits-v1.md (lowered files re-lowered after), merge aborted (drive.nika 226ec60a5)
+WATCH the driver 16192 has ended: started again
+STARTED 28216
+RESUME 45579bb5 from drive-backup/selfhosting: 0 commits, 0 lane files
+BLOCK 2 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 43388 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+CLEANUP after the ledgers freed 1222 MB, 43225 MB free: target/ledger-target/fast/incremental 1367 MB, 0 stale sandboxes
+MERGE 200c24d2 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_described_rust_trait_has_an_associated_type a_generic_rust_trait_impl a_nikaia_type_implements_a_rust_trait a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method an_impl_argument_no_bracket_declares_is_refused an_impl_parameter_the_target_does_not_name_is_refused describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method
+KNOWN timing 3 s
+SUITE 200c24d2 short checks green, develop red at 689c4291: pushed
+QUEUED 200c24d2 on queue/selfhosting, 5 reports
+RELEASE ROWS none
+SUITE 200c24d2 queued for the integration
+BACKUP 200c24d2 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 200c24d2699c made
+builder done 0cc9fe2f report /home/user/Nikaia/docs/briefs/selfhosting/issue-4110.md.report.md cost 1.8080102000000005 turns 5
+BACKUP 0cc9fe2f and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 0cc9fe2f and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 0cc9fe2f46b1 made
+builder done 4ace84b6 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4133.md.report.md cost 1.7761705999999995 turns 50
+COMMENT #3925 issue-4133
+COMMENT #4032 issue-4133
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1 MB, 43226 MB free: target/debug, target/nikaia-example-tests, 13 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+CLEANUP after the ledgers freed 1124 MB, 43206 MB free: target/ledger-target/fast/incremental 1263 MB, 0 stale sandboxes
+MERGE 4ace84b6 short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1233 MB, 43633 MB free: target/release/incremental 1379 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_rust_trait a_described_rust_trait_has_an_associated_type a_generic_rust_trait_impl a_nikaia_type_implements_a_rust_trait a_recorded_rust_impl_meets_a_bound a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method an_impl_argument_no_bracket_declares_is_refused an_impl_parameter_the_target_does_not_name_is_refused an_unmet_rust_trait_bound_is_refused describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method
+KNOWN timing 3 s
+SUITE 4ace84b6 short checks green, develop red at 689c4291: pushed
+QUEUED 4ace84b6 on queue/selfhosting, 7 reports
+RELEASE ROWS none
+SUITE 4ace84b6 queued for the integration
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 43583 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika beb7c8d4f)
+WATCH the driver 28216 has ended: started again
+STARTED 27169
+RESUME 4ace84b6 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #3925 waits for #4104
+QUEUED #3932 selfhosting
+QUEUED #4024 selfhosting
+QUEUED #4032 selfhosting
+QUEUED-FLAG +#3932
+QUEUED-FLAG +#4024
+QUEUED-FLAG +#4032
+MERGE skipped before the next issue: develop red at 689c4291
+BINS 4ace84b6fd15 made
+builder done 4ace84b6 report /home/user/Nikaia/docs/briefs/selfhosting/issue-3932.md.report.md cost 0.2261742 turns 3
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#3932
+MERGE skipped before the next issue: develop red at 689c4291
+builder done 4ace84b6 report /home/user/Nikaia/docs/briefs/selfhosting/issue-3932.md.report.md cost 0.056878 turns 3
+FOUND issue-3932: Found: the issue's comments name dependencies that are still open: #4109, #4110, #4111 (Rust traits by ADR-rust-traits-v1) and #4114 (associ...
+FILED #4153 issue-3932
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 43475 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+BACKUP 4ace84b6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+DROPPED #3932 waits for #4153
+MERGE skipped before the next issue: develop red at 689c4291
+builder done ecb1bf47 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4024.md.report.md cost 6.082389199999998 turns 20
+FOUND issue-4024: Found: `fn mark(mut ty: T?, want: i64) { let mut t = ty ?? return; if t.name == want && t.gens.len() == 0 { t.view = true } }` (struct T { n...
+FILED #4157 issue-4024
+BACKUP ecb1bf47 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP ecb1bf47 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 689c4291
+BINS ecb1bf479a3a made
+builder done 839324fb report /home/user/Nikaia/docs/briefs/selfhosting/issue-4032.md.report.md cost 5.527547600000002 turns 127
+FOUND issue-4032: Found: NK1343 ICE, views lowering: `struct Ex { text: String, loose: bool }` `fn ex(t: String) -> Ex { return Ex { text: t, loose: false } }...
+FILED #4162 issue-4032
+COMMENT #4032 issue-4032
+BACKUP 839324fb and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1200 MB, 42917 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+BADGES regenerated and committed
+CLEANUP after the ledgers freed 1124 MB, 42907 MB free: target/ledger-target/fast/incremental 1263 MB, 0 stale sandboxes
+MERGE cc410c8a short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1123 MB, 42707 MB free: target/release/incremental 1263 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_rust_trait a_comptime_string_is_a_view_of_the_build a_described_rust_trait_has_an_associated_type a_generic_rust_trait_impl a_nikaia_type_implements_a_rust_trait a_recorded_rust_impl_meets_a_bound a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method a_shorthand_field_copies_a_bound_number an_impl_argument_no_bracket_declares_is_refused an_impl_parameter_the_target_does_not_name_is_refused an_unmet_rust_trait_bound_is_refused describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method grammar_move_reproduces_the_moved_rules
+KNOWN timing 2 s
+SUITE cc410c8a short checks green, develop red at 689c4291: pushed
+QUEUED cc410c8a on queue/selfhosting, 9 reports
+RELEASE ROWS none
+SUITE cc410c8a queued for the integration
+BACKUP cc410c8a and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4160 issue-check: possible missing Needs #557: #557 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#4159
+QUEUED-FLAG +#4160
+QUEUED-FLAG +#4161
+MERGE skipped before the next issue: develop red at 689c4291
+BINS cc410c8ad0dd made
+WATCH the driver 27169 runs: watched
+builder done 244102af report /home/user/Nikaia/docs/briefs/selfhosting/issue-4159.md.report.md cost 2.8746447999999996 turns 66
+BACKUP 244102af and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 244102af and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1200 MB, 44017 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.2 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 689c4291
+CLEANUP after the ledgers freed 1123 MB, 43812 MB free: target/ledger-target/fast/incremental 1262 MB, 0 stale sandboxes
+MERGE 244102af short checks
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1123 MB, 43445 MB free: target/release/incremental 1262 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_rust_trait a_comptime_string_is_a_view_of_the_build a_described_rust_trait_has_an_associated_type a_generic_rust_trait_impl a_keeper_is_named_with_its_file_and_line a_nikaia_type_implements_a_rust_trait a_recorded_rust_impl_meets_a_bound a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method a_shorthand_field_copies_a_bound_number an_impl_argument_no_bracket_declares_is_refused an_impl_parameter_the_target_does_not_name_is_refused an_unmet_rust_trait_bound_is_refused describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method grammar_move_reproduces_the_moved_rules
+KNOWN timing 4 s
+CLEANUP after the ledgers freed 2298 MB, 43034 MB free: target/ledger-target/fast/incremental 2730 MB, 0 stale sandboxes
+MERGE timing build 72s, old lower-std 234s, round 1 build 334s, lower-std 242s, round 2 build 65s, lower-std 1s, badges 1s, ledgers 397s, total 1351s
+MERGE 094c9fd9 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 094c9fd9 pulled 44 commits
+MERGE 094c9fd9 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1223 MB, 42497 MB free: target/release/incremental 1369 MB, 1 stale sandboxes
+LOCAL tests a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps a_dependency_error_is_taken_out_of_the_box a_dependency_function_failing_in_two_errors_is_caught a_growing_call_is_told_the_place_of_its_collection a_keep_a_par_iter_lambda_uses_counts_atomically a_keep_a_task_borrows_counts_atomically a_keep_in_a_public_function_with_a_view_counts_atomically a_keep_of_a_file_read_into_its_spare_counts_plainly a_keep_whose_views_stay_on_one_thread_counts_plainly a_map_of_made_keys_is_trusted_beside_cli_args a_mixed_published_field_is_written_and_kept_from_another_package a_mixed_published_parameter_takes_either_kind_from_another_package a_proved_operation_inside_unsafe_opens_no_second_unsafe a_span_times_a_u32_twice_is_a_span a_text_counted_through_its_view_stays_in_the_task_s_block a_traced_walk_is_adopted_and_loses_no_proof an_instant_minus_an_instant_is_a_duration an_untyped_number_takes_its_type_from_a_method_argument dependency_error_beside_io_error_in_a_sum fix_deletes_an_inner_clone fix_keeps_the_clones_a_library_needs fix_walks_the_sequence_for_a_list_walked_once fix_writes_needless_clones fix_writes_room_ahead migrate_views3_bytes_comptime parser_grammar_fn_head parser_grammar_literals parser_grammar_numbers parser_grammar_trivia parser_grammar_words run_builds_a_loose_file_once_under_each_spelling shape_walk_called_by_a_generic_method std_types_take_only_their_arithmetic tethers_name_a_streams_pool
+SUITE 094c9fd9 short checks green, develop pending at 7cd1db72: pushed
+QUEUED 094c9fd9 on queue/selfhosting, 8 reports
+RELEASE ROWS none
+SUITE 094c9fd9 queued for the integration
+ESCALATE CUT issue-4159.md: Deviation: the three To-build items are one commit (the noted flow couples them, one build cycle); ModulesProgramParts carries the rendered...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+WAKE CUT read=docs/briefs/selfhosting/issue-4159.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4159.md: Deviation: the three To-build items are one commit (the noted flow couples them, one build cycle); ModulesProgramParts carries the rendered...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 27169 has ended: started again
+STARTED 10144
+RESUME 244102af from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 094c9fd9 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 7cd1db72
+BINS 094c9fd9cf1e made
+builder done 2dc5626d report /home/user/Nikaia/docs/briefs/selfhosting/issue-4160.md.report.md cost 2.9589503999999995 turns 68
+COMMENT #557 issue-4160
+BACKUP 2dc5626d and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 2dc5626d and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 7cd1db72
+BINS 2dc5626d769a made
+builder done 5ee2ec4f report /home/user/Nikaia/docs/briefs/selfhosting/issue-4161.md.report.md cost 4.3441364 turns 117
+BACKUP 5ee2ec4f and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1201 MB, 43248 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.3 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at b7987cb4
+CLEANUP after the ledgers freed 1126 MB, 43105 MB free: target/ledger-target/fast/incremental 1265 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs
+MERGE 8ab52fbd short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1125 MB, 42237 MB free: target/release/incremental 1265 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_rust_trait a_comptime_string_is_a_view_of_the_build a_dependency_is_built_at_allow_under_unproved_checks_error a_described_rust_trait_has_an_associated_type a_keeper_is_named_with_its_file_and_line a_recorded_rust_impl_meets_a_bound a_rust_trait_impl_leaves_out_an_associated_type a_shorthand_field_copies_a_bound_number an_impl_argument_no_bracket_declares_is_refused an_impl_parameter_the_target_does_not_name_is_refused an_unmet_rust_trait_bound_is_refused describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method grammar_move_reproduces_the_moved_rules main_is_written_only_from_the_entry_file
+KNOWN timing 3 s
+CLEANUP after the ledgers freed 1223 MB, 41696 MB free: target/ledger-target/fast/incremental 1370 MB, 0 stale sandboxes
+MERGE timing build 63s, old lower-std 214s, round 1 build 302s, lower-std 212s, badges 1s, ledgers 387s, total 1181s
+MERGE 68ae4dc0 re-lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/emit_item.rs
+MERGE 68ae4dc0 pulled 3 commits
+MERGE 68ae4dc0 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+WATCH the driver 10144 runs: watched
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1223 MB, 41715 MB free: target/release/incremental 1369 MB, 1 stale sandboxes
+SUITE 68ae4dc0 short checks green, develop pending at a7ce7c6e: pushed
+QUEUED 68ae4dc0 on queue/selfhosting, 11 reports
+RELEASE ROWS none
+SUITE 68ae4dc0 queued for the integration
+BACKUP 0e47a940 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4183 waits for #4182
+SKIPPED #4184 waits for #4183
+SKIPPED #4186 waits for #4185
+SKIPPED #4185 waits for #4184
+SKIPPED #4187 waits for #4186
+SKIPPED #4188 waits for #4185
+SKIPPED #4189 waits for #4187
+QUEUED-FLAG +#4182
+QUEUED-FLAG +#4181
+BINS 0e47a940d45c made
+builder done 172526ad report /home/user/Nikaia/docs/briefs/selfhosting/issue-4182.md.report.md cost 5.0530843999999995 turns 137
+FOUND issue-4182: Found: no decision yet: crates/nikaia's Nikaia cannot name the compiler package's Nikaia (items 3-4 need `ast::Program`, `parsed_view::Parse...
+FOUND issue-4182: Found: no decision yet: a record field computed once on first read and handed out by reference (Rust's `OnceLock<T>` with `get_or_init`, `Pa...
+FILED #4194 issue-4182
+FILED #4195 issue-4182
+BACKUP 172526ad and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 172526ad and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 40934 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.3 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1130 MB, 40924 MB free: target/ledger-target/fast/incremental 1269 MB, 0 stale sandboxes
+MERGE 172526ad short checks
+LOCAL tests self_hosting solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1130 MB, 41474 MB free: target/release/incremental 1269 MB, 1 stale sandboxes
+LOCAL tests a_bound_by_a_rust_trait a_comptime_string_is_a_view_of_the_build a_dependency_is_built_at_allow_under_unproved_checks_error a_described_rust_trait_has_an_associated_type a_keeper_is_named_with_its_file_and_line a_recorded_rust_impl_meets_a_bound a_rust_trait_impl_leaves_out_an_associated_type a_shorthand_field_copies_a_bound_number an_impl_argument_no_bracket_declares_is_refused an_impl_parameter_the_target_does_not_name_is_refused an_unmet_rust_trait_bound_is_refused describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method grammar_move_reproduces_the_moved_rules main_is_written_only_from_the_entry_file
+KNOWN timing 3 s
+SUITE 172526ad short checks green, develop green at a7ce7c6e: pushed
+QUEUED 172526ad on queue/selfhosting, 13 reports
+RELEASE ROWS none
+SUITE 172526ad queued for the integration
+ESCALATE CUT issue-4182.md: Result: partial; built items 1 (lowering in crates/nikaia) and 2 (share tool); left items 3 (Parsed as a Nikaia record), 4 (parsed_view_of ...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+WAKE CUT read=docs/briefs/selfhosting/issue-4182.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4182.md: Result: partial; built items 1 (lowering in crates/nikaia) and 2 (share tool); left items 3 (Parsed as a Nikaia record), 4 (parsed_view_of ...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 10144 has ended: started again
+STARTED 8187
+RESUME 172526ad from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP d5cb6781 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4182 waits for #4198, #4199
+SKIPPED #4199 issue-check: possible missing Needs #4182: #4182 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#4199
+QUEUED-FLAG +#4198
+BINS d5cb67811bd1 made
+WATCH the driver 8187 runs: watched
+builder done 6b3690ad report /home/user/Nikaia/docs/briefs/selfhosting/issue-4199.md.report.md cost 7.575264000000004 turns 43
+FOUND issue-4199: Found: ADR-toolchain-package-reach-v1 D2 writes `compiler.ast.Program` / `use compiler.ast`, and the Done-when names `contracts_core::contra...
+FOUND issue-4199: Found: `target/fast/nikaia check crates/nikaia/src/X.nika` with X = `use compiler` + `pub fn f() -> i64 { return 1 }` now refuses with "`com...
+FILED #4217 issue-4199
+FILED #4218 issue-4199
+BACKUP 6b3690ad and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 6b3690ad and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4199 issue-check: possible missing Needs #4182: #4182 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1204 MB, 41035 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.3 GiB in entries, limit 2.0 GiB, 0 removed
+323 -     checked.findings = nikaia_compiler::project_check::project_check_adjusted(
+323 +     checked.findings = nikaia_compiler::project_check::project_check_gained(
+    |
+
+error[E0425]: cannot find function `project_check_adjusted` in module `nikaia_compiler::project_check`
+   --> crates/nikaia/src/sysroot.rs:718:56
+    |
+718 |     checked.findings = nikaia_compiler::project_check::project_check_adjusted(
+    |                                                        ^^^^^^^^^^^^^^^^^^^^^^
+    |
+   ::: crates/nikaia-compiler/src/lowered/project_check.rs:242:1
+    |
+242 | pub fn project_check_gained(committed: &Ledger, inferred: &Ledger) -> collections::BTreeMap<String, Vec<String>> {
+    | ---------------------------------------------------------------------------------------------------------------- similarly named function `project_check_gained` defined here
+    |
+help: a function with a similar name exists
+    |
+718 -     checked.findings = nikaia_compiler::project_check::project_check_adjusted(
+718 +     checked.findings = nikaia_compiler::project_check::project_check_gained(
+    |
+
+Some errors have detailed explanations: E0405, E0407, E0422, E0425.
+For more information about an error, try `rustc --explain E0405`.
+error: could not compile `nikaia` (lib) due to 14 previous errors
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src: 0 of 286 files from the cache
+lower-std: /home/user/Nikaia/target/ledger-tree/crates/nikaia-std/src/runtime: unchanged
+Error: reading /home/user/Nikaia/target/ledger-tree/crates/nikaia/src/../../nikaia-compiler/src/src
+
+Caused by:
+    no such file or directory: /home/user/Nikaia/target/ledger-tree/crates/nikaia/src/../../nikaia-compiler/src/src
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+CLEANUP after the ledgers freed 2227 MB, 40116 MB free: target/ledger-target/fast/incremental 2651 MB, 0 stale sandboxes
+MERGE timing build 232s, old lower-std 269s, ours, build 216s, round 1 build 0s, lower-std 291s, round 2 build 52s, lower-std 282s, badges 1s, ledgers 341s, total 1688s
+MERGE e41efa32 re-lowered from ours crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/project_check.rs
+MERGE e41efa32 pulled 71 commits
+CLEANUP after the ledgers freed 1133 MB, 38380 MB free: target/ledger-target/fast/incremental 1273 MB, 0 stale sandboxes
+MERGE e41efa32 short checks
+LOCAL tests self_hosting solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests a_dependency_is_built_at_allow_under_unproved_checks_error main_is_written_only_from_the_entry_file
+KNOWN timing 1 s
+BLAME develop red at 516d17e9 run 50557570967 by Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH https://claude.ai/code/session_01EPffhfDULz92b3pCHuS9ox https://claude.ai/code/session_01EPffhgskzGuiCAfdnXkWw9 https://claude.ai/code/session_01UVxJDuAnAW4t6UTRVxPHB4 https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+CLEANUP after the ledgers freed 2124 MB, 38522 MB free: target/ledger-target/fast/incremental 2543 MB, 1 stale sandboxes
+MERGE timing build 290s, round 1 build 0s, lower-std 231s, round 2 build 47s, lower-std 229s, badges 1s, ledgers 311s, total 1113s
+MERGE 0d156052 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE 0d156052 pulled 36 commits
+MERGE 0d156052 short checks
+LOCAL tests solver solver_ prover_ bounds_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL tests a_comptime_run_or_table_of_text_is_a_view_without_ref a_nested_match_handing_on_a_copied_part_keeps_nothing a_parameter_handed_back_beside_a_static_one_stays_lent a_struct_named_seen_leaves_std_seen_ordered a_sync_function_builds_a_hull kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec kani_mode_writes_the_frame
+SUITE 0d156052 short checks green, develop red at 516d17e9: pushed
+QUEUED 0d156052 on queue/selfhosting, 1 reports
+RELEASE ROWS none
+SUITE 0d156052 queued for the integration
+ESCALATE CUT issue-4199.md: Result: partial: To build 1-4 hold and the Done-when probe checks in its flat form (`use compiler` + `compiler::contracts_sync_from`); left...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+WAKE CUT read=docs/briefs/selfhosting/issue-4199.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4199.md: Result: partial: To build 1-4 hold and the Done-when probe checks in its flat form (`use compiler` + `compiler::contracts_sync_from`); left...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 8187 has ended: started again
+STARTED 20653
+RESUME 6b3690ad from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP af5d6910 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 516d17e9
+BINS af5d6910a361 made
+builder done 18e70c03 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4198.md.report.md cost 2.223976800000001 turns 73
+FOUND issue-4198: Found: A view a method returns from a local reaches rustc instead of NK1104, for user and std methods alike, so `Once::get` (D4) inherits it...
+FOUND issue-4198: Found: A receiver moved while a view a method returned from it is still read reaches rustc instead of NK2105, for user and std methods alike...
+FOUND issue-4198: Found: A `std` view result handed to a `std` method's by-value parameter reaches rustc: `use std::collections\nfn main() throws {\n let mut ...
+FILED #4225 issue-4198
+FILED #4226 issue-4198
+FILED #4227 issue-4198
+COMMENT #4182 issue-4198
+BACKUP 18e70c03 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 18e70c03 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 516d17e9
+BINS 18e70c035521 made
+builder done 157a36f6 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4181.md.report.md cost 3.087980199999999 turns 21
+FOUND issue-4181: Found: m1 build-time constant, no decision yet: `comptime` cannot read the environment (NK1152), and it runs during lower-std, not when carg...
+FOUND issue-4181: Found: m3 own process group, no decision yet: process::run(within:) already spawns in its own group (crates/nikaia-std/src/process.rs, run, ...
+FILED #4228 issue-4181
+FILED #4229 issue-4181
+BACKUP 157a36f6 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1207 MB, 35920 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 516d17e9
+CLEANUP after the ledgers freed 1231 MB, 35712 MB free: target/ledger-target/fast/incremental 1378 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.proofs
+MERGE 73d9ca0e short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1242 MB, 36306 MB free: target/release/incremental 1389 MB, 1 stale sandboxes
+LOCAL tests once_get_runs_init_once once_in_a_record_field_is_read_by_view once_read_by_two_tasks_runs_init_once std_compiler_module_refused std_private_module_refused
+KNOWN timing 3 s
+SUITE 73d9ca0e short checks green, develop red at 516d17e9: pushed
+QUEUED 73d9ca0e on queue/selfhosting, 3 reports
+RELEASE ROWS none
+SUITE 73d9ca0e queued for the integration
+BACKUP 73d9ca0e and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 36226 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 516d17e9
+ESCALATE CUT issue-4181.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+WAKE CUT read=docs/briefs/selfhosting/issue-4181.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4181.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika beb7c8d4f)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 20653 has ended: started again
+STARTED 26682
+RESUME 73d9ca0e from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP a10ae257 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+DROPPED #2640 waits for #2638
+DROPPED #2641 waits for #2640
+DROPPED #4183 waits for #4182
+DROPPED #4184 waits for #4183
+DROPPED #4185 waits for #4184
+DROPPED #4186 waits for #4185
+DROPPED #4187 waits for #4186
+DROPPED #4188 waits for #4185
+DROPPED #4189 waits for #4187
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 36164 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 2237 MB, 35624 MB free: target/ledger-target/fast/incremental 2660 MB, 0 stale sandboxes
+MERGE timing build 294s, round 1 build 0s, lower-std 285s, round 2 build 49s, lower-std 240s, badges 1s, ledgers 377s, total 1249s
+MERGE b93e48b9 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE autostash conflicted in generated crates/nikaia-compiler/src/lowered.rs, took HEAD's copy, stash b0e21aa7a keeps theirs
+MERGE b93e48b9 pulled 17 commits
+RESTART drive: the merge brought scripts/drive.nika
+RESUME a10ae257 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP b93e48b9 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 35414 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at f9ee2b74
+CLEANUP after the ledgers freed 1135 MB, 35298 MB free: target/ledger-target/fast/incremental 1275 MB, 0 stale sandboxes
+MERGE b93e48b9 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1245 MB, 34950 MB free: target/release/incremental 1392 MB, 1 stale sandboxes
+LOCAL tests once_get_runs_init_once once_in_a_record_field_is_read_by_view once_read_by_two_tasks_runs_init_once std_compiler_module_refused std_private_module_refused
+KNOWN timing 2 s
+BLAME develop red at f9ee2b74 run 50567734064 by (no commit of develop missing here)
+SUITE b93e48b9 short checks green, develop red at f9ee2b74: pushed
+QUEUED b93e48b9 on queue/selfhosting, 3 reports
+RELEASE ROWS none
+SUITE b93e48b9 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 94f0ab20f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 94f0ab20f)
+WATCH the driver 26682 has ended: started again
+STARTED 30895
+RESUME b93e48b9 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP b93e48b9 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+SKIPPED #4199 issue-check: possible missing Needs #4182: #4182 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 35357 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 2.0 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at f9ee2b74
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 94f0ab20f)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 94f0ab20f)
+WATCH the driver 30895 has ended: started again
+STARTED 32058
+RESUME b93e48b9 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP b93e48b9 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4199
+QUEUED-FLAG +#4181
+MERGE skipped before the next issue: develop red at f9ee2b74
+BINS b93e48b94b5d made
+builder done 48927881 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4199-run2.md.report.md cost 4.498939200000001 turns 83
+BACKUP 48927881 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 48927881 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at f9ee2b74
+BINS 48927881194f made
+WATCH the driver 32058 ended with the container (uptime 63 s, its pid file 4536 s old): started again
+STARTED 858
+RESUME 48927881 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 48927881 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at f9ee2b74
+builder done 8743a77c report /home/user/Nikaia/docs/briefs/selfhosting/issue-4181-run2.md.report.md cost 0.7077144000000001 turns 30
+BACKUP 8743a77c and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1208 MB, 36841 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, target/nikaia-project-tests: 1.8 GiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at f9ee2b74
+CLEANUP after the ledgers freed 1233 MB, 36421 MB free: target/ledger-target/fast/incremental 1380 MB, 0 stale sandboxes
+MERGE 8743a77c short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1232 MB, 35543 MB free: target/release/incremental 1380 MB, 1 stale sandboxes
+LOCAL tests a_dependency_lowered_into_a_crate_is_read_by_its_ledger a_described_crate_contracts_names_heads_the_check_reads a_package_reads_a_build_constant_through_its_own_rust once_get_runs_init_once once_in_a_record_field_is_read_by_view once_read_by_two_tasks_runs_init_once par_iter_stack_bytes_below_the_least par_iter_stack_bytes_sizes_the_workers_stack std_compiler_module_refused std_private_module_refused std_process_spawn_group_kill_ends_the_group
+KNOWN timing 4 s
+CLEANUP after the ledgers freed 1302 MB, 34323 MB free: target/ledger-target/fast/incremental 1452 MB, 0 stale sandboxes
+MERGE timing build 296s, round 1 build 0s, lower-std 243s, round 2 build 48s, lower-std 215s, badges 1s, ledgers 343s, total 1151s
+MERGE bb08aa80 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE bb08aa80 pulled 58 commits
+MERGE bb08aa80 short checks
+LOCAL tests drive solver bench_history bench kani strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1315 MB, 31170 MB free: target/release/incremental 1465 MB, 1 stale sandboxes
+LOCAL tests a_comptime_run_leaves_out_a_file_of_only_imports a_dropped_block_vec_is_verified_by_kani a_keep_self_call_while_a_method_view_is_used_is_refused a_let_of_a_cut_of_a_lent_bytes_only_read_is_a_view a_struct_or_tuple_result_views_a_parameter_through_a_let an_assert_on_a_setting_bounds_the_arithmetic_after_it bench_history_vcf bench_vcf_tsv drive_pin fmt_holds_over_std_the_examples_and_the_packages kani_driver_names_a_refusal migrate_views3_a_package_with_only_rust_dependencies_is_migrated opened_walk_once_per_file_and_seeded several_comptimes_of_one_file_each_get_their_own_value solver_reads_deep_nesting solver_regress solver_run solver_sample wasm_entry_point_that_prints_is_refused wasm_library_exports_its_entry_points wasm_program_is_refused_naming_the_library_artifact
+SUITE bb08aa80 short checks green, develop pending at 4d56137e: pushed
+QUEUED bb08aa80 on queue/selfhosting, 3 reports
+RELEASE ROWS none
+SUITE bb08aa80 queued for the integration
+BACKUP bb08aa80 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+RESTART drive: scripts/drive.nika changed
+RESUME bb08aa80 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP bb08aa80 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1992 MB, 32596 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 2133 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 858 has ended: started again
+STARTED 5732
+RESUME bb08aa80 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP bb08aa80 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4182
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS bb08aa803d07 made
+builder done 78a93bea report /home/user/Nikaia/docs/briefs/selfhosting/issue-4182-run2.md.report.md cost 1.0848149999999999 turns 26
+BACKUP 78a93bea and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 78a93bea and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 31591 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1173 MB, 31646 MB free: target/ledger-target/fast/incremental 1315 MB, 0 stale sandboxes
+MERGE 78a93bea short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 401 MB, 31381 MB free: target/release/incremental 411 MB, 1 stale sandboxes
+LOCAL tests a_dependency_lowered_into_a_crate_is_read_by_its_ledger a_described_crate_contracts_names_heads_the_check_reads a_package_reads_a_build_constant_through_its_own_rust par_iter_stack_bytes_below_the_least par_iter_stack_bytes_sizes_the_workers_stack std_process_spawn_group_kill_ends_the_group
+KNOWN timing 3 s
+BLAME develop red at 4d56137e run 50580567043 by (no commit of develop missing here)
+SUITE 78a93bea short checks green, develop red at 4d56137e: pushed
+QUEUED 78a93bea on queue/selfhosting, 4 reports
+RELEASE ROWS none
+SUITE 78a93bea queued for the integration
+ESCALATE CUT issue-4182-run2.md: Result: partial; built item 5 (the nikaia::testing facade); left items 3 (Parsed as a Nikaia record) and 4 (parsed_view_of and the *Op...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/selfhosting/issue-4182-run2.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4182-run2.md: Result: partial; built item 5 (the nikaia::testing facade); left items 3 (Parsed as a Nikaia record) and 4 (parsed_view_of and the *Op...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 5732 has ended: started again
+STARTED 32445
+RESUME 78a93bea from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 78a93bea and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4182
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 78a93bea3a74 made
+builder done f847ad1e report /home/user/Nikaia/docs/briefs/selfhosting/issue-4182-run3.md.report.md cost 4.7375406 turns 7
+FOUND issue-4182-run3: Found: A view-content `String?` field does not take an owned `String?` read through a borrow (suspected: Ty::fits in ty.nika, called fr...
+FILED #4288 issue-4182-run3
+COMMENT #4182 issue-4182-run3
+BACKUP f847ad1e and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP f847ad1e and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 29664 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 576 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 402 MB, 29491 MB free: target/ledger-target/fast/incremental 413 MB, 0 stale sandboxes
+MERGE f847ad1e short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 402 MB, 28461 MB free: target/release/incremental 412 MB, 1 stale sandboxes
+LOCAL tests a_dependency_lowered_into_a_crate_is_read_by_its_ledger a_described_crate_contracts_names_heads_the_check_reads a_package_reads_a_build_constant_through_its_own_rust par_iter_stack_bytes_below_the_least par_iter_stack_bytes_sizes_the_workers_stack std_process_spawn_group_kill_ends_the_group
+KNOWN timing 35 s
+SUITE f847ad1e short checks green, develop red at 4d56137e: pushed
+QUEUED f847ad1e on queue/selfhosting, 7 reports
+RELEASE ROWS none
+SUITE f847ad1e queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 32445 has ended: started again
+STARTED 29612
+RESUME f847ad1e from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP f847ad1e and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4290
+QUEUED-FLAG +#4182
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS f847ad1e356b made
+builder done a101ffc4 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4290.md.report.md cost 2.4957659999999997 turns 9
+BACKUP a101ffc4 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP a101ffc4 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS a101ffc4e33d made
+WATCH the driver 29612 ended with the container (uptime 60 s, its pid file 3281 s old): started again
+STARTED 888
+RESUME a101ffc4 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP fde21304 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS fde21304b5b6 made
+builder done 2a800628 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4182-run4.md.report.md cost 0.26941580000000004 turns 14
+COMMENT #4183 issue-4182-run4
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 28149 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 622 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1174 MB, 27977 MB free: target/ledger-target/fast/incremental 1316 MB, 0 stale sandboxes
+MERGE 2a800628 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1173 MB, 28387 MB free: target/release/incremental 1315 MB, 1 stale sandboxes
+LOCAL tests a_dependency_lowered_into_a_crate_is_read_by_its_ledger a_dependency_record_of_views_handed_back_points_into_self a_described_crate_contracts_names_heads_the_check_reads a_package_reads_a_build_constant_through_its_own_rust par_iter_stack_bytes_below_the_least par_iter_stack_bytes_sizes_the_workers_stack std_process_spawn_group_kill_ends_the_group view_field_takes_owned_nullable
+KNOWN timing 1 s
+SUITE 2a800628 short checks green, develop red at 4d56137e: pushed
+QUEUED 2a800628 on queue/selfhosting, 11 reports
+RELEASE ROWS none
+SUITE 2a800628 queued for the integration
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 28806 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 622 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 888 has ended: started again
+STARTED 19572
+RESUME 2a800628 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4183
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 2a800628afa1 made
+builder done 2a800628 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4183.md.report.md cost 0.19780019999999998 turns 4
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4183
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 2a800628 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4183.md.report.md cost 0.0625914 turns 3
+FOUND issue-4183: Found: #4182 (Nikaia on crates/nikaia, B0) is still open per the prompt's state of the issues; #4183 is "Built on" it and the B0 facade and ...
+FILED #4312 issue-4183
+COMMENT #4183 issue-4183
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 28675 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 622 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+DROPPED #4183 waits for #4312
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 28675 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 622 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 19572 has ended: started again
+STARTED 21768
+RESUME 2a800628 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 2a800628 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4183
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 08289893 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4183-run2.md.report.md cost 4.628181799999998 turns 115
+FOUND issue-4183-run2: Found: lowering: a lambda with a tuple pattern over a map's keys keeps the part a view, rustc refuses: `use std::collections` / `fn key...
+FOUND issue-4183-run2: Found: lowering: a `let` of an `if` choosing between a field read out of a list element and a local moves out of a shared reference: `s...
+FOUND issue-4183-run2: Found: lowering: a mixed `Vec[String]` (a `comptime` text, ADR-views-v5 D15, beside owned text) refuses `extend` of owned text: `compti...
+FILED #4321 issue-4183-run2
+FILED #4322 issue-4183-run2
+FILED #4323 issue-4183-run2
+COMMENT #4183 issue-4183-run2
+BACKUP 08289893 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 08289893 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 28779 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 624 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 402 MB, 28834 MB free: target/ledger-target/fast/incremental 413 MB, 0 stale sandboxes
+MERGE 08289893 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 402 MB, 28583 MB free: target/release/incremental 412 MB, 1 stale sandboxes
+LOCAL tests a_dependency_lowered_into_a_crate_is_read_by_its_ledger a_dependency_record_of_views_handed_back_points_into_self a_described_crate_contracts_names_heads_the_check_reads a_package_reads_a_build_constant_through_its_own_rust par_iter_stack_bytes_below_the_least par_iter_stack_bytes_sizes_the_workers_stack std_process_spawn_group_kill_ends_the_group view_field_takes_owned_nullable
+KNOWN timing 3 s
+SUITE 08289893 short checks green, develop red at 4d56137e: pushed
+QUEUED 08289893 on queue/selfhosting, 12 reports
+RELEASE ROWS none
+SUITE 08289893 queued for the integration
+ESCALATE CUT issue-4183-run2.md: Result: partial; items left: contracts/throws.rs (blocked by the first two lowering defects under Found; the third is met only without...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/selfhosting/issue-4183-run2.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4183-run2.md: Result: partial; items left: contracts/throws.rs (blocked by the first two lowering defects under Found; the third is met only without...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 21768 has ended: started again
+STARTED 24061
+RESUME 08289893 from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 08289893 and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4321
+QUEUED-FLAG +#4322
+QUEUED-FLAG +#4323
+QUEUED-FLAG +#4183
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 08289893ee5f made
+builder done dfb9cefc report /home/user/Nikaia/docs/briefs/selfhosting/issue-4321.md.report.md cost 1.4538164000000005 turns 10
+BACKUP dfb9cefc and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP dfb9cefc and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4322
+QUEUED-FLAG +#4323
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS dfb9cefc2d77 made
+builder done fee9d78c report /home/user/Nikaia/docs/briefs/selfhosting/issue-4322.md.report.md cost 1.8073674 turns 11
+FOUND issue-4322: Found: lowering: a let of an if whose one arm reads a place through a ref parameter and whose other arm is a value the arm makes itself stil...
+FILED #4336 issue-4322
+COMMENT #4183 issue-4322
+BACKUP fee9d78c and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 27620 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 624 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1174 MB, 27447 MB free: target/ledger-target/fast/incremental 1316 MB, 0 stale sandboxes
+MERGE fee9d78c short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1173 MB, 27060 MB free: target/release/incremental 1315 MB, 1 stale sandboxes
+LOCAL tests a_dependency_lowered_into_a_crate_is_read_by_its_ledger a_dependency_record_of_views_handed_back_points_into_self a_described_crate_contracts_names_heads_the_check_reads a_lambdas_tuple_pattern_over_a_maps_keys_copies_its_number_parts a_let_of_a_choice_between_places_lends_them a_package_reads_a_build_constant_through_its_own_rust par_iter_stack_bytes_below_the_least par_iter_stack_bytes_sizes_the_workers_stack std_process_spawn_group_kill_ends_the_group view_field_takes_owned_nullable
+KNOWN timing 3 s
+SUITE fee9d78c short checks green, develop red at 4d56137e: pushed
+QUEUED fee9d78c on queue/selfhosting, 16 reports
+RELEASE ROWS none
+SUITE fee9d78c queued for the integration
+BACKUP fee9d78c and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS fee9d78c070f made
+builder done 708796da report /home/user/Nikaia/docs/briefs/selfhosting/issue-4323.md.report.md cost 2.6747937999999998 turns 8
+FOUND issue-4323: Found: lowering: `out.extend(known.clone())` from a `ref Vec[String]` parameter into a list made mixed by `push(UNNAMED)` (`comptime UNNAMED...
+FILED #4345 issue-4323
+COMMENT #4183 issue-4323
+BACKUP 708796da and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+BACKUP 708796da and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 708796da57b0 made
+WATCH the driver 24061 runs: watched
+ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika c0ae427b8)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE claude exited with code 1 (drive.nika c0ae427b8)
+WATCH the driver 24061 has ended: started again
+STARTED 5537
+RESUME 708796da from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 02d8a69a and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+QUEUED-FLAG +#4345
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 02d8a69a1ba2 not made: cargo build failed
+ESCALATE drive: refused: docs/briefs/selfhosting/ESCALATE exists (drive.nika c0ae427b8)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: refused: docs/briefs/selfhosting/ESCALATE exists (drive.nika c0ae427b8)
+WATCH the driver 5537 has ended: started again
+STARTED 6912
+RESUME 02d8a69a from drive-backup/selfhosting: 0 commits, 0 lane files
+BACKUP 02d8a69a and docs/briefs/selfhosting pushed to drive-backup/selfhosting
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 02d8a69a1ba2 made
+WATCH the driver 6912 runs: watched
+builder done 02522f92 report /home/user/Nikaia/docs/briefs/selfhosting/issue-4183-run4.md.report.md cost 8.643323000000004 turns 185
+FOUND issue-4183-run4: Found: the checker lends a `for` over an owned `let` when an earlier binding made from the name is read after the loop, even a copy i64...
+FOUND issue-4183-run4: Found: a `map` closure that projects a field of a lent element into `Vec[ref P]` is refused: `let all: Vec[ref U] = us.iter().collect()...
+FOUND issue-4183-run4: Found: NK1245 is drawn when crates/nikaia uses the library comptime `compiler::RESULT_POSITION` from crates/nikaia-compiler; a pub comp...
+FILED #4364 issue-4183-run4
+FILED #4365 issue-4183-run4
+FILED #4366 issue-4183-run4
+COMMENT #4183 issue-4183-run4
