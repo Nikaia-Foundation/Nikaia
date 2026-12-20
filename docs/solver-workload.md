@@ -631,6 +631,66 @@ branch-and-bound nested a call per split), which `compare` scored
 (the build-time case budget) checked every answer it gave: 192
 certificates, 325 models, no wrong answer.
 
+**QF_LIA against z3 and cvc5 again, 2026-12-20** (#3901; 0.0.1796,
+`packages/logic` at 18ca8b448, the rod built by the solver lane's pinned
+compiler of 011d800b; `CVC5=... compare --timeout 10 --record F --files
+target/smtlib/qflia`; z3 5.5.0 and cvc5 1.2.1 as `--version` printed them,
+both other builds than the run of 2026-11-20; other agents' builds beside
+it): 581 files (the 578 and the three of `vik`), no wrong answer, no
+disagreement, no file `unknown (overflow)`. PAR-2 per file, an unsolved file
+20 s:
+
+| family | files | ours | z3 | cvc5 | ours is | why |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+| QF_LIA 20220307-SMPT | 371 | 367 (0.3 s) | 367 (0.2 s) | 369 (0.2 s) | level with z3 in files, behind in time | 4 timeouts: `RwMutex-PT-r0010w0500` RC and RF, which z3 and cvc5 solve in 1 to 9 s, and the two `SharedMemory-PT-000050`, which nobody solves |
+| QF_LIA 20231117-c_inference | 31 | 30 (2.5 s) | 30 (1.9 s) | 12 (14.3 s) | level with z3, ahead of cvc5 | 1 timeout nobody solves |
+| QF_LIA cut_lemmas | 1 | 1 (2.8 s) | 1 (0.5 s) | 0 | level with z3, ahead of cvc5 | |
+| QF_LIA nec-smt | 3 | 1 (15.7 s) | 1 (14.7 s) | 0 | level with z3, ahead of cvc5 | 2 `unknown` (memory, 2.5 GiB) nobody solves |
+| QF_LIA rings_preprocessed | 2 | 2 (0.7 s) | 2 (0.0 s) | 2 (2.9 s) | level | |
+| QF_LIA seeds | 164 | 164 (0.0 s) | 163 (0.2 s) | 157 (1.1 s) | ahead | |
+| QF_LIA, the other 9 families | 9 | 9 | 9 | 9 | level | |
+| **QF_LIA** | 581 | 574 (0.4 s) | 573 (0.4 s) | 549 (1.3 s) | ahead of both in files | 5 timeouts, 2 unknown |
+
+The wall time summed over a family, a timeout counted at the limit: SMPT
+ours 108 s, z3 63 s, cvc5 55 s; seeds ours 11 s, z3 29 s, cvc5 120 s. So
+seeds is no longer behind: its five slowest files of ours are `cut_lemma`
+files (0.6 to 1.8 s, z3 0.04 to 0.9 s). Where SMPT is behind, the time sits
+in a few large files: `BART-PT-040-RC-00` 8.4 s against z3's 0.6 s,
+`BART-PT-030-RF-00` 4.9 against 0.4, `Referendum-PT-1000-RC-00` 2.9 against
+0.4.
+
+**Where the instructions went, 2026-12-20** (#3901 item 2; the five slowest
+solved files of ours in each family, the rod of the run above under
+`valgrind --tool=callgrind`, `new:cases=1099511627776` as `compare` runs it,
+`callgrind_annotate --inclusive=yes`):
+
+* **SMPT** (`BART-PT-040-RC-00` 98.0 G, `RwMutex-PT-r0010w1000-RF-00` 85.5 G,
+  `BART-PT-030-RF-00` 67.5 G, `Referendum-PT-1000-RC-00` 37.0 G,
+  `RwMutex-PT-r0010w1000-RC-00` 29.3 G; 317 G in all): the equality
+  elimination `sv_eliminate` is 78 % (from 52 % on Referendum to 94 % on
+  `RwMutex-...-RC-00`, which the pre-pass answers alone), `sv_substitute`
+  inside it 14 %, and the copies of its growing `i64` lists
+  (`task_block::list::grown`, then `memcpy`) 14 %. It solves one equality a
+  round and rebuilds the bucket table of every row each round: a trace
+  counted 4096 rounds, its cap, over 16445 rows on `BART-PT-030-RF-00` and
+  over 37142 on `RwMutex-...-RF-00`, and 3003 over 11007 on Referendum. It
+  also runs more than once on the same rows: on `BART-PT-030-RF-00` twice in
+  `sv_pre` (two `sv_smt_search_cnf` calls of the strategy, the same rows,
+  each about 20.2 G) and once more in the Fourier-Motzkin theory's `check`
+  (16441 rows, 20.2 G), so about a third of the family's instructions is an
+  elimination done again. The simplex is 6 %, `lg_contradictory_at` 6 %,
+  the proof check 3 % (12 % on `RwMutex-...-RF-00`), reading the file at
+  most 6 % (Referendum; under 2 % on the others).
+* **seeds** (`unsat-cut_lemma_02_005` 11.1 G, `unsat-cut_lemma_01_002`
+  8.8 G, `unsat-cut_lemma_02_008` 6.6 G, `sat-problem__006` 3.9 G,
+  `unsat-cut_lemma_02_013` 3.3 G; 33.7 G in all): the simplex's `feasible`
+  91 %, its `pivot` 58 % (52 to 56 % of each `cut_lemma` file its own code,
+  the rational arithmetic `sv_rat_mul`, `sv_rat_add` 13 % more), reached
+  through the branch-and-bound and cut search of one theory check: `run
+  --stats` counts one theory conflict and no decision on the `cut_lemma`
+  files, and 187592 to 295536 cases. On `sat-problem__006` the BigInt
+  resume (`big_enter`, `sv_big_combine`) is 42 %.
+
 **Memory.** The median peak is ours 18 MiB, z3 34 MiB, cvc5 18 MiB (QF_LIA),
 ours 16, z3 31, cvc5 16 MiB (QF_LRA); the runner itself already holds 15 MiB,
 the floor below which no child reads (§ *Against another solver* in
@@ -661,8 +721,8 @@ Bromberger 92 M, SMPT 767 M, QF_LIA seeds 116 M, QF_LRA seeds 59 M, all
 file furthest behind is still SMPT `Diffusion2D-PT-D10N150-RF-00`, 123 M
 against z3's 55 M (2.3 times; six times then).
 
-**Where SMPT's instructions went** (2026-11-18, 0.0.1430, not measured
-again: the 16 sample files, then 767 M, callgrind at opt-level 3): 56 % was
+**Where SMPT's instructions went** (2026-11-18, 0.0.1430, measured again
+on 2026-12-20 on other files, above: the 16 sample files, then 767 M, callgrind at opt-level 3): 56 % was
 allocation (libc's `malloc`, `free` and their internals, and the
 `task_block::Place` allocator), charged to the first solver function up the
 call graph: `sv_eliminate` 236 M (31 % of the total), `sv_substituted` 56 M
