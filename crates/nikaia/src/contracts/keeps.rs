@@ -86,7 +86,7 @@ pub fn lends_in_own(contract: &super::FnContract, at: usize, copying: &[&super::
 }
 
 /// Whether a ledger says values of `ty` are copies.
-pub fn a_ledger_copies(ty: &super::ty::Ty, copying: &[&super::Ledger]) -> bool {
+pub fn a_ledger_copies(ty: &nikaia_compiler::ty::Ty, copying: &[&super::Ledger]) -> bool {
     nikaia_compiler::lends::a_ledger_copies(ty, copying)
 }
 
@@ -96,7 +96,7 @@ pub fn a_ledger_copies(ty: &super::ty::Ty, copying: &[&super::Ledger]) -> bool {
 /// hangs on it is a reference this compiler would *write*
 /// ([ADR-312](../../../docs/specification/adr/adr-312.md) D1, ADR-c-boundary-v1 D6,
 /// ADR-150 D1, ADR-152 D2, ADR-277 D6).
-pub fn moves(ty: &super::ty::Ty) -> bool {
+pub fn moves(ty: &nikaia_compiler::ty::Ty) -> bool {
     nikaia_compiler::lends::moves(ty)
 }
 

@@ -113,7 +113,8 @@ use std::collections::BTreeSet;
 use crate::ast::Expr;
 use crate::parser::Parsed;
 
-use super::{Ledger, ty::Ty};
+use super::Ledger;
+use nikaia_compiler::ty::Ty;
 
 /// **The verdict is written in Nikaia** (`tools/threads.nika`, #125): what a
 /// type is (`Crossing`), why a refusal is one (`Refusal`), where the value is

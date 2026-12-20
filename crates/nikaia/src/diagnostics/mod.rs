@@ -446,7 +446,7 @@ pub fn render(diagnostic: &Diagnostic, path: &str, source: &str, generated_path:
 /// call another package never promised - is **`tools/render.nika`**'s
 /// (`paused`, #125).
 pub fn render_sync_violation(
-    violation: &crate::contracts::sync::Violation,
+    violation: &nikaia_compiler::sync::Violation,
     path: &str,
     source: &str,
 ) -> String {

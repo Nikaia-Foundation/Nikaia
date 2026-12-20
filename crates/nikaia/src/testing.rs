@@ -66,8 +66,8 @@ pub mod contracts {
     }
 
     pub mod sync {
-        pub use crate::contracts::sync::Violation;
         pub use crate::ledger_columns::{sync_check as check, sync_infer as infer};
+        pub use nikaia_compiler::sync::Violation;
     }
 
     pub mod tether {
@@ -84,7 +84,19 @@ pub mod contracts {
     }
 
     pub mod touch {
-        pub use crate::contracts::touch::TouchOps;
+        pub use nikaia_compiler::ty::Touch;
+
+        /// Whether the compiler knows what a touch's resource *is* (ADR-292
+        /// D3), as a method for the Rust tests: `tools/touch.nika`'s answer.
+        pub trait TouchOps {
+            fn kind_is_known(&self) -> bool;
+        }
+
+        impl TouchOps for Touch {
+            fn kind_is_known(&self) -> bool {
+                nikaia_compiler::touch::touch_kind_is_known(self)
+            }
+        }
     }
 
     pub mod trust {
@@ -92,7 +104,7 @@ pub mod contracts {
     }
 
     pub mod ty {
-        pub use crate::contracts::ty::{Ty, bind};
+        pub use nikaia_compiler::ty::{Ty, bind};
         pub use nikaia_compiler::ty::{a_named_ty, parse};
     }
 }

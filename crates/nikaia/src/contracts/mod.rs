@@ -31,10 +31,7 @@ pub mod keeps;
 pub mod maps;
 pub mod panics;
 pub mod send;
-pub mod sync;
-pub mod touch;
 pub mod trust;
-pub mod ty;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,7 +48,7 @@ use crate::parser::Parsed;
 /// hold. Re-exported here so that every reader keeps its path.
 pub use nikaia_compiler::ty::{
     ConfigContract, Crosses, FieldContract, FnContract, Ledger, Lock, Notes, Provenance, Signature,
-    Sync, Threads, TypeContract, VariantContract,
+    Sync, Threads, Ty, TypeContract, VariantContract,
 };
 
 /// The contracts `std` ships, as the library ships them.
@@ -88,11 +85,15 @@ pub trait LedgerOps: Sized {
         library: &Ledger,
     ) -> (Self, Vec<crate::check::Checked>);
     /// [`LedgerOps::infer_package_checked`], and what the `sync` inference
-    /// learned for the build to say ([`sync::Noted`], ADR-288 D29 and D32).
+    /// learned for the build to say ([`ModulesNoted`](nikaia_compiler::modules::ModulesNoted), ADR-288 D29 and D32).
     fn infer_package_noted(
         units: &[&Parsed],
         library: &Ledger,
-    ) -> (Self, Vec<crate::check::Checked>, sync::Noted);
+    ) -> (
+        Self,
+        Vec<crate::check::Checked>,
+        nikaia_compiler::modules::ModulesNoted,
+    );
     fn lookup(&self, name: &str) -> Option<(String, &FnContract)>;
     fn render(&self) -> String;
     fn render_derived(&self) -> String;
@@ -291,7 +292,11 @@ impl LedgerOps for Ledger {
     fn infer_package_noted(
         units: &[&Parsed],
         library: &Ledger,
-    ) -> (Self, Vec<crate::check::Checked>, sync::Noted) {
+    ) -> (
+        Self,
+        Vec<crate::check::Checked>,
+        nikaia_compiler::modules::ModulesNoted,
+    ) {
         infer_package_with(units, &[], &[], &[], library, false, false)
     }
 
@@ -620,7 +625,7 @@ fn computed_literal(
     parsed: &Parsed,
     name: &str,
     expr: &Expr,
-    ty: &ty::Ty,
+    ty: &Ty,
     library: &Ledger,
 ) -> Option<String> {
     let reads = crate::assets::Reads::none();
@@ -684,7 +689,11 @@ pub(crate) fn infer_package_beside(
     beside: &[&Parsed],
     walked_as: &[Option<&Parsed>],
     library: &Ledger,
-) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
+) -> (
+    Ledger,
+    Vec<crate::check::Checked>,
+    nikaia_compiler::modules::ModulesNoted,
+) {
     infer_package_with(units, beside, &[], walked_as, library, true, false)
 }
 
@@ -698,7 +707,11 @@ fn infer_package_with<'a>(
     library: &'a Ledger,
     parallel: bool,
     told: bool,
-) -> (Ledger, Vec<crate::check::Checked>, sync::Noted) {
+) -> (
+    Ledger,
+    Vec<crate::check::Checked>,
+    nikaia_compiler::modules::ModulesNoted,
+) {
     let mut ledger = Ledger::empty();
 
     // **The order of the passes, in Nikaia** (`tools/ledger_items.nika`,
@@ -780,7 +793,7 @@ struct InferHost<'a> {
     checked: RefCell<Vec<crate::check::Checked>>,
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
     stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
-    noted: RefCell<Option<sync::Noted>>,
+    noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,
     column: RefCell<Option<keeps::Column>>,
     /// Whether `check_units` checks the units on every core (#1277).
     parallel: bool,
@@ -1093,7 +1106,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         )
     }
 
-    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &ty::Ty) -> Option<String> {
+    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty) -> Option<String> {
         computed_literal(
             self.units,
             self.beside,

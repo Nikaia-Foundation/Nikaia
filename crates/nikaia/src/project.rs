@@ -49,7 +49,7 @@ use orchestrator::project::{
     toolchain_can_build_for, toolchain_is_new_enough_as, write_if_changed,
 };
 
-use crate::contracts::{Ledger, sync};
+use crate::contracts::Ledger;
 use crate::emit::Build;
 use crate::manifest::{Dependency, Manifest};
 use crate::sysroot::{Codegen, Sysroot};
@@ -2904,7 +2904,7 @@ struct CheckHost<'a> {
     /// The walk's facts, for the caller's `facts_out`.
     facts: std::cell::RefCell<Option<check::CheckFacts>>,
     /// What `sync::check` found, named by index on the Nikaia side.
-    violations: std::cell::RefCell<Vec<sync::Violation>>,
+    violations: std::cell::RefCell<Vec<nikaia_compiler::sync::Violation>>,
 }
 
 impl project_check::ProjectCheckHost for CheckHost<'_> {

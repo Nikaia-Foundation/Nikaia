@@ -384,7 +384,7 @@ pub struct Program {
     /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D32): the calls
     /// that lead to a statement that pauses, its unit an index into
     /// [`Program::units`].
-    pub pauses: BTreeMap<String, crate::contracts::sync::Pause>,
+    pub pauses: BTreeMap<String, nikaia_compiler::modules::ModulesPause>,
     /// **The ledger pass over the program's own files, against `std` alone**
     /// (`Ledger::infer_package_checked`), kept where that is what it ran
     /// against - no described crate, no dependency - so the trust join of

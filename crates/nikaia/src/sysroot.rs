@@ -372,11 +372,7 @@ fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding])
 
 /// **Every broken `sync` promise of a file** (`NK2202`, #1387), as
 /// `nikaia check` says them, in file order; empty where there is none.
-fn sync_refusals(
-    path: &Path,
-    source: &str,
-    pauses: &[crate::contracts::sync::Violation],
-) -> String {
+fn sync_refusals(path: &Path, source: &str, pauses: &[nikaia_compiler::sync::Violation]) -> String {
     let shown = path.display().to_text();
     pauses
         .iter()
