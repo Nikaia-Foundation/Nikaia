@@ -269,6 +269,22 @@ function it cannot write a harness for is reported, as in D5. Everything the
 mode adds sits under `cfg(kani)` or `cfg_attr(kani, …)`, so a crate emitted in
 the mode still builds with `cargo build`.
 
+**Amendment 1 (supervisor, 2026-12-20, from #4359).** A contracted function
+with no frame (no `kani::modifies`, D3) gets a plain `#[kani::proof]` harness
+instead of `proof_for_contract`. The harness assumes the function's `requires`
+with `kani::assume`, which is the one assumption D4 allows inside its own
+harness, calls the function, and asserts each `ensures` on the result. Kani
+0.68.0 checks a contract harness through CBMC's `--dfcc` instrumentation even
+where there is no write set to check, and for a function whose body builds a
+map that instrumentation alone runs CBMC past 8 GB in every variant measured
+(with and without the `requires`, with an explicit `modifies`, with the
+statics reset). The plain harness of the same function proves in 60 s with
+941 MB. Such a function is not taken by `kani::stub_verified` at its callers,
+because Kani stubs only a contract proved by `proof_for_contract`; its callers'
+harnesses run its body. That costs time, not obligations: every fact is still
+proved where it was before. A function with a frame keeps
+`proof_for_contract`, which is what checks the frame.
+
 ### D7 — one run on `main`, once a day: the suite at `off`, then Kani
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each
