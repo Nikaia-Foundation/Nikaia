@@ -1,0 +1,17 @@
+Result: blocked
+Pushed: none (nothing committed on develop; item 1 built and saved as branch wip/issue-2524, de093970, made with a private index, the checkout untouched)
+Tests: wip: new a_path_from_outside_under_anywhere_is_checked_under_warn prints Outside/false/false (old binary eae0ac6ae543 printed false/false: failed there); 65 Anywhere/raw-sink tests: 62 pass, a_branch_value_is_outside_by_its_branch and a_guarded_join_carries_its_proof_to_a_binding re-blessed to D7 (absolute `loose` now throws Outside; "" under Dir(".") exists), drive_relower red (passes on the old binary)
+Gate: green
+Deviation: wip checks only a call that hands the outside path to Anywhere itself, not one reaching it through a function (raw_sink_through), not a root from outside under Dir(dir), and std/sysroot builds get an empty set; the NK1308 warning does not yet say the call is checked at run time
+Found: under the default raw-sinks = "warn", D7's check (wip/issue-2524) makes scripts/drive.nika throw io::IoError::Outside at run time: `fs::exists(exe, fs::Root::Anywhere)` (drive.nika:1201, exe an absolute worktree path from process output) and `fs::exists(f"{git_dir}/MERGE_HEAD", fs::Root::Anywhere)` (1575) leave `.`; drive_relower prints `exit ok: false` at case "clean, an example, merge build" instead of the blessed run. `nikaia check` counts direct Anywhere NK1308 in drive.nika 88, analysis_cost.nika 3, issue-check.nika 1, agent.nika 1. A script run with `nikaia run FILE` has no manifest, so no `[allow] untrusted-paths-anywhere` can let these through (ADR-raw-sinks-1 D4 names only the manifest); no decision yet
+Needs: supervisor decision: how a manifest-less script (scripts/*.nika) allows a path from outside under Anywhere (a manifest for scripts/, an in-file allow, or the scripts moved to roots first) before D7's check can land; item 2 (html::Raw, db::Raw::execute) not started
+Changelog: none (nothing landed)
+Issue: ok I1-I13, but the issue does not name that the repository's own scripts run under warn with direct Anywhere sinks, so D7 breaks the driver
+Owner: none
+Comment: #2524 Item 1 is built on branch wip/issue-2524 (de093970): prover records RawPathCheck per call (prover_walk), project_check_raw_path_checks keeps the unallowed ones under warn, emit_core_argument wraps the root in runtime::root_confined (Anywhere -> Dir(".")). It is held back because scripts/drive.nika (88 direct Anywhere NK1308) would throw at run time and drive_relower goes red. Rust plumbing for #557 (ADR-platform-layer-v1): prove.rs Proved.raw_paths, check/host.rs, project.rs (facts always requested, raw_path_checks per unit), modules.rs Program.raw_path_checks, emit/mod.rs parameter, comptime_run.rs and grammar_run.rs empty maps
+Friction: `kept.helps.push(walk.findings[k].help ?? "")` in prover_walk.nika passed lower-std but rustc refused the lowered code (E0507, move out of a shared reference, Option<Text>), and the same shape in a plain program compiles; `for one in walk.findings[before..] { ... (one.help ?? "").clone() }` lowers right; one build cycle lost
+Disk freed: none removed (15G free of 252G); target/nikaia-project-tests 1.6G; new entries over 100 MB: rust-library-splice/ae44960b 841 MB, rust-library-user/ae44960b 757 MB; target/fast/nikaia rebuilt from HEAD after the checkout was restored
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDvbkNUUMs8HdjJ8ixV
+Needs: #2691
