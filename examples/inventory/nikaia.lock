@@ -313,6 +313,10 @@ name = "host-clock"
 version = "0.1.0"
 
 [[dependencies]]
+name = "host-io"
+version = "0.1.0"
+
+[[dependencies]]
 name = "host-random"
 version = "0.1.0"
 dependencies = [
@@ -428,6 +432,7 @@ dependencies = [
  "float-lanes",
  "getrandom 0.3.4",
  "host-clock",
+ "host-io",
  "host-random",
  "joined-borrow",
  "libc",
