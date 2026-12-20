@@ -235,8 +235,9 @@ bytes. `nikaia build --kani` and the Kani run therefore pass a raised
 `--max-field-sensitivity-array-size`. The limit only says how precisely CBMC
 tracks an object, and below or above it the verdict is the same: it changes
 the cost, not what is checked, so nothing is assumed (D4). The value is the
-smallest power of two that lets the map harnesses end within the run's limit;
-the bare map probe ends at 128 in 19.4 s. Amendment 3 stands: it covers code
+smallest power of two that lets the lane's harnesses end within the run's
+limit: 1024, since a `lock::Crossing` is 512 bytes (520 with a `String`). The
+bare map probe ends at 128 in 27 s and at 1024 in 35 s. Amendment 3 stands: it covers code
 that runs inside a block, where a segment is far over any such limit and an
 access past the end of a block would stay unseen.
 
