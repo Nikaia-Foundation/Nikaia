@@ -941,6 +941,10 @@ own driver run:
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
   its split). First usable (`from:`, `regex::compile` on `regex::Dynamic`),
   then the engines, each counted against the crate (`benches/regex/`).
+* **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
+  labelled `alethe`: every certificate of the proof books exported as Alethe
+  and checked by Carcara in CI (ADR-270 D5, D6), first the `R` and `S`
+  certificates (#4258), then the `st` logs (#4259).
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
