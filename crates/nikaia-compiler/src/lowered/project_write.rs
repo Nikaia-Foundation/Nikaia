@@ -35,13 +35,55 @@ pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: 
     Ok(())
 }
 
-pub async fn project_write_proofs(root: &std::path::Path, book: &ProofsBook, locked: bool, whole: &mut impl FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
+pub async fn project_write_settled(book: &ProofsBook, root: &std::path::Path, dependency: bool) -> bool {
+    if dependency { return book.searched == 0 && proofs_book_covered(book, root).await; }
+    proofs_book_as_recorded(book, root).await
+}
+
+pub async fn project_write_proofs(root: &std::path::Path, book: &ProofsBook, locked: bool, dependency: bool, whole: &mut impl FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
+    if dependency {
+        if book.searched > 0 || !proofs_book_covered(book, root).await {
+            if locked { return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book)), &"project_write_proofs")); }
+            let failed = match proofs_book_write(&project_write_union(book, root).await, root, &mut *whole) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(format!("writing {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_FILE))))), failed)), &"project_write_proofs"));
+        }
+        return Ok(());
+    }
     if !locked {
         let failed = match proofs_book_write(book, root, &mut *whole) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(format!("writing {}: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&(PROOFS_FILE))))), failed)), &"project_write_proofs"));
     }
     if book.searched > 0 || !proofs_book_as_recorded(book, root).await { return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book)), &"project_write_proofs")); }
     Ok(())
+}
+
+pub(crate) async fn project_write_union(book: &ProofsBook, root: &std::path::Path) -> ProofsBook {
+    let held = proofs_book_read(root).await;
+    let mut union = proofs_book_empty();
+    union.root = Some(nikaia_std::fs::path::clone(&(root)));
+    for (key, entry) in held.entries.iter() {
+        union.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone());
+        union.asked.insert(nikaia_std::block::Text::from(key.to_string()));
+    }
+    for (place, parts) in held.invariants.iter() {
+        union.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
+        union.used.insert(nikaia_std::block::Text::from(place.to_string()));
+    }
+    for trace in held.traces.iter() { union.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
+    for (key, entry) in book.entries.iter() {
+        if book.asked.contains(nikaia_std::index::as_text(&key)) {
+            union.entries.insert(nikaia_std::block::Text::from(key.to_string()), entry.clone());
+            union.asked.insert(nikaia_std::block::Text::from(key.to_string()));
+        }
+    }
+    for (place, parts) in book.invariants.iter() {
+        if book.used.contains(nikaia_std::index::as_text(&place)) {
+            union.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
+            union.used.insert(nikaia_std::block::Text::from(place.to_string()));
+        }
+    }
+    for trace in book.traced.iter() { union.traced.insert(nikaia_std::block::Text::from(trace.to_string())); }
+    union
 }
 
 pub fn project_write_locked_missing(root: &std::path::Path, book: &ProofsBook) -> Option<String> {

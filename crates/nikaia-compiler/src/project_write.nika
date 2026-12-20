@@ -60,17 +60,48 @@ pub fn project_write_ledger(
 	}
 }
 
+/// **Whether `root` holds what a build of this book leaves**, so that the
+/// cache's entry for the lowering can be recorded under the key that names
+/// the file (#2446): its own build's exact file, or for a dependency a file
+/// that holds every entry it asked (#4401, [`project_write_proofs`]).
+pub fn project_write_settled(book: ref ProofsBook, root: ref fs::Path, dependency: bool) -> bool {
+	if dependency {
+		return book.searched == 0 && proofs_book_covered(book, root)
+	}
+	return proofs_book_as_recorded(book, root)
+}
+
 /// **Write `nikaia.proofs`, or - under `--locked` - check that it did not
 /// need to change** ([ADR-270](../../docs/specification/adr/adr-270.md) D21,
 /// D22): every question the build asked has an entry that checks, and every
 /// entry is one a question asked, so the file cannot rot. Nothing to do where
 /// the lowering asked nothing - a cache hit, a file outside a project.
+///
+/// **A dependency's book is a cache to this build** (#4401): a package built
+/// as another's dependency is lowered at `allow` (Part III,
+/// `unproved-checks`) and asks fewer questions than its own build, so the
+/// file its own build wrote holds entries this build did not ask. Such a
+/// build checks only that the file holds every entry it asked
+/// ([`proofs_book_covered`]), and where it lacks one writes what it holds
+/// with this build's entries added: it never drops one. Its own build keeps
+/// the file exact.
 pub fn project_write_proofs(
 	root: ref fs::Path,
 	book: ref ProofsBook,
 	locked: bool,
+	dependency: bool,
 	whole: fn(ref fs::Path, ref String) -> String? sync,
 ) throws {
+	if dependency {
+		if book.searched > 0 || !proofs_book_covered(book, root) {
+			if locked {
+				throw ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book))
+			}
+			let failed = proofs_book_write(project_write_union(book, root), root, whole) ?? return
+			throw ProjectWriteRefusal::Failed(f"writing {root.join(PROOFS_FILE).display()}: {failed}")
+		}
+		return
+	}
 	if !locked {
 		let failed = proofs_book_write(book, root, whole) ?? return
 		throw ProjectWriteRefusal::Failed(f"writing {root.join(PROOFS_FILE).display()}: {failed}")
@@ -78,6 +109,42 @@ pub fn project_write_proofs(
 	if book.searched > 0 || !proofs_book_as_recorded(book, root) {
 		throw ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book))
 	}
+}
+
+/// **The book under `root` with the entries `book` asked added** (#4401):
+/// every entry, invariant and trace the file holds stays, and one this build
+/// asked takes this build's answer.
+fn project_write_union(book: ref ProofsBook, root: ref fs::Path) -> ProofsBook {
+	let held = proofs_book_read(root)
+	let mut union = proofs_book_empty()
+	union.root = root.clone()
+	for (key, entry) in held.entries.iter() {
+		union.entries.insert(key.clone(), entry.clone())
+		union.asked.insert(key.clone())
+	}
+	for (place, parts) in held.invariants.iter() {
+		union.invariants.insert(place.clone(), parts.clone())
+		union.used.insert(place.clone())
+	}
+	for trace in held.traces.iter() {
+		union.traced.insert(trace.clone())
+	}
+	for (key, entry) in book.entries.iter() {
+		if book.asked.contains(key) {
+			union.entries.insert(key.clone(), entry.clone())
+			union.asked.insert(key.clone())
+		}
+	}
+	for (place, parts) in book.invariants.iter() {
+		if book.used.contains(place) {
+			union.invariants.insert(place.clone(), parts.clone())
+			union.used.insert(place.clone())
+		}
+	}
+	for trace in book.traced.iter() {
+		union.traced.insert(trace.clone())
+	}
+	return union
 }
 
 /// **What a `--locked` build says of the questions its book holds no entry

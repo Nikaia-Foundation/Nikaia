@@ -1506,10 +1506,13 @@ pub struct PendingRecord {
 }
 
 impl PendingRecord {
-    /// Records the entry against the `nikaia.proofs` `book` was written to;
+    /// Records the entry against the `nikaia.proofs` `book` was written to
+    /// (`project_write_settled`: a dependency's file need only cover it);
     /// a failure is a warning, as [`project_lower::ProjectLowerHost::record`]'s.
-    fn record(self, book: &crate::proofs::Book) {
-        if !book.as_recorded(&self.root) {
+    fn record(self, book: &crate::proofs::Book, dependency: bool) {
+        if !block_on(project_write::project_write_settled(
+            book, &self.root, dependency,
+        )) {
             return;
         }
         let now = std::fs::read_to_string(self.root.join("nikaia.contracts")).ok();
@@ -3042,12 +3045,19 @@ fn keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> BTreeMap<String, V
 /// D22): every question the build asked has an entry that checks, and every
 /// entry is one a question asked, so the file cannot rot. Nothing to do where
 /// the lowering asked nothing - a cache hit, a file outside a project.
-pub fn write_proofs(root: &Path, book: Option<&crate::proofs::Book>, locked: bool) -> Result<()> {
+/// `dependency`: the build lowers this package as another's dependency
+/// (#4401), and checks its book as a cache.
+pub fn write_proofs(
+    root: &Path,
+    book: Option<&crate::proofs::Book>,
+    locked: bool,
+    dependency: bool,
+) -> Result<()> {
     let Some(book) = book else {
         return Ok(());
     };
     block_on(project_write::project_write_proofs(
-        root, book, locked, &mut whole,
+        root, book, locked, dependency, &mut whole,
     ))
     .map_err(write_refusal)
 }
@@ -4825,6 +4835,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         within: i64,
         processes: i64,
         main: &Path,
+        deny: bool,
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
@@ -4832,6 +4843,9 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
+        if !deny {
+            command.env_remove(project_check::project_check_deny_var());
+        }
         if kani_asked() {
             command.arg("--kani");
             // The build runs `cargo kani` on the program's crate (#3671).
@@ -4861,7 +4875,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg("check")
             .args(args)
             .arg(entry)
-            .env(nikaia_std::env::MAIN_VAR, main);
+            .env(nikaia_std::env::MAIN_VAR, main)
+            .env_remove(project_check::project_check_deny_var());
         self.held(
             self.ran(&self.exe, command, own, &[], 0, 0)
                 .map(|out| out.stdout),
@@ -4890,7 +4905,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         let mut command = std::process::Command::new(&binary);
         command
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main, setting));
+            .envs(test_launch_vars(main, setting))
+            .env_remove(project_check::project_check_deny_var());
         self.held(
             self.ran(&binary, command, dir, stdin, within, processes)
                 .map(Some),
@@ -4942,7 +4958,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         command
             .arg(name)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main, setting));
+            .envs(test_launch_vars(main, setting))
+            .env_remove(project_check::project_check_deny_var());
         self.held(self.ran(binary, command, dir, stdin, within, processes))
     }
 }
@@ -5155,12 +5172,12 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             // **The proofs first** (ADR-270 D19 as amended on #2977, D22): a
             // `--locked` build searches nothing, so a contract that moved
             // where the file lacks an entry is only that.
-            write_proofs(root, lowered.proofs.as_ref(), locked)?;
+            write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
-                pending.record(book);
+                pending.record(book, at != 0);
             }
             Ok(())
         })())

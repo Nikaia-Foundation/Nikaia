@@ -326,6 +326,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         true,
         &BTreeSet::new(),
     );
+    nikaia_compiler::project_check::project_check_denied(&mut checked.findings);
     let refusals: Vec<&crate::check::Finding> = checked
         .findings
         .iter()
@@ -721,6 +722,8 @@ fn check_tools_file(
         within_std,
         &BTreeSet::new(),
     );
+    // **`--deny-warnings` refuses a warning in a file of `std` too** (#4269).
+    nikaia_compiler::project_check::project_check_denied(&mut checked.findings);
     checked
 }
 
@@ -1091,7 +1094,10 @@ fn lower_package_in_book(
             sysroot_cache::sysroot_names(
                 compiler,
                 &std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default(),
-                &format!("{build:?}{provenance:?}{facts_reusable}{said}"),
+                &format!(
+                    "{build:?}{provenance:?}{facts_reusable}{said}{}",
+                    denied_key()
+                ),
                 &files,
                 &declared,
                 &wholes,
@@ -1603,7 +1609,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                 // **Its book, as this lowering asked it** (#2931, ADR-270
                 // D21): written where it changed; a hit above asked nothing
                 // and writes nothing.
-                crate::project::write_proofs(&package, rust.proofs(), false)?;
+                crate::project::write_proofs(&package, rust.proofs(), false, false)?;
                 eprintln!(
                     "lower-std: {}: {reused} of {} files from the cache",
                     package.display(),
@@ -1676,9 +1682,10 @@ impl LoweredBefore {
     /// separates entries by hand while a lowering is being worked on.
     fn open() -> LoweredBefore {
         LoweredBefore::with_compiler(&format!(
-            "{}{}",
+            "{}{}{}",
             crate::compiler_identity(),
-            std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default()
+            std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default(),
+            denied_key()
         ))
     }
 
@@ -1786,6 +1793,17 @@ fn listed(
     what: impl FnOnce() -> String,
 ) -> Result<Vec<PathBuf>> {
     found.map_err(|e| anyhow::anyhow!("{e}")).with_context(what)
+}
+
+/// **A cached lowering of `std` was checked with warnings let through, or
+/// denied** (#4269): an entry made without `--deny-warnings` never checked
+/// what that switch refuses, so the two are kept apart.
+fn denied_key() -> &'static str {
+    if nikaia_compiler::project_check::project_check_denying() {
+        " deny-warnings"
+    } else {
+        ""
+    }
 }
 
 #[cfg(test)]
