@@ -3,7 +3,8 @@
 **Status:** Accepted
 **Date:** December 20, 2026 (owner's decision on
 [#2198](https://github.com/Nikaia-Foundation/Nikaia/issues/2198): Q1' yes,
-Q2 `std`, Q3' replace)
+Q2 `std`, Q3' replace; Q1'' no literal for now, a build-time refusal of a
+program name that reads as shell text instead)
 **Answers:** how a Nikaia program joins programs with a pipe, redirects their
 streams and chains them with `&&` / `||` without a shell, and how a call
 changes when the program later needs its output, its input, the background or
@@ -170,6 +171,17 @@ args)` with the links of its options and `.run()`; `process::spawn` the same
 with `.spawn()`. Every call in the tree moves in the build of this record, and
 the two functions are then removed; one way to start a program stays.
 
+### D7 — A literal program name that reads as shell text is refused at build time.
+
+Without a shell, `process::command("du -scm | tail", [])` looks for a program
+named exactly `du -scm | tail` and fails only when it runs. The compiler
+refuses a literal `program` that holds whitespace or one of `|`, `&`, `;`,
+`<`, `>` (`NK2733`), and its help names the chain that says it: the words
+after the first as `args`, `.pipe(..)` for `|`, `.and(..)` / `.or(..)` for
+`&&` / `||`, `.stdin` / `.stdout` for `<` / `>`. An argument is not checked:
+it goes to the program as one word, and `|` there is a file name or an
+operand like any other.
+
 ## 5. Consequences
 
 * A pipe, a redirection and `&&` / `||` have a form without `sh`, so
@@ -183,8 +195,9 @@ the two functions are then removed; one way to start a program stays.
 
 ## 6. What this does not decide
 
-* A literal over the chain (Option C): asked again when a program shows a
-  need the chain does not meet.
+* A literal over the chain (Option C): not built now (owner, 2026-12-20:
+  "das andere könnten wir bei Bedarf immer noch bauen"); asked again when a
+  program shows a need the chain does not meet.
 * Globs (a file listing, `fs`, #3609) and here-documents (`Input::Text`
   covers them).
 * Reading a running child's output piece by piece and answering it: a handle
