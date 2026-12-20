@@ -731,7 +731,8 @@ impl SvSmtReader {
         name
     }
     pub(crate) fn application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> SvGot {
-        if items.is_empty() || !lg_is_atom(items, 0) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        if items.is_empty() { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        if !lg_is_atom(items, 0) { return self.indexed_application(sexp, items); }
         let op = lg_atom_at(items, 0);
         if op == "let" { return self.let_term(sexp, items); }
         if op == "!" { return self.annotated(sexp, items); }
@@ -743,6 +744,20 @@ impl SvSmtReader {
             Some(ref why) => { return SvGot::Failed(why.clone()); },
         }
         self.operation(sexp, &op, &args)
+    }
+    #[inline(never)]
+    pub(crate) fn indexed_application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> SvGot {
+        let head = match (*(&items[0])).clone() {
+            LgSexp::List(inside) => inside,
+            LgSexp::Atom(_) => { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); },
+        };
+        if head.len() < 3 || !lg_is_atom(&head, 0) || !lg_is_atom(&head, 1) || lg_atom_at(&head, 0) != "_" { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        let mut args: Vec<SvVal> = vec![];
+        match self.values(items, 1, &mut args) {
+            None => { },
+            Some(ref why) => { return SvGot::Failed(why.clone()); },
+        }
+        self.bv_indexed_operation(sexp, &head, &args)
     }
     #[inline(never)]
     pub(crate) fn operation(&mut self, sexp: &LgSexp, op: &str, args: &[SvVal]) -> SvGot {

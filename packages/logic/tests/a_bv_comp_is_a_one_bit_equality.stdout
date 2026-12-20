@@ -1,0 +1,5 @@
+bvcomp is the equality: proved 1
+bvcomp with a literal: proved 0
+bvcomp false: refuted 3
+bvcomp in a concat: refuted 3
+widths 1 and 2: malformed (bit-vectors of widths 1 and 2: (= (bvcomp x y) #b01), in assertion 1) 0

@@ -10,9 +10,13 @@
 //   makes each a definition atom, which the SAT core decides alone.
 // * **Literals** `#b…`, `#x…` and `(_ bvN w)` (`N` taken modulo `2^w`) are
 //   bits of the constants true and false.
-// * **Gates** (D3): `=` is a conjunction of one `iff` per bit, `distinct`
-//   its negation per pair, `ite` one choice per bit; a gate with a constant
-//   input is folded when it is built, so a literal operand costs nothing.
+// * **Gates** (D3, D4): `=` is a conjunction of one `iff` per bit,
+//   `distinct` its negation per pair, `ite` one choice per bit, the bitwise
+//   operations (`bvnot`, `bvand`, … `bvxnor`) one gate per bit and `bvcomp`
+//   the equality as a word of one bit; a gate with a constant input is
+//   folded when it is built, so a literal operand costs nothing.
+// * **Wiring** (D4): `concat`, `extract`, `zero_extend`, `sign_extend`,
+//   `repeat`, `rotate_left` and `rotate_right` rearrange bits, no gate.
 //   Operands of two widths are malformed (an ill-sorted term).
 // * **The size bound** (D7): every bit declared and every bit an operation
 //   builds counts against `sv_bv_gate_limit()`; past it the script is an
@@ -65,6 +69,15 @@ fn sv_bv_width(digits: String) -> i64? {
 		return null
 	}
 	return w
+}
+
+/// An index of an indexed operation (`(_ extract i j)`, …), zero allowed:
+/// `null` where `digits` is no numeral, `-1` where it leaves `i64`.
+fn sv_bv_index(digits: String) -> i64? {
+	if !sv_is_numeral(digits) {
+		return null
+	}
+	return text::parse_i64(digits) ?? -1
 }
 
 impl SvSmtReader {
@@ -249,6 +262,43 @@ impl SvSmtReader {
 		return self.arena.and(kept)
 	}
 
+	/// The disjunction of `parts`, a false part dropped, a true one true.
+	fn bv_or(ref mut self, parts: ref Vec[i64]) -> i64 {
+		let mut kept: Vec[i64] = []
+		for p in parts {
+			let t = self.truth(p)
+			if t == 1 {
+				return self.truth_node(true)
+			}
+			if t == 0 {
+				continue
+			}
+			kept.push(p)
+		}
+		if kept.len() == 0 {
+			return self.truth_node(false)
+		}
+		if kept.len() == 1 {
+			return kept[0]
+		}
+		return self.arena.or(kept)
+	}
+
+	/// The gate of the bitwise operation `op` on the bits `a` and `b` (D4):
+	/// `xor` is a negated `iff`, which `sv_cnf` gathers as an XOR (D3).
+	fn bv_gate(ref mut self, op: String, a: i64, b: i64) -> i64 {
+		if op == "bvand" || op == "bvnand" {
+			let both = self.bv_and([a, b])
+			return if op == "bvand" { both } else { self.bv_not(both) }
+		}
+		if op == "bvor" || op == "bvnor" {
+			let any = self.bv_or([a, b])
+			return if op == "bvor" { any } else { self.bv_not(any) }
+		}
+		let same = self.bv_iff(a, b)
+		return if op == "bvxnor" { same } else { self.bv_not(same) }
+	}
+
 	/// Whether the words `a` and `b` are equal: an `iff` per bit, joined.
 	fn bv_equal(ref mut self, a: ref Vec[i64], b: ref Vec[i64]) -> i64 {
 		let mut links: Vec[i64] = []
@@ -288,6 +338,9 @@ impl SvSmtReader {
 			}
 		}
 		let n = words.len()
+		if op == "concat" && n >= 2 {
+			return self.bv_concat(sexp, words)
+		}
 		let w = words[0].len()
 		for word in words {
 			if word.len() != w {
@@ -320,6 +373,176 @@ impl SvSmtReader {
 			}
 			return SvGot::Val(SvVal::Formula(self.bv_and(links)))
 		}
+		if op == "bvnot" && n == 1 {
+			match self.bv_spend(w) {
+				null => {},
+				why => {
+					return SvGot::Failed(why.clone())
+				},
+			}
+			let mut bits: Vec[i64] = []
+			for i in 0..<w {
+				bits.push(self.bv_not(words[0][i]))
+			}
+			return SvGot::Val(SvVal::Bv(bits))
+		}
+		let chained = (op == "bvand" || op == "bvor" || op == "bvxor") && n >= 2
+		let paired = (op == "bvnand" || op == "bvnor" || op == "bvxnor") && n == 2
+		if chained || paired {
+			// Left-associative where SMT-LIB lets it chain: one gate per bit
+			// for each operand after the first.
+			match self.bv_spend(w * (n - 1)) {
+				null => {},
+				why => {
+					return SvGot::Failed(why.clone())
+				},
+			}
+			let mut bits = words[0].clone()
+			for at in 1..<n {
+				for i in 0..<w {
+					bits[i] = self.bv_gate(op, bits[i], words[at][i])
+				}
+			}
+			return SvGot::Val(SvVal::Bv(bits))
+		}
+		if op == "bvcomp" && n == 2 {
+			// A word of one bit: `#b1` where the operands are equal.
+			match self.bv_spend(w) {
+				null => {},
+				why => {
+					return SvGot::Failed(why.clone())
+				},
+			}
+			return SvGot::Val(SvVal::Bv([self.bv_equal(words[0], words[1])]))
+		}
+		let known = op == "bvnot"
+			|| op == "bvand"
+			|| op == "bvor"
+			|| op == "bvxor"
+			|| op == "bvnand"
+			|| op == "bvnor"
+			|| op == "bvxnor"
+			|| op == "bvcomp"
+		if known {
+			return SvGot::Failed(SvReadWhy::Malformed(f"{op} of {n} operands: {lg_show(sexp)}"))
+		}
 		return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+	}
+
+	/// `concat` of `words`, the first the most significant: wiring (D4),
+	/// the result's bits counted against the bound.
+	fn bv_concat(ref mut self, sexp: ref LgSexp, words: ref Vec[Vec[i64]]) -> SvGot {
+		let mut total = 0
+		for word in words {
+			total += word.len()
+		}
+		match self.bv_spend(total) {
+			null => {},
+			why => {
+				return SvGot::Failed(why.clone())
+			},
+		}
+		let mut bits: Vec[i64] = []
+		let mut at = words.len() - 1
+		while at >= 0 {
+			for b in words[at] {
+				bits.push(b)
+			}
+			at -= 1
+		}
+		return SvGot::Val(SvVal::Bv(bits))
+	}
+
+	/// `((_ f i …) t)`: `extract`, `zero_extend`, `sign_extend`, `repeat`,
+	/// `rotate_left` and `rotate_right`, wiring only (D4); the result's bits
+	/// count against the bound, an index past it is an overflow, one outside
+	/// SMT-LIB's range malformed.
+	fn bv_indexed_operation(
+		ref mut self,
+		sexp: ref LgSexp,
+		head: ref Vec[LgSexp],
+		args: ref Vec[SvVal],
+	) -> SvGot {
+		let shown = lg_show(sexp)
+		let name = lg_atom_at(head, 1)
+		let pair = name == "extract"
+		let single = name == "zero_extend"
+			|| name == "sign_extend"
+			|| name == "repeat"
+			|| name == "rotate_left"
+			|| name == "rotate_right"
+		if !pair && !single {
+			return SvGot::Failed(SvReadWhy::Unsupported(shown))
+		}
+		let mut idx: Vec[i64] = []
+		for at in 2..<head.len() {
+			if !lg_is_atom(head, at) {
+				return SvGot::Failed(SvReadWhy::Malformed(shown))
+			}
+			let k = sv_bv_index(lg_atom_at(head, at))
+				?? return SvGot::Failed(SvReadWhy::Malformed(shown))
+			if k < 0 || k > sv_bv_gate_limit() {
+				return SvGot::Failed(self.bv_spend(-1) ?? SvReadWhy::Overflow(shown))
+			}
+			idx.push(k)
+		}
+		if idx.len() != (if pair { 2 } else { 1 }) || args.len() != 1 {
+			return SvGot::Failed(SvReadWhy::Malformed(shown))
+		}
+		let a = match args[0] {
+			SvVal::Bv(bits) => bits.clone(),
+			else => {
+				return SvGot::Failed(SvReadWhy::Malformed(f"a bit-vector operation on another sort: {shown}"))
+			},
+		}
+		let w = a.len()
+		let k = idx[0]
+		let width = if pair {
+			if idx[1] > k || k >= w {
+				return SvGot::Failed(SvReadWhy::Malformed(shown))
+			}
+			k - idx[1] + 1
+		} else if name == "repeat" {
+			if k < 1 {
+				return SvGot::Failed(SvReadWhy::Malformed(shown))
+			}
+			w * k
+		} else if name == "zero_extend" || name == "sign_extend" {
+			w + k
+		} else {
+			w
+		}
+		match self.bv_spend(width) {
+			null => {},
+			why => {
+				return SvGot::Failed(why.clone())
+			},
+		}
+		let mut bits: Vec[i64] = []
+		if pair {
+			for i in idx[1]..<(k + 1) {
+				bits.push(a[i])
+			}
+		} else if name == "repeat" {
+			for _ in 0..<k {
+				for b in a {
+					bits.push(b)
+				}
+			}
+		} else if name == "zero_extend" || name == "sign_extend" {
+			bits = a.clone()
+			let fill = if name == "zero_extend" { self.truth_node(false) } else { a[w - 1] }
+			for _ in 0..<k {
+				bits.push(fill)
+			}
+		} else {
+			// Bit `i` of `rotate_left k` is bit `i - k` of the operand,
+			// modulo the width; `rotate_right k` is `rotate_left (w - k)`.
+			let left = if name == "rotate_left" { k % w } else { (w - k % w) % w }
+			for i in 0..<w {
+				bits.push(a[(i - left + w) % w])
+			}
+		}
+		return SvGot::Val(SvVal::Bv(bits))
 	}
 }

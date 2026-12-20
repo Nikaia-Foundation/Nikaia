@@ -1217,8 +1217,11 @@ impl SvSmtReader {
 	}
 
 	fn application(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot {
-		if items.len() == 0 || !lg_is_atom(items, 0) {
+		if items.len() == 0 {
 			return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+		}
+		if !lg_is_atom(items, 0) {
+			return self.indexed_application(sexp, items)
 		}
 		let op = lg_atom_at(items, 0)
 		if op == "let" {
@@ -1241,6 +1244,34 @@ impl SvSmtReader {
 			},
 		}
 		return self.operation(sexp, op, args)
+	}
+
+	/// `((_ f i …) t …)`, an indexed function applied (SMT-LIB 2.6, 3.6.1):
+	/// the bit-vector ones (`extract`, `zero_extend`, …) go to `sv_bv.nika`
+	/// (ADR-solver-bv-v1 D1); any other head is outside the reader. Its own
+	/// function, never inlined, as `operation` (#1959).
+	@inline(never)
+	fn indexed_application(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot {
+		let head = match items[0].clone() {
+			LgSexp::List(inside) => inside,
+			LgSexp::Atom(_) => {
+				return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+			},
+		}
+		if head.len() < 3
+			|| !lg_is_atom(head, 0)
+			|| !lg_is_atom(head, 1)
+			|| lg_atom_at(head, 0) != "_" {
+			return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+		}
+		let mut args: Vec[SvVal] = []
+		match self.values(items, 1, args) {
+			null => {},
+			why => {
+				return SvGot::Failed(why.clone())
+			},
+		}
+		return self.bv_indexed_operation(sexp, head, args)
 	}
 
 	/// The operation `op` over the values `args` read from `sexp`. Its own

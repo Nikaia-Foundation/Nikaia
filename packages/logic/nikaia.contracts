@@ -389,6 +389,14 @@ touches = []
 views = ["items: borrowed"]
 signature = "(ref self, items: ref Vec[LgSexp]) -> SvWv?"
 
+[fn."SvBvEval::indexed_application"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["items: borrowed"]
+signature = "(ref mut self, items: ref Vec[LgSexp]) -> SvWv?"
+
 [fn."SvBvEval::let_value"]
 sync = "inferred"
 panics = true
@@ -2187,12 +2195,26 @@ touches = []
 views = ["parts: borrowed"]
 signature = "(ref mut self, parts: ref Vec[i64]) -> i64"
 
+[fn."SvSmtReader::bv_concat"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["sexp: borrowed", "words: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, words: ref Vec[Vec[i64]]) -> SvGot"
+
 [fn."SvSmtReader::bv_equal"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(ref mut self, a: ref Vec[i64], b: ref Vec[i64]) -> i64"
+
+[fn."SvSmtReader::bv_gate"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["op: borrowed"]
+signature = "(ref mut self, op: String, a: i64, b: i64) -> i64"
 
 [fn."SvSmtReader::bv_iff"]
 sync = "inferred"
@@ -2207,6 +2229,14 @@ places = true
 touches = []
 views = ["sexp: borrowed", "items: borrowed"]
 signature = "(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot"
+
+[fn."SvSmtReader::bv_indexed_operation"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed", "head: borrowed", "args: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, head: ref Vec[LgSexp], args: ref Vec[SvVal]) -> SvGot"
 
 [fn."SvSmtReader::bv_ite"]
 sync = "inferred"
@@ -2237,6 +2267,13 @@ places = true
 touches = []
 views = ["sexp: borrowed", "op: borrowed", "args: borrowed"]
 signature = "(ref mut self, sexp: ref LgSexp, op: String, args: ref Vec[SvVal]) -> SvGot"
+
+[fn."SvSmtReader::bv_or"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["parts: borrowed"]
+signature = "(ref mut self, parts: ref Vec[i64]) -> i64"
 
 [fn."SvSmtReader::bv_spend"]
 sync = "inferred"
@@ -2370,6 +2407,14 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
+
+[fn."SvSmtReader::indexed_application"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed", "items: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot"
 
 [fn."SvSmtReader::is_real"]
 sync = "inferred"
@@ -4567,6 +4612,21 @@ touches = []
 views = ["op: borrowed", "args: borrowed"]
 signature = "(op: String, args: ref Vec[SvWv]) -> SvWv?"
 
+[fn."sv_bv_eval_bitwise"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["op: borrowed", "a: borrowed", "b: borrowed"]
+signature = "(op: String, a: ref bigint::BigInt, b: ref bigint::BigInt, w: i64) -> bigint::BigInt?"
+
+[fn."sv_bv_eval_indexed"]
+sync = "inferred"
+keeps = ["a"]
+panics = true
+touches = []
+views = ["name: borrowed", "idx: borrowed", "a: borrowed"]
+signature = "(name: String, idx: ref Vec[i64], keep a: ref SvWord) -> SvWord?"
+
 [fn."sv_bv_eval_literal"]
 sync = "inferred"
 panics = true
@@ -4603,6 +4663,13 @@ touches = []
 views = ["body: borrowed"]
 signature = "(w: i64, body: String) -> (LgScript, SvBvKept)?"
 
+[fn."sv_bv_eval_words"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["op: borrowed", "words: borrowed"]
+signature = "(op: String, words: ref Vec[SvWord]) -> SvWv?"
+
 [fn."sv_bv_gate_limit"]
 sync = "inferred"
 panics = false
@@ -4611,6 +4678,13 @@ ensures = ["result == 1000000"]
 inferred = ["result == 1000000"]
 from = ["return"]
 signature = "() -> i64"
+
+[fn."sv_bv_index"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["digits: borrowed"]
+signature = "(digits: String) -> i64?"
 
 [fn."sv_bv_kept_none"]
 sync = "inferred"
