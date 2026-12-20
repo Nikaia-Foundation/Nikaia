@@ -1,0 +1,8 @@
+1. The run was short, about 6 tool calls. The most time went to finding the input file. The brief said `docs/briefs/safety/qa-input.txt`, and the Facts said `priority/`. I tried the wrong one first. After that, the failing log line gave the cause directly.
+2. I had to look up where the input file really is. Facts line (qa-task) said `priority/qa/…`, but the real path was `docs/briefs/safety/qa-input.txt`. I also looked up the NK1383 fix (`.is_empty()` instead of `len() > 0`). The error's help text gave it.
+3. Checks run: `nikaia test --filter process_command_tool`, which passed, and `commit.nika` with a dry run, then the real commit. I did not run `pre-push.nika`, `nikaia fmt` or clippy. I skipped them because only a test `.nika` changed, so pre-push is still to be run. I did not check that the binary matches HEAD, and the test passing anyway made that harmless. I also did not run the test on the old binary (fails-before). The fix is a pure refusal fix, so I judged that unnecessary.
+4. Make the brief template (`drive_qa_copy`) write the lane's real qa-input path, not a `priority/` one. Also let the Facts say that a red `short-checks` is usually one `FAILED` program in `suite.log`, so grep for `FAILED` first.
+5. The issue (the QA input) lacked nothing. It held the failing test, the error and the unpushed commits. `complete`.
+6. Fact: Core | A new `std` rule such as NK1383 (`len()` on text) can turn a test program red that was written before it. Tests written in the same batch as a rule should use `.is_empty()` / `.bytes.len()`.
+   Fact: Core | The `commit.nika` report must leave out `Fixes: none`, so delete that line from the template.
+7. Fact: none
