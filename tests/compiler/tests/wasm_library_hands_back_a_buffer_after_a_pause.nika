@@ -1,0 +1,146 @@
+/// A library for `wasm32-unknown` hands back a `String`, `Bytes` or a list of
+/// structs from an entry point that pauses (#4337, ADR-284 D23, D24): the
+/// module allocates the result once the call is done, writes its offset and
+/// length into two slots the `.js` gave the `_async` form, and the `.js`
+/// reads it in `done` and frees it. Node loads the module through the `.js`:
+/// `name()` is `x`, a 1000-byte `String` comes back whole, a list of a
+/// two-field struct with its count, `Bytes` as a `Uint8Array`, and a hundred
+/// calls of a list of 1000 structs leave the module's memory as large as it
+/// was after the first ten, since each result was freed. The `.d.ts` declares
+/// the four as Promises. Where node or the target is missing, the test says so
+/// in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"use std::time",
+		"",
+		"pub extern struct Pair {",
+		"\tleft: i64,",
+		"\tright: i32,",
+		"}",
+		"",
+		"pub extern fn name() -> String {",
+		"\ttime::sleep(2.millis())",
+		"\treturn \"x\"",
+		"}",
+		"",
+		"pub extern fn long() -> String {",
+		"\ttime::sleep(2.millis())",
+		"\tlet mut out: String = \"\"",
+		"\tlet mut i = 0",
+		"\twhile i < 100 {",
+		"\t\tout.push_str(\"0123456789\")",
+		"\t\ti += 1",
+		"\t}",
+		"\treturn out",
+		"}",
+		"",
+		"pub extern fn pairs(n: i64) -> Vec[Pair] {",
+		"\ttime::sleep(2.millis())",
+		"\tlet mut out: Vec[Pair] = []",
+		"\tlet mut i = 0",
+		"\twhile i < n {",
+		"\t\tout.push(Pair { left: i, right: 7 })",
+		"\t\ti += 1",
+		"\t}",
+		"\treturn out",
+		"}",
+		"",
+		"pub extern fn bytes() -> Bytes {",
+		"\ttime::sleep(2.millis())",
+		"\treturn Bytes(\"nap\".bytes().collect())",
+		"}",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as nap from './target/nikaia/c-library/nap.js';",
+		"const dts = await readFile('target/nikaia/c-library/nap.d.ts', 'utf8');",
+		"for (const line of dts.split('\\n').filter((one) => one.startsWith('export function') && !/load|init|shutdown/.test(one))) {",
+		"  console.log(line);",
+		"}",
+		"const bytes = await readFile('target/nikaia/c-library/nap.wasm');",
+		"const instantiate = WebAssembly.instantiate;",
+		"let instance = null;",
+		"WebAssembly.instantiate = async (...args) => {",
+		"  const made = await instantiate.apply(WebAssembly, args);",
+		"  instance = made instanceof WebAssembly.Instance ? made : made.instance;",
+		"  return made;",
+		"};",
+		"await nap.load(bytes);",
+		"console.log('name: ' + await nap.name());",
+		"const long = await nap.long();",
+		"console.log('long: ' + long.length + ' bytes, whole ' + (long === '0123456789'.repeat(100)));",
+		"const pairs = await nap.pairs(3);",
+		"console.log('pairs: ' + pairs.length + ': ' + pairs.map((one) => one.left + '/' + one.right).join(' '));",
+		"const got = await nap.bytes();",
+		"console.log('bytes: ' + (got instanceof Uint8Array) + ' ' + new TextDecoder().decode(got));",
+		"let tenth = 0;",
+		"for (let i = 0; i < 100; i++) {",
+		"  const many = await nap.pairs(1000);",
+		"  if (many.length !== 1000) {",
+		"    console.log('call ' + i + ': ' + many.length + ' pairs');",
+		"  }",
+		"  if (i === 9) {",
+		"    tenth = instance.exports.memory.buffer.byteLength;",
+		"  }",
+		"}",
+		"console.log('memory grew after ten calls: ' + (instance.exports.memory.buffer.byteLength > tenth));",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"nap\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}

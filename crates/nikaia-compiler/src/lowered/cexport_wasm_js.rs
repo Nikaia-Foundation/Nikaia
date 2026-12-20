@@ -443,30 +443,54 @@ impl CxWasmJs {
         let started = "(done, ctx, op) => "; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
         match found {
             CxResult::Made(ref out) => {
-                let retried = matches!(*out, CxOut::Buffer | CxOut::Records(_));
-                if pauses && retried { refused = Some(format!("`{}` pauses and gives a buffer or a list, which a WebAssembly module does not hand back across a pause yet", written)); }
                 match *out {
                     CxOut::Buffer => {
                         let mut asked = args.copy_owned();
-                        asked.push(String::from("o"));
-                        asked.push(String::from("c"));
-                        asked.push(String::from("w"));
-                        body.push_in(format!("const data = s.buffer((o, c, w) => {}({}));", call, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
-                        if text_out {
-                            body.push_in(String::from("return $DECODER.decode(data);"), nikaia_std::block::place::Block);
-                            returned = String::from("string");
-                        } else {
-                            body.push_in(String::from("return data;"), nikaia_std::block::place::Block);
+                        if pauses {
+                            body.push_in(String::from("const [at, len] = s.over(1, 1);"), nikaia_std::block::place::Block);
+                            asked.push(String::from("at"));
+                            asked.push(String::from("len"));
+                            asked.push(String::from("done"));
+                            asked.push(String::from("ctx"));
+                            asked.push(String::from("op"));
+                            let mut read: &'static str = "s.readOwned(at, len)";
                             returned = String::from("Uint8Array");
+                            if text_out {
+                                read = "$DECODER.decode(s.readOwned(at, len))";
+                                returned = String::from("string");
+                            }
+                            body.push_in(format!("return [{}{}({}), () => {}];", started, call, nikaia_std::block::Text::from(asked.join(", ")), read), nikaia_std::block::place::Block);
+                        } else {
+                            asked.push(String::from("o"));
+                            asked.push(String::from("c"));
+                            asked.push(String::from("w"));
+                            body.push_in(format!("const data = s.buffer((o, c, w) => {}({}));", call, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
+                            if text_out {
+                                body.push_in(String::from("return $DECODER.decode(data);"), nikaia_std::block::place::Block);
+                                returned = String::from("string");
+                            } else {
+                                body.push_in(String::from("return data;"), nikaia_std::block::place::Block);
+                                returned = String::from("Uint8Array");
+                            }
                         }
                     },
                     CxOut::Records(which) => {
                         let record = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
                         let mut asked = args.copy_owned();
-                        asked.push(String::from("o"));
-                        asked.push(String::from("c"));
-                        asked.push(String::from("w"));
-                        body.push_in(format!("return s.many((o, c, w) => {}({}), $rec_{});", call, nikaia_std::block::Text::from(asked.join(", ")), record), nikaia_std::block::place::Block);
+                        if pauses {
+                            body.push_in(format!("const [at, len] = s.over($rec_{}.size, $rec_{}.align);", record, record), nikaia_std::block::place::Block);
+                            asked.push(String::from("at"));
+                            asked.push(String::from("len"));
+                            asked.push(String::from("done"));
+                            asked.push(String::from("ctx"));
+                            asked.push(String::from("op"));
+                            body.push_in(format!("return [{}{}({}), () => s.readOwnedMany(at, len, $rec_{})];", started, call, nikaia_std::block::Text::from(asked.join(", ")), record), nikaia_std::block::place::Block);
+                        } else {
+                            asked.push(String::from("o"));
+                            asked.push(String::from("c"));
+                            asked.push(String::from("w"));
+                            body.push_in(format!("return s.many((o, c, w) => {}({}), $rec_{});", call, nikaia_std::block::Text::from(asked.join(", ")), record), nikaia_std::block::place::Block);
+                        }
                         returned = format!("{}[]", record);
                     },
                     _ => {

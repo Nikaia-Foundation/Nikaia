@@ -623,7 +623,7 @@ fn cx_ticket(prefix: ref String) -> String {
 /// Promise in, and `<prefix>_wake`, which the host's timer (`env.nikaia_timer`)
 /// and a cancel call to poll every task again.
 fn cx_hosted(prefix: ref String) -> String {
-	return f"\n/// `work`, or `None` once `ticket` is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable_by<T>(ticket: std::sync::Arc<__NikaiaTicket>, work: impl std::future::Future<Output = T>) -> Option<T> {{\n    __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket));\n    __nikaia_cancellable(work).await\n}}\n\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A pausing call's `done`: the `.js` settles the Promise `ctx` names (#4292, ADR-284 D24).\n    fn __nikaia_done(status: std::ffi::c_int, ctx: *mut std::ffi::c_void);\n}}\n\n/// The address of `__nikaia_done`, which the `.js` hands a pausing call as its `done` (#4292).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_done_at() -> usize {{\n    __nikaia_done as *const () as usize\n}}\n\n/// Polls every paused call again: the host's timer `id` fired, or (0) a cancel wants its call to see it (#4292, ADR-284 D25).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_wake(id: std::ffi::c_int) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    nikaia_std::rt::hosted::wake(id);\n    0\n}}\n"
+	return f"\n/// `work`, or `None` once `ticket` is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable_by<T>(ticket: std::sync::Arc<__NikaiaTicket>, work: impl std::future::Future<Output = T>) -> Option<T> {{\n    __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket));\n    __nikaia_cancellable(work).await\n}}\n\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A pausing call's `done`: the `.js` settles the Promise `ctx` names (#4292, ADR-284 D24).\n    fn __nikaia_done(status: std::ffi::c_int, ctx: *mut std::ffi::c_void);\n}}\n\n/// The address of `__nikaia_done`, which the `.js` hands a pausing call as its `done` (#4292).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_done_at() -> usize {{\n    __nikaia_done as *const () as usize\n}}\n\n/// Polls every paused call again: the host's timer `id` fired, or (0) a cancel wants its call to see it (#4292, ADR-284 D25).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_wake(id: std::ffi::c_int) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    nikaia_std::rt::hosted::wake(id);\n    0\n}}\n\n/// A buffer or a list a pausing call hands back (#4337, ADR-284 D23): copied\n/// into memory from `{prefix}_alloc`, its offset into `at` and its count into\n/// `len`; the `.js` reads it in `done` and gives it back to `{prefix}_free`.\n#[allow(dead_code)]\nfn __nikaia_hand_over<T: Copy>(values: &[T], at: *mut i32, len: *mut i32) -> std::ffi::c_int {{\n    if at.is_null() {{\n        // SAFETY: the `.js` hands a place for one `i32`, kept until `done`, or NULL (#4337).\n        unsafe {{ nikaia_std::c_boundary::put(len, values.len() as i32) }};\n        return 0;\n    }}\n    let size = std::mem::size_of_val(values);\n    let made = {prefix}_alloc(size, std::mem::align_of::<T>());\n    if made.is_null() {{\n        __nikaia_failed(format!(\"the library could not hand out {{size}} bytes\"));\n        return -1;\n    }}\n    // SAFETY: `made` is fresh room for `size` bytes at `T`'s alignment (ADR-284 D23).\n    unsafe {{ std::ptr::copy_nonoverlapping(values.as_ptr().cast::<u8>(), made, size) }};\n    // SAFETY: the `.js` hands two places for one `i32` each, kept until `done` (#4337).\n    unsafe {{\n        nikaia_std::c_boundary::put(at, made as usize as i32);\n        nikaia_std::c_boundary::put(len, values.len() as i32);\n    }}\n    0\n}}\n"
 }
 
 /// One status code's arms for the error's type, matched on its value.
@@ -702,6 +702,34 @@ fn cx_handed_back_out(out: ref CxOut, ctx: ref CxCtx) -> String {
 			let name = ctx.records[at].name.clone()
 			f"Ok(value) => {{\n            let held = value.is_some();\n            if let Some(value) = value {{\n                // SAFETY: the C caller hands a place for one value, or NULL (ADR-284 D7).\n                unsafe {{ nikaia_std::c_boundary::put(out, __nikaia_c_{name}::from_nikaia(value)) }};\n            }}\n            // SAFETY: the C caller hands a place for the flag, or NULL (ADR-284 D30).\n            unsafe {{ nikaia_std::c_boundary::put(present, held) }};\n            0\n        }}"
 		},
+	}
+}
+
+/// Whether a result is a buffer or a list, which a module allocates itself
+/// where the call pauses (#4337, ADR-284 D23): the `.js` cannot ask again.
+fn cx_handed_over(out: ref CxOut) -> bool {
+	return match out {
+		CxOut::Buffer => true,
+		CxOut::Records(_) => true,
+		else => false,
+	}
+}
+
+/// What a module's pausing call does with its value (#4337, ADR-284 D23): a
+/// buffer or a list into the module's own memory, whose offset and length go
+/// into `at` and `len`, and which the `.js` frees in `done`; anything else as
+/// every call does.
+fn cx_handed_back_over(result: ref CxResult, ctx: ref CxCtx) -> String {
+	return match result {
+		CxResult::Made(out) => match out {
+			CxOut::Buffer => "Ok(value) => {\n            // The `.js` reads the bytes in `done` and frees them (#4337, ADR-284 D23).\n            __nikaia_hand_over(AsRef::<[u8]>::as_ref(&value), __nikaia_out_at, __nikaia_out_len)\n        }",
+			CxOut::Records(at) => {
+				let name = ctx.records[at].name.clone()
+				f"Ok(value) => {{\n            let values: Vec<__nikaia_c_{name}> = value.into_iter().map(__nikaia_c_{name}::from_nikaia).collect();\n            // The `.js` reads the structs in `done` and frees them (#4337, ADR-284 D16, D23).\n            __nikaia_hand_over(&values, __nikaia_out_at, __nikaia_out_len)\n        }}"
+			},
+			else => cx_handed_back_out(out, ctx),
+		},
+		else => cx_handed_back(result, ctx),
 	}
 }
 
@@ -833,7 +861,17 @@ fn cx_wrapper(
 			}
 			throw CxRefused::Because(cx_not_yet(written, what))
 		},
-		CxResult::Made(out) => cx_out_params(out, ctx, rust_params, c_params, build.crossing),
+		CxResult::Made(out) => {
+			// **A buffer or a list across a module's pause** (#4337, ADR-284
+			// D23): two slots the module writes the result's offset and length
+			// into, where its own allocation holds the result until `done`.
+			if pauses && ctx.module && cx_handed_over(out) {
+				rust_params.push("__nikaia_out_at: *mut i32, __nikaia_out_len: *mut i32")
+				c_params.push("int32_t *at, int32_t *len")
+			} else {
+				cx_out_params(out, ctx, rust_params, c_params, build.crossing)
+			}
+		},
 		CxResult::Nothing => {},
 	}
 	let name = cx_escaped(entry.name)
@@ -857,6 +895,9 @@ fn cx_wrapper(
 		call = f"{{ let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{ctx.user_code}); nikaia_std::rt::exec::block_on(__nikaia_cancellable({call})) }}"
 	}
 	let mut handed_back = cx_handed_back(result, ctx)
+	if pauses && ctx.module {
+		handed_back = cx_handed_back_over(result, ctx)
+	}
 	// A failure is the variant's code, and its message, with its site, is what
 	// `<prefix>_last_error` hands back (D7).
 	let mut failed: String = ""

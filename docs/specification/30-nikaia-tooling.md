@@ -1073,9 +1073,21 @@ imports `env.nikaia_timer(id, millis)`, which the `.js` answers with
 call again. The call ends in the import `nikaia.__nikaia_done(status, ctx)`,
 which settles the Promise; an `AbortSignal` that fires calls
 `<prefix>_cancel` and `<prefix>_wake(0)`, and the Promise rejects with
-`<PREFIX>_E_CANCELLED` ([ADR-284](adr/adr-284.md) D19, D24, D25, #4292). A
-pausing entry point that hands back a buffer or a list, which a call asks
-again where its room was too small, throws a `TypeError` naming it.
+`<PREFIX>_E_CANCELLED` ([ADR-284](adr/adr-284.md) D19, D24, D25, #4292).
+
+A pausing entry point that hands back a `String`, bytes or a list of structs
+cannot be asked again with more room, since the call has run. Its `_async`
+form takes no `out, cap, written`, but two slots `int32_t *at, int32_t *len`
+the `.js` allocates before the call and keeps until `done`. When the call
+returns, the module allocates the result with the allocator behind
+`<prefix>_alloc`, writes its offset into `at` and its length (bytes, or
+structs for a list, D16) into `len`, and then calls `done`. In `done` the
+`.js` copies the result out (`string`, `Uint8Array` or an array of the
+struct's objects) and frees it with `<prefix>_free`. A failed or cancelled
+call writes nothing, so nothing is freed. The Promise of such a function
+resolves to `string`, `Uint8Array` or `Rec[]`. A `sync` entry point, and every
+native form, keeps the caller's buffer (D6) ([ADR-284](adr/adr-284.md) D16,
+D23, D24, #4337).
 
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code

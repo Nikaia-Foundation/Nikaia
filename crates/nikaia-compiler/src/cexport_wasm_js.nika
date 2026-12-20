@@ -648,38 +648,57 @@ impl CxWasmJs {
 		let started = "(done, ctx, op) => "
 		match found {
 			CxResult::Made(out) => {
-				// A buffer is asked again where it was too small, which a call
-				// that ran across a pause cannot be.
-				let retried = match out {
-					CxOut::Buffer => true,
-					CxOut::Records(_) => true,
-					else => false,
-				}
-				if pauses && retried {
-					refused = f"`{written}` pauses and gives a buffer or a list, which a WebAssembly module does not hand back across a pause yet"
-				}
 				match out {
+					// **Across a pause the module allocates the result** (#4337,
+					// ADR-284 D23): a call that paused cannot be asked again with
+					// more room. `done` reads it, and the scope frees it.
 					CxOut::Buffer => {
 						let mut asked = args.clone()
-						asked.push("o")
-						asked.push("c")
-						asked.push("w")
-						body.push(f"const data = s.buffer((o, c, w) => {call}({asked.join(", ")}));")
-						if text_out {
-							body.push("return $DECODER.decode(data);")
-							returned = "string"
-						} else {
-							body.push("return data;")
+						if pauses {
+							body.push("const [at, len] = s.over(1, 1);")
+							asked.push("at")
+							asked.push("len")
+							asked.push("done")
+							asked.push("ctx")
+							asked.push("op")
+							let mut read: String = "s.readOwned(at, len)"
 							returned = "Uint8Array"
+							if text_out {
+								read = "$DECODER.decode(s.readOwned(at, len))"
+								returned = "string"
+							}
+							body.push(f"return [{started}{call}({asked.join(", ")}), () => {read}];")
+						} else {
+							asked.push("o")
+							asked.push("c")
+							asked.push("w")
+							body.push(f"const data = s.buffer((o, c, w) => {call}({asked.join(", ")}));")
+							if text_out {
+								body.push("return $DECODER.decode(data);")
+								returned = "string"
+							} else {
+								body.push("return data;")
+								returned = "Uint8Array"
+							}
 						}
 					},
 					CxOut::Records(which) => {
 						let record = ctx.records[which].name.clone()
 						let mut asked = args.clone()
-						asked.push("o")
-						asked.push("c")
-						asked.push("w")
-						body.push(f"return s.many((o, c, w) => {call}({asked.join(", ")}), $rec_{record});")
+						if pauses {
+							body.push(f"const [at, len] = s.over($rec_{record}.size, $rec_{record}.align);")
+							asked.push("at")
+							asked.push("len")
+							asked.push("done")
+							asked.push("ctx")
+							asked.push("op")
+							body.push(f"return [{started}{call}({asked.join(", ")}), () => s.readOwnedMany(at, len, $rec_{record})];")
+						} else {
+							asked.push("o")
+							asked.push("c")
+							asked.push("w")
+							body.push(f"return s.many((o, c, w) => {call}({asked.join(", ")}), $rec_{record});")
+						}
 						returned = f"{record}[]"
 					},
 					else => {

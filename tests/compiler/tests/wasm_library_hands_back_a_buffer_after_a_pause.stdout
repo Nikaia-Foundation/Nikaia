@@ -1,0 +1,10 @@
+build: exit 0
+export function name(options?: { signal?: AbortSignal }): Promise<string>;
+export function long(options?: { signal?: AbortSignal }): Promise<string>;
+export function pairs(n: number | bigint, options?: { signal?: AbortSignal }): Promise<Pair[]>;
+export function bytes(options?: { signal?: AbortSignal }): Promise<Uint8Array>;
+name: x
+long: 1000 bytes, whole true
+pairs: 3: 0/7 1/7 2/7
+bytes: true nap
+memory grew after ten calls: false

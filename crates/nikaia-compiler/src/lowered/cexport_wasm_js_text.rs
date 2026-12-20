@@ -110,6 +110,7 @@ class $Scope {
     this.held = [];
     this.backs = [];
     this.failed = null;
+    this.handed = [];
   }
 
   // A JavaScript function as a callback: its number for this call.
@@ -146,6 +147,13 @@ class $Scope {
   }
 
   free() {
+    for (const [at, len, unit, align] of this.handed) {
+      const where = $view().getUint32(at, true);
+      if (where !== 0) {
+        $wasm.@P@_free(where, $view().getUint32(len, true) * unit, align);
+      }
+    }
+    this.handed = [];
     for (const [at, size, align] of this.held) {
       $wasm.@P@_free(at, size, align);
     }
@@ -217,6 +225,33 @@ class $Scope {
     }
     $check(status);
     return $bytesAt(room, $view().getUint32(written, true)).slice();
+  }
+
+  // A result a pausing call hands back (#4337, ADR-284 D23): the module
+  // allocates it, writes its offset into `at` and its length into `len`, and
+  // free() gives it back with what this call held. `unit` and `align` are an
+  // element's size and alignment.
+  over(unit, align) {
+    const at = this.slot(4, 4);
+    const len = this.slot(4, 4);
+    this.handed.push([at, len, unit, align]);
+    return [at, len];
+  }
+
+  // The bytes the module handed over, copied out of its memory.
+  readOwned(at, len) {
+    return $bytesAt($view().getUint32(at, true), $view().getUint32(len, true)).slice();
+  }
+
+  // The structs the module handed over, counted in structs (ADR-284 D16).
+  readOwnedMany(at, len, record) {
+    const where = $view().getUint32(at, true);
+    const count = $view().getUint32(len, true);
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      out.push(record.read(where + i * record.size));
+    }
+    return out;
   }
 
   // The same, counted in structs (ADR-284 D16).
