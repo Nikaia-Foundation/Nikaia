@@ -219,10 +219,28 @@ pub fn prove_with_published(own: &Ledger, published: &collections::BTreeMap<Stri
     let mut ledger = own.clone();
     for (key, found) in published.iter() {
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        for ensured in found.ensures.iter() { contract.ensures.push(nikaia_std::block::Text::from(ensured.to_string())); }
-        for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
+        published_into(&mut *contract, found);
     }
     ledger
+}
+
+pub fn published_only(own: &Ledger, published: &collections::BTreeMap<String, Published>) -> Ledger {
+    let mut ledger = Ledger::blank();
+    for (key, found) in published.iter() {
+        let mut contract = match match own.functions.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        published_into(&mut contract, found);
+        ledger.functions.insert(nikaia_std::block::Text::from(key.to_string()), contract);
+    }
+    ledger
+}
+
+#[inline(always)]
+pub(crate) fn published_into(contract: &mut FnContract, found: &Published) {
+    for ensured in found.ensures.iter() { contract.ensures.push(nikaia_std::block::Text::from(ensured.to_string())); }
+    for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
 }
 
 pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {

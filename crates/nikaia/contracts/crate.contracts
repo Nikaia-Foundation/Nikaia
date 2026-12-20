@@ -1,0 +1,24 @@
+# **The Rust of `crates/nikaia` its own Nikaia calls** (ADR-294 D23,
+# ADR-rust-boundary-1 D25): each entry names an item by its path from the
+# crate root, reviewed against the Rust like code. Its entries are
+# `pub = false` (D26): no program sees them.
+version = 2
+toolchain = "described"
+inference = "described"
+
+# What the parser hands back: the tree, its interner and the tiers' refusals.
+[type."parser::Parsed"]
+pub = false
+
+# A failure of the Rust left in the crate, already rendered for the reader.
+[type."anyhow::Error"]
+pub = false
+
+# A source parsed and its text tiers refined (`parser/mod.rs`).
+[fn."parser::parse_to_ast"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["anyhow::Error"]
+signature = "(input: ref String) -> parser::Parsed"

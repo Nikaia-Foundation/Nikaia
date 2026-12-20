@@ -263,7 +263,8 @@ pub fn apart<R>(run: impl FnOnce() -> R) -> R {
 }
 
 /// **[`crate::sysroot::in_parallel`] with the book open on every worker**
-/// (ADR-270 D4): each item asks from a copy of this thread's book, in the
+/// (ADR-270 D4): each item asks from a book that reads this thread's book,
+/// copied once onto a shelf every item shares (#4173), in the
 /// units [`with_units`] named here, and what the copies found and asked is
 /// added to the book after.
 ///
@@ -292,9 +293,11 @@ pub fn in_parallel<T: Send>(
         let (result, part) = carried.within(|| {
             with_held_units(units.clone(), || match &shared {
                 Some(shared) => {
+                    // The copy shares the shelf `shared` reads beneath it,
+                    // and starts empty itself (#4173).
                     let (result, mut part) = with_book(Book(shared.clone()), || work(at));
                     // Only what it found is held until every item is done.
-                    answers::proofs_book_found(&mut part.0, shared);
+                    answers::proofs_book_found(&mut part.0);
                     (result, Some(part))
                 }
                 None => (work(at), None),

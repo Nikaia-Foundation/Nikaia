@@ -365,6 +365,43 @@ roundings, splits, extensions).
 * **For us.** This is the one item here that would be a first. The substitution
   `x = x0 + Q·λ` is unimodular, so it is a chain of `Extend` and `Combine`
   steps, and a proof over `λ` translates back.
+* **Built (#4019, `packages/logic/src/sv_lattice.nika`).** The kernel
+  comes from LLL itself, on the embedding `(eᵢ, N·Aᵢ)` with `N = 10⁵`; the
+  `i64` Hermite form of #4017 leaves `i64` on two market rows of ten
+  columns. Each reduced kernel vector's coordinate `λⱼ = Wⱼ·x` (`W` the
+  inverse transpose of the reduction's unimodular matrix) is one `Extend`
+  of the log, and the simplex splits on those columns before its own. Over
+  the polyhedron `λ = W·x` is a new column, not a substitution, so no
+  `Combine` chain is needed and a refutation over `λ` is one over `x`. The
+  pick sets the stage on a conjunction with a coefficient of at least 10;
+  where it finds directions, the order encoding is left out.
+* **Measured (2026-12-19, `tests/solver/market/`, 10 s wall clock, z3
+  5.5.0, cvc5 1.2.1; "no stage" and the other solvers by `solver.nika
+  compare` on d9329e50, "stage" the rod binary of the commit that adds
+  it).** Milliseconds per file, every proof checked by `sv_check`:
+
+  | file | ours, stage | ours, no stage | z3 | cvc5 |
+  | :--- | ---: | ---: | ---: | ---: |
+  | 2x10-1 | 10 | 328 | 14 | 9 |
+  | 2x10-2 | 19 | 6 | 12 | 12 |
+  | 2x10-3 | 16 | 5 | 12 | 23 |
+  | 2x10-4 | 17 | 11 | 14 | 13 |
+  | 3x20-1 | 98 | 2262 | 56 | 2827 |
+  | 3x20-2 | 172 | 2470 | 109 | 2580 |
+  | 3x20-3 | 83 | 838 | 52 | 812 |
+  | 3x20-4 | 91 | 1084 | 64 | 860 |
+  | 4x30-1 | 3299 | timeout | timeout | timeout |
+  | 4x30-2 | 5810 | timeout | timeout | timeout |
+  | 4x30-3 | 8564 | timeout | timeout | timeout |
+  | 4x30-4 | 9115 | timeout | timeout | timeout |
+
+  Solved: ours 12 with the stage, 8 without it; z3 8; cvc5 8. Without the
+  order encoding and without the stage, ours reaches the case budget on
+  every 3x20 file. QF_LIA (`target/smtlib/qflia`, 581 files, 10 s, the
+  rod binary with the stage and with `new:lattice=false`): the same answer
+  on every file, 525 solved by both (194 proved, 331 refuted), 6 timeouts
+  and 50 unknown by both; the stage fires on none of them (no
+  `lattice:` in any answer's path).
 
 ### 3.5 The MIP view of the whole search (QiuQi)
 
