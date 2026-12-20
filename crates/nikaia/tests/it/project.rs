@@ -470,7 +470,7 @@ fn aarch64_linux_is_a_target_and_the_default_is_the_host() {
 
     let arm = Target::parse("aarch64-linux").expect("a target that exists");
     assert_eq!(arm.triple(), "aarch64-unknown-linux-gnu");
-    assert!(arm.has_threads() && arm.has_runtime() && arm.unbuildable().is_none());
+    assert!(arm.has_threads() && arm.has_runtime() && arm.unbuildable(false).is_none());
 
     let error = Target::parse("riscv64-linux").expect_err("not a target");
     assert!(format!("{error:#}").contains("aarch64-linux"), "{error:#}");

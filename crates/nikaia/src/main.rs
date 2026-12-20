@@ -1269,7 +1269,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
     settings.sinks(args.raw_sinks.as_deref(), &args.allow)?;
     settings.environment(args.environment.as_deref())?;
     settings.kani(args.kani);
-    if let Some(missing) = settings.build.target.unbuildable() {
+    if let Some(missing) = settings.build.target.unbuildable(settings.library()) {
         refuse!(
             "cannot build for `{}` yet: {missing}",
             settings.build.target.triple()

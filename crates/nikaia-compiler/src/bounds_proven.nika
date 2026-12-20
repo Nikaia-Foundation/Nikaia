@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "9.0"
+pub comptime WALK_VERSION: ref String = "9.1"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -190,7 +190,7 @@ pub fn bounds_proven(
 	if !run.seen.is_empty() {
 		keep("", 0, run.seen, BP_RULES_KEEP)
 	}
-	bp_work_log(file, run.work)
+	bp_work_log(file, run.work, opened)
 	return run.out
 }
 
@@ -274,6 +274,20 @@ fn bp_proven_run(
 		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
 		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
 	}
+	// **Opened, a walk only where a body can rest on an opened field**
+	// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-20, #4221): a row
+	// of `bp_opened` is the rules of a type a body takes as `self` or as a
+	// parameter; a file with no such body keeps what the first walk found.
+	if opened && !bp_opened_reached(program, words, context.around.rules_open) {
+		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
+	}
+	// **The opened walk's rules, kept in the book under a phase of its
+	// own** (ADR-369 D4, ADR-prover-found-facts-v1 D3 as amended on
+	// 2026-12-20, #4221), apart from the first walk's.
+	if opened {
+		context.around.rule_phase = "opened-found"
+	}
 	// **The list fields' bounds and what each function returns, found
 	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
 	// kept in the book as a body's walk is; handed where the package's
@@ -286,7 +300,7 @@ fn bp_proven_run(
 	} else {
 		bp_pre_walks(context, program, words, ask_in, keep)
 	}
-	context.around.rule_phase = "proven"
+	context.around.rule_phase = if opened { "opened-proven" } else { "proven" }
 	bp_returned(context, returned)
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	// The type whose `impl` holds each body, `""` for a free function.
@@ -318,7 +332,7 @@ fn bp_proven_run(
 	for k in order {
 		let item = bodies[k]
 		match item.node {
-			Item::Fn { name, args, body, .. } => {
+			Item::Fn { name, args, config, body, .. } => {
 				for at in basic_indices(body, words) {
 					out.indices.insert(at)
 				}
@@ -330,7 +344,7 @@ fn bp_proven_run(
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
-					args,
+					walked_params(args, config),
 					body,
 					bp_names(counters, words),
 					context,
@@ -1121,14 +1135,14 @@ fn bp_rules_again(
 		}
 		let item = bodies[k]
 		match item.node {
-			Item::Fn { name, args, body, .. } => {
+			Item::Fn { name, args, config, body, .. } => {
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
 				let counters = nonnegative_locals(body)
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
-					args,
+					walked_params(args, config),
 					body,
 					bp_names(counters, words),
 					context,
@@ -1318,12 +1332,18 @@ fn bp_work_add(mut work: BpWork, name: ref String, walked: ref BoundsProven) {
 /// and the host named the file. A log that cannot be written is said once
 /// and skipped: the count is a gate's input, never the build's.
 /// A failed write to standard error is not written again (ADR-392 D2).
-fn bp_work_log(file: ref String, work: ref BpWork) sync {
+fn bp_work_log(file: ref String, work: ref BpWork, opened: bool) sync {
 	let log = env::var(WORK_LOG) ?? return
 	if log.is_empty() || file.is_empty() {
 		return
 	}
-	let line = f"WORK {file} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
+	// The opened walk (#4221) has a line of its own, `opened` after the
+	// file, and none where it walked nothing.
+	if opened && work.walks == 0 {
+		return
+	}
+	let marked = if opened { f"{file} opened" } else { file.clone() }
+	let line = f"WORK {marked} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
 	let mut out = fs::open(log, fs::Root::Anywhere; write: true, append: true, create: true) catch {
 		eprintln(f"{WORK_LOG}: {log}: {error}") catch {}
 		return
@@ -1473,6 +1493,61 @@ fn bp_opened(
 	for at in walked.indices {
 		out.opened.insert(at, joined.clone())
 	}
+}
+
+/// **Whether a body of the file can rest on an opened field** (#4221):
+/// one that takes a type of `open` (`T.f`) as `self` or as a parameter,
+/// the roots `rules_used` names a body's rules by. More than
+/// `rules_roots` takes (a parameter bound again, a generic one): it only
+/// keeps a walk that would find nothing.
+fn bp_opened_reached(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	open: ref collections::BTreeSet[String],
+) -> bool {
+	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
+	for field in open {
+		let parts: Vec[String] = field.split(".").collect()
+		owners.insert(parts.first()?.clone() ?? "")
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, .. } => {
+				if bp_args_reach(args, words, owners) {
+					return true
+				}
+			},
+			Item::Impl { methods, target, .. } => {
+				let own = owners.contains(words.resolve(target.name))
+				for method in methods {
+					match method.node {
+						Item::Fn { receiver, args, .. } => {
+							if (own && receiver != null) || bp_args_reach(args, words, owners) {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether a parameter of `args` is of a type of `owners`.
+fn bp_args_reach(
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	owners: ref collections::BTreeSet[String],
+) -> bool {
+	for arg in args {
+		if owners.contains(words.resolve(arg.ty.name)) {
+			return true
+		}
+	}
+	return false
 }
 
 /// A function's name, empty for the anonymous constructor (Kap 4.2).

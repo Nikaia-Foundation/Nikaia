@@ -22,6 +22,8 @@ pub(super) struct Host<'a> {
     /// The package's facts, made once for all its files (#2685), or `None`
     /// where each check makes its own.
     pub(super) package: Option<&'a super::PackageFacts>,
+    /// The program's digests, shared by every `comptime` of the check (#4211).
+    pub(super) keys: &'a crate::comptime_run::ProgramKeys,
 }
 
 impl Host<'_> {
@@ -241,6 +243,7 @@ impl CheckHost for Host<'_> {
             build_time_dir,
             bounds,
             Some(self.own),
+            self.keys,
         ) {
             crate::comptime_run::Computed::Value(computed) => CheckComputed::Value(computed),
             crate::comptime_run::Computed::Forbidden { callee, because } => {
