@@ -1,0 +1,49 @@
+// Known defect: a mixed `Vec[String]` refuses `extend` of owned text (#4323)
+// A list that holds a `comptime` text (ADR-views-v5 D15) beside text of its
+// own is mixed, and `extend` hands each item over into it as `push` and
+// `collect` do (ADR-text-representation-v2 D16), whether the lambda that
+// makes the items ends in `return` or in its last value.
+comptime UNNAMED: String = "?"
+
+fn listed(known: ref Vec[String], hit: bool) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for e in known {
+		if hit {
+			out.push(UNNAMED)
+			continue
+		}
+		out.extend(known.iter().map(fn(k) { return k.clone() }))
+	}
+	return out
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	g.push_str("!")
+	return g
+}
+
+fn literal_beside(known: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	out.push("?")
+	out.extend(known.iter().map(fn(k) { made(k) }))
+	return out
+}
+
+fn copied_beside(known: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	out.push(UNNAMED)
+	out.extend(known.iter().cloned())
+	return out
+}
+
+fn main() throws {
+	let mut v: Vec[String] = []
+	v.push(made("a"))
+	v.push(made("b"))
+	println(listed(v, false).join(" "))
+	println(listed(v, true).join(" "))
+	println(literal_beside(v).join(" "))
+	println(copied_beside(v).join(" "))
+}
