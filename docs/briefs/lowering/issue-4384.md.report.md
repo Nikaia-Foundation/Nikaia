@@ -1,0 +1,20 @@
+Result: partial: both items built; beside_fields now runs twice per package with tests (once before the files' refine in read_tools_package, once after, for all tested files), not once, since the pre-refine value differs (item 1's stop condition)
+Files: crates/nikaia/src/sysroot.rs crates/nikaia-compiler/src/text_tiers.nika crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs
+Commit: lower-std: a package's tested files share one refined beside, and tier_beside_calls counts its names once
+Part: #4384
+Body: lower_package_in_book computes the post-refine TierBeside once per package (only when a file has tests) and with_tests_as_functions takes it, instead of 20 recomputes for the compiler package; tier_beside_calls counts per name the files that name it (BTreeMap[String, i64], entry/and_modify/or_insert) and a declared name is beside-called when that count is > 1, or == 1 and its own file does not name it, walking declared and called with zip, no scan over all files per name. Rust: one parameter changed and the recompute hoisted out of the per-file loop in sysroot.rs, no new logic (for #557 / #125).
+Pushed: local 60d00ca2b4cc9a5824e7e9ae6b1a2d65173fd528
+Tests: cold lower-std (fresh NIKAIA_LOWER_CACHE_SALT) byte-identical: git status shows only lowered/text_tiers.rs, lowered.rs (digest) and nikaia.proofs (one trace line for the new code), fixpoint clean; nikaia test --project tests/compiler --filter tier --filter beside 86 passed; nikaia test --std 255 passed and --std --list identical to HEAD's binary (255 names); cargo test --lib sysroot:: 8 passed; clippy -D warnings clean; pre-push green (expectations 974). Timing, compiler package (286 files), 2026-12-20, cold lower-std on HEAD 0fbfe0c92 + this change: per tested file the recompute took 133-160 ms with the linear loop (20 calls, about 2.8 s, against about 4.6 s with the old loop by the issue's figures), now one call of 143 ms; the 44-file package 13.5 ms once instead of 22 x 10-13 ms; the compiler package's ledger lap (which holds this block) 64.1 s before (HEAD binary) and 58.2 s after.
+Gate: green
+Deviation: item 1 passes the post-refine beside, computed once in lower_package_in_book, not the beside read_tools_package returned: a temporary equality check showed the two differ in `lists` for every tested file (compiler package: proofs_hex_digits, project_tests_program_endings, mem_also, host_names, check_attributes_places; logic: sv_lineality_kinds; these private `-> Vec[String]` functions are in the pre-refine set and drop out once refine turns their result into a view list), so by item 1's own rule the pre-refine value is not passed; the lowered output was byte-identical with either value.
+Found: none
+Needs: supervisor decision: may the tested files be refined against the pre-refine beside of read_tools_package (output byte-identical today, sets differ in `lists` by private Vec[String] functions)? It would drop the remaining one call per package, about 143 ms for the compiler package.
+Changelog: none (an internal speed-up of lower-std, no visible change)
+Issue: wrong I7: item 1 assumed the beside before refine_with may equal the one after; the check showed they differ in `lists` for every tested file (the issue foresaw the case and said stop), and the hoist of the recompute gets the 20-to-1 cut without the decision
+Comment: #4384 Built: tier_beside_calls counts names once (linear), and the tested files share one beside computed after the files' refine (20 calls to 1 for the compiler package, 143 ms). The pre-refine beside differs in `lists` (private Vec[String] functions like proofs_hex_digits drop out after refine), so it is not passed; whether it may be is left as a decision (about 143 ms per package).
+Friction: none
+Disk freed: none (target/nikaia-project-tests 2.0G, / 15G free, no new entry over 100 MB; scratch binary copy deleted)
+Reviewed: 180e94fc66669bfb83926ec9579be6518c3b0f94163b056d77cc434eee17f69a
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDuAnAW4t6UTRVxPHB4
