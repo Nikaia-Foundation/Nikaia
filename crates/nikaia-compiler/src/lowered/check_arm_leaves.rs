@@ -419,7 +419,7 @@ impl CheckState {
         let a_cut = self.facts.bytes_cuts.contains(&node_key(value));
         if !self.a_text_bytes_view(world, value) && !a_cut { return false; }
         self.facts.kept_text_bytes.insert(node_key(value));
-        if a_cut && !self.a_cut_of_text_bytes(world, value) { self.facts.counted_cuts.insert(node_key(value)); }
+        if a_cut && !self.a_cut_of_text_bytes(world, value) && !self.a_cut_of_a_lent_cut_name(world, value) { self.facts.counted_cuts.insert(node_key(value)); }
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -429,6 +429,63 @@ impl CheckState {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.a_text_bytes_view(world, base) || self.facts.bytes_cuts.contains(&node_key(base)) && self.a_cut_of_text_bytes(world, base) },
             _ => false,
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_cut_of_a_lent_cut_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match value {
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if self.facts.bytes_cuts.contains(&node_key(base)) { self.a_cut_of_a_lent_cut_name(world, base) } else { self.a_lent_cut_name(world, base) } },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_cut_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        match value {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                self.facts.lent_cut_names.contains(&local.id)
+            },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_cut_of_a_lent_bytes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        if !self.facts.bytes_cuts.contains(&node_key(value)) { return false; }
+        match value {
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if self.facts.bytes_cuts.contains(&node_key(base)) { self.a_cut_of_a_lent_bytes(world, base) } else { self.a_lent_cut_name(world, base) || self.a_lent_bytes_parameter(world, base) } },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_bytes_parameter(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let name = match value {
+            Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+            _ => return false,
+        };
+        let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let held = match local.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if held.kind != CheckKind::Parameter { return false; }
+        let current: String = match match self.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let c = match world.own.functions.get(nikaia_std::index::as_text(&current)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut at: i64 = 0;
+        while at < signature.params.len() as i64 {
+            if unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0 == name {
+                return match &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1 {
+                    Ty::Named { name: n, args, .. } => args.is_empty() && n == "Bytes" && !nikaia_std::list::contains(&signature.mutable, &name) && !keeps_its_bytes(c, at),
+                    _ => false,
+                };
+            }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -149,8 +149,13 @@ pub fn cx_export(
 		user_code = "Concurrent"
 	}
 	let upper = prefix.to_uppercase()
+	// **A WebAssembly module hands the host its buffers** (ADR-284 D23):
+	// `_alloc` and `_free` over the library's heap, and no `_set_allocator`.
+	// `target` is the word the manifest or the flag wrote: the short name or
+	// the triple.
+	let module = target == Target::Wasm32Unknown.name() || target == Target::Wasm32Unknown.triple()
 	let mut rust = cx_preamble()
-	rust.push_str(cx_library_functions(prefix, user_code))
+	rust.push_str(cx_library_functions(prefix, user_code, module))
 	let codes = cx_variant_codes(words, items, found, contracts, target)
 	let mut plains = cx_plain_enums(words, items)
 	let handles = cx_handled_structs(words, items)
@@ -323,6 +328,10 @@ pub fn cx_export(
 	let mut symbols: collections::BTreeSet[String] = collections::BTreeSet()
 	for own in ["last_error", "init", "shutdown", "set_allocator", "alloc_fn", "free_fn"] {
 		symbols.insert(f"{prefix}_{own}")
+	}
+	if module {
+		symbols.insert(f"{prefix}_alloc")
+		symbols.insert(f"{prefix}_free")
 	}
 	let mut build = CxBuild {
 		rust: rust,
@@ -546,8 +555,22 @@ fn __nikaia_refused(status: std::ffi::c_int) -> std::ffi::c_int {
 "
 }
 
-fn cx_library_functions(prefix: ref String, user_code: ref String) -> String {
-	return f"\n/// This thread's last failure, with its site, into the caller's buffer (ADR-284 D7).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_last_error(out: *mut u8, cap: usize, written: *mut usize) -> std::ffi::c_int {{\n    __NIKAIA_LAST_ERROR.with(|last| {{\n        // SAFETY: the C caller hands `cap` bytes at `out` and a place for the length, or NULL (ADR-284 D6).\n        unsafe {{ nikaia_std::c_boundary::hand_back(last.borrow().as_bytes(), out, cap, written) }}\n    }})\n}}\n\n/// Hands what the library holds to the caller's allocator: before `init` and\n/// before any other call, or it is `E_ARGUMENT` (ADR-284 D6, D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_set_allocator(alloc: Option<nikaia_std::c_boundary::Alloc>, free: Option<nikaia_std::c_boundary::Free>, ctx: *mut std::ffi::c_void) -> std::ffi::c_int {{\n    __NIKAIA_HEAP.set(alloc, free, ctx)\n}}\n\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n"
+/// **`_alloc` and `_free`, the module's buffers for its host** (ADR-284
+/// D23): over the library's heap, the global allocator, and a size of 0 is
+/// a valid pointer too, so the host never special-cases an empty text.
+fn cx_module_buffers(prefix: ref String) -> String {
+	return f"\n/// A buffer of `size` bytes at `align` from the library's heap, for the host to\n/// write into; a size of 0 is a valid pointer too, null where the layout is not one (ADR-284 D23).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_alloc(size: usize, align: usize) -> *mut u8 {{\n    match std::alloc::Layout::from_size_align(size.max(1), align.max(1)) {{\n        // SAFETY: the layout is at least one byte (ADR-284 D23).\n        Ok(layout) => unsafe {{ std::alloc::alloc(layout) }},\n        Err(_) => std::ptr::null_mut(),\n    }}\n}}\n\n/// Gives back a buffer `_alloc` handed out, with the size and alignment it was\n/// asked for (ADR-284 D23).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_free(ptr: *mut u8, size: usize, align: usize) {{\n    if ptr.is_null() {{\n        return;\n    }}\n    if let Ok(layout) = std::alloc::Layout::from_size_align(size.max(1), align.max(1)) {{\n        // SAFETY: the host hands back a pointer `_alloc` made with this size and alignment (ADR-284 D23).\n        unsafe {{ std::alloc::dealloc(ptr, layout) }}\n    }}\n}}\n"
+}
+
+fn cx_library_functions(prefix: ref String, user_code: ref String, module: bool) -> String {
+	let mut out: String = f"\n/// This thread's last failure, with its site, into the caller's buffer (ADR-284 D7).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_last_error(out: *mut u8, cap: usize, written: *mut usize) -> std::ffi::c_int {{\n    __NIKAIA_LAST_ERROR.with(|last| {{\n        // SAFETY: the C caller hands `cap` bytes at `out` and a place for the length, or NULL (ADR-284 D6).\n        unsafe {{ nikaia_std::c_boundary::hand_back(last.borrow().as_bytes(), out, cap, written) }}\n    }})\n}}\n"
+	if module {
+		out.push_str(cx_module_buffers(prefix))
+	} else {
+		out.push_str(f"\n/// Hands what the library holds to the caller's allocator: before `init` and\n/// before any other call, or it is `E_ARGUMENT` (ADR-284 D6, D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_set_allocator(alloc: Option<nikaia_std::c_boundary::Alloc>, free: Option<nikaia_std::c_boundary::Free>, ctx: *mut std::ffi::c_void) -> std::ffi::c_int {{\n    __NIKAIA_HEAP.set(alloc, free, ctx)\n}}\n")
+	}
+	out.push_str(f"\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n")
+	return out
 }
 
 fn cx_ticket(prefix: ref String) -> String {

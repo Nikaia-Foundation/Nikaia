@@ -423,6 +423,11 @@ pub mod prelude {
     // **A pattern searched** (ADR-regex-v2). Here for `net`'s reason: a module
     // reached through its prefix has to be in scope in the generated file.
     pub use crate::regex;
+    // **A value set once and read by view**, `lock::Once[T]`
+    // ([ADR-once-field-v1](../../../docs/specification/adr/adr-once-field-v1.md)).
+    // Here for `net`'s reason: a module reached through its prefix has to be in
+    // scope in the generated file.
+    pub use crate::lock;
     // **What a parse fails with**
     // ([ADR-grammar-actions-v1](../../../docs/specification/adr/adr-grammar-actions-v1.md) D4): written bare,
     // like `Overtaken`, because a program never writes a path to it — it

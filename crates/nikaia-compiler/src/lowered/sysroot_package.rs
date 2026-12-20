@@ -298,12 +298,13 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
 
 pub(crate) const SYSROOT_PACKAGE_HANDED: &[&str] = &["scalar", "IntoEither", "IntoEitherMaybe", "TextQuoted"];
 
-pub fn sysroot_package_with_dependencies(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)]) -> Option<Vec<(String, String)>> {
+pub fn sysroot_package_with_dependencies(package: &[(String, String)], dependencies: &[(String, Vec<(String, String)>)], elsewhere: &[(String, String)]) -> Option<Vec<(String, String)>> {
     if package.is_empty() { return None; }
     let mut index = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&package, (0) as usize) }.1.to_string());
     #[allow(unused_mut)] let mut files: Vec<(String, String)> = vec![];
     for at in 1..package.len() as i64 { files.push((*unsafe { nikaia_std::proven::read(&package, (at) as usize) }).clone()); }
     let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match SYSROOT_PACKAGE_HANDED.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }); #[allow(unused_mut, clippy::redundant_locals)] let mut files = files;
+    for (name, lowered) in elsewhere.iter() { { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("#[allow(unused_imports)]\npub use {} as {};\n", lowered, name)); }; }
     for (name, theirs) in dependencies.iter() {
         { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("pub mod {} {{\n    #[allow(unused_imports)]\n    use super::{{{}}};\n    include!(\"{}/{}/{}\");\n}}\n", name, handed, SYSROOT_COMPILER_FILES, name, SYSROOT_COMPILER_PACKAGE)); };
         files.reserve(theirs.iter().size_hint().0); for (file, text) in theirs.iter() { files.push((format!("{}/{}/{}", SYSROOT_COMPILER_FILES, name, file), nikaia_std::block::Text::from(text.to_string()))); }
@@ -365,9 +366,20 @@ pub(crate) fn sysroot_package_digest(index: &str, files: &[(String, String)]) ->
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let none: Vec<(String, String)> = vec![];
     let theirs: Vec<(String, Vec<(String, String)>)> = vec![]; #[allow(clippy::redundant_locals)] let none = none;
-    if !(sysroot_package_with_dependencies(&none, &theirs).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs) == null)", None, &[("sysroot_package_with_dependencies(none, theirs)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&none, &theirs)))).shown()), ]) };
-    let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))]; #[allow(clippy::redundant_locals)] let theirs = theirs;
-    if !(sysroot_package_with_dependencies(&one, &theirs).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs) != null)", None, &[("sysroot_package_with_dependencies(one, theirs)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&one, &theirs)))).shown()), ]) };
+    let elsewhere: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let none = none; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    if !(sysroot_package_with_dependencies(&none, &theirs, &elsewhere).is_none()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)", None, &[("sysroot_package_with_dependencies(none, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&none, &theirs, &elsewhere)))).shown()), ]) };
+    let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))]; #[allow(clippy::redundant_locals)] let theirs = theirs; #[allow(clippy::redundant_locals)] let elsewhere = elsewhere;
+    if !(sysroot_package_with_dependencies(&one, &theirs, &elsewhere).is_some()) { nikaia_std::abort::assertion_failed("assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)", None, &[("sysroot_package_with_dependencies(one, theirs, elsewhere)", (&&nikaia_std::abort::Operand(&(sysroot_package_with_dependencies(&one, &theirs, &elsewhere)))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let one: Vec<(String, String)> = vec![(String::from("lowered.rs"), String::from(""))];
+    let theirs: Vec<(String, Vec<(String, String)>)> = vec![]; #[allow(clippy::redundant_locals)] let one = one;
+    let elsewhere: Vec<(String, String)> = vec![(String::from("compiler"), String::from("nikaia_compiler"))]; #[allow(clippy::redundant_locals)] let one = one; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let all = match sysroot_package_with_dependencies(&one, &theirs, &elsewhere) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    if !(all.len() == 1) { nikaia_std::abort::assertion_failed("assert(all.len() == 1)", None, &[("all.len()", (&&nikaia_std::abort::Operand(&(all.len() as i64))).shown()), ]) };
+    if !((&all[0]).1.contains("pub use nikaia_compiler as compiler;")) { nikaia_std::abort::assertion_failed("assert(all[0].1.contains(\"pub use nikaia_compiler as compiler;\"))", None, &[]) };
     Ok(())
 }
 
@@ -376,5 +388,6 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sysroot_package_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sysroot_package::an_empty_package_is_a_failure_in_the_result_not_a_stop", __nikaia_test_0),
+        ("sysroot_package::a_dependency_lowered_elsewhere_is_its_crate_under_its_name_with_no_files", __nikaia_test_1),
     ]
 }
