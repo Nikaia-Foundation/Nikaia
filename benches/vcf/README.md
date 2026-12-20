@@ -41,6 +41,8 @@ suite `vcf`). Counts, never a clock ([docs/measuring.md](../../docs/measuring.md
 * **bcftools** is built where it can be (network, a C compiler, autotools,
   zlib); else the run says so and compares and counts the other two.
 
+`--giab` runs them on the real genome instead (#4275, below).
+
 The performance gate counts the three on 100,000 records too
 (`benches/perf.baseline`, rows `vcf.nikaia`, `vcf.rust`, `vcf.bcftools`, 1 %).
 
@@ -63,3 +65,44 @@ program counted 2,250 instructions a record against the control's 988
 Silicon Scaffolding measured nikaia-vcf about 36 % slower than bcftools in
 wall time on the whole HG002 genome with Nikaia's default build
 (opt-level 0, [their results](https://github.com/SiliconScaffolding/nikaia-vcf/blob/main/bench/RESULTS_2026-12-19.md)).
+
+## The whole HG002 genome
+
+`nikaia run benches/vcf/vcf.nika -- --giab` runs the programs on the file
+Silicon Scaffolding measured: NIST GIAB HG002 (NA24385), GRCh38, v4.2.1,
+[`HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz`](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/AshkenazimTrio/HG002_NA24385_son/NISTv4.2.1/GRCh38/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz),
+156,252,944 bytes, 2,836,801,603 once decompressed, 4,048,342 records, one
+sample. GIAB publishes no checksum for it (`NISTv4.2.1/md5.in` lists only
+the README and the supplementary hifiasm VCFs), so the driver pins the one
+taken on 2026-12-20, sha256
+`adb4d4a50048aa13353a06b84fcfcbca09a5d17525efaa4cea44f8822e81175c`, and
+stops on any other. It downloads the file once into `target/vcf-giab`
+(never committed), decompresses it once, runs all programs natively on the
+whole file, checks that each prints the nine counts of Silicon
+Scaffolding's results (samples 1, records 4048342, no-ALTs 0, SNPs 3462358,
+MNPs 0, indels 588048, others 43, multiallelic sites 47781, multiallelic SNP
+sites 1153), and counts each with callgrind over the whole file, about eight
+minutes for the four (`--prefix N` counts the header and the first N records
+instead). It adds nikaia-vcf in Nikaia's default build (no `[build]` table,
+opt-level 0), as Silicon Scaffolding built it. It needs the network, so it
+is no `benches/perf.baseline` row.
+
+2026-12-20, commit `4d56137e6`, rustc 1.100.1, valgrind 3.22.0, the whole
+file:
+
+| program | instructions | per record | mispredicted | per record | vs. Rust | vs. bcftools |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| nikaia-vcf (Nikaia), opt-level 3 | 2628194981 | 649 | 32420684 | 8.01 | 0.49 | 0.04 |
+| nikaia-vcf, default build (opt-level 0) | 9511360456 | 2349 | 42590493 | 10.52 | 1.76 | 0.15 |
+| the same algorithm in Rust | 5411611425 | 1337 | 45865085 | 11.33 | 1.00 | 0.09 |
+| bcftools stats 1.16 (C) | 62722084683 | 15493 | 373923909 | 92.36 | 11.59 | 1.00 |
+
+The real records differ from the synthetic ones: 706 bytes a record, of
+which the counting reads the first 21 (up to ALT) and skips the rest to the
+line end. nikaia-vcf finds the line end with `memchr`'s AVX2 search
+(`io::byte_lines`); the Rust control's `read_until` uses `core::slice::memchr`,
+which alone counts 59 % of its instructions here, so the control counts
+twice nikaia-vcf's. On 200,000 of these records with the INFO column
+replaced by `.` (140.5 MB down to 16.2 MB) nikaia-vcf counts 15 % fewer
+instructions: its cost is the walk over the first columns of each record,
+about 400 instructions and 6 mispredicted branches a record, not the bytes.

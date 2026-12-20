@@ -9,6 +9,7 @@
 //     nikaia run benches/vcf/vcf.nika [-- --records N] [--tsv] [--dry-run]
 //     nikaia run benches/vcf/vcf.nika -- --input N > FILE
 //     nikaia run benches/vcf/vcf.nika -- --bcftools DIR
+//     nikaia run benches/vcf/vcf.nika -- --giab [--prefix N]
 //
 // `--records N` is the input's size (100000 records, about 39 MB). `--tsv`
 // prints, instead of the table, the rows of the daily history
@@ -18,6 +19,16 @@
 // count, for the test of the rows. `--input N` only prints the input of N
 // records, and `--bcftools DIR` only builds bcftools to
 // `DIR/bin/bcftools`: the two steps `benches/perf.baseline` takes.
+//
+// `--giab` runs the programs on the real genome Silicon Scaffolding measured
+// (#4275): NIST GIAB HG002 GRCh38 v4.2.1, the benchmark VCF, downloaded once
+// into `target/vcf-giab` and checked against the pinned sha256 (GIAB
+// publishes none for it). All programs run natively on the whole file and
+// must print Silicon Scaffolding's nine counts; callgrind then counts them on
+// the whole file (about 8 minutes for the four), or with `--prefix N` on the
+// header and the first N records. It adds nikaia-vcf in Nikaia's default build (no `[build]` table,
+// opt-level 0), as Silicon Scaffolding built it. It needs the network, so it
+// is no `benches/perf.baseline` row.
 //
 // The builds: nikaia-vcf as a project of its own, `opt-level = 3`, one
 // codegen unit, not incremental, on the blocking I/O path (valgrind 3.22
@@ -236,6 +247,68 @@ fn vcf(records: i64) -> String {
 	return out
 }
 
+// --- the real genome (#4275) -------------------------------------------------
+
+// NIST GIAB HG002 (NA24385), GRCh38, v4.2.1, the benchmark VCF: the file
+// Silicon Scaffolding's results name.
+fn giab_url() -> String {
+	return "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/AshkenazimTrio/HG002_NA24385_son/NISTv4.2.1/GRCh38/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz"
+}
+
+// Its sha256, taken on 2026-12-20 (156252944 bytes, last modified
+// 2020-12-07): GIAB's `md5.in` does not list the file.
+fn giab_sha256() -> String {
+	return "adb4d4a50048aa13353a06b84fcfcbca09a5d17525efaa4cea44f8822e81175c"
+}
+
+// The nine counts bcftools 1.16 and nikaia-vcf printed on it in Silicon
+// Scaffolding's results (`bench/RESULTS_2026-12-19.md`).
+fn giab_counts() -> String {
+	return "samples\t1\nrecords\t4048342\nno-ALTs\t0\nSNPs\t3462358\nMNPs\t0\nindels\t588048\nothers\t43\nmultiallelic sites\t47781\nmultiallelic SNP sites\t1153\n"
+}
+
+fn giab_records() -> i64 {
+	return 4048342
+}
+
+// The decompressed VCF under `work`: downloaded once, its checksum checked
+// on every run, decompressed once.
+fn fetch_giab(work: String) -> String throws {
+	let gz = f"{work}/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz"
+	let plain = f"{work}/hg002.vcf"
+	if sh(f"test -s {gz}").code != 0 {
+		println(f"downloading {giab_url()}")
+		must(
+			f"mkdir -p {work} && curl -fsSL -o {gz}.part {giab_url()} && mv {gz}.part {gz}",
+			"the download of the HG002 VCF",
+		)
+	}
+	let sum = sh(f"sha256sum {gz} | cut -d ' ' -f 1").stdout.trim().clone()
+	if sum != giab_sha256() {
+		println(f"FAIL: {gz} has sha256 {sum}, not {giab_sha256()}; delete it to download it again")
+		process::exit(1)
+	}
+	if sh(f"test -s {plain}").code != 0 {
+		must(
+			f"gzip -dc {gz} > {plain}.part && mv {plain}.part {plain}",
+			"gzip -dc of the HG002 VCF",
+		)
+	}
+	return plain
+}
+
+// The header and the first `records` records of `vcf`, written once.
+fn prefix_of(vcf: String, records: i64) -> String throws {
+	let out = f"{vcf}.{records}"
+	if sh(f"test -s {out}").code != 0 {
+		must(
+			f"header=$(grep -m 1 -n -v '^#' {vcf} | cut -d : -f 1) && head -n $((header - 1 + {records})) {vcf} > {out}.part && mv {out}.part {out}",
+			"the prefix of the HG002 VCF",
+		)
+	}
+	return out
+}
+
 // --- the builds --------------------------------------------------------------
 
 // A program and the environment each run of it gets (`VAR=value `).
@@ -243,24 +316,19 @@ struct Program {
 	name: String,
 	bin: String,
 	env: String,
-	args: String,
 }
 
-// nikaia-vcf as a project of its own under `work`.
-fn build_nikaia(nikaia: String, repo: String, work: String) -> Program throws {
-	let dir = f"{work}/nikaia-vcf"
-	must(
-		f"mkdir -p {dir}/src {work}/bin && cp {repo}/benches/vcf/nikaia-vcf/src/main.nika {dir}/src/main.nika",
-		"copy",
-	)
-	// The harness writes the input and chooses the command line (ADR-trust-v1 D1).
-	fs::write(
-		f"{dir}/nikaia.toml",
-		fs::Root::Anywhere,
-		"[package]
-name = \"nikaia-vcf\"
-version = \"0.1.0\"
+// The arguments of one run of `p` on `input`.
+fn args_of(p: Program, input: String) -> String {
+	if p.name == "bcftools" { return f"stats {input}" }
+	return f"--stats < {input}"
+}
 
+// The manifest's build tables: opt-level 3 where `optimized`, else none
+// (Nikaia's default build, opt-level 0).
+fn build_tables(optimized: bool) -> String {
+	if !optimized { return String() }
+	return "
 [build.x86_64-linux]
 opt-level = 3
 codegen-units = 1
@@ -270,7 +338,26 @@ incremental = false
 opt-level = 3
 codegen-units = 1
 incremental = false
+"
+}
 
+// nikaia-vcf as a project of its own under `work`, at opt-level 3 where
+// `optimized`, else in Nikaia's default build.
+fn build_nikaia(nikaia: String, repo: String, work: String, optimized: bool) -> Program throws {
+	let name = if optimized { "nikaia" } else { "nikaia-default" }
+	let dir = f"{work}/{name}-vcf"
+	must(
+		f"mkdir -p {dir}/src {work}/bin && cp {repo}/benches/vcf/nikaia-vcf/src/main.nika {dir}/src/main.nika",
+		"copy",
+	)
+	// The harness writes the input and chooses the command line (ADR-trust-v1 D1).
+	fs::write(
+		f"{dir}/nikaia.toml",
+		fs::Root::Anywhere,
+		f"[package]
+name = \"nikaia-vcf\"
+version = \"0.1.0\"
+{build_tables(optimized)}
 [trust]
 stdin = true
 args = true
@@ -278,14 +365,13 @@ args = true
 	)
 	fs::write(f"{dir}/runtime.toml", fs::Root::Anywhere, "io-method = \"blocking\"\n")
 	must(
-		f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/nikaia-vcf {work}/bin/nikaia-vcf",
+		f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/nikaia-vcf {work}/bin/{name}-vcf",
 		f"nikaia build of nikaia-vcf (log in {dir}/build.log)",
 	)
 	return Program {
-		name: "nikaia",
-		bin: f"{work}/bin/nikaia-vcf",
+		name: name,
+		bin: f"{work}/bin/{name}-vcf",
 		env: f"NIKAIA_RUNTIME_CONFIG={dir}/runtime.toml ",
-		args: f"--stats < {work}/input.vcf",
 	}
 }
 
@@ -298,7 +384,6 @@ fn build_rust(repo: String, work: String) -> Program throws {
 		name: "rust",
 		bin: f"{work}/bin/vcf.rust",
 		env: String(),
-		args: f"--stats < {work}/input.vcf",
 	}
 }
 
@@ -340,11 +425,12 @@ fn summary(stats: String) -> String {
 	return out
 }
 
-// What `p` prints on the input, bcftools' as its summary.
-fn counts_of(p: Program) -> String throws {
-	let r = sh(f"{p.env}{p.bin} {p.args}")
+// What `p` prints on `input`, bcftools' as its summary.
+fn counts_of(p: Program, input: String) -> String throws {
+	let args = args_of(p, input)
+	let r = sh(f"{p.env}{p.bin} {args}")
 	if r.code != 0 {
-		println(f"{p.bin} {p.args} failed (exit {r.code}):\n{r.stderr}")
+		println(f"{p.bin} {args} failed (exit {r.code}):\n{r.stderr}")
 		process::exit(1)
 	}
 	if p.name == "bcftools" { return summary(r.stdout) }
@@ -358,11 +444,11 @@ struct Count {
 
 // Instructions and mispredicted branches of one run, from callgrind's totals
 // (`events: Ir Bc Bcm Bi Bim`).
-fn count(work: String, p: Program) -> Count throws {
+fn count(work: String, p: Program, input: String) -> Count throws {
 	let file = f"{work}/out/{p.name}.callgrind.out"
 	let log = f"{work}/out/{p.name}.valgrind.log"
 	let r = sh(
-		f"mkdir -p {work}/out && {p.env}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {p.bin} {p.args} > /dev/null 2>{log}",
+		f"mkdir -p {work}/out && {p.env}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {p.bin} {args_of(p, input)} > /dev/null 2>{log}",
 	)
 	if r.code != 0 {
 		let tail = sh(f"tail -20 {log}").stdout
@@ -405,6 +491,7 @@ fn instructions_of(counted: Vec[Measured], name: String) -> i64 {
 // What a variant is, in the table.
 fn label(name: String) -> String {
 	if name == "nikaia" { return "nikaia-vcf (Nikaia)" }
+	if name == "nikaia-default" { return "nikaia-vcf, default build (opt-level 0)" }
 	if name == "rust" { return "the same algorithm in Rust" }
 	return "bcftools stats 1.16 (C)"
 }
@@ -418,12 +505,19 @@ fn main() throws {
 	let mut records = 100000
 	let mut tsv = false
 	let mut dry = false
+	let mut giab = false
+	let mut prefix = 0
 	let mut i = 1
 	while i < words.len() {
 		if words[i] == "--tsv" {
 			tsv = true
 		} else if words[i] == "--dry-run" {
 			dry = true
+		} else if words[i] == "--giab" {
+			giab = true
+		} else if words[i] == "--prefix" && i + 1 < words.len() {
+			i += 1
+			prefix = text::parse_i64(words[i]) ?? 0
 		} else if words[i] == "--records" && i + 1 < words.len() {
 			i += 1
 			records = text::parse_i64(words[i]) ?? 100000
@@ -452,33 +546,54 @@ fn main() throws {
 			})
 		}
 	} else {
-		let work = f"{repo}/target/vcf-bench"
+		let work = if giab { f"{repo}/target/vcf-giab" } else { f"{repo}/target/vcf-bench" }
 		let nikaia = toolchain(repo)
 		must(f"mkdir -p {work}", "mkdir")
-		fs::write(f"{work}/input.vcf", fs::Root::Anywhere, vcf(records))
-		programs.push(build_nikaia(nikaia, repo, work))
+		// `whole` is the input the counts are checked on, `input` the one
+		// callgrind counts.
+		let mut whole = f"{work}/input.vcf"
+		let mut input = whole.clone()
+		if giab {
+			whole = fetch_giab(work)
+			input = whole.clone()
+			records = giab_records()
+			if prefix > 0 && prefix < records {
+				input = prefix_of(whole, prefix)
+				records = prefix
+			}
+		} else {
+			fs::write(whole, fs::Root::Anywhere, vcf(records))
+		}
+		programs.push(build_nikaia(nikaia, repo, work, true))
+		if giab {
+			programs.push(build_nikaia(nikaia, repo, work, false))
+		}
 		programs.push(build_rust(repo, work))
 		if build_bcftools(work) {
-			programs.push(Program {
-				name: "bcftools",
-				bin: f"{work}/bin/bcftools",
-				env: String(),
-				args: f"stats {work}/input.vcf",
-			})
+			programs.push(Program { name: "bcftools", bin: f"{work}/bin/bcftools", env: String() })
 		}
-		let want = counts_of(programs[0])
+		let want = if giab { giab_counts() } else { counts_of(programs[0], whole) }
 		for p in programs {
-			let got = counts_of(p)
+			let got = counts_of(p, whole)
 			if got != want {
-				println(f"FAIL: {p.name} counts\n{got}where nikaia-vcf counts\n{want}")
+				println(f"FAIL: {p.name} counts\n{got}where the expected counts are\n{want}")
 				process::exit(1)
 			}
 		}
 		if !tsv {
-			println(f"The nine counts agree on {records} records:\n{want}")
+			if giab {
+				let counted = if records == giab_records() { "the whole file" } else {
+					f"the header and the first {records} records"
+				}
+				println(
+					f"The nine counts agree with Silicon Scaffolding's on the whole HG002 VCF:\n{want}callgrind counts {counted}.",
+				)
+			} else {
+				println(f"The nine counts agree on {records} records:\n{want}")
+			}
 		}
 		for p in programs {
-			counted.push(Measured { name: p.name.clone(), count: count(work, p) })
+			counted.push(Measured { name: p.name.clone(), count: count(work, p, input) })
 		}
 	}
 	if tsv {
