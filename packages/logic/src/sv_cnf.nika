@@ -126,7 +126,7 @@ fn sv_cnf_sorted(
 		c += 1
 	}
 	return SvCnf {
-		query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns: columns, reals: real_cols, xors: [] },
+		query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns: columns, reals: real_cols, xors: [], apps: [] },
 		names: t.vars.names,
 		definition: t.definition,
 	}

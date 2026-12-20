@@ -255,7 +255,7 @@ fn sv_hermite_test_run(atoms: Vec[SvAtom], family: String, cases: i64, broken: b
 		clauses.push([sv_lit(a, false)])
 		a += 1
 	}
-	let query = SvQuery { atoms: atoms.clone(), clauses: clauses.clone(), columns: 2, reals: [], xors: [] }
+	let query = SvQuery { atoms: atoms.clone(), clauses: clauses.clone(), columns: 2, reals: [], xors: [], apps: [] }
 	let mut book = sv_book(query) ?? return "no book"
 	let mut limit = lg_budget()
 	limit.cases = cases

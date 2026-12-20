@@ -91,6 +91,17 @@ pub struct SvQuery {
 	reals: Vec[u32],
 	/// The XOR constraints, each over atoms (ADR-solver-xor-v1).
 	xors: Vec[SvXor],
+	/// The function applications, each once (ADR-solver-euf-v1 D1).
+	apps: Vec[SvApp],
+}
+
+/// A function application (ADR-solver-euf-v1 D1): the column `col` stands
+/// for function `func` applied to the columns `args`, in order. Two
+/// applications of one function to the same columns are one application.
+pub struct SvApp {
+	pub col: u32,
+	pub func: u32,
+	pub args: Vec[u32],
 }
 
 /// An XOR constraint (ADR-solver-xor-v1): the atoms `vars`, ascending and
