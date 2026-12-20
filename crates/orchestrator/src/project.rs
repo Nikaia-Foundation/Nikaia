@@ -80,6 +80,9 @@ pub enum CrateKind {
     /// D4): the entry package of a build with `artifact = "c-library"`, made a
     /// shared and a static library.
     CLibrary,
+    /// **The same library on WebAssembly** (ADR-284 D22): a `.wasm` module, which
+    /// is a shared library only.
+    WasmLibrary,
 }
 
 /// One member's `Cargo.toml` to be written, and the one target it builds.
@@ -136,6 +139,7 @@ impl CargoProject {
             CrateKind::CLibrary => {
                 out.push_str("\n[lib]\ncrate-type = [\"cdylib\", \"staticlib\"]\n")
             }
+            CrateKind::WasmLibrary => out.push_str("\n[lib]\ncrate-type = [\"cdylib\"]\n"),
         }
         out.push_str(&format!("name = {}\n", string(&self.bin_name)));
         out.push_str(&format!(

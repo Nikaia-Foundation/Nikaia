@@ -1138,10 +1138,11 @@ fn fields_round(
 	rules_held_clear(context)
 	for item in bodies {
 		match item.node {
-			Item::Fn { args, body, .. } => {
+			Item::Fn { args, config, body, .. } => {
 				let at = item.span.start as i64
+				let params = walked_params(args, config)
 				let mut walk = bounding_new(
-					args,
+					params,
 					body,
 					collections::BTreeSet(),
 					context,
@@ -1152,7 +1153,7 @@ fn fields_round(
 				let mut found_reads: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
 				let found_held = rules_settle(
 					walk,
-					args,
+					params,
 					body,
 					context,
 					program,
@@ -1181,7 +1182,7 @@ fn fields_round(
 						found_held,
 						found_reads,
 						found_checked,
-						args,
+						params,
 						body,
 						context,
 						program,
@@ -1232,6 +1233,29 @@ fn fields_round(
 		if !lost.contains(key) {
 			out.insert(key.clone(), bound.clone())
 		}
+	}
+	return out
+}
+
+/// **The parameters a body is walked with** (#1828): the positional ones,
+/// then the settings after the `;` (ADR-318), which the body reads as
+/// parameters as well. Without them a setting is a name the walk does not
+/// know, so no goal reads it and an `assert` on it at the top (ADR-269 D5)
+/// bounds nothing. Appended last, the positional ones keep their places.
+fn walked_params(args: ref Vec[FnArg], config: ref Vec[ConfigParam]) -> Vec[FnArg] {
+	let mut out = args.clone()
+	for setting in config {
+		out.push(FnArg {
+			name: setting.name,
+			ty: setting.ty.clone(),
+			mutable: false,
+			keep: false,
+			is_comptime: false,
+			maybe_comptime: false,
+			from_param: null,
+			span: setting.default_span,
+			attributes: [],
+		})
 	}
 	return out
 }

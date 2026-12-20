@@ -10,5 +10,9 @@ use std::fs
 fn main() throws {
 	let root = fs::Root::Dir("tests")
 	let source = fs::read_to_string("smtlib/cut_lemma_01_005.smt2", root)
-	println(logic::sv_line_stats(source, "new:cut_family=gomory,cases=1000,pivot_limit=6000", true))
+	println(logic::sv_line_stats(
+		source,
+		"new:cut_family=gomory,cases=1000,pivot_limit=6000,table=false",
+		true,
+	))
 }

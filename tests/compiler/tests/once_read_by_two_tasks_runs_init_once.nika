@@ -1,0 +1,33 @@
+// Two tasks reading one `lock::Once[T]` at once run `init` once; the other
+// waits and reads the same kept value (ADR-once-field-v1 D2, #4198).
+
+use std::lock
+
+pub struct Table {
+	sums: Vec[i64],
+}
+
+fn build(runs: ref Locked[i64]) -> Table {
+	runs.update fn(mut n) { n += 1 }
+	let mut sums: Vec[i64] = []
+	let mut sum = 0
+	for i in 0..<200000 {
+		sum += i % 7
+		if i % 50000 == 0 {
+			sums.push(sum)
+		}
+	}
+	return Table { sums: sums }
+}
+
+fn main() throws {
+	let table: lock::Once[Table] = lock::Once()
+	let runs = Locked(0)
+	let left = Locked(0)
+	let right = Locked(0)
+	async {
+		async fn { left.set(table.get(fn() { build(runs) }).sums.len()) }
+		async fn { right.set(table.get(fn() { build(runs) }).sums.len()) }
+	}
+	println(f"{left.get()} {right.get()}, init ran {runs.get()} time(s)")
+}

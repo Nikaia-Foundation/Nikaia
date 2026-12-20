@@ -251,7 +251,11 @@ pub(crate) fn ring_the_bell() {
 /// the process has one runtime either way.
 pub fn start(user_code: UserCode) -> Started {
     // No generated `main` chose the parts (a C library's `init`, a test
-    // harness): every part, fail closed (ADR-threads-v3 D9).
+    // harness): every part, fail closed (ADR-threads-v3 D9). A module for
+    // wasm32-unknown-unknown has no thread and no clock to wait on: its
+    // entry points touch only memory, so every operation is answered on the
+    // calling thread (ADR-284 D36).
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     install_io();
     install_admission();
     if user_code == UserCode::Concurrent {

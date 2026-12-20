@@ -1,0 +1,35 @@
+// #4202: a build-time run derives and lowers only the files its value reaches
+// and its own. Of three files, the value in the first calls a function of the
+// second; the third holds only `use` lines and a function nothing reaches, so
+// the run leaves it out, and the program still prints the value. A fresh
+// number in the third file makes the value a miss in the user cache (#2149).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let fresh = process::run("date", ["+%s%N"]).stdout.trim().clone()
+	let p = tmp.join("p")
+	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	fs::write("nikaia.toml", p, "[package]\nname = \"three\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "comptime TOTAL: i64 = triple(14)\n\nfn main() throws {\n\tprintln(TOTAL)\n\tprintln(unrelated())\n}\n")
+	fs::write("src/other.nika", p, "pub fn triple(n: i64) -> i64 sync {\n\treturn n * 3\n}\n")
+	let head = "use std::text\nuse std::collections\n\npub fn unrelated() -> i64 {\n\treturn "
+	fs::write("src/imports.nika", p, f"{head}{fresh} - {fresh} + 7\n}}\n")
+	let out = process::run(nikaia, ["run"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	println(f"{out.stdout.trim()} (exit {out.code})")
+	if out.code != 0 {
+		eprintln(out.stderr)
+	}
+}

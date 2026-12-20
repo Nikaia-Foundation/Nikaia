@@ -463,12 +463,13 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
     for item in bodies.iter() {
         let item = *item;
         match &item.node {
-            Item::Fn { args, body, .. } => {
+            Item::Fn { args, config, body, .. } => {
                 let at = item.span.start as i64;
-                #[allow(unused_mut)] let mut walk = bounding_new::<nikaia_std::hash::Keyed>(args, body, collections::BTreeSet::new(), &context, program, words);
+                let params = walked_params(args, config);
+                #[allow(unused_mut)] let mut walk = bounding_new::<nikaia_std::hash::Keyed>(&params, body, collections::BTreeSet::new(), &context, program, words);
                 let mut found_checked: collections::BTreeMap<String, RulesChecked> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
                 let mut found_reads: collections::BTreeMap<String, collections::BTreeSet<i64>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
-                let found_held = rules_settle(&mut walk, args, body, &context, program, words, &mut *ask, &mut found_checked, &mut found_reads);
+                let found_held = rules_settle(&mut walk, &params, body, &context, program, words, &mut *ask, &mut found_checked, &mut found_reads);
                 rules_held_keep(context, &found_held, &found_reads);
                 rules_checked_keep(context, &found_checked);
                 let reads = rules_returns_read(body, &context, words);
@@ -480,7 +481,7 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
                     if got.reads == reads && got.rules == rules && fields_walked_same(got, &context) { seen = Some(got.clone()); }
                 }
                 if seen.is_none() {
-                    let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, args, body, &context, program, words, &mut *ask);
+                    let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, &params, body, &context, program, words, &mut *ask);
                     let mut fields_read: collections::BTreeMap<String, Range> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let proven = proven;
                     let mut absent: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let proven = proven;
                     for key in walk.assumed_read.iter() {
@@ -512,6 +513,13 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
         let bound = *bound;
         if !lost.contains(nikaia_std::index::as_text(&key)) { out.insert(nikaia_std::block::Text::from(key.to_string()), bound.clone()); }
     }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn walked_params(args: &[FnArg], config: &[ConfigParam]) -> Vec<FnArg> {
+    let mut out = args.copy_owned();
+    out.reserve(config.iter().size_hint().0); for setting in config.iter() { out.push(FnArg { name: setting.name, ty: setting.ty.clone(), mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: setting.default_span, attributes: vec![] }); }
     out
 }
 
