@@ -808,10 +808,13 @@ pub(crate) fn bounding_relations_push<__S0: nikaia_std::hash::Seed>(walk: &mut B
     }
 }
 
-pub(crate) fn bounds_action_range(body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<Range> {
+pub(crate) fn bounds_action_range(body: &Block, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<Range> { bounds_action_field_range(body, "", context, program, words, &mut *ask) }
+
+pub(crate) fn bounds_action_field_range(body: &Block, field: &str, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> Option<Range> {
     let none: Vec<FnArg> = vec![];
     let mut walk = bounding_new::<nikaia_std::hash::Keyed>(&none, body, bp_names(&nonnegative_locals(body), words), context, program, words);
     walk.return_ranging = true;
+    walk.return_field = nikaia_std::block::Text::from(field.to_string());
     bounds_rounds(&mut walk, &none, body, context, program, words, &mut *ask);
     if walk.return_unranged || walk.return_lost { return None; }
     if seek_block(body, &Seek::Unvisited(walk.return_seen.copy_owned()), words) { return None; }

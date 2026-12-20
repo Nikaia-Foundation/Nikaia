@@ -2619,7 +2619,7 @@ pub(crate) fn prover_bool_arm_fact(arena: &mut logic::TermArena, arm: &MatchArm,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn prover_pattern_names(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub fn prover_pattern_names(pattern: &MatchPattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     match pattern {
         MatchPattern::Path(segments) => { if segments.len() == 1 { out.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string())); } },
         MatchPattern::RestNamed(name) => {

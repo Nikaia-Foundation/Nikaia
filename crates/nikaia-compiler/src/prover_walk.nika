@@ -6013,7 +6013,7 @@ fn prover_bool_arm_fact(
 
 /// Every name a pattern may bind: a bare name counts, which binds again
 /// at worst a name the walk did not need.
-fn prover_pattern_names(
+pub fn prover_pattern_names(
 	pattern: ref MatchPattern,
 	words: ref winnow_grammar::InternerContext,
 	mut out: collections::BTreeSet[String],
