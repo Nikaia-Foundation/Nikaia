@@ -69,7 +69,7 @@ fn a_string_parameter_used_as_a_map_key_is_lent() {
 
 fn count(dna: ref String, k: i64) -> collections::HashMap[ref String, i64] {
     let mut counts: collections::HashMap[ref String, i64] = collections::HashMap()
-    for i in 0..<dna.len() - k + 1 {
+    for i in 0..<dna.bytes.len() - k + 1 {
         let fragment = dna.bytes[i..<i + k].text() catch {
             continue
         }
@@ -79,7 +79,7 @@ fn count(dna: ref String, k: i64) -> collections::HashMap[ref String, i64] {
 }
 
 fn report(dna: ref String, fragment: TEXT) throws {
-    let counts = count(dna, fragment.len())
+    let counts = count(dna, fragment.bytes.len())
     let n = counts.get(fragment) ?? 0
     println(f"{n}\t{fragment}")
 }
@@ -218,7 +218,7 @@ fn a_string_option_the_body_only_reads_is_lent() {
     let program = "fn join(words: ref Vec[String]; sep: TEXT = \" \") -> String {\n\
                    \x20   let mut out = \"\"\n\
                    \x20   for w in words {\n\
-                   \x20       if out.len() > 0 {\n\
+                   \x20       if !out.is_empty() {\n\
                    \x20           out = f\"{out}{sep}\"\n\
                    \x20       }\n\
                    \x20       out = f\"{out}{w}\"\n\
@@ -374,7 +374,7 @@ fn ref_string_at_the_c_boundary_is_no_warning() {
 fn ref_string_in_a_variant_payload_is_a_warning() {
     let written = "enum Tok {\n    Word(ref String),\n    Num(i64),\n}\n\n\
                    fn first(line: String) -> Tok {\n\
-                   \x20   if line.len() == 0 {\n        return Tok::Num(0)\n    }\n\
+                   \x20   if line.is_empty() {\n        return Tok::Num(0)\n    }\n\
                    \x20   return Tok::Word(line.trim())\n}\n\n\
                    fn main() throws {\n\
                    \x20   match first(f\" hi {1} \") {\n\

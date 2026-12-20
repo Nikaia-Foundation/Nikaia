@@ -678,7 +678,7 @@ fn a_lambdas_return_and_last_value_that_disagree_are_refused() {
     let outer = "fn apply(f: fn(i64) -> String, x: i64) -> String { return f(x) }\n\
          fn g() -> i64 {\n\
          \x20   let s = apply(fn(x) { return \"a\" }, 1)\n\
-         \x20   return s.len() as i64\n\
+         \x20   return s.bytes.len() as i64\n\
          }\n\
          fn main() throws {\n\
          \x20   println(f\"{g()}\")\n\
