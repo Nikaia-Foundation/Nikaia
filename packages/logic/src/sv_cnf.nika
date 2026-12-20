@@ -27,6 +27,10 @@
 // * **Quotients** by a positive constant are read by `lg_linear` as the
 //   fresh column `quot#place`, and their definitions (`lg_quotient`) join the
 //   query as further facts.
+// * **Bits** (ADR-solver-bv-v1 D2): an atom over one column `|sv!|p:...`,
+//   a bit of a bit-vector, is a definition atom too: the SAT core decides
+//   it, the theory takes no column and no bound for it, and `sv_smt` writes
+//   its value into the model.
 //
 // A literal while it is built is an `i64`: `-1` true, `-2` false, else the
 // literal of `sv_proof.nika`.
@@ -161,10 +165,18 @@ impl SvTseitin {
 			return sv_lit(known, false) as i64
 		}
 		let a = self.atoms.len().checked_u32() ?? return null
+		let bit = self.bit(normal)
 		self.atoms.push(SvAtom { row: normal, rel: SvRel::Le })
-		self.definition.push(false)
+		self.definition.push(bit)
 		self.known.insert(key, a)
 		return sv_lit(a, false) as i64
+	}
+
+	/// Whether `row` is over one bit of a bit-vector, a column `|sv!|p:...`
+	/// (ADR-solver-bv-v1 D2): its atom is a definition, which the SAT core
+	/// decides alone and the theory never sees.
+	fn bit(ref self, row: ref SvRow) -> bool {
+		return row.cols.len() == 1 && self.vars.names[row.cols[0] as i64].starts_with("|sv!|p:")
 	}
 
 	/// Whether `row` mentions a real variable.
@@ -908,4 +920,48 @@ test "a query refuted by its clauses alone is unsat and its log checks" {
 	assert(answer == SvSatAnswer::Unsat)
 	let v = sv_check(cnf.query, s.book.log.steps)
 	assert(v.ok)
+}
+
+/// A bit of a bit-vector (ADR-solver-bv-v1 D2): `p0 >= 1 ∨ p1 >= 1` with
+/// `¬(p0 >= 1)` over the bit columns `|sv!|p:x#0` and `|sv!|p:x#1` gives two
+/// definition atoms, no fast path takes them, and the model the search
+/// answers carries each bit's SAT value, 0 and 1.
+test "a bit atom is a definition the SAT core decides, its value in the model" {
+	let mut t = TermArena::empty()
+	let p0 = t.var("|sv!|p:x#0")
+	let p1 = t.var("|sv!|p:x#1")
+	let one = t.int(1)
+	let b0 = t.ge(p0, one)
+	let b1 = t.ge(p1, one)
+	let either = t.or([b0, b1])
+	let not_b0 = t.not(b0)
+	let no = t.boolean(false)
+	let mut why = lg_why()
+	let cnf = sv_cnf(t, [either, not_b0], no, why) ?? {
+		assert(false)
+		return
+	}
+	assert(cnf.definition == [true, true])
+	let reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let run = sv_smt_engine_set(
+		t,
+		[either, not_b0],
+		no,
+		lg_budget(),
+		"simplex",
+		reals,
+		"stages=search",
+	)
+		?? {
+			assert(false)
+			return
+		}
+	assert(run.path == "")
+	match run.driven {
+		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			assert((model.values.get("|sv!|p:x#0") ?? -1) == 0)
+			assert((model.values.get("|sv!|p:x#1") ?? -1) == 1)
+		},
+		else => assert(false),
+	}
 }
