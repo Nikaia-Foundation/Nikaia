@@ -6,30 +6,30 @@ use std::io
 use std::process
 
 fn main() throws {
-	let mut plain = process::spawn("sh", ["-c", "echo out; echo err >&2; cat"])
+	let mut plain = process::command("sh", ["-c", "echo out; echo err >&2; cat"]).spawn()
 	let id = plain.id()
 	let said = plain.wait()
 	println(f"defaults: id>0={id > 0} stdout={said.stdout.trim()} stderr={said.stderr.trim()}")
 
-	let mut moved = process::spawn("pwd", []; dir: "/")
+	let mut moved = process::command("pwd", []).dir("/").spawn()
 	println(f"dir: {moved.wait().stdout.trim()}")
 
-	let mut set = process::spawn("sh", ["-c", "echo $NIKAIA_SPAWN_A"]; env: [("NIKAIA_SPAWN_A", "set")])
+	let mut set = process::command("sh", ["-c", "echo $NIKAIA_SPAWN_A"]).env("NIKAIA_SPAWN_A", "set").spawn()
 	println(f"env: {set.wait().stdout.trim()}")
 
-	let mut removed = process::spawn("sh", ["-c", "echo [$HOME]"]; env_remove: ["HOME"])
+	let mut removed = process::command("sh", ["-c", "echo [$HOME]"]).env_remove("HOME").spawn()
 	println(f"env_remove: {removed.wait().stdout.trim()}")
 
-	let mut cleared = process::spawn("/usr/bin/env", []; env_clear: true, env: [("ONLY", "this")])
+	let mut cleared = process::command("/usr/bin/env", []).env_clear().env("ONLY", "this").spawn()
 	println(f"env_clear: {cleared.wait().stdout.trim()}")
 
-	let mut fed = process::spawn("cat", []; stdin: process::Input::Text("fed in\n"))
+	let mut fed = process::command("cat", []).stdin(process::Input::Text("fed in\n")).spawn()
 	println(f"stdin: {fed.wait().stdout.trim()}")
 
-	let mut shown = process::spawn("sh", ["-c", "echo inherited out"]; stdout: process::Stream::Inherited)
+	let mut shown = process::command("sh", ["-c", "echo inherited out"]).stdout(process::Stream::Inherited).spawn()
 	println(f"stdout: [{shown.wait().stdout}]")
 
-	let mut split = process::spawn("sh", ["-c", "echo kept; echo gone >&2"]; stderr: process::Stream::Discarded)
+	let mut split = process::command("sh", ["-c", "echo kept; echo gone >&2"]).stderr(process::Stream::Discarded).spawn()
 	let both = split.wait()
 	println(f"stderr: {both.stdout.trim()} [{both.stderr}]")
 
@@ -45,7 +45,7 @@ fn empty() -> String {
 }
 
 fn tried(name: String) -> String throws {
-	let mut child = process::spawn("sh", []; env: [(name, "x")]) catch {
+	let mut child = process::command("sh", []).env(name, "x").spawn() catch {
 		match error {
 			io::IoError::Other(m) => return f"Other {m}",
 			else => return "other",

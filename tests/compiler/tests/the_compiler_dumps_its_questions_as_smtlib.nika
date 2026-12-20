@@ -21,13 +21,13 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"dumped\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, "fn step(n: i64) -> i64 sync {\n\tif n > 0 && n < 10 {\n\t\tassert(n + 1 > 1)\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(3))\n}\n")
-	let built = process::run(nikaia, ["build", "--no-cache"]; dir: tmp.path().to_text(), env: [("NIKAIA_DUMP_QUERIES", f"{tmp.path().to_text()}/dump")])
+	let built = process::command(nikaia, ["build", "--no-cache"]).dir(tmp.path().to_text()).env("NIKAIA_DUMP_QUERIES", f"{tmp.path().to_text()}/dump").run()
 	println(f"built: {built.stderr.contains("error") == false}")
 	// Each file in the order of its name, a SHA-256 key: whether it is one,
 	// then the file.
-	let shown = process::run("sh", ["-c", "for f in dump/*.smt2; do echo \"named by a key: $(basename $f .smt2 | grep -cE '^[0-9a-f]{64}$')\"; cat $f; done"]; dir: tmp.path().to_text())
+	let shown = process::command("sh", ["-c", "for f in dump/*.smt2; do echo \"named by a key: $(basename $f .smt2 | grep -cE '^[0-9a-f]{64}$')\"; cat $f; done"]).dir(tmp.path().to_text()).run()
 	print(shown.stdout)
 }

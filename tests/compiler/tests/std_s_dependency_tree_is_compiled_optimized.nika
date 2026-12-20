@@ -10,7 +10,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -20,7 +20,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let root = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{root}/p/src", f"{root}/lonely/src"])
+	process::command("mkdir", ["-p", f"{root}/p/src", f"{root}/lonely/src"]).run()
 	let lonely = tmp.join("lonely")
 	fs::write("Cargo.toml", lonely, "[package]\nname = \"lonely\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
 	fs::write("src/lib.rs", lonely, "pub fn one() -> i64 {\n    1\n}\n")
@@ -31,11 +31,10 @@ fn main() throws {
 		"[package]\nname = \"plain\"\nversion = \"0.1.0\"\n\n[dependencies]\nlonely = { type = \"rust\", path = \"../lonely\" }\n",
 	)
 	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"built\")\n}\n")
-	let built = process::run(
+	let built = process::command(
 		toolchain(),
-		["build"]; dir: p.path().to_text(),
-		env: [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never")],
-	)
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("CARGO_TERM_COLOR", "never").run()
 	println(f"built: {built.code}")
 	if built.code != 0 {
 		eprintln(built.stderr)

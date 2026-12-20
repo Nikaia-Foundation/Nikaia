@@ -1,7 +1,7 @@
 -- a covered read and two uncovered ones, lowered
     fs::read_to_string is trusted (files)
     process::Child::wait is untrusted
-    process::spawn is untrusted
+    process::Command::spawn is untrusted
 -- the ledger
 [fn."config"]
 trusted = ["fs::read_to_string at p.nika:5 (files)"]

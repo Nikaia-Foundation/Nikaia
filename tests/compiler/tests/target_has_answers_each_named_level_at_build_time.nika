@@ -21,10 +21,10 @@ fn toolchain() -> String throws {
 fn main() throws {
     let nikaia = toolchain()
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"levels\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "use std::target\n\ncomptime CRC: bool = target::has(target::Instruction::Crc32c)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\ncomptime AVX: bool = target::has(target::Instruction::Avx2)\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\n\nfn main() throws {\n    println(f\"crc32c {CRC}, bmi2 {BMI}, avx2 {AVX}, byte lookup {LOOKUP}\")\n}\n")
-    let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+    let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
     let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
     let expected = [
         ("x86-64", "fpu", "crc32c false, bmi2 false, avx2 false, byte lookup false"),
@@ -37,7 +37,7 @@ fn main() throws {
             println(f"{level}: {line}")
             continue
         }
-        let out = process::run(nikaia, ["run", f"--cpu={level}"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+        let out = process::command(nikaia, ["run", f"--cpu={level}"]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
         if arch == "x86_64" {
             print(f"{level}: {out.stdout}")
             if out.code != 0 {

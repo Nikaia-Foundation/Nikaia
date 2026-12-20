@@ -19,18 +19,18 @@ fn root() -> String throws {
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
-	let ours = process::run(
+	let ours = process::command(
 		nikaia.clone(),
-		["run", "tools/self-hosting.nika", "--", "--share"]; dir: repo.clone(),
-	)
-	let python = process::run("python3", ["scripts/self_hosting.py", "--share"]; dir: repo.clone())
+		["run", "tools/self-hosting.nika", "--", "--share"],
+	).dir(repo).run()
+	let python = process::command("python3", ["scripts/self_hosting.py", "--share"]).dir(repo).run()
 	if ours.ok && python.ok && ours.stdout == python.stdout && ours.stdout.ends_with(" %\n") {
 		println("the share is the badge's")
 	} else {
 		println(f"tools/self-hosting.nika: {ours.stdout.trim()} {ours.stderr.trim()}")
 		println(f"scripts/self_hosting.py: {python.stdout.trim()} {python.stderr.trim()}")
 	}
-	let row = process::run(nikaia, ["run", "tools/self-hosting.nika", "--", "--tsv"]; dir: repo)
+	let row = process::command(nikaia, ["run", "tools/self-hosting.nika", "--", "--tsv"]).dir(repo).run()
 	let f: Vec[String] = row.stdout.trim().split("\t").collect()
 	if f.len() == 5 {
 		let nikaia_lines = text::parse_i64(f[3]) ?? 0

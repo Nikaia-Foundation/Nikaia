@@ -18,14 +18,14 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"lanes\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"src/main.nika",
 		tmp,
 		"use std::simd\n\nfn same(op: String, v: simd::Fixed[f64, 4], a: Array[f64, 4], b: Array[f64, 4]) -> String {\n    let mut out = f\"{op}\"\n    for i in 0..<4 {\n        let scalar = if op == \"add\" { a[i] + b[i] } else if op == \"sub\" { a[i] - b[i] } else if op == \"mul\" { a[i] * b[i] } else { a[i] / b[i] }\n        out = if f\"{v.lane(i)}\" == f\"{scalar}\" { f\"{out} =\" } else { f\"{out} {v.lane(i)}/{scalar}\" }\n    }\n    return out\n}\n\nfn main() throws {\n    let a: Array[f64, 4] = [0.1, -0.0, 1.0e308, 5.0e-324]\n    let b: Array[f64, 4] = [0.2, 0.0, 10.0, -7.25]\n    let x: simd::Fixed[f64, 4] = simd::Fixed::from(a)\n    let y: simd::Fixed[f64, 4] = simd::Fixed::from(b)\n    println(f\"{same(\"add\", x + y, a, b)}, {same(\"sub\", x - y, a, b)}, {same(\"mul\", x * y, a, b)}, {same(\"div\", x / y, a, b)}, {same(\"div\", y / x, b, a)}\")\n}\n",
 	)
-	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+	let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
 	let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
 	let line = "add = = = =, sub = = = =, mul = = = =, div = = = =, div = = = =\n"
 	for (level, mark) in [("x86-64", "fpu"), ("x86-64-v3", "avx2")] {
@@ -33,11 +33,10 @@ fn main() throws {
 			print(f"{level}: {line}")
 			continue
 		}
-		let out = process::run(
+		let out = process::command(
 			nikaia,
-			["run", f"--cpu={level}"]; dir: tmp.path().to_text(),
-			env: [("RUST_BACKTRACE", "0")],
-		)
+			["run", f"--cpu={level}"],
+		).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 		print(f"{level}: {out.stdout}")
 		if out.code != 0 {
 			println(f"exit {out.code}: {out.stderr}")

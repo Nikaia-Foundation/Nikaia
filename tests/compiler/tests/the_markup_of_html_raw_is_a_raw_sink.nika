@@ -18,7 +18,7 @@ fn said(nikaia: String, label: String, manifest: String, body: String) throws {
     fs::create_dir("src", root)
     fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
     fs::write("src/main.nika", root, f"use std::html\nuse std::io\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n")
-    let out = process::run(nikaia, ["check", "src/main.nika"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["check", "src/main.nika"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"-- {label}")
     println(f"exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {

@@ -20,7 +20,7 @@ fn said(nikaia: String, label: String, manifest: String, body: String, verb: Vec
     fs::write("src/main.nika", root, f"use std::io\nuse std::process\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n")
     let mut args = verb.clone()
     args.push("src/main.nika")
-    let out = process::run(nikaia, args; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, args).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"-- {label}")
     println(f"exit {out.code}")
     let mut listing = false
@@ -39,11 +39,11 @@ fn said(nikaia: String, label: String, manifest: String, body: String, verb: Vec
 fn main() throws {
     let nikaia = toolchain()
     let check: Vec[String] = ["check"]
-    said(nikaia, "stdin names the program", "", "    process::run(name, [])\n", check)
-    said(nikaia, "a literal program", "", "    process::run(\"vi\", [\"./\" + name])\n", check)
-    said(nikaia, "a match whose arms are literals", "", "    let p = match name { \"vim\" => \"vim\", \"nano\" => \"nano\", else => \"vi\", }\n    process::run(p, [])\n", check)
-    said(nikaia, "a match with an arm that is no literal", "", "    let p = match name { \"vim\" => \"vim\", else => name, }\n    process::run(p, [])\n", check)
-    said(nikaia, "[allow] untrusted-program", "[allow]\nuntrusted-program = true\n", "    process::run(name, [])\n", check)
-    said(nikaia, "--trust lists the key", "[allow]\nuntrusted-program = true\n", "    process::run(name, [])\n", ["check", "--trust"])
-    said(nikaia, "--trust with nothing allowed", "", "    process::run(\"vi\", [])\n", ["check", "--trust"])
+    said(nikaia, "stdin names the program", "", "    process::command(name, []).run()\n", check)
+    said(nikaia, "a literal program", "", "    process::command(\"vi\", [\"./\" + name]).run()\n", check)
+    said(nikaia, "a match whose arms are literals", "", "    let p = match name { \"vim\" => \"vim\", \"nano\" => \"nano\", else => \"vi\", }\n    process::command(p, []).run()\n", check)
+    said(nikaia, "a match with an arm that is no literal", "", "    let p = match name { \"vim\" => \"vim\", else => name, }\n    process::command(p, []).run()\n", check)
+    said(nikaia, "[allow] untrusted-program", "[allow]\nuntrusted-program = true\n", "    process::command(name, []).run()\n", check)
+    said(nikaia, "--trust lists the key", "[allow]\nuntrusted-program = true\n", "    process::command(name, []).run()\n", ["check", "--trust"])
+    said(nikaia, "--trust with nothing allowed", "", "    process::command(\"vi\", []).run()\n", ["check", "--trust"])
 }
