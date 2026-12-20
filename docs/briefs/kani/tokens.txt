@@ -1,0 +1,16 @@
+/home/user/Nikaia/docs/briefs/kani/issue-3869.md 35230675 198 34828882 281035 120368
+/home/user/Nikaia/docs/briefs/kani/issue-3671.md 1186351 16 1145441 32653 8227
+/home/user/Nikaia/docs/briefs/kani/issue-2554.md 5832503 87 5631615 148393 52329
+/home/user/Nikaia/docs/briefs/kani/issue-4038.md 6713468 105 6514285 153889 45100
+/home/user/Nikaia/docs/briefs/kani/issue-4039.md 1467031 15 1444132 14289 8580
+/home/user/Nikaia/docs/briefs/kani/qa/qa-task.md 5161025 68 5010546 111342 39001
+/home/user/Nikaia/docs/briefs/kani/issue-2725.md 1215574 12 1195498 13680 6372
+/home/user/Nikaia/docs/briefs/kani/issue-4122.md 952955 9 942798 6391 3748
+/home/user/Nikaia/docs/briefs/kani/issue-2727.md 5771298 88 5586579 138338 46211
+/home/user/Nikaia/docs/briefs/kani/issue-2732.md 2976055 49 2878858 78402 18703
+/home/user/Nikaia/docs/briefs/kani/issue-4029.md 3167178 43 3036274 95272 35546
+/home/user/Nikaia/docs/briefs/kani/issue-4121.md 2255779 49 2183779 53671 18241
+/home/user/Nikaia/docs/briefs/kani/issue-4167.md 2567981 41 2480565 71480 15854
+/home/user/Nikaia/docs/briefs/kani/issue-4168.md 310246 6 302956 6065 1213
+/home/user/Nikaia/docs/briefs/kani/issue-4208.md 2790941 40 2686988 84298 19577
+/home/user/Nikaia/docs/briefs/kani/issue-4209.md 1306151 26 1238683 56031 11385
