@@ -1,0 +1,5 @@
+/home/user/Nikaia/docs/briefs/alethe/issue-4258.md 25242870 146 24865485 256326 120781
+/home/user/Nikaia/docs/briefs/alethe/issue-4262.md 1172758 18 1145838 17086 9798
+/home/user/Nikaia/docs/briefs/alethe/qa/qa-task.md 376602 11 348874 25279 2427
+/home/user/Nikaia/docs/briefs/alethe/issue-4310.md 9046305 137 8790508 192021 63516
+/home/user/Nikaia/docs/briefs/alethe/qa/qa-task.md 192051 6 169462 21368 1209
