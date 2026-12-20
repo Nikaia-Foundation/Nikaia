@@ -1,0 +1,116 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/alethe/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 27 tests
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "a_parameter_no_precondition_bounds_names_its_gate" (tests/a_parameter_no_precondition_bounds_names_its_gate.nika) ... ok
+program "an_own_strategy_under_a_gate_sees_time_pass" (tests/an_own_strategy_under_a_gate_sees_time_pass.nika) ... ok
+program "async_gated_task_in_an_inner_block" (tests/async_gated_task_in_an_inner_block.nika) ... ok
+program "gate_full_dry_run" (tests/gate_full_dry_run.nika) ... FAILED
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+
+failures:
+
+--- program "gate_full_dry_run" (tests/gate_full_dry_run.nika)
+standard output (- expected, + printed):
+  …
+  clippy would run: cargo clippy --all-targets -- -D warnings
+  pre-push would run: nikaia run scripts/pre-push.nika
++ test would run: cargo test --workspace --profile fast --no-fail-fast -- --skip nikaia_test::the_compiler_test_package_passes_at_both_settings, and beside it target/fast/nikaia test --both-settings --project tests/compiler, then target/fast/nikaia test --project packages/logic-sound
+- test would run: cargo test --workspace --profile fast --no-fail-fast -- --skip nikaia_test::the_compiler_test_package_passes_at_both_settings, and beside it target/fast/nikaia test --both-settings --project tests/compiler
+  guards green part of the test step (--all)
+  Gate: dry-run
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/gate_full_dry_run.nika:10:8
+    |
+ 10 |     if exe.len() > 0 { return exe }
+    |        ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/gate_full_dry_run.nika:42:10
+    |
+ 42 |     case(nikaia.clone(), gate.clone(), tmp, "nothing changed", [])
+    |          ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/gate_full_dry_run.nika:52:10
+    |
+ 52 |     case(nikaia.clone(), gate.clone(), tmp, "a tools file and tests", ["--files", "tests/compiler/tests/bar.stderr", "--tests", "baz", "qux"])
+    |          ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/gate_full_dry_run.nika:53:10
+    |
+ 53 |     case(nikaia.clone(), gate.clone(), tmp, "the emitter", ["--files", "crates/nikaia/src/emit/mod.rs"])
+    |          ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/gate_full_dry_run.nika:54:10
+    |
+ 54 |     case(nikaia.clone(), gate.clone(), tmp, "the complete suite", ["--all"])
+    |          ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: This `.clone()` is the last use of `gate`: it copies `gate` only to drop it.
+   --> tests/gate_full_dry_run.nika:54:26
+    |
+ 54 |     case(nikaia.clone(), gate.clone(), tmp, "the complete suite", ["--all"])
+    |                          ^^^^^^^^^^^^
+    |
+    = note: Nothing reads `gate` after it, so it can be handed over itself.
+    = help: Hand `gate` itself: write `gate` for `gate.clone()`.
+
+test result: FAILED. 26 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+72a6acb69 ledgers: regenerate for the tree under test
+a2e210474 logic-sound: the st checker's 14 soundness claims stand at warn as their own package (ADR-270 D30)
+78e37b125 ADR-270 D30: the census's new class (structs, String, bool functions); the claims stand in packages/logic-sound at warn
+2b979fced tests: the logic test helper writes Alethe through lg_alethe_of, as lg_alethe_write is gone
+3d0479bc6 ledgers: regenerate for the tree under test
+c99f881dc logic: the st checker's 14 rules as pure sv_rule_<kind>; keeps: an arm's tail hands back its locals' keep, a keeping method is known by its receiver's type
+bc1ede6b5 views: a struct field whose type holds no view adds no reach, so NK2302 no longer blames what built it (ADR-views-v5 D5)
+cc54c032c logic: sv_meaning, the truth of an st checker entry under an assignment (ADR-270 D30)
+da9420b3a logic: the Alethe writer that solved a query again goes (lg_alethe_write)
+bcb71d41c tools/alethe: a book's R and S certificates over a dump, written as Alethe and checked by Carcara
+3585aa8fc logic: an R or S certificate written as Alethe, step by step (lg_alethe_of); a dumped question names its book key
+225d79ba4 ADR-270 D30: the checker proved sound by Nikaia's own prover, cross-checked
+0b681f69b docs: the Alethe lane (docs/briefs/alethe/, label alethe)
+
+Briefs and reports of this batch (docs/briefs/alethe/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/alethe/issue-4310.md
+/home/user/Nikaia/docs/briefs/alethe/issue-4310.md.report.md
