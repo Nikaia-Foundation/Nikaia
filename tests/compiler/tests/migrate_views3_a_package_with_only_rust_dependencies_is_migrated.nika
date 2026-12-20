@@ -1,4 +1,4 @@
-// Known defect: `nikaia migrate views-3` refuses a package whose only dependencies are Rust crates (#3721)
+// #3721: `nikaia migrate views-3` migrates a package whose only dependencies are Rust crates.
 // ADR-views-v5 D4: a package's files are migrated with their neighbours, and
 // only a Nikaia dependency's ledger is needed for that; a Rust crate
 // (`type = "rust"`, Part III 13.3) has no Nikaia ledger, so a package that
