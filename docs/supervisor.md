@@ -944,7 +944,10 @@ own driver run:
 * **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
   labelled `alethe`: every certificate of the proof books exported as Alethe
   and checked by Carcara in CI (ADR-270 D5, D6), first the `R` and `S`
-  certificates (#4258), then the `st` logs (#4259).
+  certificates (#4258), then the `st` logs (#4259); and the checker proved
+  sound by Nikaia's own prover (ADR-270 D30, owner 2026-12-20): each rule's
+  soundness a claim, the unproved claims the language's work list (#798,
+  #386), cross-checked by Carcara, Kani and a second verified kernel.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
