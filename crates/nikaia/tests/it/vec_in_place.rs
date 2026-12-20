@@ -33,7 +33,7 @@ fn run(purpose: &str, body: &str) -> String {
 fn retain_keeps_what_the_function_says_yes_to() {
     let out = run(
         "vec-retain",
-        "    let mut seen = 0\n    xs.retain fn(x) {\n        seen = seen + 1\n        x % 2 == 0\n    }\n    none.retain(fn(x) { x > 0 })\n    let mut words: Vec[String] = [\"ab\", \"c\", \"de\"]\n    words.retain(fn(w) { w.len() > 1 })\n    println(f\"{show(xs)} {seen} {show(none)} {words.len()} {words[1]}\")",
+        "    let mut seen = 0\n    xs.retain fn(x) {\n        seen = seen + 1\n        x % 2 == 0\n    }\n    none.retain(fn(x) { x > 0 })\n    let mut words: Vec[String] = [\"ab\", \"c\", \"de\"]\n    words.retain(fn(w) { w.bytes.len() > 1 })\n    println(f\"{show(xs)} {seen} {show(none)} {words.len()} {words[1]}\")",
     );
     assert_eq!(out, "[ 8 8 8 4 4 ] 8 [ ] 2 de\n");
 }

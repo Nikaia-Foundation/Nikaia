@@ -104,7 +104,7 @@ fn main() throws {
     let a = "a-b".scalars.filter(fn(c) { c != '-' }).count()
     let c = text.lines().filter(fn(l) { l != "port = 8080" }).count()
     let owned: Vec[String] = [f"a", f"bb"]
-    let d = owned.iter().filter(fn(s) { s.len() > 1 && s != "x" }).count()
+    let d = owned.iter().filter(fn(s) { s.bytes.len() > 1 && s != "x" }).count()
     let ps: Vec[P] = [P { x: 1 }, P { x: 5 }]
     let e = ps.iter().filter(fn(p) { p.x > 2 }).count()
     let mut h: collections::HashMap[String, i64] = collections::HashMap()
@@ -147,7 +147,7 @@ fn main() throws {
     let head = xs.iter().take_while fn(v) { v < 3 }.count()
     let rest = xs.iter().skip_while fn(v) { v < 4 }.count()
     let ss = ["a", "bb", "ccc"]
-    let s = ss.iter().filter fn(s) { s.len() > 1 }.count()
+    let s = ss.iter().filter fn(s) { s.bytes.len() > 1 }.count()
     let fs = [1.5, 2.5, 4.5]
     let f = fs.iter().filter fn(v) { v > 2.0 }.count()
     let us = [1, 2, 200]
