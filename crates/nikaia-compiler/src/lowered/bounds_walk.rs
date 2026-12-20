@@ -417,9 +417,10 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
             _ => { },
         }
     }
-    for _round in 0..2 { context.around.field_bounds = fields_round(context, &bodies, program, words, &mut *ask); }
+    let mut walked: collections::BTreeMap<i64, FieldsWalked> = collections::BTreeMap::new();
+    for _round in 0..2 { context.around.field_bounds = fields_round(context, &bodies, program, words, &mut *ask, &mut walked); }
     for _round in 0..4 {
-        let found = fields_round(context, &bodies, program, words, &mut *ask);
+        let found = fields_round(context, &bodies, program, words, &mut *ask, &mut walked);
         let before = context.around.field_bounds.len() as i64;
         let mut kept: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
         for (key, bound) in context.around.field_bounds.iter() {
@@ -433,7 +434,29 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
     context.around.field_bounds.clear();
 }
 
-pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) -> collections::BTreeMap<String, Range> {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct FieldsWalked {
+    pub(crate) fields_read: collections::BTreeMap<String, Range>,
+    pub(crate) absent: collections::BTreeSet<String>,
+    pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
+    pub(crate) rules: Vec<BoundsRule>,
+    pub(crate) fields: collections::BTreeMap<String, Range>,
+    pub(crate) fields_lost: collections::BTreeSet<String>,
+    pub(crate) questions: Vec<String>,
+}
+
+#[inline(always)]
+pub(crate) fn fields_walked_same(got: &FieldsWalked, context: &BoundsContext) -> bool {
+    for (key, bound) in got.fields_read.iter() {
+        let bound = *bound;
+        let now = match context.around.field_bounds.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if *now != bound { return false; }
+    }
+    for key in got.absent.iter() { if context.around.field_bounds.contains_key(nikaia_std::index::as_text(&key)) { return false; } }
+    true
+}
+
+pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool, walked: &mut collections::BTreeMap<i64, FieldsWalked>) -> collections::BTreeMap<String, Range> {
     let mut written: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
     rules_held_clear(context);
@@ -441,16 +464,44 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
         let item = *item;
         match &item.node {
             Item::Fn { args, body, .. } => {
-                let proven = bounds_aggressive(args, body, collections::BTreeSet::new(), &context, program, words, &mut *ask);
-                context.questions.extend(proven.questions.iter().cloned());
-                rules_held_keep(context, &proven.held, &proven.held_reads);
-                rules_checked_keep(context, &proven.checked);
-                for (key, bound) in proven.fields.iter() {
+                let at = item.span.start as i64;
+                #[allow(unused_mut)] let mut walk = bounding_new::<nikaia_std::hash::Keyed>(args, body, collections::BTreeSet::new(), &context, program, words);
+                let mut found_checked: collections::BTreeMap<String, RulesChecked> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
+                let mut found_reads: collections::BTreeMap<String, collections::BTreeSet<i64>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut walk = walk;
+                let found_held = rules_settle(&mut walk, args, body, &context, program, words, &mut *ask, &mut found_checked, &mut found_reads);
+                rules_held_keep(context, &found_held, &found_reads);
+                rules_checked_keep(context, &found_checked);
+                let reads = rules_returns_read(body, &context, words);
+                let rules = walk.rules.copy_owned();
+                let fresh = context.trace.is_empty();
+                let mut seen: Option<FieldsWalked> = None;
+                if fresh && walked.contains_key(&at) {
+                    let got = match walked.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if got.reads == reads && got.rules == rules && fields_walked_same(got, &context) { seen = Some(got.clone()); }
+                }
+                if seen.is_none() {
+                    let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, args, body, &context, program, words, &mut *ask);
+                    let mut fields_read: collections::BTreeMap<String, Range> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let proven = proven;
+                    let mut absent: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let proven = proven;
+                    for key in walk.assumed_read.iter() {
+                        let bound = match context.around.field_bounds.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => {
+                            absent.insert(nikaia_std::block::Text::from(key.to_string()));
+                            continue;
+                        } };
+                        fields_read.insert(nikaia_std::block::Text::from(key.to_string()), bound.clone());
+                    }
+                    let made = FieldsWalked { fields_read, absent, reads: reads.copy_owned(), rules: rules.copy_owned(), fields: proven.fields.copy_owned(), fields_lost: proven.fields_lost.copy_owned(), questions: proven.questions.copy_owned() };
+                    if fresh { walked.insert(at, made.clone()); }
+                    seen = Some(made);
+                }
+                let last = match seen { Some(__nikaia_value) => __nikaia_value, None => continue };
+                context.questions.extend(last.questions.iter().cloned());
+                for (key, bound) in last.fields.iter() {
                     let bound = *bound;
                     let was = written.get(nikaia_std::index::as_text(&key));
                     if was.is_some() { written.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::index::or(was, || Range::open()).join(&bound.clone())); } else { written.insert(nikaia_std::block::Text::from(key.to_string()), bound.clone()); }
                 }
-                lost.extend(proven.fields_lost.iter().cloned());
+                lost.extend(last.fields_lost.iter().cloned());
             },
             _ => { },
         }
