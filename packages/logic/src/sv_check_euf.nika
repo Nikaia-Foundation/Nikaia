@@ -1,0 +1,197 @@
+// packages/logic/src/sv_check_euf.nika
+//
+// **The checker's congruence rule** (ADR-solver-euf-v1 D2): a step
+// `EufClause(lits)` holds when the columns of every negated two-column
+// equality of `lits`, merged and closed under congruence over the query's
+// function applications, put the two columns of some positive two-column
+// equality of `lits` in one class. The closure starts empty for every step;
+// an atom with a constant or more than two columns is ignored. Kept apart
+// from `sv_check.nika`, which stays under 1 500 lines (ADR-270 D5).
+
+use std::collections
+
+/// The two columns of atom `a` where it is a two-column equality
+/// `k·x - k·y = 0`, else `null`.
+fn sv_euf_sides(atoms: ref Vec[SvAtom], a: i64) -> (u32, u32)? {
+	if a >= atoms.len() {
+		return null
+	}
+	let atom = atoms[a]
+	if atom.rel != SvRel::Eq || atom.row.constant != 0 || atom.row.cols.len() != 2 {
+		return null
+	}
+	let k = atom.row.ks[0]
+	if k == 0 || atom.row.ks[1] != 0 - k {
+		return null
+	}
+	return (atom.row.cols[0], atom.row.cols[1])
+}
+
+/// The class of column `c` in the union-find `up`.
+fn sv_euf_find(up: ref Vec[i64], c: i64) -> i64 {
+	let mut at = c
+	while up[at] != at {
+		at = up[at]
+	}
+	return at
+}
+
+/// `""` where the clause `lits` holds by congruence over `apps`, else why
+/// not; `columns` is how many columns there are.
+fn sv_check_euf(
+	atoms: ref Vec[SvAtom],
+	apps: ref Vec[SvApp],
+	columns: u32,
+	lits: ref Vec[u32],
+) -> String {
+	let n = columns as i64
+	let mut up: Vec[i64] = []
+	while up.len() < n {
+		up.push(up.len())
+	}
+	for app in apps {
+		if app.col >= columns {
+			return f"application column {app.col} does not exist"
+		}
+		for c in app.args {
+			if c >= columns {
+				return f"argument column {c} does not exist"
+			}
+		}
+	}
+	for l in lits {
+		if l % 2 == 1 {
+			match sv_euf_sides(atoms, (l / 2) as i64) {
+				null => {},
+				(x, y) => {
+					let rx = sv_euf_find(up, x as i64)
+					let ry = sv_euf_find(up, y as i64)
+					if rx != ry {
+						up[rx] = ry
+					}
+				},
+			}
+		}
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for app in apps {
+			let mut key = f"{app.func}"
+			for c in app.args {
+				key = f"{key},{sv_euf_find(up, c as i64)}"
+			}
+			let mine = sv_euf_find(up, app.col as i64)
+			match seen.get(key) {
+				null => {
+					seen.insert(key, mine)
+				},
+				other => {
+					let theirs = sv_euf_find(up, other)
+					if theirs != mine {
+						up[mine] = theirs
+						changed = true
+					}
+				},
+			}
+		}
+	}
+	for l in lits {
+		if l % 2 == 0 {
+			match sv_euf_sides(atoms, (l / 2) as i64) {
+				null => {},
+				(x, y) => {
+					if sv_euf_find(up, x as i64) == sv_euf_find(up, y as i64) {
+						return ""
+					}
+				},
+			}
+		}
+	}
+	return "no equality of the clause follows by congruence from its negated ones"
+}
+
+// --- Tests: clauses by congruence accepted, ones that do not follow
+// rejected ---
+
+// The equality `x_a - x_b = 0`.
+fn sv_euf_test_eq(a: u32, b: u32) -> SvAtom {
+	let row = if a < b {
+		SvRow { cols: [a, b], ks: [1, -1], constant: 0 }
+	} else {
+		SvRow { cols: [b, a], ks: [-1, 1], constant: 0 }
+	}
+	return SvAtom { row: row, rel: SvRel::Eq }
+}
+
+// Columns x0, y1, f(x)2, f(y)3, g(f(x))4, g(f(y))5; atoms `x = y`,
+// `f(x) = f(y)`, `g(f(x)) = g(f(y))`, `f(x) = y`; the clauses `x = y` and
+// the negation of atom `goal`.
+fn sv_euf_test_query(goal: u32, apps: bool) -> SvQuery {
+	let mut table: Vec[SvApp] = []
+	if apps {
+		table = [
+			SvApp { col: 2, func: 0, args: [0] },
+			SvApp { col: 3, func: 0, args: [1] },
+			SvApp { col: 4, func: 1, args: [2] },
+			SvApp { col: 5, func: 1, args: [3] },
+		]
+	}
+	return SvQuery {
+		atoms: [
+			sv_euf_test_eq(0, 1),
+			sv_euf_test_eq(2, 3),
+			sv_euf_test_eq(4, 5),
+			sv_euf_test_eq(2, 1),
+		],
+		clauses: [[sv_lit(0, false)], [sv_lit(goal, true)]],
+		columns: 6,
+		reals: [],
+		xors: [],
+		apps: table,
+	}
+}
+
+// The refutation: both inputs, the clause `x != y ∨ goal` by congruence,
+// the empty clause by unit propagation.
+fn sv_euf_test_log(query: ref SvQuery, goal: u32) -> SvLog {
+	let mut log = sv_log(query) ?? SvLog {
+		steps: sv_steps(),
+		entries: 0,
+		atoms: 0,
+		columns: 0,
+		limit: 0,
+		walk: sv_assumes(),
+	}
+	let a = log.input(0)
+	let b = log.input(1)
+	let e = log.euf_clause([sv_lit(0, true), sv_lit(goal, false)])
+	log.learn([], [a, b, e])
+	return log
+}
+
+test "a clause by congruence is checked" {
+	let mut out: String = ""
+	let one = sv_euf_test_query(1, true)
+	out = out + sv_check_test_report("f(x) = f(y) from x = y", one, sv_euf_test_log(one, 1))
+	let two = sv_euf_test_query(2, true)
+	out = out + sv_check_test_report("g(f(x)) = g(f(y)) from x = y", two, sv_euf_test_log(two, 2))
+	let wrong = sv_euf_test_query(3, true)
+	out = out + sv_check_test_report("f(x) = y from x = y", wrong, sv_euf_test_log(wrong, 3))
+	let bare = sv_euf_test_query(1, false)
+	out = out + sv_check_test_report("without applications", bare, sv_euf_test_log(bare, 1))
+	// Through the log's text and back.
+	let text = sv_log_text(sv_euf_test_log(two, 2).steps.list())
+	let read = sv_log_of(text) ?? []
+	let v = sv_check(two, sv_steps_of(read))
+	out = out + f"{text}: {if v.ok { "accepted" } else { v.reason }}\n"
+	let expected = [
+		"f(x) = f(y) from x = y: accepted (4 steps)",
+		"g(f(x)) = g(f(y)) from x = y: accepted (4 steps)",
+		"f(x) = y from x = y: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones",
+		"without applications: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones",
+		"sv:i0,i1,E1.4,l/0.1.2: accepted",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
