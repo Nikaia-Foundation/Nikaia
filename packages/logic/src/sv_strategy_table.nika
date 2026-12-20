@@ -9,5 +9,5 @@
 
 /// The table's rows.
 fn sv_strategy_table() -> String {
-	return "c-lin-big-sparse search[cut_kind=cg]>walk>search[cut_kind=cg]\nc-lin-small-dense search>search[cut_kind=cg]\nd-lin-small-sparse hermite>walk@100>search@250>search[theory=fm]\n"
+	return "c-lin-big-sparse search[cut_kind=cg]>walk>search[cut_kind=cg]\nc-lin-small-dense search>search[cut_kind=cg]\nd-lin-small-sparse hermite>walk@100>search@250\n"
 }
