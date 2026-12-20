@@ -1,0 +1,28 @@
+// **`here` consumes nothing, in a lexical rule too** (Part II 10.8,
+// ADR-grammar-syntax-v1 D16, #3485): `until(" ") p:here " "` in an upper-case
+// rule, which skips no whitespace, leaves the space for the literal after it.
+// Before, the rule `here` lowered to skipped whitespace at its start and took
+// the space, so the literal failed. Over text and over a `Bytes`.
+
+grammar Words {
+	entry rule all -> String = w:W* -> { w.join(",") }
+	rule W -> String = s:until(" ") p:here " " -> { f"{s}@{p.bytes()}" }
+}
+
+grammar Raw {
+	entry rule all -> String = w:W* -> { w.join(",") }
+	rule W -> String = b:bytes(until(" ")) p:here " " -> { f"{b.len()}@{p}" }
+}
+
+fn bytes_of(text: String) -> Bytes {
+	let mut all: Vec[u8] = []
+	for b in text.bytes() {
+		all.push(b)
+	}
+	return Bytes(all)
+}
+
+fn main() throws {
+	println(Words::all("ab cde f ") catch { "refused" })
+	println(Raw::all(bytes_of("ab cde f ")) catch { "refused" })
+}

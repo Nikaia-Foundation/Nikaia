@@ -80,8 +80,12 @@ fn emit_count_rule() -> String {
 	return "__nikaia_count"
 }
 
+/// The template rule `here` lowers to (ADR-grammar-syntax-v1 D16): upper case,
+/// so the backend reads it as a lexical rule, which skips no whitespace at its
+/// start. `here` consumes nothing (Part II 10.8): a lower-case name took the
+/// `"\n"` of `until("\n") p:here "\n"` (#3485).
 fn emit_here_rule() -> String {
-	return "__nikaia_here"
+	return "NIKAIA_HERE"
 }
 
 /// The template rule `same_line` lowers to (ADR-grammar-syntax-v1 D17): an `extern rule`
