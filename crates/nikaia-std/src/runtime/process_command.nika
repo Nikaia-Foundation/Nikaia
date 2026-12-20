@@ -27,6 +27,10 @@ pub struct Command {
 	stdout: process::Stream,
 	stderr: process::Stream,
 	group: bool,
+	/// How its parts are joined, `Join::Alone` for one program (D2).
+	how: Join,
+	/// The two parts of a joined command, none for one program.
+	steps: Vec[Command],
 }
 
 /// **`process::command(program, args)`** (D1): `program` with `args`, started
@@ -45,6 +49,8 @@ pub fn command(program: String, args: Vec[String]) -> Command sync {
 		stdout: process::Stream::Captured,
 		stderr: process::Stream::Captured,
 		group: false,
+		how: Join::Alone,
+		steps: [],
 	}
 }
 
@@ -161,6 +167,25 @@ impl Command {
 		next.group = on
 		return next
 	}
+
+	/// `.pipe(next)`: its standard output is `next`'s standard input, as a
+	/// shell's `|`; both run at once (D2). The whole fails where any part
+	/// does, a part ended by the next one closing its input aside (D4).
+	pub fn pipe(self, next: Command) -> Command sync {
+		return command_joined(self, Join::Pipe, next)
+	}
+
+	/// `.and(next)`: `next` runs after it has ended, only where it succeeded,
+	/// as a shell's `&&` (D2); the whole answers as the last that ran (D4).
+	pub fn and(self, next: Command) -> Command sync {
+		return command_joined(self, Join::And, next)
+	}
+
+	/// `.or(next)`: `next` runs after it has ended, only where it failed, as
+	/// a shell's `||` (D2, D4).
+	pub fn or(self, next: Command) -> Command sync {
+		return command_joined(self, Join::Or, next)
+	}
 }
 
 // **The three endings** (D3), as functions: `process.rs` makes each the
@@ -172,6 +197,10 @@ impl Command {
 /// failure (ADR-243 D2); it fails where the program cannot be started, a
 /// stream cannot be opened or what it wrote is not UTF-8.
 pub fn command_ran(c: ref Command) -> process::Output throws {
+	if c.how != Join::Alone {
+		let whole = command_settled(c)
+		return process::command_join(whole)
+	}
 	return process::command_run(
 		c.program,
 		c.args.clone(),
@@ -206,6 +235,11 @@ pub fn command_text(c: ref Command) -> String throws {
 /// `kill`, so one with a deadline starts nothing (`NK2731` refuses one
 /// written so).
 pub fn command_spawned(c: ref Command) -> process::Child sync throws {
+	if c.how != Join::Alone {
+		throw io::IoError::Other(
+			f"{c.program}: a joined command is not spawned yet; run it with `run` or `text`",
+		)
+	}
 	if c.within != null {
 		throw io::IoError::Other(
 			f"{c.program}: a spawned program has no deadline; end it with `kill`",
@@ -223,4 +257,158 @@ pub fn command_spawned(c: ref Command) -> process::Child sync throws {
 		c.stderr.clone(),
 		c.group,
 	)
+}
+
+// **Joined commands** (ADR-process-command-v1 D2, D4): `pipe`, `and` and
+// `or` make a whole of two parts. The whole's own links (a stream, a
+// directory, an environment, a deadline) are the whole's, as a shell's
+// `( a | b ) 2>/dev/null`; `command_settled` hands its directory and environment to
+// the parts before the platform call wires the streams and runs them
+// (`process::command_join`, ADR-platform-layer-v1). What a joined whole
+// answers is decided here: `command_piped_ok`, `command_piped`,
+// `command_runs_next` and `command_followed`, which the platform call asks.
+
+/// **How a whole's two parts are joined** (D2): not at all (one program), a
+/// pipe, `&&` or `||`.
+pub enum Join {
+	Alone,
+	Pipe,
+	And,
+	Or,
+}
+
+/// **A whole of `first` and `next`, joined `how`** (D2): it starts at
+/// `command`'s defaults, and a link after the join sets the whole's. Its
+/// name, for `ProcessError`, is the parts' as a shell writes them.
+fn command_joined(first: ref Command, how: Join, next: ref Command) -> Command sync {
+	let sign = match how {
+		Join::Pipe => "|",
+		Join::And => "&&",
+		else => "||",
+	}
+	let mut whole = command(f"{first.program} {sign} {next.program}", [])
+	whole.how = how
+	whole.steps = [first.clone(), next.clone()]
+	return whole
+}
+
+/// **Where a part starts** (D2): its own directory read from the whole's,
+/// as a shell's `cd` inside a group; an absolute one stays.
+fn command_inside(outer: ref String, inner: ref String) -> String sync {
+	if outer == "." || inner.starts_with("/") {
+		return inner.clone()
+	}
+	if inner == "." {
+		return outer.clone()
+	}
+	return f"{outer}/{inner}"
+}
+
+/// **A whole's directory, environment and process group handed to its
+/// parts** (D2, ADR-243 D5): a part's environment is the whole's, then its
+/// own (`env_clear`, `env_remove`, `env` in that order at each), so a name
+/// the part removes is gone even where the whole set it; a part that clears
+/// its environment keeps only its own. The streams and the deadline stay
+/// with the whole.
+fn command_settled(c: ref Command) -> Command sync {
+	if c.how == Join::Alone {
+		return c.clone()
+	}
+	let mut whole = c.clone()
+	let mut parts: Vec[Command] = []
+	for part in c.steps {
+		let mut given = part.clone()
+		given.dir = command_inside(c.dir, part.dir)
+		given.group = part.group || c.group
+		if !part.env_clear {
+			given.env_clear = c.env_clear
+			let mut removed = c.env_remove.clone()
+			let mut env: Vec[(String, String)] = []
+			for (name, value) in c.env {
+				if !part.env_remove.contains(name) {
+					env.push((name.clone(), value.clone()))
+				}
+			}
+			for name in part.env_remove {
+				removed.push(name.clone())
+			}
+			for (name, value) in part.env {
+				env.push((name.clone(), value.clone()))
+			}
+			given.env_remove = removed
+			given.env = env
+		}
+		parts.push(command_settled(given))
+	}
+	whole.steps = parts
+	return whole
+}
+
+/// **Whether a pipe succeeded** (D4, a shell's `pipefail`): both parts
+/// did, a first part ended by the next one closing its input (`broken`)
+/// counting as one that did.
+pub fn command_piped_ok(first_ok: bool, broken: bool, next_ok: bool) -> bool sync {
+	return (first_ok || broken) && next_ok
+}
+
+/// **What a pipe answers** (D4): `ok` as `command_piped_ok`; `code` the
+/// last part's that did not succeed; the standard output the last part's
+/// (the first's went into the pipe, `""` unless it was sent elsewhere); the
+/// captured standard error each part's in their order; both ran at once, so
+/// `elapsed` is the longer one, the processor times their sum.
+pub fn command_piped(
+	first: ref process::Output,
+	next: ref process::Output,
+	broken: bool,
+) -> process::Output sync {
+	let mut whole = next.clone()
+	whole.ok = command_piped_ok(first.ok, broken, next.ok)
+	if next.ok && !whole.ok {
+		whole.code = first.code
+	}
+	return command_summed(first, whole, false)
+}
+
+/// **Whether `next` runs after `first` ended** (D2): after a success for
+/// `and`, after a failure for `or`.
+pub fn command_runs_next(after_success: bool, first_ok: bool) -> bool sync {
+	return after_success == first_ok
+}
+
+/// **What `and` or `or` answers where both parts ran** (D4): the last
+/// part's `code` and `ok`, its captured output after the first's; the parts
+/// ran one after the other, so `elapsed` is their sum.
+pub fn command_followed(
+	first: ref process::Output,
+	next: ref process::Output,
+) -> process::Output sync {
+	return command_summed(first, next, true)
+}
+
+/// `last` with `first`'s captured output before its own, the times and the
+/// memory of both.
+fn command_summed(
+	first: ref process::Output,
+	last: ref process::Output,
+	after: bool,
+) -> process::Output sync {
+	let mut whole = last.clone()
+	whole.stdout = f"{first.stdout}{last.stdout}"
+	whole.stderr = f"{first.stderr}{last.stderr}"
+	whole.elapsed = if after {
+		first.elapsed + last.elapsed
+	} else if first.elapsed > last.elapsed {
+		first.elapsed
+	} else {
+		last.elapsed
+	}
+	whole.user_time = first.user_time + last.user_time
+	whole.system_time = first.system_time + last.system_time
+	let own = first.max_rss_kib ?? 0
+	let other = last.max_rss_kib ?? 0
+	if first.max_rss_kib != null && own > other {
+		whole.max_rss_kib = own
+	}
+	whole.timed_out = first.timed_out || last.timed_out
+	return whole
 }

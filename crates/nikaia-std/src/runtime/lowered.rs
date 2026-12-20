@@ -479,7 +479,7 @@ pub mod paths {
 }
 pub mod process_command {
     #[allow(unused_imports)]
-    pub use super::{Command, command, ProcessError, command_ran, command_text, command_spawned};
+    pub use super::{Command, command, ProcessError, command_ran, command_text, command_spawned, Join, command_piped_ok, command_piped, command_runs_next, command_followed};
 }
 pub mod raw_sinks {
     #[allow(unused_imports)]
@@ -585,4 +585,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8d2582ef743dd1b041b6eb002c9a40fded8a8567f0e696d825d04debe4869c5e";
+pub const LOWERED_DIGEST: &str = "e563d7eaef08ab7e88a4c8c3be25599945b666c6b2e657c41928bbcd549a9114";

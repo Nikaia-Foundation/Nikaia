@@ -8355,6 +8355,19 @@ keeps = ["args", "env", "env_remove", "stdin", "stdout", "stderr"]
 # No `touches` line (ADR-touch-kinds-v1 D6): the child can do anything.
 signature = "(program: ref String, args: Vec[String], dir: ref String, env: Vec[(String, String)], env_remove: Vec[String], env_clear: bool, stdin: process::Input, stdout: process::Stream, stderr: process::Stream, group: bool) -> process::Child"
 
+# **A joined command's platform call** (ADR-process-command-v1 D2, D4,
+# ADR-platform-layer-v1): its parts found, their streams opened and joined
+# by the platform's pipes, run (a pipe's parts at once, `and` / `or` one
+# after the other) and answered by `runtime/process_command.nika`'s rules.
+# `std`'s own.
+[fn."process::command_join"]
+pub = false
+panics = false
+throws = ["io::IoError"]
+provenance = "untrusted"
+# No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
+signature = "(whole: ref Command) -> process::Output"
+
 # --- `process::command`: a command as a value (ADR-process-command-v1) -------
 #
 # Written in Nikaia, `src/runtime/process_command.nika`; `process.rs`
@@ -8364,7 +8377,15 @@ signature = "(program: ref String, args: Vec[String], dir: ref String, env: Vec[
 [type."process::Command"]
 pub = true
 crosses = true
-fields = ["program: String", "args: Vec[String]", "dir: String", "env: Vec[(String, String)]", "env_remove: Vec[String]", "env_clear: bool", "within: time::Duration?", "stdin: process::Input", "stdout: process::Stream", "stderr: process::Stream", "group: bool"]
+fields = ["program: String", "args: Vec[String]", "dir: String", "env: Vec[(String, String)]", "env_remove: Vec[String]", "env_clear: bool", "within: time::Duration?", "stdin: process::Input", "stdout: process::Stream", "stderr: process::Stream", "group: bool", "how: process::Join", "steps: Vec[process::Command]"]
+
+# How a joined command's two parts are joined (D2): not at all (one
+# program), a pipe, `&&` or `||`. `std`'s own.
+[type."process::Join"]
+pub = false
+crosses = true
+compares = true
+variants = ["Alone", "Pipe", "And", "Or"]
 
 # `process::command(program, args)` (D1): `program` with `args`, ADR-243's
 # defaults (`dir` `.`, the caller's environment, input closed, both output
@@ -8480,6 +8501,30 @@ panics = false
 sync = true
 touches = []
 signature = "(ref self, on: bool) -> process::Command"
+
+# `.pipe(next)`: its standard output is `next`'s standard input, a shell's `|`; both run at once (D2, D4: the whole fails where any part does, one ended by the next closing its input aside).
+[fn."process::Command::pipe"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, next: ref process::Command) -> process::Command"
+
+# `.and(next)`: `next` runs after it, only where it succeeded, a shell's `&&` (D2, D4).
+[fn."process::Command::and"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, next: ref process::Command) -> process::Command"
+
+# `.or(next)`: `next` runs after it, only where it failed, a shell's `||` (D2, D4).
+[fn."process::Command::or"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, next: ref process::Command) -> process::Command"
 
 # **`.run()`** (D3): start it, wait for its end and hand back `code`, `ok`
 # and the captured streams, as `process::run` did (ADR-243 D2: a non-zero

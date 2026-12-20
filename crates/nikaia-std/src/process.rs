@@ -188,6 +188,8 @@ enum Sink {
     Inherited,
     Discarded,
     File(std::fs::File),
+    /// The writing end of a pipe to the next part of a joined command.
+    Pipe(std::io::PipeWriter),
 }
 
 /// The file at `path` opened for writing, at its end where `append`, else
@@ -253,6 +255,13 @@ impl Sink {
                 (Stdio::inherit(), twice.then(own), None)
             }
             Sink::Discarded => (Stdio::null(), twice.then(Stdio::null), None),
+            Sink::Pipe(pipe) => {
+                let second = match twice {
+                    true => Some(Stdio::from(pipe.try_clone().map_err(cloned)?)),
+                    false => None,
+                };
+                (Stdio::from(pipe), second, None)
+            }
             Sink::File(file) => {
                 let second = match twice {
                     true => Some(Stdio::from(file.try_clone().map_err(cloned)?)),
@@ -279,8 +288,12 @@ fn outputs(stdout: Stream, stderr: Stream) -> Result<Outputs, IoError> {
             "each output stream of a program is sent into the other".to_string(),
         ));
     }
-    let out = stdout.sink()?;
-    let err = stderr.sink()?;
+    outputs_of(stdout.sink()?, stderr.sink()?)
+}
+
+/// Both output streams opened, `None` for one that goes where the other
+/// goes; not both `None`.
+fn outputs_of(out: Option<Sink>, err: Option<Sink>) -> Result<Outputs, IoError> {
     Ok(match (out, err) {
         (Some(out), Some(err)) => {
             let (stdout, _, out) = out.stdio(true, false)?;
@@ -533,6 +546,12 @@ pub async fn command_run(
         crate::rt::io::beside(move || started(&found, &args, &dir, environment, within, streams))
             .await
             .map_err(|e| IoError::of(e, &named))?;
+    output_of(&named, finished)
+}
+
+/// What a program that ran answers (ADR-243 D2): its code, `ok` and both
+/// streams, which must be UTF-8.
+fn output_of(named: &str, finished: Ran) -> Result<Output, IoError> {
     // The bad line is a view of what the child wrote (ADR-not-text-v1 D1, D2).
     let not_text = |what: String, e: std::string::FromUtf8Error| {
         let at = e.utf8_error().valid_up_to();
@@ -554,6 +573,474 @@ pub async fn command_run(
         max_rss_kib: finished.waited.max_rss_kib,
         timed_out: finished.timed_out,
     })
+}
+
+// **Joined commands** (ADR-process-command-v1 D2, D4, ADR-platform-layer-v1):
+// a pipe between two children and a stream shared by several are the
+// platform's. `command_join` plans the whole first - every program found,
+// every environment checked, every file and pipe opened - so a whole that
+// cannot start starts nothing (ADR-243 D7); then runs it beside the task,
+// the two parts of a pipe at once, those of `and` and `or` one after the
+// other; then answers it. What a part answers, whether the next part of
+// `and` / `or` runs and what the whole answers are decided in Nikaia
+// (`runtime/process_command.nika`'s `command_piped_ok`, `command_runs_next`,
+// `command_piped`, `command_followed`).
+
+/// Where a part's standard input comes from where it sets none of its own.
+enum GivenIn {
+    Closed,
+    Inherited,
+    Read(std::io::PipeReader),
+    File(std::fs::File),
+}
+
+/// Where a part's output stream goes where it sets none of its own: a
+/// capture of the part's own (with a `Tee`'s file), the caller's stream,
+/// the null device, a file or a pipe, or where the other stream goes.
+enum Opened {
+    Captured(Option<std::fs::File>),
+    Inherited,
+    Discarded,
+    File(std::fs::File),
+    Pipe(std::io::PipeWriter),
+    Other,
+}
+
+/// What the whole hands each part.
+struct Given {
+    stdin: GivenIn,
+    stdout: Opened,
+    stderr: Opened,
+}
+
+fn cloned_handle(e: std::io::Error) -> IoError {
+    IoError::of(e, "a stream")
+}
+
+impl GivenIn {
+    fn try_clone(&self) -> Result<GivenIn, IoError> {
+        Ok(match self {
+            GivenIn::Closed => GivenIn::Closed,
+            GivenIn::Inherited => GivenIn::Inherited,
+            GivenIn::Read(pipe) => GivenIn::Read(pipe.try_clone().map_err(cloned_handle)?),
+            GivenIn::File(file) => GivenIn::File(file.try_clone().map_err(cloned_handle)?),
+        })
+    }
+
+    fn stdio(self) -> Stdio {
+        match self {
+            GivenIn::Closed => Stdio::null(),
+            GivenIn::Inherited => Stdio::inherit(),
+            GivenIn::Read(pipe) => Stdio::from(pipe),
+            GivenIn::File(file) => Stdio::from(file),
+        }
+    }
+}
+
+impl Opened {
+    /// `stream` opened for the slot `stdout` says; into itself is refused
+    /// (D2).
+    fn of(stream: Stream, stdout: bool) -> Result<Opened, IoError> {
+        Ok(match stream {
+            Stream::Captured => Opened::Captured(None),
+            Stream::Tee(path) => Opened::Captured(Some(written(path, false)?)),
+            Stream::Inherited => Opened::Inherited,
+            Stream::Discarded => Opened::Discarded,
+            Stream::File(path) => Opened::File(written(path, false)?),
+            Stream::Append(path) => Opened::File(written(path, true)?),
+            Stream::IntoStderr if stdout => Opened::Other,
+            Stream::IntoStdout if !stdout => Opened::Other,
+            Stream::IntoStdout | Stream::IntoStderr => {
+                return Err(IoError::Other(
+                    "a stream of a program is sent into itself".to_string(),
+                ));
+            }
+        })
+    }
+
+    fn try_clone(&self) -> Result<Opened, IoError> {
+        Ok(match self {
+            Opened::Captured(tee) => Opened::Captured(match tee {
+                Some(file) => Some(file.try_clone().map_err(cloned_handle)?),
+                None => None,
+            }),
+            Opened::Inherited => Opened::Inherited,
+            Opened::Discarded => Opened::Discarded,
+            Opened::File(file) => Opened::File(file.try_clone().map_err(cloned_handle)?),
+            Opened::Pipe(pipe) => Opened::Pipe(pipe.try_clone().map_err(cloned_handle)?),
+            Opened::Other => Opened::Other,
+        })
+    }
+
+    /// The stream as `outputs` takes it, `None` where the other one goes.
+    fn sink(self) -> Result<Option<Sink>, IoError> {
+        Ok(Some(match self {
+            Opened::Captured(tee) => piped(tee)?,
+            Opened::Inherited => Sink::Inherited,
+            Opened::Discarded => Sink::Discarded,
+            Opened::File(file) => Sink::File(file),
+            Opened::Pipe(pipe) => Sink::Pipe(pipe),
+            Opened::Other => return Ok(None),
+        }))
+    }
+}
+
+/// A whole planned: each part found, opened and wired.
+enum Plan {
+    Part(Box<PlannedPart>),
+    Joined {
+        /// `None` for a pipe, `Some(true)` for `and`, `Some(false)` for `or`.
+        and: Option<bool>,
+        first: Box<Plan>,
+        next: Box<Plan>,
+        within: Option<Duration>,
+        /// The whole's input text and the pipe its parts read it from.
+        feed: Option<(std::io::PipeWriter, String)>,
+    },
+}
+
+/// One program of a whole, ready to start.
+struct PlannedPart {
+    named: String,
+    found: PathBuf,
+    args: Vec<String>,
+    dir: String,
+    environment: Option<Vec<(OsString, OsString)>>,
+    within: Option<Duration>,
+    streams: Streams,
+}
+
+/// How a whole ran: each part's end, `None` for one the deadline left
+/// unstarted, and the next part of `and` / `or` only where it ran.
+enum Done {
+    Part {
+        named: String,
+        ran: Option<Ran>,
+    },
+    Joined {
+        and: Option<bool>,
+        first: Box<Done>,
+        next: Option<Box<Done>>,
+    },
+}
+
+/// `c`, whose links `settled` has handed to its parts, planned with what
+/// its whole gives it.
+fn planned(c: &Command, given: Given) -> Result<Plan, IoError> {
+    use crate::runtime::Join;
+    let and = match c.how {
+        Join::Alone => return planned_part(c, given),
+        Join::Pipe => None,
+        Join::And => Some(true),
+        Join::Or => Some(false),
+    };
+    let mut given = given;
+    let mut feed = None;
+    match &c.stdin {
+        Input::Closed => {}
+        Input::Inherited => given.stdin = GivenIn::Inherited,
+        Input::File(path) => {
+            let path = String::from(path.clone());
+            given.stdin =
+                GivenIn::File(std::fs::File::open(&path).map_err(|e| IoError::of(e, &path))?);
+        }
+        Input::Text(text) => {
+            let (pipe, writer) = std::io::pipe().map_err(|e| IoError::of(e, "a pipe"))?;
+            feed = Some((writer, String::from(text.clone())));
+            given.stdin = GivenIn::Read(pipe);
+        }
+    }
+    if c.stdout == Stream::IntoStderr && c.stderr == Stream::IntoStdout {
+        return Err(IoError::Other(
+            "each output stream of a program is sent into the other".to_string(),
+        ));
+    }
+    if c.stdout != Stream::Captured {
+        given.stdout = Opened::of(c.stdout.clone(), true)?;
+    }
+    if c.stderr != Stream::Captured {
+        given.stderr = Opened::of(c.stderr.clone(), false)?;
+    }
+    // Into the other stream: that one as the whole has it, or each part's
+    // own where the whole captures it.
+    if matches!(given.stdout, Opened::Other) && !matches!(given.stderr, Opened::Captured(_)) {
+        given.stdout = given.stderr.try_clone()?;
+    }
+    if matches!(given.stderr, Opened::Other) && !matches!(given.stdout, Opened::Captured(_)) {
+        given.stderr = given.stdout.try_clone()?;
+    }
+    let (first, next) = match (c.steps.first(), c.steps.get(1)) {
+        (Some(first), Some(next)) => (first, next),
+        _ => {
+            return Err(IoError::Other(format!(
+                "{}: a joined command without its two parts",
+                c.program
+            )));
+        }
+    };
+    let (first, next) = match and {
+        None => {
+            let (pipe, writer) = std::io::pipe().map_err(|e| IoError::of(e, "a pipe"))?;
+            let to_first = Given {
+                stdin: given.stdin,
+                stdout: Opened::Pipe(writer),
+                stderr: given.stderr.try_clone()?,
+            };
+            let to_next = Given {
+                stdin: GivenIn::Read(pipe),
+                stdout: given.stdout,
+                stderr: given.stderr,
+            };
+            (planned(first, to_first)?, planned(next, to_next)?)
+        }
+        Some(_) => {
+            let to_first = Given {
+                stdin: given.stdin.try_clone()?,
+                stdout: given.stdout.try_clone()?,
+                stderr: given.stderr.try_clone()?,
+            };
+            (planned(first, to_first)?, planned(next, given)?)
+        }
+    };
+    Ok(Plan::Joined {
+        and,
+        first: Box::new(first),
+        next: Box::new(next),
+        within: c.within,
+        feed,
+    })
+}
+
+/// One program of a whole: its own streams where it sets them, else what
+/// the whole gives it.
+fn planned_part(c: &Command, given: Given) -> Result<Plan, IoError> {
+    let named = String::from(c.program.clone());
+    let (found, environment) =
+        prepared(&c.program, c.env.clone(), c.env_remove.clone(), c.env_clear)?;
+    let (stdin, stdin_handle) = match &c.stdin {
+        Input::Closed => (Input::Closed, given.stdin.stdio()),
+        Input::Text(text) => (
+            Input::Text(crate::block::Text::from(String::from(text.clone()))),
+            Stdio::piped(),
+        ),
+        own => (Input::Closed, own.stdio()?),
+    };
+    if c.stdout == Stream::IntoStderr && c.stderr == Stream::IntoStdout {
+        return Err(IoError::Other(
+            "each output stream of a program is sent into the other".to_string(),
+        ));
+    }
+    let out = match c.stdout {
+        Stream::Captured => given.stdout,
+        ref own => Opened::of(own.clone(), true)?,
+    };
+    let err = match c.stderr {
+        Stream::Captured => given.stderr,
+        ref own => Opened::of(own.clone(), false)?,
+    };
+    let outputs = match (out.sink()?, err.sink()?) {
+        (None, None) => {
+            return Err(IoError::Other(
+                "each output stream of a program is sent into the other".to_string(),
+            ));
+        }
+        (out, err) => outputs_of(out, err)?,
+    };
+    Ok(Plan::Part(Box::new(PlannedPart {
+        named,
+        found,
+        args: c.args.iter().map(|arg| String::from(arg.clone())).collect(),
+        dir: String::from(c.dir.clone()),
+        environment,
+        within: c.within,
+        streams: Streams {
+            stdin,
+            stdin_handle,
+            outputs,
+            group: c.group,
+        },
+    })))
+}
+
+/// The sooner of two deadlines.
+fn sooner(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The plan run beside the task, to the end of every part it starts.
+fn ran_plan(plan: Plan, deadline: Option<Instant>) -> Result<Done, IoError> {
+    match plan {
+        Plan::Part(part) => {
+            let PlannedPart {
+                named,
+                found,
+                args,
+                dir,
+                environment,
+                within,
+                streams,
+            } = *part;
+            let deadline = sooner(deadline, within.map(|span| Instant::now() + span));
+            let within = match deadline {
+                Some(at) => match at.checked_duration_since(Instant::now()) {
+                    Some(left) if !left.is_zero() => Some(left),
+                    _ => return Ok(Done::Part { named, ran: None }),
+                },
+                None => None,
+            };
+            let ran = started(&found, &args, &dir, environment, within, streams)
+                .map_err(|e| IoError::of(e, &named))?;
+            Ok(Done::Part {
+                named,
+                ran: Some(ran),
+            })
+        }
+        Plan::Joined {
+            and,
+            first,
+            next,
+            within,
+            feed,
+        } => {
+            let deadline = sooner(deadline, within.map(|span| Instant::now() + span));
+            let writer = feed.map(|(mut pipe, text)| {
+                std::thread::spawn(move || {
+                    let _ = pipe.write_all(text.as_bytes());
+                })
+            });
+            let done = match and {
+                None => std::thread::scope(|scope| {
+                    let beside = scope.spawn(move || ran_plan(*first, deadline));
+                    let next = ran_plan(*next, deadline);
+                    let first = beside.join().unwrap_or_else(|_| {
+                        Err(IoError::Other("a part of a pipe panicked".to_string()))
+                    });
+                    Ok(Done::Joined {
+                        and,
+                        first: Box::new(first?),
+                        next: Some(Box::new(next?)),
+                    })
+                }),
+                Some(and_then) => {
+                    let first = ran_plan(*first, deadline)?;
+                    let next = if crate::runtime::command_runs_next(and_then, first.ok()) {
+                        Some(Box::new(ran_plan(*next, deadline)?))
+                    } else {
+                        None
+                    };
+                    Ok(Done::Joined {
+                        and,
+                        first: Box::new(first),
+                        next,
+                    })
+                }
+            };
+            if let Some(writer) = writer {
+                let _ = writer.join();
+            }
+            done
+        }
+    }
+}
+
+/// Whether a part ended on a signal that says the next part of its pipe
+/// stopped reading (SIGPIPE): no failure of its own (D4).
+fn broken_pipe(status: std::process::ExitStatus) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        status.signal() == Some(13)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        false
+    }
+}
+
+impl Done {
+    /// Whether it succeeded, as its whole decides (D4).
+    fn ok(&self) -> bool {
+        match self {
+            Done::Part { ran, .. } => ran.as_ref().is_some_and(|ran| ran.waited.status.success()),
+            Done::Joined {
+                and: None,
+                first,
+                next: Some(next),
+            } => crate::runtime::command_piped_ok(first.ok(), first.broken(), next.ok()),
+            Done::Joined { first, next, .. } => next.as_ref().map_or(first.ok(), |next| next.ok()),
+        }
+    }
+
+    /// Whether its last program ended because its output was no longer read.
+    fn broken(&self) -> bool {
+        match self {
+            Done::Part { ran, .. } => ran
+                .as_ref()
+                .is_some_and(|ran| broken_pipe(ran.waited.status)),
+            Done::Joined { first, next, .. } => {
+                next.as_ref().map_or(first.broken(), |next| next.broken())
+            }
+        }
+    }
+
+    /// What it answers, on the task again (D4).
+    fn answered(self) -> Result<Output, IoError> {
+        match self {
+            Done::Part { named, ran: None } => Ok(Output {
+                code: -1,
+                ok: false,
+                stdout: crate::block::Text::from(String::new()),
+                stderr: crate::block::Text::from(format!(
+                    "{named}: not started, the deadline had passed\n"
+                )),
+                elapsed: Duration::ZERO,
+                user_time: Duration::ZERO,
+                system_time: Duration::ZERO,
+                max_rss_kib: None,
+                timed_out: true,
+            }),
+            Done::Part {
+                named,
+                ran: Some(ran),
+            } => output_of(&named, ran),
+            Done::Joined { and, first, next } => {
+                let broken = first.broken();
+                let first = first.answered()?;
+                match (and, next) {
+                    (_, None) => Ok(first),
+                    (None, Some(next)) => Ok(crate::runtime::command_piped(
+                        &first,
+                        &next.answered()?,
+                        broken,
+                    )),
+                    (Some(_), Some(next)) => {
+                        Ok(crate::runtime::command_followed(&first, &next.answered()?))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A joined command's platform call** (ADR-process-command-v1 D2, D4,
+/// ADR-platform-layer-v1): `whole`, its links handed to its parts by
+/// `settled`, planned, run and answered. `std`'s own.
+pub async fn command_join(whole: &Command) -> Result<Output, IoError> {
+    let given = Given {
+        stdin: GivenIn::Closed,
+        stdout: Opened::Captured(None),
+        stderr: Opened::Captured(None),
+    };
+    let plan = planned(whole, given)?;
+    let named = String::from(whole.program.clone());
+    let done = crate::rt::io::beside(move || Ok(ran_plan(plan, None)))
+        .await
+        .map_err(|e| IoError::of(e, &named))??;
+    done.answered()
 }
 
 /// **The program found and the child's environment**, shared by `run` and
