@@ -1,0 +1,18 @@
+// **`net::connect("localhost:PORT")` resolves the name with the platform's
+// resolver** (ADR-net-syscalls-v1 D1, D5, #4136) and tries each address it
+// gives in turn, so it reaches a listener on `127.0.0.1` whichever of `::1`
+// and `127.0.0.1` the resolver names first.
+use std::net
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let (_, port) = at.rsplit_once(":") ?? ("", "")
+	let mut out = net::connect(f"localhost:{port}")
+	let mut into = listener.accept()
+	out.write("hello")
+	let said = into.read()
+	println(f"{said.len()} bytes over localhost")
+	let (peer, _) = into.peer_addr()
+	println(f"{peer}")
+}

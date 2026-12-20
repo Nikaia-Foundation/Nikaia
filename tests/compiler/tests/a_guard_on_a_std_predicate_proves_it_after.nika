@@ -7,7 +7,7 @@ use std::html
 
 fn shown(name: String) throws {
     if !html::is_plain(name) {
-        println(f"refused, {name.len()} characters")
+        println(f"refused, {name.bytes.len()} characters")
         return
     }
     assert(html::is_plain(name))

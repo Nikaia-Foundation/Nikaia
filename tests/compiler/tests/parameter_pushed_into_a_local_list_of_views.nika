@@ -13,7 +13,7 @@ fn first_of(s: String, t: String) -> i64 {
 	v.insert(0, t)
 	let mut total = 0
 	for x in v {
-		total += x.len() as i64
+		total += x.bytes.len() as i64
 	}
 	return total
 }

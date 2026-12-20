@@ -12,7 +12,7 @@ grammar G {
 
 fn count(ds: Vec[D], name: String) -> i64 throws {
 	let n = G::top("x", ds) catch { return -1 }
-	return n + name.len()
+	return n + name.bytes.len()
 }
 
 fn main() throws {

@@ -1,6 +1,6 @@
 // Giving `y` up while `r` lives is allowed: its buffer lives on with `r` (ADR-views-v5 D9).
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a.trim()
     }
     return b.trim()

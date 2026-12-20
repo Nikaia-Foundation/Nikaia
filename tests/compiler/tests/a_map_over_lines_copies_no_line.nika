@@ -12,9 +12,9 @@ use std::mem
 fn main() throws {
     let first = io::read_line() ?? ""
     let start = mem::allocations()
-    let lengths = io::lines().map(fn(l) { l.len() }).collect()
+    let lengths = io::lines().map(fn(l) { l.bytes.len() }).collect()
     let requests = mem::allocations() - start
-    let mut bytes = first.len()
+    let mut bytes = first.bytes.len()
     for n in lengths {
         bytes += n
     }

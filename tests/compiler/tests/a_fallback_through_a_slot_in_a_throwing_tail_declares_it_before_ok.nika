@@ -8,11 +8,11 @@ fn text(n: i64) -> String {
 }
 
 fn read_only(m: ref collections::HashMap[String, String], k: String) -> i64 throws {
-    return (m[k] ?? text(6)).len()
+    return (m[k] ?? text(6)).bytes.len()
 }
 
 fn read_plain(m: ref collections::HashMap[String, String], k: String) -> i64 {
-    return (m[k] ?? text(4)).len()
+    return (m[k] ?? text(4)).bytes.len()
 }
 
 fn main() throws {

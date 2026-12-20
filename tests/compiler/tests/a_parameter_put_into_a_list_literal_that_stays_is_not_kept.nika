@@ -24,7 +24,7 @@ fn both(a: String, b: String) -> i64 {
 	let l = [a, b]
 	let mut n = 0
 	for x in l {
-		n = n + x.len()
+		n = n + x.bytes.len()
 	}
 	return n
 }

@@ -20,7 +20,7 @@ fn main() throws {
     let hi: fn(i64) -> i64 = fn(x) { return high(fn(y) { return y + n + x }) }
     println(hi(1))
     let s = make()
-    let texts: fn(i64) -> i64 = fn(x) { return high(fn(y) { return y + s.len() + x }) + s.len() }
+    let texts: fn(i64) -> i64 = fn(x) { return high(fn(y) { return y + s.bytes.len() + x }) + s.bytes.len() }
     println(texts(1))
     let r = R { k: 3 }
     let method: fn(i64) -> i64 = fn(x) { return r.run(fn(y) { return y + n + x }) }

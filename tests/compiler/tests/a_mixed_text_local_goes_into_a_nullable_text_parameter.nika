@@ -17,12 +17,12 @@ fn cut(t: String?) -> String? sync {
 }
 
 fn read(w: String) -> bool {
-	let t = if w.len() > 2 { made(w) } else { w }
+	let t = if w.bytes.len() > 2 { made(w) } else { w }
 	return marked(t)
 }
 
 fn first(w: String) -> String? {
-	let t = if w.len() > 2 { made(w) } else { w }
+	let t = if w.bytes.len() > 2 { made(w) } else { w }
 	return cut(t)
 }
 

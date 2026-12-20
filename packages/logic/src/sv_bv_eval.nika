@@ -1,0 +1,544 @@
+// packages/logic/src/sv_bv_eval.nika
+//
+// **The word-level check of a bit-vector model** (ADR-solver-bv-v1 D6,
+// #3898): the reference semantics of the bit-vector operations, written
+// apart from the circuits of `sv_bv.nika`. A model's bits are read back into
+// words - the constant `x` of width `w` is `Σ 2^i·b_i` over its bits
+// `|sv!|p:x#i`, a bit `1` where the model gives its column a value of at
+// least one, as its atom `|sv!|p:x#i >= 1` reads it - and every assertion
+// the reader kept (`SvBvKept`: those that read a bit-vector) is evaluated on
+// the words by SMT-LIB's definitions, at any width, in `bigint::BigInt`.
+//
+// A model an assertion fails on is refused (`wrong`, never `sat`); a term
+// the evaluator does not know (an operation of a later step, a number
+// sort) leaves the model unchecked, which the rod answers `unknown`.
+
+use std::bigint
+use std::collections
+use std::text
+
+/// A word: its width and its value, `0 <= value < 2^width`.
+struct SvWord {
+	width: i64,
+	value: bigint::BigInt,
+}
+
+/// The value of a term: a truth value or a word.
+enum SvWv {
+	Truth(bool),
+	Word(SvWord),
+}
+
+/// The evaluation under way: the kept script, the model, the names a `let`
+/// or a function's parameters bind (innermost last), the `define-fun`s.
+struct SvBvEval {
+	widths: collections::BTreeMap[String, i64],
+	bools: collections::BTreeSet[String],
+	model: collections::BTreeMap[String, i64],
+	bound_names: Vec[String],
+	bound_values: Vec[SvWv],
+	defined: collections::BTreeMap[String, SvWv],
+	funs: collections::BTreeMap[String, SvFun],
+	depth: i64,
+}
+
+/// `2^n`.
+fn sv_bv_eval_pow2(n: i64) -> bigint::BigInt {
+	let two = bigint::BigInt::of(2)
+	let mut p = bigint::BigInt::of(1)
+	for _ in 0..<n {
+		p = p.mul(two)
+	}
+	return p
+}
+
+/// Whether the words `a` and `b` are equal.
+fn sv_bv_eval_same(a: ref SvWord, b: ref SvWord) -> bool {
+	return a.width == b.width && a.value.sub(b.value).sign() == 0
+}
+
+/// The word a literal `#b…` or `#x…` writes, `null` where it writes none.
+fn sv_bv_eval_literal(a: String) -> SvWord? {
+	let (digits, base, bits) = if a.starts_with("#b") {
+		(a.strip_prefix("#b") ?? "", 2, 1)
+	} else if a.starts_with("#x") {
+		(a.strip_prefix("#x") ?? "", 16, 4)
+	} else {
+		return null
+	}
+	let radix = bigint::BigInt::of(base)
+	let mut value = bigint::BigInt::of(0)
+	let mut width = 0
+	for c in digits.scalars {
+		let d: i64 = if c >= '0' && c <= '9' {
+			c as i64 - 48
+		} else if c >= 'a' && c <= 'f' {
+			c as i64 - 87
+		} else if c >= 'A' && c <= 'F' {
+			c as i64 - 55
+		} else {
+			return null
+		}
+		if d >= base {
+			return null
+		}
+		value = value.mul(radix).add(bigint::BigInt::of(d))
+		width += bits
+	}
+	if width == 0 {
+		return null
+	}
+	return SvWord { width: width, value: value }
+}
+
+/// **Whether the model `values` satisfies the bit-vector assertions of
+/// `kept`** (D6): `true`, `false`, or `null` where a term is outside what
+/// the evaluator knows. No assertion kept is `true`.
+fn sv_bv_model_holds(kept: ref SvBvKept, values: ref collections::BTreeMap[String, i64]) -> bool? {
+	if kept.assertions.len() == 0 {
+		return true
+	}
+	let mut e = SvBvEval {
+		widths: kept.widths.clone(),
+		bools: kept.bools.clone(),
+		model: values.clone(),
+		bound_names: [],
+		bound_values: [],
+		defined: collections::BTreeMap(),
+		funs: collections::BTreeMap(),
+		depth: 0,
+	}
+	for command in kept.defs {
+		e.define(command) ?? return null
+	}
+	for a in kept.assertions {
+		match e.value(a) {
+			null => {
+				return null
+			},
+			SvWv::Truth(holds) => {
+				if !holds {
+					return false
+				}
+			},
+			else => {
+				return null
+			},
+		}
+	}
+	return true
+}
+
+/// The check of D6 as the rod writes it: `""` where the model holds (or
+/// nothing was kept), else the answer that replaces `refuted`.
+fn sv_bv_verdict(kept: ref SvBvKept, values: ref collections::BTreeMap[String, i64]) -> String {
+	return match sv_bv_model_holds(kept, values) {
+		null => "unknown (word model unchecked)",
+		holds => if holds { "" } else { "wrong (word model rejected)" },
+	}
+}
+
+/// The bits and Bool constants of a rational model, as the integer model
+/// `sv_bv_model_holds` reads: 1 where the value is at least one, else 0.
+fn sv_bv_real_bits(values: ref collections::BTreeMap[String, SvRat]) -> collections::BTreeMap[String, i64] {
+	let mut out: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, r) in values {
+		if name.starts_with("|sv!|p:") || name.starts_with("|sv!|b:") {
+			out.insert(name.clone(), if r.num >= r.den { 1 } else { 0 })
+		}
+	}
+	return out
+}
+
+impl SvBvEval {
+	/// A model's value of the column `name` as a bit.
+	fn bit(ref self, name: String) -> bool {
+		return (self.model.get(name) ?? 0) >= 1
+	}
+
+	/// A `define-fun`: without parameters its body evaluated now, with them
+	/// kept; `null` where the body has no value.
+	fn define(ref mut self, command: ref LgSexp) -> bool? {
+		let items = match command {
+			LgSexp::List(inside) => inside.clone(),
+			LgSexp::Atom(_) => {
+				return null
+			},
+		}
+		if items.len() != 5 || !lg_is_atom(items, 1) {
+			return null
+		}
+		let name = lg_unquoted(lg_atom_at(items, 1))
+		let params = match items[2].clone() {
+			LgSexp::List(inside) => inside,
+			LgSexp::Atom(_) => {
+				return null
+			},
+		}
+		let mut names: Vec[String] = []
+		for param in params {
+			let pair = match param.clone() {
+				LgSexp::List(inside) => inside,
+				LgSexp::Atom(_) => {
+					return null
+				},
+			}
+			if pair.len() != 2 || !lg_is_atom(pair, 0) {
+				return null
+			}
+			names.push(lg_unquoted(lg_atom_at(pair, 0)))
+		}
+		if names.len() > 0 {
+			self.funs.insert(name, SvFun { params: names, body: items[4].clone() })
+			return true
+		}
+		// A body that has no value here (a number) is no error: an
+		// assertion that reads it is left unchecked.
+		match self.value(items[4]) {
+			null => {},
+			v => {
+				self.defined.insert(name, v)
+			},
+		}
+		return true
+	}
+
+	/// The value of a symbol: a bound name, a definition, a constant.
+	fn symbol(ref self, name: String) -> SvWv? {
+		let mut at = self.bound_names.len() - 1
+		while at >= 0 {
+			if self.bound_names[at] == name {
+				return self.bound_values[at].clone()
+			}
+			at -= 1
+		}
+		match self.defined.get(name) {
+			null => {},
+			v => {
+				return v.clone()
+			},
+		}
+		match self.widths.get(name) {
+			null => {},
+			found => {
+				let w = found
+				let two = bigint::BigInt::of(2)
+				let one = bigint::BigInt::of(1)
+				let mut value = bigint::BigInt::of(0)
+				let mut i = w - 1
+				while i >= 0 {
+					value = value.mul(two)
+					if self.bit(f"|sv!|p:{name}#{i}") {
+						value = value.add(one)
+					}
+					i -= 1
+				}
+				return SvWv::Word(SvWord { width: w, value: value })
+			},
+		}
+		if self.bools.contains(name) {
+			return SvWv::Truth(self.bit(f"|sv!|b:{name}"))
+		}
+		return null
+	}
+
+	/// The value of the term `sexp`, `null` where it has none here.
+	fn value(ref mut self, sexp: ref LgSexp) -> SvWv? {
+		if self.depth >= sv_nesting_limit() {
+			return null
+		}
+		self.depth += 1
+		let got = match sexp {
+			LgSexp::Atom(a) => self.atom(a),
+			LgSexp::List(items) => self.application(items),
+		}
+		self.depth -= 1
+		return got
+	}
+
+	fn atom(ref self, a: String) -> SvWv? {
+		if a == "true" {
+			return SvWv::Truth(true)
+		}
+		if a == "false" {
+			return SvWv::Truth(false)
+		}
+		if a.starts_with("#") {
+			return SvWv::Word(sv_bv_eval_literal(a) ?? return null)
+		}
+		return self.symbol(lg_unquoted(a))
+	}
+
+	fn application(ref mut self, items: ref Vec[LgSexp]) -> SvWv? {
+		if items.len() == 0 || !lg_is_atom(items, 0) {
+			return null
+		}
+		let op = lg_atom_at(items, 0)
+		if op == "_" {
+			return self.indexed(items)
+		}
+		if op == "let" {
+			return self.let_value(items)
+		}
+		if op == "!" {
+			if items.len() < 2 {
+				return null
+			}
+			return self.value(items[1])
+		}
+		let mut args: Vec[SvWv] = []
+		for at in 1..<items.len() {
+			args.push(self.value(items[at]) ?? return null)
+		}
+		match self.funs.get(lg_unquoted(op)) {
+			null => {},
+			found => {
+				let fun = found.clone()
+				if fun.params.len() != args.len() {
+					return null
+				}
+				let outer_names = self.bound_names.clone()
+				let outer_values = self.bound_values.clone()
+				self.bound_names = fun.params.clone()
+				self.bound_values = args
+				let body = self.value(fun.body)
+				self.bound_names = outer_names
+				self.bound_values = outer_values
+				return body
+			},
+		}
+		return sv_bv_eval_apply(op, args)
+	}
+
+	/// `(_ bvN w)`: `N` modulo `2^w`.
+	fn indexed(ref self, items: ref Vec[LgSexp]) -> SvWv? {
+		if items.len() != 3 || !lg_is_atom(items, 1) || !lg_is_atom(items, 2) {
+			return null
+		}
+		let digits = lg_atom_at(items, 1).strip_prefix("bv") ?? return null
+		let n = bigint::BigInt::parse(digits) ?? return null
+		let w = text::parse_i64(lg_atom_at(items, 2)) ?? return null
+		if w < 1 || n.sign() < 0 {
+			return null
+		}
+		let (_, low) = n.div_rem(sv_bv_eval_pow2(w)) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+
+	/// `let`: every binding evaluated in the outer scope, then the body.
+	fn let_value(ref mut self, items: ref Vec[LgSexp]) -> SvWv? {
+		if items.len() != 3 {
+			return null
+		}
+		let bindings = match items[1].clone() {
+			LgSexp::List(inside) => inside,
+			LgSexp::Atom(_) => {
+				return null
+			},
+		}
+		let mut names: Vec[String] = []
+		let mut values: Vec[SvWv] = []
+		for binding in bindings {
+			let pair = match binding.clone() {
+				LgSexp::List(inside) => inside,
+				LgSexp::Atom(_) => {
+					return null
+				},
+			}
+			if pair.len() != 2 || !lg_is_atom(pair, 0) {
+				return null
+			}
+			names.push(lg_unquoted(lg_atom_at(pair, 0)))
+			values.push(self.value(pair[1]) ?? return null)
+		}
+		let depth = self.bound_names.len()
+		for i in 0..<names.len() {
+			self.bound_names.push(names[i].clone())
+			self.bound_values.push(values[i].clone())
+		}
+		let body = self.value(items[2])
+		self.bound_names.truncate(depth)
+		self.bound_values.truncate(depth)
+		return body
+	}
+}
+
+/// The operation `op` on the values `args`, by SMT-LIB's definitions.
+fn sv_bv_eval_apply(op: String, args: ref Vec[SvWv]) -> SvWv? {
+	let n = args.len()
+	let mut truths: Vec[bool] = []
+	let mut words: Vec[SvWord] = []
+	for a in args {
+		match a {
+			SvWv::Truth(t) => truths.push(t),
+			SvWv::Word(w) => words.push(w.clone()),
+		}
+	}
+	if op == "ite" && n == 3 && truths.len() >= 1 {
+		let c = match args[0] {
+			SvWv::Truth(t) => t,
+			else => {
+				return null
+			},
+		}
+		return if c { args[1].clone() } else { args[2].clone() }
+	}
+	if truths.len() == n && n >= 1 {
+		if op == "not" && n == 1 {
+			return SvWv::Truth(!truths[0])
+		}
+		if op == "and" {
+			let mut all = true
+			for t in truths {
+				all = all && t
+			}
+			return SvWv::Truth(all)
+		}
+		if op == "or" {
+			let mut any = false
+			for t in truths {
+				any = any || t
+			}
+			return SvWv::Truth(any)
+		}
+		if op == "xor" {
+			let mut odd = false
+			for t in truths {
+				odd = odd != t
+			}
+			return SvWv::Truth(odd)
+		}
+		if op == "=>" && n >= 2 {
+			let mut acc = truths[n - 1]
+			let mut at = n - 2
+			while at >= 0 {
+				acc = !truths[at] || acc
+				at -= 1
+			}
+			return SvWv::Truth(acc)
+		}
+		if op == "=" && n >= 2 {
+			let mut all = true
+			for at in 0..<(n - 1) {
+				all = all && truths[at] == truths[at + 1]
+			}
+			return SvWv::Truth(all)
+		}
+		if op == "distinct" && n >= 2 {
+			for i in 0..<n {
+				for j in (i + 1)..<n {
+					if truths[i] == truths[j] {
+						return SvWv::Truth(false)
+					}
+				}
+			}
+			return SvWv::Truth(true)
+		}
+		return null
+	}
+	if words.len() == n && n >= 2 {
+		for w in words {
+			if w.width != words[0].width {
+				return null
+			}
+		}
+		if op == "=" {
+			for at in 0..<(n - 1) {
+				if !sv_bv_eval_same(words[at], words[at + 1]) {
+					return SvWv::Truth(false)
+				}
+			}
+			return SvWv::Truth(true)
+		}
+		if op == "distinct" {
+			for i in 0..<n {
+				for j in (i + 1)..<n {
+					if sv_bv_eval_same(words[i], words[j]) {
+						return SvWv::Truth(false)
+					}
+				}
+			}
+			return SvWv::Truth(true)
+		}
+	}
+	return null
+}
+
+// --- Tests: the circuits of `sv_bv.nika` against this evaluator, on every
+// assignment at widths 1 to 4 (D6), and a model refused or left unchecked ---
+
+// `(declare-const x (_ BitVec w))`, `y` the same and `b` a Bool, then
+// `body`, read: the script and what was kept.
+fn sv_bv_eval_test_read(w: i64, body: String) -> (LgScript, SvBvKept)? {
+	let source = f"(declare-const x (_ BitVec {w}))\n(declare-const y (_ BitVec {w}))\n(declare-const b Bool)\n{body}(check-sat)\n"
+	return match sv_smtlib_script(source) {
+		SvSmtRead::Script(s, sorts) => (s.clone(), sorts.bv.clone()),
+		else => null,
+	}
+}
+
+// How many of the assignments of `x`, `y` and `b` at width `w` the
+// blasted assertions and the words judge alike; `-1` where unread.
+fn sv_bv_eval_test_agree(w: i64, body: String) -> i64 {
+	let (script, kept) = sv_bv_eval_test_read(w, body) ?? return -1
+	let mut agree = 0
+	let total = 1 << (2 * w + 1)
+	for code in 0..<total {
+		let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for i in 0..<w {
+			values.insert(f"|sv!|p:x#{i}", (code >> i) % 2)
+			values.insert(f"|sv!|p:y#{i}", (code >> (w + i)) % 2)
+		}
+		values.insert("|sv!|b:b", (code >> (2 * w)) % 2)
+		let mut blasted = true
+		for a in script.assertions {
+			let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+			let holds = lg_bool_known(script.arena, a, values, known) ?? return -1
+			blasted = blasted && holds
+		}
+		let words = sv_bv_model_holds(kept, values) ?? return -1
+		if words == blasted {
+			agree += 1
+		}
+	}
+	return agree
+}
+
+test "the circuits of =, distinct and ite agree with the words on every assignment" {
+	let bodies = [
+		"(assert (= x y))\n",
+		"(assert (distinct x y))\n",
+		"(assert (= x (ite b y (_ bv5 @W))))\n",
+		"(assert (distinct x y (_ bv1 @W)))\n",
+		"(assert (= (ite b x y) #b@ONES))\n",
+	]
+	for w in 1..<5 {
+		let mut ones = ""
+		for _ in 0..<w {
+			ones = ones + "1"
+		}
+		for body in bodies {
+			let text = body.replace("@W", f"{w}").replace("@ONES", ones)
+			assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "a model the words refuse is refused, and an unknown term leaves it unchecked" {
+	let (_, kept) = sv_bv_eval_test_read(4, "(assert (= x #xa))\n(assert (distinct y x))\n") ?? {
+		assert(false)
+		return
+	}
+	let mut good: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	good.insert("|sv!|p:x#1", 1)
+	good.insert("|sv!|p:x#3", 1)
+	assert(sv_bv_model_holds(kept, good) ?? false)
+	assert(sv_bv_verdict(kept, good) == "")
+	let mut bad = good.clone()
+	bad.insert("|sv!|p:x#0", 1)
+	assert(!(sv_bv_model_holds(kept, bad) ?? true))
+	assert(sv_bv_verdict(kept, bad) == "wrong (word model rejected)")
+	let mut odd = kept.clone()
+	odd.assertions.push(LgSexp::List([LgSexp::Atom("bvfoo"), LgSexp::Atom("x")]))
+	assert(sv_bv_verdict(odd, good) == "unknown (word model unchecked)")
+}

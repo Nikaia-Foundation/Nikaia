@@ -36,7 +36,7 @@ pub fn g(t: Vec[i64]) -> i64 {
 fn main() throws {
 	let mut one: Vec[i64] = []
 	for a in cli::args() {
-		one.push(a.len() as i64)
+		one.push(a.bytes.len() as i64)
 	}
 	println(f(one))
 	println(g(one))

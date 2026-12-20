@@ -1,6 +1,6 @@
 // An if or a match joining text made here and a lent view keeps only the made text, and a view of it is handed back (#3633)
 fn core_suffix(s: String, p: String) -> String? sync {
-	let full = if p.len() > 0 { f"{p}{s}" } else { s }
+	let full = if !p.is_empty() { f"{p}{s}" } else { s }
 	return full.strip_prefix("!!")
 }
 
@@ -17,7 +17,7 @@ fn main() throws {
 }
 
 fn core_matched(s: String, p: String) -> String? sync {
-	let full = match p.len() {
+	let full = match p.bytes.len() {
 		0 => s
 		else => f"{p}{s}"
 	}
@@ -26,7 +26,7 @@ fn core_matched(s: String, p: String) -> String? sync {
 
 fn core_trimmed(s: String, p: String) -> String? sync {
 	let v = s.trim()
-	let full = if p.len() > 0 { f"{p}{v}" } else { v }
+	let full = if !p.is_empty() { f"{p}{v}" } else { v }
 	return full.strip_prefix("!!")
 }
 

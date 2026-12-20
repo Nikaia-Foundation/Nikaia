@@ -11,7 +11,7 @@ pub struct V {
 }
 
 fn take(s: String) -> i64 {
-	return s.len()
+	return s.bytes.len()
 }
 
 pub struct G {

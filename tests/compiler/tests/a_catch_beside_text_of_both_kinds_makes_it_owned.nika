@@ -17,7 +17,7 @@ fn load(name: String) -> String throws {
 	if name == "b" {
 		throw Boom { code: 1 }
 	}
-	if name.len() > 3 {
+	if name.bytes.len() > 3 {
 		return name
 	}
 	return name + "!"

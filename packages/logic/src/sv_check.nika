@@ -178,6 +178,7 @@ impl SvReplay {
 			},
 			SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
 			SvStep::XorGather(vars, odd, ids) => self.xor_gather(vars, odd, ids),
+			SvStep::EufClause(lits) => self.euf_clause(query, lits),
 		}
 	}
 
@@ -290,6 +291,19 @@ impl SvReplay {
 		}
 		if parity == odd {
 			return "the clause's falsifying assignment satisfies the sum"
+		}
+		return self.add_clause(lits.clone())
+	}
+
+	/// The clause `lits` by congruence (ADR-solver-euf-v1 D2, `sv_check_euf.nika`).
+	fn euf_clause(ref mut self, query: ref SvQuery, lits: ref Vec[u32]) -> String {
+		let why = self.lits_known(lits)
+		if why != "" {
+			return why
+		}
+		let held = sv_check_euf(self.atoms, query.apps, self.columns, lits)
+		if held != "" {
+			return held
 		}
 		return self.add_clause(lits.clone())
 	}
@@ -965,7 +979,14 @@ fn sv_check_test_units(atoms: Vec[SvAtom], columns: u32) -> SvQuery {
 		clauses.push([sv_check_test_pos(a)])
 		a += 1
 	}
-	return SvQuery { atoms: atoms, clauses: clauses, columns: columns, reals: [], xors: [] }
+	return SvQuery {
+		atoms: atoms,
+		clauses: clauses,
+		columns: columns,
+		reals: [],
+		xors: [],
+		apps: [],
+	}
 }
 
 fn sv_check_test_report(name: String, query: ref SvQuery, log: ref SvLog) -> String {
@@ -990,6 +1011,7 @@ fn sv_check_test_clauses() -> SvQuery {
 		columns: 2,
 		reals: [],
 		xors: [],
+		apps: [],
 	}
 }
 

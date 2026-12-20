@@ -12,8 +12,8 @@ fn ts_div(num: i64, den: i64) -> i64 {
 fn ts_commas(n: i64) -> String throws {
     let s = f"{n}"
     let mut out: String = ""
-    for i in 0..<s.len() {
-        if i > 0 && (s.len() - i) % 3 == 0 { out = out + "," }
+    for i in 0..<s.bytes.len() {
+        if i > 0 && (s.bytes.len() - i) % 3 == 0 { out = out + "," }
         out = out + s.bytes[i..<i + 1].text()
     }
     return out

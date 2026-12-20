@@ -18,7 +18,7 @@ fn assigned_again() -> String {
 		}
 		while recent.len() > 4 {
 			let old = recent.remove(0)
-			total += old.len() as i64
+			total += old.bytes.len() as i64
 		}
 	}
 	return f"{recent.len()} {total} {recent[3]}"
@@ -35,7 +35,7 @@ fn put_late() -> String {
 		}
 		while recent.len() > 4 {
 			let old = recent.remove(0)
-			total += old.len() as i64
+			total += old.bytes.len() as i64
 		}
 	}
 	return f"{recent.len()} {total} {recent[3]}"

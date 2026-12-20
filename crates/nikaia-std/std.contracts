@@ -8657,6 +8657,158 @@ crosses = true
 pub = true
 crosses = true
 
+# **`net::raw`: one system call per primitive**
+# ([ADR-net-syscalls-v1](../../docs/specification/adr/adr-net-syscalls-v1.md)
+# D1-D4, ADR-platform-layer-v1 D1-D3), `std`'s own (`pub = false`): what
+# `std::net`'s Nikaia is written over. Each entry is one call (`src/net.rs`,
+# `raw`, over `crates/unsafe/sockets`) and its error as `io::IoError`;
+# *not yet* (`EAGAIN`, `EINPROGRESS`) is `null` or `false`, never an error.
+# An address is a `net::IpAddr` and an `i64` port, laid out as the platform's
+# `sockaddr` inside the call (D2). Only `ready` pauses.
+
+# A socket only these primitives make (D3): the platform's handle, closed
+# when it is dropped.
+[type."net::raw::Socket"]
+pub = false
+crosses = true
+
+# `socket(2)`: a non-blocking stream socket, IPv6 where `v6`, else IPv4.
+[fn."net::raw::socket"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(v6: bool) -> net::raw::Socket"
+
+# `bind(2)` at an address and a port (`SO_REUSEADDR` set first, as every Unix
+# listener has it).
+[fn."net::raw::bind"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, address: net::IpAddr, port: i64)"
+
+# `listen(2)` with the queue length the caller chose.
+[fn."net::raw::listen"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, backlog: i64)"
+
+# `connect(2)`: `true` where it connected at once, `false` where it is in
+# progress (wait for writability with `ready`, then `pending_error`).
+[fn."net::raw::connect"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, address: net::IpAddr, port: i64) -> bool"
+
+# `accept(2)`: the next connection, non-blocking, or `null` where there is
+# none yet.
+[fn."net::raw::accept"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket) -> net::raw::Socket?"
+
+# `recv(2)` of at most `most` bytes: empty where the peer closed, `null` where
+# there are none yet. Somebody else chose these bytes.
+[fn."net::raw::read"]
+pub = false
+panics = false
+sync = true
+touches = ["socket read"]
+throws = ["io::IoError"]
+provenance = "untrusted"
+signature = "(socket: ref net::raw::Socket, most: i64) -> Bytes?"
+
+# `send(2)` of `bytes` from `from` on: how many went, `null` where there is no
+# room yet.
+[fn."net::raw::write"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, bytes: ?, from: i64) -> i64?"
+
+# `shutdown(2)` of the reading half, the writing half or both.
+[fn."net::raw::shutdown"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, read: bool, write: bool)"
+
+# `close(2)`, now, with its error; dropping a socket closes it too.
+[fn."net::raw::close"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: net::raw::Socket)"
+
+# `getsockname(2)`: the address and port the socket is bound to.
+[fn."net::raw::local_address"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket) -> (net::IpAddr, i64)"
+
+# `getpeername(2)`: the address and port of the other end.
+[fn."net::raw::peer_address"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket) -> (net::IpAddr, i64)"
+
+# `getsockopt(SO_ERROR)`: what a connect in progress ended with, thrown, or
+# nothing where it connected. `address` and `port` are what was connected
+# to, which the error names, as `connect`'s does.
+[fn."net::raw::pending_error"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, address: net::IpAddr, port: i64)"
+
+# `getaddrinfo(3)`, the platform's resolver: every address of `host`, in the
+# order it gives them. It holds the thread for as long as the resolver takes.
+[fn."net::raw::resolve"]
+pub = false
+panics = false
+sync = true
+touches = ["socket read"]
+throws = ["io::IoError"]
+signature = "(host: ref String) -> Vec[net::IpAddr]"
+
+# **The one place a socket meets the runtime** (D4, ADR-121 D4): arm the
+# readiness poller for reading, or writing where `writable`, once, and await
+# it; `false` where `deadline` passed first, `null` waits without one.
+[fn."net::raw::ready"]
+reaches = ["readiness", "timers"]
+pub = false
+panics = false
+touches = ["socket read"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, writable: bool, deadline: time::Instant?) -> bool"
+
 # Bind an address and start listening.
 #
 # It fails where the address cannot be bound - which is usually somebody else

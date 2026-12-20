@@ -12,10 +12,10 @@ fn main() throws {
 	s.insert_str(end, "; ")
 	println(s)
 	s.insert_str(0, "pub ")
-	s.insert_str(s.len(), " // é")
+	s.insert_str(s.bytes.len(), " // é")
 	println(s)
 	let e = s.pop() ?? 'x'
-	println(f"{e} {s.len()}")
+	println(f"{e} {s.bytes.len()}")
 	let mut empty: String = ""
 	let none = empty.pop()
 	println(f"{none == null}")

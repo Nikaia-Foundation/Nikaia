@@ -284,7 +284,7 @@ use std::process
 
 fn main() throws {
     let out = process::run("git", ["rev-parse", "HEAD"])
-    let n: int = out.stdout.len()
+    let n: int = out.stdout.bytes.len()
     assert(n == 41)
     println(f"commit {out.stdout.trim()}")
 }
@@ -311,7 +311,7 @@ use std::process
 
 fn main() throws {
     let out = process::run("git", ["rev-parse", "HEAD"])
-    let n: int = out.stdout.len()
+    let n: int = out.stdout.bytes.len()
     if n != 41 {
         println("not a commit id")
         return

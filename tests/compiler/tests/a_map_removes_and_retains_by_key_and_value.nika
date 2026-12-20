@@ -37,7 +37,7 @@ fn main() throws {
     let mut owned: collections::HashMap[String, String] = collections::HashMap()
     owned.insert(make("p"), make("q"))
     owned.insert(make("r"), make("s"))
-    owned.retain(fn(k, v) { return k != "p" && v.len() > 0 })
+    owned.retain(fn(k, v) { return k != "p" && !v.is_empty() })
     println(owned.len())
     println(owned.remove("r") ?? "none")
 

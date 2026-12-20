@@ -1,0 +1,9 @@
+#b1010 is #xa: proved 102/walk+pre:l2f0
+(_ bv19 4) is #x3: proved 0/pre:l2f0
+x = y = #b0110: proved 102/walk+pre:l2f0
+ite picks: refuted 1/walk
+ite of both: proved 102/walk+pre:l3f0
+distinct of three: refuted 1/walk
+let and define-fun: proved 102/walk+pre:l2f0
+widths 4 and 3: malformed (bit-vectors of widths 4 and 3: (= x #b101), in assertion 1) 0
+width 0: malformed (the sort (_ BitVec 0) of z) 0

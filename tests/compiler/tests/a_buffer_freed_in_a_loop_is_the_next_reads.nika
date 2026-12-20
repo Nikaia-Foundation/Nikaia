@@ -25,11 +25,11 @@ fn main() throws {
 	for i in 0..<4000 {
 		let text = fs::read_to_string(f"f{i % 50}.txt", root)
 		for w in text.split(" ") {
-			if w.len() > 0 {
+			if !w.is_empty() {
 				if recent.len() < 64 {
 					recent.push(w)
 				} else {
-					total += recent[(i % 64)].len() as i64
+					total += recent[(i % 64)].bytes.len() as i64
 					recent[(i % 64)] = w
 				}
 				break
@@ -39,5 +39,5 @@ fn main() throws {
 	println(f"{recent.len()} {total} {recent[0]} {recent[63]}")
 	let first = fs::read_to_string_into("f1.txt", root, String())
 	let again = fs::read_to_string_into("f20.txt", root, first)
-	println(f"{again.len()} {again.starts_with("w20 ")}")
+	println(f"{again.bytes.len()} {again.starts_with("w20 ")}")
 }

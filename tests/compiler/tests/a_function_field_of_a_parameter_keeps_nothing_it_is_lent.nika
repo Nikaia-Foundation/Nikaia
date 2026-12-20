@@ -5,7 +5,7 @@ struct Parser {
 }
 
 fn length(s: String) -> i64 sync {
-    return s.len()
+    return s.bytes.len()
 }
 
 fn stored(keep s: String) -> Vec[String] {

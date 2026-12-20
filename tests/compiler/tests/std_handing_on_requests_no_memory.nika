@@ -17,12 +17,12 @@ fn main() throws {
     let before = mem::allocations()
     let joined = left + "right"
     let after = mem::allocations()
-    println(f"{joined.len()} bytes joined, requests: {after - before}")
+    println(f"{joined.bytes.len()} bytes joined, requests: {after - before}")
 
     // A trimmed line is a view of the line: its length costs nothing.
     let line = "  oslo  "
     let before = mem::allocations()
-    let trimmed = line.trim().len()
+    let trimmed = line.trim().bytes.len()
     let after = mem::allocations()
     println(f"trimmed to {trimmed} bytes, requests: {after - before}")
 
@@ -31,7 +31,7 @@ fn main() throws {
     let before = mem::allocations()
     let mut total = 0
     for l in text.lines() {
-        total = total + l.len()
+        total = total + l.bytes.len()
     }
     let after = mem::allocations()
     println(f"{total} bytes in lines, requests: {after - before}")
@@ -49,7 +49,7 @@ fn main() throws {
     let ascii = html::escape("Additional fortune added at request time.")
     let wide = html::escape("nothing to escape 日本語")
     let after = mem::allocations()
-    println(f"escaped {ascii.len()} and {wide.len()} bytes, requests: {after - before}")
+    println(f"escaped {ascii.bytes.len()} and {wide.bytes.len()} bytes, requests: {after - before}")
     let before = mem::allocations()
     let markup = html::escape("a < b & c")
     let after = mem::allocations()

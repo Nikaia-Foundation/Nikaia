@@ -1,0 +1,128 @@
+// crates/nikaia-std/src/runtime/net.nika
+//
+// **`std::net` in Nikaia, over one system call per primitive**
+// ([ADR-net-syscalls-v1](../../../../docs/specification/adr/adr-net-syscalls-v1.md)
+// D5): reading `host:port`, resolving a host with the platform's resolver,
+// trying each address in turn, a connect that gives the thread up while it
+// is in progress, and the text form of an address. The calls are
+// `net::raw`'s (`src/net_raw.rs`), each one system call; `src/net.rs` holds
+// the sockets these hand back in its `Listener` and `Connection`, with TLS
+// beside them (D6).
+
+use std::net
+use std::text
+use std::time
+
+/// **`host:port` as its two parts**: the host before the last colon, its
+/// brackets off where it is an IPv6 address (`[::1]:80`), and the port, 0 to
+/// 65535.
+fn host_and_port(address: String) -> (String, i64) throws {
+	let (host, digits) = address.rsplit_once(":")
+		?? throw io::IoError::Other(f"{address}: no port in it")
+	let port = text::parse_i64(digits) ?? throw io::IoError::Other(f"{address}: invalid port value")
+	if port < 0 || port > 65535 {
+		throw io::IoError::Other(f"{address}: invalid port value")
+	}
+	let name = host.strip_prefix("[")?.strip_suffix("]") ?? host
+	return (name, port)
+}
+
+/// **The addresses of a host**: the one it is written as, or, for a name,
+/// what the platform's resolver says, in its order (D5).
+fn addresses(host: String) -> Vec[net::IpAddr] throws {
+	let written = net::IpAddr::parse(host.bytes)
+	if written != null {
+		return [written ?? net::IpAddr::V4([0, 0, 0, 0])]
+	}
+	return net::raw::resolve(host)
+}
+
+/// A socket bound and listening at one address.
+fn listening_at(at: net::IpAddr, port: i64) -> net::raw::Socket throws {
+	let socket = net::raw::socket(at.is_v6())
+	net::raw::bind(socket, at, port)
+	// The connections the system holds before `accept` takes them: 128,
+	// what Rust's `TcpListener` asked for before this.
+	net::raw::listen(socket, 128)
+	return socket
+}
+
+/// **A listening socket at `address`**: its host's first address that
+/// binds; where none does, what the last one said.
+pub fn net_listening(address: String) -> net::raw::Socket throws {
+	let (host, port) = host_and_port(address)
+	let mut last: io::IoError? = null
+	for at in addresses(host) {
+		let socket = listening_at(at, port) catch {
+			last = error
+			continue
+		}
+		return socket
+	}
+	throw last ?? io::IoError::Other(f"{address}: no address to listen at")
+}
+
+/// **A connection to one address, the thread given up while it is in
+/// progress** (D5): a connect that does not finish at once is awaited for
+/// writability, and `pending_error` says how it ended. `null` where
+/// `deadline` passed first.
+fn connected_to(at: net::IpAddr, port: i64, deadline: time::Instant?) -> net::raw::Socket? throws {
+	let socket = net::raw::socket(at.is_v6())
+	if !net::raw::connect(socket, at, port) {
+		if !net::raw::ready(socket, true, deadline) {
+			return null
+		}
+		net::raw::pending_error(socket, at, port)
+	}
+	return socket
+}
+
+/// **A connected socket to `address`**: each of its host's addresses in
+/// turn, the first that answers; where none does, what the last one said.
+/// `null` where `deadline` passed first, which `src/net.rs` throws as
+/// `task::TimedOut` (one failure type here keeps the Rust side's error plain).
+pub fn net_connected(address: String, deadline: time::Instant?) -> net::raw::Socket? throws {
+	let (host, port) = host_and_port(address)
+	let mut last: io::IoError? = null
+	for at in addresses(host) {
+		let socket = connected_to(at, port, deadline) catch {
+			last = error
+			continue
+		}
+		return socket
+	}
+	throw last ?? io::IoError::Other(f"{address}: no address to connect to")
+}
+
+/// **An address and a port as text**: `127.0.0.1:8080`, `[::1]:8080`, what
+/// `peer()` and `address()` say.
+pub fn net_address_text(at: net::IpAddr, port: i64) -> String {
+	if at.is_v6() {
+		return f"[{at.to_text()}]:{port}"
+	}
+	return f"{at.to_text()}:{port}"
+}
+
+test "an address is read as its host and its port" {
+	let (host, port) = host_and_port("127.0.0.1:8080")
+	assert(host == "127.0.0.1" && port == 8080)
+	let (six, at) = host_and_port("[::1]:0")
+	assert(six == "::1" && at == 0)
+	let (name, p) = host_and_port("localhost:9")
+	assert(name == "localhost" && p == 9)
+}
+
+test "an address without a port, or with one out of range, is refused" {
+	let none = host_and_port("localhost") catch { ("refused", -1) }
+	assert(none.1 == -1)
+	let high = host_and_port("localhost:65536") catch { ("refused", -1) }
+	assert(high.1 == -1)
+}
+
+test "an address reads back as it is written" {
+	assert(net_address_text(net::IpAddr::V4([127, 0, 0, 1]), 80) == "127.0.0.1:80")
+	assert(net_address_text(
+		net::IpAddr::V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
+		443,
+	) == "[::1]:443")
+}

@@ -51,7 +51,7 @@ fn run(base: String, nikaia: String) throws {
 		["run", "check-adr-refs.nika", "--", "--root", "tree"]; dir: base,
 	)
 	println(masked(out.stdout.trim()))
-	if out.stderr.trim().len() > 0 { println(masked(out.stderr.trim())) }
+	if !out.stderr.trim().is_empty() { println(masked(out.stderr.trim())) }
 	println(f"exit {out.code}")
 }
 

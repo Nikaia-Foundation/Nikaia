@@ -1,7 +1,7 @@
 // Known defect: A let mut local holding a lent view, grown by an f-string, whose view is handed back reaches rustc (NK1343) (#3632)
 fn core_suffix(s: String, p: String) -> String? sync {
 	let mut full = s
-	if p.len() > 0 {
+	if !p.is_empty() {
 		full = f"{p}{full}"
 	}
 	return full.strip_prefix("!!")

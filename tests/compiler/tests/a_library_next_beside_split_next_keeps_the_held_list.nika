@@ -19,11 +19,11 @@ fn main() throws {
 		let w = text.split(" ").next() ?? ""
 		kept.push(w)
 		if kept.len() > 8 { kept.remove(0) }
-		for k in kept { inside = inside + k.len() }
+		for k in kept { inside = inside + k.bytes.len() }
 	}
 	println(inside)
 	let mut n = 0
-	for w in kept { n = n + w.len() }
+	for w in kept { n = n + w.bytes.len() }
 	println(n)
 	let mut c = Cursor { at: 0 }
 	println(c.next() ?? "none")
