@@ -387,6 +387,37 @@ $ echo $?
 2
 ```
 
+## Fast builds: `--release`
+
+A plain `nikaia run` builds quickly and runs slowly: the program's own code is compiled
+without optimisation (opt-level 0), so an edit is running again in a second or two. `std` is
+optimised in every build. For measuring and for shipping, ask for an optimised build:
+
+```nika
+/// Sums the squares below a bound, modulo a prime: enough work to time.
+fn main(bound: int) throws {
+	let mut total = 0
+	for i in 0..<bound {
+		total = (total + i * i) % 1000003
+	}
+	println(f"{total}")
+}
+```
+
+```text
+$ nikaia run sum.nika -- 100000000          # built in a moment, runs slowly
+$ nikaia run --release sum.nika -- 100000000  # built optimised, runs fast
+```
+
+`--release` stands before the file, as every switch of `nikaia run` does, and `nikaia build
+--release` builds a project the same way. It builds with the target's `[build.<target>]`
+table of `nikaia.toml` where the project has one, and at `opt-level = 3` where it has none, a
+file outside any project included. A project that sets the table, `opt-level = 3` under
+`[build.x86_64-linux]` say, is optimised in every build, with or without the switch.
+
+A time taken without either measures unoptimised code, often several times slower than what
+the program does when built for use.
+
 ## Claims the build does not prove: `unproved-claims` and `refuted-claims`
 
 The compiler tries to prove every `assert` ([Contracts](contracts.md); what it can prove

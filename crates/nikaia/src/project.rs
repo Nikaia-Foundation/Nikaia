@@ -3750,7 +3750,7 @@ impl Project {
             // **A CPU level is `std`'s too** (ADR-002 D6): the library this
             // path links was built at the baseline, so `--cpu` takes Cargo's.
             && self.settings.words.cpu.is_none()
-            && self.manifest.codegen_for(&self.settings.words.target).is_empty()
+            && self.manifest.codegen_for(&self.settings.words.target, self.settings.words.release).is_empty()
             // A trace is asked about the wrapper Cargo runs.
             && std::env::var_os(TRACE_VAR).is_none()
             // The user's linker and flags are applied by Cargo (#786).
@@ -3778,7 +3778,9 @@ impl Project {
             ));
         }
 
-        let codegen = self.manifest.codegen_for(&self.settings.words.target);
+        let codegen = self
+            .manifest
+            .codegen_for(&self.settings.words.target, self.settings.words.release);
         Ok(Workspace {
             members: out,
             // One profile, because a Nikaia build has no dev/release division
@@ -3817,7 +3819,9 @@ impl Project {
     /// machine code looks like.
     fn codegen(&self) -> Codegen {
         Codegen::new(
-            &self.manifest.codegen_for(&self.settings.words.target),
+            &self
+                .manifest
+                .codegen_for(&self.settings.words.target, self.settings.words.release),
             &self.settings.panic_strategy(),
         )
     }
@@ -5615,7 +5619,7 @@ pub fn build_time_tree() -> (PathBuf, String) {
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(
-                    &manifest.codegen_for(&settings.words.target),
+                    &manifest.codegen_for(&settings.words.target, false),
                     &settings.panic_strategy(),
                 );
                 let program = Sysroot::resolve().rlib_cache(

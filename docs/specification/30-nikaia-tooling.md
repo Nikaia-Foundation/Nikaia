@@ -28,8 +28,8 @@ Nikaia provides one command-line interface, `nikaia`. It builds and runs a proje
     * `main.nika`: the entry point.
 
 ### 13.2. Core Commands
-* `nikaia build`: compiles the project.
-* `nikaia run`: compiles and executes. `nikaia run <file>.nika` compiles and executes one file, and everything after the file is the program's arguments: `nikaia run f.nika a -v b`. A switch of `nikaia run` stands before the file. A file whose first two bytes are `#!` has its first line skipped (the line still counts); only the file that holds `main` may carry one, so `#!/usr/bin/env -S nikaia run` makes the file a command. Inside a project the file has to be that project's entry point. Outside any project it is built as a project of its own, kept in the user's cache directory and keyed on the file's path, through the same Cargo workspace `nikaia build` makes. The interpreter is not what `run` uses.
+* `nikaia build`: compiles the project. Without `--release`, the program's own crates are compiled with the target's `[build.<target>]` table (13.3) where the project has one, and otherwise unoptimised, at opt-level 0: quick to build, slow to run. `--release` compiles them with that table where there is one, and otherwise at `opt-level = 3`. `std` is compiled optimised either way ([ADR-002](adr/adr-002.md) D7). The switch changes nothing a program means; the compiled `std` and the program are kept per table, so a build with it and one without do not replace each other's.
+* `nikaia run`: compiles and executes. `nikaia run <file>.nika` compiles and executes one file, and everything after the file is the program's arguments: `nikaia run f.nika a -v b`. A switch of `nikaia run` stands before the file. A file whose first two bytes are `#!` has its first line skipped (the line still counts); only the file that holds `main` may carry one, so `#!/usr/bin/env -S nikaia run` makes the file a command. Inside a project the file has to be that project's entry point. Outside any project it is built as a project of its own, kept in the user's cache directory and keyed on the file's path, through the same Cargo workspace `nikaia build` makes. The interpreter is not what `run` uses. `nikaia run --release` builds as `nikaia build --release` does, a file outside any project included: `nikaia run --release f.nika` builds `f.nika` at `opt-level = 3`. A run without it builds as `nikaia build` does.
 * `nikaia test`: runs the package's `test` blocks, each in a process of its own, and its output tests, `tests/NAME.stdout` (14.1). `--both-settings` runs each at `user-pool = 1` and at the default `user-pool` (13.3b); `--filter TEXT` runs only the tests whose name holds `TEXT`, and given more than once, the ones that hold any of them. `--known` runs the known defects of `tests/known/` instead and moves each that passes into `tests/` (14.1).
 * `nikaia bench`: runs performance benchmarks.
 * `nikaia fmt`: formats the package's `.nika` files in place, in one style that nothing configures: one tab per level and nothing aligned, `{` at the end of the line, a line broken at 100 columns (a tab counts four) with a trailing `,` where a list is broken, at most one blank line in a row. A file indented with spaces is read like any other and written back with tabs. Every comment stays where it was, a `dsl` block's body is kept as written, and what the file lowers to does not change. `--check` writes nothing and fails where a file would change.
@@ -243,7 +243,10 @@ regex = { type = "rust", version = "1.5" }
 
 # Code generation, per target. These keys decide output size and speed and
 # change nothing a program means. The table of the chosen target becomes the
-# generated `Cargo.toml`'s profile. The panic strategy follows from `target`,
+# generated `Cargo.toml`'s profile. Without a table for the target, a build
+# compiles the program's own crates at opt-level 0, and a build with
+# `--release` (13.2) at `opt-level = 3`, the table's other keys at their
+# defaults. The panic strategy follows from `target`,
 # and a build never has debug assertions (ADR-002 D5).
 [build.wasm32-unknown]
 opt-level = "z"     # Optimize for binary size
