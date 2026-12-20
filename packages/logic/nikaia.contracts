@@ -2897,6 +2897,14 @@ touches = []
 views = ["lin: borrowed"]
 signature = "(mut arena: TermArena, lin: ref LgLin) -> i64"
 
+[fn."lg_bounds_limit"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["budget: borrowed"]
+inferred = ["!(own > budget.bounds / 4) || result == 4 * own", "!!(own > budget.bounds / 4) || result == budget.bounds"]
+signature = "(budget: ref LgBudget, own: i64) -> i64"
+
 [fn."lg_budget"]
 pub = true
 sync = true
@@ -3034,8 +3042,8 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["now: borrowed", "budget: borrowed"]
-signature = "(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref LgBudget, mut steps: Vec[LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[LgClosed]) -> Vec[i64]"
+views = ["now: borrowed"]
+signature = "(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, limit: i64, mut steps: Vec[LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[LgClosed]) -> Vec[i64]"
 
 [fn."lg_fewest_made"]
 sync = "inferred"

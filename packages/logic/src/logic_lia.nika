@@ -60,7 +60,8 @@ fn lg_why() -> LgWhy {
 pub struct LgBudget {
     /// How many branches the search may look at, each one elimination.
     pub cases: i64,
-    /// How many bounds one elimination may hold.
+    /// How many bounds one elimination may hold, or four times the case's
+    /// own where that is more (`lg_bounds_limit`).
     pub bounds: i64,
 }
 
@@ -906,6 +907,7 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
     // Room for the case's bounds and a round of combinations, so the lists
     // seldom grow (#2382).
     let mut steps: Vec[LgStep] = Vec(capacity: 4 * places.len())
+    let limit = lg_bounds_limit(budget, places.len())
     // Each elimination's name and the bounds that held it, for values later.
     let mut round_names: Vec[String] = []
     let mut round_places: Vec[Vec[i64]] = []
@@ -1004,7 +1006,7 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
         while true {
             let mut stop: Vec[LgClosed] = []
             round_names.push(rank_names[trying].clone())
-            alive = lg_eliminate(held, now, trying, budget, steps, round_places, stop)
+            alive = lg_eliminate(held, now, trying, limit, steps, round_places, stop)
             if stop.len() == 0 {
                 break
             }
@@ -1026,6 +1028,17 @@ fn lg_contradictory_at(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref 
             trying = next
         }
     }
+}
+
+/// How many bounds one elimination of a case of `own` bounds may hold: the
+/// budget's, or four times the case's own where that is more. A fixed cap
+/// refused every case past it, however tame: the N-voter Referendum net
+/// starts from 3N bounds and peaks at 7N (#4257).
+fn lg_bounds_limit(budget: ref LgBudget, own: i64) -> i64 {
+    if own > budget.bounds / 4 {
+        return 4 * own
+    }
+    return budget.bounds
 }
 
 /// For each name by its rank: whether a bound in `now` has it, and how many
@@ -1088,7 +1101,8 @@ fn lg_fewest_made(present: ref Vec[bool], quotients: ref Vec[bool], ups: ref Vec
 /// The bounds that hold once `name` is eliminated: those without it, and each
 /// pair of an upper and a lower bound on it, combined.
 /// The places of `held` that hold afterwards; the bounds made are appended.
-fn lg_eliminate(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref LgBudget, mut steps: Vec[LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[LgClosed]) -> Vec[i64] {
+/// More than `limit` bounds held stops it (`lg_bounds_limit`).
+fn lg_eliminate(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, limit: i64, mut steps: Vec[LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[LgClosed]) -> Vec[i64] {
     let mut without: Vec[i64] = Vec(capacity: now.len())
     let mut up: Vec[i64] = Vec(capacity: now.len())
     let mut down: Vec[i64] = Vec(capacity: now.len())
@@ -1108,7 +1122,7 @@ fn lg_eliminate(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref
     }
     round_places.push(with_places)
     let pairs = up.len() * down.len()
-    let mut made: Vec[LgHeld] = Vec(capacity: if pairs < budget.bounds { pairs } else { budget.bounds + 1 })
+    let mut made: Vec[LgHeld] = Vec(capacity: if pairs < limit { pairs } else { limit + 1 })
     for up_at in up {
         let u = held[up_at]
         for down_at in down {
@@ -1128,7 +1142,7 @@ fn lg_eliminate(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, budget: ref
             let constant = left.checked_add(right) ?? return lg_stopped(stop, LgUnknown::Overflow)
             steps.push(LgStep::Combine { left: u.step, by_left: b, right: d.step, by_right: a })
             made.push(lg_tighten_step(form, constant, steps))
-            if without.len() + made.len() > budget.bounds {
+            if without.len() + made.len() > limit {
                 return lg_stopped(stop, LgUnknown::TooManyBounds)
             }
         }
