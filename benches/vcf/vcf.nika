@@ -43,7 +43,7 @@ use std::process
 use std::text
 
 fn root() -> String throws {
-	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
 }
 
 fn toolchain(repo: String) -> String throws {
@@ -59,7 +59,7 @@ fn toolchain(repo: String) -> String throws {
 // The script starts with a word of its own, as `benches/game/game.nika`'s:
 // an argument that begins with `/` may be read as an option.
 fn sh(script: String) -> process::Output throws {
-	return process::run("sh", ["-c", f"set -e\n{script}"])
+	return process::command("sh", ["-c", f"set -e\n{script}"]).run()
 }
 
 fn must(script: String, what: String) throws {
