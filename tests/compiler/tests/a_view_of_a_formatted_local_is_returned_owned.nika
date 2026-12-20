@@ -3,7 +3,7 @@ fn g() -> i64 {
 }
 
 fn from_len(t: String) -> String {
-    let s = t.len().to_string()
+    let s = t.bytes.len().to_string()
     return s.trim()
 }
 

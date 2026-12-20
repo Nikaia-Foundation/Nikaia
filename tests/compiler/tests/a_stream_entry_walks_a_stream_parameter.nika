@@ -19,7 +19,7 @@ grammar Events {
 fn words(s: io::Stream) -> i64 throws {
 	let mut n = 0
 	for ev in Events::events(s) {
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	return n
 }
@@ -28,7 +28,7 @@ fn words(s: io::Stream) -> i64 throws {
 fn changed(mut s: io::Stream) -> i64 throws {
 	let mut n = 0
 	for ev in Events::events(s) {
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	let mut rest: Vec[u8] = []
 	return n + s.read(rest)
@@ -37,7 +37,7 @@ fn changed(mut s: io::Stream) -> i64 throws {
 fn connection(s: net::Stream) -> i64 throws {
 	let mut n = 0
 	for ev in Events::events(s) {
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	return n
 }
@@ -45,7 +45,7 @@ fn connection(s: net::Stream) -> i64 throws {
 fn changed_connection(mut s: net::Stream) -> i64 throws {
 	let mut n = 0
 	for ev in Events::events(s) {
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	return n
 }

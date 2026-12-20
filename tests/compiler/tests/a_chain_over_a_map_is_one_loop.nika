@@ -24,12 +24,12 @@ fn main() throws {
 	let one: i64 = 1
 	println(f"{h.values().filter(fn(v) { v > one }).count()}")
 	println(f"{h.values().map(fn(v) { v * 2 }).sum()}")
-	println(f"{h.keys().filter(fn(k) { k.len() > 1 }).count()}")
-	println(f"{h.iter().map(fn(kv) { kv.1 + kv.0.len() }).sum()}")
+	println(f"{h.keys().filter(fn(k) { k.bytes.len() > 1 }).count()}")
+	println(f"{h.iter().map(fn(kv) { kv.1 + kv.0.bytes.len() }).sum()}")
 	println(f"{h.iter().any(fn(kv) { kv.0 == "bb" })}")
 	println(f"{h.values().all(fn(v) { v < 10 })}")
 	println(f"{h.values().fold(0, fn(a, v) { a + v })}")
-	println(f"{h.keys().map(fn(k) { k.len() }).take(2).count()}")
+	println(f"{h.keys().map(fn(k) { k.bytes.len() }).take(2).count()}")
 	println(f"{h.values().filter(fn(v) { v > one }).sum()} {b.keys().filter(fn(k) { k != 2 }).fold(0, fn(a, k) { a + k })}")
 	println(f"{b.keys().skip(1).sum()}")
 	println(f"{b.keys().step_by(2).sum()}")
@@ -45,7 +45,7 @@ fn main() throws {
 	for (i, k) in b.keys().enumerate().skip(1) {
 		println(f"{i}:{k}")
 	}
-	for v in b.values().map(fn(v) { v.len() }) {
+	for v in b.values().map(fn(v) { v.bytes.len() }) {
 		println(f"{v}")
 	}
 	println(f"{made().values().map(fn(v) { v + 1 }).sum()}")

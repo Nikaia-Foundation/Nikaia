@@ -12,7 +12,7 @@ use std::text
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -52,9 +52,9 @@ fn main() throws {
 	println(f"entries holding a log: {logs(tmp) > 0}")
 	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: tmp.path().to_text())
 	println(f"--locked with the log as written: {locked.stderr.contains("--locked") == false}")
-	// One step of the inline log changed: `l0/1.6.4.85` becomes `l0/1.6.4.86`
+	// One step of the inline log changed: `l0/129.131` becomes `l0/129.132`
 	// (a trimmed log holds no inputs, so the step changed is a derived one).
-	process::run("sed", ["-i", "-E", "/ proved st:/ s/,l0\\/1\\.6\\.4\\.85,/,l0\\/1.6.4.86,/", "nikaia.proofs"]; dir: tmp.path().to_text())
+	process::run("sed", ["-i", "-E", "/ proved st:/ s/,l0\\/129\\.131,/,l0\\/129.132,/", "nikaia.proofs"]; dir: tmp.path().to_text())
 	let tampered = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: tmp.path().to_text())
 	println(f"--locked with one step changed: {tampered.stderr.contains("commit `nikaia.proofs`")}")
 }

@@ -12,25 +12,25 @@ impl Error for Boom {
 }
 
 fn load(name: String) -> String throws {
-	if name.len() > 3 {
+	if name.bytes.len() > 3 {
 		return name
 	}
 	return name + "!"
 }
 
 fn count(name: String) -> i64 throws {
-	return name.len()
+	return name.bytes.len()
 }
 
 fn pair(name: String) -> (String, i64) throws {
-	if name.len() > 3 {
+	if name.bytes.len() > 3 {
 		throw Boom { code: 1 }
 	}
-	return (name + "?", name.len())
+	return (name + "?", name.bytes.len())
 }
 
 fn small(name: String) -> (String, u8) throws {
-	if name.len() > 3 {
+	if name.bytes.len() > 3 {
 		throw Boom { code: 1 }
 	}
 	return (name + "?", 1)

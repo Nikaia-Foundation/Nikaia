@@ -4,6 +4,6 @@ fn main() throws {
     let mut p = P { name: "ada", age: 1 }
     if p.name != null {
         p.age = 2
-        println(f"{p.name.len()} {p.age}")
+        println(f"{p.name.bytes.len()} {p.age}")
     }
 }

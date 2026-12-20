@@ -1,7 +1,7 @@
 // A `let` part of a lent tuple is a view (ADR-text-representation-v2 D2,
 // #2987): read, compared, lent and cloned, it runs.
 fn look(s: String) -> i64 {
-	return s.len()
+	return s.bytes.len()
 }
 
 fn rebuilt(pairs: Vec[(u32, String)], mut into: Vec[(u32, String)]) throws {

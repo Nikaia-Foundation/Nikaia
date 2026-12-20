@@ -12,7 +12,7 @@ fn main() throws {
 	let mut read = 0
 	while read < 70 {
 		let line = io::read_line() ?? ""
-		println(f"r{line.len()}")
+		println(f"r{line.bytes.len()}")
 		read += 1
 		if read == 36 {
 			let taken = io::read_exact(5)
@@ -20,8 +20,8 @@ fn main() throws {
 		}
 	}
 	let long = io::read_line() ?? ""
-	println(f"r{long.len()}")
+	println(f"r{long.bytes.len()}")
 	for line in io::lines() {
-		println(f"p{line.len()}")
+		println(f"p{line.bytes.len()}")
 	}
 }

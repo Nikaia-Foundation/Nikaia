@@ -6,7 +6,7 @@ fn main() throws {
     let s = "äöü 12 €"
     let num = regex::dynamic("\\d+")
     let m = num.find(s) ?? return
-    println(f"[{m.text()}] {m.text().len()}")
+    println(f"[{m.text()}] {m.text().bytes.len()}")
     let word = regex::dynamic("\\w+")
     let w = word.find(s) ?? return
     println(f"[{w.text()}]")

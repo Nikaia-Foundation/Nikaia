@@ -17,7 +17,7 @@ fn main() throws {
 	let paused = zs.map(fn(x) { zs.iter().filter(fn(y) { pp(y + x) }).count() })
 	println(f"{paused.len()} {paused[0]}")
 	let words: Vec[String] = ["a", "bb", "ccc"]
-	let longer = words.map(fn(w) { words.iter().filter(fn(v) { v.len() > w.len() }).count() })
+	let longer = words.map(fn(w) { words.iter().filter(fn(v) { v.bytes.len() > w.bytes.len() }).count() })
 	println(f"{longer[0]} {longer[2]}")
 	let ns: Vec[i64] = [1, 2, 3, 4, 5, 6]
 	let doubled = ns.map(fn(x) { x * 2 })

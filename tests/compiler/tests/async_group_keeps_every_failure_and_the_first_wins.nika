@@ -25,7 +25,7 @@ fn load(which: String) -> i64 throws {
 	if which == "b" {
 		throw LoadError::Broken(which)
 	}
-	return which.len()
+	return which.bytes.len()
 }
 
 fn main() throws {

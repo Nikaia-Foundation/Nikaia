@@ -13,7 +13,7 @@ enum E {
 }
 
 fn count(b: ref B) -> i64 {
-    b.n + b.s.len() as i64
+    b.n + b.s.bytes.len() as i64
 }
 
 fn pick(e: ref E) -> i64 {

@@ -1,0 +1,34 @@
+// **A connect in progress gives the thread up** (ADR-net-syscalls-v1 D5,
+// #4136): the socket is non-blocking and a connect awaits writability, so a
+// task started beside it runs while it waits, at `user-pool = 1` too. A
+// listener nobody accepts from fills its backlog; the kernel then drops the
+// next connect's SYN, so that connect waits until its deadline. Before, each
+// connect blocked the thread and `tick` came after `gave up`.
+use std::net
+use std::time
+
+fn tick() throws {
+	time::sleep(10.millis())
+	println("tick")
+}
+
+fn fill(at: String) throws {
+	let mut held: Vec[net::Connection] = Vec()
+	let mut tried = 0
+	while tried < 4096 {
+		let connection = net::connect(at; within: 200.millis()) catch {
+			println("gave up")
+			return
+		}
+		held.push(connection)
+		tried += 1
+	}
+	println("every connect was answered")
+}
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let t = async tick()
+	fill(at)
+}

@@ -17,7 +17,7 @@ fn head(line: String) -> String {
 fn has_arguments(line: String) -> bool {
     let open = line.find("(") ?? return false
     let rest = line.after(open.start)
-    return rest.len() > 2
+    return rest.bytes.len() > 2
 }
 
 fn main() throws {

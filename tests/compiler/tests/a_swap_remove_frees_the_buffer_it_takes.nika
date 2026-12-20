@@ -13,9 +13,9 @@ fn main() throws {
 	for i in 0..<4000 {
 		let text = make(i)
 		for w in text.split(" ") {
-			if w.len() > 0 {
+			if !w.is_empty() {
 				if kept.len() >= 64 {
-					total += kept.swap_remove(0).len()
+					total += kept.swap_remove(0).bytes.len()
 				}
 				kept.push(w)
 				break

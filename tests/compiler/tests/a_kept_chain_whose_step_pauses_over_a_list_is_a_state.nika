@@ -10,7 +10,7 @@ fn slow(x: i64) -> i64 {
 
 fn slow_len(w: String) -> i64 {
     time::sleep(0.millis())
-    return w.len()
+    return w.bytes.len()
 }
 
 fn main() throws {

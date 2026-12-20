@@ -8,7 +8,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let source = "pub fn size[K](k: ref K) -> i64 sync { return match K::kind { Text => k.len(), I64 => k, else => 0 } }\npub fn twice[K](k: K) -> K sync { return match K::kind { I64 => k * 2, else => k } }\npub fn plain[T](t: ref T) -> i64 sync { return 1 }\n"
+	let source = "pub fn size[K](k: ref K) -> i64 sync { return match K::kind { Text => k.bytes.len(), I64 => k, else => 0 } }\npub fn twice[K](k: K) -> K sync { return match K::kind { I64 => k * 2, else => k } }\npub fn plain[T](t: ref T) -> i64 sync { return 1 }\n"
 	fs::write("kinds.nika", tmp, source)
 	let file = f"{tmp.path().to_text()}/kinds.nika"
 	let out = process::run(

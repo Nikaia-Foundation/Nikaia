@@ -8,7 +8,7 @@ struct Walk {
 
 impl Walk {
     fn visit(ref mut self, at: i64) {
-        if self.names[at].len() > self.limit {
+        if self.names[at].bytes.len() > self.limit {
             self.found += 1
         }
     }

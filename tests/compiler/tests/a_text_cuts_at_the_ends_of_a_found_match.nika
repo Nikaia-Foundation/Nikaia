@@ -9,5 +9,5 @@ fn main() throws {
     let m = s.find("\n") ?? return
     println(s.before(m.start))
     println(s.after(m.end))
-    println(f"[{s.between(s.start(), m.start)}] [{s.between(m.end, s.end())}] [{s.between(m.start, m.end).len()}]")
+    println(f"[{s.between(s.start(), m.start)}] [{s.between(m.end, s.end())}] [{s.between(m.start, m.end).bytes.len()}]")
 }

@@ -9,7 +9,7 @@ fn main() throws {
 	let v: Vec[String] = head.to_uppercase().split("\t").collect()
 	let mut n = 0
 	for w in head.replace("# ", "").split("\t") {
-		n += w.len()
+		n += w.bytes.len()
 	}
 	println(f"{t}|{f.len()}|{first}|{v[0]}|{n}")
 }

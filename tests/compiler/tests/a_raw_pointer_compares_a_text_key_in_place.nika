@@ -27,7 +27,7 @@ fn main() throws {
 		let at = find(slots, 2, "two")
 		slots[at].value += 40
 		slots[at].key = f"{slots[at].key}!"
-		println(f"{at} {slots[1].key} {slots[1].value} {slots[0].key.len()}")
+		println(f"{at} {slots[1].key} {slots[1].value} {slots[0].key.bytes.len()}")
 		let missing = find(slots, 2, "three")
 		println(f"{missing}")
 		slots.read()

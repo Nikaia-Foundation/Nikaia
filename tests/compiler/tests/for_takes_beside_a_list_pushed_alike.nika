@@ -19,7 +19,7 @@ fn main() throws {
 	let mut starts: Vec[(String, i64)] = []
 	for i in 0..<names.len() {
 		let name = names[i].clone()
-		if name.len() > 1 {
+		if name.bytes.len() > 1 {
 			proved.push(name)
 		} else {
 			starts.push((name, i))

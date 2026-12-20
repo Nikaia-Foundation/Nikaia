@@ -5,7 +5,7 @@ grammar G {
     rule WS = "" -> { }
     rule PC = digit -> { } | "_" -> { }
     rule PRE = PC* -> { }
-    rule NUM -> String = p:peek(text(PRE)) t:text(any{p.len() as i64}) -> { t.clone() }
+    rule NUM -> String = p:peek(text(PRE)) t:text(any{p.bytes.len() as i64}) -> { t.clone() }
     entry rule num -> String = n:NUM rest:text(any*) eof -> { f"{n}|{rest}" }
     entry rule seen -> String = p:peek(text(PRE)) rest:text(any*) eof -> { f"{p}|{rest}" }
 }

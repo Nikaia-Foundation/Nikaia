@@ -41,7 +41,7 @@ fn main() throws {
 	let mut plain = String()
 	for _ in 0..<40 {
 		plain.push_str("x")
-		println(f"none in {plain.len()}: {at(plain)}")
+		println(f"none in {plain.bytes.len()}: {at(plain)}")
 	}
 	let mut two = row(3, 6)
 	two.push_str(";")

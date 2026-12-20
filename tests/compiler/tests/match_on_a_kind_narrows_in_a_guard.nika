@@ -4,7 +4,7 @@
 
 fn pick[K](k: K) -> i64 sync {
 	return match K::kind {
-		Text if k.len() > 2 => 1,
+		Text if k.bytes.len() > 2 => 1,
 		Text => 2,
 		I64 if k > 10 => 3,
 		else => 0,

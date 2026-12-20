@@ -19,7 +19,7 @@ use std::process
 
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 
@@ -34,7 +34,7 @@ fn unsha(text: String) -> String throws {
     for line in text.split("\n") {
         let mut first = true
         for part in line.split(" (drive.nika ") {
-            if first { if part.len() < line.len() { lines.push(part + " (drive.nika SHA)") } else { lines.push(part.clone()) } }
+            if first { if part.bytes.len() < line.bytes.len() { lines.push(part + " (drive.nika SHA)") } else { lines.push(part.clone()) } }
             first = false
         }
     }
@@ -58,7 +58,14 @@ fn main() throws {
     let tmp = fs::scratch()
     let paths = ["target/debug", "target/nikaia-example-tests", "tmp/nikaia-test-999999999-0", "tmp/nikaia-test-1-0", "tmp/nikaia-scratch-999999999-0-7", "tmp/nikaia-scratch-1-0-7", "tmp/other"]
     for path in paths { process::run("mkdir", ["-p", f"{tmp.path().to_text()}/{path}/inner"]) }
-    let env: Vec[(String, String)] = [("TMPDIR", f"{tmp.path().to_text()}/tmp"), ("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", "9000")]
+    // The compiler's caches and Cargo's home live under HOME: a fresh HOME alone
+    // builds drive.nika cold in every run (about a minute, past the run's limit
+    // under load), so they stay the ones this test was started with.
+    let real_home = env::var("HOME") ?? ""
+    let cargo_home = env::var("CARGO_HOME") ?? f"{real_home}/.cargo"
+    let rustup_home = env::var("RUSTUP_HOME") ?? f"{real_home}/.rustup"
+    let cache_dir = env::var("NIKAIA_CACHE_DIR") ?? f"{repo}/target/nikaia-project-tests"
+    let env: Vec[(String, String)] = [("TMPDIR", f"{tmp.path().to_text()}/tmp"), ("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", "9000"), ("CARGO_HOME", cargo_home.clone()), ("RUSTUP_HOME", rustup_home.clone()), ("NIKAIA_CACHE_DIR", cache_dir.clone())]
     let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(), env: env.clone())
     println(f"exit {out.code}")
     println(out.stdout.trim())
@@ -97,7 +104,7 @@ fn main() throws {
     fs::write("b1.md", mine, "x\n")
     fs::write("lines", mine, f"CI aaaa1111 green\nNEXT {lane}/b1.md builder sonnet 80 12\n")
     for free in ["5000", "2000"] {
-        let faked: Vec[(String, String)] = [("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", free.clone())]
+        let faked: Vec[(String, String)] = [("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", free.clone()), ("CARGO_HOME", cargo_home.clone()), ("RUSTUP_HOME", rustup_home.clone()), ("NIKAIA_CACHE_DIR", cache_dir.clone())]
         fs::write("drive.log", mine, "")
         let dry = process::run(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", "--dry-run"]; dir: repo.clone(), env: faked, env_remove: ["NIKAIA_SUITE_DIR"])
         println(f"== {free} MB free (exit {dry.code})")

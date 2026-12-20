@@ -8,7 +8,7 @@ comptime B = masks(1)
 comptime BIG: u64 = ONES - id(0)
 comptime AFTER = id(BIG) - 1
 comptime LOUD = "abc".to_uppercase()
-comptime N = LOUD.len()
+comptime N = LOUD.bytes.len()
 
 fn masks(word: i64) -> Vec[u64] {
     let mut out: Vec[u64] = []

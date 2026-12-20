@@ -13,5 +13,5 @@ fn main() throws {
 	if a == null || b == null {
 		process::exit(2)
 	}
-	println(a.len() + b.len())
+	println(a.bytes.len() + b.bytes.len())
 }

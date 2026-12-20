@@ -10,7 +10,7 @@ fn eat(keep a: String) -> i64 {
 }
 
 fn look(a: String) -> i64 {
-    return a.len()
+    return a.bytes.len()
 }
 
 fn main() throws {

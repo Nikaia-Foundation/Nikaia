@@ -58,7 +58,7 @@ fn usage() throws {
 /// The `nikaia` that runs this script (ADR-program-path-1 D3).
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"
@@ -69,11 +69,11 @@ fn toolchain() -> String throws {
 /// `$HOME/.cache/nikaia`.
 fn user_cache() -> String {
 	let named = env::var("NIKAIA_CACHE_DIR") ?? ""
-	if named.len() > 0 {
+	if !named.is_empty() {
 		return named
 	}
 	let xdg = env::var("XDG_CACHE_HOME") ?? ""
-	if xdg.len() > 0 {
+	if !xdg.is_empty() {
 		return f"{xdg}/nikaia"
 	}
 	let home = env::var("HOME") ?? ""
@@ -95,11 +95,11 @@ fn program_rust(root: String, name: String) -> String throws {
 fn verdict(line: String) -> (String, bool)? {
 	let rest = line.strip_prefix("program \"") ?? ""
 	let (name, tail) = rest.split_once("\" (") ?? ("", "")
-	if name.len() == 0 {
+	if name.is_empty() {
 		return null
 	}
 	let (_, said) = tail.split_once(" ... ") ?? ("", "")
-	if said.len() == 0 {
+	if said.is_empty() {
 		return null
 	}
 	return (name.clone(), said == "ok")
@@ -121,7 +121,7 @@ fn refusals(said: String) -> Vec[String] {
 			checks = []
 		} else if bare.starts_with("Failed Checks: ") {
 			checks.push(bare.clone())
-		} else if bare == "VERIFICATION:- FAILED" && harness.len() > 0 {
+		} else if bare == "VERIFICATION:- FAILED" && !harness.is_empty() {
 			checks.sort()
 			let first = if checks.is_empty() { "no failed check named" } else { checks[0].clone() }
 			let more = if checks.len() > 1 { f" (and {checks.len() - 1} more)" } else { "" }
@@ -143,17 +143,17 @@ fn first_error(said: String) -> String {
 		if bare.starts_with("error[") {
 			return bare.clone()
 		}
-		if summary.len() == 0 && bare.starts_with("error") {
+		if summary.is_empty() && bare.starts_with("error") {
 			summary = bare
 		}
-		if first.len() == 0 && bare.len() > 0 {
+		if first.is_empty() && !bare.is_empty() {
 			first = bare
 		}
 	}
-	if summary.len() > 0 {
+	if !summary.is_empty() {
 		return summary.clone()
 	}
-	if first.len() == 0 {
+	if first.is_empty() {
 		return "no output"
 	}
 	return first.clone()
@@ -238,7 +238,7 @@ fn main() throws {
 		eprintln(f"refused: {project} is not a relative path below the working directory")
 		process::exit(2)
 	}
-	if out.len() > 0 && !path::is_below(out) {
+	if !out.is_empty() && !path::is_below(out) {
 		eprintln(f"refused: {out} is not a relative path below the working directory")
 		process::exit(2)
 	}
@@ -332,7 +332,7 @@ fn main() throws {
 	let limit = "not checked: thread-end clean-up (ADR-proof-kani-v1 D4)"
 	println(limit)
 	lines.push(limit.clone())
-	if out.len() > 0 {
+	if !out.is_empty() {
 		let mut text = String()
 		for line in lines {
 			text.push_str(f"{line}\n")

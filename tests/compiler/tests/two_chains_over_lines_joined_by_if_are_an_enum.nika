@@ -8,7 +8,7 @@ fn main() throws {
     let a = cli::args().len() < 5
     let s = if a { io::lines().take(2) } else { io::lines().skip(1) }
     println(f"{s.count()}")
-    let lengths = if a { io::lines().filter(fn(l) { l.len() > 1 }).map(fn(l) { l.len() }) } else { io::lines().map(fn(l) { l.len() * 10 }) }
+    let lengths = if a { io::lines().filter(fn(l) { l.bytes.len() > 1 }).map(fn(l) { l.bytes.len() }) } else { io::lines().map(fn(l) { l.bytes.len() * 10 }) }
     for n in lengths {
         println(f"{n}")
     }

@@ -53,7 +53,7 @@ fn main() throws {
 	}
 	let mut letters = 0
 	for t in texts {
-		letters = letters + t.len()
+		letters = letters + t.bytes.len()
 	}
 	println(f"lists {theirs.len()}, the same on both threads {same}, sum {sum}")
 	println(f"{theirs[2][0]} {theirs[2][2]} {theirs[139][138]} {texts[11]}")

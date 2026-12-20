@@ -5,13 +5,13 @@ fn suffix(s: String) -> String? sync {
 
 fn named_kind(s: String) -> i64 sync {
 	let r = suffix(s) ?? ""
-	return r.len()
+	return r.bytes.len()
 }
 
 fn later_kind(s: String) -> i64 sync {
 	let r = suffix(s)
 	let t = r ?? ""
-	return t.len()
+	return t.bytes.len()
 }
 
 fn tag_kind(t: String?) -> i64 sync {
@@ -26,7 +26,7 @@ struct Expr {
 }
 
 fn uses(e: Expr) -> bool {
-	return e.name.len() > 0
+	return !e.name.is_empty()
 }
 
 // An option parameter joined in a loop and only read stays lent: nothing is

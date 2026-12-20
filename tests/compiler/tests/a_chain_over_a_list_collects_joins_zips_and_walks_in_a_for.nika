@@ -22,7 +22,7 @@ fn main() throws {
     let names = ps.iter().filter(fn(p) { p.n > 2 }).map(fn(p) { p.name.clone() }).collect()
     println(f"{names.len()} {names[1]}")
     println(ws.iter().join(","))
-    println(ws.iter().map(fn(w) { w.len() }).join("-"))
+    println(ws.iter().map(fn(w) { w.bytes.len() }).join("-"))
     println(xs.iter().filter(fn(x) { x % 3 == 0 }).join(" "))
     println(xs.iter().take(0).join(","))
     println(f"{xs.iter().step_by(3).sum()}")

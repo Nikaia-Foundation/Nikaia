@@ -342,6 +342,7 @@ implementation.
 | [not-text-v1](adr-not-text-v1.md) | `NotText` carries an `io::BadText`: source, the bad line as a view, offset and line; a stream counts lines unless `numbered: false` | Accepted | no |
 | [byte-lines-v1](adr-byte-lines-v1.md) | A step of `io::byte_lines()` hands out an `io::ByteLine` (`bytes`, `ended`: whether a `\n` ended it); a line is capped at 1 MiB unless `line_cap:` says otherwise, and a longer one fails the step with `io::LineTooLong` (head, length, line), after which the walk reads on | Accepted | no |
 | [ip-address-v1](adr-ip-address-v1.md) | `net::IpAddr` is a Nikaia enum of 4 or 16 bytes laid out as Rust's `std::net::IpAddr`; parsing (text, `Bytes`, views) is a `grammar`, `mask` and the RFC 5952 text form are Nikaia; Rust only hands an address over at the platform edge (`Connection::peer_addr()`) | Accepted | no |
+| [net-syscalls-v1](adr-net-syscalls-v1.md) | `std::net` is Nikaia over one system call per primitive (`net::raw`); the `sockaddr` is built inside the primitive from `net::IpAddr` and a port; resolution, retries, deadlines and non-blocking connect are Nikaia; Unix and Windows implement the same list | Accepted | no |
 
 ### The runtime
 
@@ -410,7 +411,7 @@ one), the new `-v` record's **Supersedes / Related** line names that change
 
 ## Topics in use
 
-`associated-types`, `async`, `byte-lines`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `generic-traits`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `ip-address`, `lambdas`, `loop-failure`, `not-text`, `output-buffering`, `package-interface`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-graph`, `prover-refusals`, `prover-walk`, `races`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `rust-traits`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `type-kinds`, `views`, `yaml`.
+`associated-types`, `async`, `byte-lines`, `c-boundary`, `call-spread`, `callable`, `catch`, `chain-loop`, `cli`, `collections`, `database`, `decision-records`, `error-sets`, `failure-return`, `generic-traits`, `grammar-actions`, `grammar-build-time`, `grammar-input`, `grammar-lowering`, `grammar-parallel`, `grammar-syntax`, `grammar-typed-read`, `ip-address`, `lambdas`, `loop-failure`, `net-syscalls`, `not-text`, `output-buffering`, `package-interface`, `platform-layer`, `pointers`, `program-path`, `proof-kani`, `prover-checks`, `prover-found-facts`, `prover-graph`, `prover-refusals`, `prover-walk`, `races`, `raw-sinks`, `regex`, `registry`, `rust-boundary`, `rust-traits`, `shared-handle-cycles`, `specialization`, `stream-buffers`, `tether`, `text-positions`, `text-representation`, `threads`, `touch-kinds`, `traits-order`, `type-kinds`, `views`, `yaml`.
 
 ## Reserved numbers
 

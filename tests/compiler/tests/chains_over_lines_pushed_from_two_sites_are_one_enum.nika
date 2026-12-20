@@ -13,7 +13,7 @@ fn main() throws {
     for s in ss.drain() { println(f"{s.count()}") }
     let mut ts = [io::lines().take(2)]
     if ts.len() > 0 {
-        ts.push(io::lines().filter(fn(l) { l.len() > 1 }))
+        ts.push(io::lines().filter(fn(l) { l.bytes.len() > 1 }))
     }
     println(ts.len())
 }

@@ -3,7 +3,7 @@
 // `String` parameter the callee only reads, it is lent (#1310).
 
 fn width(s: String) -> i64 {
-	return s.len()
+	return s.bytes.len()
 }
 
 fn head(engine: String) -> i64 {

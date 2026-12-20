@@ -92,7 +92,7 @@ evaluate is refused with `NK1127`. It is never evaluated at run time instead.
 
 **What an initialiser may hold:** an integer, a float, a `bool`, **text**, a **list**, an **`enum` variant**, a
 **pair**, a **struct**, or a **function that captures nothing** ([ADR-334](adr/adr-334.md); one that captures is `NK1127`): literals, `f"… {n} …"`, arithmetic and comparisons
-over them and over other constants, `+`, `==` and `.len()` over text, `xs[i]`,
+over them and over other constants, `+`, `==`, `.bytes.len()` and `.is_empty()` over text, `xs[i]`,
 `xs[i] = …`, `xs.push(…)` and `xs.len()` over a list, a struct literal and a
 field of one, an `if`, and a **call** to a function or a **method** that this
 program, `std` or a dependency declares. A called body must be `sync` and must

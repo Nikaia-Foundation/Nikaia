@@ -8,14 +8,14 @@ fn main() throws {
 	out.push(72)
 	out.push(105)
 	let s = text::from_utf8(out)
-	println(f"{s} {s.len()}")
+	println(f"{s} {s.bytes.len()}")
 	let bad: Vec[u8] = [104, 255]
 	let t = text::from_utf8(bad) catch { "refused" }
 	println(t)
 	let none: Vec[u8] = []
 	let empty = text::from_utf8(none)
-	println(f"[{empty}] {empty.len()}")
+	println(f"[{empty}] {empty.bytes.len()}")
 	let two: Vec[u8] = [195, 164]
 	let umlaut = text::from_utf8(two)
-	println(f"{umlaut} {umlaut.len()}")
+	println(f"{umlaut} {umlaut.bytes.len()}")
 }

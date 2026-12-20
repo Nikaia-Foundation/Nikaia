@@ -10,7 +10,7 @@ pub fn skipped(args: Vec[String], below: Vec[i64]) -> i64 sync {
 		if k < 0 || k >= args.len() {
 			continue
 		}
-		n += args[k].len()
+		n += args[k].bytes.len()
 	}
 	return n
 }
@@ -19,7 +19,7 @@ pub fn tested(args: Vec[String], below: Vec[i64]) -> i64 sync {
 	let mut n = 0
 	for k in below {
 		if k >= 0 && k < args.len() {
-			n = args[k].len()
+			n = args[k].bytes.len()
 		}
 	}
 	return n
@@ -34,7 +34,7 @@ pub fn over_a_set(args: Vec[String], below: collections::BTreeSet[i64]) -> i64 s
 		if k >= args.len() {
 			continue
 		}
-		n = args[k].len()
+		n = args[k].bytes.len()
 	}
 	return n
 }
@@ -43,7 +43,7 @@ pub fn untested(args: Vec[String], below: Vec[i64]) -> i64 sync {
 	let mut n = 0
 	for k in below {
 		if k >= 0 {
-			n = args[k].len()
+			n = args[k].bytes.len()
 		}
 	}
 	return n

@@ -10,7 +10,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -30,7 +30,7 @@ fn main() throws {
 	] {
 		for case in ["small", "large", "deep", "scalars", "suite"] {
 			for program in programs {
-				rows.push_str(f"{suite}\t{case}\t{program}\t{case.len() * 1000 + program.len()}\t{case.len()}\n")
+				rows.push_str(f"{suite}\t{case}\t{program}\t{case.bytes.len() * 1000 + program.bytes.len()}\t{case.bytes.len()}\n")
 			}
 		}
 	}

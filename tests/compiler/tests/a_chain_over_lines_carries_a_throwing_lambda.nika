@@ -5,8 +5,8 @@
 use std::io
 
 fn width(l: String) -> i64 throws {
-	if l.len() > 100 { throw io::IoError::Other("long") }
-	return l.len()
+	if l.bytes.len() > 100 { throw io::IoError::Other("long") }
+	return l.bytes.len()
 }
 
 fn main() throws {

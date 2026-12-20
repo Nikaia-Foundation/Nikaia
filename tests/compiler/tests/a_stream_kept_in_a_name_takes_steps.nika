@@ -5,6 +5,6 @@ use std::io
 
 fn main() throws {
     let q = io::lines()
-    let v = q.skip(1).cloned().map(fn(l) { l.len() }).collect()
+    let v = q.skip(1).cloned().map(fn(l) { l.bytes.len() }).collect()
     println(f"{v.len()} {v[2]}")
 }
