@@ -313,6 +313,29 @@ impl SvSmtReader {
         let nonzero = self.bv_or(&u);
         self.bv_choose(nonzero, &signed, &u)
     }
+    pub(crate) fn bv_shifter(&mut self, a: &[i64], b: &[i64], right: bool, fill: i64) -> Vec<i64> {
+        let w = a.len() as i64;
+        let mut bits = a.copy_owned();
+        let mut k: i64 = 0;
+        let mut step: i64 = 1;
+        while step < w {
+            let mut moved: Vec<i64> = vec![];
+            for i in 0..w {
+                let from = if right { unsafe { nikaia_std::proven::add::<i64>(i, step) } } else { unsafe { nikaia_std::proven::sub::<i64>(i, step) } };
+                let shifted = if from >= 0 && from < w { *(&bits[nikaia_std::index::at(from)]) } else { fill };
+                moved.push(self.choice(*(&b[(k) as usize]), shifted, *(&bits[(i) as usize])));
+            }
+            bits = moved;
+            k += 1;
+            step = unsafe { nikaia_std::proven::mul::<i64>(step, 2) };
+        }
+        let mut high: Vec<i64> = vec![];
+        for j in k..w { high.push(*(&b[nikaia_std::index::at(j)])); }
+        let over = self.bv_or(&high);
+        let mut out: Vec<i64> = vec![];
+        for i in 0..w { out.push(self.choice(over, fill, *(&bits[(i) as usize]))); }
+        out
+    }
     pub(crate) fn bv_ite(&mut self, sexp: &LgSexp, c: i64, a: &[i64], b: &[i64]) -> SvGot {
         if (a.len() as i64) != b.len() as i64 { return SvGot::Failed(SvReadWhy::Malformed(format!("bit-vectors of widths {} and {}: {}", a.len() as i64, b.len() as i64, lg_show(sexp)))); }
         match self.bv_spend(a.len() as i64) {
@@ -420,6 +443,21 @@ impl SvSmtReader {
             }
             return SvGot::Val(SvVal::Bv(self.bv_signed_division(op, unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) })));
         }
+        let shifted = op == "bvshl" || op == "bvlshr";
+        if shifted && n == 2 {
+            let mut stages: i64 = 0;
+            let mut step: i64 = 1;
+            while step < w {
+                stages += 1;
+                step = unsafe { nikaia_std::proven::mul::<i64>(step, 2) };
+            }
+            match self.bv_spend((stages + 2) * w) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
+            }
+            let zero = self.truth_node(false);
+            return SvGot::Val(SvVal::Bv(self.bv_shifter(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) }, op == "bvlshr", zero)));
+        }
         let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge";
         let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge";
         if (unsigned || signed) && n == 2 {
@@ -439,7 +477,7 @@ impl SvSmtReader {
             let less = self.bv_less(&left, &right);
             return SvGot::Val(SvVal::Formula(if negated { self.bv_not(less) } else { less }));
         }
-        let known = op == "bvnot" || op == "bvadd" || op == "bvneg" || op == "bvsub" || op == "bvmul" || divided || signed_divided || unsigned || signed || op == "bvand" || op == "bvor" || op == "bvxor" || op == "bvnand" || op == "bvnor" || op == "bvxnor" || op == "bvcomp";
+        let known = op == "bvnot" || op == "bvadd" || op == "bvneg" || op == "bvsub" || op == "bvmul" || divided || signed_divided || shifted || unsigned || signed || op == "bvand" || op == "bvor" || op == "bvxor" || op == "bvnand" || op == "bvnor" || op == "bvxnor" || op == "bvcomp";
         if known { return SvGot::Failed(SvReadWhy::Malformed(format!("{} of {} operands: {}", op, n, lg_show(sexp)))); }
         SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
     }

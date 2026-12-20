@@ -396,6 +396,10 @@ pub(crate) fn sv_bv_eval_words(op: &str, words: &[SvWord]) -> Option<SvWv> {
         let (_, low) = match exact.add(&modulus).div_rem(&modulus) { Some(__nikaia_value) => __nikaia_value, None => return None };
         return Some(SvWv::Word(SvWord { width: w, value: low }));
     }
+    if (op == "bvshl" || op == "bvlshr") && n == 2 {
+        let value = match sv_bv_eval_shift(op, &unsafe { nikaia_std::proven::read(&words, (0) as usize) }.value, &unsafe { nikaia_std::proven::read(&words, (1) as usize) }.value, w) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(SvWv::Word(SvWord { width: w, value }));
+    }
     let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge";
     let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge";
     if (unsigned || signed) && n == 2 {
@@ -406,6 +410,17 @@ pub(crate) fn sv_bv_eval_words(op: &str, words: &[SvWord]) -> Option<SvWv> {
         return Some(SvWv::Truth(holds));
     }
     None
+}
+
+pub(crate) fn sv_bv_eval_shift(op: &str, a: &bigint::BigInt, t: &bigint::BigInt, w: i64) -> Option<bigint::BigInt> {
+    if t.sub(&bigint::BigInt::of(w)).sign() >= 0 { return Some(bigint::BigInt::of(0)); }
+    let p = sv_bv_eval_pow2(match t.narrow() { Some(__nikaia_value) => __nikaia_value, None => return None });
+    if op == "bvshl" {
+        let (_, low) = match a.mul(&p).div_rem(&sv_bv_eval_pow2(w)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(low);
+    }
+    let (q, _) = match a.div_rem(&p) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(q)
 }
 
 pub(crate) fn sv_bv_eval_signed(a: &SvWord) -> bigint::BigInt {
@@ -596,6 +611,18 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    for w in 1..5 {
+        for op in ["bvshl", "bvlshr"] {
+            for body in ["(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n", "(assert (distinct (@OP x y) y))\n", "(assert (= (@OP x (_ bv@W @W)) y))\n", "(assert (= (@OP (@OP x (_ bv1 @W)) y) (@OP x (bvadd y (_ bv1 @W)))))\n", "(assert (= (@OP (_ bv@W @W) x) y))\n"] {
+                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &format!("{}", w));
+                if !(sv_bv_eval_test_agree(w, &text) == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, text) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, text)", (&&nikaia_std::abort::Operand(&(sv_bv_eval_test_agree(w, &text)))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) };
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_9() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let (_, kept) = match sv_bv_eval_test_read(4, "(assert (= x #xa))\n(assert (distinct y x))\n") { Some(__nikaia_value) => __nikaia_value, None => {
         if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
         return Ok(());
@@ -627,6 +654,7 @@ pub(crate) fn sv_bv_eval_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(),
         ("sv_bv_eval::the_unsigned_and_signed_comparators_agree_with_the_words_on_every_assignment", __nikaia_test_5),
         ("sv_bv_eval::the_multiplier_agrees_with_the_words_on_every_assignment", __nikaia_test_6),
         ("sv_bv_eval::the_unsigned_and_signed_divisions_agree_with_the_words_on_every_assignment", __nikaia_test_7),
-        ("sv_bv_eval::a_model_the_words_refuse_is_refused_and_an_unknown_term_leaves_it_unchecked", __nikaia_test_8),
+        ("sv_bv_eval::the_barrel_shifters_agree_with_the_words_on_every_assignment", __nikaia_test_8),
+        ("sv_bv_eval::a_model_the_words_refuse_is_refused_and_an_unknown_term_leaves_it_unchecked", __nikaia_test_9),
     ]
 }
