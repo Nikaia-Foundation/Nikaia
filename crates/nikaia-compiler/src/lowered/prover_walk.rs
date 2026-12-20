@@ -3007,10 +3007,10 @@ pub(crate) fn prover_outside_index(walk: &mut ProverWalk, expr: &Expr, base: &Ex
     let first = prover_outside_name(&walk, goal, index, scope, words, &mut *written_of);
     let source = outside_source(index, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     if goal.is_some() && prover_proves_here(walk, nikaia_std::index::or(goal, || 0), scope, &mut *ask) {
-        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, false, true, "", -1) });
+        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, false, true, "", -1, id_of(base) as i64) });
         return;
     }
-    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, false, goal.is_some(), "", -1);
+    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, false, goal.is_some(), "", -1, id_of(base) as i64);
     let mut notes: Vec<String> = vec![outside_note(&first, (source).as_deref())];
     if goal.is_some() {
         let found = model(&walk.arena, &scope.facts, nikaia_std::index::or(goal, || 0));
@@ -4411,7 +4411,7 @@ pub(crate) fn raw_sink_anywhere(arg: &Expr, words: &winnow_grammar::InternerCont
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written: String, name: &str, source: Option<&str>, guard: Option<(i64, String)>, proved: bool, operation: bool, stated: bool, within: &str, site: i64) {
+pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written: String, name: &str, source: Option<&str>, guard: Option<(i64, String)>, proved: bool, operation: bool, stated: bool, within: &str, site: i64, base: i64) {
     let mut guard_at: i64 = -1;
     let mut condition: String = String::from("");
     match guard {
@@ -4425,7 +4425,7 @@ pub(crate) fn prover_outside_record(walk: &mut ProverWalk, span: &Span, written:
     walk.outside.insert((at, nikaia_std::block::Text::from(written.to_string())), OutsideIndex { at, written, name: nikaia_std::block::Text::from(name.to_string()), source: nikaia_std::index::or(match source {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
-    }, || "".into()), proved, guard_at, guard: condition, operation, stated, within: nikaia_std::block::Text::from(within.to_string()), site });
+    }, || "".into()), proved, guard_at, guard: condition, operation, stated, within: nikaia_std::block::Text::from(within.to_string()), site, base, by_ranges: false });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4433,7 +4433,7 @@ pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reach
     let first = prover_outside_name(&walk, goal, reached, scope, words, &mut *written_of);
     let source = outside_source(reached, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     if goal.is_some() && prover_proves_here(walk, nikaia_std::index::or(goal, || 0), scope, &mut *ask) {
-        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, true, true, "", site) });
+        ({ let __nikaia_arg2 = format!("`{}`", written_of(expr)); let __nikaia_arg5 = scope.guard_of(&walk.arena, nikaia_std::index::or(goal, || 0)); prover_outside_record(walk, &span, __nikaia_arg2, &first, (source).as_deref(), __nikaia_arg5, true, true, true, "", site, -1) });
         return;
     }
     let mut within = String::new();
@@ -4443,7 +4443,7 @@ pub(crate) fn prover_outside_operation(walk: &mut ProverWalk, expr: &Expr, reach
             None => None,
         }, || "".into())).to_string());
     }
-    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, true, goal.is_some(), &within, site);
+    prover_outside_record(walk, &span, format!("`{}`", written_of(expr)), &first, (source).as_deref(), None, false, true, goal.is_some(), &within, site, -1);
 }
 
 pub(crate) fn prover_division_goal(walk: &mut ProverWalk, lhs: &Expr, rhs: &Expr, op_at: i64, scope: &ProverScope, words: &winnow_grammar::InternerContext) -> Option<i64> {
