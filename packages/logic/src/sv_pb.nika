@@ -130,8 +130,6 @@ pub struct SvPb {
 	pending: Vec[i64],
 	/// The constraint of the last conflict, `-1` where a clause conflicted.
 	conflict: i64,
-	/// Per literal, a coefficient while analysis reads a bound.
-	mark: Vec[i64],
 	pub stats: SvPbStats,
 }
 
@@ -172,7 +170,6 @@ fn sv_pb() -> SvPb {
 		head: 0,
 		pending: [],
 		conflict: -1,
-		mark: [],
 		stats: SvPbStats {
 			constraints: 0,
 			propagations: 0,
@@ -225,7 +222,6 @@ impl SvSat {
 			self.pb.watch_at.push([])
 			self.pb.nn_lit.push(0)
 			self.pb.nn_k.push(0)
-			self.pb.mark.push(0)
 		}
 		let mut x = 0
 		while x < encoded.order.len() {
@@ -930,9 +926,13 @@ impl SvSat {
 	/// jumps back and leaves the cut to assert; `false`, and the solver as
 	/// it was, where clause learning has to do it. The bound entries its
 	/// steps made, which nothing reads again, leave the book and the log
-	/// (`Delete`): only the cut's own stays.
+	/// (`Delete`): only the cut's own stays. Where no cut is kept, the steps
+	/// leave the log too (`rewind`): no clause or bound rests on them, and
+	/// the checker replayed them for nothing, 60 % of the conflicts of 3COL
+	/// almost3reg-l030 falling back to clause learning (#4351).
 	fn pb_learn(ref mut self, k: i64) -> bool {
 		let first = self.book.log.entries
+		let mark = self.book.mark()
 		let cuts = self.pb.stats.cuts
 		let learned = self.pb_cut(k)
 		let mut keep: u32 = 4294967295
@@ -943,6 +943,10 @@ impl SvSat {
 				},
 				SvSrc::Lit(_) => {},
 			}
+		}
+		if keep == 4294967295 {
+			self.book.rewind(mark)
+			return learned
 		}
 		let mut id = first
 		while id < self.book.log.entries {
@@ -993,28 +997,23 @@ impl SvSat {
 				self.pb.stats.too_large += 1
 				return false
 			}
-			// The last falsified literal of the bound.
+			// The last falsified literal of the bound: of its false literals
+			// the one latest on the trail, read off `pb.pos`, not by a walk
+			// down the trail at every step (#4351).
+			let mut t: i64 = -1
+			let mut weight: i64 = 0
 			for i in 0..<form.lits.len() {
-				self.pb.mark[form.lits[i] as i64] = form.coefs[i]
-			}
-			let mut t = self.trail.len() - 1
-			while t >= 0 && self.pb.mark[(self.trail[t] ^ 1) as i64] == 0 {
-				t -= 1
-			}
-			for l in form.lits {
-				self.pb.mark[l as i64] = 0
+				let l = form.lits[i]
+				if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] >= t {
+					t = self.pb.pos[sv_sat_var(l)]
+					weight = form.coefs[i]
+				}
 			}
 			if t < 0 {
 				return false
 			}
 			let p = self.trail[t]
 			let v = sv_sat_var(p)
-			let mut weight: i64 = 0
-			for i in 0..<form.lits.len() {
-				if form.lits[i] == (p ^ 1) {
-					weight = form.coefs[i]
-				}
-			}
 			if self.reason[v] > sv_pb_reason() {
 				// A clause's reason, read as the bound `Σ ℓ >= 1`.
 				let cb = if self.pb.through { self.pb_clause_bound(v) } else { -1 }

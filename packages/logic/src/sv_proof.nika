@@ -165,6 +165,19 @@ fn sv_lit_bound(atom: ref SvAtom, l: u32, real: bool) -> SvBound? {
 	return SvBound { row: negated, rel: SvRel::Le }
 }
 
+/// The relation of the bound literal `l` of `atom` asserts, `sv_lit_bound`'s
+/// without its row; `null` where `l` negates an equality.
+fn sv_lit_rel(atom: ref SvAtom, l: u32, real: bool) -> SvRel? {
+	if l % 2 == 0 {
+		return atom.rel.clone()
+	}
+	return match atom.rel {
+		SvRel::Le => if real { SvRel::Lt } else { SvRel::Le },
+		SvRel::Lt => SvRel::Le,
+		SvRel::Eq => null,
+	}
+}
+
 /// What a combination adds: the bound of a literal, assumed, or an earlier
 /// bound entry.
 pub enum SvSrc {
@@ -417,10 +430,20 @@ pub struct SvAssumes {
 	made_by: Vec[u32],
 	seen: Vec[i64],
 	stamp: i64,
+	/// Per literal, the stamp of the last walk that took it: a literal is
+	/// kept once before the sort, not once per step that adds it (#4351:
+	/// the sort of the repeats was 7 % of 3COL almost3reg-l030).
+	took: Vec[i64],
+	/// Per entry, what it assumes, once a lemma over it alone (and literals)
+	/// walked it (`memoed`): a constraint's reason clauses walk its bound's
+	/// derivation once, not again for each clause (#4351: 16 % of 3COL
+	/// almost3reg-l030, in the search and again in the check).
+	memo: Vec[Vec[u32]],
+	memoed: Vec[bool],
 }
 
 fn sv_assumes() -> SvAssumes {
-	return SvAssumes { made_by: [], seen: [], stamp: 0 }
+	return SvAssumes { made_by: [], seen: [], stamp: 0, took: [], memo: [], memoed: [] }
 }
 
 impl SvAssumes {
@@ -430,8 +453,46 @@ impl SvAssumes {
 		while k < made {
 			self.made_by.push(step)
 			self.seen.push(0)
+			self.memo.push([])
+			self.memoed.push(false)
 			k += 1
 		}
+	}
+
+	/// Whether this walk did not take `l` yet; taken from now on.
+	fn take(ref mut self, l: u32) -> bool {
+		let at = l as i64
+		while self.took.len() <= at {
+			self.took.push(0)
+		}
+		if self.took[at] == self.stamp {
+			return false
+		}
+		self.took[at] = self.stamp
+		return true
+	}
+
+	/// The first literal of `assumed` whose negation `lits` leaves out,
+	/// `-1` where `lits` holds every negation: one pass over each, not a
+	/// search of `lits` per literal (#4351).
+	fn left_out(ref mut self, lits: ref Vec[u32], assumed: ref Vec[u32]) -> i64 {
+		self.stamp += 1
+		for l in lits {
+			let at = l as i64
+			while self.took.len() <= at {
+				self.took.push(0)
+			}
+			self.took[at] = self.stamp
+		}
+		let mut i = 0
+		while i < assumed.len() {
+			let at = (assumed[i] ^ 1) as i64
+			if at >= self.took.len() || self.took[at] != self.stamp {
+				return i
+			}
+			i += 1
+		}
+		return -1
 	}
 
 	/// The literals the combination of `sources` with `multipliers`
@@ -439,8 +500,40 @@ impl SvAssumes {
 	/// bound entry it adds assumes, through the steps of `steps` that made
 	/// them - a combination its sources with a multiplier other than zero, a
 	/// rounding its bound, an extension nothing; `null` where an entry was
-	/// made by no such step.
+	/// made by no such step. Where one entry is its only bound source, what
+	/// that entry assumes is kept (`memo`) for the next lemma over it.
 	fn assumed(
+		ref mut self,
+		steps: ref SvSteps,
+		sources: ref Vec[SvSrc],
+		multipliers: ref Vec[i64],
+	) -> Vec[u32]? {
+		let mut lone: i64 = -1
+		let mut facts = 0
+		let mut i = 0
+		while i < sources.len() {
+			if multipliers[i] != 0 {
+				match sources[i] {
+					SvSrc::Lit(_) => {},
+					SvSrc::Fact(id) => {
+						lone = id as i64
+						facts += 1
+					},
+				}
+			}
+			i += 1
+		}
+		if facts == 1 && lone < self.memoed.len() && !self.memoed[lone] {
+			let only = lone.checked_u32() ?? return null
+			let own = self.gather(steps, [SvSrc::Fact(only)], [1]) ?? return null
+			self.memo[lone] = own
+			self.memoed[lone] = true
+		}
+		return self.gather(steps, sources, multipliers)
+	}
+
+	/// `assumed` without keeping a `memo`, reading those kept.
+	fn gather(
 		ref mut self,
 		steps: ref SvSteps,
 		sources: ref Vec[SvSrc],
@@ -453,7 +546,11 @@ impl SvAssumes {
 		while i < sources.len() {
 			if multipliers[i] != 0 {
 				match sources[i] {
-					SvSrc::Lit(l) => lits.push(l),
+					SvSrc::Lit(l) => {
+						if self.take(l) {
+							lits.push(l)
+						}
+					},
 					SvSrc::Fact(id) => {
 						let at = id as i64
 						if at >= self.seen.len() {
@@ -470,8 +567,20 @@ impl SvAssumes {
 		}
 		let mut next = 0
 		while next < queue.len() {
-			let step = self.made_by[queue[next] as i64] as i64
+			let entry = queue[next] as i64
 			next += 1
+			if self.memoed[entry] {
+				let mut q = 0
+				while q < self.memo[entry].len() {
+					let l = self.memo[entry][q]
+					if self.take(l) {
+						lits.push(l)
+					}
+					q += 1
+				}
+				continue
+			}
+			let step = self.made_by[entry] as i64
 			if step >= steps.len() {
 				return null
 			}
@@ -485,7 +594,11 @@ impl SvAssumes {
 					while j < srcs.len() {
 						if ms[j] != 0 {
 							match srcs[j] {
-								SvSrc::Lit(l) => lits.push(l),
+								SvSrc::Lit(l) => {
+									if self.take(l) {
+										lits.push(l)
+									}
+								},
 								SvSrc::Fact(id) => {
 									let at = id as i64
 									if at >= self.seen.len() {
@@ -516,7 +629,11 @@ impl SvAssumes {
 					while j < srcs.len() {
 						if ms[j] != 0 {
 							match srcs[j] {
-								SvSrc::Lit(l) => lits.push(l),
+								SvSrc::Lit(l) => {
+									if self.take(l) {
+										lits.push(l)
+									}
+								},
 								SvSrc::Fact(id) => {
 									let at = id as i64
 									if at >= self.seen.len() {
@@ -537,13 +654,7 @@ impl SvAssumes {
 			}
 		}
 		lits.sort()
-		let mut once: Vec[u32] = []
-		for l in lits {
-			if once.len() == 0 || once[once.len() - 1] != l {
-				once.push(l)
-			}
-		}
-		return once
+		return lits
 	}
 }
 
@@ -554,6 +665,8 @@ impl SvLog {
 		self.steps.truncate(mark.steps)
 		self.walk.made_by.truncate(mark.entries as i64)
 		self.walk.seen.truncate(mark.entries as i64)
+		self.walk.memo.truncate(mark.entries as i64)
+		self.walk.memoed.truncate(mark.entries as i64)
 		self.entries = mark.entries
 		self.columns = mark.columns
 	}
@@ -847,7 +960,7 @@ impl SvBook {
 	/// unknown, a multiplier on an inequality negative or a step leaves
 	/// `i64`.
 	fn sum(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> SvBound? {
-		let mut row = sv_row_constant(0)
+		let mut row = sv_row_summing()
 		let mut equality = true
 		let mut strict = false
 		let mut i = 0
@@ -859,17 +972,23 @@ impl SvBook {
 			let rel = match sources[i] {
 				SvSrc::Fact(id) => {
 					let b = self.bounds.get(id) ?? return null
-					if m != 0 {
-						row = sv_row_sum(1, row, m, b.row) ?? return null
+					if m != 0 && !row.add(m, b.row) {
+						return null
 					}
 					b.rel
 				},
 				SvSrc::Lit(l) => {
-					let b = self.lit_bound(l) ?? return null
-					if m != 0 {
-						row = sv_row_sum(1, row, m, b.row) ?? return null
+					// The atom's row read in place, not copied (#4351).
+					let at = (l / 2) as i64
+					if at >= self.atoms.len() {
+						return null
 					}
-					b.rel
+					let real = sv_row_real(self.atoms[at].row, self.reals)
+					let rel = sv_lit_rel(self.atoms[at], l, real) ?? return null
+					if m != 0 && !row.add_lit(m, self.atoms[at], l, real) {
+						return null
+					}
+					rel
 				},
 			}
 			let is_eq = match rel {
@@ -890,7 +1009,7 @@ impl SvBook {
 			i += 1
 		}
 		let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
-		return SvBound { row: sv_row_reduced(row), rel: rel }
+		return SvBound { row: sv_row_reduced(row.total() ?? return null), rel: rel }
 	}
 
 	/// The combination kept as a bound entry; its id.

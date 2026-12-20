@@ -546,18 +546,57 @@ impl SvReplay {
 		if sources.len() == 0 {
 			return SvSum { bound: null, why: "nothing is combined" }
 		}
-		let mut row = sv_row_constant(0)
+		let mut row = sv_row_summing()
 		let mut equality = true
 		let mut strict = false
 		let mut i = 0
 		while i < sources.len() {
-			let got = self.source(sources[i])
-			let b = got.bound ?? return SvSum { bound: null, why: got.why }
 			let m = multipliers[i]
-			let is_eq = match b.rel {
-				SvRel::Eq => true,
-				else => false,
+			// A bound entry read where it is kept, not copied (#4351).
+			let mut rel = SvRel::Le
+			let mut added = false
+			match sources[i] {
+				SvSrc::Fact(id) => {
+					if (id as i64) < self.entries.len() {
+						match self.entries[id as i64] {
+							SvEntry::Bound(b) => {
+								rel = b.rel
+								added = true
+								if m != 0 && (m > 0 || sv_rel_eq(b.rel)) && !row.add(m, b.row) {
+									return SvSum { bound: null, why: "overflow" }
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				SvSrc::Lit(l) => {
+					// A literal's bound read off its atom's row, not built
+					// apart; one that names no atom or negates an equality is
+					// left to `source`, which says why.
+					let at = (l / 2) as i64
+					if at < self.atoms.len() && (l % 2 == 0 || !sv_rel_eq(self.atoms[at].rel)) {
+						let real = sv_row_real(self.atoms[at].row, self.reals)
+						rel = sv_lit_rel(self.atoms[at], l, real)
+							?? return SvSum { bound: null, why: "overflow" }
+						added = true
+						if m != 0
+							&& (m > 0 || sv_rel_eq(rel))
+							&& !row.add_lit(m, self.atoms[at], l, real) {
+							return SvSum { bound: null, why: "overflow" }
+						}
+					}
+				},
 			}
+			if !added {
+				let got = self.source(sources[i])
+				let b = got.bound ?? return SvSum { bound: null, why: got.why }
+				rel = b.rel
+				if m != 0 && (m > 0 || sv_rel_eq(b.rel)) && !row.add(m, b.row) {
+					return SvSum { bound: null, why: "overflow" }
+				}
+			}
+			let is_eq = sv_rel_eq(rel)
 			if !is_eq && m < 0 {
 				return SvSum {
 					bound: null,
@@ -566,18 +605,18 @@ impl SvReplay {
 			}
 			if m != 0 {
 				equality = equality && is_eq
-				let is_lt = match b.rel {
+				let is_lt = match rel {
 					SvRel::Lt => true,
 					else => false,
 				}
 				strict = strict || (is_lt && m > 0)
-				row = sv_row_sum(1, row, m, b.row) ?? return SvSum { bound: null, why: "overflow" }
 			}
 			i += 1
 		}
 		let rel = if equality { SvRel::Eq } else if strict { SvRel::Lt } else { SvRel::Le }
+		let total = row.total() ?? return SvSum { bound: null, why: "overflow" }
 		return SvSum {
-			bound: SvBound { row: sv_row_reduced(row), rel: rel },
+			bound: SvBound { row: sv_row_reduced(total), rel: rel },
 			why: "",
 		}
 	}
@@ -615,11 +654,9 @@ impl SvReplay {
 		}
 		let assumed = self.walk.assumed(log, sources, multipliers)
 			?? return "a source was made by no bound step"
-		for l in assumed {
-			let negation = l ^ 1
-			if !lits.contains(negation) {
-				return f"the clause leaves out the negation of literal {l}"
-			}
+		let out = self.walk.left_out(lits, assumed)
+		if out >= 0 {
+			return f"the clause leaves out the negation of literal {assumed[out]}"
 		}
 		return self.add_clause(lits.clone())
 	}
@@ -692,11 +729,9 @@ impl SvReplay {
 		}
 		let assumed = self.walk.assumed(log, sources, signs)
 			?? return "a source was made by no bound step"
-		for l in assumed {
-			let negation = l ^ 1
-			if !lits.contains(negation) {
-				return f"the clause leaves out the negation of literal {l}"
-			}
+		let out = self.walk.left_out(lits, assumed)
+		if out >= 0 {
+			return f"the clause leaves out the negation of literal {assumed[out]}"
 		}
 		return self.add_clause(lits.clone())
 	}
@@ -911,6 +946,13 @@ fn sv_assign(mut value: Vec[i64], l: u32) {
 fn sv_value(value: ref Vec[i64], l: u32) -> i64 {
 	let v = value[(l / 2) as i64]
 	return if l % 2 == 0 { v } else { -v }
+}
+
+fn sv_rel_eq(rel: SvRel) -> bool {
+	return match rel {
+		SvRel::Eq => true,
+		else => false,
+	}
 }
 
 fn sv_rel_text(rel: SvRel) -> String {

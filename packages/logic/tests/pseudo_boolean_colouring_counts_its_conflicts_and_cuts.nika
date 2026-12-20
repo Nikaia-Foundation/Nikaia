@@ -1,0 +1,46 @@
+// The Grötzsch graph (Mycielski's graph of the five-cycle: eleven vertices,
+// no triangle) has no three-colouring. Written the way the 3COL files of the
+// pseudo-Boolean set are, one 0/1 column per vertex and colour, a vertex's
+// colours summing to one and an edge's ends never both of one colour, every
+// row is pseudo-Boolean of one sign, so the pick learns cuts from the
+// conflicts (#4075). The counters show the work: conflicts and the cuts
+// learned, each cut's steps replayed by the checker (`proved`). The book
+// builds a combination's row with its short rows summed apart (`SvRowSum`)
+// and a reason clause walks its bound's derivation once (`SvAssumes.memo`),
+// with the counts unchanged (#4351).
+use logic
+
+// The SMT-LIB file of three colours for the `n` vertices and `edges`,
+// `x{v}_{c}` one where vertex `v` has colour `c`.
+fn colouring(n: i64, edges: Vec[(i64, i64)]) -> String {
+	let mut text = "(set-logic QF_LIA)\n(set-info :status unsat)\n"
+	for v in 0..<n {
+		for c in 0..<3 {
+			text = text + f"(declare-const x{v}_{c} Int)\n(assert (<= 0 x{v}_{c} 1))\n"
+		}
+	}
+	for v in 0..<n {
+		text = text + f"(assert (= (+ x{v}_0 x{v}_1 x{v}_2) 1))\n"
+	}
+	for (u, v) in edges {
+		for c in 0..<3 {
+			text = text + f"(assert (<= (+ x{u}_{c} x{v}_{c}) 1))\n"
+		}
+	}
+	return text + "(check-sat)\n"
+}
+
+fn main() throws {
+	// The five-cycle 0..4, a shadow 5..9 of each of its vertices joined to
+	// that vertex's two neighbours, and the hub 10 joined to every shadow.
+	let mut edges: Vec[(i64, i64)] = []
+	for i in 0..<5 {
+		edges.push((i, (i + 1) % 5))
+	}
+	for i in 0..<5 {
+		edges.push((5 + i, (i + 1) % 5))
+		edges.push((5 + i, (i + 4) % 5))
+		edges.push((5 + i, 10))
+	}
+	println(logic::sv_line_stats(colouring(11, edges), "new", true))
+}
