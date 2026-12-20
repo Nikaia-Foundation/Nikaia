@@ -1,0 +1,7 @@
+a = b by 1: true
+a = c by 2: true
+undone: a = b false, a = c false
+b = c by 3: true
+a = c by 4: true
+explain a = b: 3 4
+explain b = c: 3
