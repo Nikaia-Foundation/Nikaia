@@ -1,0 +1,10 @@
+1. **Most cost:** the one build cycle (old binary's `lower-std`, build, new binary's `lower-std`), about 10 minutes of waiting. Finding the cause took about 8 turns. The probes that pointed to it were reading `named`'s signature in the lowered Rust and comparing the `if` form of the same probe.
+2. **Looked up:** where `catch` is emitted (`emit_core_flow.nika`). The real rule was elsewhere: the tiers pass (`text_tiers.nika` `tier_expr`, `beside_its_own`, `kept_unseen`, `still_sources`). I also looked up how `throws` is written: after the result type, with no `error` declarations in programs.
+3. **Checks:** the issue's probe (useful); neighbour probes for a user function that throws, an `if` and a `??` (useful, they located the cause); the new test on `$NIKAIA_OLD` (useful, it failed); the cycle and a fixpoint rebuild; test filters `catch`, `static` and `fallback`; pre-push. Wasted: two probes that failed to parse (`throws` written before `->`, then an `error` declaration that does not parse) and reading the emitter's handler code.
+4. **One change:** a facts line saying that a rustc "incompatible types" error between text arms is a tiers decision (`text_tiers.nika`), not an emitter one. A good first look is the narrowed function's signature in `nikaia lower` output.
+5. **Issue:**
+   - wrong I7: the suspected `block::Text` and emitter conversion was not the cause. The defect is general to `catch`: `tier_expr` did not join the `catch` arms the way it joins an `if`'s branches.
+   - broke I5: the Found named no Part I section or ADR for the expected `x` (Part I 7.1, ADR-282 D29).
+6. Fact: Lowering and lower-std | A function that only returns a literal is lowered as `-> &'static str` unless the tiers pass (`text_tiers.nika` `tier_expr`, `beside_its_own`/`kept_unseen`) sees its result meet owned text, so an arm-type mismatch from rustc points there first.
+   Fact: Probes | `throws` stands after the result type (`fn f() -> String throws`), and a program cannot declare `error Bad { … }`; probe a failing call with `fs::read_to_string("missing", fs::scratch())`.
+7. Fact: none
