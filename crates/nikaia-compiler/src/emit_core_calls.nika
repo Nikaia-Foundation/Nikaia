@@ -1092,6 +1092,36 @@ impl EmitState {
 		return host.overlaps_user_code() && self.kani == null
 	}
 
+	/// **The head of an async closure whose body follows**, `ret` its
+	/// written return (` -> T`, or empty). Outside the Kani mode it is
+	/// `async ||{ret} `; in it (ADR-proof-kani-v1 D1 amendment 1, #4424),
+	/// where kani-compiler 0.68 cannot lower an async closure, a closure
+	/// that returns an async block, `|| async { let __kani_value: T = `,
+	/// so that a `?` in the body knows its type; [`emit_async_shut`] ends it.
+	/// The block is not `move`: like the async closure it stands for, it
+	/// borrows what the body only reads, so a task keeps borrowing its
+	/// function's locals (a `move` block took them, and rustc refused the
+	/// uses after the task).
+	fn emit_async_head(ref self, ret: String) -> String sync {
+		if self.kani == null {
+			return f"async ||{ret} "
+		}
+		let typed = ret.strip_prefix(" -> ") ?? return "|| async { "
+		return f"|| async {{ let __kani_value: {typed} = "
+	}
+
+	/// **The end of an async closure** that [`emit_async_head`] opened with
+	/// the same `ret`: empty outside the Kani mode.
+	fn emit_async_shut(ref self, ret: String) -> String sync {
+		if self.kani == null {
+			return ""
+		}
+		if ret.starts_with(" -> ") {
+			return "; __kani_value }"
+		}
+		return " }"
+	}
+
 	/// A call. `Stats(temp)` is the anonymous constructor of Kap 4.2 - Rust has
 	/// no such thing, so the declaration decides: a name that is a struct is a
 	/// call to the `new` its `impl` provides.
