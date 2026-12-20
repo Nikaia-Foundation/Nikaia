@@ -23,7 +23,7 @@ fn longest(value: Json) -> i64 {
 
 fn size_of(shape: Shape) -> i64 {
     match shape {
-        Shape::Named { label, size } => return size + label.len() as i64
+        Shape::Named { label, size } => return size + label.bytes.len() as i64
         Shape::Plain(n) => return n
     }
 }

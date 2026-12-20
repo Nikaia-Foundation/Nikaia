@@ -7,7 +7,7 @@ struct Expr {
 }
 
 fn uses(e: Expr) -> bool {
-    return e.name.len() > 0
+    return !e.name.is_empty()
 }
 
 fn through_continue(returned: Expr?) -> bool {

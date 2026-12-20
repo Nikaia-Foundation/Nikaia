@@ -13,7 +13,7 @@ fn division(mut acc: Vec[i64], names: Vec[String], receiver: i64, args: Vec[i64]
 	let first = names[0]
 	let second = names[1]
 	acc.push(args[0] + args[1] + receiver)
-	return first.len() + second.len()
+	return first.bytes.len() + second.bytes.len()
 }
 
 fn halves(mut acc: Vec[i64], names: Vec[String], value: E) -> i64? {
@@ -27,7 +27,7 @@ fn halves(mut acc: Vec[i64], names: Vec[String], value: E) -> i64? {
 			}
 			let first = names[0]
 			let second = names[1]
-			return first.len() + second.len() + args[0]
+			return first.bytes.len() + second.bytes.len() + args[0]
 		},
 		else => {},
 	}

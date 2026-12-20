@@ -14,7 +14,7 @@ fn root() -> String throws {
 
 fn toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return f"{repo}/target/fast/nikaia"
 }
 
@@ -25,7 +25,7 @@ fn source() -> String {
 
 impl Pat {
 	fn len(comptime? self) -> i64 {
-		return self.s.len()
+		return self.s.bytes.len()
 	}
 }
 

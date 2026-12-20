@@ -16,7 +16,7 @@ fn root() -> String throws {
 // first built one in the checkout.
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 
@@ -35,7 +35,7 @@ fn main() throws {
     let mut shown = false
     for line in out.stdout.lines() {
         if line == "unproved sites by reason:" { shown = true }
-        if shown && line.len() == 0 { break }
+        if shown && line.is_empty() { break }
         if shown { println(line) }
     }
 }

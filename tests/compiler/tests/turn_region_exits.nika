@@ -40,7 +40,7 @@ fn leave_early() -> i64 {
 	for i in 0..<100 {
 		let nodes = count(grow(5))
 		let words = f"turn {i}"
-		if i == 7 { return nodes + words.len() }
+		if i == 7 { return nodes + words.bytes.len() }
 	}
 	return 0
 }

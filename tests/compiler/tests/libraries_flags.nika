@@ -18,7 +18,7 @@ fn root() -> String throws {
 // The toolchain that runs this test (CI builds target/release only).
 fn toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return f"{repo}/target/fast/nikaia"

@@ -6,7 +6,7 @@
 fn size[K](k: K) -> i64 sync {
 	match K::kind {
 		Text => {
-			return k.len() as i64
+			return k.bytes.len() as i64
 		}
 		I64 => {
 			return k
@@ -19,7 +19,7 @@ fn size[K](k: K) -> i64 sync {
 
 fn lent_size[K](k: K) -> i64 sync {
 	return match K::kind {
-		Text => k.len(),
+		Text => k.bytes.len(),
 		I64 => k,
 		else => 0,
 	}

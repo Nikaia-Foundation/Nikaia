@@ -28,7 +28,7 @@ fn total[K](k: K) -> i64 {
 						sum += x
 					},
 					Text => {
-						sum += x.len()
+						sum += x.bytes.len()
 					},
 					else => {},
 				}

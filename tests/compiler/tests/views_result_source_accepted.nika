@@ -6,7 +6,7 @@ use std::collections
 
 // Every way out hands back `a`, or a view cut from it.
 fn pick(a: ref String, b: ref String) -> ref String {
-	if a.len() > 3 {
+	if a.bytes.len() > 3 {
 		return a
 	}
 	return a.trim()
@@ -33,7 +33,7 @@ impl Cache {
 // A loop over `a.split(..)`, with `return null` as the other way out.
 fn first_long(a: ref String, b: ref String) -> ref String? {
 	for w in a.split(" ") {
-		if w.len() > 3 {
+		if w.bytes.len() > 3 {
 			return w
 		}
 	}
@@ -52,7 +52,7 @@ impl Factory {
 
 // A literal outlives everything.
 fn name_or_none(a: ref String, b: ref String) -> ref String {
-	if a.len() > 3 {
+	if a.bytes.len() > 3 {
 		return a
 	}
 	return "none"
@@ -60,7 +60,7 @@ fn name_or_none(a: ref String, b: ref String) -> ref String {
 
 // Only literals: the result points into no parameter.
 fn kind(a: ref String, b: ref String) -> ref String {
-	if a.len() > b.len() {
+	if a.bytes.len() > b.bytes.len() {
 		return "long"
 	}
 	return "short"
@@ -103,7 +103,7 @@ impl Summary {
 
 // Two parameters on the ways out: the result points into both (D8).
 fn longest(a: ref String, b: ref String) -> ref String {
-	if a.len() >= b.len() {
+	if a.bytes.len() >= b.bytes.len() {
 		return a
 	}
 	return b
@@ -120,14 +120,14 @@ fn either_of(opt_a: ref String?, b: ref String) -> ref String {
 }
 struct Pair { l: ref String }
 fn pick_l(a: ref String, b: ref String) -> ref String {
-	if a.len() > 2 {
+	if a.bytes.len() > 2 {
 		return a
 	}
 	let p = Pair { l: b }
 	return p.l
 }
 fn either(x: ref String, y: ref String) -> ref String {
-	if x.len() > y.len() {
+	if x.bytes.len() > y.bytes.len() {
 		return x
 	}
 	return y
@@ -151,14 +151,14 @@ fn both(a: ref String, b: ref String) -> Both {
 struct S { name: String }
 impl S {
 	fn get(ref self, b: String) -> ref String {
-		if b.len() > 9 {
+		if b.bytes.len() > 9 {
 			return self.name
 		}
 		return b
 	}
 }
 fn get(s: ref S, b: String) -> ref String {
-	if b.len() > 9 {
+	if b.bytes.len() > 9 {
 		return s.name
 	}
 	return b
@@ -179,7 +179,7 @@ fn via_txt(b: ref String) -> ref String {
 
 // A caller may change what the result does not point into.
 fn pick_a(a: ref String, b: ref String) -> ref String {
-	if b.len() > 100 {
+	if b.bytes.len() > 100 {
 		return a
 	}
 	return a.trim()

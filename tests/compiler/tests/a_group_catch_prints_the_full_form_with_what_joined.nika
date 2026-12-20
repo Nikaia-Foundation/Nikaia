@@ -13,7 +13,7 @@ impl Error for LoadError {
 }
 
 fn load(name: String) -> i64 throws {
-	if name.len() > 0 {
+	if !name.is_empty() {
 		throw LoadError::Missing(name)
 	}
 	return 1

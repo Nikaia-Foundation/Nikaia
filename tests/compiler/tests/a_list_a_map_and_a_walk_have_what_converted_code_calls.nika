@@ -12,15 +12,15 @@ fn last_above(xs: Vec[i64], floor: i64) -> bool {
 fn named(params: Vec[(String, i64)], index: i64) -> bool {
     let it = params.get(index) ?? return false
     let (name, n) = it
-    return n > 0 && name.len() > 1
+    return n > 0 && name.bytes.len() > 1
 }
 
 fn named_in_a_match(params: Vec[(String, i64)], index: i64) -> bool {
-    return (match params.get(index) { it => { let (name, n) = it; n > 0 && name.len() > 1 }, null => false })
+    return (match params.get(index) { it => { let (name, n) = it; n > 0 && name.bytes.len() > 1 }, null => false })
 }
 
 fn named_in_an_arm(params: Vec[(String, i64)], index: i64) -> bool {
-    return (match params.get(index) { (name, n) => n > 0 && name.len() > 1, null => false })
+    return (match params.get(index) { (name, n) => n > 0 && name.bytes.len() > 1, null => false })
 }
 
 fn main() throws {

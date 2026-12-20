@@ -16,7 +16,7 @@ fn main() throws {
 		let mut questions: Vec[(String, Vec[i64], bool)] = [("", q.clone(), false)]
 		for m in mutants(i) { questions.push(m) }
 		for (kind, query, same) in questions {
-			total += query.len() + kind.len()
+			total += query.len() + kind.bytes.len()
 			if same { total += 1 }
 		}
 	}

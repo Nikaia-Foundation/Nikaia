@@ -5,7 +5,7 @@
 use std::html
 
 fn counted(text: String) -> i64 {
-    return text.len() as i64
+    return text.bytes.len() as i64
 }
 
 fn emphasised(name: String) -> String {

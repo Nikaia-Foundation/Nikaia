@@ -12,7 +12,7 @@ fn slow(x: i64) -> i64 {
 
 fn slow_len(w: String) -> i64 {
     time::sleep(0.millis())
-    return w.len()
+    return w.bytes.len()
 }
 
 fn main() throws {
@@ -37,7 +37,7 @@ fn main() throws {
     println(f"10 {k.collect().len()}")
     println(f"11 {ws.iter().map(fn(w) { slow_len(w) }).join("+")}")
     println(f"12 {(0..<4).map(fn(i) { slow(i) }).join(",")}")
-    println(f"13 {ws.iter().filter(fn(w) { slow_len(w) > 1 }).map(fn(w) { w.len() }).join(",")}")
+    println(f"13 {ws.iter().filter(fn(w) { slow_len(w) > 1 }).map(fn(w) { w.bytes.len() }).join(",")}")
     println(f"14 {xs.iter().filter(fn(x) { x > 1 }).map(fn(x) { slow(x) }).join(",")}")
     for w in ws.iter().filter(fn(w) { slow_len(w) > 1 }) {
         println(f"15 {w}")

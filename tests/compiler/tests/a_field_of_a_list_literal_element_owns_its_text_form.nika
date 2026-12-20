@@ -6,11 +6,11 @@ struct Site {
     line: i64,
 }
 fn pad_left(text: String, width: i64) -> String {
-    if text.len() >= width {
+    if text.bytes.len() >= width {
         return text
     }
     let mut out = ""
-    let mut i = text.len()
+    let mut i = text.bytes.len()
     while i < width {
         out = out + " "
         i = i + 1

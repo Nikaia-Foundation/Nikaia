@@ -13,7 +13,7 @@ fn main() throws {
         if first.is_empty() {
             first = line
         }
-        if line.len() > longest.len() {
+        if line.bytes.len() > longest.bytes.len() {
             longest = line
         }
         last = line

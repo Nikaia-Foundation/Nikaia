@@ -1,4 +1,4 @@
-build: 0, Cargo started: 1
+build: 0, Cargo started: 2
 build again: 0, Cargo started: 0
 record names a path outside the roots: 0
 build with that record: 0, Cargo started: 1

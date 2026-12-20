@@ -493,17 +493,16 @@ impl CheckState {
 				return
 			}
 		}
-		let mut warned = check_refusal(
+		let mut refused = check_refusal(
 			"NK1383",
 			at,
 			"`len()` on text does not say what it counts.",
 			["Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none."],
 			"Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.",
 		)
-		warned.severity = CheckSeverity::Warning
 		let written = if safe { "?.bytes?.len()" } else { ".bytes.len()" }
-		warned.edit = text_length_renamed(world, call, receiver, safe, written)
-		self.findings.push(warned)
+		refused.edit = text_length_renamed(world, call, receiver, safe, written)
+		self.findings.push(refused)
 	}
 
 	/// **`s.len() == 0` is `s.is_empty()`** (#1608, owner 2026-12-07): the

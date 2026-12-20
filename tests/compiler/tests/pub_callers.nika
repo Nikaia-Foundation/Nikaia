@@ -33,7 +33,7 @@ fn run(base: String, nikaia: String, tree: String) throws {
 		["run", "pub-callers.nika", "--", "--root", tree]; dir: base,
 	)
 	println(out.stdout.trim())
-	if out.stderr.trim().len() > 0 { println(out.stderr.trim()) }
+	if !out.stderr.trim().is_empty() { println(out.stderr.trim()) }
 	println(f"exit {out.code}")
 }
 

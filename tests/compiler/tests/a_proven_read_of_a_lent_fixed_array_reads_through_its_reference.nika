@@ -10,7 +10,7 @@ fn make(s: String) -> String {
 }
 
 fn third(t: Array[String, 4]) -> i64 {
-	return t[3].len()
+	return t[3].bytes.len()
 }
 
 fn fifth(t: ref Array[u8, 32]) -> u8 {

@@ -14,7 +14,7 @@ use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 

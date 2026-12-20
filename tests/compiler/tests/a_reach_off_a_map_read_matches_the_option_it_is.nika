@@ -12,5 +12,5 @@ fn main() throws {
     println(look(m, "q") ?? "none")
     let a = m["k"]?.clone()
     println(a ?? "none")
-    println(f"{m["k"]?.len() ?? 0} {m["z"]?.len() ?? 0}")
+    println(f"{m["k"]?.bytes?.len() ?? 0} {m["z"]?.bytes?.len() ?? 0}")
 }

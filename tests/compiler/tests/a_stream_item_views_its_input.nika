@@ -18,7 +18,7 @@ fn kept(text: String) -> i64 throws {
 	let mut kept: Vec[String] = []
 	for it in Words::items(text) {
 		println(it.word)
-		if it.word.len() > 1 {
+		if it.word.bytes.len() > 1 {
 			kept.push(it.word.clone())
 		}
 	}

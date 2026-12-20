@@ -7,7 +7,7 @@ use std::io
 fn each(mut seen: i64) throws {
 	for line in io::lines() {
 		seen += 1
-		if line.len() != 47 {
+		if line.bytes.len() != 47 {
 			println(f"[{line}]")
 		}
 	}

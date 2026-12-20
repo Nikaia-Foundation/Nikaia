@@ -1,5 +1,5 @@
 bounds in tests/for_element_struct_fields_have_lengths.nika: 1 indexes, 1 proved; 1 operations, 0 proved
-    22  f.lines[i]       proved
-    23  n += line.len()  checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    22  f.lines[i]             proved
+    23  n += line.bytes.len()  checked: a counter the loop on line 21 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
   outside  22  `f.lines[i]`, `i` from `i`: proved
-  outside  23  `n + line.len()`, `line.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)
+  outside  23  `n + line.bytes.len()`, `line.bytes.len()` from `i`: checked: not proved within ±2^62, an NK1303 site (ADR-prover-refusals-v1 D13)

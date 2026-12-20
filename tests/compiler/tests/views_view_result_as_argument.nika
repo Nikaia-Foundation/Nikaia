@@ -19,7 +19,7 @@ fn after(s: String) -> String {
 }
 
 fn width(s: String) -> i64 {
-	return s.len()
+	return s.bytes.len()
 }
 
 fn tail(b: Bytes) -> Bytes {

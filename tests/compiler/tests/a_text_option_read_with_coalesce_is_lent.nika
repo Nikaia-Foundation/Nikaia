@@ -11,11 +11,11 @@ fn in_a_hole(x: i64; label: String? = null) -> String {
 
 fn in_a_let(x: i64; label: String? = null) -> i64 {
     let s = label ?? "-"
-    return s.len() + x
+    return s.bytes.len() + x
 }
 
 fn through_a_method(x: i64; label: String? = null) -> i64 {
-    let n = label?.len() ?? 0
+    let n = label?.bytes?.len() ?? 0
     return n + x
 }
 

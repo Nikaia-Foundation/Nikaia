@@ -16,5 +16,5 @@ fn main() throws {
 		fs::write(f"{n}", tmp, "x".repeat(n))
 	}
 	let (r1, r2, r3, r4, r5, r6, r7, r8) = (async fs::read_to_string("1", tmp), async fs::read_to_string("2", tmp), async fs::read_to_string("3", tmp), async fs::read_to_string("4", tmp), async fs::read_to_string("5", tmp), async fs::read_to_string("6", tmp), async fs::read_to_string("7", tmp), async fs::read_to_string("8", tmp))
-	println(f"{r1.len()} {r2.len()} {r3.len()} {r4.len()} {r5.len()} {r6.len()} {r7.len()} {r8.len()}")
+	println(f"{r1.bytes.len()} {r2.bytes.len()} {r3.bytes.len()} {r4.bytes.len()} {r5.bytes.len()} {r6.bytes.len()} {r7.bytes.len()} {r8.bytes.len()}")
 }

@@ -12,15 +12,15 @@ fn main() throws {
     let line = io::read_to_string()
     let n = text::parse_i64(line.trim()) ?? 0
     let mut a = n * 1000 / (n + 1)
-    println(a - line.trim().len())
+    println(a - line.trim().bytes.len())
     let mut b = n
     if b < floor() {
         b = floor()
     }
-    println(b - line.trim().len())
+    println(b - line.trim().bytes.len())
     let mut c = n
     if c < 3 {
         c = 3
     }
-    println(c - line.trim().len())
+    println(c - line.trim().bytes.len())
 }

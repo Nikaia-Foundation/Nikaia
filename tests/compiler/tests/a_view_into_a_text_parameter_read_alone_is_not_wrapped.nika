@@ -1,6 +1,6 @@
 // A view into a text parameter that is only read is not wrapped in `either(..)`.
 fn size(x: String) -> i64 {
-    return x.len()
+    return x.bytes.len()
 }
 
 fn main() throws {

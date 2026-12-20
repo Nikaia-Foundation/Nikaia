@@ -9,8 +9,8 @@ struct Bad {}
 impl Error for Bad { fn message(ref self) -> String { return "bad" } }
 
 fn small(l: String) -> bool throws {
-	if l.len() > 8 { throw Bad {} }
-	return l.len() < 3
+	if l.bytes.len() > 8 { throw Bad {} }
+	return l.bytes.len() < 3
 }
 
 fn kept() -> i64 throws {

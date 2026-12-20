@@ -7,9 +7,9 @@ fn main() throws {
     }
     println(f"{total}")
     let names: Array[String, 3] = ["x", "yy", "zzz"]
-    let lens = names.iter().map(fn(s) { s.len() }).join(", ")
+    let lens = names.iter().map(fn(s) { s.bytes.len() }).join(", ")
     println(f"{lens}")
-    let long = names.iter().filter(fn(s) { s.len() > 1 }).count()
+    let long = names.iter().filter(fn(s) { s.bytes.len() > 1 }).count()
     println(f"{long}")
     for (i, s) in names.iter().enumerate() {
         println(f"{i} {s}")

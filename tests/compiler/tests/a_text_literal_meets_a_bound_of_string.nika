@@ -9,7 +9,7 @@ trait Key {
 
 impl Key for String {
 	fn hash64(ref self) -> u64 {
-		return self.len() as u64
+		return self.bytes.len() as u64
 	}
 }
 
