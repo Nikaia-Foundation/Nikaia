@@ -2090,6 +2090,8 @@ impl EmitState {
 				walk.kani_function = emitted.clone()
 				let kani_lists_outer = walk.kani_scalar_lists.clone()
 				walk.kani_scalar_lists = emit_kani_scalar_lists(world, params, args)
+				let kani_lets_outer = walk.kani_lets.clone()
+				walk.kani_lets = collections::BTreeMap()
 				let mut pending: String? = null
 				// **A function that cuts boxes reads the running block once**
 				// (#3865, `emit_here_functions`): under its name it hands the
@@ -2274,6 +2276,7 @@ impl EmitState {
 				walk.kani_unwound.truncate(kani_before)
 				walk.kani_function = kani_outer
 				walk.kani_scalar_lists = kani_lists_outer
+				walk.kani_lets = kani_lets_outer
 				match harness {
 					text => {
 						if text.starts_with("#[cfg(kani)]") {

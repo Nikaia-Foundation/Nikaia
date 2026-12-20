@@ -1717,7 +1717,7 @@ impl SvTh for SvSimplex {
         let keep = *(&self.levels[nikaia_std::index::at(level)]);
         if *(&self.level_seen[nikaia_std::index::at(level)]) < self.seen_atoms { self.seen_atoms = *unsafe { nikaia_std::proven::read(&self.level_seen, (level) as usize) }; }
         let rows = nikaia_std::index::get(&self.row_log, nikaia_std::index::at(*(&self.level_rows[nikaia_std::index::at(level)])..)).copy_owned();
-        let vars = nikaia_std::index::get(&self.var_log, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&self.level_vars, (level) as usize) }..)).copy_owned();
+        let vars = nikaia_std::index::get(&self.var_log, nikaia_std::index::at(*(&self.level_vars[nikaia_std::index::at(level)])..)).copy_owned();
         self.row_log.truncate(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&self.level_rows, (level) as usize) }));
         self.var_log.truncate(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&self.level_vars, (level) as usize) }));
         self.level_seen.truncate(nikaia_std::count::of(level));
