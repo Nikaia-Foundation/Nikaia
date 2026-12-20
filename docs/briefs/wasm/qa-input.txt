@@ -1,0 +1,84 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/wasm/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 16 tests
+program "a_proof_only_the_new_engine_finds_is_kept_as_its_log" (tests/a_proof_only_the_new_engine_finds_is_kept_as_its_log.nika) ... ok
+program "bind_js_writes_the_wasm_librarys_js_and_dts" (tests/bind_js_writes_the_wasm_librarys_js_and_dts.nika) ... ok
+program "wasm_entry_point_that_prints_is_refused" (tests/wasm_entry_point_that_prints_is_refused.nika) ... ok
+program "wasm_entry_point_that_touches_a_file" (tests/wasm_entry_point_that_touches_a_file.nika) ... FAILED
+program "wasm_library_awaits_a_sleep" (tests/wasm_library_awaits_a_sleep.nika) ... ok
+program "wasm_library_dts_declares_its_entry_points" (tests/wasm_library_dts_declares_its_entry_points.nika) ... ok
+program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika) ... ok
+program "wasm_library_grammar_runs_under_node" (tests/wasm_library_grammar_runs_under_node.nika) ... ok
+program "wasm_library_hands_back_a_buffer_after_a_pause" (tests/wasm_library_hands_back_a_buffer_after_a_pause.nika) ... ok
+program "wasm_library_js_calls_its_entry_points" (tests/wasm_library_js_calls_its_entry_points.nika) ... ok
+program "wasm_library_js_poisons_after_a_trap" (tests/wasm_library_js_poisons_after_a_trap.nika) ... ok
+program "wasm_library_js_streams_through_a_callback" (tests/wasm_library_js_streams_through_a_callback.nika) ... ok
+program "wasm_library_keyed_map_is_seeded" (tests/wasm_library_keyed_map_is_seeded.nika) ... ok
+program "wasm_library_reads_a_file_in_chunks" (tests/wasm_library_reads_a_file_in_chunks.nika) ... ok
+program "wasm_library_reads_and_writes_a_file" (tests/wasm_library_reads_and_writes_a_file.nika) ... ok
+program "wasm_library_reads_the_clock" (tests/wasm_library_reads_the_clock.nika) ... ok
+
+failures:
+
+--- program "wasm_entry_point_that_touches_a_file" (tests/wasm_entry_point_that_touches_a_file.nika)
+standard output (- expected, + printed):
+- exit 0
+- exit 0
+- exit 1
+- error[NK1404]: `size` reaches `file` through the call to `fs::metadata`, and a library for `wasm32-unknown-unknown` has no `file` yet.
+- --> src/main.nika:3:1
+- = note: Part III 17.2's rows for `file` are built for `wasm32-unknown-unknown` only for `fs::read`, `fs::read_to_string` and `fs::write`, which the host does (#4338); an entry point there builds when it touches nothing else outside the program's memory (ADR-284 D36).
+- = help: Hand what `size` needs in as an argument and its result back, and leave `file` to the host.
+- exit 1
+- error[NK1404]: `noted` reaches `stdout` through the call to `told`, and a library for `wasm32-unknown-unknown` has no `stdout` yet.
+- --> src/main.nika:7:1
+- = note: Part III 17.2's rows for `stdout` are not built for `wasm32-unknown-unknown`: an entry point there builds when it touches only the program's memory (ADR-284 D36).
+- = help: Hand what `noted` needs in as an argument and its result back, and leave `stdout` to the host.
+error[NK1383]: `len()` on text does not say what it counts.
+   --> tests/wasm_entry_point_that_touches_a_file.nika:13:5
+    |
+ 13 | \tif exe.len() > 0 { return exe }
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+1 type error
+
+test result: FAILED. 15 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+069354cbc tests: the tampered-step test changes the first l0 step whatever its id, which shifts each time std changes
+3cb39fa25 std::net names the platform's Instant (crate::time::Instant), so a wasm32-unknown library builds again
+0cb8f6ce4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4b9dd1082 ledgers: regenerate for the tree under test
+82c2ca350 wasm: a library reads and writes whole files through the host's OPFS (fs::read, read_to_string, write)
+b4cdf9c17 WebAssembly: a pausing entry point hands back a String, bytes or a list, allocated by the module and freed in done
+949079a17 WebAssembly: a pausing entry point is a Promise, its executor driven from the host's event loop
+f383f2ee6 std.contracts: entries for time.nika's HostInstant and host_span/host_since_epoch (#4291)
+d12b14112 ledgers: regenerate for the tree under test
+3e6dc51a2 wasm: a library reads the clock from the host (env.nikaia_monotonic, env.nikaia_wall)
+6512f3954 ledgers: regenerate for the tree under test
+24bc07d77 On wasm32-unknown a keyed map hashes with keys drawn from the host once per instance
+ad1bcb652 A WebAssembly library takes its random bytes from the host: env.nikaia_random, supplied by the .js
+0c1d15a4c nikaia bind js writes the WebAssembly library's .js and .d.ts
+fec1b9234 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+95222e154 A WebAssembly library's .js passes a JavaScript function where an entry point takes a callback
+b0d8b618e A guide page builds a WebAssembly library that checks a file a web page feeds it in chunks
+2e5e8e978 A WebAssembly line checker reads a file fed in chunks from JavaScript and counts what the native build counts
+717beee94 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c3dfc4377 A WebAssembly module is built under its project's tag in the shared directory
+ba4800348 ledgers: regenerate for the tree under test
+e4032d51a A WebAssembly library comes with <package>.js and <package>.d.ts
+
+Briefs and reports of this batch (docs/briefs/wasm/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/wasm/issue-4337.md
+/home/user/Nikaia/docs/briefs/wasm/issue-4337.md.report.md
+/home/user/Nikaia/docs/briefs/wasm/issue-4338.md
+/home/user/Nikaia/docs/briefs/wasm/issue-4338.md.report.md
+docs/briefs/wasm/qa/qa-task.md
+docs/briefs/wasm/qa/qa-task.md.report.md
