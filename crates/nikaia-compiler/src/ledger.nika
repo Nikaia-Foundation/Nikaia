@@ -100,6 +100,7 @@ grammar LedgerText {
 		| "type" -> { "type" }
 		| "trait" -> { "trait" }
 		| "impl" -> { "impl" }
+		| "const" -> { "const" }
 
 	rule SP = SPACE* -> { }
 	rule SPACE = " " -> { } | "\t" -> { }
@@ -205,6 +206,9 @@ enum Section {
 	/// table is a mistake and says so rather than being filed under the
 	/// table before it.
 	Impl,
+	/// `[const."LIMIT"]`, a `pub comptime`, whose one key is its `type`
+	/// (Part I 9.2, #4366).
+	Constant,
 }
 
 /// **A ledger read back from its text**: the file's shape by `lines`, and
@@ -261,6 +265,8 @@ pub fn read(written: ref String) -> Ledger throws {
 					}
 					traits.push(current.clone())
 					section = Section::Trait
+				} else if kind == "const" {
+					section = Section::Constant
 				} else {
 					let (trait_name, answering) = implemented(current, n)
 					// **A generic trait's `impl` is keyed with its arguments**
@@ -299,6 +305,10 @@ pub fn read(written: ref String) -> Ledger throws {
 					function_key(function, current, key, value, n)
 				} else if section == Section::Kind {
 					type_key(a_type, key, value, n)
+				} else if section == Section::Constant && key == "type" {
+					ledger.constants.insert(current.clone(), parse(unquoted(value, n)))
+				} else if section == Section::Constant {
+					throw Refused::Because(f"line {n}: a `const` table's one key is its `type`, not `{key}`")
 				} else if section == Section::Trait && key == "params" {
 					ledger.trait_params.insert(current.clone(), trait_params_of(value, n))
 				} else if section == Section::Trait && key == "types" {

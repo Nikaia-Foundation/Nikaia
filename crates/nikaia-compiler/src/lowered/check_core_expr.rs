@@ -792,6 +792,15 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
         let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
         let member = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string());
         if state.is_variant(&ty, &member) { return check_core_expr_named(&ty); }
+        let constant_key = world.here.unaliased(&format!("{}::{}", ty, member));
+        let constant: Option<Ty> = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&world.library.constants, &constant_key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || match *nikaia_std::index::get(&world.own.constants, &constant_key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        });
+        if constant.is_some() { return nikaia_std::index::or(constant, || Ty::Unknown); }
         let as_value: Option<Ty> = state.function_as_a_value(world, &format!("{}::{}", ty, member));
         if as_value.is_some() {
             let key = format!("{}::{}", ty, member);

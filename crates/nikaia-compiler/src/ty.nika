@@ -2401,6 +2401,14 @@ pub struct Ledger {
 	/// Debug;`. Only a type that has a Rust bound is in it; absent for every
 	/// Nikaia trait. Written as the trait table's `rust_types`.
 	pub trait_rust_types: collections::BTreeMap[String, Vec[(String, String)]],
+	/// **The type of each `pub comptime` the package publishes**, by its name
+	/// (Part I 9.2: a `comptime` binding marked `pub` is another package's to
+	/// use): `"<result>"`'s `ref String` under `RESULT_POSITION`. A consumer
+	/// reads `lib::RESULT_POSITION` as a value of that type, as it reads
+	/// `lib::base(2)` off the `fn` entry (#4366). Written as `[const."NAME"]`
+	/// with its `type`; the value is not, since the emitter names the
+	/// package's own constant.
+	pub constants: collections::BTreeMap[String, Ty],
 }
 
 impl Ledger {
@@ -2424,6 +2432,7 @@ impl Ledger {
 			trait_types: collections::BTreeMap(),
 			impl_types: collections::BTreeMap(),
 			trait_rust_types: collections::BTreeMap(),
+			constants: collections::BTreeMap(),
 		}
 	}
 }

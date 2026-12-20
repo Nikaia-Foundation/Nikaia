@@ -1,5 +1,6 @@
 <result>
 4099
+4
 same
 exit 0
 [const."LIMIT"]
@@ -7,4 +8,4 @@ type = "i64"
 [const."RESULT"]
 type = "ref String"
 [const."SMALL"]
-type = "i64"
+type = "i32"

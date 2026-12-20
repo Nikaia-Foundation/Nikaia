@@ -37,7 +37,7 @@ fn main() throws {
 	fs::write(
 		"app/src/main.nika",
 		tmp,
-		"use lib\n\nfn main() throws {\n\tlet s: String = lib::RESULT.clone()\n\tprintln(s)\n\tprintln(lib::LIMIT + lib::SMALL)\n\tif s == lib::RESULT {\n\t\tprintln(\"same\")\n\t}\n}\n",
+		"use lib\n\nfn main() throws {\n\tlet s: String = lib::RESULT.clone()\n\tprintln(s)\n\tprintln(lib::LIMIT + 3)\n\tprintln(lib::SMALL + 1)\n\tif s == lib::RESULT {\n\t\tprintln(\"same\")\n\t}\n}\n",
 	)
 	let out = process::run(
 		nikaia,

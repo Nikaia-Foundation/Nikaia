@@ -1305,6 +1305,14 @@ fn check_core_expr_path(
 		if state.is_variant(ty, member) {
 			return check_core_expr_named(ty)
 		}
+		// **Another package's `pub comptime`** (Part I 9.2, #4366):
+		// `lib::LIMIT` is a value of the type its ledger publishes.
+		let constant_key = world.here.unaliased(f"{ty}::{member}")
+		let constant: Ty? = world.library.constants[constant_key]?.clone()
+			?? world.own.constants[constant_key]?.clone()
+		if constant != null {
+			return constant ?? Ty::Unknown
+		}
 		// **A method named as a value** (#507): `Summary::merge`.
 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
 		if as_value != null {
