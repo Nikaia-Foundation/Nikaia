@@ -941,6 +941,10 @@ own driver run:
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
   its split). First usable (`from:`, `regex::compile` on `regex::Dynamic`),
   then the engines, each counted against the crate (`benches/regex/`).
+* **Bit-vector lane, `docs/briefs/bv/`** (solver lane, 2026-12-20): the
+  issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
+  D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
+  solver file is its own small commit, announced to the solver lane first.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
