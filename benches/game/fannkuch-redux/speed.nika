@@ -232,7 +232,7 @@ fn fannkuch_bytes(n: i64, b: i64) -> Counts sync {
 			}
 		}
 		while true {
-			if r == n - 1 {
+			if r >= n - 1 {
 				return Counts { checksum: checksum, flips: most }
 			}
 			let first = perm[0]
