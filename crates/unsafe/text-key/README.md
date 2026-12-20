@@ -28,6 +28,7 @@ as `dtolnay`'s `typeid` crate takes it.
 | where | what | why it holds |
 | :--- | :--- | :--- |
 | `of` | a `&dyn NonStaticAny` transmuted to `&'static dyn NonStaticAny` | only the trait object's lifetime bound changes; the object is a `PhantomData` (no value), and the one call made through it returns a `TypeId`, which holds no reference |
+| `same`, under Kani only | a `TypeId` transmuted to its array of pointers | a `TypeId` is 16 bytes of initialised data made of those pointers; they are compared, never followed (#2732) |
 | `bytes`, `str` | `transmute_copy` of `&T` to `&str` | reached only where `T`'s id is `str`'s, so `&T` is `&str`, metadata included |
 | `bytes`, the sized types | `*const T` read as `*const U` for `U` one of `&str`, `String`, `&String`, `Box<str>`, `Rc<str>`, `Arc<str>`, `Cow<str>` | reached only where `T`'s id is `U`'s: the same type up to a lifetime inside it, which changes no layout; the bytes handed back are borrowed for the borrow of `x`, which the referent outlives |
 | `text` | `from_utf8_unchecked` of what `bytes` answers | `bytes` answers only for the text types, with the bytes of their `str`, which are UTF-8 |

@@ -877,9 +877,12 @@ impl Block {
                 *filter = u64::MAX;
                 return;
             }
-            for n in first..=last {
-                *filter |= filter_bit(n);
-            }
+            // `filter_bit(n)` for each `n` of `first..=last`: the run of
+            // `last - first + 1` bits from bit `first % 64`, wrapping. One
+            // rotate, not a loop whose turns hang on an address, which Kani
+            // cannot bound (#2732).
+            let run = u64::MAX >> (63 - (last - first));
+            *filter |= run.rotate_left(filter_bit(first).trailing_zeros());
         }
         let mut filter = 0;
         admit(&mut filter, self.start.get(), BLOCK);
