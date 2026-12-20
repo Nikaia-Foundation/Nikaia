@@ -169,7 +169,7 @@ pub fn proven_for_lowering(
             out
         }
     };
-    let question = question_asked(parsed, beside, &asked);
+    let question = question_asked(parsed, beside, &asked, ledger_reads(ledgers, Some(hashed)));
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
@@ -649,22 +649,28 @@ fn unit_of(parsed: &Parsed) -> usize {
     parsed.program.items.as_ptr() as usize
 }
 
-/// **What a proof of `parsed` reads**, as one number: the unit and the files
-/// beside it by address, the facts `tools/bounds_proven.nika` reads, and of
-/// the ledgers, in order, what `tools/bounds_matched.nika` reads of a
-/// function (its signature, `ensures`, `ensures_each`, `requires`, `from`):
-/// the ledgers before the last as one ([`ledger_hashes`]), the last apart.
+/// **What a proof of `parsed` reads**: the unit and the files beside it by
+/// address, the facts `tools/bounds_proven.nika` reads, and what
+/// `tools/bounds_matched.nika` reads of the ledgers ([`ledger_reads`]), so
+/// the lowering, which hands the package's ledger with its dependencies in
+/// it, asks what the ledger's proof, handed them apart, answered (#4276).
 fn question_of(
     parsed: &Parsed,
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Vec<u64> {
-    question_asked(parsed, beside, &asked_of(facts, ledgers, None))
+    question_asked(
+        parsed,
+        beside,
+        &asked_of(facts, ledgers, None),
+        ledger_reads(ledgers, None),
+    )
 }
 
-/// [`question_of`] of what the walk reads, worked out ([`asked_of`]).
-fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked) -> Vec<u64> {
+/// [`question_of`] of what the walk reads, worked out ([`asked_of`],
+/// [`ledger_reads`]).
+fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64) -> Vec<u64> {
     use std::fmt::Write as _;
     use std::hash::Hasher as _;
     let mut files = Digest(std::hash::DefaultHasher::new());
@@ -680,13 +686,79 @@ fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked) -> Vec<u64
     for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
         let _ = write!(files, " {}", unit_of(other));
     }
-    std::iter::once(files.0.finish())
-        .chain(
-            std::iter::once(&asked.read)
-                .chain(&asked.ledgers)
-                .map(|[plain, ..]| *plain),
-        )
-        .collect()
+    vec![files.0.finish(), asked.read[0], reads]
+}
+
+/// **What the walk reads of `layers`**, as one number (#4276): each
+/// function by its key, as `bm_key_reads` reads its entries in every
+/// layer, hashed apart and summed, one that reads as nothing left out. So
+/// two lists that hand the walk the same functions read alike, however
+/// they are split into layers: the ledger's proof hands a unit's published
+/// contracts, the package's ledger and the library apart, its lowering the
+/// package's ledger with the published contracts and the dependencies in
+/// it and `std` after; the described functions only the first hands read
+/// as nothing. Where `hashed` holds a layer, the layers from it on are read
+/// once for every question that reads them (#4224), and only the keys of
+/// the layers before it again.
+fn ledger_reads(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> u64 {
+    let key_reads = |key: &String| -> u64 {
+        use std::hash::Hasher as _;
+        let entries: Vec<&crate::contracts::FnContract> =
+            layers.iter().filter_map(|l| l.functions.get(key)).collect();
+        let text = nikaia_compiler::bounds_matched::bm_key_reads(key, &entries);
+        if text.is_empty() {
+            return 0;
+        }
+        let mut out = std::hash::DefaultHasher::new();
+        out.write(key.as_bytes());
+        out.write_u8(0xff);
+        out.write(text.as_bytes());
+        out.finish()
+    };
+    let summed = |from: usize| -> (HashMap<String, u64>, u64) {
+        let mut each = HashMap::new();
+        let mut sum = 0u64;
+        for (at, layer) in layers.iter().enumerate().skip(from) {
+            for key in layer.functions.keys() {
+                if layers[from..at]
+                    .iter()
+                    .any(|l| l.functions.contains_key(key))
+                {
+                    continue;
+                }
+                let read = key_reads(key);
+                sum = sum.wrapping_add(read);
+                each.insert(key.clone(), read);
+            }
+        }
+        (each, sum)
+    };
+    if let Some(known) = hashed
+        && let Some(from) = layers.iter().position(|l| std::ptr::eq(*l, known.ledger))
+    {
+        let tail: Vec<usize> = layers[from..]
+            .iter()
+            .map(|l| std::ptr::from_ref(*l) as usize)
+            .collect();
+        let (held, each, sum) = known.reads.get_or_init(|| {
+            let (each, sum) = summed(from);
+            (tail.clone(), each, sum)
+        });
+        if *held == tail {
+            let mut sum = *sum;
+            let mut seen = HashSet::new();
+            for layer in &layers[..from] {
+                for key in layer.functions.keys() {
+                    if seen.insert(key) {
+                        let before = each.get(key).copied().unwrap_or(0);
+                        sum = sum.wrapping_sub(before).wrapping_add(key_reads(key));
+                    }
+                }
+            }
+            return sum;
+        }
+    }
+    summed(0).1
 }
 
 /// **What a walk reads of the checker's facts and of each ledger**, each
@@ -866,7 +938,13 @@ fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) 
 pub struct Hashed<'a> {
     ledger: &'a crate::contracts::Ledger,
     sums: [u64; 3],
+    /// What the walk reads of the layers from `ledger` on, by their
+    /// addresses: each key's part and the sum ([`ledger_reads`]).
+    reads: std::sync::OnceLock<ReadsHeld>,
 }
+
+/// The layers' addresses, each key's part of what is read, and the sum.
+type ReadsHeld = (Vec<usize>, HashMap<String, u64>, u64);
 
 impl<'a> Hashed<'a> {
     /// The hashes of `ledger`.
@@ -874,6 +952,7 @@ impl<'a> Hashed<'a> {
         Hashed {
             ledger,
             sums: ledger_sums(ledger),
+            reads: std::sync::OnceLock::new(),
         }
     }
 }

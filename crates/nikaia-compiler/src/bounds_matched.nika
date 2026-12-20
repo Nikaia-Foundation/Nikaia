@@ -566,6 +566,131 @@ fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[Stri
 	return out
 }
 
+/// **What the readers above read of one function** (#4276), as text:
+/// `entries` are the function `key`'s entries in the ledgers the walk is
+/// handed, one per ledger that has it, in their order, and the text holds
+/// what `bm_ensured`, `bm_collected`, `bm_required`, `bm_each`,
+/// `bm_changing_params`, `bm_changing_methods` and `bm_free_functions` read
+/// of them: an entry a reader passes over is left out, and so is one whose
+/// `ensures` (or `ensures_each`) an earlier entry over the same parameters
+/// holds all of, since where that one reads back nothing this one does not
+/// either, and where it does the reader stops there. Empty where nothing is
+/// read. So two lists of ledgers whose every function reads alike hand the
+/// walk the same, however their functions are split into ledgers (a unit's
+/// published contracts before the package's ledger, or the package's
+/// ledger with them in it).
+pub fn bm_key_reads(key: ref String, entries: ref Vec[ref FnContract]) -> String {
+	let mut out = String()
+	let mut required = false
+	let mut free = String()
+	let mut shared: collections::BTreeSet[String] = collections::BTreeSet()
+	let last = key.rsplit("::").next() ?? ""
+	for at in 0..<entries.len() {
+		let contract = entries[at]
+		// `bm_required` stops at the first entry with a `requires`, even one
+		// without a signature.
+		if !required && contract.requires.len() > 0 {
+			required = true
+			out.push_str("r")
+			bm_params_said(out, contract)
+			for text in contract.requires {
+				bm_said(out, text)
+			}
+		}
+		let signature = contract.signature ?? continue
+		if contract.ensures.len() > 0 && !bm_held_before(entries, at, false) {
+			out.push_str("e")
+			bm_params_said(out, contract)
+			for text in contract.ensures {
+				bm_said(out, text)
+			}
+		}
+		if contract.ensures_each.len() > 0 && !bm_held_before(entries, at, true) {
+			out.push_str("h")
+			bm_params_said(out, contract)
+			for text in contract.ensures_each {
+				bm_said(out, text)
+			}
+		}
+		let mut method = false
+		let mut flags = String()
+		let mut changing = String()
+		for (name, _) in signature.params {
+			let changes = signature.mutable.contains(name)
+			flags.push_str(if changes { "1" } else { "0" })
+			if name == "self" {
+				method = true
+			} else {
+				changing.push_str(if changes { "1" } else { "0" })
+			}
+		}
+		if method {
+			if changing.contains("1") {
+				shared.insert(f"p{last.len()}:{last}{changing}")
+			}
+			for name in signature.mutable {
+				if name != "self" {
+					shared.insert(f"m{last.len()}:{last}")
+				}
+			}
+		} else if !key.contains("::") {
+			// `bm_free_functions`: the last entry answers.
+			free = flags
+		}
+	}
+	if free.len() > 0 {
+		out.push_str("f")
+		bm_said(out, free)
+	}
+	for word in shared {
+		bm_said(out, word)
+	}
+	return out
+}
+
+/// Whether an entry of `entries` before `at` with a signature over the same
+/// parameters and options holds every `ensures` (with `each`, every
+/// `ensures_each`) of the one at `at`.
+fn bm_held_before(entries: ref Vec[ref FnContract], at: i64, each: bool) -> bool {
+	let mine = entries[at]
+	let params = bm_read_params(mine)
+	for k in 0..<at {
+		let earlier = entries[k]
+		if earlier.signature == null || bm_read_params(earlier) != params {
+			continue
+		}
+		let held = match each {
+			true => mine.ensures_each.iter().all(fn(c) { earlier.ensures_each.contains(c) }),
+			false => mine.ensures.iter().all(fn(c) { earlier.ensures.contains(c) }),
+		}
+		if held {
+			return true
+		}
+	}
+	return false
+}
+
+/// An entry's parameters and options as the readers take them, onto `out`.
+fn bm_params_said(mut out: String, contract: ref FnContract) {
+	let (params, options) = bm_read_params(contract)
+	out.push_str(f"({params.len()}")
+	for (name, char) in params {
+		bm_said(out, name)
+		out.push_str(if char { "c" } else { "-" })
+	}
+	out.push_str(f"|{options.len()}")
+	for (name, default) in options {
+		bm_said(out, name)
+		bm_said(out, default)
+	}
+	out.push_str(")")
+}
+
+/// `text` onto `out`, its length first, so no two texts run together.
+fn bm_said(mut out: String, text: ref String) {
+	out.push_str(f"{text.len()}:{text}")
+}
+
 /// Whether a parameter's type is a `char`.
 fn bm_char(ty: ref Ty) -> bool {
 	return match ty {
