@@ -1,0 +1,8 @@
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4299.md 1017152 6 1007673 7046 2421
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4300.md 993648 8 981970 6991 4671
+/home/user/Nikaia/docs/briefs/fannkuch/qa/qa-task.md 7572396 89 7427165 116958 28095
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4301.md 149849 4 123815 25007 1019
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4301.md 6724440 82 6574255 115966 34069
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4342.md 379635 2 377419 821 1391
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4349.md 2885082 41 2777552 81743 25705
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4302.md 21512053 145 21143177 254500 114094
