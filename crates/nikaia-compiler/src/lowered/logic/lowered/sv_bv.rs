@@ -443,7 +443,7 @@ impl SvSmtReader {
             }
             return SvGot::Val(SvVal::Bv(self.bv_signed_division(op, unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) })));
         }
-        let shifted = op == "bvshl" || op == "bvlshr";
+        let shifted = op == "bvshl" || op == "bvlshr" || op == "bvashr";
         if shifted && n == 2 {
             let mut stages: i64 = 0;
             let mut step: i64 = 1;
@@ -455,8 +455,8 @@ impl SvSmtReader {
                 None => { },
                 Some(ref why) => { return SvGot::Failed(why.clone()); },
             }
-            let zero = self.truth_node(false);
-            return SvGot::Val(SvVal::Bv(self.bv_shifter(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) }, op == "bvlshr", zero)));
+            let fill = if op == "bvashr" { *(&unsafe { nikaia_std::proven::read(&words, (0) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]) } else { self.truth_node(false) };
+            return SvGot::Val(SvVal::Bv(self.bv_shifter(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) }, op != "bvshl", fill)));
         }
         let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge";
         let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge";

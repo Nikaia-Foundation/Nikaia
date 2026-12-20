@@ -21,8 +21,9 @@
 //   `r` (bits of the kind of D2) with the side fact `a = q·b + r` in width
 //   `2w`, `r < b` where `b ≠ 0`, `q` all ones where `b = 0`; `bvsdiv`,
 //   `bvsrem` and `bvsmod` through them on the magnitudes and the signs, as
-//   SMT-LIB defines them; `bvshl` and `bvlshr` a barrel shifter of
-//   `⌈log2 w⌉` stages, a shift by `w` or more giving zero; the orderings
+//   SMT-LIB defines them; `bvshl`, `bvlshr` and `bvashr` a barrel shifter
+//   of `⌈log2 w⌉` stages, a shift by `w` or more giving zero (`bvashr`:
+//   every bit the sign); the orderings
 //   `bvult` …
 //   `bvsge` one comparator decided by the most significant differing bit,
 //   the signed ones with the sign bits swapped.
@@ -748,7 +749,7 @@ impl SvSmtReader {
 			}
 			return SvGot::Val(SvVal::Bv(self.bv_signed_division(op, words[0], words[1])))
 		}
-		let shifted = op == "bvshl" || op == "bvlshr"
+		let shifted = op == "bvshl" || op == "bvlshr" || op == "bvashr"
 		if shifted && n == 2 {
 			// A choice per bit for each of the `⌈log2 w⌉` stages and one for
 			// the shift past the width, and the test of the high bits of
@@ -765,8 +766,9 @@ impl SvSmtReader {
 					return SvGot::Failed(why.clone())
 				},
 			}
-			let zero = self.truth_node(false)
-			return SvGot::Val(SvVal::Bv(self.bv_shifter(words[0], words[1], op == "bvlshr", zero)))
+			// `bvashr` fills with the sign bit, the others with zero.
+			let fill = if op == "bvashr" { words[0][w - 1] } else { self.truth_node(false) }
+			return SvGot::Val(SvVal::Bv(self.bv_shifter(words[0], words[1], op != "bvshl", fill)))
 		}
 		let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge"
 		let signed = op == "bvslt" || op == "bvsle" || op == "bvsgt" || op == "bvsge"

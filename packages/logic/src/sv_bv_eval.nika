@@ -12,8 +12,8 @@
 // Known: `=`, `distinct`, `ite`, the Boolean connectives, the bitwise
 // operations, `bvcomp`, `concat`, `extract`, the extensions, `repeat`, the
 // rotations, `bvadd`, `bvneg`, `bvsub`, `bvmul`, `bvudiv`, `bvurem`,
-// `bvsdiv`, `bvsrem`, `bvsmod`, `bvshl`, `bvlshr` and the unsigned and
-// signed orderings. A
+// `bvsdiv`, `bvsrem`, `bvsmod`, `bvshl`, `bvlshr`, `bvashr` and the
+// unsigned and signed orderings. A
 // model an assertion fails on is refused (`wrong`, never `sat`); a term the
 // evaluator does not know (an operation of a later step, a number sort)
 // leaves the model unchecked, which the rod answers `unknown`.
@@ -624,10 +624,22 @@ fn sv_bv_eval_words(op: String, words: ref Vec[SvWord]) -> SvWv? {
 		return SvWv::Word(SvWord { width: w, value: low })
 	}
 	// The shifts by the value `t` of the second word: `bvshl` `a·2^t` modulo
-	// `2^w`, `bvlshr` `a` divided by `2^t`, each zero where `t >= w`.
+	// `2^w`, `bvlshr` `a` divided by `2^t`, each zero where `t >= w`;
+	// `bvashr` as SMT-LIB defines it, `bvlshr` where the sign bit is 0, else
+	// `bvnot (bvlshr (bvnot a) t)`, so all ones where `t >= w`.
 	if (op == "bvshl" || op == "bvlshr") && n == 2 {
 		let value = sv_bv_eval_shift(op, words[0].value, words[1].value, w) ?? return null
 		return SvWv::Word(SvWord { width: w, value: value })
+	}
+	if op == "bvashr" && n == 2 {
+		if sv_bv_eval_signed(words[0]).sign() >= 0 {
+			let value = sv_bv_eval_shift("bvlshr", words[0].value, words[1].value, w) ?? return null
+			return SvWv::Word(SvWord { width: w, value: value })
+		}
+		let all = modulus.sub(bigint::BigInt::of(1))
+		let shifted = sv_bv_eval_shift("bvlshr", all.sub(words[0].value), words[1].value, w)
+			?? return null
+		return SvWv::Word(SvWord { width: w, value: all.sub(shifted) })
 	}
 	// The orderings on the values: unsigned as they are, signed as two's
 	// complement (`a - 2^w` where `a >= 2^(w-1)`).
@@ -974,7 +986,7 @@ test "the unsigned and signed divisions agree with the words on every assignment
 
 test "the barrel shifters agree with the words on every assignment" {
 	for w in 1..<5 {
-		for op in ["bvshl", "bvlshr"] {
+		for op in ["bvshl", "bvlshr", "bvashr"] {
 			for body in [
 				"(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n",
 				"(assert (distinct (@OP x y) y))\n",
