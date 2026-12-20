@@ -87,6 +87,7 @@ impl EmitOut {
         let mut at: i64 = 0;
         for b in text.bytes() {
             at += 1;
+            if (b as i64) == 44 && depth == 1 { return; }
             if (b as i64) == 40 { depth += 1; }
             if (b as i64) == 41 {
                 depth -= 1;

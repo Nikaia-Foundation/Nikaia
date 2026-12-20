@@ -348,7 +348,7 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
     }
     let mut names: Vec<String> = vec![];
     for c in 0..n { names.push(format!("x{}", c)); }
-    let query = SvQuery { atoms: atoms.copy_owned(), clauses: clauses.copy_owned(), columns: match u32::try_from(n).ok() { Some(__nikaia_value) => __nikaia_value, None => return String::from("too wide") }, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms: atoms.copy_owned(), clauses: clauses.copy_owned(), columns: match u32::try_from(n).ok() { Some(__nikaia_value) => __nikaia_value, None => return String::from("too wide") }, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
     let mut hints: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
@@ -461,7 +461,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
         clauses.push(vec![sv_lit(a, false)]);
         a += 1;
     }
-    let query = SvQuery { atoms, clauses, columns: 3, reals: vec![], xors: vec![] };
+    let query = SvQuery { atoms, clauses, columns: 3, reals: vec![], xors: vec![], apps: vec![] };
     let rows = sv_lattice_equalities(&query);
     if !(rows.len() == 2) { nikaia_std::abort::assertion_failed("assert(rows.len() == 2)", None, &[("rows.len()", (&&nikaia_std::abort::Operand(&(rows.len() as i64))).shown()), ]) };
     Ok(())

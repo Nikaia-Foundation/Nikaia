@@ -180,6 +180,17 @@ mod sv_dimacs_lowered {
 pub use sv_dimacs_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_egraph_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_egraph.rs");
+}
+#[allow(unused_imports)]
+pub use sv_egraph_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_elim_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -503,6 +514,10 @@ pub mod sv_dimacs {
     #[allow(unused_imports)]
     pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited};
 }
+pub mod sv_egraph {
+    #[allow(unused_imports)]
+    pub use super::{SvEgraph, sv_egraph, sv_egraph_demo};
+}
 pub mod sv_elim {}
 pub mod sv_encode {
     #[allow(unused_imports)]
@@ -542,7 +557,7 @@ pub mod sv_pre {
 }
 pub mod sv_proof {
     #[allow(unused_imports)]
-    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
+    pub use super::{SvRel, SvAtom, SvQuery, SvApp, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
@@ -657,4 +672,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5ba9fd22c27eb86847cb1a3cbf83fa4cd23e13456d1d5552d42bb2548ae24c48";
+pub const LOWERED_DIGEST: &str = "3bff46bc1151a21a5c3d75fb318ac87d0cc9d5dad2721e966766af082ca39604";
