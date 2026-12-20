@@ -11,7 +11,8 @@
 //! (with `sin_len` where the platform has one) and read back the same way.
 //!
 //! The Unix backend is `libc`. A target without this list fails when it is
-//! built (D7).
+//! built (D7); wasm has a list that says `Unsupported`, as a module has no
+//! sockets.
 
 #![cfg_attr(not(unix), allow(unused))]
 
@@ -19,6 +20,10 @@
 mod unix;
 #[cfg(unix)]
 pub use unix::*;
+#[cfg(target_family = "wasm")]
+mod wasm;
+#[cfg(target_family = "wasm")]
+pub use wasm::*;
 
 /// An address's bytes, in network order: what `net::IpAddr` holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
