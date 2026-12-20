@@ -118,6 +118,12 @@ pub(crate) fn a_named_constant_type(library: &Ledger, name: &str, args: &[Ty], v
             _ => None,
         };
     }
+    if name == "simd::Fixed" && !view && args.len() == 2 {
+        return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
+            Ty::Count(n) => { let n = *n; wrapped_constant(library, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "simd::Fixed<", &format!(", {}>", n)) },
+            _ => None,
+        };
+    }
     None
 }
 

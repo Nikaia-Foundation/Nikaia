@@ -103,6 +103,12 @@ pub(crate) fn dump_named(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr
         return None;
     }
     if (name == "Vec" || name == "List" || name == ARRAY) && !args.is_empty() { return dump_run(shapes, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, expr, depth, out); }
+    if name == "simd::Fixed" && args.len() == 2 {
+        return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
+            Ty::Count(lanes) => { let lanes = *lanes; dump_lanes(shapes, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, lanes, expr, depth, out) },
+            _ => uncrossable(ty, NO_FORM),
+        };
+    }
     if name == "f32" || name == "f64" {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(&format!(\"(f {{:?}})\", {}));\n", pad, expr)); };
         return None;
@@ -129,6 +135,21 @@ pub(crate) fn dump_run(shapes: &Shapes, item: &Ty, expr: &str, depth: i64, out: 
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}for {} in {}.iter() {{\n", pad, held, expr)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    out.push(' ');\n", pad)); };
     let refused = dump(shapes, item, &held, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
+    if refused.is_some() { return std::convert::identity(refused); }
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}}}\n", pad)); };
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
+    None
+}
+
+pub(crate) fn dump_lanes(shapes: &Shapes, lane: &Ty, lanes: i64, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
+    let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
+    let at = format!("__nikaia_k{}", depth);
+    let held = format!("__nikaia_{}", depth);
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(l\");\n", pad)); };
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}for {} in 0..{} {{\n", pad, at, lanes)); };
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    let {} = {}.lane({} as i64);\n", pad, held, expr, at)); };
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    out.push(' ');\n", pad)); };
+    let refused = dump(shapes, lane, &held, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
     if refused.is_some() { return std::convert::identity(refused); }
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}}}\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };

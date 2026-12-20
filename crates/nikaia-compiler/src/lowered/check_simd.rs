@@ -629,6 +629,44 @@ pub(crate) fn check_simd_constant(value: &Expr) -> Option<i64> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_simd_fixed_within(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; if check_simd_kind(ty) == "Fixed" { true } else if !view && (name == "Vec" || name == "List" || name == "Array") && !args.is_empty() { check_simd_fixed_within(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { false } },
+        Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && check_simd_fixed_within(item) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_byte_vectors(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; if check_simd_kind(ty) == "Fixed" { check_simd_lane_of(ty) == "u8" } else if !view && (name == "Vec" || name == "List" || name == "Array") && !args.is_empty() { check_simd_byte_vectors(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { false } },
+        Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && check_simd_byte_vectors(item) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_simd_most_built(value: Option<&BuildValue>) -> Option<i64> {
+    let built = match value { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match built {
+        BuildValue::Int(n) => if n.negative { None } else { integer_as_count(n) },
+        BuildValue::List(items) => {
+            let mut most: Option<i64> = None;
+            for item in items.iter() {
+                let one: i64 = match check_simd_most_built(Some(item)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if most.is_none() || one > nikaia_std::index::or(most, || 0) { most = Some(one); }
+            }
+            most
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_simd_least(a: Option<i64>, b: Option<i64>) -> Option<i64> {
     let left: i64 = match a { Some(__nikaia_value) => __nikaia_value, None => return b };
     let right: i64 = match b { Some(__nikaia_value) => __nikaia_value, None => return Some(left) };

@@ -1,0 +1,40 @@
+// A `comptime` `simd::Fixed`, an `Array` of them and a vector of `i32`
+// lanes cross into the program as their lanes and arrive as vectors
+// (ADR-311 D17, #4300).
+use std::simd
+
+fn bytes() -> simd::Fixed[u8, 16] sync {
+	let mut lanes: Array[u8, 16] = [0; 16]
+	for i in 0..<16 {
+		lanes[i] = (15 - i) as u8
+	}
+	return simd::Fixed::from(lanes)
+}
+
+fn rows() -> Array[simd::Fixed[u8, 4], 3] sync {
+	let mut out: Array[simd::Fixed[u8, 4], 3] = [simd::splat(0), simd::splat(0), simd::splat(0)]
+	for k in 0..<3 {
+		out[k] = simd::Fixed::from([k as u8, (k * 2) as u8, (k * 3) as u8, 200])
+	}
+	return out
+}
+
+fn wide() -> simd::Fixed[i32, 4] sync {
+	return simd::Fixed::from([1, -2, 300000, -2147483648])
+}
+
+comptime BYTES: simd::Fixed[u8, 16] = bytes()
+comptime ROWS: Array[simd::Fixed[u8, 4], 3] = rows()
+comptime WIDE: simd::Fixed[i32, 4] = wide()
+
+fn main() throws {
+	let mut text = ""
+	for i in 0..<16 {
+		text = f"{text} {BYTES.lane(i)}"
+	}
+	println(f"bytes:{text}")
+	for row in ROWS {
+		println(f"row: {row.lane(0)} {row.lane(1)} {row.lane(2)} {row.lane(3)}")
+	}
+	println(f"wide: {WIDE.lane(0)} {WIDE.lane(1)} {WIDE.lane(2)} {WIDE.lane(3)}")
+}

@@ -417,7 +417,7 @@ macro_rules! compare {
 impl<T: Lane, const N: usize> Fixed<T, N> {
     /// **`Fixed.from([…])`**: the lanes in the order written.
     #[inline(always)]
-    pub fn from(lanes: [T; N]) -> Self {
+    pub const fn from(lanes: [T; N]) -> Self {
         Fixed(lanes)
     }
 

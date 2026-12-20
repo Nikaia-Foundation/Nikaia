@@ -157,6 +157,10 @@ fn check_core_comptime_value_below(
 			return check_core_comptime_first_type(n, false)
 		},
 		BuildValue::List(items) => {
+			// **A vector is spelled as itself** (ADR-311 D17).
+			if check_simd_kind(found) == "Fixed" {
+				return rust_constant_type(world.library, found)
+			}
 			let mut element: String? = element_below(world.library, found)
 			if element == null {
 				element = rust_array_type(items)
@@ -629,11 +633,17 @@ fn check_core_comptime_binding[H: CheckHost](
 	let mut written: String? = null
 	if evaluated != null {
 		let computed: BuildValue = evaluated?.clone() ?? return Ty::Unknown
+		// **A vector nothing declared is written as the vector it was**
+		// (ADR-311 D17): its lanes alone would be an array.
+		let mut shaped: Ty? = want?.clone()
+		if want == null && check_simd_fixed_within(found) {
+			shaped = found.clone()
+		}
 		written = written_below(
 			state,
 			world,
 			computed,
-			want,
+			shaped,
 			fn(of, variant) { check_walked_payload_of(world, of, variant) },
 			fn(number) { host.float_text(number) },
 		)
@@ -721,6 +731,12 @@ fn check_core_comptime_binding[H: CheckHost](
 	if !open && !declared && shape == 6 {
 		held = check_core_comptime_tuple_parts(held, evaluated)
 	}
+	// **The lanes the build computed bound a lookup's index** (ADR-377 D10,
+	// ADR-311 D17): the most of them, for a byte vector or a list of them.
+	let mut lanes: i64? = null
+	if check_simd_byte_vectors(held) {
+		lanes = check_simd_most_built(evaluated)
+	}
 	let id = state.a_new_binding()
 	if open {
 		state.open_comptimes.insert(id, Span { start: span.start, end: span.end })
@@ -755,7 +771,7 @@ fn check_core_comptime_binding[H: CheckHost](
 		},
 		empty_list: null,
 		open_number: null,
-		lanes_at_most: null,
+		lanes_at_most: lanes,
 	})
 	return Ty::Tuple([])
 }
