@@ -1,0 +1,22 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/nikaia.proofs tests/compiler/tests/async_a_returned_tuple_of_tasks_viewing_their_arguments_runs.nika tests/compiler/tests/async_a_returned_tuple_of_tasks_viewing_their_arguments_runs.stdout
+Commit: The task check sees through the tier pass's into_either wrap (NK2110 on a returned tuple of tasks)
+Body: Cause traced (a trace in check_async_operands): text_tiers.rs `wrap_item` hands a part of a returned tuple whose callee's result views its argument (`load(which) -> String { return which }`, a mixed position) over as `(async load("a")).into_either()`, and the program is checked again; `check_async_operands` then saw a MethodCall with the task as its only operand (computed 1) and said NK2110. `check_async_in` and `check_async_operands` (check_core_stmt.nika) now take `words` and treat a tier wrap (`into_either`, `into_either_maybe`, `either_items/keys/values/pairs`, no arguments) as the value it wraps. Probe `fn returned() -> (String, String) throws { return (async load("a"), async load("b")) }` gave NK2110 on HEAD's binary; now accepted and runs (ADR-async-v7 D6). Not fixed on HEAD: `git log -400 --grep=3139` had nothing, and the probe failed on $NIKAIA_OLD (84ea6b2bb).
+Fixes: #3139
+Tests: new tests/compiler/tests/async_a_returned_tuple_of_tasks_viewing_their_arguments_runs (--both-settings) green, failed on $NIKAIA_OLD with 3 x NK2110; `nikaia test --both-settings --filter async_` 214 passed, 0 failed; pre-push green; lower-std fixpoint (second lower-std wrote nothing); no Rust changed, so no clippy/cargo unit tests.
+Gate: green
+Deviation: none
+Found: a catch fallback tuple of literals beside a call whose result is a tuple of mixed text is a rustc error, no async needed, traced to text_tiers.nika `tier_expr`'s `Expr::TryCatch` arm (suspected: `kinds_joined` of a tuple's parts does not wrap the fallback's parts into `EitherText`; a single `String` result with `catch { "x" }` works): `enum LoadError { Missing(String) }` `impl Error for LoadError { fn message(ref self) -> String { return "m" } }` `fn load(which: String) -> String throws { if which == "a" { throw LoadError::Missing(which) } return which }` `fn failing() -> (String, String) throws { return (load("a"), load("c")) }` `fn main() throws { let fallback = failing() catch { ("x", "y") } println(fallback.0) }` gives `NK1343 ... match arms have incompatible types. Expected tuple (EitherText<'_>, EitherText<'_>) found tuple (compiler_tests::String, compiler_tests::String)` (nikaia run, HEAD 84ea6b2bb and its fix build); expected `x` printed (Part I 7.1: the handler's value stands beside the guarded one).
+Found: a part of a returned mixed-text tuple handed back as `String` is a rustc error, no async needed, cause unknown (suspected text_tiers.nika: the tuple part's mixed kind does not reach the caller's `return pair.0`, which needs `.into()` or the function's result widened): with `load` and `failing` as above (`fn failing() -> (String, String) throws { return (load("a"), load("c")) }`), `fn first_or_failed() -> String { let pair = failing() catch { return "failed" } return pair.0 }` `fn main() throws { println(first_or_failed()) }` gives `NK1343 ... mismatched types. Call Into::into on this expression to convert EitherText<'_> into nikaia_std::block::Text` at `return pair.0` (nikaia run, HEAD 84ea6b2bb and its fix build); expected `failed` printed.
+Needs: none
+Changelog: Fixed: a returned tuple of `async` calls whose results view their arguments, `return (async load("a"), async load("b"))`, is no longer refused with NK2110; the task check now sees through the text tiers' `into_either()` wrap.
+Issue: wrong I7: the cause was not in check_async_operands' counting but in the tier pass's `into_either()` wrap (text_tiers.rs wrap_item) around each part, which check_async_operands read as a one-operand method call
+Owner: none
+Comment: none
+Friction: none
+Disk freed: none (cache 2.7G kept, / has 7.4G free of 252G); no new cache entry over 100 MB
+Reviewed: bf3ff8a5eaa565bfebc89f8bf6a79e833cc811fd8f76e1b54d718a2382d423d9
+Pushed: local 661833eb268716c0ea9c5b5b58541e158f2adead
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
