@@ -3527,7 +3527,7 @@ pub mod comptime_bundle {
 }
 pub mod comptime_driver {
     #[allow(unused_imports)]
-    pub use super::{CR_DEPENDENCY_PROFILE};
+    pub use super::{CR_DEPENDENCY_PROFILE, CR_STD_TREE_MARK, cr_std_tree_profile, cr_std_tree_base, cr_std_tree_held, cr_std_tree};
 }
 pub mod comptime_tree {
     #[allow(unused_imports)]
@@ -4157,4 +4157,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8d7a16323966827934b70fb8ee998c1e825d82e9f63ae423d1e4a6fa3cc084c4";
+pub const LOWERED_DIGEST: &str = "850e038b676a1efe76f0b0ac394a19ce4b7487b45b437b34597844037fedfe40";

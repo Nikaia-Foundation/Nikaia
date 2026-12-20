@@ -5820,7 +5820,29 @@ pub(crate) fn bounding_kani_loop<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
             },
         }
     }
-    walk.proven.kani_loops.insert(key, if parts.is_empty() { String::from("true") } else { nikaia_std::block::Text::from(parts.join("\n")) });
+    let mut kept = if parts.is_empty() { String::from("true") } else { nikaia_std::block::Text::from(parts.join("\n")) };
+    let changes = bounding_kani_changes(changed, bound);
+    if changes.is_some() { kept = format!("{}\nchanges: {}", kept, nikaia_std::index::or(changes.as_deref(), || "")); }
+    walk.proven.kani_loops.insert(key, kept);
+}
+
+pub(crate) fn bounding_kani_changes(changed: &BoundsChanged, bound: &collections::BTreeSet<String>) -> Option<String> {
+    let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for path in changed.values.iter() { roots.insert(bounding_kani_root(path)); }
+    for path in changed.lengths.iter() { roots.insert(bounding_kani_root(path)); }
+    for path in changed.parts.iter() { roots.insert(bounding_kani_root(path)); }
+    for path in changed.elements.iter() { roots.insert(bounding_kani_root(path)); }
+    let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    spelled.reserve_in(roots.iter().size_hint().0, nikaia_std::block::place::Block); for root in roots.iter() {
+        if bound.contains(nikaia_std::index::as_text(&root)) { continue; }
+        spelled.push_in(match bounding_kani_plain(root) { Some(__nikaia_value) => __nikaia_value, None => return None }, nikaia_std::block::place::Block);
+    }
+    Some(nikaia_std::block::Text::from(spelled.join(" ")))
+}
+
+pub(crate) fn bounding_kani_root(path: &str) -> String {
+    let field = nikaia_std::index::or(path.split('.').next(), || "");
+    nikaia_std::block::Text::from(nikaia_std::index::or(field.split('|').next(), || "").to_string())
 }
 
 #[inline(always)]
@@ -5930,13 +5952,20 @@ pub(crate) fn bounding_kani_plain(name: &str) -> Option<String> {
 pub struct BoundsKaniLoop {
     pub facts: Vec<String>,
     pub why: String,
+    pub changes: Option<Vec<String>>,
 }
 
 pub fn bounds_kani_loop(loops: &collections::BTreeMap<i64, String>, key: i64) -> BoundsKaniLoop {
-    let kept = match *nikaia_std::index::get(&loops, &key) { Some(__nikaia_value) => __nikaia_value, None => return BoundsKaniLoop { facts: vec![], why: String::from("the prover kept no facts of it") } };
+    let kept = match *nikaia_std::index::get(&loops, &key) { Some(__nikaia_value) => __nikaia_value, None => return BoundsKaniLoop { facts: vec![], why: String::from("the prover kept no facts of it"), changes: None } };
     let why = kept.strip_prefix("unwound: ");
-    if why.is_some() { return BoundsKaniLoop { facts: vec![], why: nikaia_std::block::Text::from(nikaia_std::index::or(why, || "").to_string()) }; }
-    BoundsKaniLoop { facts: kept.split("\n").map(|part| { nikaia_std::block::Text::from(part.to_string()) }).collect::<Vec<_>>(), why: String::from("") }
+    if why.is_some() { return BoundsKaniLoop { facts: vec![], why: nikaia_std::block::Text::from(nikaia_std::index::or(why, || "").to_string()), changes: None }; }
+    #[allow(unused_mut)] let mut facts: Vec<String> = vec![];
+    let mut changes: Option<Vec<String>> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut facts = facts;
+    for part in kept.split("\n") {
+        let names = part.strip_prefix("changes: ");
+        if names.is_some() { changes = Some(nikaia_std::index::or(names, || "").split_whitespace().map(|name| { nikaia_std::block::Text::from(name.to_string()) }).collect::<Vec<_>>()); } else { facts.push(nikaia_std::block::Text::from(part.to_string())); }
+    }
+    BoundsKaniLoop { facts, why: String::from(""), changes }
 }
 
 #[inline(always)]
