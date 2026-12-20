@@ -2966,6 +2966,14 @@ views = ["budget: borrowed"]
 inferred = ["!(own > budget.bounds / 4) || result == 4 * own", "!!(own > budget.bounds / 4) || result == budget.bounds"]
 signature = "(budget: ref LgBudget, own: i64) -> i64"
 
+[fn."lg_bounds_read"]
+pub = true
+sync = "inferred"
+panics = true
+places = true
+views = ["bounds: borrowed"]
+signature = "(bounds: ref Vec[LgLin]) -> i64"
+
 [fn."lg_budget"]
 pub = true
 sync = true
@@ -3002,7 +3010,6 @@ pub = true
 sync = true
 panics = true
 places = true
-touches = []
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> LgAnswer"
 
@@ -3088,7 +3095,6 @@ signature = "(c: i64) -> LgLin"
 sync = "inferred"
 panics = true
 places = true
-touches = []
 views = ["bounds: borrowed", "budget: borrowed"]
 signature = "(bounds: ref Vec[LgLin], budget: ref LgBudget) -> LgClosed"
 
@@ -3096,9 +3102,15 @@ signature = "(bounds: ref Vec[LgLin], budget: ref LgBudget) -> LgClosed"
 sync = "inferred"
 panics = true
 places = true
-touches = []
 views = ["atoms: borrowed", "places: borrowed", "budget: borrowed"]
 signature = "(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref LgBudget) -> LgClosed"
+
+[fn."lg_contradictory_in"]
+sync = "inferred"
+panics = true
+places = true
+views = ["atoms: borrowed", "places: borrowed", "budget: borrowed"]
+signature = "(atoms: ref Vec[LgLin], places: ref Vec[i64], budget: ref LgBudget, mut now: LgNow) -> LgClosed"
 
 [fn."lg_copy"]
 sync = "inferred"
@@ -3106,13 +3118,6 @@ panics = true
 touches = []
 views = ["from: borrowed"]
 signature = "(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: collections::BTreeMap[String, String], turn: bool) -> i64"
-
-[fn."lg_count_ranks"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["held: borrowed", "now: borrowed"]
-signature = "(held: ref Vec[LgHeld], now: ref Vec[i64], mut present: Vec[bool], mut ups: Vec[i64], mut downs: Vec[i64])"
 
 [fn."lg_definitions"]
 sync = "inferred"
@@ -3126,8 +3131,8 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["now: borrowed"]
-signature = "(mut held: Vec[LgHeld], now: ref Vec[i64], rank: i64, limit: i64, mut steps: Vec[LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[LgClosed]) -> Vec[i64]"
+views = ["having: borrowed"]
+signature = "(mut held: Vec[LgHeld], having: ref Vec[i64], without: i64, rank: i64, limit: i64, mut steps: Vec[LgStep], mut round_places: Vec[Vec[i64]], mut stop: Vec[LgClosed]) -> Vec[i64]"
 
 [fn."lg_exported"]
 sync = "inferred"
@@ -3400,6 +3405,39 @@ touches = []
 views = ["arena: borrowed", "facts: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgNormal"
 
+[fn."lg_now"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> LgNow"
+
+[fn."lg_now_admit"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed"]
+signature = "(mut now: LgNow, held: ref Vec[LgHeld], place: i64)"
+
+[fn."lg_now_counted"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["form: borrowed"]
+signature = "(mut now: LgNow, form: ref Vec[i64], by: i64)"
+
+[fn."lg_now_drop"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["held: borrowed"]
+signature = "(mut now: LgNow, held: ref Vec[LgHeld], place: i64)"
+
+[fn."lg_now_with"]
+sync = "inferred"
+panics = true
+views = ["held: borrowed"]
+signature = "(mut now: LgNow, held: ref Vec[LgHeld], rank: i64) -> Vec[i64]"
+
 [fn."lg_number"]
 sync = "inferred"
 panics = true
@@ -3443,13 +3481,6 @@ touches = []
 views = ["arena: borrowed", "parts: borrowed", "values: borrowed"]
 signature = "(arena: ref TermArena, parts: ref Vec[i64], values: ref collections::BTreeMap[String, i64], mut visits: i64, unit: i64) -> i64"
 
-[fn."lg_place_before"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["held: borrowed"]
-signature = "(held: ref Vec[LgHeld], b: i64, a: i64) -> bool"
-
 [fn."lg_primed"]
 pub = true
 sync = true
@@ -3463,7 +3494,6 @@ pub = true
 sync = true
 panics = true
 places = true
-touches = []
 views = ["arena: borrowed", "facts: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> bool"
 
@@ -3557,7 +3587,6 @@ signature = "(a: ref LgLin, k: i64) -> LgLin?"
 sync = "inferred"
 panics = true
 places = true
-touches = []
 views = ["indexed: borrowed", "state: borrowed", "budget: borrowed"]
 signature = "(indexed: ref LgIndexed, state: ref LgBranch, budget: ref LgBudget, mut work: LgWork) -> LgSearched"
 
@@ -3620,7 +3649,6 @@ signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> String"
 [fn."lg_sorted_places"]
 sync = "inferred"
 panics = true
-touches = []
 views = ["held: borrowed", "places: borrowed"]
 signature = "(held: ref Vec[LgHeld], places: ref Vec[i64]) -> Vec[i64]"
 
@@ -4929,7 +4957,6 @@ signature = "(a: i64, m: i64) -> i64?"
 sync = "inferred"
 panics = true
 places = true
-touches = []
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvRun"
 
@@ -8140,6 +8167,11 @@ fields = ["pub arena: TermArena", "pub facts: Vec[i64]", "pub goal: i64", "pub n
 compares = true
 equates = true
 hashes = true
+
+[type."LgNow"]
+fields = ["in_now: Vec[bool]", "count: i64", "forms: collections::HashMap[Vec[i64], i64]", "occ: Vec[Vec[i64]]", "present: Vec[bool]", "ups: Vec[i64]", "downs: Vec[i64]", "reads: i64"]
+compares = true
+equates = true
 
 [type."LgOrdered"]
 fields = ["shape: String", "named: String", "fact: i64"]
