@@ -2,6 +2,7 @@
 // toolchain of the day: no compiler change, no `lower-std`, no rebuild.
 //
 //   nikaia run scripts/solver.nika -- run [--engine new|fm|new-fm|new-simplex] [--summary] [--stats] [--timeout S] [--budget N] [--cases N] DIR|FILE...
+//   nikaia run scripts/solver.nika -- export [--qubo] FILE
 //   nikaia run scripts/solver.nika -- gen [DIR]
 //   nikaia run scripts/solver.nika -- market [DIR]
 //   nikaia run scripts/solver.nika -- oracle [--write] [--rlimit R] DIR|FILE...
@@ -2651,6 +2652,31 @@ fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
 	}
 }
 
+// `export [--qubo] FILE`: the query of FILE as a PUBO (or a QUBO) over the
+// bits of its bounded columns, whose minimum is 0 exactly on its models
+// (ADR-solver-reformulation-v1 D5, #4020), for an annealing or quantum
+// backend; the rod's engine `pubo` or `qubo`.
+fn solver_export(repo: String, nikaia: String, args: Vec[String]) throws {
+	let quadratic = args.contains("--qubo")
+	let mut files: Vec[String] = []
+	for a in args {
+		if a != "--qubo" { files.push(a.clone()) }
+	}
+	if files.len() != 1 {
+		println("usage: solver.nika export [--qubo] FILE")
+		process::exit(2)
+	}
+	let bin = solver_build(repo, nikaia)
+	if bin == "" { process::exit(1) }
+	let engine = if quadratic { "qubo" } else { "pubo" }
+	let out = process::run(bin, [engine, files[0].clone()])
+	if !out.ok {
+		println(f"export of {files[0]} crashed")
+		process::exit(1)
+	}
+	print(out.stdout)
+}
+
 fn main() throws {
 	// The program's name, the command, and what the command reads.
 	let mut command: String = ""
@@ -2688,12 +2714,14 @@ fn main() throws {
 		solver_compare_sat(repo, nikaia, rest)
 	} else if command == "compare" {
 		solver_compare(repo, nikaia, rest)
+	} else if command == "export" {
+		solver_export(repo, nikaia, rest)
 	} else if command == "build" {
 		let bin = solver_build(repo, nikaia)
 		if bin == "" { process::exit(1) }
 		println(bin)
 	} else {
-		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
+		println("usage: solver.nika run|export|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
 		process::exit(2)
 	}
 }

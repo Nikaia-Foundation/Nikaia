@@ -1,0 +1,452 @@
+// packages/logic/src/sv_export.nika
+//
+// **The PUBO/QUBO export** (ADR-solver-reformulation-v1 D5, #4020): the
+// plug for annealing or quantum backends. A query whose columns are all
+// bounded becomes a polynomial over bits whose minimum is `0` exactly at
+// the query's models; nothing here solves it.
+//
+// * **Bits**: each column is its least value plus its binary expansion
+//   (`col` lines, the map back to the columns, and through the `atom`
+//   lines to each literal's truth).
+// * **PUBO**: the sum over the clauses of `Π (1 - I(literal))`, where an
+//   atom's indicator `I` is its exact multilinear polynomial over its bits
+//   (the Möbius transform of its truth table). Each clause adds `1` where
+//   it is false and `0` where it holds, so the sum is never negative and is
+//   `0` on a model only.
+// * **QUBO**: monomials of degree three or more are reduced by Rosenberg's
+//   substitution, `z = x·y` with the penalty `M·(x·y - 2·x·z - 2·y·z + 3·z)`
+//   and `M` above the sum of the coefficients' sizes; at the minimum over
+//   the `aux` bits the value is the PUBO's.
+
+use std::collections
+
+/// The bits of one atom the export takes at most (its truth table has
+/// `2^n` rows).
+fn sv_export_atom_bits() -> i64 {
+	return 16
+}
+
+/// The monomials an export holds at most.
+fn sv_export_terms() -> i64 {
+	return 200000
+}
+
+/// An export: the polynomial (each monomial's bits, ascending, and its
+/// coefficient), the bits of each column, and the `aux` bits of the QUBO's
+/// substitutions (`aux_x[i]·aux_y[i]`); `why` says what refused it.
+pub struct SvExport {
+	terms: collections::BTreeMap[Vec[i64], i64],
+	vars: i64,
+	cols: Vec[i64],
+	lo: Vec[i64],
+	first: Vec[i64],
+	width: Vec[i64],
+	aux_x: Vec[i64],
+	aux_y: Vec[i64],
+	why: String,
+}
+
+/// Adds `k·mono` to `poly`; `false` where a coefficient leaves `i64`.
+fn sv_export_add(mut poly: collections::BTreeMap[Vec[i64], i64], mono: Vec[i64], k: i64) -> bool {
+	let old: i64 = poly.get(mono.clone()) ?? 0
+	let sum = old.checked_add(k) ?? return false
+	if sum == 0 {
+		poly.remove(mono)
+	} else {
+		poly.insert(mono, sum)
+	}
+	return true
+}
+
+/// The union of two ascending monomials (`x·x = x` on bits).
+fn sv_export_union(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut i = 0
+	let mut j = 0
+	while i < a.len() || j < b.len() {
+		if j >= b.len() || i < a.len() && a[i] < b[j] {
+			out.push(a[i])
+			i += 1
+		} else if i >= a.len() || b[j] < a[i] {
+			out.push(b[j])
+			j += 1
+		} else {
+			out.push(a[i])
+			i += 1
+			j += 1
+		}
+	}
+	return out
+}
+
+/// The product of two polynomials over bits; `null` past `i64` or past
+/// `sv_export_terms()` monomials.
+fn sv_export_mul(
+	a: ref collections::BTreeMap[Vec[i64], i64],
+	b: ref collections::BTreeMap[Vec[i64], i64],
+) -> collections::BTreeMap[Vec[i64], i64]? {
+	let mut out: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
+	for (ma, ka) in a {
+		for (mb, kb) in b {
+			let k = ka.checked_mul(kb) ?? return null
+			if !sv_export_add(out, sv_export_union(ma, mb), k) {
+				return null
+			}
+		}
+		if out.len() > sv_export_terms() {
+			return null
+		}
+	}
+	return out
+}
+
+/// Atom `a`'s indicator over the export's bits: `1` where it holds, `0`
+/// where not, as a multilinear polynomial; `null` where it has more than
+/// `sv_export_atom_bits()` bits or its sum leaves `i64`.
+fn sv_export_indicator(
+	query: ref SvQuery,
+	a: i64,
+	ex: ref SvExport,
+	at: ref Vec[i64],
+) -> collections::BTreeMap[Vec[i64], i64]? {
+	let atom = query.atoms[a]
+	// Each of the atom's bits: its column's place in the row, its weight.
+	let mut term: Vec[i64] = []
+	let mut power: Vec[i64] = []
+	let mut global: Vec[i64] = []
+	let mut base = atom.row.constant
+	let mut t = 0
+	while t < atom.row.cols.len() {
+		let f = at[atom.row.cols[t] as i64]
+		let part = atom.row.ks[t].checked_mul(ex.lo[f]) ?? return null
+		base = base.checked_add(part) ?? return null
+		for j in 0..<ex.width[f] {
+			term.push(t)
+			power.push(j)
+			global.push(ex.first[f] + j)
+		}
+		t += 1
+	}
+	let n = global.len()
+	if n > sv_export_atom_bits() {
+		return null
+	}
+	let rows = 1 << n
+	let mut c: Vec[i64] = []
+	for mask in 0..<rows {
+		let mut sum = base
+		for i in 0..<n {
+			if (mask & (1 << i)) != 0 {
+				let w = atom.row.ks[term[i]].checked_mul(1 << power[i]) ?? return null
+				sum = sum.checked_add(w) ?? return null
+			}
+		}
+		c.push(if sv_walk_holds(sum, atom.rel) { 1 } else { 0 })
+	}
+	// The Möbius transform: the coefficient of each set of bits.
+	for i in 0..<n {
+		for mask in 0..<rows {
+			if (mask & (1 << i)) != 0 {
+				c[mask] = c[mask] - c[mask ^ (1 << i)]
+			}
+		}
+	}
+	let mut poly: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
+	for mask in 0..<rows {
+		if c[mask] != 0 {
+			let mut mono: Vec[i64] = []
+			for i in 0..<n {
+				if (mask & (1 << i)) != 0 {
+					mono.push(global[i])
+				}
+			}
+			mono.sort()
+			poly.insert(mono, c[mask])
+		}
+	}
+	return poly
+}
+
+/// An export that refused, and why.
+fn sv_export_refused(why: String) -> SvExport {
+	return SvExport {
+		terms: collections::BTreeMap(),
+		vars: 0,
+		cols: [],
+		lo: [],
+		first: [],
+		width: [],
+		aux_x: [],
+		aux_y: [],
+		why: why,
+	}
+}
+
+/// The PUBO of `query`, or its QUBO where `quadratic`; `why` is not `""`
+/// where a column is unbounded, an atom too wide or a coefficient past
+/// `i64`.
+fn sv_export(query: ref SvQuery, quadratic: bool) -> SvExport {
+	if query.reals.len() > 0 {
+		return sv_export_refused("a real column")
+	}
+	let columns = query.columns as i64
+	let (lo, hi) = sv_fourier_bounds(query)
+	let mut ex = sv_export_refused("")
+	let mut at: Vec[i64] = []
+	for c in 0..<columns {
+		at.push(ex.cols.len())
+		if lo[c] == i64::MIN || hi[c] == i64::MAX {
+			return sv_export_refused(f"column {c} unbounded")
+		}
+		if lo[c] > hi[c] {
+			return sv_export_refused(f"column {c} empty")
+		}
+		let span = hi[c].checked_sub(lo[c]) ?? return sv_export_refused(f"column {c} too wide")
+		let mut w = 0
+		while w < 62 && (1 << w) <= span {
+			w += 1
+		}
+		ex.cols.push(c)
+		ex.lo.push(lo[c])
+		ex.first.push(ex.vars)
+		ex.width.push(w)
+		ex.vars += w
+	}
+	let mut indicators: Vec[collections::BTreeMap[Vec[i64], i64]] = []
+	for a in 0..<query.atoms.len() {
+		indicators.push(sv_export_indicator(
+			query,
+			a,
+			ex,
+			at,
+		) ?? return sv_export_refused(f"atom {a} too wide"))
+	}
+	for clause in query.clauses {
+		let mut product: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
+		product.insert([], 1)
+		for l in clause {
+			// `1 - I` for a positive literal, `I` for a negative one.
+			let mut miss = indicators[(l / 2) as i64].clone()
+			if l % 2 == 0 {
+				miss = sv_export_mul(miss, sv_export_constant(-1))
+					?? return sv_export_refused("overflow")
+				if !sv_export_add(miss, [], 1) {
+					return sv_export_refused("overflow")
+				}
+			}
+			product = sv_export_mul(product, miss) ?? return sv_export_refused("too many terms")
+		}
+		for (mono, k) in product {
+			if !sv_export_add(ex.terms, mono.clone(), k) {
+				return sv_export_refused("overflow")
+			}
+		}
+		if ex.terms.len() > sv_export_terms() {
+			return sv_export_refused("too many terms")
+		}
+	}
+	if quadratic && !sv_export_quadratic(ex) {
+		return sv_export_refused("overflow")
+	}
+	return ex
+}
+
+/// The constant polynomial `k`.
+fn sv_export_constant(k: i64) -> collections::BTreeMap[Vec[i64], i64] {
+	let mut poly: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
+	poly.insert([], k)
+	return poly
+}
+
+/// Rosenberg's substitution until no monomial has more than two bits;
+/// `false` where a coefficient leaves `i64`.
+fn sv_export_quadratic(mut ex: SvExport) -> bool {
+	while true {
+		let mut pair: (i64, i64)? = null
+		for (mono, _) in ex.terms {
+			if pair == null && mono.len() > 2 {
+				pair = (mono[0], mono[1])
+			}
+		}
+		let (x, y) = pair ?? return true
+		let mut size = 1
+		for (_, k) in ex.terms {
+			size = size.checked_add(k.abs()) ?? return false
+		}
+		let z = ex.vars
+		ex.vars += 1
+		ex.aux_x.push(x)
+		ex.aux_y.push(y)
+		let mut next: collections::BTreeMap[Vec[i64], i64] = collections::BTreeMap()
+		for (mono, k) in ex.terms {
+			let mut both = 0
+			for v in mono {
+				if v == x || v == y {
+					both += 1
+				}
+			}
+			if mono.len() > 2 && both == 2 {
+				let mut moved: Vec[i64] = []
+				for v in mono {
+					if v != x && v != y {
+						moved.push(v)
+					}
+				}
+				moved.push(z)
+				if !sv_export_add(next, moved, k) {
+					return false
+				}
+			} else if !sv_export_add(next, mono.clone(), k) {
+				return false
+			}
+		}
+		let twice = size.checked_mul(2) ?? return false
+		let thrice = size.checked_mul(3) ?? return false
+		if !sv_export_add(next, [x, y], size)
+			|| !sv_export_add(next, [x, z], 0 - twice)
+			|| !sv_export_add(next, [y, z], 0 - twice)
+			|| !sv_export_add(next, [z], thrice) {
+			return false
+		}
+		ex.terms = next
+	}
+	return true
+}
+
+/// The export's value where bit `v` is `bit[v]`; `null` past `i64`.
+fn sv_export_value(ex: ref SvExport, bit: ref Vec[bool]) -> i64? {
+	let mut sum = 0
+	for (mono, k) in ex.terms {
+		let mut on = true
+		for v in mono {
+			on = on && bit[v]
+		}
+		if on {
+			sum = sum.checked_add(k) ?? return null
+		}
+	}
+	return sum
+}
+
+/// The export as text: a head line, a `col` line per column (its name, its
+/// least value, its first bit and how many), an `atom` line per atom (its
+/// row, `REL 0`: a literal's truth from the columns), an `aux` line per
+/// substitution, then a line per monomial, its coefficient and its bits.
+fn sv_export_text(
+	ex: ref SvExport,
+	query: ref SvQuery,
+	names: ref Vec[String],
+	quadratic: bool,
+) -> String {
+	let kind = if quadratic { "qubo" } else { "pubo" }
+	let mut lines: Vec[String] = [f"{kind} vars {ex.vars} terms {ex.terms.len()}"]
+	let mut i = 0
+	while i < ex.cols.len() {
+		let c = ex.cols[i]
+		let name = if c < names.len() { names[c].clone() } else { f"c{c}" }
+		lines.push(f"col {c} {name} lo {ex.lo[i]} bits {ex.first[i]} {ex.width[i]}")
+		i += 1
+	}
+	let mut a = 0
+	for atom in query.atoms {
+		let rel = match atom.rel {
+			SvRel::Le => "<=",
+			SvRel::Lt => "<",
+			SvRel::Eq => "=",
+		}
+		lines.push(f"atom {a} {sv_row_text(atom.row)} {rel} 0")
+		a += 1
+	}
+	i = 0
+	while i < ex.aux_x.len() {
+		lines.push(f"aux {ex.cols.len() + i} {ex.aux_x[i]} {ex.aux_y[i]}")
+		i += 1
+	}
+	for (mono, k) in ex.terms {
+		let mut line = f"{k}"
+		for v in mono {
+			line = f"{line} {v}"
+		}
+		lines.push(line)
+	}
+	return lines.join("\n")
+}
+
+/// The rod's engines `pubo` and `qubo` (`sv_line_stats`): the export of the
+/// query of `source`, an SMT-LIB script, or `export refused (WHY)`.
+fn sv_export_line(source: String, quadratic: bool) -> String {
+	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let script = match sv_smtlib_script(source) {
+		SvSmtRead::Script(s, sorts) => {
+			if sorts.nl.len() > 0 {
+				return "export refused (non-linear)"
+			}
+			reals = sorts.reals.clone()
+			s.clone()
+		},
+		else => {
+			return "export refused (unreadable)"
+		},
+	}
+	let mut arena = script.arena.clone()
+	let goal = arena.boolean(false)
+	let mut why = lg_why()
+	let cnf = sv_cnf_sorted(arena, script.assertions, goal, reals, why)
+		?? return "export refused (no query)"
+	let ex = sv_export(cnf.query, quadratic)
+	if ex.why != "" {
+		return f"export refused ({ex.why})"
+	}
+	return sv_export_text(ex, cnf.query, cnf.names, quadratic)
+}
+
+test "an export's minimum is 0 exactly on the models of a small query" {
+	// 0 <= x <= 3, 0 <= y <= 3, x + y = 3 and (x - y >= 1 or y = 3).
+	let q = SvQuery {
+		atoms: [
+			sv_fourier_test_atom([0], [-1], 0, SvRel::Le),
+			sv_fourier_test_atom([0], [1], -3, SvRel::Le),
+			sv_fourier_test_atom([1], [-1], 0, SvRel::Le),
+			sv_fourier_test_atom([1], [1], -3, SvRel::Le),
+			sv_fourier_test_atom([0, 1], [1, 1], -3, SvRel::Eq),
+			sv_fourier_test_atom([0, 1], [-1, 1], 1, SvRel::Le),
+			sv_fourier_test_atom([1], [1], -3, SvRel::Eq),
+		],
+		clauses: [[0], [2], [4], [6], [8], [10, 12]],
+		columns: 2,
+		reals: [],
+		xors: [],
+	}
+	let sub = SvSubproblem { cols: [0, 1], lo: [0, 0], hi: [3, 3], start: [0, 0], budget: 0 }
+	let mut models = 0
+	for quadratic in [false, true] {
+		let ex = sv_export(q, quadratic)
+		assert(ex.why == "")
+		assert(ex.width == [2, 2])
+		let aux = ex.vars - 4
+		assert(quadratic == (aux > 0))
+		for mask in 0..<16 {
+			let mut bit: Vec[bool] = []
+			for i in 0..<4 {
+				bit.push((mask & (1 << i)) != 0)
+			}
+			let model = sv_fourier_round(q, sub, ex.first, ex.width, bit).score == 0
+			// The least value over the `aux` bits.
+			let mut least = i64::MAX
+			for more in 0..<(1 << aux) {
+				let mut all = bit.clone()
+				for j in 0..<aux {
+					all.push((more & (1 << j)) != 0)
+				}
+				least = least.min(sv_export_value(ex, all) ?? i64::MAX)
+			}
+			assert(least >= 0)
+			assert((least == 0) == model)
+			if model && !quadratic {
+				models += 1
+			}
+		}
+	}
+	// (3, 0), (2, 1) and (0, 3).
+	assert(models == 3)
+}

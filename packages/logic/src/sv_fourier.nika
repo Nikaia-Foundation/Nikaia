@@ -1,0 +1,733 @@
+// packages/logic/src/sv_fourier.nika
+//
+// **The Walsh-Fourier sampler** (ADR-solver-reformulation-v1 D5, #4020):
+// a sampler behind the interface of `sv_sampler.nika` for the bounded
+// columns of a query.
+//
+// * **The subproblem**: the columns a unit clause bounds on both sides,
+//   at most `columns` of them, each of fewer than `2^bits` values, those in
+//   the most atoms first. Every other column keeps its start value.
+// * **The relaxation**: each free column is its least value plus its
+//   binary expansion, each bit `1` with probability `p`. Under independent
+//   bits an atom holds with a probability that is multilinear in the `p`s
+//   (its Walsh-Fourier expansion), computed exactly by a convolution where
+//   the atom's sum has at most `sv_fourier_dense()` values, else by the
+//   normal approximation. A clause's value is `1 - Π (1 - P(literal))`.
+// * **The search**: gradient ascent on the weighted sum of the clauses'
+//   values, then randomised rounding of the bits; a clause a rounding leaves
+//   false weighs more in the next round. The candidates are scored exactly,
+//   on the integers: a candidate with no false clause is still only a hint
+//   until `sv_strategy_model` has evaluated the query under it (D5).
+//
+// The arithmetic is `f64`, in one fixed order, and the rounding draws from
+// `SvRandom`: the same query and seed give the same candidates.
+
+/// The sampler's settings (`fourier_*`, `sv_params_set`).
+pub struct SvFourierParams {
+	/// The columns it may change at most, and the bits of each at most.
+	columns: i64,
+	bits: i64,
+	/// Gradient steps per round, and roundings after each.
+	steps: i64,
+	samples: i64,
+	/// The candidates it returns at most (candidate `i` hints at restart `i`).
+	keep: i64,
+	/// The gradient steps per unit of work.
+	steps_per_unit: i64,
+	/// Whether the atoms of a clause a candidate leaves false get a bump.
+	bumps: bool,
+	seed: i64,
+}
+
+fn sv_fourier_params() -> SvFourierParams {
+	return SvFourierParams {
+		columns: 16,
+		bits: 10,
+		steps: 8,
+		samples: 8,
+		keep: 4,
+		steps_per_unit: 1,
+		bumps: true,
+		seed: 1,
+	}
+}
+
+/// The most values an atom's sum may take for the exact convolution.
+fn sv_fourier_dense() -> i64 {
+	return 4096
+}
+
+/// `floor(a / b)` for `b > 0`.
+fn sv_fourier_floor(a: i64, b: i64) -> i64 {
+	let q = a / b
+	return if a % b != 0 && a < 0 { q - 1 } else { q }
+}
+
+/// `ceil(a / b)` for `b > 0`.
+fn sv_fourier_ceil(a: i64, b: i64) -> i64 {
+	let q = a / b
+	return if a % b != 0 && a > 0 { q + 1 } else { q }
+}
+
+/// Each column's least and greatest value as the unit clauses over that
+/// column alone bound it; `i64::MIN` and `i64::MAX` where none does.
+fn sv_fourier_bounds(query: ref SvQuery) -> (Vec[i64], Vec[i64]) {
+	let mut lo: Vec[i64] = []
+	let mut hi: Vec[i64] = []
+	for _ in 0..<(query.columns as i64) {
+		lo.push(i64::MIN)
+		hi.push(i64::MAX)
+	}
+	for clause in query.clauses {
+		if clause.len() != 1 {
+			continue
+		}
+		let l = clause[0]
+		let atom = query.atoms[(l / 2) as i64]
+		if atom.row.cols.len() != 1 {
+			continue
+		}
+		let col = atom.row.cols[0] as i64
+		let k = atom.row.ks[0]
+		let c = atom.row.constant
+		if k == 0 || k == i64::MIN || c == i64::MIN || c == i64::MAX {
+			continue
+		}
+		let positive = l % 2 == 0
+		// The bound as `k·x + c <= 0`, or `k·x + c == 0`.
+		let mut le_k = k
+		let mut le_c = c
+		match atom.rel {
+			SvRel::Eq => {
+				if !positive || c % k != 0 {
+					continue
+				}
+				let x = (0 - c) / k
+				lo[col] = lo[col].max(x)
+				hi[col] = hi[col].min(x)
+				continue
+			},
+			SvRel::Le => {
+				if !positive {
+					le_k = 0 - k
+					le_c = 1 - c
+				}
+			},
+			SvRel::Lt => {
+				if positive {
+					le_c = c.checked_add(1) ?? continue
+				} else {
+					le_k = 0 - k
+					le_c = 0 - c
+				}
+			},
+		}
+		if le_k == 0 || le_k == i64::MIN || le_c == i64::MIN {
+			continue
+		}
+		if le_k > 0 {
+			hi[col] = hi[col].min(sv_fourier_floor(0 - le_c, le_k))
+		} else {
+			lo[col] = lo[col].max(sv_fourier_ceil(le_c, 0 - le_k))
+		}
+	}
+	return (lo, hi)
+}
+
+/// The Fourier sampler's subproblem: the bounded columns in the most
+/// atoms of clauses with a choice, at most `params.columns`; `null` where
+/// there is none.
+fn sv_fourier_subproblem(
+	query: ref SvQuery,
+	params: ref SvFourierParams,
+	steps: i64,
+) -> SvSubproblem? {
+	let columns = query.columns as i64
+	let (lo, hi) = sv_fourier_bounds(query)
+	let mut uses: Vec[i64] = []
+	for _ in 0..<columns {
+		uses.push(0)
+	}
+	for clause in query.clauses {
+		if clause.len() < 2 {
+			continue
+		}
+		for l in clause {
+			for col in query.atoms[(l / 2) as i64].row.cols {
+				uses[col as i64] += 1
+			}
+		}
+	}
+	let mut free: Vec[bool] = []
+	let mut start: Vec[i64] = []
+	for c in 0..<columns {
+		start.push(lo[c].max(0).min(hi[c]))
+		let width = if lo[c] == i64::MIN || hi[c] == i64::MAX || lo[c] >= hi[c] {
+			-1
+		} else {
+			hi[c].checked_sub(lo[c]) ?? -1
+		}
+		free.push(width > 0 && params.bits < 62 && width < (1 << params.bits) && uses[c] > 0)
+	}
+	let mut chosen: Vec[bool] = []
+	for _ in 0..<columns {
+		chosen.push(false)
+	}
+	let mut taken = 0
+	while taken < params.columns {
+		let mut best = -1
+		for c in 0..<columns {
+			if free[c] && !chosen[c] && (best < 0 || uses[c] > uses[best]) {
+				best = c
+			}
+		}
+		if best < 0 {
+			break
+		}
+		chosen[best] = true
+		taken += 1
+	}
+	if taken == 0 {
+		return null
+	}
+	let mut sub = SvSubproblem { cols: [], lo: [], hi: [], start: start, budget: steps }
+	for c in 0..<columns {
+		if chosen[c] {
+			sub.cols.push(c)
+			sub.lo.push(lo[c])
+			sub.hi.push(hi[c])
+		}
+	}
+	return sub
+}
+
+/// An atom over the bits: `constant + Σ ws[i]·bit[bits[i]] REL 0`, where
+/// `ok`; an atom whose sum leaves `i64` is left out of the relaxation.
+struct SvFourierAtom {
+	bits: Vec[i64],
+	ws: Vec[i64],
+	constant: i64,
+	rel: SvRel,
+	ok: bool,
+}
+
+/// The atoms of `query` over the bits of `sub`'s columns; the bits of free
+/// column `i` start at `first[i]`, `width[i]` of them.
+fn sv_fourier_atoms(
+	query: ref SvQuery,
+	sub: ref SvSubproblem,
+	first: ref Vec[i64],
+	width: ref Vec[i64],
+) -> Vec[SvFourierAtom] {
+	let mut at: Vec[i64] = []
+	for _ in 0..<(query.columns as i64) {
+		at.push(-1)
+	}
+	let mut i = 0
+	while i < sub.cols.len() {
+		at[sub.cols[i]] = i
+		i += 1
+	}
+	let mut atoms: Vec[SvFourierAtom] = []
+	for atom in query.atoms {
+		let mut fa = SvFourierAtom {
+			bits: [],
+			ws: [],
+			constant: atom.row.constant,
+			rel: atom.rel,
+			ok: true,
+		}
+		let mut t = 0
+		while t < atom.row.cols.len() && fa.ok {
+			let col = atom.row.cols[t] as i64
+			let k = atom.row.ks[t]
+			let f = at[col]
+			let base = if f < 0 { sub.start[col] } else { sub.lo[f] }
+			match k.checked_mul(base) {
+				null => {
+					fa.ok = false
+				},
+				part => {
+					match fa.constant.checked_add(part) {
+						null => {
+							fa.ok = false
+						},
+						sum => {
+							fa.constant = sum
+						},
+					}
+				},
+			}
+			if f >= 0 {
+				let mut j = 0
+				while j < width[f] {
+					match k.checked_mul(1 << j) {
+						null => {
+							fa.ok = false
+						},
+						w => {
+							fa.bits.push(first[f] + j)
+							fa.ws.push(w)
+						},
+					}
+					j += 1
+				}
+			}
+			t += 1
+		}
+		atoms.push(fa)
+	}
+	return atoms
+}
+
+/// `erf(x)` (Abramowitz and Stegun 7.1.26, error below `1.5e-7`).
+fn sv_fourier_erf(x: f64) -> f64 {
+	let s = if x < 0.0 { -1.0 } else { 1.0 }
+	let a = x * s
+	let t = 1.0 / (1.0 + 0.3275911 * a)
+	let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t
+			+ 0.254829592) * t
+	return s * (1.0 - poly * (0.0 - a * a).exp())
+}
+
+/// `P(S <= t)` for `S` of mean `mean` and variance `var`, with the
+/// continuity correction.
+fn sv_fourier_cdf(t: f64, mean: f64, var: f64) -> f64 {
+	if var <= 0.000000001 {
+		return if mean <= t + 0.5 { 1.0 } else { 0.0 }
+	}
+	return 0.5 * (1.0 + sv_fourier_erf((t + 0.5 - mean) / (2.0 * var).sqrt()))
+}
+
+/// `P(S REL 0)` under the normal approximation.
+fn sv_fourier_normal(rel: SvRel, mean: f64, var: f64) -> f64 {
+	return match rel {
+		SvRel::Le => sv_fourier_cdf(0.0, mean, var),
+		SvRel::Lt => sv_fourier_cdf(-1.0, mean, var),
+		SvRel::Eq => sv_fourier_cdf(0.0, mean, var) - sv_fourier_cdf(-1.0, mean, var),
+	}
+}
+
+/// The probability that `atom` holds when bit `b` is `1` with probability
+/// `p[b]`, and its derivative by each of the atom's bits (in the order of
+/// `atom.bits`).
+fn sv_fourier_prob(atom: ref SvFourierAtom, p: ref Vec[f64]) -> (f64, Vec[f64]) {
+	let mut grad: Vec[f64] = []
+	let n = atom.bits.len()
+	if !atom.ok {
+		for _ in 0..<n {
+			grad.push(0.0)
+		}
+		return (0.5, grad)
+	}
+	// Each term as a weight `|w| > 0` that is on with probability `q`:
+	// a negative weight is `w` plus `|w|` when its bit is `0`.
+	let mut low = atom.constant
+	let mut range = 0
+	let mut exact = true
+	let mut q: Vec[f64] = []
+	let mut size: Vec[i64] = []
+	for i in 0..<n {
+		let w = atom.ws[i]
+		if w < 0 {
+			match low.checked_add(w) {
+				null => {
+					exact = false
+				},
+				sum => {
+					low = sum
+				},
+			}
+			q.push(1.0 - p[atom.bits[i]])
+			size.push(0 - w)
+		} else {
+			q.push(p[atom.bits[i]])
+			size.push(w)
+		}
+		range = range.checked_add(size[i]) ?? (sv_fourier_dense() + 1)
+	}
+	if exact && range <= sv_fourier_dense() && low.checked_add(range) != null {
+		let mut dist: Vec[f64] = []
+		for _ in 0..<(range + 1) {
+			dist.push(0.0)
+		}
+		dist[0] = 1.0
+		let mut top = 0
+		for i in 0..<n {
+			let w = size[i]
+			let mut s = top
+			while s >= 0 {
+				dist[s + w] += q[i] * dist[s]
+				dist[s] = dist[s] * (1.0 - q[i])
+				s -= 1
+			}
+			top += w
+		}
+		let mut holds: Vec[bool] = []
+		let mut prob = 0.0
+		for s in 0..<(range + 1) {
+			let h = sv_walk_holds(low + s, atom.rel)
+			holds.push(h)
+			if h {
+				prob += dist[s]
+			}
+		}
+		for i in 0..<n {
+			let w = size[i]
+			let qi = q[i]
+			// The distribution without term `i`, by deconvolution from the
+			// side where it is stable.
+			let mut e: Vec[f64] = []
+			for _ in 0..<(range + 1) {
+				e.push(0.0)
+			}
+			if qi <= 0.5 {
+				for s in 0..<(range + 1) {
+					let back = if s >= w { e[s - w] } else { 0.0 }
+					e[s] = (dist[s] - qi * back) / (1.0 - qi)
+				}
+			} else {
+				let mut s = range
+				while s >= w {
+					e[s - w] = (dist[s] - (1.0 - qi) * e[s]) / qi
+					s -= 1
+				}
+			}
+			let mut on = 0.0
+			let mut off = 0.0
+			for s in 0..<(range + 1 - w) {
+				if holds[s + w] {
+					on += e[s]
+				}
+				if holds[s] {
+					off += e[s]
+				}
+			}
+			let d = on - off
+			grad.push(if atom.ws[i] < 0 { 0.0 - d } else { d })
+		}
+		return (prob, grad)
+	}
+	let mut mean = atom.constant as f64
+	let mut var = 0.0
+	for i in 0..<n {
+		let w = atom.ws[i] as f64
+		let pi = p[atom.bits[i]]
+		mean += w * pi
+		var += w * w * pi * (1.0 - pi)
+	}
+	let prob = sv_fourier_normal(atom.rel, mean, var)
+	for i in 0..<n {
+		let w = atom.ws[i] as f64
+		let pi = p[atom.bits[i]]
+		let m0 = mean - w * pi
+		let v0 = var - w * w * pi * (1.0 - pi)
+		grad.push(sv_fourier_normal(atom.rel, m0 + w, v0) - sv_fourier_normal(atom.rel, m0, v0))
+	}
+	return (prob, grad)
+}
+
+/// Every column's value under `bit`, and each atom's truth there, exact;
+/// an atom whose sum leaves `i64` is false.
+fn sv_fourier_round(
+	query: ref SvQuery,
+	sub: ref SvSubproblem,
+	first: ref Vec[i64],
+	width: ref Vec[i64],
+	bit: ref Vec[bool],
+) -> SvCandidate {
+	let mut values = sub.start.clone()
+	let mut f = 0
+	while f < sub.cols.len() {
+		let mut v = sub.lo[f]
+		for j in 0..<width[f] {
+			if bit[first[f] + j] {
+				v += 1 << j
+			}
+		}
+		values[sub.cols[f]] = v
+		f += 1
+	}
+	let mut phases: Vec[bool] = []
+	for atom in query.atoms {
+		let mut sum: i64? = atom.row.constant
+		let mut t = 0
+		while t < atom.row.cols.len() {
+			let term = atom.row.ks[t].checked_mul(values[atom.row.cols[t] as i64])
+			sum = match sum {
+				null => null,
+				s => match term {
+					null => null,
+					x => s.checked_add(x),
+				},
+			}
+			t += 1
+		}
+		phases.push(match sum {
+			null => false,
+			s => sv_walk_holds(s, atom.rel),
+		})
+	}
+	let mut score = 0
+	for clause in query.clauses {
+		if sv_hint_false(clause, phases) {
+			score += 1
+		}
+	}
+	return SvCandidate { values: values, phases: phases, score: score }
+}
+
+/// The Fourier sampler on `sub` (`sub.budget` gradient steps).
+fn sv_sample_fourier(
+	query: ref SvQuery,
+	params: ref SvFourierParams,
+	sub: ref SvSubproblem,
+) -> SvSampled {
+	let mut first: Vec[i64] = []
+	let mut width: Vec[i64] = []
+	let mut bits = 0
+	let mut f = 0
+	while f < sub.cols.len() {
+		let span = sub.hi[f] - sub.lo[f]
+		let mut w = 0
+		while w < 62 && (1 << w) <= span {
+			w += 1
+		}
+		first.push(bits)
+		width.push(w)
+		bits += w
+		f += 1
+	}
+	let atoms = sv_fourier_atoms(query, sub, first, width)
+	let mut p: Vec[f64] = []
+	for _ in 0..<bits {
+		p.push(0.5)
+	}
+	let mut weight: Vec[f64] = []
+	for _ in query.clauses {
+		weight.push(1.0)
+	}
+	let mut rng = sv_random(params.seed)
+	let mut kept: Vec[SvCandidate] = []
+	let mut steps = 0
+	while steps < sub.budget {
+		let mut g = 0
+		while g < params.steps && steps < sub.budget {
+			let mut probs: Vec[f64] = []
+			let mut grads: Vec[Vec[f64]] = []
+			for atom in atoms {
+				let (pr, gr) = sv_fourier_prob(atom, p)
+				probs.push(pr)
+				grads.push(gr)
+			}
+			let mut coef: Vec[f64] = []
+			for _ in atoms {
+				coef.push(0.0)
+			}
+			let mut c = 0
+			while c < query.clauses.len() {
+				let clause = query.clauses[c]
+				let k = clause.len()
+				let mut miss: Vec[f64] = []
+				for l in clause {
+					let a = probs[(l / 2) as i64]
+					miss.push(if l % 2 == 0 { 1.0 - a } else { a })
+				}
+				let mut before: Vec[f64] = [1.0]
+				for i in 0..<k {
+					before.push(before[i] * miss[i])
+				}
+				let mut after = 1.0
+				let mut i = k - 1
+				while i >= 0 {
+					let others = before[i] * after
+					let l = clause[i]
+					let sign = if l % 2 == 0 { 1.0 } else { -1.0 }
+					coef[(l / 2) as i64] += weight[c] * others * sign
+					after = after * miss[i]
+					i -= 1
+				}
+				c += 1
+			}
+			let mut grad: Vec[f64] = []
+			for _ in 0..<bits {
+				grad.push(0.0)
+			}
+			let mut a = 0
+			while a < atoms.len() {
+				if coef[a] != 0.0 {
+					let mut i = 0
+					while i < atoms[a].bits.len() {
+						grad[atoms[a].bits[i]] += coef[a] * grads[a][i]
+						i += 1
+					}
+				}
+				a += 1
+			}
+			let mut most = 0.0
+			for d in grad {
+				most = most.max(d.abs())
+			}
+			if most > 0.0 {
+				let rate = 0.2 / most
+				for b in 0..<bits {
+					p[b] = (p[b] + rate * grad[b]).max(0.02).min(0.98)
+				}
+			}
+			g += 1
+			steps += 1
+		}
+		let mut best: SvCandidate? = null
+		for _ in 0..<params.samples {
+			let mut bit: Vec[bool] = []
+			for b in 0..<bits {
+				bit.push((rng.below(1000000) as f64) < p[b] * 1000000.0)
+			}
+			let candidate = sv_fourier_round(query, sub, first, width, bit)
+			let better = match best {
+				null => true,
+				b => candidate.score < b.score,
+			}
+			sv_fourier_keep(kept, candidate.clone(), params.keep)
+			if better {
+				best = candidate
+			}
+		}
+		match best {
+			null => {},
+			b => {
+				if b.score == 0 {
+					break
+				}
+				let mut c = 0
+				while c < query.clauses.len() {
+					if sv_hint_false(query.clauses[c], b.phases) {
+						weight[c] += 1.0
+					}
+					c += 1
+				}
+			},
+		}
+	}
+	let found = kept.len() > 0 && kept[0].score == 0
+	return SvSampled { candidates: kept, found: found, steps: steps }
+}
+
+/// Keeps `candidate` among the best `keep` of `kept`, ordered by score and
+/// then by arrival; one with the values of a kept one is dropped.
+fn sv_fourier_keep(mut kept: Vec[SvCandidate], candidate: SvCandidate, keep: i64) {
+	let mut at = kept.len()
+	let mut i = 0
+	while i < kept.len() {
+		if kept[i].values == candidate.values {
+			return
+		}
+		if at == kept.len() && candidate.score < kept[i].score {
+			at = i
+		}
+		i += 1
+	}
+	if at >= keep {
+		return
+	}
+	kept.insert(at, candidate)
+	while kept.len() > keep {
+		kept.pop()
+	}
+}
+
+/// An atom `ks·cols + c REL 0`, for the tests.
+fn sv_fourier_test_atom(cols: Vec[u32], ks: Vec[i64], c: i64, rel: SvRel) -> SvAtom {
+	return SvAtom { row: SvRow { cols: cols, ks: ks, constant: c }, rel: rel }
+}
+
+/// `0 <= x <= 7`, `0 <= y <= 7`, `x + y = 9`, `x - y >= 3` and
+/// `x <= most or y <= 1`.
+fn sv_fourier_test_query(most: i64) -> SvQuery {
+	return SvQuery {
+		atoms: [
+			sv_fourier_test_atom([0], [-1], 0, SvRel::Le),
+			sv_fourier_test_atom([0], [1], -7, SvRel::Le),
+			sv_fourier_test_atom([1], [-1], 0, SvRel::Le),
+			sv_fourier_test_atom([1], [1], -7, SvRel::Le),
+			sv_fourier_test_atom([0, 1], [1, 1], -9, SvRel::Eq),
+			sv_fourier_test_atom([0, 1], [-1, 1], 3, SvRel::Le),
+			sv_fourier_test_atom([0], [1], 0 - most, SvRel::Le),
+			sv_fourier_test_atom([1], [1], -1, SvRel::Le),
+		],
+		clauses: [[0], [2], [4], [6], [8], [10], [12, 14]],
+		columns: 2,
+		reals: [],
+		xors: [],
+	}
+}
+
+test "the Fourier relaxation of an atom is exact where its sum is small" {
+	// x + 2y - 5 <= 0, x = b0 + 2·b1, y = b2 + 2·b3, each bit 1 with
+	// probability 1/2: 10 of the 16 pairs in 0..<4 × 0..<4 hold.
+	let atom = SvFourierAtom {
+		bits: [0, 1, 2, 3],
+		ws: [1, 2, 2, 4],
+		constant: -5,
+		rel: SvRel::Le,
+		ok: true,
+	}
+	let (prob, grad) = sv_fourier_prob(atom, [0.5, 0.5, 0.5, 0.5])
+	assert((prob - 10.0 / 16.0).abs() < 0.000001)
+	// b3 on (y >= 2): 2 of 8 hold; off: all 8. The derivative is the
+	// difference.
+	assert((grad[3] - (2.0 / 8.0 - 8.0 / 8.0)).abs() < 0.000001)
+	// The same atom under the normal approximation is near it.
+	let far = sv_fourier_normal(
+		SvRel::Le,
+		-5.0 + 1.0 + 2.0 + 2.0 + 4.0 - 4.5,
+		1.0 + 4.0 + 4.0 + 16.0,
+	)
+	assert(far > 0.0 && far < 1.0)
+}
+
+test "the Fourier sampler finds the one model of a bounded system and claims none where there is none" {
+	// With `x <= 6`: x + y = 9 and x - y >= 3 leave (6, 3) and (7, 2), the
+	// choice only (6, 3).
+	let q = sv_fourier_test_query(6)
+	let params = sv_fourier_params()
+	let sub = sv_fourier_subproblem(q, params, 200) ?? sv_subproblem_all(q, 0)
+	assert(sub.cols == [0, 1] && sub.lo == [0, 0] && sub.hi == [7, 7])
+	let sampled = sv_sample_fourier(q, params, sub)
+	assert(sampled.found)
+	assert(sampled.candidates[0].values == [6, 3])
+	// With `x <= 5` there is no model: every candidate leaves a clause false.
+	let none = sv_fourier_test_query(5)
+	let tried = sv_sample_fourier(
+		none,
+		params,
+		sv_fourier_subproblem(none, params, 64) ?? sv_subproblem_all(none, 0),
+	)
+	assert(!tried.found)
+	assert(tried.candidates.len() > 0 && tried.candidates[0].score > 0)
+	assert(tried.steps == 64)
+}
+
+test "a pipeline's Fourier stage answers only with a model it evaluated, and hands its hints on" {
+	let body = "(assert (<= 0 x))\n(assert (<= x 7))\n(assert (<= 0 y))\n(assert (<= y 7))\n(assert (= (+ x y) 9))\n(assert (>= (- x y) 3))\n"
+	let sat = sv_walk_test_smt("sat", "Int", ["x", "y"], body + "(assert (or (<= x 6) (<= y 1)))\n")
+	let found = sv_line(sat, "new:stages=fourier@500>search,table=false,fast=false,pre=false")
+	assert(found.starts_with("refuted ") && found.ends_with("/fourier"))
+	// Without a model the sampler's candidates become the search's hints,
+	// and the search proves it.
+	let unsat = sv_walk_test_smt(
+		"unsat",
+		"Int",
+		["x", "y"],
+		body + "(assert (or (<= x 5) (<= y 1)))\n",
+	)
+	let proved = sv_line_stats(
+		unsat,
+		"new:stages=fourier@500>search,table=false,fast=false,pre=false,log=true",
+		true,
+	)
+	let lines = proved.split("\n").collect()
+	assert(lines.len() == 3)
+	assert(lines[0].starts_with("proved ") && lines[0].contains("fourier"))
+	assert(lines[2].contains("b"))
+}
