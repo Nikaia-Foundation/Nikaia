@@ -173,13 +173,51 @@ impl SvRowSum {
 		return true
 	}
 
-	/// The sum, not reduced; `null` where an entry leaves `i64`.
-	fn total(ref self) -> SvRow? {
+	/// The sum, not reduced; `null` where an entry leaves `i64`. The short
+	/// rows' terms are sorted where they are and merged into the long sum
+	/// at once, each column's terms summed first, as `sv_row_sum` of the
+	/// long sum and `sv_row_of` of them would (#4351).
+	fn total(ref mut self) -> SvRow? {
 		if self.few.len() == 0 && self.constant == 0 {
 			return self.row.clone()
 		}
-		let short = sv_row_of(self.few.clone(), self.constant) ?? return null
-		return sv_row_sum(1, self.row, 1, short)
+		self.few.sort_by_key(fn(t) { t.col })
+		let room = self.row.cols.len() + self.few.len()
+		let mut out = SvRow {
+			cols: Vec(capacity: room),
+			ks: Vec(capacity: room),
+			constant: sv_mul_add(1, self.row.constant, 1, self.constant) ?? return null,
+		}
+		let n = self.row.cols.len()
+		let mut i = 0
+		let mut j = 0
+		while i < n || j < self.few.len() {
+			let mut col: u32 = 0
+			let mut k: i64 = 0
+			if j >= self.few.len() || (i < n && self.row.cols[i] < self.few[j].col) {
+				col = self.row.cols[i]
+				k = self.row.ks[i]
+				i += 1
+			} else {
+				col = self.few[j].col
+				let mut short = self.few[j].k
+				j += 1
+				while j < self.few.len() && self.few[j].col == col {
+					short = short.checked_add(self.few[j].k) ?? return null
+					j += 1
+				}
+				k = short
+				if i < n && self.row.cols[i] == col {
+					k = self.row.ks[i].checked_add(short) ?? return null
+					i += 1
+				}
+			}
+			if k != 0 {
+				out.cols.push(col)
+				out.ks.push(k)
+			}
+		}
+		return out
 	}
 }
 

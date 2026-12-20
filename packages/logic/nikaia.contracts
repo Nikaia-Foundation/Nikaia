@@ -195,14 +195,12 @@ signature = "(ref self, l: u32) -> SvAsserted?"
 sync = "inferred"
 keeps = ["guards", "lits", "multipliers"]
 panics = true
-places = true
 signature = "(ref mut self, id: u32, keep lits: Vec[u32], keep guards: Vec[SvSrc], keep multipliers: Vec[i64]) -> u32?"
 
 [fn."SvBook::combine"]
 sync = "inferred"
 keeps = ["multipliers", "sources"]
 panics = true
-places = true
 signature = "(ref mut self, keep sources: Vec[SvSrc], keep multipliers: Vec[i64]) -> u32?"
 
 [fn."SvBook::extend"]
@@ -281,7 +279,6 @@ signature = "(ref mut self, keep le: SvRow, keep ge: SvRow) -> SvClause?"
 [fn."SvBook::sum"]
 sync = "inferred"
 panics = true
-places = true
 views = ["sources: borrowed", "multipliers: borrowed"]
 signature = "(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> SvBound?"
 
@@ -601,14 +598,12 @@ signature = "(ref mut self, log: ref SvSteps, lits: ref Vec[u32], sources: ref V
 [fn."SvReplay::clause_bound"]
 sync = "inferred"
 panics = true
-places = true
 views = ["lits: borrowed", "guards: borrowed", "ks: borrowed"]
 signature = "(ref mut self, id: u32, lits: ref Vec[u32], guards: ref Vec[SvSrc], ks: ref Vec[i64]) -> String"
 
 [fn."SvReplay::combination"]
 sync = "inferred"
 panics = true
-places = true
 views = ["sources: borrowed", "multipliers: borrowed"]
 signature = "(ref self, sources: ref Vec[SvSrc], multipliers: ref Vec[i64]) -> SvSum"
 
@@ -743,8 +738,7 @@ signature = "(ref mut self, m: i64, atom: ref SvAtom, l: u32, real: bool) -> boo
 [fn."SvRowSum::total"]
 sync = "inferred"
 panics = true
-places = true
-signature = "(ref self) -> SvRow?"
+signature = "(ref mut self) -> SvRow?"
 
 [fn."SvSat::above"]
 sync = "inferred"
@@ -908,16 +902,14 @@ signature = "(ref self) -> Vec[bool]"
 sync = "inferred"
 keeps = ["src"]
 panics = true
-touches = []
 signature = "(ref mut self, keep src: SvSrc, sign: i64, form: SvPbForm) -> i64"
 
 [fn."SvSat::pb_asserting"]
 sync = "inferred"
 panics = true
-places = true
 touches = []
 views = ["form: borrowed"]
-signature = "(ref self, form: ref SvPbForm) -> i64"
+signature = "(ref mut self, form: ref SvPbForm) -> i64"
 
 [fn."SvSat::pb_backjump"]
 sync = "inferred"
@@ -961,13 +953,11 @@ signature = "(ref mut self, k: i64) -> bool"
 sync = "inferred"
 panics = true
 places = true
-touches = []
 signature = "(ref mut self, k: i64, resolved: bool, id: u32, form: SvPbForm, jump: i64)"
 
 [fn."SvSat::pb_cut_step"]
 sync = "inferred"
 panics = true
-places = true
 signature = "(ref mut self, id: u32, r: i64, t: i64, weight: i64) -> u32?"
 
 [fn."SvSat::pb_cut_through"]
@@ -996,6 +986,24 @@ panics = true
 places = true
 signature = "(ref mut self, k: i64) -> bool"
 
+[fn."SvSat::pb_level_add"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, at: i64, a: i64)"
+
+[fn."SvSat::pb_level_best"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, slack: i64) -> i64"
+
+[fn."SvSat::pb_level_reset"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
 [fn."SvSat::pb_open"]
 sync = "inferred"
 panics = true
@@ -1005,7 +1013,6 @@ signature = "(ref self, l: u32) -> bool"
 [fn."SvSat::pb_plan"]
 sync = "inferred"
 panics = true
-places = true
 touches = []
 signature = "(ref mut self, k: i64) -> i64"
 
@@ -1083,7 +1090,6 @@ signature = "(ref mut self)"
 [fn."SvSat::pb_setup"]
 sync = "inferred"
 panics = true
-touches = []
 views = ["encoded: borrowed"]
 signature = "(ref mut self, encoded: ref SvEncoded, cuts: bool)"
 
@@ -1706,7 +1712,6 @@ signature = "(ref mut self, v: i64)"
 [fn."SvSimplex::gomory_cg"]
 sync = "inferred"
 panics = true
-places = true
 views = ["terms: borrowed"]
 signature = "(ref mut self, terms: ref Vec[SvGomory], mut book: SvBook) -> u32?"
 
@@ -4981,7 +4986,6 @@ signature = "(mut book: SvBook, ids: ref Vec[u32], keep sources: Vec[SvSrc], kee
 [fn."sv_fast_rounded"]
 sync = "inferred"
 panics = true
-places = true
 signature = "(mut book: SvBook, l: u32, k: i64) -> SvSrc?"
 
 [fn."sv_fast_shape"]
@@ -7594,7 +7598,6 @@ signature = "(checked: ref SvChecked) -> String"
 [fn."sv_tidy"]
 sync = "inferred"
 panics = true
-places = true
 signature = "(h: SvHeld, mut book: SvBook) -> SvHeld?"
 
 [fn."sv_trim"]
@@ -8869,7 +8872,7 @@ hashes = true
 
 [type."SvPb"]
 pub = true
-fields = ["pub on: bool", "pub cuts: bool", "pub whole: bool", "pub through: bool", "start: Vec[i64]", "size: Vec[i64]", "degree: Vec[i64]", "slack: Vec[i64]", "most: Vec[i64]", "src: Vec[SvSrc]", "sign: Vec[i64]", "lits: Vec[u32]", "coefs: Vec[i64]", "learned: Vec[bool]", "glue: Vec[i64]", "used: Vec[bool]", "occ: Vec[Vec[u32]]", "occ_k: Vec[Vec[i64]]", "watch_from: i64", "wide: Vec[bool]", "next: Vec[i64]", "full: Vec[i64]", "epoch: i64", "watched: Vec[bool]", "watch_k: Vec[Vec[u32]]", "watch_at: Vec[Vec[i64]]", "nn_lit: Vec[u32]", "nn_k: Vec[i64]", "col_var: Vec[i64]", "col_low: Vec[i64]", "pos: Vec[i64]", "head: i64", "pending: Vec[i64]", "conflict: i64", "plan_k: Vec[i64]", "plan_in: Vec[bool]", "plan_vars: Vec[i64]", "plan_degree: i64", "plan_steps: Vec[i64]", "pub stats: SvPbStats"]
+fields = ["pub on: bool", "pub cuts: bool", "pub whole: bool", "pub through: bool", "start: Vec[i64]", "size: Vec[i64]", "degree: Vec[i64]", "slack: Vec[i64]", "most: Vec[i64]", "src: Vec[SvSrc]", "sign: Vec[i64]", "lits: Vec[u32]", "coefs: Vec[i64]", "by_coef: Vec[i64]", "implied: Vec[i64]", "level_n: Vec[i64]", "level_sum: Vec[i64]", "level_most: Vec[i64]", "level_touched: Vec[i64]", "learned: Vec[bool]", "glue: Vec[i64]", "used: Vec[bool]", "occ: Vec[Vec[u32]]", "occ_k: Vec[Vec[i64]]", "watch_from: i64", "wide: Vec[bool]", "next: Vec[i64]", "full: Vec[i64]", "epoch: i64", "watched: Vec[bool]", "watch_k: Vec[Vec[u32]]", "watch_at: Vec[Vec[i64]]", "nn_lit: Vec[u32]", "nn_k: Vec[i64]", "col_var: Vec[i64]", "col_low: Vec[i64]", "pos: Vec[i64]", "head: i64", "pending: Vec[i64]", "conflict: i64", "plan_k: Vec[i64]", "plan_in: Vec[bool]", "plan_vars: Vec[i64]", "plan_degree: i64", "plan_steps: Vec[i64]", "pub stats: SvPbStats"]
 compares = true
 equates = true
 hashes = true

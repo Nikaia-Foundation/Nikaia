@@ -86,6 +86,17 @@ pub struct SvPb {
 	sign: Vec[i64],
 	lits: Vec[u32],
 	coefs: Vec[i64],
+	/// Per literal place: the place within its constraint of the literal
+	/// with the next largest coefficient, the largest first.
+	by_coef: Vec[i64],
+	/// The places `pb_imply` implies, reused.
+	implied: Vec[i64],
+	/// Per decision level, for `pb_asserting`: the count, sum and largest
+	/// coefficient of a form's false literals there, zero between calls.
+	level_n: Vec[i64],
+	level_sum: Vec[i64],
+	level_most: Vec[i64],
+	level_touched: Vec[i64],
 	/// Per constraint: whether it is a learned cut, its glue (the levels of
 	/// its false literals when learned) and whether analysis read it since
 	/// the last `pb_reduce`.
@@ -160,6 +171,12 @@ fn sv_pb() -> SvPb {
 		sign: [],
 		lits: [],
 		coefs: [],
+		by_coef: [],
+		implied: [],
+		level_n: [],
+		level_sum: [],
+		level_most: [],
+		level_touched: [],
 		learned: [],
 		glue: [],
 		used: [],
@@ -320,6 +337,14 @@ impl SvSat {
 		if form.degree <= 0 {
 			return -1
 		}
+		// The places by coefficient, the largest first: `pb_imply` stops at
+		// the first one its slack covers.
+		let mut order: Vec[i64] = []
+		for i in 0..<form.lits.len() {
+			order.push(i)
+		}
+		order.sort_by_key(fn(i) { -form.coefs[i] })
+		self.pb.by_coef.extend(order)
 		let k = self.pb.start.len()
 		let wide = form.lits.len() > self.pb.watch_from
 		let mut slack = 0 - form.degree
@@ -492,19 +517,33 @@ impl SvSat {
 			return
 		}
 		let at = self.pb.start[k]
+		// The open places above the slack, read by coefficient until the
+		// slack covers one, then implied in the constraint's own order.
+		self.pb.implied.truncate(0)
 		let mut j = 0
 		while j < self.pb.size[k] {
-			let l = self.pb.lits[at + j]
-			let a = self.pb.coefs[at + j]
+			let p = self.pb.by_coef[at + j]
 			j += 1
-			if a > slack && self.lit_value(l) == 0 {
-				self.pb.stats.propagations += 1
-				if self.decision_level() == 0 {
-					let c = self.pb_clause(k, l, self.trail.len())
-					self.assign(l, c)
-				} else {
-					self.assign(l, sv_pb_reason() - k)
-				}
+			if self.pb.coefs[at + p] <= slack {
+				break
+			}
+			if self.lit_value(self.pb.lits[at + p]) == 0 {
+				self.pb.implied.push(p)
+			}
+		}
+		if self.pb.implied.len() > 1 {
+			self.pb.implied.sort()
+		}
+		let mut i = 0
+		while i < self.pb.implied.len() {
+			let l = self.pb.lits[at + self.pb.implied[i]]
+			i += 1
+			self.pb.stats.propagations += 1
+			if self.decision_level() == 0 {
+				let c = self.pb_clause(k, l, self.trail.len())
+				self.assign(l, c)
+			} else {
+				self.assign(l, sv_pb_reason() - k)
 			}
 		}
 	}
@@ -633,6 +672,7 @@ impl SvSat {
 		let mut sign: Vec[i64] = []
 		let mut lits: Vec[u32] = []
 		let mut coefs: Vec[i64] = []
+		let mut by_coef: Vec[i64] = []
 		let mut watched: Vec[bool] = []
 		let mut wide: Vec[bool] = []
 		let mut next: Vec[i64] = []
@@ -651,6 +691,7 @@ impl SvSat {
 			for j in 0..<self.pb.size[k] {
 				lits.push(self.pb.lits[from + j])
 				coefs.push(self.pb.coefs[from + j])
+				by_coef.push(self.pb.by_coef[from + j])
 				watched.push(self.pb.watched[from + j])
 			}
 			wide.push(self.pb.wide[k])
@@ -675,6 +716,7 @@ impl SvSat {
 		self.pb.sign = sign
 		self.pb.lits = lits
 		self.pb.coefs = coefs
+		self.pb.by_coef = by_coef
 		self.pb.watched = watched
 		self.pb.wide = wide
 		self.pb.next = next
@@ -881,61 +923,85 @@ impl SvSat {
 	/// The level bound `form` asserts a literal at once the levels above it
 	/// are undone, the lowest there is; `-1` where it asserts none yet, `-2`
 	/// where it does not conflict or conflicts below the current level.
-	fn pb_asserting(ref self, form: ref SvPbForm) -> i64 {
-		let current = self.decision_level()
+	fn pb_asserting(ref mut self, form: ref SvPbForm) -> i64 {
 		let mut slack = 0 - form.degree
-		// The false literals as `level << 32 | i`, the lowest level first.
-		let mut keys: Vec[i64] = []
 		let mut i = 0
 		while i < form.lits.len() {
 			let l = form.lits[i]
-			if self.lit_value(l) < 0 {
-				keys.push(self.level[sv_sat_var(l)] * 4294967296 + i)
-			} else {
-				slack += form.coefs[i]
-			}
+			let a = form.coefs[i]
 			i += 1
-		}
-		if slack >= 0 || keys.len() == 0 {
-			return -2
-		}
-		keys.sort()
-		let mut at = keys.len() - 1
-		if keys[at] / 4294967296 < current {
-			return -2
-		}
-		// From the top level down: the false literals above each candidate
-		// level, their sum and their largest coefficient.
-		let mut sum: i64 = 0
-		let mut most: i64 = 0
-		while at >= 0 && keys[at] / 4294967296 == current {
-			let a = form.coefs[keys[at] % 4294967296]
-			sum += a
-			if a > most {
-				most = a
+			if self.lit_value(l) < 0 {
+				self.pb_level_add(self.level[sv_sat_var(l)], a)
+			} else {
+				slack += a
 			}
-			at -= 1
 		}
-		let mut best: i64 = -1
-		while true {
-			let level = if at >= 0 { keys[at] / 4294967296 } else { 0 }
-			let left = slack + sum
-			if left >= 0 && most > left {
-				best = level
-			}
-			if at < 0 || level == 0 {
-				break
-			}
-			while at >= 0 && keys[at] / 4294967296 == level {
-				let a = form.coefs[keys[at] % 4294967296]
-				sum += a
-				if a > most {
-					most = a
+		return self.pb_level_best(slack)
+	}
+
+	/// Counts a false literal of coefficient `a` at level `at` into the
+	/// per-level sums `pb_level_best` reads.
+	fn pb_level_add(ref mut self, at: i64, a: i64) {
+		while self.pb.level_n.len() <= at {
+			self.pb.level_n.push(0)
+			self.pb.level_sum.push(0)
+			self.pb.level_most.push(0)
+		}
+		if self.pb.level_n[at] == 0 {
+			self.pb.level_touched.push(at)
+		}
+		self.pb.level_n[at] += 1
+		self.pb.level_sum[at] += a
+		if a > self.pb.level_most[at] {
+			self.pb.level_most[at] = a
+		}
+	}
+
+	/// The level bound of the constraint whose false literals
+	/// `pb_level_add` counted, its other literals summing to `slack` plus
+	/// its degree, as `pb_asserting` says; the sums are zero after.
+	fn pb_level_best(ref mut self, slack: i64) -> i64 {
+		let current = self.decision_level()
+		let mut best: i64 = -2
+		let counted = current < self.pb.level_n.len() && self.pb.level_n[current] > 0
+		if slack < 0 && counted {
+			// From the top level down: the false literals above each
+			// candidate level (a level with false literals, or level zero),
+			// their sum and their largest coefficient.
+			best = -1
+			let mut sum = self.pb.level_sum[current]
+			let mut most = self.pb.level_most[current]
+			let mut level = if current > 0 { current - 1 } else { 0 }
+			while true {
+				while level > 0 && self.pb.level_n[level] == 0 {
+					level -= 1
 				}
-				at -= 1
+				let left = slack + sum
+				if left >= 0 && most > left {
+					best = level
+				}
+				if level == 0 {
+					break
+				}
+				sum += self.pb.level_sum[level]
+				if self.pb.level_most[level] > most {
+					most = self.pb.level_most[level]
+				}
+				level -= 1
 			}
 		}
+		self.pb_level_reset()
 		return best
+	}
+
+	/// Zeroes the per-level sums `pb_level_add` touched.
+	fn pb_level_reset(ref mut self) {
+		for at in self.pb.level_touched {
+			self.pb.level_n[at] = 0
+			self.pb.level_sum[at] = 0
+			self.pb.level_most[at] = 0
+		}
+		self.pb.level_touched.clear()
 	}
 
 	/// Learns a cut from the conflict of constraint `k` (see the head),
@@ -1077,18 +1143,47 @@ impl SvSat {
 		}
 		let mut steps = 0
 		while true {
-			let form = self.pb_plan_form()
-			if form.degree > sv_pb_most() {
+			if self.pb.plan_degree > sv_pb_most() {
 				self.pb.stats.too_large += 1
 				return -1
 			}
-			for a in form.coefs {
+			// One pass over the planned cut: the cancelled variables leave
+			// it, its false literals are counted per level for the level
+			// bound (`pb_asserting`), and the latest of them is the pivot.
+			let mut slack = 0 - self.pb.plan_degree
+			let mut t: i64 = -1
+			let mut weight: i64 = 0
+			let mut i = 0
+			let mut j = 0
+			while i < self.pb.plan_vars.len() {
+				let v = self.pb.plan_vars[i]
+				i += 1
+				let s = self.pb.plan_k[v]
+				if s == 0 {
+					self.pb.plan_in[v] = false
+					continue
+				}
+				self.pb.plan_vars[j] = v
+				j += 1
+				let l = if s > 0 { (2 * v) as u32 } else { (2 * v + 1) as u32 }
+				let a = if s > 0 { s } else { 0 - s }
 				if a > sv_pb_most() {
 					self.pb.stats.too_large += 1
+					self.pb_level_reset()
 					return -1
 				}
+				if self.lit_value(l) < 0 {
+					self.pb_level_add(self.level[v], a)
+					if self.pb.pos[v] >= t {
+						t = self.pb.pos[v]
+						weight = a
+					}
+				} else {
+					slack += a
+				}
 			}
-			let jump = self.pb_asserting(form)
+			self.pb.plan_vars.truncate(j)
+			let jump = self.pb_level_best(slack)
 			if jump >= 0 {
 				return jump
 			}
@@ -1098,15 +1193,6 @@ impl SvSat {
 			if steps >= sv_pb_steps() {
 				self.pb.stats.too_large += 1
 				return -1
-			}
-			let mut t: i64 = -1
-			let mut weight: i64 = 0
-			for i in 0..<form.lits.len() {
-				let l = form.lits[i]
-				if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] >= t {
-					t = self.pb.pos[sv_sat_var(l)]
-					weight = form.coefs[i]
-				}
 			}
 			if t < 0 {
 				return -1
