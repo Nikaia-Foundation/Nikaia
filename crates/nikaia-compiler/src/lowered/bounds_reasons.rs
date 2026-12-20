@@ -276,7 +276,7 @@ pub(crate) fn reason_field_floor() -> String { String::from("an index held in a 
 
 pub(crate) fn reason_call() -> String { String::from("a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)") }
 
-pub(crate) fn reason_optional() -> String { String::from("a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)") }
+pub(crate) fn reason_optional() -> String { String::from("a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)") }
 
 pub(crate) fn reason_pattern() -> String { String::from("a name a pattern binds - a `match` arm's or a tuple's part - of which the walk keeps no fact: no decision yet (#3284)") }
 
