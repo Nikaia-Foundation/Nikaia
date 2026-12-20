@@ -60,6 +60,17 @@ pub fn project_write_ledger(
 	}
 }
 
+/// **Whether `root` holds what a build of this book leaves**, so that the
+/// cache's entry for the lowering can be recorded under the key that names
+/// the file (#2446): its own build's exact file, or for a dependency a file
+/// that holds every entry it asked (#4401, [`project_write_proofs`]).
+pub fn project_write_settled(book: ref ProofsBook, root: ref fs::Path, dependency: bool) -> bool {
+	if dependency {
+		return book.searched == 0 && proofs_book_covered(book, root)
+	}
+	return proofs_book_as_recorded(book, root)
+}
+
 /// **Write `nikaia.proofs`, or - under `--locked` - check that it did not
 /// need to change** ([ADR-270](../../docs/specification/adr/adr-270.md) D21,
 /// D22): every question the build asked has an entry that checks, and every
