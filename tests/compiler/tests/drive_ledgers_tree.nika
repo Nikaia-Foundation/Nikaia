@@ -24,11 +24,11 @@ fn root() -> String throws {
 // the drive's `cargo`, never the compiler's, which builds drive.nika with
 // `CARGO` whenever its run bundle's record is stale (#3256).
 fn real_cargo() -> String throws {
-    return env::var("CARGO") ?? process::run("sh", ["-c", "command -v cargo"]).stdout.trim().clone()
+    return env::var("CARGO") ?? process::command("sh", ["-c", "command -v cargo"]).run().stdout.trim().clone()
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -54,8 +54,8 @@ fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, committed
     } else {
         sh(work.clone(), f"echo walk-2 > {src}")
     }
-    let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]; dir: work.clone(), env: [("PATH", f"{work}/bin:{path}"), ("CARGO", real_cargo())])
+    let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--ledgers", "cargo build -q --profile fast -p nikaia"]).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", real_cargo()).run()
     println(f"== {name}")
     println(out.stdout.trim())
     println(f"exit ok: {out.ok}")

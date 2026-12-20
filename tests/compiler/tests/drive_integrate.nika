@@ -22,7 +22,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -48,7 +48,7 @@ fn named(work: String, said: String) -> String throws {
 fn drive(nikaia: String, repo: String, dir: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["run", f"{repo}/scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: dir, env: [("NIKAIA_DRIVE_MERGE_WAIT", "0")])
+    let out = process::command(nikaia, all).dir(dir).env("NIKAIA_DRIVE_MERGE_WAIT", "0").run()
     return out.stdout.trim().clone()
 }
 

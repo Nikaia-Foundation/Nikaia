@@ -57,7 +57,7 @@ fn main() throws {
     let nikaia = toolchain(repo.clone())
     let tmp = fs::scratch()
     let paths = ["target/debug", "target/nikaia-example-tests", "tmp/nikaia-test-999999999-0", "tmp/nikaia-test-1-0", "tmp/nikaia-scratch-999999999-0-7", "tmp/nikaia-scratch-1-0-7", "tmp/other"]
-    for path in paths { process::run("mkdir", ["-p", f"{tmp.path().to_text()}/{path}/inner"]) }
+    for path in paths { process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{path}/inner"]).run() }
     // The compiler's caches and Cargo's home live under HOME: a fresh HOME alone
     // builds drive.nika cold in every run (about a minute, past the run's limit
     // under load), so they stay the ones this test was started with.
@@ -66,7 +66,7 @@ fn main() throws {
     let rustup_home = env::var("RUSTUP_HOME") ?? f"{real_home}/.rustup"
     let cache_dir = env::var("NIKAIA_CACHE_DIR") ?? f"{repo}/target/nikaia-project-tests"
     let env: Vec[(String, String)] = [("TMPDIR", f"{tmp.path().to_text()}/tmp"), ("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", "9000"), ("CARGO_HOME", cargo_home.clone()), ("RUSTUP_HOME", rustup_home.clone()), ("NIKAIA_CACHE_DIR", cache_dir.clone())]
-    let out = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(), env: env.clone())
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]).dir(tmp.path().to_text()).envs(env.clone()).run()
     println(f"exit {out.code}")
     println(out.stdout.trim())
     for path in paths {
@@ -75,26 +75,26 @@ fn main() throws {
     }
     // A cargo started in the directory without another profile (a builder's
     // clippy) builds into target/debug: the cleanup keeps it (#1800).
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/debug/inner", f"{tmp.path().to_text()}/bin"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/target/debug/inner", f"{tmp.path().to_text()}/bin"]).run()
     fs::write("bin/cargo", tmp, "#!/bin/sh\nsleep 60\n")
-    process::run("chmod", ["+x", f"{tmp.path().to_text()}/bin/cargo"])
-    let pid = process::run("sh", ["-c", "./bin/cargo clippy --all-targets >/dev/null 2>&1 & echo $!"]; dir: tmp.path().to_text()).stdout.trim().clone()
-    let busy = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]; dir: tmp.path().to_text(), env: env.clone())
-    process::run("kill", [pid])
+    process::command("chmod", ["+x", f"{tmp.path().to_text()}/bin/cargo"]).run()
+    let pid = process::command("sh", ["-c", "./bin/cargo clippy --all-targets >/dev/null 2>&1 & echo $!"]).dir(tmp.path().to_text()).run().stdout.trim().clone()
+    let busy = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup"]).dir(tmp.path().to_text()).envs(env.clone()).run()
+    process::command("kill", [pid]).run()
     println(busy.stdout.trim())
     let kept = fs::exists("target/debug", tmp)
     println(f"target/debug with a cargo running: {kept}")
     // After a step (#3668): the target's incremental/ goes, then not while a
     // cargo names the target directory.
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/ledger-target/fast/incremental/inner", f"{tmp.path().to_text()}/tmp/nikaia-scratch-999999999-1-7"])
-    let step = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--drop-incremental", "target/ledger-target/fast"]; dir: tmp.path().to_text(), env: env.clone())
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/target/ledger-target/fast/incremental/inner", f"{tmp.path().to_text()}/tmp/nikaia-scratch-999999999-1-7"]).run()
+    let step = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--drop-incremental", "target/ledger-target/fast"]).dir(tmp.path().to_text()).envs(env.clone()).run()
     println(step.stdout.trim())
     println(f"incremental: {fs::exists("target/ledger-target/fast/incremental", tmp)}, scratch of a dead process: {fs::exists("tmp/nikaia-scratch-999999999-1-7", tmp)}, of a live one: {fs::exists("tmp/nikaia-scratch-1-0-7", tmp)}")
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/target/ledger-target/fast/incremental/inner"])
-    let abs = process::run("realpath", [f"{tmp.path().to_text()}/target/ledger-target/fast"]).stdout.trim().clone()
-    let builder = process::run("sh", ["-c", "./bin/cargo build >/dev/null 2>&1 & echo $!"]; dir: tmp.path().to_text(), env: [("CARGO_TARGET_DIR", abs)]).stdout.trim().clone()
-    let held = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--drop-incremental", "target/ledger-target/fast"]; dir: tmp.path().to_text(), env: env.clone())
-    process::run("kill", [builder])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/target/ledger-target/fast/incremental/inner"]).run()
+    let abs = process::command("realpath", [f"{tmp.path().to_text()}/target/ledger-target/fast"]).run().stdout.trim().clone()
+    let builder = process::command("sh", ["-c", "./bin/cargo build >/dev/null 2>&1 & echo $!"]).dir(tmp.path().to_text()).env("CARGO_TARGET_DIR", abs).run().stdout.trim().clone()
+    let held = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--drop-incremental", "target/ledger-target/fast"]).dir(tmp.path().to_text()).envs(env.clone()).run()
+    process::command("kill", [builder]).run()
     println(held.stdout.trim())
     println(f"incremental with a cargo building there: {fs::exists("target/ledger-target/fast/incremental", tmp)}")
     // Before an agent (a dry run of a NEXT line): under 6 GB free the cleanup
@@ -106,7 +106,7 @@ fn main() throws {
     for free in ["5000", "2000"] {
         let faked: Vec[(String, String)] = [("HOME", tmp.path().to_text()), ("NIKAIA_DRIVE_FREE_MB", free.clone()), ("CARGO_HOME", cargo_home.clone()), ("RUSTUP_HOME", rustup_home.clone()), ("NIKAIA_CACHE_DIR", cache_dir.clone())]
         fs::write("drive.log", mine, "")
-        let dry = process::run(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", "--dry-run"]; dir: repo.clone(), env: faked, env_remove: ["NIKAIA_SUITE_DIR"])
+        let dry = process::command(nikaia, ["run", "scripts/drive.nika", "--", lane.clone(), "--lines", f"{lane}/lines", "--dry-run"]).dir(repo).envs(faked).env_remove("NIKAIA_SUITE_DIR").run()
         println(f"== {free} MB free (exit {dry.code})")
         // The driver's log (#3069), then its standard output (the WAKE line).
         let log = fs::read_to_string("drive.log", mine) catch { "" }
@@ -119,7 +119,7 @@ fn main() throws {
     // older hash go when over 3 h old; the newest hash stays at any age, a
     // recent older hash stays, and a file without a hash stays.
     let deps = tmp.join("deps")
-    process::run("mkdir", ["-p", deps.path().to_text()])
+    process::command("mkdir", ["-p", deps.path().to_text()]).run()
     let files = [
         ("nikaia-0000000000000001", "-5 hours"), ("nikaia-0000000000000001.d", "-5 hours"),
         ("nikaia-0000000000000002", "-4 hours"), ("nikaia-00000000000000a3", "-1 hours"),
@@ -127,37 +127,37 @@ fn main() throws {
         ("libfoo-00000000000000b2.rmeta", "-8 hours"), ("libbar-00000000000000c1.rlib", "-9 hours"),
         ("plain", "-9 hours"),
     ]
-    for (name, age) in files { process::run("touch", ["-d", f"{age}", f"{deps.path().to_text()}/{name}"]) }
+    for (name, age) in files { process::command("touch", ["-d", f"{age}", f"{deps.path().to_text()}/{name}"]).run() }
     let git = tmp.join("git")
     let g = git.path().to_text()
-    process::run("mkdir", ["-p", g.clone()])
-    process::run("sh", ["-c", "git init -q . && git config user.email t@t && git config user.name t && for i in 1 2 3 4 5; do git commit -q --allow-empty -m c$i; done"]; dir: g.clone())
-    let shas: Vec[String] = process::run("git", ["log", "--format=%h", "--abbrev=12"]; dir: g.clone()).stdout.trim().split("\n").collect()
-    for sha in shas { process::run("mkdir", ["-p", f"{g}/target/bins/{sha}"]) }
-    process::run("mkdir", ["-p", f"{g}/target/bins/0123456789ab"])
-    let user = process::run("sh", ["-c", f"sh -c 'sleep 600; :' {g}/target/bins/{shas[4]}/nikaia >/dev/null 2>&1 & echo $!"]).stdout.trim().clone()
-    process::run("mkdir", ["-p", f"{g}/gh", f"{g}/docs/briefs/lane", f"{g}/tmp"])
+    process::command("mkdir", ["-p", g.clone()]).run()
+    process::command("sh", ["-c", "git init -q . && git config user.email t@t && git config user.name t && for i in 1 2 3 4 5; do git commit -q --allow-empty -m c$i; done"]).dir(g).run()
+    let shas: Vec[String] = process::command("git", ["log", "--format=%h", "--abbrev=12"]).dir(g).run().stdout.trim().split("\n").collect()
+    for sha in shas { process::command("mkdir", ["-p", f"{g}/target/bins/{sha}"]).run() }
+    process::command("mkdir", ["-p", f"{g}/target/bins/0123456789ab"]).run()
+    let user = process::command("sh", ["-c", f"sh -c 'sleep 600; :' {g}/target/bins/{shas[4]}/nikaia >/dev/null 2>&1 & echo $!"]).run().stdout.trim().clone()
+    process::command("mkdir", ["-p", f"{g}/gh", f"{g}/docs/briefs/lane", f"{g}/tmp"]).run()
     fs::write("gh/gh", git, "#!/bin/sh\ncase \"$2\" in */issues/1|*/issues/4) echo closed;; *) echo open;; esac\n")
-    process::run("chmod", ["+x", f"{g}/gh/gh"])
+    process::command("chmod", ["+x", f"{g}/gh/gh"]).run()
     fs::write("docs/briefs/facts-reviewed.txt", git, "docs/briefs/lane/issue-1.debrief.md")
-    let base = process::run("sh", ["-c", f"echo \"tmp/claude-$(id -u)/$(cd {g} && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')\""]).stdout.trim().clone()
+    let base = process::command("sh", ["-c", f"echo \"tmp/claude-$(id -u)/$(cd {g} && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')\""]).run().stdout.trim().clone()
     let lane_files = [
         "issue-1.md", "issue-1.md.posted", "issue-1.md.run.json", "issue-1.md.report.md", "issue-1.md.run2.report.md", "issue-1.debrief.md",
         "issue-2.md", "issue-2.md.posted", "issue-3.md", "issue-4.md", "issue-4.md.posted", "issue-4.debrief.md", "cost.txt",
     ]
     for name in lane_files { fs::write(f"docs/briefs/lane/{name}", git, "x\n") }
     fs::write("docs/briefs/lane/issue-1.md.run.json", git, "{\"session_id\":\"ab-12\",\"x\":1}\n")
-    process::run("mkdir", ["-p", f"{g}/{base}/ab-12", f"{g}/{base}/cd-34"])
+    process::command("mkdir", ["-p", f"{g}/{base}/ab-12", f"{g}/{base}/cd-34"]).run()
     let path = env::var("PATH") ?? "/usr/local/bin:/usr/bin:/bin"
     let genv: Vec[(String, String)] = [("TMPDIR", f"{g}/tmp"), ("HOME", g.clone()), ("NIKAIA_DRIVE_FREE_MB", "9000"), ("PATH", f"{g}/gh:{path}")]
-    let lane = process::run(nikaia.clone(), ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup", "docs/briefs/lane"]; dir: g.clone(), env: genv)
-    process::run("kill", [user])
+    let lane = process::command(nikaia.clone(), ["run", f"{repo}/scripts/drive.nika", "--", "--cleanup", "docs/briefs/lane"]).dir(g).envs(genv).run()
+    process::command("kill", [user]).run()
     println(lane.stdout.trim().split("\n").collect()[0])
     for i in 0..<shas.len() { println(f"bins of HEAD~{i}: {fs::exists(f"target/bins/{shas[i]}", git)}") }
     println(f"bins of another commit: {fs::exists("target/bins/0123456789ab", git)}")
     for name in lane_files { println(f"{name}: {fs::exists(f"docs/briefs/lane/{name}", git)}") }
     println(f"session of issue 1: {fs::exists(f"{base}/ab-12", git)}, another: {fs::exists(f"{base}/cd-34", git)}")
-    let old = process::run(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--old-deps", deps.path().to_text(), f"{tmp.path().to_text()}/missing"]; dir: tmp.path().to_text())
+    let old = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--old-deps", deps.path().to_text(), f"{tmp.path().to_text()}/missing"]).dir(tmp.path().to_text()).run()
     println(old.stdout.trim())
     for (name, _age) in files { println(f"{name}: {fs::exists(f"{name}", deps)}") }
 }

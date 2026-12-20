@@ -34,11 +34,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let cache = f"{tmp.path().to_text()}/cache"
 	fs::write("thrown.nika", tmp, "fn main() throws {\n\tprintln(\"it runs\")\n}\n")
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "thrown.nika"]; dir: tmp.path().to_text(),
-		env: [("NIKAIA_CACHE_DIR", cache)],
-	)
+		["run", "thrown.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", cache).run()
 	println(out.stdout.trim())
 	println(f"exit {out.code}")
 	let bundles = fs::read_dir("cache/run-bundle", tmp)
