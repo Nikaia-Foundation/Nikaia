@@ -8202,7 +8202,7 @@ copies = true
 
 [type."SvParams"]
 pub = true
-fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64", "lattice: bool", "lattice_coefficient: i64", "stages: String"]
+fields = ["version: ref String", "pipeline: String", "theory: String", "fast: bool", "pre: bool", "walk_after: bool", "walk_first: i64", "walk: SvWalkParams", "bland_after: i64", "pivot_limit: i64", "big_budget: i64", "gcd_test: bool", "cut_kind: String", "cut_rounds: i64", "cut_family: String", "hermite_period: i64", "cube: bool", "lineality: String", "lineality_cases: i64", "encode: bool", "pb: String", "encode_width: i64", "encode_per_row: i64", "encode_total: i64", "dense_width: i64", "dense_share: i64", "steps: i64", "cases: i64", "reduce_first: i64", "pb_watch: i64", "lattice: bool", "lattice_coefficient: i64", "stages: String", "table: bool"]
 compares = true
 equates = true
 hashes = true

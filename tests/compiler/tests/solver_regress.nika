@@ -13,7 +13,8 @@
 // and about 2 s since. QF_LIA 20231117-c_inference 30_30_86_7_sat ran past
 // its time limit while only the theory checks that pivot counted toward the
 // budget (#2011); since a check costs one case and two more a pivot (#2048)
-// it ends `unknown (cases)` within about 3 s.
+// it ended `unknown (cases)` within about 3 s; since the strategy table's
+// row for its class walks first (#4021), the walk refutes it in 76 cases.
 // QF_LIA 20220307-SMPT Diffusion2D-PT-D50N010-RC-00 took about 19 s while
 // each round of the equality elimination copied and tidied every bound
 // again; since it substitutes in place and tidies only what changed, about
