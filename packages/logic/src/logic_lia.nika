@@ -188,10 +188,11 @@ fn lg_scale(a: ref LgLin, k: i64) -> LgLin? {
 }
 
 /// `a - b`, subtracted term by term, so a part of `b` at `i64::MIN` is no
-/// overflow where the difference fits (#3102).
-fn lg_sub(a: ref LgLin, b: ref LgLin) -> LgLin? {
+/// overflow where the difference fits (#3102); made in `a`'s terms, which it
+/// takes, as `lg_add` does (#4297).
+fn lg_sub(a: LgLin, b: ref LgLin) -> LgLin? {
     let constant = a.constant.checked_sub(b.constant) ?? return null
-    let mut terms = a.terms.clone()
+    let mut terms = a.terms
     for (name, k) in b.terms {
         let before = terms.get(name) ?? 0
         let difference = before.checked_sub(k) ?? return null
@@ -382,7 +383,7 @@ fn lg_compare(arena: ref TermArena, a: i64, b: i64, op: i64, holds: bool, mut wh
         }
         return LgFormula::Le(b_minus_a)
     }
-    let a_minus_b = lg_overflowed(lg_sub(x, y), why) ?? return null
+    let a_minus_b = lg_overflowed(lg_sub(x.clone(), y), why) ?? return null
     let b_minus_a = lg_overflowed(lg_sub(y, x), why) ?? return null
     if kind == 4 {
         return LgFormula::And([LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])
@@ -547,14 +548,16 @@ impl LgIndexed {
     /// What `formula` adds to a branch. `false` is the atom `1 <= 0`; a
     /// disjunction with an alternative that adds nothing holds already, and one
     /// with a single alternative is that alternative.
-    fn items(ref mut self, formula: ref LgFormula) -> Vec[LgItem] {
+    /// It takes `formula`: each atom moves into `atoms`, not a copy of
+    /// its terms (#4297).
+    fn items(ref mut self, formula: LgFormula) -> Vec[LgItem] {
         return match formula {
             LgFormula::True => [],
             LgFormula::False => self.atom(lg_constant(1)),
-            LgFormula::Le(lin) => self.atom(lin.clone()),
+            LgFormula::Le(lin) => self.atom(lin),
             LgFormula::And(parts) => {
                 let mut out: Vec[LgItem] = []
-                for part in parts {
+                for part in parts.drain() {
                     out.extend(self.items(part))
                 }
                 out
@@ -563,12 +566,12 @@ impl LgIndexed {
         }
     }
 
-    fn items_of_or(ref mut self, parts: ref Vec[LgFormula]) -> Vec[LgItem] {
+    fn items_of_or(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem] {
         let at = self.ors.len()
         let empty: Vec[Vec[LgItem]] = []
         self.ors.push(empty)
         let mut alternatives: Vec[Vec[LgItem]] = []
-        for part in parts {
+        for part in parts.drain() {
             alternatives.push(self.items(part))
         }
         if alternatives.len() == 0 {
@@ -586,7 +589,7 @@ impl LgIndexed {
         for hull in self.hull(alternatives) {
             items.extend(self.atom(hull))
         }
-        self.ors[at] = alternatives.clone()
+        self.ors[at] = alternatives
         return items
     }
 }
@@ -699,7 +702,7 @@ fn lg_quotient(arena: ref TermArena, id: i64, mut why: LgWhy) -> LgFormula? {
 fn lg_quotient_of(arena: ref TermArena, id: i64, a: i64, k: i64, mut why: LgWhy) -> LgFormula? {
     let e = lg_linear(arena, a, why) ?? return null
     let kq = lg_overflowed(lg_scale(lg_variable(lg_quotient_name(id)), k), why) ?? return null
-    let e_minus_kq = lg_overflowed(lg_sub(e, kq), why) ?? return null
+    let e_minus_kq = lg_overflowed(lg_sub(e.clone(), kq), why) ?? return null
     let kq_minus_e = lg_overflowed(lg_sub(kq, e), why) ?? return null
     let negative = lg_add_constant(e.clone(), 1)
     let not_negative = lg_overflowed(lg_scale(e, -1), why) ?? return null

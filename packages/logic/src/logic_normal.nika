@@ -72,7 +72,7 @@ pub fn lg_normal_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgN
         }
     }
     let mut normal = LgNormal { arena: TermArena::empty(), facts: [], goal: 0, names: [] }
-    let mut renamed: collections::BTreeMap[String, String] = collections::BTreeMap()
+    let mut renamed = LgRenamed { numbered: collections::BTreeMap(), named: collections::BTreeMap() }
     for one in ordered {
         let copied = lg_copy(normal, arena, one.fact, renamed, true)
         normal.facts.push(copied)
@@ -189,9 +189,18 @@ fn lg_write_joined(op: ref String, arena: ref TermArena, parts: ref Vec[i64], sh
     out.push_str(")")
 }
 
+/// **The variables a normal form has renamed so far, to the node made for
+/// each** (#4297): by the number `from` gave the variable, or by its name
+/// where it has none (a node a builder appended that `from` has not
+/// counted yet, `TermArena::var_number`).
+struct LgRenamed {
+    numbered: collections::BTreeMap[i64, i64],
+    named: collections::BTreeMap[String, i64],
+}
+
 /// A term of `from`, copied into the normal form with its variables renamed by
 /// first occurrence, read turned round where `turn` says so (`lg_write`).
-fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: collections::BTreeMap[String, String], turn: bool) -> i64 {
+fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRenamed, turn: bool) -> i64 {
     let node = from.nodes[id]
     if turn {
         match node {
@@ -231,15 +240,21 @@ fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: coll
         SolverTerm::Int(n) => normal.arena.int(n),
         SolverTerm::Other => normal.arena.boolean(false),
         SolverTerm::Var(name) => {
-            // A name met before is the arena's already: no text made (#2382).
-            let known = renamed.get(name)
+            // A name met before is the arena's already: no text made (#2382),
+            // and it is found by its number, not its text (#4297).
+            let number = from.var_number(id)
+            let known = if number >= 0 { renamed.numbered.get(number) } else { renamed.named.get(name) }
             if known != null {
-                return normal.arena.var(known ?? return -1)
+                return known ?? -1
             }
-            let fresh = f"v{renamed.len()}"
+            let fresh = f"v{normal.names.len()}"
             normal.names.push(name.clone())
             let made = normal.arena.var(fresh)
-            renamed.insert(name.clone(), fresh)
+            if number >= 0 {
+                renamed.numbered.insert(number, made)
+            } else {
+                renamed.named.insert(name.clone(), made)
+            }
             made
         },
         SolverTerm::Neg(a) => {

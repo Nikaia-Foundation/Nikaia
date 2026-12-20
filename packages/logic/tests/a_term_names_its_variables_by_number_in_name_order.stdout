@@ -1,0 +1,5 @@
+by number: 1:a 2:m.len() 0:z
+each number's node is its variable: true
+by set: a m.len() z
+by name: [1, 2, 0]
+the sum reads: [1, 0]

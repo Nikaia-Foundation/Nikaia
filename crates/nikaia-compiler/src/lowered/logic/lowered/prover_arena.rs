@@ -6,7 +6,6 @@ pub struct TermArena {
     pub nodes: Vec<SolverTerm>,
     pub(crate) var_ids: collections::BTreeMap<String, i64>,
     pub(crate) var_nodes: Vec<i64>,
-    pub(crate) var_names: Vec<String>,
     pub(crate) read_ids: Vec<i64>,
     pub(crate) read_at: Vec<i64>,
 }
@@ -14,7 +13,7 @@ pub struct TermArena {
 impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn empty() -> TermArena { TermArena { nodes: vec![], var_ids: collections::BTreeMap::new(), var_nodes: vec![], var_names: vec![], read_ids: vec![], read_at: vec![0] } }
+    pub fn empty() -> TermArena { TermArena { nodes: vec![], var_ids: collections::BTreeMap::new(), var_nodes: vec![], read_ids: vec![], read_at: vec![0] } }
     pub(crate) fn push(&mut self, node: SolverTerm) -> i64 {
         self.read_all();
         self.read_by(&node, self.nodes.len() as i64);
@@ -118,7 +117,6 @@ impl TermArena {
         let number = self.var_nodes.len() as i64;
         self.var_ids.insert(nikaia_std::block::Text::from(name.to_string()), number);
         self.var_nodes.push(at);
-        self.var_names.push(nikaia_std::block::Text::from(name.to_string()));
         number
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -126,7 +124,42 @@ impl TermArena {
     pub fn variable_ids(&self, id: i64) -> &[i64] { &nikaia_std::index::get(&self.read_ids, nikaia_std::index::at(*(&self.read_at[nikaia_std::index::at(id)])..*(&self.read_at[nikaia_std::index::at(id + 1)]))) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn variable_name(&self, n: i64) -> &str { (&self.var_names[nikaia_std::index::at(n)]) }
+    pub fn variable_numbers(&self, id: i64) -> Vec<i64> {
+        let ids = self.variable_ids(id);
+        let mut out: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(ids.len() as i64));
+        out.reserve(ids.iter().size_hint().0); for n in ids.iter() {
+            let n = *n;
+            { let __nikaia_pushed = n; unsafe { nikaia_std::proven::push(&mut out, __nikaia_pushed) } };
+        }
+        self.by_name(&mut out);
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn by_name(&self, numbers: &mut Vec<i64>) {
+        let mut i: i64 = 1;
+        while ((i) as usize) < numbers.len() {
+            let n = *unsafe { nikaia_std::proven::read(&numbers, (i) as usize) };
+            let mut at: i64 = i;
+            while at > 0 && AsRef::<str>::as_ref(&(self.variable_name(n))) < AsRef::<str>::as_ref(&(self.variable_name(*unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }))) {
+                { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }; unsafe { nikaia_std::proven::write(&mut *numbers, (at) as usize, __nikaia_stored) }; }
+                at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
+            }
+            { let __nikaia_stored = n; unsafe { nikaia_std::proven::write(&mut *numbers, (at) as usize, __nikaia_stored) }; }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn variable_name(&self, n: i64) -> &str {
+        match (&self.nodes[nikaia_std::index::at(*(&self.var_nodes[nikaia_std::index::at(n)]))]) {
+            SolverTerm::Var(name) => name,
+            _ => "",
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn variable_node(&self, n: i64) -> i64 { *(&self.var_nodes[nikaia_std::index::at(n)]) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn variable_id(&self, name: &str) -> Option<i64> { self.var_ids.get(nikaia_std::index::as_text(&name)).copied() }

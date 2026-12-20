@@ -124,9 +124,9 @@ pub(crate) fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
     Some(LgLin { terms, constant })
 }
 
-pub(crate) fn lg_sub(a: &LgLin, b: &LgLin) -> Option<LgLin> {
+pub(crate) fn lg_sub(a: LgLin, b: &LgLin) -> Option<LgLin> {
     let constant = match a.constant.checked_sub(b.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let mut terms = a.terms.copy_owned();
+    let mut terms = a.terms;
     for (name, k) in b.terms.iter() {
         let k = *k;
         let before = nikaia_std::index::or(terms.get(nikaia_std::index::as_text(&name)), || 0);
@@ -213,7 +213,7 @@ pub(crate) fn lg_linear(arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<L
             let a = *a; let b = *b;
             let x = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let y = match lg_linear(arena, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            lg_overflowed(lg_sub(&x, &y), why)
+            lg_overflowed(lg_sub(x, &y), why)
         },
         SolverTerm::Neg(a) => {
             let a = *a;
@@ -260,17 +260,17 @@ pub(crate) fn lg_compare(arena: &TermArena, a: i64, b: i64, op: i64, holds: bool
     let x = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y = match lg_linear(arena, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if kind == 0 || kind == 1 {
-        let a_minus_b = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let a_minus_b = match lg_overflowed(lg_sub(x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if kind == 0 { return Some(LgFormula::Le(lg_add_constant(a_minus_b, 1))); }
         return Some(LgFormula::Le(a_minus_b));
     }
     if kind == 2 || kind == 3 {
-        let b_minus_a = match lg_overflowed(lg_sub(&y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let b_minus_a = match lg_overflowed(lg_sub(y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if kind == 2 { return Some(LgFormula::Le(lg_add_constant(b_minus_a, 1))); }
         return Some(LgFormula::Le(b_minus_a));
     }
-    let a_minus_b = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let b_minus_a = match lg_overflowed(lg_sub(&y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let a_minus_b = match lg_overflowed(lg_sub(x.clone(), &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let b_minus_a = match lg_overflowed(lg_sub(y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if kind == 4 { return Some(LgFormula::And(vec![LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])); }
     Some(LgFormula::Or(vec![LgFormula::Le(lg_add_constant(a_minus_b, 1)), LgFormula::Le(lg_add_constant(b_minus_a, 1))]))
 }
@@ -390,32 +390,32 @@ impl LgIndexed {
         for form in common { if !form.terms.is_empty() { out.push(LgLin { terms: form.terms.copy_owned(), constant: form.constant }); } }
         out
     }
-    pub(crate) fn items(&mut self, formula: &LgFormula) -> Vec<LgItem> {
+    pub(crate) fn items(&mut self, formula: LgFormula) -> Vec<LgItem> {
         match formula {
             LgFormula::True => vec![],
             LgFormula::False => self.atom(lg_constant(1)),
-            LgFormula::Le(lin) => self.atom(lin.clone()),
+            LgFormula::Le(lin) => self.atom(lin),
             LgFormula::And(parts) => {
                 let mut out: Vec<LgItem> = vec![];
-                for part in parts.iter() { out.extend(self.items(part)); }
+                for part in parts.into_iter() { out.extend(self.items(part)); }
                 out
             },
-            LgFormula::Or(parts) => self.items_of_or(parts),
+            LgFormula::Or(parts) => { let mut parts = parts; self.items_of_or(&mut parts) },
         }
     }
     #[inline(always)]
-    pub(crate) fn items_of_or(&mut self, parts: &[LgFormula]) -> Vec<LgItem> {
+    pub(crate) fn items_of_or(&mut self, parts: &mut Vec<LgFormula>) -> Vec<LgItem> {
         let at = self.ors.len() as i64;
         let empty: Vec<Vec<LgItem>> = vec![];
         self.ors.push(empty);
         let mut alternatives: Vec<Vec<LgItem>> = vec![];
-        alternatives.reserve(parts.iter().size_hint().0); for part in parts.iter() { alternatives.push(self.items(part)); }
+        for part in parts.drain(..) { alternatives.push(self.items(part)); }
         if alternatives.is_empty() { return self.atom(lg_constant(1)); }
         if alternatives.len() == 1 { return (*unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }).copy_owned(); }
         for alternative in alternatives.iter() { if alternative.is_empty() { return vec![]; } }
         let mut items: Vec<LgItem> = vec![LgItem { atom: false, n: at }];
         for hull in self.hull(&alternatives) { items.extend(self.atom(hull)); }
-        { let __nikaia_stored = alternatives.copy_owned(); (self.ors)[nikaia_std::index::at(at)] = __nikaia_stored; }
+        { let __nikaia_stored = alternatives; (self.ors)[nikaia_std::index::at(at)] = __nikaia_stored; }
         items
     }
 }
@@ -430,7 +430,7 @@ pub(crate) fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut 
     all.extend(match lg_definitions(arena, why) { Some(__nikaia_value) => __nikaia_value, None => return None });
     let mut indexed = LgIndexed { atoms: vec![], ors: vec![], top: vec![] };
     let whole = LgFormula::And(all);
-    indexed.top = indexed.items(&whole);
+    indexed.top = indexed.items(whole);
     Some(indexed)
 }
 
@@ -467,13 +467,13 @@ pub(crate) fn lg_congruence(arena: &TermArena, a: i64, b: i64, why: &mut LgWhy) 
     if !lg_same_list(arena, la, lb) { return Some(vec![]); }
     let x = match lg_linear(arena, ia, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y = match lg_linear(arena, ib, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let x_minus_y = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let x_minus_y = match lg_overflowed(lg_sub(x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y_minus_x = match lg_overflowed(lg_scale(&x_minus_y.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let below = match lg_overflowed(lg_add_constant_checked(&x_minus_y, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let above = match lg_overflowed(lg_add_constant_checked(&y_minus_x, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ra = lg_variable(&format!("read#{}", a));
     let rb = lg_variable(&format!("read#{}", b));
-    let ra_minus_rb = match lg_overflowed(lg_sub(&ra, &rb), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let ra_minus_rb = match lg_overflowed(lg_sub(ra, &rb), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let rb_minus_ra = match lg_overflowed(lg_scale(&ra_minus_rb.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let equal = LgFormula::And(vec![LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)]);
     Some(vec![LgFormula::Or(vec![LgFormula::Le(below), LgFormula::Le(above), equal])])
@@ -502,8 +502,8 @@ pub(crate) fn lg_quotient(arena: &TermArena, id: i64, why: &mut LgWhy) -> Option
 pub(crate) fn lg_quotient_of(arena: &TermArena, id: i64, a: i64, k: i64, why: &mut LgWhy) -> Option<LgFormula> {
     let e = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let kq = match lg_overflowed(lg_scale(&lg_variable(&lg_quotient_name(id)), k), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let e_minus_kq = match lg_overflowed(lg_sub(&e, &kq), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let kq_minus_e = match lg_overflowed(lg_sub(&kq, &e), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let e_minus_kq = match lg_overflowed(lg_sub(e.clone(), &kq), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let kq_minus_e = match lg_overflowed(lg_sub(kq, &e), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let negative = lg_add_constant(e.clone(), 1);
     let not_negative = match lg_overflowed(lg_scale(&e, -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let below = match lg_overflowed(lg_add_constant_checked(&e_minus_kq, 1 - k), why) { Some(__nikaia_value) => __nikaia_value, None => return None };

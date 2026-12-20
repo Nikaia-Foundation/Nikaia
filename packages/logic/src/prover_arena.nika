@@ -24,10 +24,9 @@ pub struct TermArena {
     pub nodes: Vec[SolverTerm],
     /// A variable's name to its number.
     var_ids: collections::BTreeMap[String, i64],
-    /// A variable's number to the node `var` gives for it.
+    /// A variable's number to the node `var` gives for it, which holds its
+    /// name: the name is kept there and in `var_ids` alone (#4297).
     var_nodes: Vec[i64],
-    /// A variable's number to its name.
-    var_names: Vec[String],
     /// **The sorted numbers of the variables each node reads, node after
     /// node, in one list** (#4256): node `i`'s are
     /// `read_ids[read_at[i]..<read_at[i + 1]]`. A list per node was an
@@ -44,7 +43,6 @@ impl TermArena {
             nodes: [],
             var_ids: collections::BTreeMap(),
             var_nodes: [],
-            var_names: [],
             read_ids: [],
             read_at: [0],
         }
@@ -177,7 +175,6 @@ impl TermArena {
         let number = self.var_nodes.len()
         self.var_ids.insert(name.clone(), number)
         self.var_nodes.push(at)
-        self.var_names.push(name.clone())
         return number
     }
 
@@ -188,9 +185,48 @@ impl TermArena {
         return self.read_ids[self.read_at[id]..<self.read_at[id + 1]]
     }
 
+    /// **The numbers of the variables `id` reads, in the order of their
+    /// names** (#4297): the names `variables` adds, in its order, with no
+    /// name copied. For a counted node (`counted`): every node of an arena
+    /// grown only through its own methods, as the bounds walk's.
+    pub fn variable_numbers(ref self, id: i64) -> Vec[i64] sync {
+        let ids = self.variable_ids(id)
+        let mut out: Vec[i64] = Vec(capacity: ids.len())
+        for n in ids {
+            out.push(n)
+        }
+        self.by_name(out)
+        return out
+    }
+
+    /// `numbers`, variables' numbers without repeats, put in the order of
+    /// their names, as a set of the names iterates (#4297).
+    pub fn by_name(ref self, mut numbers: Vec[i64]) sync {
+        // By insertion: a term reads few names.
+        let mut i = 1
+        while i < numbers.len() {
+            let n = numbers[i]
+            let mut at = i
+            while at > 0 && self.variable_name(n) < self.variable_name(numbers[at - 1]) {
+                numbers[at] = numbers[at - 1]
+                at -= 1
+            }
+            numbers[at] = n
+            i += 1
+        }
+    }
+
     /// The name of the variable numbered `n`.
     pub fn variable_name(ref self, n: i64) -> ref String sync {
-        return self.var_names[n]
+        return match self.nodes[self.var_nodes[n]] {
+            SolverTerm::Var(name) => name,
+            else => "",
+        }
+    }
+
+    /// The node `var` gives for the variable numbered `n` (#4297).
+    pub fn variable_node(ref self, n: i64) -> i64 sync {
+        return self.var_nodes[n]
     }
 
     /// The number of the variable `name`, where a node read it.

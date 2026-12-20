@@ -40,8 +40,8 @@ pub fn lg_normal_of(arena: &TermArena, facts: &[i64], goal: i64) -> LgNormal {
             ordered.insert_in(nikaia_std::count::of(at), LgOrdered { shape_at, named_at, end, fact }, nikaia_std::block::place::Block);
         }
     }
-    #[allow(unused_mut)] let mut normal = LgNormal { arena: TermArena::empty(), facts: vec![], goal: 0, names: vec![] };
-    let mut renamed: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut normal = normal;
+    let mut normal = LgNormal { arena: TermArena::empty(), facts: vec![], goal: 0, names: vec![] };
+    let mut renamed = LgRenamed { numbered: collections::BTreeMap::new(), named: collections::BTreeMap::new() };
     for one in ordered.iter() {
         let one = *one;
         let copied = lg_copy(&mut normal, arena, one.fact, &mut renamed, true);
@@ -151,7 +151,13 @@ pub(crate) fn lg_write_joined(op: &str, arena: &TermArena, parts: &[i64], shape:
     out.push_str(")");
 }
 
-pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed: &mut collections::BTreeMap<String, String>, turn: bool) -> i64 {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LgRenamed {
+    pub(crate) numbered: collections::BTreeMap<i64, i64>,
+    pub(crate) named: collections::BTreeMap<String, i64>,
+}
+
+pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed: &mut LgRenamed, turn: bool) -> i64 {
     let node = (&from.nodes[nikaia_std::index::at(id)]);
     if turn {
         match node {
@@ -196,12 +202,13 @@ pub(crate) fn lg_copy(normal: &mut LgNormal, from: &TermArena, id: i64, renamed:
         SolverTerm::Int(n) => { let n = *n; normal.arena.int(n) },
         SolverTerm::Other => normal.arena.boolean(false),
         SolverTerm::Var(name) => {
-            let known = renamed.get(nikaia_std::index::as_text(&name));
-            if known.is_some() { return normal.arena.var(match known { Some(__nikaia_value) => __nikaia_value, None => return -1 }); }
-            let fresh = format!("v{}", renamed.len() as i64);
+            let number = from.var_number(id);
+            let known = if number >= 0 { renamed.numbered.get(&number) } else { renamed.named.get(nikaia_std::index::as_text(&name)) };
+            if known.is_some() { return nikaia_std::index::or(known, || -1); }
+            let fresh = format!("v{}", normal.names.len() as i64);
             normal.names.push(nikaia_std::block::Text::from(name.to_string()));
             let made = normal.arena.var(&fresh);
-            renamed.insert(nikaia_std::block::Text::from(name.to_string()), fresh);
+            if number >= 0 { renamed.numbered.insert(number, made); } else { renamed.named.insert(nikaia_std::block::Text::from(name.to_string()), made); }
             made
         },
         SolverTerm::Neg(a) => {
