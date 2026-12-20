@@ -31,6 +31,7 @@ pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: Str
         return Some(Callee::Library { key: nikaia_std::block::Text::from(written.to_string()), never_pauses: contract.sync_claim.is_sync() });
     }
     if names_a_variant(names, &name, own, library, items) { return None; }
+    if name == "Shared" || name == "SharedMut" || name == "Locked" { return None; }
     Some(Callee::Opaque(Some(name)))
 }
 

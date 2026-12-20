@@ -132,7 +132,7 @@
 20-nikaia-advance.md #1 refused (as written) [NK1117,NK1135,NK1171,NK1181]  grammar Json {
 20-nikaia-advance.md #2 refused (as written) [NK1175,NK1181]  // The compiler runs the Json grammar at build time.
 20-nikaia-advance.md #3 refused (as written) [NK1181]  fn parse_input(input: String) throws {
-20-nikaia-advance.md #4 refused (as written) [NK1166,NK1170]  comptime ROUTES: Fixed[String, i64] = [("get", 1), ("po…
+20-nikaia-advance.md #4 lowered (as written)  comptime ROUTES: Fixed[String, i64] = [("get", 1), ("po…
 20-nikaia-advance.md #5 lowered (as written)  fn describe[T: Struct](value: T) throws {
 20-nikaia-advance.md #6 refused (items, then a body) [NK1117]  fn schema[T](T) -> String {
 20-nikaia-advance.md #7 lowered (as written)  fn size[K](k: K) -> i64 sync {

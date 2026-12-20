@@ -216,7 +216,7 @@ touches = []
 signature = "(status: i32) -> String"
 
 [fn."main"]
-throws = ["?", "supervisor::Escalated", "supervisor::Handed"]
+throws = ["supervisor::Escalated", "supervisor::Handed"]
 locks = true
 panics = true
 reaches = ["readiness", "tasks", "timers"]

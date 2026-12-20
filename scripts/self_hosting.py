@@ -308,9 +308,18 @@ def code_lines(path):
     return count
 
 
+def generated(path):
+    """What `lower-std` writes into `crates/nikaia/src` from its `.nika`
+    (ADR-294 D23): counted in neither language."""
+    return path == RUST / "lowered.rs" or (RUST / "lowered") in path.parents
+
+
 def measure():
-    rust = sum(code_lines(p) for p in sorted(RUST.rglob("*.rs")))
+    rust = sum(code_lines(p) for p in sorted(RUST.rglob("*.rs")) if not generated(p))
     nika = {name: code_lines(source(name)) for name in COMPILER_NIKA}
+    # The Nikaia moved within `crates/nikaia` (ADR-294 D23).
+    for p in sorted(RUST.rglob("*.nika")):
+        nika[str(p.relative_to(RUST))] = code_lines(p)
     total = rust + sum(nika.values())
     share = 100.0 * sum(nika.values()) / total if total else 0.0
     return rust, nika, share
@@ -326,8 +335,9 @@ def main():
         print(f"{share:.1f} %")
         return
     print(f"{'Rust, crates/nikaia/src':<44} {rust:>7}")
-    for name, what in COMPILER_NIKA.items():
-        print(f"{'Nikaia, ' + name:<44} {nika[name]:>7}   {what}")
+    for name, lines in nika.items():
+        what = COMPILER_NIKA.get(name, "crates/nikaia (ADR-294 D23)")
+        print(f"{'Nikaia, ' + name:<44} {lines:>7}   {what}")
     print(f"{'Nikaia in all':<44} {sum(nika.values()):>7}   {share:.1f} % of the toolchain")
 
 
