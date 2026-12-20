@@ -754,6 +754,21 @@ pub struct CheckWorld {
 	/// **What the program's `[races]` sets per kind** (ADR-races-v1 D7):
 	/// `KIND:LEVEL`, as `manifest_races` reads it; empty, every kind `allow`.
 	pub races: Vec[String],
+	/// **Where each callee is declared** (#4452), by its key (`size`, or
+	/// `Shelf::size` for a method): the first declaration in `here`, then in
+	/// `beside`, as `check_callees` indexes them once for the file.
+	pub callees: collections::BTreeMap[String, CheckCallee],
+}
+
+/// **Where a callee is declared** (#4452): the file (-1 for `here`, else its
+/// place in `beside`), the item, and the method within it (-1 for a free
+/// function); `bounded` where a generic of it carries a bound, which is what
+/// a call reads off the `impl`s (ADR-generic-traits-v1 D5).
+pub struct CheckCallee {
+	pub file: i64,
+	pub item: i64,
+	pub method: i64,
+	pub bounded: bool,
 }
 
 /// **The facts of a whole package that each file's check asks the same**
