@@ -134,6 +134,7 @@ pub struct SvSimplex {
     pub branching: bool,
     pub bland_after: i64,
     pub pivot_limit: i64,
+    pub pivot_stop: i64,
     pub gcd_test: bool,
     pub cut_kind: String,
     pub cut_rounds: i64,
@@ -153,6 +154,8 @@ pub struct SvSimplex {
     pub gcd_conflicts: i64,
     pub hermites: i64,
     pub hermite_conflicts: i64,
+    pub lattice: Vec<u32>,
+    pub lattice_splits: i64,
     pub(crate) big_on: bool,
     pub(crate) big_fresh: bool,
     pub(crate) big_rows: Vec<SvBigRow>,
@@ -163,7 +166,7 @@ pub struct SvSimplex {
     pub returned: i64,
 }
 
-pub(crate) fn sv_simplex(names: Vec<String>) -> SvSimplex { SvSimplex { names, col_var: collections::BTreeMap::new(), var_col: vec![], var_form: vec![], slack_of: collections::BTreeMap::new(), rows: vec![], basic: vec![], row_of: vec![], values: vec![], lower: vec![], upper: vec![], undo: vec![], trail: vec![], levels: vec![], marks: vec![], implied: vec![], held: vec![], views: vec![], touched: vec![], row_dirty: vec![], seen_atoms: 0, touched_list: vec![], dirty_list: vec![], level_seen: vec![], level_rows: vec![], level_vars: vec![], row_log: vec![], var_log: vec![], redo: vec![], redo_in: vec![], var_atoms: vec![], col_rows: vec![], mark_round: 0, row_mark: vec![], prop_call: 0, exam_at: vec![], rb_at: vec![], rb_has: vec![], rb_val: vec![], atom_at: vec![], stamp: 0, bound_at: vec![], row_at: vec![], gcd_at: vec![], gcd_rows: vec![], gcd_row_in: vec![], gcd_vars: vec![], spare: vec![], gcd_var_in: vec![], col_count: vec![], found: collections::BTreeMap::new(), found_real: collections::BTreeMap::new(), reals: vec![], branching: true, bland_after: 64, pivot_limit: 100000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_depth: 0, cut_family: String::from("gomory"), hermite_period: 1, hermite_turns: 0, cube: false, cube_open: false, cube_on: false, cube_tries: 0, cubes: 0, pivots: 0, splits: 0, overflows: 0, cuts: 0, gcd_conflicts: 0, hermites: 0, hermite_conflicts: 0, big_on: false, big_fresh: false, big_rows: vec![], big_values: vec![], big_work: 0, big_budget: 50000000, resumed: 0, returned: 0 } }
+pub(crate) fn sv_simplex(names: Vec<String>) -> SvSimplex { SvSimplex { names, col_var: collections::BTreeMap::new(), var_col: vec![], var_form: vec![], slack_of: collections::BTreeMap::new(), rows: vec![], basic: vec![], row_of: vec![], values: vec![], lower: vec![], upper: vec![], undo: vec![], trail: vec![], levels: vec![], marks: vec![], implied: vec![], held: vec![], views: vec![], touched: vec![], row_dirty: vec![], seen_atoms: 0, touched_list: vec![], dirty_list: vec![], level_seen: vec![], level_rows: vec![], level_vars: vec![], row_log: vec![], var_log: vec![], redo: vec![], redo_in: vec![], var_atoms: vec![], col_rows: vec![], mark_round: 0, row_mark: vec![], prop_call: 0, exam_at: vec![], rb_at: vec![], rb_has: vec![], rb_val: vec![], atom_at: vec![], stamp: 0, bound_at: vec![], row_at: vec![], gcd_at: vec![], gcd_rows: vec![], gcd_row_in: vec![], gcd_vars: vec![], spare: vec![], gcd_var_in: vec![], col_count: vec![], found: collections::BTreeMap::new(), found_real: collections::BTreeMap::new(), reals: vec![], branching: true, bland_after: 64, pivot_limit: 100000, pivot_stop: 9223372036854775807i64, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_depth: 0, cut_family: String::from("gomory"), hermite_period: 1, hermite_turns: 0, cube: false, cube_open: false, cube_on: false, cube_tries: 0, cubes: 0, pivots: 0, splits: 0, overflows: 0, cuts: 0, gcd_conflicts: 0, hermites: 0, hermite_conflicts: 0, lattice: vec![], lattice_splits: 0, big_on: false, big_fresh: false, big_rows: vec![], big_values: vec![], big_work: 0, big_budget: 50000000, resumed: 0, returned: 0 } }
 
 pub(crate) fn sv_sx_lemma(parts: &[SvPart], book: &mut SvBook) -> Option<SvClause> {
     let mult = match sv_sx_multipliers(parts) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -893,7 +896,7 @@ impl SvSimplex {
         loop {
             let mut at = self.violated();
             if at.row < 0 { return SvStaged::Answer(SvChecked::Consistent); }
-            if count >= self.pivot_limit { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
+            if count >= self.pivot_limit || self.pivots >= self.pivot_stop { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
             let bland = count >= self.bland_after;
             let mut pivoted = self.pivot_row(&at, bland, book);
             match pivoted {
@@ -935,7 +938,7 @@ impl SvSimplex {
             { let __nikaia_stored = target; unsafe { nikaia_std::proven::write(&mut self.values, (b) as usize, __nikaia_stored) }; }
             if !self.refresh(b, &old) { return SvStaged::Big(count, false); }
             count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
-            self.pivots += 1;
+            self.pivots = unsafe { nikaia_std::proven::add::<i64>(self.pivots, 1) };
         }
     }
     pub(crate) fn fractional(&self) -> i64 {
@@ -944,6 +947,18 @@ impl SvSimplex {
             let value = *(&self.values[nikaia_std::index::at(v)]);
             if *unsafe { nikaia_std::proven::read(&self.var_col, (v) as usize) } >= 0 && !self.is_real(v) && (value.c.den != 1 || value.k.num != 0) { return v; }
             v = unsafe { nikaia_std::proven::add::<i64>(v, 1) };
+        }
+        -1
+    }
+    #[inline(always)]
+    pub(crate) fn lattice_fractional(&self) -> i64 {
+        if self.big_on { return -1; }
+        for c in self.lattice.iter() {
+            let c = *c;
+            let known: Option<i64> = self.col_var.get(&c).copied();
+            let v = match known { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let value = *(&self.values[nikaia_std::index::at(v)]);
+            if value.c.den != 1 || value.k.num != 0 { return v; }
         }
         -1
     }
@@ -1434,7 +1449,7 @@ impl SvSimplex {
             let at = self.big_violated();
             if at.row < 0 { return SvStaged::Answer(SvChecked::Consistent); }
             if self.big_work > self.big_budget { return SvStaged::Answer(self.big_unknown()); }
-            if count >= self.pivot_limit { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
+            if count >= self.pivot_limit || self.pivots >= self.pivot_stop { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
             let bland = count >= self.bland_after;
             let j = self.big_entering(at.row, at.below, bland);
             if j < 0 { return SvStaged::Answer(self.big_conflict(&at, book)); }
@@ -1443,7 +1458,7 @@ impl SvSimplex {
             let target = if at.below { (&self.lower[nikaia_std::index::at(b)]).value.clone() } else { (&self.upper[nikaia_std::index::at(b)]).value.clone() };
             self.big_move(b, sv_big_delta_of(&target));
             count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
-            self.pivots += 1;
+            self.pivots = unsafe { nikaia_std::proven::add::<i64>(self.pivots, 1) };
         }
     }
     pub(crate) fn resume(&mut self, counted: bool, count: i64, book: &mut SvBook) -> SvStaged {
@@ -1703,7 +1718,7 @@ impl SvTh for SvSimplex {
         let keep = *(&self.levels[nikaia_std::index::at(level)]);
         if *(&self.level_seen[nikaia_std::index::at(level)]) < self.seen_atoms { self.seen_atoms = *unsafe { nikaia_std::proven::read(&self.level_seen, (level) as usize) }; }
         let rows = nikaia_std::index::get(&self.row_log, nikaia_std::index::at(*(&self.level_rows[nikaia_std::index::at(level)])..)).copy_owned();
-        let vars = nikaia_std::index::get(&self.var_log, nikaia_std::index::at(*(&self.level_vars[nikaia_std::index::at(level)])..)).copy_owned();
+        let vars = nikaia_std::index::get(&self.var_log, nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&self.level_vars, (level) as usize) }..)).copy_owned();
         self.row_log.truncate(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&self.level_rows, (level) as usize) }));
         self.var_log.truncate(nikaia_std::count::of(*unsafe { nikaia_std::proven::read(&self.level_vars, (level) as usize) }));
         self.level_seen.truncate(nikaia_std::count::of(level));
@@ -1754,6 +1769,7 @@ impl SvTh for SvSimplex {
     fn real_values(&self) -> collections::BTreeMap<String, SvRat> { self.found_real.copy_owned() }
     fn shared(&self) -> Vec<u32> { vec![] }
     fn pivots(&self) -> i64 { self.pivots }
+    fn stop_after(&mut self, n: i64) { self.pivot_stop = n; }
     fn overflows(&self) -> i64 { self.overflows }
     fn resumed(&self) -> i64 { self.resumed }
 }
@@ -1861,7 +1877,7 @@ impl SvSimplex {
     #[inline(always)]
     pub(crate) fn gcd_unchanged(&self, r: i64) -> bool {
         let at = *(&self.gcd_at[nikaia_std::index::at(r)]);
-        if at < *(&self.row_at[nikaia_std::index::at(r)]) { return false; }
+        if at < *unsafe { nikaia_std::proven::read(&self.row_at, (r) as usize) } { return false; }
         for c in (&self.rows[nikaia_std::index::at(r)]).cols.iter() {
             let c = *c;
             if *(&self.bound_at[nikaia_std::index::at(c as i64)]) > at { return false; }
@@ -2300,21 +2316,26 @@ impl SvSimplex {
             self.found_real = nikaia_std::index::or(self.rational_values(), || collections::BTreeMap::new().into());
             return SvChecked::Consistent;
         }
-        if self.cut_family == "both" {
+        let along = self.lattice_fractional();
+        if along >= 0 {
+            v = along;
+            self.lattice_splits += 1;
+        }
+        if along < 0 && self.cut_family == "both" {
             let along = self.hermite_turns % self.hermite_period.max(1) == 0;
             self.hermite_turns += 1;
             let step = self.hermite(along, limit, book);
             if step.is_some() { return nikaia_std::index::or(step, || self.overflow().into()); }
         }
         let gomory = self.cut_family != "hermite";
-        if gomory && self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
+        if along < 0 && gomory && self.cut_kind != "none" && self.cut_depth < self.cut_rounds && !self.big_on {
             let b = self.fractional_basic();
             if b >= 0 {
                 let cut = self.cut_check(b, limit, book);
                 if cut.is_some() { return nikaia_std::index::or(cut, || self.overflow().into()); }
             }
         }
-        if self.cut_family == "hermite" {
+        if along < 0 && self.cut_family == "hermite" {
             let along = self.hermite_period <= 1 || self.splits % self.hermite_period == 0;
             let step = self.hermite(along, limit, book);
             if step.is_some() { return nikaia_std::index::or(step, || self.overflow().into()); }

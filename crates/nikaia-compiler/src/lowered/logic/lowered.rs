@@ -224,6 +224,17 @@ mod sv_hermite_lowered {
 pub use sv_hermite_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_lattice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_lattice.rs");
+}
+#[allow(unused_imports)]
+pub use sv_lattice_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_lemma_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -312,6 +323,17 @@ mod sv_row_lowered {
 pub use sv_row_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_sampler_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_sampler.rs");
+}
+#[allow(unused_imports)]
+pub use sv_sampler_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_sat_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -365,6 +387,17 @@ mod sv_strategy_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_strategy_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_strategy_table_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_strategy_table.rs");
+}
+#[allow(unused_imports)]
+pub use sv_strategy_table_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_theory_lowered {
@@ -423,7 +456,7 @@ pub use term_text_lowered::*;
 
 pub mod logic_alethe {
     #[allow(unused_imports)]
-    pub use super::{lg_alethe_write};
+    pub use super::{lg_alethe_write, lg_alethe_of, lg_alethe_refused};
 }
 pub mod logic_horn {
     #[allow(unused_imports)]
@@ -483,6 +516,10 @@ pub mod sv_hermite {
     #[allow(unused_imports)]
     pub use super::{SvHnf};
 }
+pub mod sv_lattice {
+    #[allow(unused_imports)]
+    pub use super::{SvLattice, SvLll};
+}
 pub mod sv_lemma {
     #[allow(unused_imports)]
     pub use super::{SvLemma, sv_lemma_alethe};
@@ -515,6 +552,10 @@ pub mod sv_row {
     #[allow(unused_imports)]
     pub use super::{SvRow, SvTerm, SvVars};
 }
+pub mod sv_sampler {
+    #[allow(unused_imports)]
+    pub use super::{SvSubproblem, SvCandidate, SvSampled, SvHint};
+}
 pub mod sv_sat {
     #[allow(unused_imports)]
     pub use super::{SvSatAnswer, SvSatStats, SvSat, sv_sat};
@@ -533,8 +574,9 @@ pub mod sv_smtlib {
 }
 pub mod sv_strategy {
     #[allow(unused_imports)]
-    pub use super::{SvParams, SvFeatures};
+    pub use super::{SvParams, SvFeatures, SvStage, SvPipeline};
 }
+pub mod sv_strategy_table {}
 pub mod sv_theory {
     #[allow(unused_imports)]
     pub use super::{SvHeld, SvChecked, SvSolved, SvTheory, SvTh};
@@ -562,9 +604,11 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_hermite_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_lattice_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_nl_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_num_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_row_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_sampler_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_sat_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_simplex_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_smt_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -613,4 +657,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f63c200ce0ff3c3b0a444fae5cb368228614b3dcf7a9d5cb28da74144a71f024";
+pub const LOWERED_DIGEST: &str = "ee225e19ed5487f56cb43bc44f84c87b76a9c5d531d2dcd5502be95e47b607c3";

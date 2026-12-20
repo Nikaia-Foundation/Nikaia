@@ -139,6 +139,7 @@ pub trait SvTh {
     fn real_values(&self) -> collections::BTreeMap<String, SvRat>;
     fn shared(&self) -> Vec<u32>;
     fn pivots(&self) -> i64;
+    fn stop_after(&mut self, n: i64);
     fn overflows(&self) -> i64;
     fn resumed(&self) -> i64;
 }
@@ -273,6 +274,7 @@ impl SvTh for SvTheory {
     fn real_values(&self) -> collections::BTreeMap<String, SvRat> { sv_rat_values(&self.values) }
     fn shared(&self) -> Vec<u32> { vec![] }
     fn pivots(&self) -> i64 { 0 }
+    fn stop_after(&mut self, n: i64) { }
     fn overflows(&self) -> i64 { 0 }
     fn resumed(&self) -> i64 { 0 }
 }
@@ -434,7 +436,7 @@ pub(crate) fn sv_theory_test_rewound() -> String {
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let out = sv_theory_test_rewound();
-    let expected = vec!["check: consistent, log 4 to 4 steps, 0 bounds", "check: conflict [1, 3, 5, 7]", "log: checked"];
+    let expected = vec!["check: consistent, log 4 to 4 steps, 0 bounds", "check: conflict [1, 5, 7]", "log: checked"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

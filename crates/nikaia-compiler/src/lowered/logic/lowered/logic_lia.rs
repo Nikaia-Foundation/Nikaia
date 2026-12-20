@@ -657,6 +657,7 @@ pub(crate) fn lg_contradictory(bounds: &[LgLin], budget: &LgBudget) -> LgClosed 
 
 pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBudget) -> LgClosed {
     let mut steps: Vec<LgStep> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(4, places.len() as i64) }));
+    let limit = lg_bounds_limit(budget, places.len() as i64);
     #[allow(unused_mut)] let mut round_names: Vec<String> = vec![];
     let mut round_places: Vec<Vec<i64>> = vec![];
     let mut held: Vec<LgHeld> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(4, places.len() as i64) }));
@@ -731,7 +732,7 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
         loop {
             let mut stop: Vec<LgClosed> = vec![];
             round_names.push(nikaia_std::block::Text::from((*(&rank_names[nikaia_std::index::at(trying)])).to_string()));
-            alive = lg_eliminate(&mut held, &now, trying, budget, &mut steps, &mut round_places, &mut stop);
+            alive = lg_eliminate(&mut held, &now, trying, limit, &mut steps, &mut round_places, &mut stop);
             if stop.is_empty() { break; }
             let overflowed = matches!(*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }, LgClosed::Unknown(LgUnknown::Overflow));
             if !overflowed { return (*unsafe { nikaia_std::proven::read(&stop, (0) as usize) }).clone(); }
@@ -744,6 +745,11 @@ pub(crate) fn lg_contradictory_at(atoms: &[LgLin], places: &[i64], budget: &LgBu
             trying = next;
         }
     }
+}
+
+pub(crate) fn lg_bounds_limit(budget: &LgBudget, own: i64) -> i64 {
+    if own > budget.bounds / 4 { return 4 * own; }
+    budget.bounds
 }
 
 pub(crate) fn lg_count_ranks(held: &[LgHeld], now: &[i64], present: &mut Vec<bool>, ups: &mut Vec<i64>, downs: &mut Vec<i64>) {
@@ -795,7 +801,7 @@ pub(crate) fn lg_fewest_made(present: &[bool], quotients: &[bool], ups: &[i64], 
     chosen
 }
 
-pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budget: &LgBudget, steps: &mut Vec<LgStep>, round_places: &mut Vec<Vec<i64>>, stop: &mut Vec<LgClosed>) -> Vec<i64> {
+pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, limit: i64, steps: &mut Vec<LgStep>, round_places: &mut Vec<Vec<i64>>, stop: &mut Vec<LgClosed>) -> Vec<i64> {
     let mut without: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(now.len() as i64));
     let mut up: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::place::Block);
     let mut down: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(now.len() as i64), nikaia_std::block::place::Block);
@@ -812,7 +818,7 @@ pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budge
     }
     round_places.push(with_places);
     let pairs = up.len() as i64 * down.len() as i64;
-    let mut made: Vec<LgHeld> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(if pairs < budget.bounds { pairs } else { budget.bounds + 1 }), nikaia_std::block::place::Block);
+    let mut made: Vec<LgHeld> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(if pairs < limit { pairs } else { limit + 1 }), nikaia_std::block::place::Block);
     for up_at in up.iter() {
         let up_at = *up_at;
         let u = (&held[nikaia_std::index::at(up_at)]);
@@ -830,7 +836,7 @@ pub(crate) fn lg_eliminate(held: &mut Vec<LgHeld>, now: &[i64], rank: i64, budge
             let constant = match left.checked_add(right) { Some(__nikaia_value) => __nikaia_value, None => return lg_stopped(stop, LgUnknown::Overflow) };
             steps.push(LgStep::Combine { left: u.step, by_left: b, right: d.step, by_right: a });
             made.push_in(lg_tighten_step(form, constant, steps), nikaia_std::block::place::Block);
-            if (unsafe { nikaia_std::proven::add::<i64>(without.len() as i64, made.len() as i64) }) > budget.bounds { return lg_stopped(stop, LgUnknown::TooManyBounds); }
+            if (unsafe { nikaia_std::proven::add::<i64>(without.len() as i64, made.len() as i64) }) > limit { return lg_stopped(stop, LgUnknown::TooManyBounds); }
         }
     }
     let mut next = without;

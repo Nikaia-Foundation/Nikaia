@@ -1335,10 +1335,7 @@ fn sv_lineality_project(cnf: ref SvCnf) -> SvProjected? {
 
 /// Whether a turn's query is a projection.
 fn sv_lineality_lifted(lift: ref SvProjected?) -> bool {
-	return match lift {
-		null => false,
-		else => true,
-	}
+	return lift != null
 }
 
 /// The values of the query's columns, by `names`, from a model of the

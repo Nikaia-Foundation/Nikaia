@@ -67,7 +67,7 @@ pub(crate) fn sv_nl_engine<'k>(arena: &TermArena, facts: &[i64], goal: i64, budg
     Some(SvNlRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), lemmas, why: "budget" })
 }
 
-pub(crate) fn sv_nl_worked(run: &SvEngineRun, work: i64) -> SvEngineRun { SvEngineRun { driven: run.driven.clone(), work, path: nikaia_std::block::Text::from(run.path.to_string()), carried: run.carried.copy_owned(), stats: run.stats.clone() } }
+pub(crate) fn sv_nl_worked(run: &SvEngineRun, work: i64) -> SvEngineRun { SvEngineRun { driven: run.driven.clone(), work, path: nikaia_std::block::Text::from(run.path.to_string()), carried: run.carried.copy_owned(), stats: run.stats.clone(), hints: nikaia_std::block::Text::from(run.hints.to_string()) } }
 
 #[inline(always)]
 pub(crate) fn sv_nl_rats(model: &LgModel) -> collections::BTreeMap<String, SvRat> {
@@ -289,8 +289,8 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
-    let __keep_11587 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs, &__keep_11587) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let __keep_11615 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "table=false", &defs, &__keep_11615) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));
@@ -319,14 +319,14 @@ pub(crate) fn sv_nl_test_script(logic: &str, status: &str, sort: &str, names: &s
 
 pub(crate) fn sv_nl_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
-    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(&nikaia_std::block::Text::from(text.to_string()), "new"), sv_nl_test_lemmas(text)))); }
+    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:table=false"), sv_nl_test_lemmas(text)))); }
     out
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let files: Vec<(String, String)> = vec![(String::from("sat-abstraction"), sv_nl_test_script("QF_NIA", "sat", "Int", "x y", "(assert (= (* x y) 0))\n(assert (= x 0))\n")), (String::from("unsat-abstraction"), sv_nl_test_script("QF_NIA", "unsat", "Int", "x y", "(assert (> (* x y) 5))\n(assert (< (* y x) 3))\n")), (String::from("sat-repaired"), sv_nl_test_script("QF_NIA", "sat", "Int", "x y", "(assert (= (int.pow2 x) 8))\n(assert (> y x))\n")), (String::from("sat-refined"), sv_nl_test_script("QF_NIA", "sat", "Int", "x y", "(assert (= (- x y) (int.pow2 x)))\n")), (String::from("arguments"), sv_nl_test_script("QF_NIA", "unsat", "Int", "x y", "(assert (= (* (+ x 1) (* 2 y)) 6))\n(assert (= x 0))\n(assert (= y 2))\n")), (String::from("square"), sv_nl_test_script("QF_NRA", "unsat", "Real", "x", "(assert (< (* x x) 0))\n")), (String::from("division"), sv_nl_test_script("QF_NIA", "unsat", "Int", "x", "(assert (= (mod x 3) 4))\n")), (String::from("remainder"), sv_nl_test_script("QF_NIA", "unsat", "Int", "x", "(assert (= (div x 3) 2))\n(assert (= (mod x 3) 1))\n(assert (distinct x 7))\n")), (String::from("free"), sv_nl_test_script("QF_NRA", "unsat", "Real", "x y", "(assert (= (/ x 0) 1))\n(assert (= (/ y 0) 2))\n(assert (= x y))\n")), (String::from("point"), sv_nl_test_script("QF_NIA", "unsat", "Int", "x y", "(assert (= x 3))\n(assert (= y 2))\n(assert (= (* x y) 7))\n")), (String::from("irrational"), sv_nl_test_script("QF_NRA", "sat", "Real", "x", "(assert (= (* x x) 2))\n"))];
     let out = sv_nl_test_lines(&files);
-    let expected = vec!["sat-abstraction.smt2: refuted 1; lemmas []", "unsat-abstraction.smt2: proved 1; lemmas []", "sat-repaired.smt2: refuted 2; lemmas []", "sat-refined.smt2: refuted 9; lemmas [pow2-low]", "arguments.smt2: proved 3; lemmas [tangent]; changed tangent: refused", "square.smt2: proved 2; lemmas [square]", "division.smt2: proved 1; lemmas [division]; changed division: refused", "remainder.smt2: proved 4; lemmas [division]; changed division: refused", "free.smt2: proved 3; lemmas [congruence, congruence]", "point.smt2: proved 1; lemmas [tangent]; changed tangent: refused", "irrational.smt2: unknown (non-linear, budget) 93; lemmas [zero, tangent, tangent, tangent, tangent, tangent, tangent]"];
+    let expected = vec!["sat-abstraction.smt2: refuted 1; lemmas []", "unsat-abstraction.smt2: proved 1; lemmas []", "sat-repaired.smt2: refuted 2; lemmas []", "sat-refined.smt2: refuted 8; lemmas [pow2-low]", "arguments.smt2: proved 2; lemmas [tangent]; changed tangent: refused", "square.smt2: proved 2; lemmas [square]", "division.smt2: proved 1; lemmas [division]; changed division: refused", "remainder.smt2: proved 4; lemmas [division]; changed division: refused", "free.smt2: proved 3; lemmas [congruence, congruence]", "point.smt2: proved 1; lemmas [tangent]; changed tangent: refused", "irrational.smt2: unknown (non-linear, budget) 93; lemmas [zero, tangent, tangent, tangent, tangent, tangent, tangent]"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

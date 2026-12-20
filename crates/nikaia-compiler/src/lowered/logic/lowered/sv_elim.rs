@@ -75,7 +75,7 @@ pub(crate) fn sv_has_unit(r: &SvRow) -> bool {
 #[inline(always)]
 pub(crate) fn sv_unit_column(r: &SvRow, uses: &[i64]) -> Option<u32> {
     let mut best: Option<u32> = None;
-    let mut best_uses: i64 = -1;
+    let mut best_uses: i64 = 0;
     let mut i: i64 = 0;
     while ((i) as usize) < r.cols.len() {
         let k = *(&r.ks[(i) as usize]);
@@ -83,7 +83,7 @@ pub(crate) fn sv_unit_column(r: &SvRow, uses: &[i64]) -> Option<u32> {
             let c = *unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) };
             let at = c as i64;
             let n = if at < uses.len() as i64 { *unsafe { nikaia_std::proven::read(&uses, (at) as usize) } } else { 0 };
-            if n > best_uses {
+            if best.is_none() || n < best_uses {
                 best = Some(c);
                 best_uses = n;
             }
@@ -487,6 +487,29 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn sv_elim_test_referendum(n: i64) -> String {
+    let mut text: String = String::from("(set-logic QF_LIA)\n(declare-const ready Int)\n(assert (>= ready 0))\n");
+    let mut voting: String = String::from("");
+    for i in 1..n + 1 {
+        for p in ["voting", "voted_no", "voted_yes"] { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const {}_{} Int)\n(assert (>= {}_{} 0))\n", p, i, p, i))); }
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const a{} Int)\n(declare-const a{} Int)\n", unsafe { nikaia_std::proven::sub::<i64>(2 * i, 1) }, 2 * i)));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (= a{} (+ voted_no_{} voting_{})))\n", unsafe { nikaia_std::proven::sub::<i64>(2 * i, 1) }, i, i)));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (= a{} (+ voted_yes_{} a{})))\n", 2 * i, i, unsafe { nikaia_std::proven::sub::<i64>(2 * i, 1) })));
+        if i > 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (= a{} a2))\n", 2 * i))); }
+        voting = nikaia_std::block::Text::from(nikaia_std::concat::plus(voting, format!(" (>= voting_{} 1)", i)));
+    }
+    text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::block::Text::from("(declare-const last Int)\n(assert (= last (+ a2 ready)))\n(assert (= last 1))\n")));
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (>= ready 1))\n(assert (or{}))\n(check-sat)\n", voting)))
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut out: String = String::from("");
+    for n in [2, 4, 8, 16] { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_elim_test_both(&format!("referendum-{}.smt2", n), &sv_elim_test_referendum(n)))); }
+    let expected = vec!["referendum-2.smt2: simplex proved, log of 66 steps checked; fm proved, log of 66 steps checked; both proved, log of 66 steps checked", "referendum-4.smt2: simplex proved, log of 116 steps checked; fm proved, log of 116 steps checked; both proved, log of 116 steps checked", "referendum-8.smt2: simplex proved, log of 216 steps checked; fm proved, log of 216 steps checked; both proved, log of 216 steps checked", "referendum-16.smt2: simplex proved, log of 416 steps checked; fm proved, log of 416 steps checked; both proved, log of 416 steps checked"];
+    if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
+    Ok(())
+}
+
 pub(crate) fn sv_omega_test_row1(ks: &[i64], c: i64) -> SvRow {
     let mut terms: Vec<SvTerm> = vec![];
     let mut i: u32 = 0u32;
@@ -659,7 +682,7 @@ pub(crate) fn sv_omega_test_big() -> Vec<SvAtom> {
     big
 }
 
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let names: Vec<String> = vec![String::from("a"), String::from("b"), String::from("c"), String::from("d"), String::from("e")];
     let mut out: String = String::from("70241a + 76389b + 66512c + 11267d + 9158e = 82, 55644a + 74117b - 29262c - 76416d - 75644e = -175, -5 <= a..e <= 5\n"); #[allow(clippy::redundant_locals)] let names = names;
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names, &sv_omega_test_big(), "")));
@@ -668,7 +691,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("7x + 12y + 31z = 17, 3x + 5y + 14z = 7, 1 <= x <= 40, -50 <= y <= 50\n");
     let mut omega: Vec<SvAtom> = vec![];
     sv_omega_test_eq(&mut omega, &vec![7, 12, 31], -17);
@@ -681,7 +704,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("4x + 6y = 5\n");
     let mut gcd: Vec<SvAtom> = vec![];
     sv_omega_test_eq(&mut gcd, &vec![4, 6], -5);
@@ -691,7 +714,7 @@ pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let names: Vec<String> = vec![String::from("a"), String::from("b"), String::from("c"), String::from("d"), String::from("e")];
     let mut out: String = String::from("broken: the first extension's divisor one too large, the first rounding by 1 (none)\n"); #[allow(clippy::redundant_locals)] let names = names;
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_omega_test_run("exact", &names.copy_owned(), &sv_omega_test_big(), "divisor")));
@@ -701,7 +724,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let r = SvRow { cols: vec![2, 5, 9], ks: vec![3, -1, 9223372036854775807i64], constant: 4 };
     let neg = SvRow { cols: vec![2, 5, 9], ks: vec![-3, 1, -9223372036854775807i64], constant: -4 };
     let (s, n) = sv_row_keys(&r);
@@ -718,7 +741,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut held = vec![SvHeld { row: SvRow { cols: vec![1], ks: vec![1], constant: 0 }, src: SvSrc::Lit(0) }, SvHeld { row: sv_dead_row(), src: SvSrc::Lit(1) }, SvHeld { row: SvRow { cols: vec![2], ks: vec![1], constant: -1 }, src: SvSrc::Lit(2) }, SvHeld { row: SvRow { cols: vec![], ks: vec![], constant: -3 }, src: SvSrc::Lit(3) }, SvHeld { row: SvRow { cols: vec![3], ks: vec![2], constant: 0 }, src: SvSrc::Lit(4) }];
     if !(sv_is_dead(&(&held[1]).row) && !sv_is_dead(&(&held[3]).row)) { nikaia_std::abort::assertion_failed("assert(sv_is_dead(held[1].row) && !sv_is_dead(held[3].row))", None, &[]) };
     if !(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3]) == 1) { nikaia_std::abort::assertion_failed("assert(sv_column_uses(held, …)[3] == 1)", None, &[("sv_column_uses(held, …)[3]", (&&nikaia_std::abort::Operand(&(*(&sv_column_uses(&held, &SvRow { cols: vec![3], ks: vec![1], constant: 0 })[3])))).shown()), ]) };
@@ -741,11 +764,12 @@ pub(crate) fn sv_elim_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), st
     vec![
         ("sv_elim::an_even_and_odd_value_and_a_gcd_that_does_not_divide_are_proved_with_a_checked_log", __nikaia_test_0),
         ("sv_elim::sums_of_n_values_in_1_1_are_refuted_for_odd_n_and_proved_with_a_linear_log_for_even_n", __nikaia_test_1),
-        ("sv_elim::two_equalities_with_five_digit_coefficients_are_refuted_without_overflow", __nikaia_test_2),
-        ("sv_elim::the_omega_test_s_example_is_consistent_and_its_model_holds", __nikaia_test_3),
-        ("sv_elim::an_equality_whose_gcd_does_not_divide_is_refuted_by_the_gcd_test_alone", __nikaia_test_4),
-        ("sv_elim::the_elimination_s_log_broken_twice_is_rejected_each_time", __nikaia_test_5),
-        ("sv_elim::a_row_s_opposite_signature_is_its_negation_s_signature_and_the_uses_count_only_its_columns", __nikaia_test_6),
-        ("sv_elim::dead_rows_are_skipped_where_they_stand_and_compacted_away_in_order", __nikaia_test_7),
+        ("sv_elim::a_referendum_net_s_state_equations_are_eliminated_with_a_log_linear_in_its_voters", __nikaia_test_2),
+        ("sv_elim::two_equalities_with_five_digit_coefficients_are_refuted_without_overflow", __nikaia_test_3),
+        ("sv_elim::the_omega_test_s_example_is_consistent_and_its_model_holds", __nikaia_test_4),
+        ("sv_elim::an_equality_whose_gcd_does_not_divide_is_refuted_by_the_gcd_test_alone", __nikaia_test_5),
+        ("sv_elim::the_elimination_s_log_broken_twice_is_rejected_each_time", __nikaia_test_6),
+        ("sv_elim::a_row_s_opposite_signature_is_its_negation_s_signature_and_the_uses_count_only_its_columns", __nikaia_test_7),
+        ("sv_elim::dead_rows_are_skipped_where_they_stand_and_compacted_away_in_order", __nikaia_test_8),
     ]
 }
