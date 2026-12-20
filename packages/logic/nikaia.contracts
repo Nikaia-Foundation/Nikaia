@@ -4540,6 +4540,12 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, keep theory: String) -> String"
 
+[fn."sv_elim_test_referendum"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> String"
+
 [fn."sv_elim_test_sum"]
 sync = "inferred"
 panics = true
@@ -5777,11 +5783,45 @@ places = true
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre"
 
+[fn."sv_pre_derived"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 65536"]
+inferred = ["result == 65536"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."sv_pre_none"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> SvPre"
+
+[fn."sv_pre_propagated"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rows: borrowed"]
+signature = "(mut book: SvBook, rows: ref Vec[SvHeld], mut lower: collections::BTreeMap[u32, SvPreSide], mut upper: collections::BTreeMap[u32, SvPreSide]) -> SvClause?"
+
+[fn."sv_pre_refuted"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["lemma: borrowed", "unit_lits: borrowed", "unit_ids: borrowed"]
+signature = "(mut book: SvBook, lemma: ref SvClause, unit_lits: ref Vec[u32], unit_ids: ref Vec[u32])"
+
+[fn."sv_pre_sweeps"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 16"]
+inferred = ["result == 16"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."sv_pre_theory_atom"]
 sync = "inferred"
@@ -5789,6 +5829,15 @@ panics = true
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref SvCnf, a: i64) -> bool"
+
+[fn."sv_pre_width"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 32"]
+inferred = ["result == 32"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."sv_project_cells"]
 sync = "inferred"

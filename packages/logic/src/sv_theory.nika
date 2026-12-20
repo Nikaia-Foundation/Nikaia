@@ -657,7 +657,7 @@ test "a check that refutes nothing leaves the log and the bounds as they were" {
 	let out = sv_theory_test_rewound()
 	let expected = [
 		"check: consistent, log 4 to 4 steps, 0 bounds",
-		"check: conflict [1, 3, 5, 7]",
+		"check: conflict [1, 5, 7]",
 		"log: checked",
 	]
 	assert(out == expected.join("\n") + "\n")

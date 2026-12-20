@@ -1,0 +1,16 @@
+// The seed `sat-MULTIPLIER_PRIME_6` (Mathsat, status `sat`): the presolve's
+// bound propagation fixes columns through rows of several columns (#4235).
+// Step 3 drops a fixed column from the atoms only where the unit rows fix
+// it: a column the propagation fixed is fixed by the rows step 3 rewrites,
+// so dropped from them it was free in the search, and the model failed the
+// script (`unknown (no contradiction)`). `refuted` means the model holds in
+// the script (`sv_new_line`).
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/multiplier_prime_6.smt2", root)
+	let line = logic::sv_line_stats(source, "new", false)
+	println(line.split(" ").next() ?? "")
+}

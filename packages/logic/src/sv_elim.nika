@@ -118,12 +118,16 @@ fn sv_has_unit(r: ref SvRow) -> bool {
 	return false
 }
 
-/// The column of `r` with a coefficient `±1` that most other bounds of
-/// `held` hold (`uses`, by `sv_column_uses`), the lowest on a tie; `null`
-/// where none has one.
+/// The column of `r` with a coefficient `±1` that the fewest other bounds
+/// of `held` hold (`uses`, by `sv_column_uses`), the lowest on a tie;
+/// `null` where none has one. Substituting it rewrites the fewest rows (the
+/// Markowitz pivot): the column most rows held was rewritten in all of them
+/// by every equality that named it, so SMPT's state equations, `a_k = a_2`
+/// for each of n places, made n² combinations, each a step of the log, and
+/// the memory grew with them (#4235).
 fn sv_unit_column(r: ref SvRow, uses: ref Vec[i64]) -> u32? {
 	let mut best: u32? = null
-	let mut best_uses = -1
+	let mut best_uses = 0
 	let mut i = 0
 	while i < r.cols.len() {
 		let k = r.ks[i]
@@ -131,7 +135,7 @@ fn sv_unit_column(r: ref SvRow, uses: ref Vec[i64]) -> u32? {
 			let c = r.cols[i]
 			let at = c as i64
 			let n = if at < uses.len() { uses[at] } else { 0 }
-			if n > best_uses {
+			if best == null || n < best_uses {
 				best = c
 				best_uses = n
 			}
@@ -717,6 +721,44 @@ test "sums of n values in {-1, 1} are refuted for odd n and proved with a linear
 		"sum-10.smt2: simplex proved, log of 238 steps checked; fm proved, log of 256 steps checked; both proved, log of 238 steps checked",
 		"sum-11.smt2: simplex refuted; fm refuted; both refuted",
 		"sum-12.smt2: simplex proved, log of 284 steps checked; fm proved, log of 306 steps checked; both proved, log of 284 steps checked",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+// SMPT's Referendum net of `n` voters (#4235): each voter's places summed
+// in a chain `a_{2k} = yes_k + no_k + voting_k`, every chain's end equal to
+// the first's, `a2 + ready = 1`, and a query `ready >= 1` with some voter
+// still voting: unsat, as `ready = 1` leaves no token to vote with.
+fn sv_elim_test_referendum(n: i64) -> String {
+	let mut text: String = "(set-logic QF_LIA)\n(declare-const ready Int)\n(assert (>= ready 0))\n"
+	let mut voting: String = ""
+	for i in 1..<n + 1 {
+		for p in ["voting", "voted_no", "voted_yes"] {
+			text = text + f"(declare-const {p}_{i} Int)\n(assert (>= {p}_{i} 0))\n"
+		}
+		text = text + f"(declare-const a{2 * i - 1} Int)\n(declare-const a{2 * i} Int)\n"
+		text = text + f"(assert (= a{2 * i - 1} (+ voted_no_{i} voting_{i})))\n"
+		text = text + f"(assert (= a{2 * i} (+ voted_yes_{i} a{2 * i - 1})))\n"
+		if i > 1 {
+			text = text + f"(assert (= a{2 * i} a2))\n"
+		}
+		voting = voting + f" (>= voting_{i} 1)"
+	}
+	text = text + f"(declare-const last Int)\n(assert (= last (+ a2 ready)))\n(assert (= last 1))\n"
+	return text + f"(assert (>= ready 1))\n(assert (or{voting}))\n(check-sat)\n"
+}
+
+test "a Referendum net's state equations are eliminated with a log linear in its voters" {
+	let mut out: String = ""
+	for n in [2, 4, 8, 16] {
+		out = out + sv_elim_test_both(f"referendum-{n}.smt2", sv_elim_test_referendum(n))
+	}
+	// 50 steps a voter, fewer than the most-used pivot (`a2`) made.
+	let expected = [
+		"referendum-2.smt2: simplex proved, log of 66 steps checked; fm proved, log of 66 steps checked; both proved, log of 66 steps checked",
+		"referendum-4.smt2: simplex proved, log of 116 steps checked; fm proved, log of 116 steps checked; both proved, log of 116 steps checked",
+		"referendum-8.smt2: simplex proved, log of 216 steps checked; fm proved, log of 216 steps checked; both proved, log of 216 steps checked",
+		"referendum-16.smt2: simplex proved, log of 416 steps checked; fm proved, log of 416 steps checked; both proved, log of 416 steps checked",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
