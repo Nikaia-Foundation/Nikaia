@@ -44,6 +44,11 @@
 # is a consequence of an edit somewhere else. Every entry below that is written
 # by hand is `true` by definition: a promise about a Rust body, made here.
 #
+# **`pauses-on` narrows `sync = true` by target** (ADR-blocking-calls-v1 D4).
+# `pauses-on = ["wasm32-unknown"]` says the call blocks its thread and does
+# not pause, except on the targets listed, where it is a suspension point; a
+# build for one of them reads the entry as not `sync`.
+#
 # **A parameter whose Rust type is a bound rather than a type is recorded `?`.**
 # `fs::write(path: impl AsRef<Path>, data: impl AsRef<[u8]>)` accepts a `String`
 # and a `ref String` and a buffer, so writing `ref String` here would make the type checker
