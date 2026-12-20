@@ -1,0 +1,11 @@
+1. **Most turns:** the test's "other failure" case. I set `CARGO` to a file that can't be executed, but the run still exited 0 and printed the program's output. A program with no dependencies is built by `rustc` directly whenever `rustc` can be found, so cargo never started. It took three test rounds and an `strace` to see this. Two more rounds went to NK2105, a `String` moved into a list and then used again (`["-p", empty]`), and an empty `.stderr` that made `--bless` write no `.stdout`.
+2. **Looked up:** what error type `process::run` throws (`io::IoError`, which has `NotFound` and displays as "no such file or directory"), and how to match on it (`io::IoError::NotFound(_) =>`, copied from `fs_a_name_is_checked_against_its_root.nika`). Also how a test finds the `nikaia` binary (the `toolchain()` helper). The issue gave the file and both functions, which saved the rest.
+3. **Checks run:** one lower-std/build/lower-std cycle, one extra build (a no-op), the new test about six times, the old binary once, pre-push once (expectations 929 green), and the issue's probe by hand. Wasted: the extra build, the bless with an empty `.stderr`, and the two test runs that used `CARGO` without an empty PATH.
+4. **Change that would have saved the most:** in builder.md's test section, a line saying a nested `nikaia run` reaches cargo only with an empty PATH, since a dependency-free program is otherwise built by `rustc` alone.
+5. **What the issue lacked:**
+   - `wrong I1`: the issue's own probe, `PATH=/usr/bin:/bin`, reaches cargo only because `rustc` is not under `/usr/bin` here. The cause is the `rustc` direct path, not the PATH as such.
+   - `knowledge: Tests and the gate | a test program can force "cargo not found" with env PATH=<empty dir> and env_remove CARGO on a nested nikaia run, which settles the issue's "a test cannot empty its own PATH"`.
+6. Traps the next builder will meet:
+   - `Fact: Tests and the gate | nikaia run of a program without dependencies calls rustc directly, found outside PATH, so a CARGO override is ignored unless PATH is empty too.`
+   - `Fact: Tests and the gate | an empty NAME.stderr beside a test that runs makes --bless write no .stdout; create the .stdout, not a .stderr.`
+7. `Fact: none`
