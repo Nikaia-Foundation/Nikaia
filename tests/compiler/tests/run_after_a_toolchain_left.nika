@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	let sysroot = process::run("rustc", ["--print", "sysroot"]).stdout.trim().clone()
+	let sysroot = process::command("rustc", ["--print", "sysroot"]).run().stdout.trim().clone()
 	// An absolute path from outside starts with `/`, which `process::run` refuses as an
 	// argument (ADR-raw-sinks-1 D18): it goes below `dir: "/"`, checked.
 	let below = sysroot.strip_prefix("/") ?? ""
@@ -25,11 +25,11 @@ fn main() throws {
 		eprintln("the toolchain's place is not an absolute path")
 		process::exit(2)
 	}
-	let name = process::run("basename", [below.clone()]; dir: "/").stdout.trim().clone()
+	let name = process::command("basename", [below.clone()]).dir("/").run().stdout.trim().clone()
 	let home = tmp.join("home")
-	process::run("mkdir", ["-p", f"{home.path().to_text()}/.rustup/toolchains", f"{tmp.path().to_text()}/a", f"{tmp.path().to_text()}/b"])
+	process::command("mkdir", ["-p", f"{home.path().to_text()}/.rustup/toolchains", f"{tmp.path().to_text()}/a", f"{tmp.path().to_text()}/b"]).run()
 	// Hard links: a copy of the toolchain at another path, at no cost.
-	let copied = process::run("cp", ["-al", below.clone(), f"{home.path().to_text()}/.rustup/toolchains/{name}"]; dir: "/")
+	let copied = process::command("cp", ["-al", below.clone(), f"{home.path().to_text()}/.rustup/toolchains/{name}"]).dir("/").run()
 	if !copied.ok {
 		println(copied.stderr.trim())
 		process::exit(1)
@@ -38,10 +38,10 @@ fn main() throws {
 	fs::write("b/main.nika", tmp, "fn main() throws {\n    println(\"b\")\n}\n")
 	let cache = tmp.join("cache")
 	let moved: Vec[(String, String)] = [("HOME", home.path().to_text()), ("RUSTUP_HOME", f"{home.path().to_text()}/.rustup"), ("RUSTUP_TOOLCHAIN", name.clone()), ("NIKAIA_CACHE_DIR", cache.path().to_text())]
-	let first = process::run(nikaia.clone(), ["run", "main.nika"]; dir: f"{tmp.path().to_text()}/a", env: moved, env_remove: ["LD_LIBRARY_PATH"])
+	let first = process::command(nikaia.clone(), ["run", "main.nika"]).dir(f"{tmp.path().to_text()}/a").envs(moved).env_remove("LD_LIBRARY_PATH").run()
 	println(f"first: {first.stdout.trim()} (exit {first.code})")
 	let back: Vec[(String, String)] = [("NIKAIA_CACHE_DIR", cache.path().to_text())]
-	let second = process::run(nikaia, ["run", "main.nika"]; dir: f"{tmp.path().to_text()}/b", env: back, env_remove: ["LD_LIBRARY_PATH"])
+	let second = process::command(nikaia, ["run", "main.nika"]).dir(f"{tmp.path().to_text()}/b").envs(back).env_remove("LD_LIBRARY_PATH").run()
 	println(f"second: {second.stdout.trim()} (exit {second.code})")
 	if !second.ok {
 		println(second.stderr.trim().replace(tmp.path().to_text(), "T"))

@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 fn said(nikaia: String, tmp: ref fs::Root, label: String, manifest: String, source: String) throws {
     fs::write("nikaia.toml", tmp, manifest)
     fs::write("p.nika", tmp, source)
-    let out = process::run(nikaia, ["check", "p.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["check", "p.nika"]).dir(tmp.path().to_text()).run()
     println(f"-- {label}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         let kept = line.starts_with("in ") || line.starts_with("error") || line.starts_with("warning") || line.starts_with("Checked") || line.contains("= note:") || line.contains("= help:")

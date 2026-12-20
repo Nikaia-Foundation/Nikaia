@@ -20,7 +20,7 @@ fn toolchain() -> String throws {
 
 /// What the shim recorded since the last call, and the log emptied.
 fn recorded(log: String) -> String throws {
-	let said = process::run("sh", ["-c", f"cat {log}; rm -f {log}"]).stdout.trim().clone()
+	let said = process::command("sh", ["-c", f"cat {log}; rm -f {log}"]).run().stdout.trim().clone()
 	return said
 }
 
@@ -29,17 +29,17 @@ fn shown(said: String, at: String) -> String {
 }
 
 fn there(path: String) -> String throws {
-	return process::run("sh", ["-c", f"test -e {path} && echo yes || echo no"]).stdout.trim().clone()
+	return process::command("sh", ["-c", f"test -e {path} && echo yes || echo no"]).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let at = tmp.path().to_text()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{at}/p/src", f"{at}/bin"])
+	process::command("mkdir", ["-p", f"{at}/p/src", f"{at}/bin"]).run()
 	let shim = tmp.join("bin/cargo")
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", shim.path().to_text()])
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
 	let log = f"{at}/cargo.log"
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"aimed\"\nversion = \"0.1.0\"\n")
@@ -52,8 +52,8 @@ fn main() throws {
 		("SHIM_LOG", log.clone()),
 	]
 
-	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
-	let rlib = process::run("cat", [f"{log}.dir"]).stdout.trim().clone()
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let rlib = process::command("cat", [f"{log}.dir"]).run().stdout.trim().clone()
 	println(f"shared: {recorded(log).replace(rlib, "CACHE/rlib/KEY")}")
 	let in_rlib = rlib.starts_with(f"{at}/cache/rlib/")
 	println(f"in the cache's rlib tree: {in_rlib}")
@@ -69,10 +69,10 @@ fn main() throws {
 		process::exit(2)
 	}
 	let tree = tmp.join(below).path().to_text()
-	process::run("mkdir", ["-p", f"{tree}/debug/deps", f"{tree}/debug/build/gone_deadbeef/1"])
-	process::run("sh", ["-c", f"echo {at}/no-such-project > {rlib}/.nikaia-projects/deadbeef"])
-	process::run("touch", [f"{tree}/debug/deps/libgone_deadbeef.rlib", f"{tree}/debug/gone-deadbeef", f"{tree}/debug/deps/liblive_cafe.rlib"])
-	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	process::command("mkdir", ["-p", f"{tree}/debug/deps", f"{tree}/debug/build/gone_deadbeef/1"]).run()
+	process::command("sh", ["-c", f"echo {at}/no-such-project > {rlib}/.nikaia-projects/deadbeef"]).run()
+	process::command("touch", [f"{tree}/debug/deps/libgone_deadbeef.rlib", f"{tree}/debug/gone-deadbeef", f"{tree}/debug/deps/liblive_cafe.rlib"]).run()
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	recorded(log)
 	println(f"gone project's library: {there(f"{rlib}/debug/deps/libgone_deadbeef.rlib")}")
 	println(f"gone project's program: {there(f"{rlib}/debug/gone-deadbeef")}")
@@ -82,7 +82,7 @@ fn main() throws {
 
 	let mut own = env
 	own.push(("CARGO_TARGET_DIR", "own"))
-	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: own)
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(own).run()
 	println(f"CARGO_TARGET_DIR=own: {shown(recorded(log), at)}")
 }
 
