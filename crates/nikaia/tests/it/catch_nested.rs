@@ -177,7 +177,7 @@ fn outer(x: i64) -> i64 throws {{
     x + 1
 }}
 fn main() throws {{
-    let v = outer(fs::read_to_string("missing.txt", fs::Root::Anywhere).len()) catch {{
+    let v = outer(fs::read_to_string("missing.txt", fs::Root::Anywhere).bytes.len()) catch {{
         println("caught")
         return
     }}
