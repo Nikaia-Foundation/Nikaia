@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-compiler/src/proofs_answers.nika crates/nikaia/src/proofs.rs crates/nikaia-compiler/src/lowered/proofs_answers.rs crates/nikaia-compiler/src/calls.nika crates/nikaia-compiler/src/lowered/calls.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/a_sync_function_builds_a_hull.nika tests/compiler/tests/a_sync_function_builds_a_hull.stdout
+Commit: A worker's proofs book reads the shared book beneath it instead of a copy per item
+Body: ProofsBook gains `beneath: Shared[ProofsShelf]` (one merged copy per in_parallel, built by proofs_book_for_worker) and `dropped` (keys removed over it); every reader (entry get, holds, traces, invariants/rules iteration) looks in its own part first, then beneath; proofs_book_found walks only the part's own. Also fixed (calls.nika callee_named): a call of the `Shared`/`SharedMut`/`Locked` hull was taken for an opaque pausing call, so a `sync` fn building one drew NK2202 (test a_sync_function_builds_a_hull failed with 3x NK2202 on HEAD's binary, passes now).
+Fixes: #4173
+Tests: cold lower-std NIKAIA_LOWER_TIMES=1, same machine, 4 cores, sysroot on git archive of 3af0de99: compiler package `panics` before 36.060/41.407/37.454/42.593 s (mean 39.4), after 36.326/34.959/39.067 s (mean 36.8), run user time before mean 8m00s after 7m07s; lower-std fixpoint, only own lowered files changed; proofs tests (requires|ensures|invariant|locked, --both-settings) 57 pass, 2 fail identically on HEAD's binary (a_rejected_loop_guess_leaves_no_entry; a_traced_walk_is_adopted_and_loses_no_proof, whose expectation develop already updated in 4ab4a1766); cargo test --lib proofs:: ok; clippy clean; pre-push green (expectations 965).
+Gate: green
+Deviation: the calls.nika hull fix is in the same commit, not its own: commit.nika requires lowered.rs with any lowered/ change, and its digest and export line also name the proofs change.
+Found: `fn entry(book: ref Book, key: String) -> ref Entry? from book { return book.other.get(key) }` (Book has `pub other: collections::BTreeMap[String, Entry]`, `pub enum Entry { Proved(String), Unknown(String) }`) draws NK1104 "returning an `Entry?` whose content is its own, but the function is declared to return `Entry? from book`"; same with `-> ref Entry?`, and `-> Entry?` draws NK1131+NK1102; a map read is a view (NK1102's own text) so the view result should be accepted; cause unknown, suspected the ledger's result-provenance of `BTreeMap.get` in return position.
+Found: `pub struct Book { pub entries: collections::BTreeMap[String, String], pub beneath: Shared[Book]? }` with `fn under_len(book: ref Book) -> i64 { let under = book.beneath ?? return 0; return under.entries.len() }` and `main() throws` calling it on `Book{..., beneath: Shared(base)}` gives NK1343 internal compiler error (rustc: cannot move out of `book.beneath` as enum variant `Some` behind a shared reference); should print 1, a `Shared` handle is copied (ADR-type-kinds-v1 D8); suspected the emitter's `??` on an optional Shared field of a lent struct (no `.clone()`/`as_ref()`).
+Needs: none
+Changelog: Faster: a parallel proving pass no longer copies the proofs book for each work item; workers read one shared copy beneath their own findings (cold lower-std `panics` on the compiler package 39.4 s → 36.8 s mean). Fixed: a `sync` function that builds a `Shared`, `SharedMut` or `Locked` hull is no longer refused with NK2202.
+Issue: complete; Done when holds by mean only, single cold runs vary ±3 s on this machine, more than the drop.
+Friction: wall-clock `panics` figures spread 36-42.6 s for the same binary across 4 cold runs, so the Done-when figure needed 7 cold lower-std runs (about 20 minutes).
+Disk freed: target/nikaia-project-tests 599M; / 46G free of 252G; no new cache entry over 100 MB; scratch HEAD copy deleted
+Reviewed: 2746f77ca6867e93118444cc4669917806115d347f7e40bfc434e35288fbc2d7
+Pushed: local 95ca221d9eeb4d3e6991ae502df558828aaa9c88
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDuAnAW4t6UTRVxPHB4
+Supervisor: 2026-12-19: auto-accepted (Result/Deviation as written)
