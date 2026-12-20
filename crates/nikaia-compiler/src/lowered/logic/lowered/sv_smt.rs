@@ -457,7 +457,7 @@ pub(crate) fn sv_smt_engine(arena: &TermArena, facts: &[i64], goal: i64, budget:
     sv_smt_engine_sorted(arena, facts, goal, budget, theory, &none)
 }
 
-pub(crate) fn sv_smt_engine_sorted(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>) -> SvEngineRun { nikaia_std::index::or(sv_smt_engine_set(arena, facts, goal, budget, theory, reals, ""), || sv_engine_unknown(LgUnknown::NoContradiction, 0).into()) }
+pub(crate) fn sv_smt_engine_sorted(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>) -> SvEngineRun { nikaia_std::index::or(sv_smt_engine_set(arena, facts, goal, budget, theory, reals, "table=false"), || sv_engine_unknown(LgUnknown::NoContradiction, 0).into()) }
 
 pub(crate) fn sv_smt_engine_set(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>, settings: &str) -> Option<SvEngineRun> {
     let none: Vec<SvUfTerm> = vec![];

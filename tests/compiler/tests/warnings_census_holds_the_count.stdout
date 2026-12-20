@@ -1,0 +1,34 @@
+b.nika at its count:
+warnings green: 1 in 1 file counted, none above the census
+exit 0
+a second warning in b.nika:
+warnings red: 1 more than the census in 1 file counted
+  b.nika NK1261: 2, the census says 1
+    b.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    b.nika:5  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
+exit 1
+its warnings removed:
+warnings green: 0 in 1 file counted, none above the census
+  b.nika NK1261: 0, the census says 1
+lower the census with --update (the same paths) and commit docs/warnings.baseline
+exit 0
+the same with --update:
+warnings green: 0 in 1 file counted, none above the census
+  b.nika NK1261: 0, the census says 1
+census lowered: docs/warnings.baseline
+exit 0
+# The Nikaia warnings of the repository, per file and code (#4361):
+# `nikaia run scripts/warnings.nika` is red where a count rises above its line.
+# Fix a new warning; never add it here. `--update` writes lower counts back.
+a package's file staged, a warning in its other file:
+warnings red: 1 more than the census in 2 files counted
+  pkg/src/x.nika NK1261: 1, the census says 0
+    pkg/src/x.nika:1  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
+exit 1
+the compiler's package from a report:
+warnings green: 1 in 2 files counted, none above the census
+  crates/nikaia-compiler/src/c.nika NK1261: 1, the census says 2
+lower the census with --update (the same paths) and commit docs/warnings.baseline
+exit 0

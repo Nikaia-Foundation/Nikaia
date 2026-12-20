@@ -283,6 +283,14 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub findings: bool,
 
+    /// Make every warning of the checker an error, as `-D warnings` is for
+    /// Rust (#4269): a warning keeps its code and text, and the run fails.
+    /// It sets `NIKAIA_DENY_WARNINGS=1` for this run and every run it starts;
+    /// `nikaia test` does not deny the warnings of a program whose standard
+    /// error a `.stderr` or `.stops` pins.
+    #[arg(long, global = true)]
+    pub deny_warnings: bool,
+
     /// With `--bounds`, show for each goal the walk asks on line `LINE`
     /// (`FILE:LINE` for `lower-std`, the file named by the end of its path)
     /// the facts it was asked with, how many the cap on facts dropped, and
@@ -1382,6 +1390,22 @@ fn run() -> Result<()> {
     }
 
     let mut args = Cli::parse();
+    // **`--deny-warnings` reaches every nested run through the environment**
+    // (#4269): Cargo's wrapper and a test's own `nikaia` read the variable,
+    // and this crate sets no variable of its own process, so it runs itself
+    // again with it set.
+    if args.deny_warnings && !nikaia_compiler::project_check::project_check_denying() {
+        let exe = std::env::current_exe().context("finding this compiler")?;
+        let status = std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .env(
+                nikaia_compiler::project_check::project_check_deny_var(),
+                "1",
+            )
+            .status()
+            .context("running this compiler with warnings denied")?;
+        std::process::exit(status.code().unwrap_or(1));
+    }
     // A walk taken from the cache searches nothing (ADR-270 D19 as amended
     // on 2026-11-30).
     args.no_cache |= args.search_unproved;

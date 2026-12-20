@@ -4920,8 +4920,10 @@ fn check_core_stmt_for[H: CheckHost](
 		let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable
 		// **A part of a lent tuple that copies is read out of it too**: `for
 		// (n, k) in xs.iter()` over a `Vec[(String, i64)]` binds `&i64`
-		// below, and `one(k)` wants the number.
-		let copied = (lent || lent_by_a_call || parts_of_a_lent_item)
+		// below, and `one(k)` wants the number. So is a number a `@stream`
+		// entry over an `io::Stream` hands (#4280): the engine's `each` lends
+		// it as `&i64`, as over a `String`, and `v < 2` wants the value.
+		let copied = (lent || read || lent_by_a_call || parts_of_a_lent_item)
 			&& !mut_view
 			&& name != "_"
 			&& a_copy_by_value(element)

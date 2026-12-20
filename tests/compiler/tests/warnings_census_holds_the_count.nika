@@ -1,0 +1,72 @@
+// scripts/warnings.nika (#4361): no Nikaia warning above the census. In a
+// scratch tree with a census: a script at its count is green; a second
+// warning added to it is red, naming its file, code and lines; the warning
+// removed is green and `--update` lowers the census; a program whose `.stderr`
+// pins its output is not counted; a file of a package counts the package, so
+// a warning in its other file is red; the compiler's package is counted from
+// a `lower-std --findings` report, a file there with fewer warnings lowered.
+use std::env
+use std::fs
+use std::process
+
+// The checkout: under `nikaia test`, four directories above this file.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test; started otherwise, the checkout's build.
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+// One run of the script in the tree, its output and exit code.
+fn census(nikaia: String, script: String, tmp: ref fs::Root, words: Vec[String]) throws {
+	let mut argv: Vec[String] = ["run", script.clone(), "--"]
+	for w in words { argv.push(w.clone()) }
+	let out = process::run(nikaia, argv; dir: tmp.path().to_text())
+	print(out.stdout)
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let script = f"{root()}/scripts/warnings.nika"
+	let one = "fn f(s: ref String) -> i64 {\n\treturn s.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\")}\")\n}\n"
+	let two = "fn f(s: ref String) -> i64 {\n\treturn s.len()\n}\n\nfn g(s: ref String) -> i64 {\n\treturn s.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\") + g(\"y\")}\")\n}\n"
+	let none = "fn f(s: String) -> i64 {\n\treturn s.len()\n}\n\nfn main() throws {\n\tprintln(f\"{f(\"x\")}\")\n}\n"
+	fs::write("b.nika", tmp, one)
+	fs::write("p.nika", tmp, one)
+	fs::write("p.stderr", tmp, "")
+	fs::create_dir("docs", tmp; recursive: true)
+	fs::write("docs/warnings.baseline", tmp, "# census\nb.nika NK1261 1\n")
+	println("b.nika at its count:")
+	census(nikaia, script, tmp, ["b.nika", "p.nika", "README.md"])
+	fs::write("b.nika", tmp, two)
+	println("a second warning in b.nika:")
+	census(nikaia, script, tmp, ["b.nika"])
+	fs::write("b.nika", tmp, none)
+	println("its warnings removed:")
+	census(nikaia, script, tmp, ["b.nika"])
+	println("the same with --update:")
+	census(nikaia, script, tmp, ["--update", "b.nika"])
+	print(fs::read_to_string("docs/warnings.baseline", tmp))
+	fs::create_dir("pkg/src", tmp; recursive: true)
+	fs::write("pkg/nikaia.toml", tmp, "[package]\nname = \"pkg\"\n")
+	fs::write("pkg/src/x.nika", tmp, "pub fn f(s: ref String) -> i64 {\n\treturn s.len()\n}\n")
+	fs::write("pkg/src/y.nika", tmp, "pub fn g() -> i64 {\n\treturn 1\n}\n")
+	println("a package's file staged, a warning in its other file:")
+	census(nikaia, script, tmp, ["pkg/src/y.nika"])
+	fs::write("docs/warnings.baseline", tmp, "crates/nikaia-compiler/src/c.nika NK1261 2\n")
+	let at = tmp.path().to_text()
+	fs::write(
+		"findings.txt",
+		tmp,
+		f"findings in {at}/crates/nikaia-compiler/src/c.nika: 1\n  {at}/crates/nikaia-compiler/src/c.nika:3  NK1261  `ref` is redundant here\nfindings in {at}/crates/nikaia-compiler/src/d.nika: 0\n",
+	)
+	println("the compiler's package from a report:")
+	census(nikaia, script, tmp, ["--report", "findings.txt", "crates/nikaia-compiler/src/d.nika"])
+}
