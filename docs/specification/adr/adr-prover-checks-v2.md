@@ -248,6 +248,19 @@ itself (D14).
 removed in both; a debug build differs only in asserting it (D10), so one
 default for both keeps the two builds proving the same thing.
 
+**A check that is its loop's only exit with a constant count stays**
+(supervisor, 2026-12-20, #4355). In `while a < b` (or `<=`) whose body steps
+`a` up and `b` down by constants, the condition gives the loop no constant
+count. The first read `xs[a]` of an `Array` of a written length, among the
+statements every turn runs, is then the one exit that has one, and the code
+generator fully unrolls the loop on it: proved away, it does not. The walk
+does not hand that read out as proved (`loop_exit_checks`), and the report
+names it as kept for that. Measured on fannkuch_bytes at x86-64 (n 10): the
+read kept and the others of the loop proved, 170.2 instructions a
+permutation; all proved, 218.7; HEAD before #4342, 181.5.
+`assert_unchecked` of the bound at the read, or an exit `if a >= N { break
+}` in its place, gives no constant count and measured as all proved (#4349).
+
 ### D12 — `std` and the toolchain are lowered with the D11 default.
 
 The toolchain's own lowering does not follow an option of the program it

@@ -1,0 +1,59 @@
+// A proved index check that is its loop's only exit with a constant count
+// stays (ADR-prover-checks-v2 D11, #4355): in `while i < j` with `i` rising
+// and `j` falling, the first read `flip[i]` of an `Array[u8, 16]` keeps its
+// check, so the code generator can unroll the loop on it; the reads after it
+// are proved. A loop whose condition has a constant count, and a list of no
+// written length, lose the check as before.
+
+// The prefix reversal of fannkuch-redux: `flip[i]` on line 17 stays.
+fn reversed(k: i64) -> u8 sync {
+	if k < 0 || k > 15 {
+		return 0
+	}
+	let mut flip: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	let mut i = 0
+	let mut j = k
+	while i < j {
+		let t = flip[i]
+		flip[i] = flip[j]
+		flip[j] = t
+		i = i + 1
+		j = j - 1
+	}
+	return flip[0]
+}
+
+// The condition counts the turns: every read is proved.
+fn counted() -> u8 sync {
+	let mut flip: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	let mut i = 0
+	while i < 8 {
+		let t = flip[i]
+		flip[i] = flip[15 - i]
+		flip[15 - i] = t
+		i = i + 1
+	}
+	return flip[0]
+}
+
+// A `Vec` has no written length: its proved reads lose their checks.
+fn listed(mut flip: Vec[u8], k: i64) -> u8 sync {
+	if k < 0 || k >= flip.len() {
+		return 0
+	}
+	let mut i = 0
+	let mut j = k
+	while i < j {
+		let t = flip[i]
+		flip[i] = flip[j]
+		flip[j] = t
+		i = i + 1
+		j = j - 1
+	}
+	return flip[0]
+}
+
+fn main() throws {
+	let mut v: Vec[u8] = [4, 3, 2, 1, 0]
+	println(f"{reversed(3)} {counted()} {listed(v, 4)}")
+}

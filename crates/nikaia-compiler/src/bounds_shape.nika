@@ -51,6 +51,13 @@ pub struct BodyShape {
 	/// by the first binding; what `--bounds-trace all`'s census calls a
 	/// name no fact speaks of.
 	pub kinds: collections::BTreeMap[String, String],
+	/// **The first candidate bound of a local `Array`'s values**
+	/// (ADR-prover-found-facts-v1 D1, #4342), by the root: the least and
+	/// the most of the constants its literal holds, or of the `Array` a
+	/// `let mut` copies. The walk's first pass assumes it, so a write that
+	/// only moves the `Array`'s own items keeps it; the rounds of D1 keep
+	/// it only where every write is proved within it.
+	pub seeds: collections::BTreeMap[String, Range],
 }
 
 /// **What the program around a body says about a call**: each free
@@ -203,6 +210,7 @@ fn shape_bound_counts(
 			fields: collections::BTreeSet(),
 			returning: collections::BTreeMap(),
 			kinds: collections::BTreeMap(),
+			seeds: collections::BTreeMap(),
 		},
 		lost: collections::BTreeSet(),
 		returning: collections::BTreeSet(),
@@ -237,6 +245,7 @@ fn shape_of(
 			fields: around.fields.clone(),
 			returning: collections::BTreeMap(),
 			kinds: collections::BTreeMap(),
+			seeds: collections::BTreeMap(),
 		},
 		lost: collections::BTreeSet(),
 		returning: around.returning.clone(),
@@ -280,6 +289,13 @@ fn shape_of(
 		}
 	}
 	seen.shape.roots = kept
+	let mut seeded: collections::BTreeMap[String, Range] = collections::BTreeMap()
+	for (name, seed) in seen.shape.seeds {
+		if seen.shape.roots.contains(name) {
+			seeded.insert(name.clone(), seed.clone())
+		}
+	}
+	seen.shape.seeds = seeded
 	return seen.shape
 }
 
@@ -523,6 +539,72 @@ fn read_let(
 		|| returning_call(value, words, seen) {
 			seen.shape.roots.insert(name.clone())
 		}
+	read_seed(name, mutable, ty, value, words, seen)
+}
+
+/// **A local `Array`'s first candidate bound** (ADR-prover-found-facts-v1
+/// D1, #4342): `let mut perm: Array[u8, 16] = [0, 1, …, 15]` is assumed
+/// within `0..=15` by the walk's first pass, and so is `let mut flip =
+/// perm`, a copy of it, which becomes a root of its own.
+fn read_seed(
+	name: ref String,
+	mutable: bool,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	if !mutable {
+		return
+	}
+	let copied = seed_copied(value, words, seen)
+	if copied != null {
+		seen.shape.seeds.insert(name.clone(), copied ?? Range::open())
+		seen.shape.roots.insert(name.clone())
+		return
+	}
+	let declared: Type = ty?.clone() ?? return
+	if words.resolve(declared.name) != "Array" || !seen.shape.roots.contains(name) {
+		return
+	}
+	let seed: Range = match value {
+		Expr::ListLit { items, .. } => seed_of(items) ?? return,
+		Expr::ListRepeat { value: item, .. } => seed_of([item.clone()]) ?? return,
+		else => return,
+	}
+	seen.shape.seeds.insert(name.clone(), seed)
+}
+
+/// The seed of the `Array` `value` names, where it is a bare name of one.
+fn seed_copied(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	seen: ref ShapeSeen,
+) -> Range? {
+	return match value {
+		Expr::Variable(n, _) => seen.shape.seeds.get(words.resolve(n))?.clone(),
+		else => null,
+	}
+}
+
+/// The least and the most of `items`, each a whole-number literal; nothing
+/// where one is not, or there are none.
+fn seed_of(items: ref Vec[Expr]) -> Range? {
+	let mut lo: i64? = null
+	let mut hi: i64? = null
+	for item in items {
+		let n: i64 = literal_count(item) ?? return null
+		if lo == null || n < (lo ?? 0) {
+			lo = n
+		}
+		if hi == null || n > (hi ?? 0) {
+			hi = n
+		}
+	}
+	if lo == null {
+		return null
+	}
+	return Range { lo: lo, hi: hi }
 }
 
 /// **A call of a free function found to return a list** (ADR-prover-found-facts-v1 D5):
@@ -728,8 +810,9 @@ fn look_statement_here(
 			},
 			// A `mut` binding of a list, or of a part of it, may be changed
 			// where the walk does not look for it.
+			// A copy of a seeded `Array` changes only the copy (#4342).
 			Stmt::Let { mutable, value, .. } => {
-				if mutable {
+				if mutable && seed_copied(value, words, seen) == null {
 					lose(value, words, seen)
 				}
 			},
