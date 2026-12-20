@@ -9128,7 +9128,7 @@ hashes = true
 
 [type."logic::SvSmtStats"]
 pub = true
-fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64", "hints: i64", "eliminations: i64"]
+fields = ["conflicts: i64", "theory_conflicts: i64", "lemmas: i64", "repeated: i64", "decisions: i64", "restarts: i64", "overflows: i64", "resumed: i64", "xors: i64", "xor_propagations: i64", "xor_conflicts: i64", "pb: i64", "pb_conflicts: i64", "cuts: i64", "cuts_deleted: i64", "pb_visits: i64", "fallbacks: i64", "clause_reasons: i64", "too_large: i64", "hints: i64", "eliminations: i64", "pivots: i64"]
 compares = true
 equates = true
 hashes = true
