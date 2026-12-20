@@ -1032,6 +1032,13 @@ impl SvSmtReader {
 		for id in facts {
 			self.reads(id, seen, names)
 		}
+		// An application is part of the query: an `ite` that is only its
+		// argument is read by it (ADR-solver-euf-v1 D1).
+		for app in self.apps {
+			for arg in app.args {
+				names.insert(arg.clone())
+			}
+		}
 		let mut done: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut todo: Vec[String] = []
 		for name in names {
