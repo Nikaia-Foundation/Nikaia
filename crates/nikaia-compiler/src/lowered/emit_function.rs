@@ -951,6 +951,8 @@ impl EmitState {
                 walk.kani_function = nikaia_std::block::Text::from(emitted.to_string());
                 let kani_lists_outer = walk.kani_scalar_lists.copy_owned();
                 walk.kani_scalar_lists = emit_kani_scalar_lists(world, &params, &args);
+                let kani_lets_outer = walk.kani_lets.copy_owned();
+                walk.kani_lets = collections::BTreeMap::new();
                 let mut pending: Option<&'static str> = None;
                 let here_twin = depth == 0 && !has_owner && walk.specialising.is_none() && !walk.instance && pausing == "" && checks.is_empty() && (params.len() as i64) == args.len() as i64 && emitted == escaped_name(&own_name) && self.here_functions.contains(nikaia_std::index::as_text(&own_name));
                 let outer_here = walk.here_block;
@@ -1042,6 +1044,7 @@ impl EmitState {
                 walk.kani_unwound.truncate(nikaia_std::count::of(kani_before));
                 walk.kani_function = kani_outer;
                 walk.kani_scalar_lists = kani_lists_outer;
+                walk.kani_lets = kani_lets_outer;
                 match harness {
                     Some(ref text) => {
                         if text.starts_with("#[cfg(kani)]") { for line in unwound.iter() { out.push(&format!("// unwound: {}: {}\n", emitted, line)); } }
