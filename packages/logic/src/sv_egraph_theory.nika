@@ -395,6 +395,8 @@ struct SvPair {
 struct SvEufRun {
 	run: SvEngineRun,
 	pairs: Vec[SvPair],
+	/// The array lemmas the rounds added, by name (D6, `sv_array.nika`).
+	lemmas: Vec[SvArrLemma],
 	why: String,
 }
 
@@ -476,27 +478,39 @@ fn sv_euf_engine(
 	settings: String,
 	apps: ref Vec[SvUfTerm],
 	unames: ref collections::BTreeSet[String],
+	arrays: ref collections::BTreeMap[String, SvArraySort],
 ) -> SvEufRun? {
 	let mut pairs: Vec[SvPair] = []
+	let mut lemmas: Vec[SvArrLemma] = []
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut work = 0
 	for _ in 0..<sv_euf_rounds() {
 		let mut scratch = arena.clone()
-		let all = sv_euf_facts(scratch, facts, pairs) ?? return null
-		let run = sv_smt_engine_euf(scratch, all, goal, budget, theory.clone(), reals, settings.clone(), apps, unames)
+		let ar = sv_array_facts(scratch, facts, lemmas, apps, arrays, unames) ?? return null
+		let all = sv_euf_facts(scratch, ar.facts, pairs) ?? return null
+		let run = sv_smt_engine_euf(scratch, all, goal, budget, theory.clone(), reals, settings.clone(), ar.apps, ar.unames)
 			?? return null
 		work += run.work
 		let model = match run.driven {
 			SvDriven::Answer(LgAnswer::Refuted { model }) => model.clone(),
 			else => {
-				return SvEufRun { run: sv_nl_worked(run, work), pairs: pairs, why: "" }
+				return SvEufRun { run: sv_nl_worked(run, work), pairs: pairs, lemmas: lemmas, why: "" }
 			},
 		}
-		if lg_verify_model(arena, facts, goal, model) && sv_uf_terms_hold(apps, model) {
-			return SvEufRun { run: sv_nl_worked(run, work), pairs: pairs, why: "" }
+		let scan = sv_array_scan(ar.apps, arrays, model)
+		if lg_verify_model(arena, facts, goal, model) && sv_uf_terms_hold(ar.apps, model) && scan.ok {
+			return SvEufRun { run: sv_nl_worked(run, work), pairs: pairs, lemmas: lemmas, why: "" }
 		}
 		let mut added = 0
-		for p in sv_euf_split(apps, model) {
+		for l in scan.lemmas {
+			let key = f"{l.kind} {l.x} {l.y}"
+			if !seen.contains(key) && !seen.contains(f"{l.kind} {l.y} {l.x}") {
+				seen.insert(key)
+				lemmas.push(l.clone())
+				added += 1
+			}
+		}
+		for p in sv_euf_split(ar.apps, model) {
 			let key = f"{p.x} {p.y}"
 			if !seen.contains(key) && !seen.contains(f"{p.y} {p.x}") {
 				seen.insert(key)
@@ -508,7 +522,7 @@ fn sv_euf_engine(
 			break
 		}
 	}
-	return SvEufRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), pairs: pairs, why: "budget" }
+	return SvEufRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), pairs: pairs, lemmas: lemmas, why: "budget" }
 }
 
 // --- Tests: queries with uninterpreted functions answered by the new

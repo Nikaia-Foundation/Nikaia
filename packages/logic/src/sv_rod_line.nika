@@ -136,6 +136,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	let mut bv = sv_bv_kept_none()
 	let mut apps: Vec[SvUfTerm] = []
 	let mut unames: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut arrays: collections::BTreeMap[String, SvArraySort] = collections::BTreeMap()
 	let script = match sv_smtlib_script_euf(source) {
 		SvSmtRead::Script(s, sorts) => {
 			reals = sorts.reals.clone()
@@ -143,6 +144,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 			bv = sorts.bv.clone()
 			apps = sorts.apps.clone()
 			unames = sorts.unames.clone()
+			arrays = sorts.arrays.clone()
 			s.clone()
 		},
 		SvSmtRead::Failed(SvReadWhy::Overflow(_)) => {
@@ -171,10 +173,10 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	// alone (ADR-solver-euf-v1 D3), a model checked on its function tables
 	// too; with nonlinear terms, or any other engine, unknown.
 	let euf = base == "new" || base == "new-fm" || base == "new-simplex"
-	if apps.len() > 0 && (!euf || defs.len() > 0) {
+	if (apps.len() > 0 || arrays.len() > 0) && (!euf || defs.len() > 0) {
 		return "unknown (theory) 0"
 	}
-	if apps.len() > 0 {
+	if apps.len() > 0 || arrays.len() > 0 {
 		return sv_euf_line(
 			arena,
 			script.assertions,
@@ -186,6 +188,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 			settings,
 			apps,
 			unames,
+			arrays,
 		)
 	}
 	if (base == "new" || base == "new-fm" || base == "new-simplex") && defs.len() > 0 {
@@ -316,8 +319,9 @@ fn sv_euf_line(
 	settings: String,
 	apps: ref Vec[SvUfTerm],
 	unames: ref collections::BTreeSet[String],
+	arrays: ref collections::BTreeMap[String, SvArraySort],
 ) -> String {
-	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings.clone(), apps, unames)
+	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings.clone(), apps, unames, arrays)
 		?? return f"unknown (settings {settings}) 0"
 	let run = done.run
 	if done.why == "budget" {
@@ -327,8 +331,10 @@ fn sv_euf_line(
 		SvDriven::Proved(_, steps) => {
 			let mut scratch = arena.clone()
 			let mut why = lg_why()
-			let all = sv_euf_facts(scratch, facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
-			let cnf = sv_cnf_euf(scratch, all, goal, reals, apps, unames, why)
+			let ar = sv_array_facts(scratch, facts, done.lemmas, apps, arrays, unames)
+				?? return f"wrong (lemma rejected) {run.work}"
+			let all = sv_euf_facts(scratch, ar.facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
+			let cnf = sv_cnf_euf(scratch, all, goal, reals, ar.apps, ar.unames, why)
 				?? return f"wrong (query not re-derived) {run.work}"
 			let verdict = sv_check(cnf.query, steps)
 			if !verdict.ok {
@@ -340,7 +346,9 @@ fn sv_euf_line(
 			}
 		},
 		SvDriven::Answer(LgAnswer::Refuted { model }) => {
-			if !lg_verify_model(arena, facts, goal, model) || !sv_uf_terms_hold(apps, model) {
+			if !lg_verify_model(arena, facts, goal, model)
+				|| !sv_uf_terms_hold(apps, model)
+				|| !sv_array_holds(apps, arrays, model) {
 				"wrong (model rejected)"
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
