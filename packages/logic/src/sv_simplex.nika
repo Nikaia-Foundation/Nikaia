@@ -320,6 +320,11 @@ pub struct SvSimplex {
 	/// write no lemma: its bounds are no atom's.
 	cube_open: bool,
 	cube_on: bool,
+	/// Whether a final check that runs out of cases keeps its splits for
+	/// the next one (#4287): `paused` holds them, the levels of their sides
+	/// stay, and the next final check goes on in the node it stopped at.
+	pub pausing: bool,
+	paused: Vec[SvBranch],
 	/// The tests tried and the models they found.
 	pub cube_tries: i64,
 	pub cubes: i64,
@@ -424,6 +429,8 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		cube: false,
 		cube_open: false,
 		cube_on: false,
+		pausing: false,
+		paused: [],
 		cube_tries: 0,
 		cubes: 0,
 		pivots: 0,
@@ -2378,6 +2385,7 @@ impl SvSimplex {
 
 impl SvTh for SvSimplex {
 	fn push_level(ref mut self) {
+		self.unpause()
 		self.levels.push(self.undo.len())
 		self.marks.push(self.trail.len())
 		self.level_seen.push(self.seen_atoms)
@@ -2398,6 +2406,7 @@ impl SvTh for SvSimplex {
 	/// `assert(lit)`: the literal's bound holds from now on. A bound that
 	/// crosses the other side of its variable is a conflict at once.
 	fn assert(ref mut self, lit: u32, mut book: SvBook) -> SvChecked {
+		self.unpause()
 		self.trail.push(lit)
 		self.hold(lit, 1)
 		let a = book.asserted(lit) ?? return SvChecked::Unknown(LgUnknown::OutsideTheTheory)
@@ -2417,11 +2426,25 @@ impl SvTh for SvSimplex {
 	/// `SvBranch` frames, not by `check` calling itself: nested once per
 	/// split, a case budget of 2^40 ran the stack out (#3894).
 	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
-		if self.cut_depth == 0 {
-			self.cube_open = true
-		}
-		let mut got = self.check_node(final, limit, book)
 		let mut frames: Vec[SvBranch] = []
+		let mut got = SvChecked::Consistent
+		if self.cut_depth == 0 && self.paused.len() > 0 {
+			// A search paused out of cases (#4287): its sides' bounds are
+			// asserted, so a partial check has nothing to say, and a final one
+			// goes on in the node it stopped at.
+			if !final {
+				return SvChecked::Consistent
+			}
+			for b in self.paused.drain() {
+				frames.push(b)
+			}
+			got = self.check_node(true, limit, book)
+		} else {
+			if self.cut_depth == 0 {
+				self.cube_open = true
+			}
+			got = self.check_node(final, limit, book)
+		}
 		while true {
 			let split = self.split_of(got)
 			if split != null {
@@ -2436,6 +2459,10 @@ impl SvTh for SvSimplex {
 				// Up: the side's answer goes to the split that searched it.
 				let at = frames.len() - 1
 				if at < 0 {
+					return got
+				}
+				if self.pausing && self.cut_depth == 0 && sv_out_of_cases(got) {
+					self.paused = frames
 					return got
 				}
 				self.backtrack(frames[at].level)
@@ -2483,6 +2510,10 @@ impl SvTh for SvSimplex {
 	/// variable, the bounds of its row.
 	fn propagate(ref mut self, book: ref SvBook) -> Vec[u32] {
 		let mut out: Vec[u32] = []
+		// A paused search's bounds are its sides', no literal's.
+		if self.paused.len() > 0 {
+			return out
+		}
 		let count = book.atoms.len().checked_u32() ?? return out
 		// Each row's bound from above and below is worked out once per call
 		// (#1962, `rb_at`): the bounds do not change while it runs, a row
@@ -2580,6 +2611,9 @@ impl SvTh for SvSimplex {
 	/// `explain(lit)`: the clause behind a propagated literal, a Farkas
 	/// lemma of the bounds it follows from and its negation.
 	fn explain(ref mut self, lit: u32, mut book: SvBook) -> SvClause? {
+		if self.paused.len() > 0 {
+			return null
+		}
 		for i in self.implied {
 			if i.lit != lit {
 				continue
@@ -2602,6 +2636,10 @@ impl SvTh for SvSimplex {
 	/// `backtrack(level)`: the bounds and the trail as they were when
 	/// `level` ended; the basis and the values stay.
 	fn backtrack(ref mut self, level: i64) {
+		// Below a paused search's first split its sides are gone.
+		if self.paused.len() > 0 && level <= self.paused[0].level {
+			self.paused.clear()
+		}
 		if level >= self.levels.len() {
 			return
 		}
@@ -3553,6 +3591,24 @@ impl SvSimplex {
 		lits.sort()
 		let id = book.learn(lits.clone(), [at.refuted[0].id, at.refuted[1].id, at.split.id])
 		return SvChecked::Conflict(SvClause { id: id, lits: lits })
+	}
+}
+
+/// Whether `got` is a check that ran out of cases.
+fn sv_out_of_cases(got: ref SvChecked) -> bool {
+	return match got {
+		SvChecked::Unknown(LgUnknown::TooManyCases) => true,
+		else => false,
+	}
+}
+
+impl SvSimplex {
+	/// A paused search given up: the levels of its sides undone.
+	fn unpause(ref mut self) {
+		if self.paused.len() > 0 {
+			let base = self.paused[0].level
+			self.backtrack(base)
+		}
 	}
 }
 

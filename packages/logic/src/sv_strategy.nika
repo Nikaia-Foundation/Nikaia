@@ -1533,9 +1533,9 @@ fn sv_strategy_lineality(
 
 /// **The cut families' turns** (#4017): the search of `cnf` under the
 /// Hermite step (`cut_family` `"hermite"`), then under Gomory's cuts
-/// (`"gomory"`), each from the start, under a case limit that starts at
-/// 1024 and grows fourfold a round, until one answers or `budget` is
-/// spent. Each family closes queries the other does not within the
+/// (`"gomory"`), under a case limit that starts at 1024 and grows fourfold
+/// a round, until one answers or `budget` is spent. A family's search goes
+/// on at its next turn where its last one stopped (#4287). Each family closes queries the other does not within the
 /// budget: the lattice's splits the `cut_lemma` files Gomory's cuts drive
 /// into `BigInt`, the cuts the bounded systems the lattice's splits do not
 /// end. A family whose search ends unknown short of its limit has no turn
@@ -1557,6 +1557,10 @@ fn sv_strategy_turns(
 		families.push(q)
 	}
 	let mut open = [true, true]
+	// Each family's search goes on at its next turn from where it ran out
+	// of cases, not from the start (#4287).
+	let mut gomory = sv_live(true)
+	let mut hermite = sv_live(true)
 	let mut last = sv_engine_unknown(LgUnknown::TooManyCases, 0)
 	let mut spent = 0
 	let mut limit: i64 = 1024
@@ -1573,16 +1577,11 @@ fn sv_strategy_turns(
 				// enough to split on.
 				let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit }
 				share.cases = turn.min(budget.cases - spent)
-				let mut run = sv_smt_search_cnf(
-					arena,
-					facts,
-					goal,
-					share,
-					cnf,
-					families[i],
-					hints,
-					memo,
-				)
+				let mut run = if i == 0 {
+					sv_smt_search_live(arena, facts, goal, share, cnf, families[i], hints, memo, gomory)
+				} else {
+					sv_smt_search_live(arena, facts, goal, share, cnf, families[i], hints, memo, hermite)
+				}
 				spent += run.work
 				let more = match run.driven {
 					SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => true,

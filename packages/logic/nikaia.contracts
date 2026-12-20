@@ -335,7 +335,7 @@ signature = "(ref mut self, book: ref SvBook) -> Vec[u32]"
 
 [fn."SvBoth::push_level"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 signature = "(ref mut self)"
 
@@ -1767,7 +1767,7 @@ signature = "(ref mut self, a: u32, fresh: bool, book: ref SvBook, rows_before: 
 
 [fn."SvSimplex::push_level"]
 sync = "inferred"
-panics = false
+panics = true
 touches = []
 signature = "(ref mut self)"
 
@@ -1898,6 +1898,12 @@ panics = true
 places = true
 touches = []
 signature = "(ref mut self, v: i64, upper: bool, keep side: SvSide, mut book: SvBook) -> SvChecked"
+
+[fn."SvSimplex::unpause"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
 
 [fn."SvSimplex::view"]
 sync = "inferred"
@@ -5424,6 +5430,19 @@ touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(a: ref Vec[u32], b: ref Vec[u32]) -> Vec[u32]"
 
+[fn."sv_live"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(on: bool) -> SvLive"
+
+[fn."sv_live_goes_on"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["end: borrowed"]
+signature = "(end: ref SvSmtEnd) -> bool"
+
 [fn."sv_lll"]
 sync = "inferred"
 panics = true
@@ -5921,6 +5940,13 @@ panics = true
 touches = []
 views = ["r: borrowed", "s: borrowed"]
 signature = "(r: ref SvRow, s: ref SvRow) -> bool"
+
+[fn."sv_out_of_cases"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["got: borrowed"]
+signature = "(got: ref SvChecked) -> bool"
 
 [fn."sv_overflow"]
 sync = "inferred"
@@ -6854,6 +6880,15 @@ places = true
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "(cnf: ref SvCnf, ids: ref Vec[u32], mut book: SvBook, mut units: Vec[u32], mut unit_ids: Vec[u32], mut facts: Vec[u32]) -> bool"
 
+[fn."sv_smt_ended"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["cnf: borrowed", "arena: borrowed", "facts: borrowed"]
+signature = "[T: SvTh](mut s: SvSmt[T], end: SvSmtEnd, cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> SvEngineRun"
+
 [fn."sv_smt_engine"]
 sync = "inferred"
 keeps = ["theory"]
@@ -6934,6 +6969,23 @@ places = true
 reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
+
+[fn."sv_smt_search_live"]
+sync = "inferred"
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo, mut live: SvLive) -> SvEngineRun"
+
+[fn."sv_smt_start"]
+sync = "inferred"
+keeps = ["sat", "th", "theory_atom"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+views = ["hints: borrowed", "budget: borrowed"]
+signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], hints: ref Vec[SvHint], hint_at: i64, hinted: i64, known: Vec[u32], budget: ref LgBudget) -> SvSmt[T]?"
 
 [fn."sv_smt_stats_none"]
 sync = "inferred"
@@ -8597,6 +8649,12 @@ equates = true
 hashes = true
 copies = true
 
+[type."SvLive"]
+fields = ["on: bool", "smt: Vec[SvSmt[SvBoth]]", "path: String"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvLll"]
 pub = true
 fields = ["basis: Vec[Vec[i64]]", "mirror: Vec[Vec[i64]]"]
@@ -8872,7 +8930,7 @@ copies = true
 
 [type."SvSimplex"]
 pub = true
-fields = ["names: Vec[String]", "col_var: collections::BTreeMap[u32, i64]", "var_col: Vec[i64]", "var_form: Vec[SvRow]", "slack_of: collections::BTreeMap[String, i64]", "rows: Vec[SvRow]", "basic: Vec[i64]", "row_of: Vec[i64]", "values: Vec[SvDelta]", "lower: Vec[SvSide]", "upper: Vec[SvSide]", "undo: Vec[SvUndo]", "trail: Vec[u32]", "levels: Vec[i64]", "marks: Vec[i64]", "implied: Vec[SvImplied]", "held: Vec[i64]", "views: Vec[SvLitView]", "touched: Vec[bool]", "row_dirty: Vec[bool]", "seen_atoms: u32", "touched_list: Vec[i64]", "dirty_list: Vec[i64]", "level_seen: Vec[u32]", "level_rows: Vec[i64]", "level_vars: Vec[i64]", "row_log: Vec[i64]", "var_log: Vec[i64]", "redo: Vec[u32]", "redo_in: Vec[bool]", "var_atoms: Vec[Vec[u32]]", "col_rows: Vec[Vec[i64]]", "mark_round: i64", "row_mark: Vec[i64]", "prop_call: i64", "exam_at: Vec[i64]", "rb_at: Vec[i64]", "rb_has: Vec[bool]", "rb_val: Vec[SvDelta]", "atom_at: Vec[i64]", "stamp: i64", "bound_at: Vec[i64]", "row_at: Vec[i64]", "gcd_at: Vec[i64]", "gcd_rows: Vec[i64]", "gcd_row_in: Vec[bool]", "gcd_vars: Vec[i64]", "spare: Vec[SvRow]", "gcd_var_in: Vec[bool]", "col_count: Vec[i64]", "pub found: collections::BTreeMap[String, i64]", "pub found_real: collections::BTreeMap[String, SvRat]", "pub reals: Vec[u32]", "pub branching: bool", "pub bland_after: i64", "pub bland_repeat: i64", "pub pivot_limit: i64", "pub pivot_stop: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub cut_depth: i64", "pub cut_family: String", "pub hermite_period: i64", "pub hermite_turns: i64", "pub cube: bool", "cube_open: bool", "cube_on: bool", "pub cube_tries: i64", "pub cubes: i64", "pub pivots: i64", "pub splits: i64", "pub overflows: i64", "pub cuts: i64", "pub gcd_conflicts: i64", "pub hermites: i64", "pub hermite_conflicts: i64", "pub lattice: Vec[u32]", "pub lattice_splits: i64", "big_on: bool", "big_fresh: bool", "big_rows: Vec[SvBigRow]", "big_values: Vec[SvBigDelta]", "big_work: i64", "pub big_budget: i64", "pub resumed: i64", "pub returned: i64"]
+fields = ["names: Vec[String]", "col_var: collections::BTreeMap[u32, i64]", "var_col: Vec[i64]", "var_form: Vec[SvRow]", "slack_of: collections::BTreeMap[String, i64]", "rows: Vec[SvRow]", "basic: Vec[i64]", "row_of: Vec[i64]", "values: Vec[SvDelta]", "lower: Vec[SvSide]", "upper: Vec[SvSide]", "undo: Vec[SvUndo]", "trail: Vec[u32]", "levels: Vec[i64]", "marks: Vec[i64]", "implied: Vec[SvImplied]", "held: Vec[i64]", "views: Vec[SvLitView]", "touched: Vec[bool]", "row_dirty: Vec[bool]", "seen_atoms: u32", "touched_list: Vec[i64]", "dirty_list: Vec[i64]", "level_seen: Vec[u32]", "level_rows: Vec[i64]", "level_vars: Vec[i64]", "row_log: Vec[i64]", "var_log: Vec[i64]", "redo: Vec[u32]", "redo_in: Vec[bool]", "var_atoms: Vec[Vec[u32]]", "col_rows: Vec[Vec[i64]]", "mark_round: i64", "row_mark: Vec[i64]", "prop_call: i64", "exam_at: Vec[i64]", "rb_at: Vec[i64]", "rb_has: Vec[bool]", "rb_val: Vec[SvDelta]", "atom_at: Vec[i64]", "stamp: i64", "bound_at: Vec[i64]", "row_at: Vec[i64]", "gcd_at: Vec[i64]", "gcd_rows: Vec[i64]", "gcd_row_in: Vec[bool]", "gcd_vars: Vec[i64]", "spare: Vec[SvRow]", "gcd_var_in: Vec[bool]", "col_count: Vec[i64]", "pub found: collections::BTreeMap[String, i64]", "pub found_real: collections::BTreeMap[String, SvRat]", "pub reals: Vec[u32]", "pub branching: bool", "pub bland_after: i64", "pub bland_repeat: i64", "pub pivot_limit: i64", "pub pivot_stop: i64", "pub gcd_test: bool", "pub cut_kind: String", "pub cut_rounds: i64", "pub cut_depth: i64", "pub cut_family: String", "pub hermite_period: i64", "pub hermite_turns: i64", "pub cube: bool", "cube_open: bool", "cube_on: bool", "pub pausing: bool", "paused: Vec[SvBranch]", "pub cube_tries: i64", "pub cubes: i64", "pub pivots: i64", "pub splits: i64", "pub overflows: i64", "pub cuts: i64", "pub gcd_conflicts: i64", "pub hermites: i64", "pub hermite_conflicts: i64", "pub lattice: Vec[u32]", "pub lattice_splits: i64", "big_on: bool", "big_fresh: bool", "big_rows: Vec[SvBigRow]", "big_values: Vec[SvBigDelta]", "big_work: i64", "pub big_budget: i64", "pub resumed: i64", "pub returned: i64"]
 compares = true
 equates = true
 hashes = true

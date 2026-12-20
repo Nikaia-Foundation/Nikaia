@@ -837,6 +837,53 @@ fn sv_smt_search_cnf(
 	hints: ref Vec[SvHint],
 	mut memo: SvPreMemo,
 ) -> SvEngineRun {
+	let mut none = sv_live(false)
+	return sv_smt_search_live(arena, facts, goal, budget, cnf, p, hints, memo, none)
+}
+
+/// A search the cut families' turns keep from one turn to the next
+/// (#4287): the engine of theory `"both"` over integers that ran out of
+/// cases, its simplex paused in its splits, and the path it showed. `smt`
+/// holds at most the one engine, handed out whole by `pop` (a `??` over a
+/// lent field binds a view of it, ADR-279 D10).
+struct SvLive {
+	on: bool,
+	smt: Vec[SvSmt[SvBoth]],
+	path: String,
+}
+
+fn sv_live(on: bool) -> SvLive {
+	return SvLive { on: on, smt: [], path: "" }
+}
+
+/// `sv_smt_search_cnf`, where `live` is on: a search kept there goes on
+/// under `budget` from where it stopped, and one that runs out of cases is
+/// kept there, so the next turn repeats none of its pivots and splits.
+fn sv_smt_search_live(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	cnf: ref SvCnf,
+	p: ref SvParams,
+	hints: ref Vec[SvHint],
+	mut memo: SvPreMemo,
+	mut live: SvLive,
+) -> SvEngineRun {
+	if live.on && live.smt.len() > 0 {
+		let mut s = live.smt.pop() ?? return sv_engine_unknown(LgUnknown::TooManyCases, 0)
+		let before = s.spent
+		s.budget = budget.clone()
+		s.budget.cases = before.saturating_add(budget.cases)
+		let end = sv_smt_search(s)
+		let mut run = sv_smt_ended(s, end, cnf, arena, facts, goal)
+		run.work = s.spent - before
+		run.path = live.path.clone()
+		if sv_live_goes_on(end) {
+			live.smt.push(s)
+		}
+		return run
+	}
 	let theory = p.theory
 	let real = cnf.query.reals.len() > 0
 	if real && theory == "fm" {
@@ -1032,6 +1079,19 @@ fn sv_smt_search_cnf(
 			goal,
 			budget,
 		)
+	} else if live.on {
+		let mut both = sv_both(cnf.names.clone())
+		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
+		both.simplex.lattice = lattice.columns.clone()
+		both.simplex.pausing = true
+		let mut s = sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, known, budget)
+			?? return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+		let end = sv_smt_search(s)
+		let ended = sv_smt_ended(s, end, cnf, arena, facts, goal)
+		if sv_live_goes_on(end) {
+			live.smt.push(s)
+		}
+		ended
 	} else {
 		let mut both = sv_both(cnf.names.clone())
 		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
@@ -1054,7 +1114,16 @@ fn sv_smt_search_cnf(
 	if lattice.columns.len() > 0 {
 		run.path = sv_strategy_path(run.path, f"lattice:{lattice.columns.len()}")
 	}
+	live.path = run.path.clone()
 	return run
+}
+
+/// Whether a search that ended `end` goes on at the next turn.
+fn sv_live_goes_on(end: ref SvSmtEnd) -> bool {
+	return match end {
+		SvSmtEnd::Unknown(LgUnknown::TooManyCases) => true,
+		else => false,
+	}
 }
 
 /// The most XORs of one component that the CDCL(T) search eliminates as
@@ -1094,6 +1163,24 @@ fn sv_smt_run[T: SvTh](
 	goal: i64,
 	budget: ref LgBudget,
 ) -> SvEngineRun {
+	let mut s = sv_smt_start(th, sat, theory_atom, hints, hint_at, hinted, known, budget)
+		?? return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+	let end = sv_smt_search(s)
+	return sv_smt_ended(s, end, cnf, arena, facts, goal)
+}
+
+/// The search over theory `th` set up, its facts asserted; `null` where
+/// the theory cannot take one.
+fn sv_smt_start[T: SvTh](
+	th: T,
+	sat: SvSat,
+	theory_atom: Vec[bool],
+	hints: ref Vec[SvHint],
+	hint_at: i64,
+	hinted: i64,
+	known: Vec[u32],
+	budget: ref LgBudget,
+) -> SvSmt[T]? {
 	let mut s = SvSmt {
 		sat: sat,
 		th: th,
@@ -1119,11 +1206,22 @@ fn sv_smt_run[T: SvTh](
 		match s.th.fact(f, s.sat.book) {
 			SvChecked::Consistent => {},
 			else => {
-				return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+				return null
 			},
 		}
 	}
-	let end = sv_smt_search(s)
+	return s
+}
+
+/// How search `s` ended, as the runner reads it.
+fn sv_smt_ended[T: SvTh](
+	mut s: SvSmt[T],
+	end: SvSmtEnd,
+	cnf: ref SvCnf,
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+) -> SvEngineRun {
 	// The hints the search was given, as the log a run replays (D5).
 	let log = sv_hints_text(s.hints)
 	let stats = SvSmtStats {
