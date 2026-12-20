@@ -31,11 +31,6 @@ tether = { path = "../tether", optional = true }
 rayon = { version = "1.10", optional = true }
 
 [features]
-# `turn-tally`: the turn counts what it cuts (ADR-400 D1-D2), two counters a
-# cut that `allocations()` and `usage()` settle. On by default; `nikaia-std`
-# builds a program that reads neither without it, so its cuts pay nothing.
-default = ["turn-tally"]
-turn-tally = []
 collect = ["dep:winnow-grammar"]
 tether = ["dep:tether"]
 rayon = ["dep:rayon"]

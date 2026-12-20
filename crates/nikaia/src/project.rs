@@ -3650,18 +3650,8 @@ impl Project {
     /// `kind` is what puts the entry package's `fn main` in a binary and every
     /// package under it in a library beside it
     /// ([ADR-286](../../docs/specification/adr/adr-286.md) D19).
-    ///
-    /// `tallied` is whether the program's `std` counts its turns' cuts
-    /// (`runtime_dependencies`): one answer for every member, as Cargo builds
-    /// one `std` for the workspace.
-    fn cargo_member(
-        &self,
-        member: &Member,
-        rust: &str,
-        kind: CrateKind,
-        tallied: bool,
-    ) -> Result<CargoProject> {
-        let mut dependencies = runtime_dependencies_tallied(rust, &self.settings.build, tallied)?;
+    fn cargo_member(&self, member: &Member, rust: &str, kind: CrateKind) -> Result<CargoProject> {
+        let mut dependencies = runtime_dependencies(rust, &self.settings.build)?;
         for (dependency, value) in member.manifest.dependencies() {
             match value {
                 // The whole point of D1: whatever the author wrote reaches
@@ -3797,12 +3787,6 @@ impl Project {
     ///
     /// `rust` is each member as this build lowered it, in `members`' order.
     pub fn cargo_workspace(&self, members: &[Member], rust: &[String]) -> Result<Workspace> {
-        // **A program that reads no counts builds `std` without them**
-        // (ADR-400 §5): the entry's plain heap says `main` reaches neither
-        // `counts` nor `tasks`, so nothing ever reads the turn's tally.
-        let tallied = !rust.first().is_some_and(|entry| {
-            entry.contains(nikaia_compiler::emit_program::EMIT_PROGRAM_PLAIN_HEAP)
-        });
         let mut out = std::vec::Vec::new();
         for (at, member) in members.iter().enumerate() {
             // The entry package is the program; everything it reaches is a
@@ -3816,7 +3800,7 @@ impl Project {
             let rust = rust.get(at).map(String::as_str).unwrap_or("");
             out.push((
                 member.name.as_str().to_string(),
-                self.cargo_member(member, rust, kind, tallied)?,
+                self.cargo_member(member, rust, kind)?,
             ));
         }
 
@@ -5300,7 +5284,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         let members = self.members.borrow();
         self.held(
             self.project
-                .cargo_member(&members[at as usize], rust, CrateKind::Lib, true)
+                .cargo_member(&members[at as usize], rust, CrateKind::Lib)
                 .map(|member| String::from(member.render())),
         )
     }
@@ -5732,17 +5716,6 @@ fn runtime_dependencies(
     rust: &str,
     build: &crate::emit::Build,
 ) -> Result<BTreeMap<std::string::String, toml::Value>> {
-    runtime_dependencies_tallied(rust, build, true)
-}
-
-/// [`runtime_dependencies`], with `tallied` saying whether `std` counts its
-/// turns' cuts (`turn-tally`, ADR-400 D1-D2): off only where nothing can read
-/// the counts.
-fn runtime_dependencies_tallied(
-    rust: &str,
-    build: &crate::emit::Build,
-    tallied: bool,
-) -> Result<BTreeMap<std::string::String, toml::Value>> {
     let mut out = BTreeMap::new();
 
     if rust.contains("nikaia_std") {
@@ -5767,18 +5740,9 @@ fn runtime_dependencies_tallied(
             if build.reentrancy_check.is_on() {
                 features.push(toml::Value::String("reentrancy-check".to_string()));
             }
-            if tallied {
-                features.push(toml::Value::String("turn-tally".to_string()));
-            }
-        } else if !build.reentrancy_check.is_on() || !tallied {
+        } else if !build.reentrancy_check.is_on() {
             table.insert("default-features".to_string(), toml::Value::Boolean(false));
             features.push(toml::Value::String("async-io".to_string()));
-            if build.reentrancy_check.is_on() {
-                features.push(toml::Value::String("reentrancy-check".to_string()));
-            }
-            if tallied {
-                features.push(toml::Value::String("turn-tally".to_string()));
-            }
         }
         // **The task records live in `std`** (ADR-tasks-view-v1 D2): a
         // feature of its own, off unless `[build] task-view = "yes"`.
