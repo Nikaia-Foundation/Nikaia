@@ -676,6 +676,63 @@ QF_LIA ours 845 s, z3 183 s, cvc5 512 s; QF_LRA ours 24 s, z3 69 s, cvc5
 does not end it first, #2090), so its QF_LIA sum is mostly its 66 unsolved
 files; it ranks as the solved count does on QF_LIA.
 
+**QF_UF and QF_UFLIA, 2026-12-20** (0.0.1796 plus the EUF lane, #3895's "the
+solver reads and answers uninterpreted functions (EUF) by an e-graph",
+`compare --timeout 10 --files target/smtlib/qfuf` (and `qfuflia`), against
+z3 5.5.0 only, no cvc5 on this machine). The sets are those `fetch` builds
+since this lane (`tests/solver/SOURCES.md`): 24 QF_UF and 25 QF_UFLIA
+files, every one `unsat`, so the run checks certificates and no model (the
+models of the package's tests are verified, `sv_uf_terms_hold`). No wrong
+answer, no `unknown`, no disagreement; ours answers every file, z3 too.
+
+| family | files | ours | overflow | z3 | cvc5 | ours is | why |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| QF_UF 2018-Goel-hwbench | 3 | 3 (0.2 s) | 0 | 3 (0.1 s) | | level | |
+| QF_UF NEQ | 1 | 1 (0.2 s) | 0 | 1 (0.0 s) | | level | |
+| QF_UF QG-classification | 20 | 20 (1.5 s) | 0 | 20 (0.1 s) | | level | |
+| QF_UFLIA TwoSquares | 3 | 3 (0.0 s) | 0 | 3 (0.0 s) | | level | |
+| QF_UFLIA mathsat | 18 | 18 (0.7 s) | 0 | 18 (0.0 s) | | level | |
+| QF_UFLIA wisas | 4 | 4 (0.2 s) | 0 | 4 (0.0 s) | | level | |
+| **QF_UF** and **QF_UFLIA** | 49 | 49 (0.9 s) | 0 | 49 (0.0 s) | | level | |
+
+Level in the count, behind in time: the slowest file, QG-classification
+`qg5-gensys_icl588`, takes 8.9 s against z3's 0.5 s, and mathsat
+`EufLaArithmetic-hard-hard20` 6.1 s against 0.07 s (its D4 rounds, each a
+new search with the interface equalities found so far). The peak is ours
+108 MiB at most (hard20), z3 35 MiB.
+
+**QF_AX and QF_ALIA, 2026-12-20** (0.0.1796 plus the EUF lane, #3897's "the
+solver decides arrays (select, store) by read-over-write and extensionality
+lemmas", `compare --timeout 10 --files target/smtlib/qfax` (and `qfalia`),
+against z3 5.5.0 only, no cvc5 on this machine). The sets are those `fetch`
+builds (`tests/solver/SOURCES.md`): 346 QF_AX files (z3test seeds and the
+smtlib-2023 storecomm and swap families) and 31 QF_ALIA files. A `sat`
+answer comes with a model the runner verifies, the array terms included
+(`sv_array_holds`); an `unsat` one with a certificate in which each
+read-over-write and extensionality instance is derived as ADR-solver-euf-v1
+D6 says. No wrong answer, no `unknown`, no disagreement.
+
+| family | files | ours | overflow | z3 | cvc5 | ours is | why |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| QF_AX storecomm | 46 | 46 (0.0 s) | 0 | 46 (0.0 s) | | level | |
+| QF_AX storeinv | 38 | 32 (3.6 s) | 0 | 38 (0.0 s) | | behind | rounds |
+| QF_AX swap | 261 | 206 (5.0 s) | 0 | 261 (0.0 s) | | behind | rounds |
+| QF_AX read5 | 1 | 1 (0.0 s) | 0 | 1 (0.0 s) | | level | |
+| QF_ALIA ios | 24 | 24 (0.0 s) | 0 | 24 (0.0 s) | | level | |
+| QF_ALIA piVC | 5 | 5 (0.0 s) | 0 | 5 (0.0 s) | | level | |
+| QF_ALIA read2, stack | 2 | 2 (0.1 s) | 0 | 2 (0.0 s) | | level | |
+| **QF_AX** | 346 | 285 (4.1 s) | 0 | 346 (0.0 s) | | behind | rounds |
+| **QF_ALIA** | 31 | 31 (0.0 s) | 0 | 31 (0.0 s) | | level | |
+
+Behind on the two families whose answer needs many lemmas: 60 of the 61
+files past the limit are `unsat` (swap and storeinv, the arrays proved equal
+after a chain of swaps or stores), one is a `sat` swap file. Each run of the
+lemma loop is a new search over everything found so far, as D4's rounds for
+EUF, and the run is answered only after the last round: `unsat-storeinv_t3_np_nf_ai_00009_001`
+is proved alone in 22 s with 19 625 cases, z3 takes 0.02 s. Ours is right on
+every file it answers; a search that keeps its state between rounds is the
+open step. The peak is ours 153 MiB (a swap file), z3 35 MiB.
+
 ## 10. What this does not measure
 
 * **The whole of SMT-LIB.** Its release is on Zenodo, which the container

@@ -24,6 +24,8 @@ pub(crate) struct SvTseitin {
     pub(crate) defined: collections::BTreeMap<i64, i64>,
     pub(crate) definitions: i64,
     pub(crate) real_names: collections::BTreeSet<String>,
+    pub(crate) euf_names: collections::BTreeSet<String>,
+    pub(crate) uninterpreted: collections::BTreeSet<String>,
 }
 
 pub(crate) fn sv_cnf_not(l: i64) -> i64 {
@@ -38,7 +40,18 @@ pub(crate) fn sv_cnf(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWh
 }
 
 pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, why: &mut LgWhy) -> Option<SvCnf> {
-    let mut t = SvTseitin { atoms: vec![], definition: vec![], clauses: vec![], vars: sv_vars(), known: collections::BTreeMap::new(), defined: collections::BTreeMap::new(), definitions: 0, real_names: reals.copy_owned() };
+    let none: Vec<SvUfTerm> = vec![];
+    let unames: collections::BTreeSet<String> = collections::BTreeSet::new();
+    sv_cnf_euf(arena, facts, goal, reals, &none, &unames, why)
+}
+
+pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &collections::BTreeSet<String>, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, why: &mut LgWhy) -> Option<SvCnf> {
+    let mut euf_names = unames.copy_owned();
+    for app in apps.iter() {
+        euf_names.insert(nikaia_std::block::Text::from(app.name.to_string()));
+        for arg in app.args.iter() { euf_names.insert(nikaia_std::block::Text::from(arg.to_string())); }
+    }
+    let mut t = SvTseitin { atoms: vec![], definition: vec![], clauses: vec![], vars: sv_vars(), known: collections::BTreeMap::new(), defined: collections::BTreeMap::new(), definitions: 0, real_names: reals.copy_owned(), euf_names, uninterpreted: unames.copy_owned() };
     for fact in facts.iter() {
         let fact = *fact;
         match t.assert(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -46,6 +59,20 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
     match t.assert(arena, goal, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let defined = match lg_definitions(arena, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for formula in defined.iter() { match t.assert_formula(formula) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
+    let mut funcs: collections::BTreeMap<String, u32> = collections::BTreeMap::new();
+    let mut query_apps: Vec<SvApp> = vec![];
+    query_apps.reserve(apps.iter().size_hint().0); for app in apps.iter() {
+        let missing: u32 = 4294967295u32;
+        let mut func: u32 = nikaia_std::index::or(funcs.get(nikaia_std::index::as_text(&app.func)), || missing);
+        if func == missing {
+            func = match u32::try_from(funcs.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            funcs.insert(nikaia_std::block::Text::from(app.func.to_string()), func);
+        }
+        let col = match t.vars.column(&app.name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let mut args: Vec<u32> = vec![];
+        args.reserve(app.args.iter().size_hint().0); for arg in app.args.iter() { args.push(match t.vars.column(arg) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+        query_apps.push(SvApp { col, func, args });
+    }
     let columns = match u32::try_from(t.vars.names.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut real_cols: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
@@ -53,7 +80,7 @@ pub(crate) fn sv_cnf_sorted(arena: &TermArena, facts: &[i64], goal: i64, reals: 
         if t.real_names.contains(nikaia_std::index::as_text(&(*(&t.vars.names[nikaia_std::index::at(c as i64)])))) { real_cols.push(c); }
         c += 1;
     }
-    Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols, xors: vec![] }, names: t.vars.names, definition: t.definition })
+    Some(SvCnf { query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns, reals: real_cols, xors: vec![], apps: query_apps }, names: t.vars.names, definition: t.definition })
 }
 
 impl SvTseitin {
@@ -135,6 +162,8 @@ impl SvTseitin {
             },
             SolverTerm::Eq(a, b) => {
                 let d = match self.difference(arena, a, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let same = match self.euf_atom(&d) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
+                if same >= 0 { return Some(SvParts { conjunction: true, lits: vec![same] }); }
                 let e = match sv_row_scale(&d, -1) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
                 let x = match self.atom(d, false) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
                 let y = match self.atom(e, false) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
@@ -142,6 +171,8 @@ impl SvTseitin {
             },
             SolverTerm::Ne(a, b) => {
                 let d = match self.difference(arena, a, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let same = match self.euf_atom(&d) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
+                if same >= 0 { return Some(SvParts { conjunction: true, lits: vec![sv_cnf_not(same)] }); }
                 let e = match sv_row_scale(&d, -1) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
                 let x = match self.atom(d, true) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
                 let y = match self.atom(e, true) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_parts(why) };
@@ -186,6 +217,35 @@ impl SvTseitin {
             self.clauses.push(clause);
         }
         Some(d as i64)
+    }
+    pub(crate) fn euf_atom(&mut self, row: &SvRow) -> Option<i64> {
+        if self.euf_names.is_empty() || row.cols.len() != 2 || row.constant != 0 { return Some(-1); }
+        if *(&row.ks[0]) != 1 && *unsafe { nikaia_std::proven::read(&row.ks, (0) as usize) } != -1 || *(&row.ks[1]) != unsafe { nikaia_std::proven::neg::<i64>(*nikaia_std::proven::read(&row.ks, (0) as usize)) } { return Some(-1); }
+        let x = nikaia_std::block::Text::from((*(&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (0) as usize) } as i64)])).to_string());
+        let y = nikaia_std::block::Text::from((*(&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (1) as usize) } as i64)])).to_string());
+        if !self.euf_names.contains(nikaia_std::index::as_text(&x)) && !self.euf_names.contains(nikaia_std::index::as_text(&y)) { return Some(-1); }
+        let normal = SvRow { cols: row.cols.copy_owned(), ks: vec![1, -1], constant: 0 };
+        let key = format!("{} ==", sv_row_text(&normal));
+        let missing: u32 = 4294967295u32;
+        let known: u32 = nikaia_std::index::or(self.known.get(nikaia_std::index::as_text(&key)), || missing);
+        if known != missing { return Some(sv_lit(known, false) as i64); }
+        let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        self.atoms.push(SvAtom { row: normal.clone(), rel: SvRel::Eq });
+        self.definition.push(false);
+        self.known.insert(key, a);
+        let e = sv_lit(a, false);
+        if !self.uninterpreted.contains(nikaia_std::index::as_text(&x)) || !self.uninterpreted.contains(nikaia_std::index::as_text(&y)) {
+            let back = match sv_row_scale(&normal, -1) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let le = match self.atom(normal, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let ge = match self.atom(back, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let tied: Vec<Vec<u32>> = nikaia_std::block::List::from_array_in([vec![e ^ 1u32, u32::try_from(le).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))], vec![e ^ 1u32, u32::try_from(ge).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))], vec![e, u32::try_from(le).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) ^ 1u32, u32::try_from(ge).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) ^ 1u32]], nikaia_std::block::place::Block);
+            for clause in tied.iter() {
+                let mut sorted = clause.copy_owned();
+                sorted.sort();
+                self.clauses.push(sorted);
+            }
+        }
+        Some(e as i64)
     }
     pub(crate) fn single(&mut self, row: SvRow, strict: bool) -> Option<SvParts> {
         let l = match self.atom(row, strict) { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -1,0 +1,584 @@
+// packages/logic/src/sv_egraph.nika
+//
+// **The e-graph** (ADR-solver-euf-v1 D3): congruence closure over the
+// columns the reader made of uninterpreted applications and their
+// arguments, with explanations and an undo trail for the search.
+//
+// * **Nodes.** A node is a column; an application node also has its
+//   function and its argument nodes. Every node is in one class, a circular
+//   list of its members with a representative (`rep`) every member points
+//   to; a merge moves the smaller class into the larger one (Nieuwenhuis and
+//   Oliveras, Inf. Comput. 2007).
+// * **Congruence.** Per class the applications with an argument in it
+//   (`uses`); a signature table from a function and its arguments'
+//   representatives to an application. A merge looks up every use of the
+//   moved class under its new signature: an application found there in
+//   another class is merged with it, by congruence. Signatures are not
+//   removed when they go stale; a lookup checks the entry it finds.
+// * **Proof forest.** Every merge `a = b` adds the edge `a -> b` after
+//   turning `a`'s tree so `a` is its root; the edge carries the asserted
+//   literal or, for a congruence, `-1`. The explanation of `x = y` is the
+//   literals on the tree path between them, a congruence edge explained by
+//   its two applications' arguments in turn. The path between two nodes of
+//   one tree is unique, so the arguments of a congruence edge are joined by
+//   edges older than it and the explanation ends.
+// * **Equalities and disequalities.** An equality atom over two nodes is
+//   watched in the classes of its two sides: when they meet, the atom is
+//   implied. An asserted disequality is kept with both classes: a merge
+//   that joins its sides is a conflict.
+// * **Undo.** Every merge, signature entry and list growth is recorded on
+//   a trail; `undo_to` takes it back to a mark. A removed proof-forest edge
+//   leaves the turned edges as they are: the forest stays a forest of the
+//   same classes.
+
+use std::collections
+
+/// The e-graph's state.
+pub struct SvEgraph {
+	/// Per node: the function of an application or `-1`; where its
+	/// arguments start in `args` and how many.
+	func: Vec[i64],
+	arg_at: Vec[i64],
+	arg_len: Vec[i64],
+	args: Vec[i64],
+	/// Per node: its representative, the next member of its class, the
+	/// size of the class it represents.
+	rep: Vec[i64],
+	next: Vec[i64],
+	size: Vec[i64],
+	/// Per node: its proof-forest parent or `-1`, and the edge's literal
+	/// (`-1` a congruence).
+	pf_parent: Vec[i64],
+	pf_reason: Vec[i64],
+	/// Per representative: the applications with an argument in its class;
+	/// the watched equalities and the asserted disequalities with a side in
+	/// it.
+	uses: Vec[Vec[i64]],
+	eqs: Vec[Vec[i64]],
+	neqs: Vec[Vec[i64]],
+	/// Per watched equality: its atom and its sides.
+	eq_atom: Vec[i64],
+	eq_x: Vec[i64],
+	eq_y: Vec[i64],
+	/// Per asserted disequality: its literal and its sides.
+	neq_lit: Vec[i64],
+	neq_x: Vec[i64],
+	neq_y: Vec[i64],
+	sig: collections::BTreeMap[String, i64],
+	/// The trail: per entry its kind (`0` merge, `1` signature set, `2`
+	/// disequality added), and its operands: for a merge the moved and the
+	/// kept representative, the edge's child and the lengths of the kept
+	/// class's lists before; for a signature the entry it replaced (`-1`
+	/// none); for a disequality its classes (`-1` none kept) and the number
+	/// of disequalities before.
+	tr_kind: Vec[i64],
+	tr_a: Vec[i64],
+	tr_b: Vec[i64],
+	tr_c: Vec[i64],
+	tr_d: Vec[i64],
+	tr_e: Vec[i64],
+	tr_f: Vec[i64],
+	tr_g: Vec[i64],
+	tr_key: Vec[String],
+	/// Merges waiting: the two nodes and the edge's literal.
+	pend_a: Vec[i64],
+	pend_b: Vec[i64],
+	pend_r: Vec[i64],
+	/// The atoms the last merges implied, and a conflict: the disequality's
+	/// index, or `-1`.
+	pub implied: Vec[i64],
+	pub conflict: i64,
+	/// Marks for the explanation.
+	stamp: i64,
+	seen: Vec[i64],
+	/// What was done, counted.
+	pub merges: i64,
+	pub congruences: i64,
+}
+
+/// An e-graph with no node.
+pub fn sv_egraph() -> SvEgraph {
+	return SvEgraph {
+		func: [],
+		arg_at: [],
+		arg_len: [],
+		args: [],
+		rep: [],
+		next: [],
+		size: [],
+		pf_parent: [],
+		pf_reason: [],
+		uses: [],
+		eqs: [],
+		neqs: [],
+		eq_atom: [],
+		eq_x: [],
+		eq_y: [],
+		neq_lit: [],
+		neq_x: [],
+		neq_y: [],
+		sig: collections::BTreeMap(),
+		tr_kind: [],
+		tr_a: [],
+		tr_b: [],
+		tr_c: [],
+		tr_d: [],
+		tr_e: [],
+		tr_f: [],
+		tr_g: [],
+		tr_key: [],
+		pend_a: [],
+		pend_b: [],
+		pend_r: [],
+		implied: [],
+		conflict: -1,
+		stamp: 0,
+		seen: [],
+		merges: 0,
+		congruences: 0,
+	}
+}
+
+impl SvEgraph {
+	/// Adds a node: an application of `func` to `arg_nodes`, or a leaf
+	/// where `func` is `-1`. Its index is the number of nodes before it; an
+	/// application's arguments are nodes already there. Only at the start,
+	/// before any merge.
+	pub fn add_node(ref mut self, func: i64, arg_nodes: ref Vec[i64]) -> i64 {
+		let n = self.rep.len()
+		self.func.push(func)
+		self.arg_at.push(self.args.len())
+		self.arg_len.push(arg_nodes.len())
+		for a in arg_nodes {
+			self.args.push(a)
+		}
+		self.rep.push(n)
+		self.next.push(n)
+		self.size.push(1)
+		self.pf_parent.push(-1)
+		self.pf_reason.push(-1)
+		self.uses.push([])
+		self.eqs.push([])
+		self.neqs.push([])
+		self.seen.push(0)
+		if func >= 0 {
+			let key = self.signature(n)
+			let found = self.sig.get(key) ?? -1
+			if found >= 0 {
+				// The same function on the same arguments: one class from
+				// the start, by congruence.
+				self.pend_a.push(n)
+				self.pend_b.push(found)
+				self.pend_r.push(-1)
+			} else {
+				self.sig.insert(key, n)
+			}
+			let mut i = 0
+			while i < arg_nodes.len() {
+				let a = arg_nodes[i]
+				// Once per argument class.
+				let mut twice = false
+				let mut j = 0
+				while j < i {
+					if arg_nodes[j] == a {
+						twice = true
+					}
+					j += 1
+				}
+				if !twice {
+					self.uses[a].push(n)
+				}
+				i += 1
+			}
+		}
+		return n
+	}
+
+	/// Records a trail entry.
+	fn trail(ref mut self, kind: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, key: String) {
+		self.tr_kind.push(kind)
+		self.tr_a.push(a)
+		self.tr_b.push(b)
+		self.tr_c.push(c)
+		self.tr_d.push(d)
+		self.tr_e.push(e)
+		self.tr_f.push(f)
+		self.tr_g.push(g)
+		self.tr_key.push(key)
+	}
+
+	/// The number of nodes.
+	pub fn nodes(ref self) -> i64 {
+		return self.rep.len()
+	}
+
+	/// The representative of `x`'s class.
+	pub fn find(ref self, x: i64) -> i64 {
+		return self.rep[x]
+	}
+
+	/// The signature of application `p`: its function and its arguments'
+	/// representatives.
+	fn signature(ref self, p: i64) -> String {
+		let mut key = f"{self.func[p]}"
+		let at = self.arg_at[p]
+		for i in 0..<self.arg_len[p] {
+			key = key + f",{self.rep[self.args[at + i]]}"
+		}
+		return key
+	}
+
+	/// Watches the equality atom `atom` of nodes `x` and `y`: it is put in
+	/// `implied` once their classes meet (now, if they are one already).
+	pub fn watch_eq(ref mut self, atom: i64, x: i64, y: i64) {
+		let e = self.eq_atom.len()
+		self.eq_atom.push(atom)
+		self.eq_x.push(x)
+		self.eq_y.push(y)
+		if self.rep[x] == self.rep[y] {
+			self.implied.push(atom)
+			return
+		}
+		self.eqs[self.rep[x]].push(e)
+		self.eqs[self.rep[y]].push(e)
+	}
+
+	/// A mark of the trail, for `undo_to`.
+	pub fn mark(ref self) -> i64 {
+		return self.tr_kind.len()
+	}
+
+	/// Asserts `x = y` by literal `lit` and closes; `false` on a conflict
+	/// (`conflict` names the disequality). Implied atoms are added to
+	/// `implied`.
+	pub fn assert_eq(ref mut self, x: i64, y: i64, lit: i64) -> bool {
+		self.pend_a.push(x)
+		self.pend_b.push(y)
+		self.pend_r.push(lit)
+		return self.close()
+	}
+
+	/// Asserts `x != y` by literal `lit`; `false` where they are one class
+	/// already.
+	pub fn assert_neq(ref mut self, x: i64, y: i64, lit: i64) -> bool {
+		let d = self.neq_lit.len()
+		self.neq_lit.push(lit)
+		self.neq_x.push(x)
+		self.neq_y.push(y)
+		if self.rep[x] == self.rep[y] {
+			self.trail(2, -1, -1, d, 0, 0, 0, 0, "")
+			self.conflict = d
+			return false
+		}
+		let rx = self.rep[x]
+		let ry = self.rep[y]
+		self.neqs[rx].push(d)
+		self.neqs[ry].push(d)
+		self.trail(2, rx, ry, d, 0, 0, 0, 0, "")
+		return true
+	}
+
+	/// Runs the waiting merges; `false` on a conflict.
+	pub fn close(ref mut self) -> bool {
+		let mut k = 0
+		while k < self.pend_a.len() {
+			let a = self.pend_a[k]
+			let b = self.pend_b[k]
+			let r = self.pend_r[k]
+			k += 1
+			if self.rep[a] != self.rep[b] {
+				if !self.merge(a, b, r) {
+					self.pend_a.clear()
+					self.pend_b.clear()
+					self.pend_r.clear()
+					return false
+				}
+			}
+		}
+		self.pend_a.clear()
+		self.pend_b.clear()
+		self.pend_r.clear()
+		return true
+	}
+
+	/// Merges the classes of `a` and `b`, the edge `a -> b` by `r`.
+	fn merge(ref mut self, a0: i64, b0: i64, r: i64) -> bool {
+		self.merges += 1
+		if r < 0 {
+			self.congruences += 1
+		}
+		// The proof forest: `a0`'s tree turned so `a0` is its root, then
+		// the edge.
+		let mut prev = -1
+		let mut prev_r = -1
+		let mut x = a0
+		while x >= 0 {
+			let up = self.pf_parent[x]
+			let up_r = self.pf_reason[x]
+			self.pf_parent[x] = prev
+			self.pf_reason[x] = prev_r
+			prev = x
+			prev_r = up_r
+			x = up
+		}
+		self.pf_parent[a0] = b0
+		self.pf_reason[a0] = r
+		// The smaller class moves.
+		let mut ra = self.rep[a0]
+		let mut rb = self.rep[b0]
+		if self.size[ra] > self.size[rb] {
+			let t = ra
+			ra = rb
+			rb = t
+		}
+		// `ra` moves into `rb`. A disequality of the two is a conflict.
+		let mut conflict = -1
+		for d in self.neqs[ra] {
+			let other = if self.rep[self.neq_x[d]] == ra { self.neq_y[d] } else { self.neq_x[d] }
+			if self.rep[other] == rb {
+				conflict = d
+			}
+		}
+		let uses_len = self.uses[rb].len()
+		let eqs_len = self.eqs[rb].len()
+		let neqs_len = self.neqs[rb].len()
+		let mut m = ra
+		while true {
+			self.rep[m] = rb
+			m = self.next[m]
+			if m == ra {
+				break
+			}
+		}
+		let t = self.next[ra]
+		self.next[ra] = self.next[rb]
+		self.next[rb] = t
+		self.size[rb] += self.size[ra]
+		self.trail(0, ra, rb, a0, uses_len, eqs_len, neqs_len, b0, "")
+		if conflict >= 0 {
+			self.conflict = conflict
+			return false
+		}
+		// Walked by index: the loops add to the same lists (Part I 3.3).
+		let nn = self.neqs[ra].len()
+		for i in 0..<nn {
+			let d = self.neqs[ra][i]
+			self.neqs[rb].push(d)
+		}
+		let ne = self.eqs[ra].len()
+		for i in 0..<ne {
+			let e = self.eqs[ra][i]
+			let x = self.eq_x[e]
+			let y = self.eq_y[e]
+			if self.rep[x] == self.rep[y] {
+				self.implied.push(self.eq_atom[e])
+			} else {
+				self.eqs[rb].push(e)
+			}
+		}
+		let nu = self.uses[ra].len()
+		for i in 0..<nu {
+			let p = self.uses[ra][i]
+			let key = self.signature(p)
+			let q = self.sig.get(key) ?? -1
+			if q >= 0 && q != p && self.signature(q) == key {
+				if self.rep[q] != self.rep[p] {
+					self.pend_a.push(p)
+					self.pend_b.push(q)
+					self.pend_r.push(-1)
+				}
+			} else if q != p {
+				self.trail(1, q, 0, 0, 0, 0, 0, 0, key.clone())
+				self.sig.insert(key, p)
+			}
+			self.uses[rb].push(p)
+		}
+		return true
+	}
+
+	/// Takes the trail back to `at`.
+	pub fn undo_to(ref mut self, at: i64) {
+		self.conflict = -1
+		self.implied.clear()
+		while self.tr_kind.len() > at {
+			let k = self.tr_kind.len() - 1
+			let kind = self.tr_kind[k]
+			if kind == 0 {
+				let ra = self.tr_a[k]
+				let rb = self.tr_b[k]
+				let a0 = self.tr_c[k]
+				self.uses[rb].truncate(self.tr_d[k])
+				self.eqs[rb].truncate(self.tr_e[k])
+				self.neqs[rb].truncate(self.tr_f[k])
+				self.size[rb] -= self.size[ra]
+				let t = self.next[ra]
+				self.next[ra] = self.next[rb]
+				self.next[rb] = t
+				let mut m = ra
+				while true {
+					self.rep[m] = ra
+					m = self.next[m]
+					if m == ra {
+						break
+					}
+				}
+				// The edge of this merge, `a0 - b0`: a later merge that
+				// turned `a0`'s tree may have stored it at `b0`.
+				let b0 = self.tr_g[k]
+				if self.pf_parent[a0] == b0 {
+					self.pf_parent[a0] = -1
+					self.pf_reason[a0] = -1
+				} else {
+					self.pf_parent[b0] = -1
+					self.pf_reason[b0] = -1
+				}
+			} else if kind == 1 {
+				let q = self.tr_a[k]
+				let key = self.tr_key[k].clone()
+				if q >= 0 {
+					self.sig.insert(key, q)
+				} else {
+					self.sig.remove(key)
+				}
+			} else {
+				let ra = self.tr_a[k]
+				let rb = self.tr_b[k]
+				if ra >= 0 {
+					self.neqs[ra].pop()
+					self.neqs[rb].pop()
+				}
+				let d = self.tr_c[k]
+				self.neq_lit.truncate(d)
+				self.neq_x.truncate(d)
+				self.neq_y.truncate(d)
+			}
+			self.tr_kind.pop()
+			self.tr_a.pop()
+			self.tr_b.pop()
+			self.tr_c.pop()
+			self.tr_d.pop()
+			self.tr_e.pop()
+			self.tr_f.pop()
+			self.tr_g.pop()
+			self.tr_key.pop()
+		}
+	}
+
+	/// The asserted literals that put `x` and `y` in one class (they are),
+	/// each once.
+	pub fn explain(ref mut self, x: i64, y: i64) -> Vec[i64] {
+		let mut out: Vec[i64] = []
+		self.stamp += 1
+		let mut todo_a: Vec[i64] = [x]
+		let mut todo_b: Vec[i64] = [y]
+		while todo_a.len() > 0 {
+			let a = todo_a.pop() ?? 0
+			let b = todo_b.pop() ?? 0
+			if a == b {
+				continue
+			}
+			let c = self.common(a, b)
+			for side in [a, b] {
+				let mut n = side
+				while n != c {
+					let up = self.pf_parent[n]
+					// An edge is explained once: `seen[n]` marks the edge
+					// `n -> up` of this explanation.
+					if self.seen[n] != self.stamp {
+						self.seen[n] = self.stamp
+						let r = self.pf_reason[n]
+						if r >= 0 {
+							out.push(r)
+						} else {
+							let pa = self.arg_at[n]
+							let qa = self.arg_at[up]
+							for i in 0..<self.arg_len[n] {
+								todo_a.push(self.args[pa + i])
+								todo_b.push(self.args[qa + i])
+							}
+						}
+					}
+					n = up
+				}
+			}
+		}
+		return out
+	}
+
+	/// The nearest common ancestor of `a` and `b` in the proof forest.
+	fn common(ref self, a: i64, b: i64) -> i64 {
+		let mut path: Vec[i64] = []
+		let mut n = a
+		while n >= 0 {
+			path.push(n)
+			n = self.pf_parent[n]
+		}
+		let mut m = b
+		while m >= 0 {
+			if path.contains(m) {
+				return m
+			}
+			m = self.pf_parent[m]
+		}
+		return a
+	}
+
+	/// The literal and the sides of disequality `d`.
+	pub fn neq_of(ref self, d: i64) -> (i64, i64, i64) {
+		return (self.neq_lit[d], self.neq_x[d], self.neq_y[d])
+	}
+
+	/// The sides of watched equality atom number `e`.
+	pub fn eq_sides(ref self, e: i64) -> (i64, i64) {
+		return (self.eq_x[e], self.eq_y[e])
+	}
+}
+
+/// Literals as text, for the demo.
+fn sv_eg_text(xs: Vec[i64]) -> String {
+	let mut parts: Vec[String] = []
+	for x in xs {
+		parts.push(f"{x}")
+	}
+	return f"[{parts.join(", ")}]"
+}
+
+/// A walk through the e-graph for the tests: `f(a) = f(b)` follows from
+/// `a = b`, its explanation the one literal; a chain and a conflict.
+pub fn sv_egraph_demo() -> String {
+	let mut g = sv_egraph()
+	let a = g.add_node(-1, [])
+	let b = g.add_node(-1, [])
+	let c = g.add_node(-1, [])
+	let fa = g.add_node(0, [a])
+	let fb = g.add_node(0, [b])
+	let ffa = g.add_node(0, [fa])
+	let ffb = g.add_node(0, [fb])
+	let gab = g.add_node(1, [a, c])
+	let gbc = g.add_node(1, [b, c])
+	g.watch_eq(100, fa, fb)
+	g.watch_eq(101, ffa, ffb)
+	g.watch_eq(102, gab, gbc)
+	let mut out: Vec[String] = []
+	let m0 = g.mark()
+	out.push(f"f(a) = f(b) before: {g.find(fa) == g.find(fb)}")
+	let ok = g.assert_eq(a, b, 6)
+	out.push(f"a = b by literal 6: {ok}; f(a) = f(b): {g.find(fa) == g.find(fb)}; f(f(a)) = f(f(b)): {g.find(ffa) == g.find(ffb)}")
+	out.push(f"implied atoms: {sv_eg_text(g.implied)}")
+	out.push(f"explain f(a) = f(b): {sv_eg_text(g.explain(fa, fb))}")
+	out.push(f"explain f(f(a)) = f(f(b)): {sv_eg_text(g.explain(ffa, ffb))}")
+	g.undo_to(m0)
+	out.push(f"undone: f(a) = f(b): {g.find(fa) == g.find(fb)}")
+	// A chain a = c, c = b gives g(a, c) = g(b, c) through both literals.
+	let ok2 = g.assert_eq(a, c, 8) && g.assert_eq(c, b, 10)
+	out.push(f"a = c by 8, c = b by 10: {ok2}; explain g(a, c) = g(b, c): {sv_eg_text(g.explain(gab, gbc))}")
+	g.undo_to(m0)
+	// f(a) != f(b) asserted, then a = b: a conflict on the disequality.
+	let n1 = g.assert_neq(fa, fb, 13)
+	let ok3 = g.assert_eq(a, b, 6)
+	let (lit, dx, dy) = g.neq_of(g.conflict)
+	out.push(f"f(a) != f(b) by 13: {n1}; then a = b: {ok3}; conflict on {lit}, explained by {sv_eg_text(g.explain(dx, dy))}")
+	g.undo_to(m0)
+	out.push(f"undone: {g.assert_eq(a, b, 6)}")
+	return out.join("\n")
+}

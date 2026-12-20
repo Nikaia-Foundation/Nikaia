@@ -58,6 +58,11 @@
 //   them false are distinct and each has the other parity, and there are
 //   2^(k-1) of them for `k` atoms - every assignment of the other parity
 //   is forbidden.
+// * `EufClause(lits)`: the clause `lits`, true by congruence over the
+//   query's function applications (ADR-solver-euf-v1 D2): with the columns
+//   of every negated two-column equality merged, and closed under
+//   congruence, the columns of some positive two-column equality of `lits`
+//   are one class.
 //
 // The *book* (`SvBook`) is the log with what the checker will know when it
 // replays it - the atoms and every bound entry's bound - so an engine and
@@ -91,6 +96,17 @@ pub struct SvQuery {
 	reals: Vec[u32],
 	/// The XOR constraints, each over atoms (ADR-solver-xor-v1).
 	xors: Vec[SvXor],
+	/// The function applications, each once (ADR-solver-euf-v1 D1).
+	apps: Vec[SvApp],
+}
+
+/// A function application (ADR-solver-euf-v1 D1): the column `col` stands
+/// for function `func` applied to the columns `args`, in order. Two
+/// applications of one function to the same columns are one application.
+pub struct SvApp {
+	pub col: u32,
+	pub func: u32,
+	pub args: Vec[u32],
 }
 
 /// An XOR constraint (ADR-solver-xor-v1): the atoms `vars`, ascending and
@@ -187,6 +203,7 @@ pub enum SvStep {
 	XorSum(Vec[u32]),
 	XorClause(Vec[u32], Vec[u32]),
 	XorGather(Vec[u32], bool, Vec[u32]),
+	EufClause(Vec[u32]),
 }
 
 /// **The steps of a log, flat** (#4085): one list of numbers holds the
@@ -199,14 +216,15 @@ pub enum SvStep {
 /// as the `SvStep` it was pushed as, so the checker reads the same steps.
 pub struct SvSteps {
 	/// Per step its kind: `0` input, `1` learn, `2` delete, `3` XOR input,
-	/// `4` XOR sum, `5` XOR clause, `6` XOR gather, `7` one of `rich`.
+	/// `4` XOR sum, `5` XOR clause, `6` XOR gather, `7` one of `rich`, `8` a clause by congruence.
 	kinds: Vec[u8],
 	/// Per step, where its numbers start in `words`.
 	starts: Vec[i64],
 	/// The steps' numbers: an input, a deletion and an XOR input their one
 	/// id; a list its length, then its items; a learned clause its literals
 	/// and its hints as two lists, an XOR clause its literals and ids, an XOR
-	/// gather its atoms, its parity (`1` odd) and its ids.
+	/// gather its atoms, its parity (`1` odd) and its ids, a clause by
+	/// congruence its literals.
 	words: Vec[u32],
 	rich: Vec[SvStep],
 }
@@ -284,6 +302,10 @@ impl SvSteps {
 				self.words.push(if odd { 1 } else { 0 })
 				self.put(ids)
 			},
+			SvStep::EufClause(lits) => {
+				self.kinds.push(8)
+				self.put(lits)
+			},
 			else => {
 				self.kinds.push(7)
 				self.words.push(self.rich.len().checked_u32() ?? 0)
@@ -323,6 +345,10 @@ impl SvSteps {
 			let (vars, next) = self.got(s)
 			let (ids, _) = self.got(next + 1)
 			return SvStep::XorGather(vars, self.words[next] == 1, ids)
+		}
+		if k == 8 {
+			let (lits, _) = self.got(s)
+			return SvStep::EufClause(lits)
 		}
 		return self.rich[self.words[s] as i64].clone()
 	}
@@ -597,6 +623,11 @@ impl SvLog {
 		return self.add(SvStep::XorGather(vars, odd, ids), 1)
 	}
 
+	/// A clause by congruence (ADR-solver-euf-v1 D2).
+	fn euf_clause(ref mut self, lits: Vec[u32]) -> u32 {
+		return self.add(SvStep::EufClause(lits), 1)
+	}
+
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
 	}
@@ -672,6 +703,7 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::XorSum(_) => "xor sum",
 		SvStep::XorClause(_, _) => "xor clause",
 		SvStep::XorGather(_, _, _) => "xor gather",
+		SvStep::EufClause(_) => "euf clause",
 	}
 }
 

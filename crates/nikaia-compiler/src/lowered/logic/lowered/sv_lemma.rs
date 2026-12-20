@@ -29,7 +29,7 @@ pub(crate) fn sv_lv(arena: &mut TermArena, rel: &'static str, name: &str, a: &Sv
     sv_la(arena, rel, &match sv_lm_c(&sv_int(1), name, &minus) { Some(__nikaia_value) => __nikaia_value, None => return None })
 }
 
-pub(crate) fn sv_lvv(arena: &mut TermArena, rel: &'static str, x: &str, y: &str) -> Option<i64> {
+pub(crate) fn sv_lvv(arena: &mut TermArena, rel: &str, x: &str, y: &str) -> Option<i64> {
     let d = match sv_lin_sub(&sv_lin_var(x), &sv_lin_var(y)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     sv_la(arena, rel, &d)
 }

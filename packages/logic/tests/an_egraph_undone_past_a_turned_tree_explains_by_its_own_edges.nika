@@ -1,0 +1,39 @@
+// ADR-solver-euf-v1 D3: a merge turns the proof tree of its first node, so
+// an earlier edge `a -> b` can end up stored as `b -> a`. Undoing the
+// earlier merge then cuts that edge wherever it is stored, and a later
+// explanation reads only the edges that are still asserted.
+use logic
+
+fn lits(xs: Vec[i64]) -> String {
+    let mut out = ""
+    for x in xs {
+        if !out.is_empty() {
+            out = out + " "
+        }
+        out = out + f"{x}"
+    }
+    out
+}
+
+fn main() throws {
+    let mut g = logic::sv_egraph()
+    let a = g.add_node(-1, [])
+    let b = g.add_node(-1, [])
+    let c = g.add_node(-1, [])
+    let start = g.mark()
+    println(f"a = b by 1: {g.assert_eq(a, b, 1)}")
+    let one = g.mark()
+    // `a` is the first node: its tree is turned, `a -> b` becomes `b -> a`.
+    println(f"a = c by 2: {g.assert_eq(a, c, 2)}")
+    g.undo_to(one)
+    g.undo_to(start)
+    println(f"undone: a = b {g.find(a) == g.find(b)}, a = c {g.find(a) == g.find(c)}")
+    println(f"b = c by 3: {g.assert_eq(b, c, 3)}")
+    println(f"a = c by 4: {g.assert_eq(a, c, 4)}")
+    let mut why = g.explain(a, b)
+    why.sort()
+    println(f"explain a = b: {lits(why)}")
+    let mut why_bc = g.explain(b, c)
+    why_bc.sort()
+    println(f"explain b = c: {lits(why_bc)}")
+}

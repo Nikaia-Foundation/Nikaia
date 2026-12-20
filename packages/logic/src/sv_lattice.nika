@@ -488,6 +488,7 @@ fn sv_lattice_test_run(
 		columns: n.checked_u32() ?? return "too wide",
 		reals: [],
 		xors: [],
+		apps: [],
 	}
 	let mut book = sv_book(query) ?? return "no book"
 	let mut hints: Vec[u32] = []
@@ -614,7 +615,7 @@ test "the stage reads the unit equalities of a query" {
 		clauses.push([sv_lit(a, false)])
 		a += 1
 	}
-	let query = SvQuery { atoms: atoms, clauses: clauses, columns: 3, reals: [], xors: [] }
+	let query = SvQuery { atoms: atoms, clauses: clauses, columns: 3, reals: [], xors: [], apps: [] }
 	let rows = sv_lattice_equalities(query)
 	assert(rows.len() == 2)
 }

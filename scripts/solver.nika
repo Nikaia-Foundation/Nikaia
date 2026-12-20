@@ -34,8 +34,9 @@
 //
 // `fetch` (#1338 item 2) builds the SMT-LIB set: it clones each source of
 // `solver_sources` at its fixed commit into `DIR/.sources/` (default DIR
-// `target/smtlib`) and copies its single-query QF_LIA and QF_LRA files with a
-// status, at most 1 MiB each, into `DIR/qflia/FAMILY/` and `DIR/qflra/FAMILY/`
+// `target/smtlib`) and copies its single-query files with a status, at most
+// 1 MiB each, of QF_LIA, QF_LRA, QF_UF, QF_UFLIA, QF_AX and QF_ALIA into
+// `DIR/qflia/FAMILY/`, `DIR/qflra/FAMILY/` and so on (`solver_fetch_logics`)
 // (`tests/solver/SOURCES.md`). `sample` takes N files per logic (default 25)
 // of at most 64 KiB, at even steps of the sorted list, into OUT: the CI
 // sample `tests/solver/sample`.
@@ -1583,7 +1584,7 @@ fn solver_sources() -> Vec[SolverSource] {
 			name: "seeds",
 			url: "https://github.com/testsmt/semantic-fusion-seeds",
 			commit: "93029d5e832fbba80dcda7e6032e60fbc861ed39",
-			paths: ["QF_LIA/*", "QF_LRA/*"],
+			paths: ["QF_LIA/*", "QF_LRA/*", "QF_AX/*", "QF_ALIA/*"],
 		},
 		SolverSource {
 			name: "smtlib-2022",
@@ -1598,7 +1599,12 @@ fn solver_sources() -> Vec[SolverSource] {
 			name: "smtlib-2023",
 			url: "https://github.com/SMT-LIB/benchmark-submission-2023",
 			commit: "7f993a017850ba547c6ea19a1bf3b54adf54a449",
-			paths: ["non-incremental/QF_LIA/*", "non-incremental/QF_LRA/*"],
+			paths: [
+				"non-incremental/QF_LIA/*",
+				"non-incremental/QF_LRA/*",
+				"non-incremental/QF_UFLIA/*",
+				"non-incremental/QF_ALIA/*",
+			],
 		},
 		SolverSource {
 			name: "smtlib-2024",
@@ -1610,7 +1616,13 @@ fn solver_sources() -> Vec[SolverSource] {
 			name: "z3test",
 			url: "https://github.com/Z3Prover/z3test",
 			commit: "b09a2011aabe656b4a4f22c3bf13c883563fa8e1",
-			paths: ["regressions/smtlib-sample/QF_LIA/*", "regressions/smtlib-sample/QF_LRA/*"],
+			paths: [
+				"regressions/smtlib-sample/QF_LIA/*",
+				"regressions/smtlib-sample/QF_LRA/*",
+				"regressions/smtlib-sample/QF_UF/*",
+				"regressions/smtlib-sample/QF_UFLIA/*",
+				"regressions/smtlib-sample/QF_AX/*",
+			],
 		},
 		// Pseudo-Boolean rows (#4018): SMT-LIB 2025's `pb2010` and
 		// `pidgeons` files, kept unchanged in vik's corpus.
@@ -1667,8 +1679,8 @@ fn solver_checkout(s: SolverSource, clone: String) throws {
 	solver_git(clone.clone(), ["checkout", "-q", s.commit.clone()])
 }
 
-// Why a file is not taken, or `""` where it is: its logic must be QF_LIA or
-// QF_LRA, it must ask one `check-sat` and nothing incremental, state its
+// Why a file is not taken, or `""` where it is: its logic must be one of
+// `solver_fetch_logics`, it must ask one `check-sat` and nothing incremental, state its
 // status (the size is judged before the file is read).
 fn solver_refusal(source: String) -> String {
 	if source.contains("(push")
@@ -1680,11 +1692,19 @@ fn solver_refusal(source: String) -> String {
 	return ""
 }
 
-// The set's directory a file goes into: `qflia` or `qflra`, `""` for any other
-// logic.
+// The logics `fetch` takes, as their directories: linear arithmetic (#1338),
+// uninterpreted functions alone and with integers (#3895), arrays alone and
+// with integers (#3897).
+fn solver_fetch_logics() -> Vec[String] {
+	return ["qflia", "qflra", "qfuf", "qfuflia", "qfax", "qfalia"]
+}
+
+// The set's directory a file goes into: one of `solver_fetch_logics`, `""`
+// for any other logic.
 fn solver_logic_dir(source: String) -> String {
-	if source.contains("(set-logic QF_LIA)") { return "qflia" }
-	if source.contains("(set-logic QF_LRA)") { return "qflra" }
+	for logic in solver_fetch_logics() {
+		if source.contains(f"(set-logic {solver_logic(logic)})") { return logic }
+	}
 	return ""
 }
 
@@ -1709,14 +1729,15 @@ fn solver_fetch(args: Vec[String]) throws {
 		> 0 { args[0].trim_end_matches("/") } else { "target/smtlib" }
 	solver_below(dir)
 	let here = fs::Root::Dir(".")
-	for logic in ["qflia", "qflra"] {
+	let logics = solver_fetch_logics()
+	for logic in logics {
 		if fs::exists(f"{dir}/{logic}", here) {
 			fs::remove(f"{dir}/{logic}", here; recursive: true)
 		}
 	}
 	let mut seen: Vec[String] = []
-	let mut lia = 0
-	let mut lra = 0
+	let mut counts: Vec[i64] = []
+	for _ in logics { counts.push(0) }
 	for s in solver_sources() {
 		let clone = f"{dir}/.sources/{s.name}"
 		solver_checkout(s, clone)
@@ -1740,7 +1761,7 @@ fn solver_fetch(args: Vec[String]) throws {
 				> solver_fetch_limit() { "" } else {
 				fs::read_to_string(full, here)
 			}
-			let logic = solver_logic_dir(text.clone())
+			let logic = solver_logic_dir(text)
 			let why = if size
 				> solver_fetch_limit() { "over 1 MiB" } else if logic
 				== "" {
@@ -1757,7 +1778,9 @@ fn solver_fetch(args: Vec[String]) throws {
 			fs::create_dir(f"{dir}/{logic}/{family}", here; recursive: true)
 			fs::copy(full, f"{dir}/{logic}/{family}/{name}", here)
 			taken += 1
-			if logic == "qflia" { lia += 1 } else { lra += 1 }
+			for i in 0..<logics.len() {
+				if logics[i] == logic { counts[i] += 1 }
+			}
 		}
 		let mut kinds: Vec[String] = []
 		for r in reasons {
@@ -1774,7 +1797,9 @@ fn solver_fetch(args: Vec[String]) throws {
 		let note = if skipped.len() > 0 { f", left out: {skipped.join(", ")}" } else { "" }
 		println(f"{s.name} at {s.commit}: {taken} taken{note}")
 	}
-	println(f"{dir}: qflia {lia} files, qflra {lra} files")
+	let mut totals: Vec[String] = []
+	for i in 0..<logics.len() { totals.push(f"{logics[i]} {counts[i]} files") }
+	println(f"{dir}: {totals.join(", ")}")
 }
 
 // The fixed sample CI runs (#1338): `n` files of each logic of the fetched

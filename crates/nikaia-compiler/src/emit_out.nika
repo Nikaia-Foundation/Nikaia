@@ -132,7 +132,9 @@ impl EmitOut {
 	/// **Brackets around a `*` read that wrap all the text from `start`**
 	/// are taken off (#3802): `(*r.pattern)` as a whole `match` subject is
 	/// rustc's `unused_parens`, where `*r.pattern` reads the same place. The
-	/// map moves along.
+	/// map moves along. **A tuple that starts with a `*` read keeps them**:
+	/// `(*(&xs[i]) == "a", v)` without them is two subjects, which rustc
+	/// refuses.
 	fn unwrap_deref_from(ref mut self, start: i64) {
 		let text: String = self.buf.bytes[start..].text() catch { return }
 		if !text.starts_with("(*") || !text.ends_with(")") {
@@ -142,6 +144,9 @@ impl EmitOut {
 		let mut at = 0
 		for b in text.bytes() {
 			at += 1
+			if b as i64 == 44 && depth == 1 {
+				return
+			}
 			if b as i64 == 40 {
 				depth += 1
 			}
