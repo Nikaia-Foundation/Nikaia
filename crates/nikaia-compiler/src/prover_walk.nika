@@ -7832,7 +7832,10 @@ fn prover_raw_sink(
 			ask,
 			written_of,
 		)
-	} else if callee == "process::run" && !args.is_empty() {
+	} else if (callee == "process::run" || callee == "process::command") && !args.is_empty() {
+		// ADR-process-command-v1 D5: `process::command(program, args)` names
+		// a program and its arguments as `process::run` does, and each step
+		// of a joined command is one such call.
 		let mut parts: Vec[Expr] = []
 		raw_sink_parts(args[0], holes_of, parts)
 		// D14: a guarded name joined after a clean part names a file inside
@@ -7845,7 +7848,9 @@ fn prover_raw_sink(
 		let sink = ParamSink {
 			index: -1,
 			kind: "program",
-			sink: "the program `process::run` runs",
+			sink: if callee == "process::run" { "the program `process::run` runs" } else {
+				f"the program `{callee}` names"
+			},
 			operation: "",
 			root_part: false,
 			guard: guard,
@@ -7873,6 +7878,7 @@ fn prover_raw_sink(
 				walk,
 				args[1],
 				"",
+				callee,
 				span,
 				scope,
 				at,
@@ -7884,10 +7890,12 @@ fn prover_raw_sink(
 				written_of,
 			)
 		}
-	} else if callee == "process::Stream::File" && !args.is_empty() {
+	} else if raw_sink_process_file(callee) && !args.is_empty() {
 		// ADR-243 D11: the file a child's stream goes to is opened by this
 		// program for writing, under no root, so it may name any file, as a
-		// path under `fs::Root::Anywhere` (ADR-raw-sinks-1 D11, D14).
+		// path under `fs::Root::Anywhere` (ADR-raw-sinks-1 D11, D14); so is
+		// a file it appends to, copies it into or reads its input from
+		// (ADR-process-command-v1 D2, D5).
 		let mut parts: Vec[Expr] = []
 		raw_sink_parts(args[0], holes_of, parts)
 		let mut guard = String()
@@ -7897,8 +7905,14 @@ fn prover_raw_sink(
 		let sink = ParamSink {
 			index: -1,
 			kind: "path",
-			sink: "the file `process::Stream::File` opens for a program's output, which may name any file",
-			operation: "write",
+			sink: if callee == "process::Input::File" {
+				f"the file `{callee}` opens for a program's input, which may name any file"
+			} else if callee == "process::Stream::Tee" {
+				f"the file `{callee}` opens for a copy of a program's output, which may name any file"
+			} else {
+				f"the file `{callee}` opens for a program's output, which may name any file"
+			},
+			operation: if callee == "process::Input::File" { "read" } else { "write" },
 			root_part: false,
 			guard: guard,
 			stated: false,
@@ -8157,6 +8171,7 @@ fn raw_sink_through(
 				walk,
 				all[sink.index],
 				f", through `{callee}`",
+				raw_sink_runner(sink.operation),
 				span,
 				scope,
 				at,
@@ -8941,7 +8956,7 @@ fn raw_sink_part(
 		words,
 	) {
 		kind = "element"
-		shown = "`process::run` through the elements of it that start an argument, which the program may read as an option"
+		shown = f"`{raw_sink_runner(sink.operation)}` through the elements of it that start an argument, which the program may read as an option"
 	}
 	let carried = ParamSink {
 		index: index,
@@ -9246,6 +9261,7 @@ fn raw_sink_options(
 	mut walk: ProverWalk,
 	list: ref Expr,
 	through: ref String,
+	runner: ref String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9262,6 +9278,7 @@ fn raw_sink_options(
 				walk,
 				items,
 				through,
+				runner,
 				span,
 				scope,
 				at,
@@ -9300,6 +9317,7 @@ fn raw_sink_options(
 					walk,
 					carried,
 					through,
+					runner,
 					span,
 					scope,
 					at,
@@ -9318,8 +9336,8 @@ fn raw_sink_options(
 			let sink = ParamSink {
 				index: -1,
 				kind: "options",
-				sink: "the arguments of `process::run`, each of which the program may read as an option",
-				operation: "",
+				sink: f"the arguments of `{runner}`, each of which the program may read as an option",
+				operation: raw_sink_runner_kept(runner),
 				root_part: false,
 				guard: "",
 				stated: false,
@@ -9350,6 +9368,35 @@ fn raw_sink_options(
 	}
 }
 
+/// **A file a program's stream is opened on** (ADR-243 D11,
+/// ADR-process-command-v1 D2): written by `Stream::File`, `Append` and
+/// `Tee`, read by `Input::File`.
+fn raw_sink_process_file(callee: ref String) -> bool sync {
+	return callee == "process::Stream::File"
+		|| callee == "process::Stream::Append"
+		|| callee == "process::Stream::Tee"
+		|| callee == "process::Input::File"
+}
+
+/// **The function that starts a program, kept by an argument sink**
+/// (ADR-process-command-v1 D5): a sink of kind `options`, `option` or
+/// `element` keeps it in `operation`, which only a path's reads, `""` for
+/// `process::run`, so a carried sink names the call it reaches.
+fn raw_sink_runner(operation: ref String) -> String sync {
+	if operation.is_empty() {
+		return "process::run"
+	}
+	return operation.clone()
+}
+
+/// What an argument sink keeps of `runner` (`raw_sink_runner`).
+fn raw_sink_runner_kept(runner: ref String) -> String sync {
+	if runner == "process::run" {
+		return ""
+	}
+	return runner.clone()
+}
+
 /// **The items of a list that fills the arguments of `process::run`, each
 /// judged by the part it starts with** (ADR-raw-sinks-1 D18 item 1,
 /// `raw_sink_options`): the items of a list literal there, or the values
@@ -9358,6 +9405,7 @@ fn raw_sink_option_items(
 	mut walk: ProverWalk,
 	items: ref Vec[Expr],
 	through: ref String,
+	runner: ref String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9371,8 +9419,8 @@ fn raw_sink_option_items(
 	let sink = ParamSink {
 		index: -1,
 		kind: "option",
-		sink: "the start of an argument of `process::run`, which the program may read as an option",
-		operation: "",
+		sink: f"the start of an argument of `{runner}`, which the program may read as an option",
+		operation: raw_sink_runner_kept(runner),
 		root_part: false,
 		guard: "process::is_operand",
 		stated: false,
@@ -9391,6 +9439,7 @@ fn raw_sink_option_items(
 				walk,
 				carried,
 				through,
+				runner,
 				span,
 				scope,
 				at,
