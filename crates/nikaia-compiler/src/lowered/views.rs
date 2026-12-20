@@ -246,6 +246,7 @@ pub(crate) fn of_what(subject: Option<&str>, function: &str) -> String {
 pub(crate) fn package_borrowing_types(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut borrowing = borrowing_types(asked.names, items);
     for (name, described) in asked.own.types.iter() { if !described.tethered.is_empty() { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, described) in asked.library.types.iter() { if !described.tethered.is_empty() { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
     borrowing
 }
 

@@ -469,6 +469,14 @@ fn package_borrowing_types(
 			borrowing.insert(name.clone())
 		}
 	}
+	// **A dependency's type that holds a view** counts as well: a literal
+	// of `lib::V { p: self.p }` handed back points into `self`, or the
+	// result is widened to `'static` and rustc refuses it.
+	for (name, described) in asked.library.types {
+		if described.tethered.len() > 0 {
+			borrowing.insert(name.clone())
+		}
+	}
 	return borrowing
 }
 
