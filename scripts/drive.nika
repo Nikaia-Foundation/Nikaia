@@ -24,7 +24,9 @@
 // <area> empty, skipped`); every area empty escalates. Before each cycle the open
 // issues labelled `ready` and the area's name, without `wip`, are appended to
 // DIR/batch.txt as `#N` (`QUEUED #N <area>`, drive_queue; one a commit on
-// develop already `Fixes`: `SKIPPED #N fixed on develop`). Every issue a
+// develop already `Fixes`: `SKIPPED #N fixed on develop`; a wait on an issue
+// whose `Fixes` is on the lane's own queue or HEAD is met: `MET #M on
+// queue/<lane> (<sha8>)`, drive_met_on_queue, #4277). Every issue a
 // batch holds without a run yet carries the label `queued` beside `ready`
 // (`QUEUED-FLAG +#N`); the label goes when no batch holds it any more or a
 // run sets `wip` (`QUEUED-FLAG -#N`, drive_queued_sync). A run on issue N
@@ -42,7 +44,7 @@
 // `--focus-next FILE [SKIPPED...]`, `--focus-log DIR AREA BRIEF...` (the
 // block's comment), `--focus-issue FILE NAME|DIR...`, `--blocks DIR`,
 // `--found DIR BRIEF` (drive_found), `--queue-add N...` (drive_queue_add, BATCH on stdin),
-// `--fixed-in N...` (drive_fixed_in) and `--closes-in` (drive_closes_in), LOG on stdin, `--queue-trust LIST` (drive_untrusted_lines, each with its comment), `--queue-plan LIST [OPEN...]`
+// `--fixed-in N...` (drive_fixed_in) and `--closes-in` (drive_closes_in), LOG on stdin, `--queue-trust LIST` (drive_untrusted_lines, each with its comment), `--queue-met DIR N...` (drive_met_on_queue, the waits lane DIR's own line meets), `--queue-plan LIST [OPEN...]`
 // (drive_queue_plan: LIST in drive_queue's `=== #N ===` record form, OPEN the
 // dependencies taken as open), `--queue-check LIST [OPEN...]` (the same with
 // the form check, scripts/issue-check.nika, OPEN the issues taken as open,
@@ -6833,7 +6835,7 @@ fn drive_queue_prune(dir: String) throws {
 			for m in waits.clone() {
 				if m != n && drive_issue_open(m) { held.push(m) }
 			}
-			held = drive_not_fixed_on_develop(held)
+			held = drive_not_met_on_queue(dir, drive_not_fixed_on_develop(held))
 			let line = drive_waits_line(n, held.clone(), held.clone())
 			if line != "" {
 				drive_report_aside(dir, f"{name}.md", held)
@@ -6865,7 +6867,7 @@ fn drive_queue_prune(dir: String) throws {
 				if drive_issue_open(m) { open.push(m) }
 			}
 		}
-		open = drive_not_fixed_on_develop(open)
+		open = drive_not_met_on_queue(dir, drive_not_fixed_on_develop(open))
 		let line = drive_waits_line(n, open.clone(), open)
 		if line != "" {
 			blocked.push(tag)
@@ -6892,6 +6894,77 @@ fn drive_queue_prune(dir: String) throws {
 	for (n, tag) in waiting.iter().zip(waiting_tags.iter()) {
 		if fixed.contains(n.clone()) { drive_log(f"DROPPED {tag} fixed on develop") }
 	}
+}
+
+// The waits among NUMBERS that lane DIR's own line already meets (#4277;
+// owner, 2026-12-20, option A): an issue counts as done for its lane once its
+// fixing commit is on the lane's queue, so a dependant in the same lane runs
+// without waiting a whole integration round for develop. Met is a wait whose
+// `Fixes #M` line (drive_fixed_in, a newer `Reopens #M` takes it back) is in
+// a commit reachable from `origin/queue/<lane>` (drive_queue_lane) or, outside
+// the integrator, from HEAD, and not from `origin/develop`; another lane's
+// `queue/<other>` meets nothing until the red lane integrates it, and the
+// integrator's HEAD holds the queues it merges, so it counts only its own ref.
+// The pairs of the number and the sha8 of the commit that fixes it.
+fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)] throws {
+	let mut out: Vec[(String, String)] = []
+	if numbers.len() == 0 { return out }
+	let mut args: Vec[String] = ["log", "--format=commit-on-lane %H%n%B", "--grep=^Fixes ", "--grep=^Reopens "]
+	let queue = f"origin/queue/{drive_queue_lane(dir)}"
+	let mut tips = 0
+	if process::run("git", ["rev-parse", "--verify", "-q", queue + "^{commit}"]).ok {
+		args.push(queue)
+		tips = tips + 1
+	}
+	if !drive_integrates() {
+		args.push("HEAD")
+		tips = tips + 1
+	}
+	if tips == 0 { return out }
+	args.push("^origin/develop")
+	let got = process::run("git", args)
+	if !got.ok { return out }
+	let mut sha = String()
+	let mut decided: Vec[String] = []
+	for l in got.stdout.split("\n") {
+		let line = l.trim().clone()
+		if line.starts_with("commit-on-lane ") {
+			sha = drive_short((line.strip_prefix("commit-on-lane ") ?? "").clone())
+			continue
+		}
+		let fixes = line.starts_with("Fixes ")
+		if !fixes && !line.starts_with("Reopens ") { continue }
+		for w in line.replace(",", " ").split(" ") {
+			let n = (w.trim().strip_prefix("#") ?? "").clone()
+			if n == "" || decided.contains(n.clone()) { continue }
+			decided.push(n.clone())
+			if fixes && numbers.contains(n.clone()) { out.push((n, sha.clone())) }
+		}
+	}
+	return out
+}
+
+// NUMBERS without the waits lane DIR's own queue meets (drive_met_on_queue),
+// logging `MET #M on queue/<lane> (<sha8>)` for each, once per batch log: M
+// stays open until its commit reaches develop, where the driver closes it.
+fn drive_not_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[String] throws {
+	let met = drive_met_on_queue(dir, numbers)
+	if met.len() == 0 { return numbers }
+	let lane = drive_queue_lane(dir)
+	let log = drive_log_path()
+	let mut logged = String()
+	if log != "" { logged = drive_read(log) }
+	let mut done: Vec[String] = []
+	for (m, sha) in met {
+		done.push(m.clone())
+		let line = f"MET #{m} on queue/{lane} ({sha})"
+		if !logged.contains(line.clone()) { drive_log(line) }
+	}
+	let mut out: Vec[String] = []
+	for m in numbers {
+		if !done.contains(m.clone()) { out.push(m.clone()) }
+	}
+	return out
 }
 
 // NUMBERS without those a commit on `develop` finishes (drive_fixed_on_develop):
@@ -7558,7 +7631,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 			if !waits.contains(m.clone()) && drive_issue_open(m) { waits.push(m) }
 		}
 	}
-	waits = drive_not_fixed_on_develop(waits)
+	waits = drive_not_met_on_queue(dir, drive_not_fixed_on_develop(waits))
 	let fixed = drive_fixed_on_develop(open)
 	let mut numbers: Vec[String] = []
 	let bodies: Vec[(String, String)] = drive_queue_records(list)
@@ -8221,6 +8294,14 @@ fn main() throws {
 			i += 1
 		}
 		println(drive_fixed_in(drive_stdin(), numbers).join(" "))
+		return
+	}
+	if args.len() >= 3 && args[1] == "--queue-met" {
+		let mut numbers: Vec[String] = []
+		for k in 3..<args.len() { numbers.push(args[k].clone()) }
+		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+			println(f"MET #{m} on queue/{drive_queue_lane(args[2].clone())} ({sha})")
+		}
 		return
 	}
 	if args.len() == 3 && args[1] == "--queue-trust" {
