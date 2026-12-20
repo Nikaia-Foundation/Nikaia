@@ -239,8 +239,9 @@ pub(crate) fn fix_text_by_ref(shown: &Shown, source: &str) -> Option<CheckEdit> 
     let text = match fix_cut(source, within.start as i64, within.end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let pieces: Vec<&str> = text.split("ref String").collect::<Vec<_>>();
     if pieces.len() != 2 { return None; }
-    let at = within.start + u32::try_from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
-    Some(CheckEdit { span: Span { start: at, end: at + 4u32 }, text: String::from(""), also: vec![] })
+    let at = match within.start.checked_add(u32::try_from((*unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }).as_bytes().len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let end = match at.checked_add(4u32) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(CheckEdit { span: Span { start: at, end }, text: String::from(""), also: vec![] })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
