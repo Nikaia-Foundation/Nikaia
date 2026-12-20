@@ -427,7 +427,7 @@ impl EmitState {
 				&& emit_filled_at_once(
 					world,
 					self.own_contracts,
-					self.own_methods,
+					world.own_methods,
 					block.stmts[i].node,
 					block.stmts[i + 1].node,
 				) {

@@ -47,6 +47,7 @@ use nikaia_compiler::check_state::{CheckState, CheckWorld};
 use nikaia_compiler::check_walked;
 use nikaia_compiler::check_widen::{self};
 use nikaia_compiler::parsed_view::ParsedView;
+use nikaia_compiler::ty::MethodIndex;
 
 /// A finding's code as the `&'static str` the compiler's tables and its tests
 /// compare: each code is kept once for the life of the process.
@@ -275,14 +276,7 @@ pub fn check_against_in<'a>(
     // **The steps after the walk** (#4161): their order is
     // `project_check_finished`'s; they come before the dump, which writes
     // only a program the check accepted (#705).
-    finish(
-        parsed,
-        beside,
-        own,
-        library,
-        package.map(|facts| &facts.results),
-        &mut checked,
-    );
+    finish(parsed, beside, own, library, package, &mut checked);
     if beside.is_empty() && modules.is_empty() {
         dump_accepted(parsed, &checked);
     }
@@ -414,14 +408,14 @@ fn walked<'a>(
         .iter()
         .position(|other| std::ptr::eq(*other, parsed))
         .map_or(-1, |at| at as i64);
-    let own_methods = nikaia_compiler::ty::method_index(own);
-    let library_methods = nikaia_compiler::ty::method_index(library);
+    let mut built = None;
+    let (own_methods, library_methods) = method_indexes(package, own, library, &mut built);
     let world = CheckWorld {
         words: &parsed.interner,
         own,
         library,
-        own_methods: &own_methods,
-        library_methods: &library_methods,
+        own_methods,
+        library_methods,
         here: parsed_view_of(parsed),
         parts_beside: nikaia_compiler::check_copies::check_parts_beside(&views, here_at),
         beside: views,
@@ -463,6 +457,26 @@ fn walked<'a>(
         check_walked::check_walked_walk(state, world, host, host, harvesting, computes)
     });
     finished(checker)
+}
+
+/// **The ledgers' method indexes** (#4388): the package's, which it made once
+/// for all its files, else built here into `built`, which the caller holds.
+fn method_indexes<'a>(
+    package: Option<&'a PackageFacts>,
+    own: &Ledger,
+    library: &Ledger,
+    built: &'a mut Option<(MethodIndex, MethodIndex)>,
+) -> (&'a MethodIndex, &'a MethodIndex) {
+    match package {
+        Some(facts) => (&facts.own_methods, &facts.library_methods),
+        None => {
+            let (own_methods, library_methods) = built.insert((
+                nikaia_compiler::ty::method_index(own),
+                nikaia_compiler::ty::method_index(library),
+            ));
+            (own_methods, library_methods)
+        }
+    }
 }
 
 /// What the walk found: the state's findings go into the table the emitter reads.
@@ -851,16 +865,23 @@ fn finish(
     beside: &[&Parsed],
     own: &Ledger,
     library: &Ledger,
-    results: Option<&nikaia_compiler::views::ResultPackage>,
+    // The package's facts: its result sources and its method indexes (#4388).
+    package: Option<&PackageFacts>,
     checked: &mut Checked,
 ) {
     let findings = std::mem::take(&mut checked.findings);
+    let mut built = None;
+    let (own_methods, library_methods) = method_indexes(package, own, library, &mut built);
     let host = Finishing {
         parsed,
         beside,
         own,
         library,
-        results,
+        results: package.map(|facts| &facts.results),
+        indexes: nikaia_compiler::keeps::KeepsIndexes {
+            own: own_methods,
+            library: library_methods,
+        },
         facts: &checked.facts,
         methods: &checked.methods,
     };
@@ -879,6 +900,8 @@ struct Finishing<'a> {
     own: &'a Ledger,
     library: &'a Ledger,
     results: Option<&'a nikaia_compiler::views::ResultPackage>,
+    // The ledgers' method indexes, the package's where it made them (#4388).
+    indexes: nikaia_compiler::keeps::KeepsIndexes<'a, 'a>,
     facts: &'a CheckFacts,
     methods: &'a BTreeMap<String, MethodCalls>,
 }
@@ -893,17 +916,12 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             .iter()
             .map(|other| parsed_view_of(other))
             .collect();
-        let own_methods = nikaia_compiler::ty::method_index(self.own);
-        let library_methods = nikaia_compiler::ty::method_index(self.library);
         nikaia_compiler::check_keep_marks::keep_marks_check(
             &view,
             &others,
             self.own,
             self.library,
-            &nikaia_compiler::keeps::KeepsIndexes {
-                own: &own_methods,
-                library: &library_methods,
-            },
+            &self.indexes,
             self.methods,
             &mut |expr: &Expr| crate::emit::literal_expressions(self.parsed, expr),
         )
@@ -921,8 +939,6 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
         }
         units.extend(self.beside.iter().copied());
         let views: Vec<_> = units.iter().map(|unit| parsed_view_of(unit)).collect();
-        let own_methods = nikaia_compiler::ty::method_index(self.own);
-        let library_methods = nikaia_compiler::ty::method_index(self.library);
         nikaia_compiler::check_keep_marks::keep_marks_sites(
             findings,
             &self.facts.kept_by_calls,
@@ -930,10 +946,7 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
             here_at.map_or(0, |at| at as i64),
             self.own,
             self.library,
-            &nikaia_compiler::keeps::KeepsIndexes {
-                own: &own_methods,
-                library: &library_methods,
-            },
+            &self.indexes,
             self.methods,
             &crate::contracts::keeps::Host { units: &units },
         );

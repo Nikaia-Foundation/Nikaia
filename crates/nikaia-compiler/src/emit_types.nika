@@ -203,9 +203,9 @@ impl EmitState {
 	/// Which arguments of `callee` are handles to a shared value: its contract
 	/// in this unit's ledger or `std`'s, by name or by the last segment.
 	fn takes_a_handle(ref self, world: ref EmitWorld, callee: ref String) -> Vec[bool] {
-		let mut found = self.handles_in(self.own_contracts, self.own_methods, callee)
+		let mut found = self.handles_in(self.own_contracts, world.own_methods, callee)
 		if found == null {
-			found = self.handles_in(world.library, self.library_methods, callee)
+			found = self.handles_in(world.library, world.library_methods, callee)
 		}
 		return found ?? []
 	}
