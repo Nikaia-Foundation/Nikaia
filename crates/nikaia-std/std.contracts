@@ -2956,6 +2956,19 @@ sync = true
 touches = []
 signature = "(mut state: Vec[u32], data: ref Vec[u8], off: i64)"
 
+# **Two random keys** (#276): a platform primitive (ADR-platform-layer-v1 D2),
+# one `getrandom::fill` of sixteen bytes; on `wasm32-unknown` the host's
+# `env.nikaia_random`, which the library's `.js` supplies (Part III 15.3). The
+# keyed map takes its keys from it there once per instance (ADR-010 D5); a
+# platform without a random source stops the program rather than hash with a
+# fixed key. Not `std`'s surface: the hasher's.
+[fn."hash::random_keys"]
+pub = false
+panics = true
+sync = true
+touches = []
+signature = "() -> (u64, u64)"
+
 # ## The environment (#922)
 #
 # **`env::var(name)` is the value of an environment variable, null where it is

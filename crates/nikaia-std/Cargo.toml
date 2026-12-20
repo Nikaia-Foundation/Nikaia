@@ -92,6 +92,10 @@ byte-blocks = { path = "../unsafe/byte-blocks" }
 # outside every call is a compare and a copy (ADR-output-buffering-v1 D5.1,
 # #3838).
 byte-window = { path = "../unsafe/byte-window" }
+# **The keys of a keyed map** (ADR-010 D5, ADR-platform-layer-v1, #276):
+# `hash::random_keys` is one `getrandom::fill`. Already in every build through
+# `winnow-grammar`'s `ahash`; on `wasm32-unknown` it reaches `host-random`.
+getrandom = "0.3"
 # `x.low_bits(n)` as one `bzhi` where the build has BMI2 (ADR-371 D2).
 low-bits = { path = "../unsafe/low-bits" }
 # `simd::Fixed[f64, 4]`'s `+ - * /` as one AVX instruction where the build has

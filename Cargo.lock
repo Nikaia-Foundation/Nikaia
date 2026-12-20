@@ -595,6 +595,7 @@ dependencies = [
  "crc32c",
  "file-ring",
  "float-lanes",
+ "getrandom 0.3.4",
  "host-random",
  "joined-borrow",
  "libc",

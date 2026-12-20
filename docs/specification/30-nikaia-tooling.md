@@ -1041,6 +1041,17 @@ returned, as Node's binding does:
 vcfcheck.words('a b c', (word) => { console.log(word); return word !== 'b'; });  // a, b
 ```
 
+The target has no source of randomness of its own, and a keyed map needs one
+(ADR-010 D5). Every module imports one function, `env.nikaia_random(ptr,
+len)`, and nothing else besides the imports of its callbacks: the `.js`
+supplies it in `load` and fills those `len` bytes of the module's memory with
+`crypto.getRandomValues`, at most 65536 bytes a call; the module exports the
+function behind it, `__getrandom_v03_custom`, which no host calls. A host that loads the
+`.wasm` without the `.js` supplies it the same way, even for a module whose
+code never asks for random bytes; what asks is a `HashMap` or a grammar that
+interns. The keys are drawn once per instance, so they are new after
+`shutdown` and `init`, and never written into the `.wasm` (#276).
+
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
 `<PREFIX>_E_PANICKED` and the message and `.nika` site the panic hook wrote
