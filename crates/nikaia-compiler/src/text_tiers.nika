@@ -1234,6 +1234,10 @@ struct TierWalk {
 	/// type's result owns its text - `-> String` without `from` (ADR-views-v5
 	/// D14, #1263) - so its last value is kept there.
 	closure_owns: bool,
+	/// What the `return`s of the lambda walked now hand back (#4323): a
+	/// lambda's `return` is its own, so `fn(k) { return own(k) }` makes what
+	/// `fn(k) { own(k) }` makes.
+	lambda_back: Kinds,
 	/// The parameter of each lambda walked as the code of a method of a
 	/// declared list (`t.sort_by_key(fn(s) { first(s) })`, #3004), with that
 	/// list: the lambda takes its elements, as a `for` binding does.
@@ -4072,6 +4076,9 @@ fn tier_statement(stmt: ref Stmt, at: i64, ask: ref TierAsk, mut walk: TierWalk)
 			let kinds = tier_expr(given, ask, walk)
 			walk.tail_back = false
 			walk.handed_back = before
+			if walk.result == null {
+				walk.lambda_back = kinds_joined(walk.lambda_back, kinds)
+			}
 			flow_result(given, kinds, ask, walk)
 		}
 		// **An emitted item is handed back to the walk** (ADR-grammar-typed-read-v2
@@ -8078,8 +8085,10 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			walk.result = null
 			let walks = walk.local_walks
 			walk.local_walks = false
+			let back = walk.lambda_back.clone()
 			// `closure_owns` is read by `tier_block` of the body.
 			tier_block(body, ask, walk)
+			walk.lambda_back = back
 			walk.local_walks = walks
 			walk.result = held
 			owned_kinds()
@@ -9442,6 +9451,41 @@ fn put_into_container(
 	)
 	if method == "extend" && args.len() == 1 {
 		extended_from(place, args[0], ask, walk)
+		// **Items of a walk going into a mixed list are handed over each**
+		// (ADR-text-representation-v2 D16, #4323), as a `collect` into it
+		// hands them: `out.extend(xs.iter().map(fn(k) { k.clone() }))` beside
+		// a `push` of static text puts text of its own into `EitherText`.
+		if plain_string(ask.names, ty.generics[0]) && walks_items(args[0], ask) {
+			let word = seen(place.owner, [0], walk)
+			if walk.in_hole && walk.hole_text < 0 {
+				walk.flows.unwrappable.insert(word)
+			} else if mixed_at(word, walk) {
+				hand_value_over(args[0], Hand::Items, walk)
+			}
+		}
+	}
+}
+
+/// Whether a value is a walk of items (a `Seq`), not a list: what `iter`,
+/// `map` and their kin hand back, which `either_items` takes.
+fn walks_items(value: ref Expr, ask: ref TierAsk) -> bool {
+	return match value {
+		Expr::MethodCall { method, .. } => {
+			let name = ask.names.resolve(method)
+			name == "iter"
+				|| name == "into_iter"
+				|| name == "map"
+				|| name == "filter_map"
+				|| name == "filter"
+				|| name == "cloned"
+				|| name == "rev"
+				|| name == "skip"
+				|| name == "take"
+				|| name == "step_by"
+				|| name == "chain"
+				|| name == "flat_map"
+		}
+		else => false,
 	}
 }
 
@@ -9523,7 +9567,10 @@ fn mapped(
 	for param in params {
 		bind_tier_local(ask.names.resolve(param).clone(), plain_local(received.clone()), walk)
 	}
-	let made = tier_block(body, ask, walk)
+	let back = walk.lambda_back.clone()
+	walk.lambda_back = no_kinds()
+	let made = kinds_joined(tier_block(body, ask, walk), walk.lambda_back)
+	walk.lambda_back = back
 	close_tier_scope(walk)
 	walk.local_walks = walks
 	walk.result = held
@@ -11278,6 +11325,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		stmt: Span { start: 0, end: 0 },
 		tuple_items: collections::BTreeMap(),
 		closure_owns: false,
+		lambda_back: no_kinds(),
 		lambda_lists: collections::BTreeMap(),
 		local_walks: false,
 		last_walks: collections::BTreeMap(),
