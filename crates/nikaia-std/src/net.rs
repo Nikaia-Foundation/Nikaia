@@ -33,7 +33,7 @@
 //! file they named, a pipe they connected, the arguments they typed. `std`'s
 //! own ledger predicted this one by name.
 
-use std::time::Instant;
+use crate::time::Instant;
 
 use crate::bytes::Bytes;
 use crate::io::IoError;
@@ -165,7 +165,7 @@ impl Listener {
         &self,
         within: crate::time::Duration,
     ) -> Result<Connection, ReadFailed> {
-        let deadline = std::time::Instant::now() + within;
+        let deadline = Instant::now() + within;
         loop {
             match raw::accept(&self.inner)? {
                 Some(socket) => return Ok(self.connection(socket)?),

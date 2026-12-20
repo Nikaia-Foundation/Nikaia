@@ -1,0 +1,13 @@
+build: exit 0
+words: a b c
+stopped after b: a b
+lines: 1:5 2:4, returned 2
+tally: 3; number true é calm, number false é loud, number true é calm
+ticks: 2
+thrown: no b after a b
+thrown: the callback's result: wanted a boolean
+thrown: each: wanted a function
+after: 1
+does not cross yet: 0
+export function words(text: string, each: (a0: string) => boolean): void;
+tsc --strict: exit 0

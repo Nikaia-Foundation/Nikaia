@@ -490,6 +490,10 @@ pub struct Lowered {
     pub node: Option<String>,
     /// Its Java source, which `nikaia bind java` writes (ADR-284 D34).
     pub java: Option<String>,
+    /// **`<package>.js` and `<package>.d.ts`** beside a WebAssembly module
+    /// (ADR-284 D22): empty for another target.
+    pub js: Option<String>,
+    pub dts: Option<String>,
     /// **The run-time checks of raw paths the emitter wrote**
     /// ([ADR-raw-sinks-1](../../docs/specification/adr/adr-raw-sinks-1.md)
     /// D7), by unit, so that [`Project::report`] lowers the program as the
@@ -1087,7 +1091,7 @@ pub fn lower_explaining(
     // (ADR-284 D4, D7, D12), whether the cache answered or not; the header
     // carries the digest of the ledger this lowering wrote.
     let digest = crate::assets::digest(ledger.as_bytes());
-    let (rust, header, python, node, java) = match exported {
+    let (rust, header, python, node, java, js, dts) = match exported {
         Some(exported) => (
             rust + &exported.rust,
             Some(
@@ -1114,8 +1118,20 @@ pub fn lower_explaining(
                     .replace(crate::cexport::LEDGER_DIGEST, &digest)
                     .into(),
             ),
+            Some(
+                exported
+                    .js
+                    .replace(crate::cexport::LEDGER_DIGEST, &digest)
+                    .into(),
+            ),
+            Some(
+                exported
+                    .dts
+                    .replace(crate::cexport::LEDGER_DIGEST, &digest)
+                    .into(),
+            ),
         ),
-        None => (rust, None, None, None, None),
+        None => (rust, None, None, None, None, None, None),
     };
 
     Ok(Lowered {
@@ -1132,6 +1148,8 @@ pub fn lower_explaining(
         python,
         node,
         java,
+        js,
+        dts,
         raw_path_checks,
         map,
         warnings: out.warnings,
@@ -1663,7 +1681,9 @@ impl LowerHost<'_> {
             let exported = self.exported.borrow();
             let fields: Vec<&str> = match exported.as_ref() {
                 None => vec![&said],
-                Some(e) => vec![&said, &e.rust, &e.header, &e.python, &e.node, &e.java],
+                Some(e) => vec![
+                    &said, &e.rust, &e.header, &e.python, &e.node, &e.java, &e.js, &e.dts,
+                ],
             };
             artifacts = artifacts.with(EXPORTED, entry_text(&fields));
         }
@@ -2015,12 +2035,14 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             }
             *self.exported.borrow_mut() = match fields {
                 [] => None,
-                [rust, header, python, node, java] => Some(crate::cexport::Exported {
+                [rust, header, python, node, java, js, dts] => Some(crate::cexport::Exported {
                     rust: rust.to_text(),
                     header: header.to_text(),
                     python: python.to_text(),
                     node: node.to_text(),
                     java: java.to_text(),
+                    js: js.to_text(),
+                    dts: dts.to_text(),
                 }),
                 _ => return None,
             };
@@ -3749,9 +3771,12 @@ impl Project {
             // other's. [`Self::own_copy`] gives it its own name back.
             bin_name: match kind {
                 CrateKind::Bin => self.program_name(&member.name).into(),
-                CrateKind::Lib | CrateKind::CLibrary | CrateKind::WasmLibrary => {
-                    member.name.replace('-', "_")
-                }
+                CrateKind::Lib | CrateKind::CLibrary => member.name.replace('-', "_"),
+                // **A module is named for its project in the shared directory
+                // too**: its file is `<name>.wasm` there whatever the project,
+                // and tests building one of a name at once replaced each
+                // other's. `project_drive_c_library` gives it its name back.
+                CrateKind::WasmLibrary => self.program_name(&member.name).replace('-', "_"),
             },
             bin_path: member.entry.clone(),
             features: runtime_features(&dependencies),
@@ -5124,6 +5149,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             python: lowered.python.take(),
             node: lowered.node.take(),
             java: lowered.java.take(),
+            js: lowered.js.take(),
+            dts: lowered.dts.take(),
         };
         self.kept.borrow_mut().insert(at, lowered);
         Ok(out)

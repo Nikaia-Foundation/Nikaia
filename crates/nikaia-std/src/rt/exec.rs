@@ -118,8 +118,328 @@ struct Queued {
 // Thread-local because this executor is one thread's (ADR-055 D4 at `no`), and
 // because that removes the question of what a `spawn` from inside a task means:
 // it joins the same queue.
+//
+// **A value the thread holds and can hand over** (ADR-blocking-calls-v1 D1,
+// #4402): while the thread sits in a blocking call, a stand-in may take the
+// whole queue and run its ready tasks ([`blocking`]).
 thread_local! {
-    static STARTED: RefCell<VecDeque<Queued>> = const { RefCell::new(VecDeque::new()) };
+    static STARTED: RefCell<Queue> = const { RefCell::new(Queue::new()) };
+}
+
+/// **A thread's tasks**: the ones started and waiting, and the ones of the
+/// round being walked.
+///
+/// The round is part of it, not a local of [`block_on`], so that a blocking
+/// call inside a task's poll hands over every other task of the thread.
+struct Queue {
+    started: VecDeque<Queued>,
+    /// The tasks a round has still to look at, and the pending ones it has
+    /// looked at; empty between rounds, where it is `started`'s spare.
+    round: VecDeque<Queued>,
+    /// Whether a stand-in ran the queue while it was lent.
+    stood: bool,
+    /// What a task the stand-in polled panicked with, for the lender to go on
+    /// with once the call returns.
+    panicked: Option<Box<dyn std::any::Any + Send>>,
+}
+
+impl Queue {
+    const fn new() -> Queue {
+        Queue {
+            started: VecDeque::new(),
+            round: VecDeque::new(),
+            stood: false,
+            panicked: None,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.started.len() + self.round.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.started.is_empty() && self.round.is_empty()
+    }
+
+    fn ring_every_task(&self) {
+        for queued in self.started.iter().chain(self.round.iter()) {
+            queued.alarm.ring();
+        }
+    }
+}
+
+/// Ring the alarm of every task of this thread's queue.
+fn ring_every_task() {
+    STARTED.with(|queue| queue.borrow().ring_every_task());
+}
+
+/// **Every task that says it is ready, once round.** Taking the queue rather
+/// than iterating it is what lets a task start another one without this loop
+/// seeing its own tail. **The queue taken is the one put back**: each task is
+/// taken off its front and a pending one goes to its back, so a round
+/// allocates nothing and drops no queue. No borrow of the queue is held
+/// across a poll, which may start a task or lend the queue ([`blocking`]).
+///
+/// `after_poll` runs after each poll, and `stop` is asked before each.
+/// Whether a task was polled.
+fn run_round(after_poll: impl Fn(), stop: impl Fn() -> bool) -> bool {
+    let count = STARTED.with(|queue| {
+        let mut queue = queue.borrow_mut();
+        let queue = &mut *queue;
+        std::mem::swap(&mut queue.round, &mut queue.started);
+        queue.round.len()
+    });
+    let mut progressed = false;
+    for _ in 0..count {
+        if stop() {
+            break;
+        }
+        let Some(mut queued) = STARTED.with(|queue| queue.borrow_mut().round.pop_front()) else {
+            break;
+        };
+        if !queued.alarm.take() {
+            STARTED.with(|queue| queue.borrow_mut().round.push_back(queued));
+            continue;
+        }
+        progressed = true;
+        let task_waker = waker_for(queued.alarm.clone());
+        let mut task_context = Context::from_waker(&task_waker);
+        if queued.task.as_mut().poll(&mut task_context).is_pending() {
+            STARTED.with(|queue| queue.borrow_mut().round.push_back(queued));
+        }
+        after_poll();
+    }
+    STARTED.with(|queue| {
+        let mut queue = queue.borrow_mut();
+        let queue = &mut *queue;
+        // The tasks a task started go after the ones that were already
+        // waiting, so a `spawn` cannot starve what was queued before it.
+        if !queue.started.is_empty() {
+            queue.round.append(&mut queue.started);
+        }
+        std::mem::swap(&mut queue.started, &mut queue.round);
+    });
+    progressed
+}
+
+/// **The promise the stand-in lends under**, given once by the program's
+/// generated `main` ([`licensed`]); a thread of a program that never gave
+/// it lends nothing.
+static LICENSED: std::sync::OnceLock<stand_in::Licence> = std::sync::OnceLock::new();
+
+/// **The program lends its queues while it blocks** (ADR-blocking-calls-v1
+/// D1). The emitted `main` calls this first, with the licence it grants: the
+/// code a Nikaia program runs inside a blocking call is C's, which touches no
+/// value of the program's tasks.
+pub fn licensed(licence: stand_in::Licence) {
+    let _ = LICENSED.set(licence);
+}
+
+thread_local! {
+    /// The place this thread lends its queue into.
+    static RELAY: Arc<stand_in::Relay<Queue>> = Arc::new(stand_in::Relay::new());
+    /// How many doors this thread has open (`lock.rs`): a stand-in must not
+    /// run a task that may open the same one.
+    static DOORS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Whether this thread is the stand-in, which lends nothing itself.
+    static STANDING_IN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// **A door is open on this thread** while this lives (ADR-blocking-calls-v1
+/// D1): no stand-in runs its tasks then, since one of them could open the
+/// same door, find it held and stop, or wait on it for ever.
+pub(crate) struct DoorOpen(());
+
+/// Count a door open, until the value is dropped.
+#[inline]
+pub(crate) fn door_open() -> DoorOpen {
+    DOORS.with(|doors| doors.set(doors.get() + 1));
+    DoorOpen(())
+}
+
+impl Drop for DoorOpen {
+    #[inline]
+    fn drop(&mut self) {
+        DOORS.with(|doors| doors.set(doors.get() - 1));
+    }
+}
+
+/// The queues lent right now, which the stand-in looks at.
+static LENT: Mutex<Vec<Arc<stand_in::Relay<Queue>>>> = Mutex::new(Vec::new());
+/// Rung when a queue is lent.
+static LENT_BELL: std::sync::Condvar = std::sync::Condvar::new();
+/// The stand-in thread, started at the first lend.
+static STAND_IN: std::sync::Once = std::sync::Once::new();
+
+/// **How long a call blocks before its queue is run by the stand-in**
+/// (ADR-blocking-calls-v1 D1): a call shorter than this costs its tasks
+/// nothing, since the queue is taken back as it was.
+const STAND_IN_AFTER: std::time::Duration = std::time::Duration::from_micros(20);
+
+/// **The mark around a blocking call** (ADR-blocking-calls-v1 D1, #4402):
+/// the emitter writes it around every call of an `extern` function, and
+/// `std::fs` around the calls that wait for the disk. While it lives, the
+/// thread's queue is lent, and a stand-in may run its ready tasks; dropped,
+/// the queue is back, and the thread goes on with it at its next suspension
+/// point.
+///
+/// Nothing is lent where there is nothing to run (no task), where the
+/// program granted no licence, on a thread with a door open, inside a
+/// stepper's tick, or on the stand-in itself.
+#[must_use]
+pub fn blocking() -> Blocking {
+    Blocking(lend())
+}
+
+fn lend() -> Option<stand_in::Lent<Queue>> {
+    let licence = *LICENSED.get()?;
+    if DOORS.with(std::cell::Cell::get) > 0
+        || STANDING_IN.with(std::cell::Cell::get)
+        || STEPPING.with(|s| s.get().0)
+    {
+        return None;
+    }
+    let queue = STARTED.with(|queue| {
+        let mut queue = queue.try_borrow_mut().ok()?;
+        if queue.is_empty() {
+            return None;
+        }
+        Some(std::mem::replace(&mut *queue, Queue::new()))
+    })?;
+    // What this thread printed goes out before what a task prints on the
+    // stand-in (ADR-output-buffering-v1 D3.1).
+    crate::io::out_point();
+    let relay = RELAY.with(Arc::clone);
+    let lent = relay.lend(queue, licence);
+    LENT.lock().unwrap_or_else(|e| e.into_inner()).push(relay);
+    LENT_BELL.notify_all();
+    STAND_IN.call_once(|| {
+        let _ = std::thread::Builder::new()
+            .name("nikaia-stand-in".into())
+            .spawn(stand_in_loop);
+    });
+    Some(lent)
+}
+
+/// The value [`blocking`] returns; the queue comes back when it is dropped.
+pub struct Blocking(Option<stand_in::Lent<Queue>>);
+
+impl Drop for Blocking {
+    fn drop(&mut self) {
+        let Some(lent) = self.0.take() else {
+            return;
+        };
+        let relay = RELAY.with(Arc::clone);
+        LENT.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|other| !Arc::ptr_eq(other, &relay));
+        let mut back = lent.back(crate::rt::ring_the_bell);
+        let stood = std::mem::take(&mut back.stood);
+        let panicked = back.panicked.take();
+        STARTED.with(|queue| {
+            let mut queue = queue.borrow_mut();
+            back.started.append(&mut queue.started);
+            back.round.append(&mut queue.round);
+            *queue = back;
+        });
+        if stood {
+            // What the stand-in polled asked for the clock on its own
+            // thread, and took alarms this thread's round has not seen:
+            // every task is asked again.
+            ring_every_task();
+        }
+        if let Some(panicked) = panicked
+            && !std::thread::panicking()
+        {
+            std::panic::resume_unwind(panicked);
+        }
+    }
+}
+
+/// **The stand-in**: waits for a queue to be lent, and runs the queue of a
+/// thread that stayed in its call past [`STAND_IN_AFTER`], until its thread
+/// wants it back or nothing is left in it.
+fn stand_in_loop() {
+    STANDING_IN.with(|standing| standing.set(true));
+    // The lends this thread has run to their end (emptied, wanted back, or
+    // stopped by a panic): each is looked at once.
+    let mut done: Vec<(usize, u64)> = Vec::new();
+    let key = |relay: &Arc<stand_in::Relay<Queue>>| (Arc::as_ptr(relay) as usize, relay.lends());
+    loop {
+        let lent: Vec<(Arc<stand_in::Relay<Queue>>, u64)> = {
+            let mut list = LENT.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                done.retain(|seen| list.iter().any(|relay| key(relay) == *seen));
+                if list.iter().any(|relay| !done.contains(&key(relay))) {
+                    break;
+                }
+                list = LENT_BELL.wait(list).unwrap_or_else(|e| e.into_inner());
+            }
+            list.iter()
+                .filter(|relay| !done.contains(&key(relay)))
+                .map(|relay| (relay.clone(), relay.lends()))
+                .collect()
+        };
+        std::thread::sleep(STAND_IN_AFTER);
+        for (relay, lends) in lent {
+            // The same lend still, and not wanted back: its call blocks.
+            if relay.lends() == lends && relay.is_lent() {
+                relay.stand_in(stand_in_for);
+                done.push((Arc::as_ptr(&relay) as usize, lends));
+            }
+        }
+    }
+}
+
+/// Run a lent queue as this thread's own, until it is wanted back.
+fn stand_in_for(queue: &mut Queue, wanted: &stand_in::Wanted<'_>) {
+    if queue.panicked.is_some() {
+        return;
+    }
+    STARTED.with(|own| {
+        let mut own = own.borrow_mut();
+        std::mem::swap(&mut *own, queue);
+        let own = &mut *own;
+        own.round.append(&mut own.started);
+        std::mem::swap(&mut own.started, &mut own.round);
+        own.stood = true;
+        own.ring_every_task();
+    });
+    let _ = crate::rt::timer::taken();
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        while !wanted.back() && STARTED.with(|own| !own.borrow().is_empty()) {
+            let generation = crate::rt::io::generation();
+            let progressed = run_round(crate::io::out_point, || wanted.back());
+            if progressed || wanted.back() {
+                continue;
+            }
+            let rest = crate::rt::timer::taken()
+                .map(|when| when.saturating_duration_since(std::time::Instant::now()))
+                .map_or(SLICE, |rest| rest.min(SLICE));
+            let on_the_pool = crate::rt::started()
+                .and_then(|runtime| runtime.user_pool())
+                .map(|pool| pool.live())
+                .unwrap_or(0);
+            // In the I/O where no pilot has it, as `block_on` parks; the
+            // lender's bell ends either wait.
+            let moved = !rest.is_zero()
+                && on_the_pool == 0
+                && crate::rt::io::park_for(generation, Some(rest));
+            if !moved && !rest.is_zero() {
+                crate::rt::io::wait_for_bell(generation, Some(rest));
+            }
+            ring_every_task();
+        }
+    }));
+    crate::io::out_point();
+    let _ = crate::rt::timer::taken();
+    STARTED.with(|own| {
+        let mut own = own.borrow_mut();
+        std::mem::swap(&mut *own, queue);
+    });
+    if let Err(panicked) = ran {
+        queue.panicked = Some(panicked);
+    }
 }
 
 // Whether what this thread is polling right now is the future `block_on` was
@@ -169,7 +489,7 @@ pub fn start(future: impl Future<Output = ()> + 'static) {
         task: Box::pin(future),
         alarm: Alarm::woken(),
     };
-    STARTED.with(|started| started.borrow_mut().push_back(queued));
+    STARTED.with(|started| started.borrow_mut().started.push_back(queued));
 }
 
 /// Start a task on the **pool**, where another thread may pick it up
@@ -272,11 +592,6 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     // moving — which the park below says too, and could not say about a
     // completion that landed before the round it would have waited in.
     let mut polled_at = crate::rt::io::generation();
-    // **The queue a round walks**, swapped with the thread's: while the tasks
-    // are polled the thread's queue is this one's empty spare, which takes
-    // the tasks they start, and after the round each is back in its place.
-    // So a round allocates nothing and drops no queue.
-    let mut again: VecDeque<Queued> = VecDeque::new();
 
     loop {
         // **Read before polling, and that ordering is the correctness.** An I/O
@@ -297,11 +612,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         if generation != polled_at {
             polled_at = generation;
             alarm.ring();
-            STARTED.with(|started| {
-                for queued in started.borrow().iter() {
-                    queued.alarm.ring();
-                }
-            });
+            ring_every_task();
         }
 
         if outcome.is_none() && alarm.take() {
@@ -314,37 +625,8 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
             }
         }
 
-        // **Every task that says it is ready, once round.** Taking the queue
-        // rather than iterating it is what lets a task start another one
-        // without this loop seeing its own tail. **The queue taken is the one
-        // put back**: each task is taken off its front and a pending one
-        // goes to its back.
-        STARTED.with(|started| std::mem::swap(&mut again, &mut *started.borrow_mut()));
-        let mut progressed = false;
-        for _ in 0..again.len() {
-            let Some(mut queued) = again.pop_front() else {
-                break;
-            };
-            if !queued.alarm.take() {
-                again.push_back(queued);
-                continue;
-            }
-            progressed = true;
-            let task_waker = waker_for(queued.alarm.clone());
-            let mut task_context = Context::from_waker(&task_waker);
-            if queued.task.as_mut().poll(&mut task_context).is_pending() {
-                again.push_back(queued);
-            }
-        }
-        STARTED.with(|started| {
-            let mut started = started.borrow_mut();
-            // The tasks a task started go after the ones that were already
-            // waiting, so a `spawn` cannot starve what was queued before it.
-            if !started.is_empty() {
-                again.append(&mut started);
-            }
-            std::mem::swap(&mut *started, &mut again);
-        });
+        // **Every task that says it is ready, once round** (`run_round`).
+        let progressed = run_round(|| {}, || false);
 
         // **`main` is done and so is every task it started.** The one place
         // this returns without a word.
@@ -472,11 +754,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
                 }
             }
             alarm.ring();
-            STARTED.with(|started| {
-                for queued in started.borrow().iter() {
-                    queued.alarm.ring();
-                }
-            });
+            ring_every_task();
             continue;
         }
         // **At `yes`, with tasks on the pool, this thread waits on the bell and
@@ -494,11 +772,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
         if on_the_pool > 0 {
             if crate::rt::io::wait_for_bell(generation, Some(left.unwrap_or(SLICE).min(SLICE))) {
                 alarm.ring();
-                STARTED.with(|started| {
-                    for queued in started.borrow().iter() {
-                        queued.alarm.ring();
-                    }
-                });
+                ring_every_task();
             }
             continue;
         }
@@ -511,11 +785,7 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
             // is everyone, which at one thread is a handful of futures and one
             // `main`.
             alarm.ring();
-            STARTED.with(|started| {
-                for queued in started.borrow().iter() {
-                    queued.alarm.ring();
-                }
-            });
+            ring_every_task();
             continue;
         }
         // **Or the park gave up because the drain's deadline ran out**

@@ -1118,6 +1118,27 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A call into C is marked blocking** (ADR-blocking-calls-v1 D1,
+		// #4402): while it blocks, a stand-in may run the thread's other
+		// tasks. Its arguments are bound before the mark, so no code of the
+		// program runs under it.
+		let blocking = self.emit_call_blocking(world, func, args)
+		if blocking != null {
+			let bound: Vec[i64] = blocking ?? []
+			let mut inner = EmitOut::empty()
+			walk.hoisted_args = bound
+			walk.hoisted_lets = null
+			self.emit_core_call_body(world, walk, inner, host, func, args, config, depth, flow, scope)
+			walk.hoisted_args = null
+			let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
+			walk.hoisted_lets = null
+			out.push("({ ")
+			out.append(lets)
+			out.push("let __nikaia_blocking = nikaia_std::rt::exec::blocking(); ")
+			out.append(inner)
+			out.push(" })")
+			return
+		}
 		// **An argument that uses what an earlier one lends to a `mut`
 		// parameter is bound before the call**: Rust holds that
 		// `&mut` from the first argument to the call, so `f(w, g(w))` is
@@ -1217,6 +1238,45 @@ impl EmitState {
 			k += 1
 		}
 		return hoisted
+	}
+
+	/// The arguments a call into C binds before its blocking mark (every one
+	/// made in the call), or `null` where the call is not marked: its callee
+	/// is no `extern` function, or an argument made in the call is handed as
+	/// a pointer, lent or a lambda, whose code or temporary would then live
+	/// under the mark (ADR-blocking-calls-v1 D1, #4402).
+	fn emit_call_blocking(
+		ref self,
+		world: ref EmitWorld,
+		func: ref Expr,
+		args: ref Vec[Expr],
+	) -> Vec[i64]? {
+		let name: String = match func {
+			Expr::Variable(word, _) => emit_text(world, word).clone(),
+			else => "",
+		}
+		if name == "" || !self.foreign_params.contains_key(name) {
+			return null
+		}
+		let params = self.foreign_params.get(name) ?? return null
+		let mut bound: Vec[i64] = []
+		let mut at = 0
+		for arg in args {
+			if made_in_the_call(arg) {
+				let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(name, at)
+				let mut pointer = 0
+				if at < params.len() {
+					let ty = params[at].clone()
+					pointer = emit_arg_pointer_code(self.pointer_for(world, name, ty))
+				}
+				if lent || pointer != 0 || emit_arg_is_closure(arg) {
+					return null
+				}
+				bound.push(at)
+			}
+			at += 1
+		}
+		return bound
 	}
 
 	/// Whether `name` is a parameter of code of `function`, the function

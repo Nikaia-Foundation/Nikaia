@@ -1,0 +1,31 @@
+// No stand-in runs a thread's tasks while a door is open on it
+// (ADR-blocking-calls-v1 D1, #4402): `main` sits 300 ms in a C call inside
+// an `update`'s block, and the detached task whose 10 ms sleep ended waits
+// for it, so `slept` prints before `tick`, and the program ends normally.
+// Run as a child with `nikaia run` at `user-pool = 1` (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("one.toml", tmp, "user-pool = 1\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::time\n\nextern {\n\tfn usleep(us: u32) -> i32\n}\n\nstruct N { n: i64 }\n\nfn tick() throws {\n\ttime::sleep(10.millis())\n\tprintln(\"tick\")\n}\n\nfn main() throws {\n\tlet m = SharedMut(N { n: 0 })\n\tlet t = async(detached) fn { tick() }\n\tm.update fn(mut open) {\n\t\tunsafe {\n\t\t\tusleep(300000)\n\t\t}\n\t\topen.n = 1\n\t}\n\tprintln(\"slept\")\n\tt.join()\n}\n",
+	)
+	let out = process::run(
+		toolchain(),
+		["run", "child.nika"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/one.toml")],
+	)
+	println(f"user-pool one, exit {out.code}: {out.stdout.trim().replace("\n", " ")}")
+	if out.code != 0 { eprintln(out.stderr) }
+}

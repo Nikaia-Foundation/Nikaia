@@ -44,6 +44,11 @@
 # is a consequence of an edit somewhere else. Every entry below that is written
 # by hand is `true` by definition: a promise about a Rust body, made here.
 #
+# **`pauses-on` narrows `sync = true` by target** (ADR-blocking-calls-v1 D4).
+# `pauses-on = ["wasm32-unknown"]` says the call blocks its thread and does
+# not pause, except on the targets listed, where it is a suspension point; a
+# build for one of them reads the entry as not `sync`.
+#
 # **A parameter whose Rust type is a bound rather than a type is recorded `?`.**
 # `fs::write(path: impl AsRef<Path>, data: impl AsRef<[u8]>)` accepts a `String`
 # and a `ref String` and a buffer, so writing `ref String` here would make the type checker
@@ -2955,6 +2960,19 @@ requires = ["state.len() == 8", "off >= 0 && off + 64 <= data.len()"]
 sync = true
 touches = []
 signature = "(mut state: Vec[u32], data: ref Vec[u8], off: i64)"
+
+# **Two random keys** (#276): a platform primitive (ADR-platform-layer-v1 D2),
+# one `getrandom::fill` of sixteen bytes; on `wasm32-unknown` the host's
+# `env.nikaia_random`, which the library's `.js` supplies (Part III 15.3). The
+# keyed map takes its keys from it there once per instance (ADR-010 D5); a
+# platform without a random source stops the program rather than hash with a
+# fixed key. Not `std`'s surface: the hasher's.
+[fn."hash::random_keys"]
+pub = false
+panics = true
+sync = true
+touches = []
+signature = "() -> (u64, u64)"
 
 # ## The environment (#922)
 #
@@ -7815,6 +7833,78 @@ copies = true
 # An instant moves by a span; two instants give the span between (#2122).
 operators = ["+ time::Duration", "- time::Duration", "- time::Instant -> time::Duration"]
 
+# **`time.nika`'s reading of the host's clock** (#4291): `time::Instant` on
+# `wasm32-unknown`, unused elsewhere. Not `std`'s surface.
+[type."time::HostInstant"]
+pub = true
+compares = true
+orders = true
+copies = true
+
+[fn."time::host_span"]
+panics = false
+sync = true
+touches = []
+signature = "(millis: f64) -> time::Duration"
+
+[fn."time::host_since_epoch"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::Duration"
+
+[fn."time::HostInstant::now"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::HostInstant"
+
+[fn."time::HostInstant::elapsed"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "(ref self) -> time::Duration"
+
+[fn."time::HostInstant::span_from"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, earlier: time::HostInstant) -> time::Duration"
+
+[fn."time::HostInstant::plus"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, span: time::Duration) -> time::HostInstant"
+
+[fn."time::HostInstant::minus"]
+pub = true
+panics = true
+sync = true
+locks = "?"
+signature = "(ref self, span: time::Duration) -> time::HostInstant"
+
+[fn."time::HostInstant::eq"]
+panics = false
+sync = "inferred"
+touches = []
+signature = "(ref self, other: time::HostInstant) -> bool"
+
+[fn."time::HostInstant::compare"]
+panics = false
+sync = "inferred"
+touches = []
+signature = "(ref self, other: time::HostInstant) -> Ordering"
+
+[impl."Eq for time::HostInstant"]
+
+[impl."Ord for time::HostInstant"]
+
 # **No `touches`**, the fail-closed answer: what a clock read orders against is
 # everything, because the point of it is to be read between two other things.
 # Read the monotonic clock.
@@ -7845,6 +7935,26 @@ panics = false
 sync = true
 touches = []
 signature = "(since: time::Duration) -> String"
+
+# **The host's clocks in milliseconds** (#4291): platform primitives
+# (ADR-platform-layer-v1 D2), one call each. On `wasm32-unknown` the imports
+# `env.nikaia_monotonic` (`performance.now()`) and `env.nikaia_wall`
+# (`Date.now()`), which the library's `.js` supplies (Part III 15.3); there
+# `time::Instant` is `time.nika`'s `HostInstant` over the first, and
+# `time::since_epoch` reads the second. Not `std`'s surface: the clock's.
+[fn."time::host_monotonic"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> f64"
+
+[fn."time::host_wall"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> f64"
 
 # The span since the run's first reading of the monotonic clock: what
 # `time::Real`'s `now` reads (ADR-steps-v1 D5). `std`'s own.

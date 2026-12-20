@@ -628,6 +628,26 @@ impl EmitState {
                 _ => { },
             }
         }
+        let blocking = self.emit_call_blocking(world, func, args);
+        if blocking.is_some() {
+            let bound: Vec<i64> = nikaia_std::index::or(blocking, || vec![].into());
+            let mut inner = EmitOut::empty();
+            walk.hoisted_args = Some(bound);
+            walk.hoisted_lets = None;
+            self.emit_core_call_body(world, walk, &mut inner, host, func, args, config, depth, flow, scope)?;
+            walk.hoisted_args = None;
+            let lets: EmitOut = nikaia_std::index::or(match walk.hoisted_lets.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || EmitOut::empty());
+            walk.hoisted_lets = None;
+            out.push("({ ");
+            out.append(&lets);
+            out.push("let __nikaia_blocking = nikaia_std::rt::exec::blocking(); ");
+            out.append(&inner);
+            out.push(" })");
+            return Ok(());
+        }
         let hoisted = self.emit_call_hoisted(world, &walk.keep_function, func, args);
         if hoisted.is_empty() {
             walk.hoisted_args = None;
@@ -696,6 +716,30 @@ impl EmitState {
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         hoisted
+    }
+    pub(crate) fn emit_call_blocking(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, func: &Expr, args: &[Expr]) -> Option<Vec<i64>> {
+        let name: String = match func {
+            Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(emit_text(world, word).to_string()) },
+            _ => String::from(""),
+        };
+        if name == "" || !self.foreign_params.contains_key(nikaia_std::index::as_text(&name)) { return None; }
+        let params = match self.foreign_params.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let mut bound: Vec<i64> = vec![];
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            if made_in_the_call(arg) {
+                let lent = self.facts.mut_args.contains(&node_key(arg)) || self.changes_at(&name, at);
+                let mut pointer: i64 = 0;
+                if at < params.len() as i64 {
+                    let ty = (*unsafe { nikaia_std::proven::read(&params, (at) as usize) }).clone();
+                    pointer = emit_arg_pointer_code((self.pointer_for(world, &name, &ty)).as_ref());
+                }
+                if lent || pointer != 0 || emit_arg_is_closure(arg) { return None; }
+                bound.push(at);
+            }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
+        Some(bound)
     }
     pub(crate) fn emit_call_names_code_taken(&self, function: &str, name: &str) -> bool {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -3872,8 +3916,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple288128| {
-        let (i, word) = __nikaia_tuple288128;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple290185| {
+        let (i, word) = __nikaia_tuple290185;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

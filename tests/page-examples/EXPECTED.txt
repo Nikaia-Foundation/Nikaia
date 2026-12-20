@@ -82,6 +82,8 @@ guide/syntax.md #22 refused (as written) [NK2105]  struct Person { name: String,
 guide/syntax.md #23 lowered (as written)  // file: src/stock.nika
 guide/syntax.md #24 refused (as written) [NK1135]  // file: src/main.nika
 guide/syntax.md #25 lowered (as written)  grammar Pairs {
+guide/web-library.md #1 refused (as written) [NK1238,NK1238,NK1238]  use std::bytes
+guide/web-library.md #2 refused (as written) [NK1238]  use std::io
 website/easy/async-without-colouring.html #1 lowered (as written)  struct TooLong { words: int }
 website/easy/formats-as-grammar.html #1 fragment (as written)  grammar Calc {
 website/easy/index.html #1 refused (a body) [NK1117,NK1117,NK1117,NK1117]  let a = async count_words(first)    // starts at once
