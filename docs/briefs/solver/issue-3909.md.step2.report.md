@@ -1,0 +1,11 @@
+Result: partial
+Files: crates/nikaia-compiler/src/bounds_walk.nika crates/nikaia-compiler/src/prover_loops.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_proven.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/emit_core_args.rs crates/nikaia-compiler/src/lowered/prover_loops.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/runtime/nikaia.proofs tests/compiler/tests/known/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.bounds tests/compiler/tests/known/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.nika tests/compiler/tests/known/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.stdout tests/compiler/tests/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.bounds tests/compiler/tests/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.nika tests/compiler/tests/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.stdout crates/nikaia-compiler/src/bounds_proven.nika
+Commit: bounds: a for loop asks the prover's loop candidates too, so a counter that adds a list's growth is bounded by the length
+Body: bounding_loop_proposals (bounds_walk.nika) asked the prover's loop_candidates only for a while; a for got only the walk's own guesses, so loop_alike's of_params - of_params@ == positions.len() - positions.len()@ was never offered (the same body as a while proved). A for now states its problem with loop_record_walked (prover_loops.nika): no test, no counter, its bindings no name the problem reads; a binding hiding a whole number or constant proposes nothing, a for with a catch handler neither. WALK_VERSION 1.3 -> 1.4 (only proves more). The known defect moves into tests/.
+Fixes: #3909
+Changelog: A `for` loop now gets the prover's invariant candidates as a `while` does: a counter that adds each turn's growth of a list is proved to stay at the list's length (ADR-prover-loops-v1 D5, D13).
+Reviewed: d6f7ca8a79b41d7031037f92ec43c6a9c42e667044f0cdde3179e05893de1dd5
+Pushed: local a4dabc85ac546c805bb8c05d91fee4dc3b5a4310
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwk9ubq9teP7QCErff
