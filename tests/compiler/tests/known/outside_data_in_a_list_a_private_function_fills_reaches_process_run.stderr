@@ -1,0 +1,30 @@
+warning[NK1308]: `words` reaches the arguments of `process::run`, each of which the program may read as an option, through `each`, and it comes from outside the program.
+   --> tests/outside_data_in_a_list_a_private_function_fills_reaches_process_run.nika:36:3
+    |
+ 36 | 		each(words) catch {
+    |   ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `words` comes from `io::read_line`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `words` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `line` reaches the start of an argument of `process::run`, which the program may read as an option, through `each`, and it comes from outside the program.
+   --> tests/outside_data_in_a_list_a_private_function_fills_reaches_process_run.nika:39:3
+    |
+ 39 | 		each(["-n", line]) catch {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `line` comes from `io::read_line`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Check it where it arrives: `if !process::is_operand(line) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + line` or as the path of a root it is joined under (`dir.join(line).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `words` reaches `process::run` through the elements of it that start an argument, which the program may read as an option, through `picked`, and it comes from outside the program.
+   --> tests/outside_data_in_a_list_a_private_function_fills_reaches_process_run.nika:42:3
+    |
+ 42 | 		picked(words) catch {
+    |   ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `words` comes from `io::read_line`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `words` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
