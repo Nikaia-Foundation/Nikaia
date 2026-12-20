@@ -2,7 +2,8 @@
 //
 // **The measuring rod's per-file line** (ADR-270 D17, #1281): each SMT-LIB 2
 // file is answered by the engine, every *proved* is replayed by `lg_verify`,
-// every *refuted* model is evaluated by `lg_verify_model`, and the answer is
+// every *refuted* model is evaluated by `lg_verify_model` (and a model of
+// bit-vectors on words by `sv_bv_eval.nika`, ADR-solver-bv-v1 D6), and the answer is
 // held against the file's status. One line per file: `answer work`. It lives
 // in `tools/` so the package's tests and the CLI (`solver/sv_rod.nika`, run by
 // `scripts/solver.nika`) share it.
@@ -132,10 +133,12 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	let status = sv_status(source)
 	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut defs: Vec[SvNl] = []
+	let mut bv = sv_bv_kept_none()
 	let script = match sv_smtlib_script(source) {
 		SvSmtRead::Script(s, sorts) => {
 			reals = sorts.reals.clone()
 			defs = sorts.nl.clone()
+			bv = sorts.bv.clone()
 			s.clone()
 		},
 		SvSmtRead::Failed(SvReadWhy::Overflow(_)) => {
@@ -155,6 +158,11 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	// strategy's set changed (`sv_params_set_all`, #1284 item 5).
 	let base = sv_engine_name(engine)
 	let settings = sv_engine_settings(engine)
+	// A model of bit-vectors is checked on words (ADR-solver-bv-v1 D6),
+	// which the line of non-linear terms does not do.
+	if bv.assertions.len() > 0 && defs.len() > 0 {
+		return "unknown (theory) 0"
+	}
 	if (base == "new" || base == "new-fm" || base == "new-simplex") && defs.len() > 0 {
 		return sv_nl_line(
 			arena,
@@ -179,6 +187,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 			reals,
 			settings,
 			stats,
+			bv,
 		)
 	}
 	// `lg_check` reads every variable as an integer (ADR-270 D27): a real
@@ -198,8 +207,11 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 			}
 		},
 		LgAnswer::Refuted { model } => {
+			let words = sv_bv_verdict(bv, model.values)
 			if !lg_verify_model(arena, script.assertions, goal, model) {
 				"wrong (model rejected)"
+			} else if words != "" {
+				words
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
 			} else {
@@ -276,6 +288,7 @@ fn sv_new_line(
 	reals: ref collections::BTreeSet[String],
 	settings: String,
 	stats: bool,
+	bv: ref SvBvKept,
 ) -> String {
 	let run = sv_smt_engine_set(arena, facts, goal, budget, theory, reals, settings)
 		?? return f"unknown (settings {settings}) 0"
@@ -291,8 +304,11 @@ fn sv_new_line(
 			}
 		},
 		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			let words = sv_bv_verdict(bv, model.values)
 			if !lg_verify_model(arena, facts, goal, model) {
 				"wrong (model rejected)"
+			} else if words != "" {
+				words
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
 			} else {
@@ -300,8 +316,11 @@ fn sv_new_line(
 			}
 		},
 		SvDriven::RealModel(values) => {
+			let words = sv_bv_verdict(bv, sv_bv_real_bits(values))
 			if !sv_real_model_holds(arena, facts, goal, values) {
 				"wrong (model rejected)"
+			} else if words != "" {
+				words
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
 			} else {

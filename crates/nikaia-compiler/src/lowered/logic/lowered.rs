@@ -158,6 +158,17 @@ mod sv_bv_lowered {
 pub use sv_bv_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_bv_eval_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_bv_eval.rs");
+}
+#[allow(unused_imports)]
+pub use sv_bv_eval_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_check_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -506,6 +517,7 @@ pub mod sv_bv {
     #[allow(unused_imports)]
     pub use super::{SvBvKept};
 }
+pub mod sv_bv_eval {}
 pub mod sv_check {
     #[allow(unused_imports)]
     pub use super::{SvBound, SvEntry, SvVerdict};
@@ -614,6 +626,7 @@ pub mod term_text {
 /// name, as `nikaia test --std` runs them.
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
+    all.extend(sv_bv_eval_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_check_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_cnf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -672,4 +685,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c294c9d404dcca786ecc3ca4097761c1d60c8baf56368d693d29ea100767f0ee";
+pub const LOWERED_DIGEST: &str = "5f6011cddcc529be6b0b63f009b0d60a4523921f49749e63efed973a931f3af6";

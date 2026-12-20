@@ -337,6 +337,66 @@ panics = false
 touches = []
 signature = "(ref self) -> Vec[u32]"
 
+[fn."SvBvEval::application"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["items: borrowed"]
+signature = "(ref mut self, items: ref Vec[LgSexp]) -> SvWv?"
+
+[fn."SvBvEval::atom"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed"]
+signature = "(ref self, a: String) -> SvWv?"
+
+[fn."SvBvEval::bit"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(ref self, name: String) -> bool"
+
+[fn."SvBvEval::define"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["command: borrowed"]
+signature = "(ref mut self, command: ref LgSexp) -> bool?"
+
+[fn."SvBvEval::indexed"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["items: borrowed"]
+signature = "(ref self, items: ref Vec[LgSexp]) -> SvWv?"
+
+[fn."SvBvEval::let_value"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["items: borrowed"]
+signature = "(ref mut self, items: ref Vec[LgSexp]) -> SvWv?"
+
+[fn."SvBvEval::symbol"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["name: borrowed"]
+signature = "(ref self, name: String) -> SvWv?"
+
+[fn."SvBvEval::value"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp) -> SvWv?"
+
 [fn."SvDist::dist"]
 sync = true
 signature = "(ref self, node: i64) -> i64"
@@ -4058,6 +4118,50 @@ touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref SvCnf) -> SvBoundedFeatures"
 
+[fn."sv_bv_eval_apply"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["op: borrowed", "args: borrowed"]
+signature = "(op: String, args: ref Vec[SvWv]) -> SvWv?"
+
+[fn."sv_bv_eval_literal"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed"]
+signature = "(a: String) -> SvWord?"
+
+[fn."sv_bv_eval_pow2"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> bigint::BigInt"
+
+[fn."sv_bv_eval_same"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(a: ref SvWord, b: ref SvWord) -> bool"
+
+[fn."sv_bv_eval_test_agree"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["body: borrowed"]
+signature = "(w: i64, body: String) -> i64"
+
+[fn."sv_bv_eval_test_read"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["body: borrowed"]
+signature = "(w: i64, body: String) -> (LgScript, SvBvKept)?"
+
 [fn."sv_bv_gate_limit"]
 sync = "inferred"
 panics = false
@@ -4072,6 +4176,29 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "() -> SvBvKept"
+
+[fn."sv_bv_model_holds"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["kept: borrowed", "values: borrowed"]
+signature = "(kept: ref SvBvKept, values: ref collections::BTreeMap[String, i64]) -> bool?"
+
+[fn."sv_bv_real_bits"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["values: borrowed"]
+signature = "(values: ref collections::BTreeMap[String, SvRat]) -> collections::BTreeMap[String, i64]"
+
+[fn."sv_bv_verdict"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["kept: borrowed", "values: borrowed"]
+signature = "(kept: ref SvBvKept, values: ref collections::BTreeMap[String, i64]) -> String"
 
 [fn."sv_bv_width"]
 sync = "inferred"
@@ -5511,8 +5638,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "reals: borrowed", "settings: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, status: String, keep theory: String, reals: ref collections::BTreeSet[String], settings: ref String, stats: bool) -> String"
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "reals: borrowed", "settings: borrowed", "bv: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, status: String, keep theory: String, reals: ref collections::BTreeSet[String], settings: ref String, stats: bool, bv: ref SvBvKept) -> String"
 
 [fn."sv_new_theory"]
 sync = "inferred"
@@ -8089,6 +8216,12 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvBvEval"]
+fields = ["widths: collections::BTreeMap[String, i64]", "bools: collections::BTreeSet[String]", "model: collections::BTreeMap[String, i64]", "bound_names: Vec[String]", "bound_values: Vec[SvWv]", "defined: collections::BTreeMap[String, SvWv]", "funs: collections::BTreeMap[String, SvFun]", "depth: i64"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvBvKept"]
 pub = true
 fields = ["widths: collections::BTreeMap[String, i64]", "bools: collections::BTreeSet[String]", "defs: Vec[LgSexp]", "assertions: Vec[LgSexp]"]
@@ -8776,6 +8909,18 @@ copies = true
 [type."SvWalkRun"]
 pub = true
 fields = ["found: bool", "values: Vec[i64]", "moves: i64", "least: i64", "phases: Vec[bool]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvWord"]
+fields = ["width: i64", "value: bigint::BigInt"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvWv"]
+variants = ["Truth(bool)", "Word(SvWord)"]
 compares = true
 equates = true
 hashes = true
