@@ -1438,7 +1438,7 @@ impl EmitState {
 			let mut index = 0
 			for each in names {
 				let local = self.emit_stmt_local(emit_text(world, each))
-				let marked = mut_names.len() == 0 || mut_names[index]
+				let marked = mut_names.len() == 0 || (index < mut_names.len() && mut_names[index])
 				index += 1
 				let changeable = mut_word != "" && marked && (walk.kani_lets.get(local) ?? true)
 				walk.kani_lets.insert(local, changeable)

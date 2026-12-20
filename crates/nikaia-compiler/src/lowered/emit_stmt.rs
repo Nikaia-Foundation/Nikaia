@@ -716,7 +716,7 @@ impl EmitState {
             for each in names.iter() {
                 let each = *each;
                 let local = self.emit_stmt_local(&emit_text(world, each));
-                let marked = mut_names.is_empty() || *(&mut_names[(index) as usize]);
+                let marked = mut_names.is_empty() || ((index) as usize) < mut_names.len() && *unsafe { nikaia_std::proven::read(&mut_names, (index) as usize) };
                 index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
                 let changeable = mut_word != "" && marked && nikaia_std::index::or(walk.kani_lets.get(nikaia_std::index::as_text(&local)), || true);
                 walk.kani_lets.insert(local, changeable);
