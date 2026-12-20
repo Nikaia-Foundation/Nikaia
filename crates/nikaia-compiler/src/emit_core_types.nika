@@ -58,6 +58,37 @@ fn emit_counted_turn(counts_steps: bool, opening: String?) -> String? {
 	return step
 }
 
+/// **Whether a written type borrows, past the kept code it holds** (#2670):
+/// a `nikaia_std::func::Kept<dyn ..>` is owned and `'static`, so the
+/// references in its own signature (`for<'call> Fn(&'call str)`) lend the
+/// outer code nothing; counting them gave a kept fn that takes kept code a
+/// second, shadowing `for<'call>`.
+fn lends_outside_kept(written: String) -> bool {
+	let opener = "nikaia_std::func::Kept<"
+	let mut rest: String = written.clone()
+	while true {
+		let at = rest.find(opener) ?? return rest.contains("&") || rest.contains("'_")
+		let before = rest.before(at.start)
+		if before.contains("&") || before.contains("'_") {
+			return true
+		}
+		let mut depth = 1
+		let mut prev = ' '
+		let mut tail = String()
+		for c in rest.after(at.end).scalars {
+			if depth == 0 {
+				tail.push(c)
+			} else if c == '<' {
+				depth += 1
+			} else if c == '>' && prev != '-' {
+				depth -= 1
+			}
+			prev = c
+		}
+		rest = tail
+	}
+}
+
 impl EmitState {
 	/// **A loop's turn that keeps values in the region opens with a mark**
 	/// (ADR-327 D18, #3551): a `block::Turn` bound first in the body, so it
@@ -388,7 +419,7 @@ impl EmitState {
 						EmitLifetimes::Elided,
 						count,
 					)
-					if written.contains("&") || written.contains("'_") {
+					if lends_outside_kept(written) {
 						lent += 1
 					}
 				}
@@ -401,7 +432,7 @@ impl EmitState {
 					EmitLifetimes::Elided,
 					count,
 				)
-				if lent > 1 && (back.contains("&") || back.contains("'_")) {
+				if lent > 1 && lends_outside_kept(back) {
 					let mut called: Vec[String] = []
 					for part in ty.generics {
 						called.push(a_list_read_as_a_slice(self.emit_code_part(
@@ -469,7 +500,7 @@ impl EmitState {
 						EmitLifetimes::Elided,
 						count,
 					))
-					if written.contains("&") || written.contains("'_") {
+					if lends_outside_kept(written) {
 						lent = true
 					}
 					elided.push(written)
