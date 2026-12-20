@@ -1,0 +1,19 @@
+Result: done
+Body: ADR-369 D3 says a binding holds its type's rule after its construction, but type_rules.nika gave the rule only to `self` and to parameters; a local `let` of a ruled type got no fact, after its literal or after a `mut self` call (the issue's suspicion named only the call; `let p = Ring {...}; p.slots[3]` was unproved too). `tr_given_elements` now gives the rule (given asserts) after a `let` of one name whose value is built there (a struct literal, or the checked literal's block `tr_checked_literal` makes) or written with the type, for `let mut` too, and again after each statement that calls a method of the type that changes `self` on it (with `?` or `catch`: D2's exits, #3425's claims before calls) or assigns it a new value. Only for types not in `tr_changed_outside`'s set, so a field written outside the methods still gives no fact (probe `q.slots.push(5); q.slots[4]` stays checked).
+Tests: new tests/compiler/tests/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call (known defect committed first; FAILED on $NIKAIA_OLD at 90bdced4b, passes now and moved by `nikaia test --known`); 39 tests/compiler programs with a struct rule and a .bounds/.asserts run: 7 re-blessed, each change an added given row, a newly proved index (`r.slots[0]` in a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail) or a richer derived precondition, none worse, all 7 green on $NIKAIA_OLD before; lower-std fixpoint stable; cargo fmt, clippy -D warnings, pre-push (expectations 819) green.
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: A binding of a type with a rule holds the rule as a fact after its construction, after a call of a method that changes it, and after a new value is assigned to it (ADR-369 D3, #3651).
+Issue: wrong I7: the rule was missing after the construction too, not only after a `mut self` call (`let p = Ring { slots: [1, 2, 3, 4] }; println(p.slots[3])` was checked at 90bdced4b)
+Friction: none
+Disk freed: none (target/nikaia-project-tests 1.1G, disk 36G free, no new cache entry over 100 MB)
+Fixes: #3651
+Commit: A binding of a ruled type holds its rule after construction and a changing call (ADR-369 D3)
+Files: crates/nikaia-std/src/compiler/type_rules.nika crates/nikaia-std/src/compiler/lowered/type_rules.rs crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/nikaia.proofs tests/compiler/tests/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.nika tests/compiler/tests/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.stdout tests/compiler/tests/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.bounds tests/compiler/tests/known/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.nika tests/compiler/tests/known/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.stdout tests/compiler/tests/known/a_binding_of_a_ruled_type_holds_its_rule_after_construction_and_a_changing_call.bounds tests/compiler/tests/a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fact.bounds tests/compiler/tests/a_masked_value_converts_back_unchecked.bounds tests/compiler/tests/a_simd_load_proved_within_a_list_is_unchecked.bounds tests/compiler/tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.asserts tests/compiler/tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.bounds tests/compiler/tests/an_element_write_keeps_a_length_invariant.asserts tests/compiler/tests/type_rules_asserts_broken.asserts tests/compiler/tests/type_rules_asserts_found.asserts 
+Reviewed: b42dea2a3ec4f18476a73d9edab82709f78d50bac3907579aa11cba5e5cbb99e
+Pushed: local 9f806582177e0bf1347a442822dd5af7b954a1e0
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwk9ubq9teP7QCErff
