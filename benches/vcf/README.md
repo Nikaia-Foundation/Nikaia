@@ -106,3 +106,34 @@ twice nikaia-vcf's. On 200,000 of these records with the INFO column
 replaced by `.` (140.5 MB down to 16.2 MB) nikaia-vcf counts 15 % fewer
 instructions: its cost is the walk over the first columns of each record,
 about 400 instructions and 6 mispredicted branches a record, not the bytes.
+
+**The same counts as a grammar.** The column walk can also be written as a
+`@stream` grammar over standard input (#4281): `until("\t")` jumps to each
+tab with `memchr` instead of testing every byte. On the header and the
+first 200,000 HG002 records (140,516,815 bytes), opt-level 3, the same nine
+counts:
+
+```nika
+grammar Vcf {
+    @stream entry rule lines -> i64 = L*
+    rule L -> i64 = h:H -> { h } | r:R -> { r }
+    rule H -> i64 = "#CHROM" b:bytes(until("\n")) "\n" -> { -1 - tabs(b) }
+                  | "#" bytes(until("\n")) "\n" -> { -1 }
+    rule R -> i64 = bytes(until("\t")) "\t" bytes(until("\t")) "\t" bytes(until("\t")) "\t"
+                    r:bytes(until("\t")) "\t" a:bytes(until("\t")) bytes(until("\n")) "\n"
+                    -> { classify(r, a) }
+}
+```
+
+| program | instructions | per record | mispredicted | per record |
+| :--- | ---: | ---: | ---: | ---: |
+| nikaia-vcf, its hand-written loop over `io::byte_lines` | 130020577 | 650 | 1614 k | 8.07 |
+| the grammar, winnow-grammar `da60154` | 218404583 | 1092 | 730 k | 3.65 |
+| the grammar, winnow-grammar `e904654` | 167593219 | 838 | 473 k | 2.36 |
+
+`classify` is nikaia-vcf's `alt_type` over the ALTs. The grammar walks the
+columns in 223 instructions a record where the loop takes about 400, and
+mispredicts a third as often; the rest is the stream's line count for
+error positions (`count_lines`, every byte once: 419 instructions a record
+before winnow-grammar#87, 165 after) and a `memchr` per field. 2026-12-20,
+the compiler built from commit `4d56137e6` with the pin moved to `e904654`.
