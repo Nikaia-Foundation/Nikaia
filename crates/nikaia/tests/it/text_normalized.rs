@@ -44,7 +44,7 @@ fn nfc_and_nfd_make_equal_what_bytes_do_not() {
     println(f"{composed.normalized(text::Form::Nfc) == decomposed.normalized(text::Form::Nfc)}")
     println(f"{composed.normalized(text::Form::Nfd) == decomposed}")
     println(f"{decomposed.normalized(text::Form::Nfc) == composed}")
-    println(f"{composed.normalized(text::Form::Nfd).len()}")
+    println(f"{composed.normalized(text::Form::Nfd).bytes.len()}")
 }
 "#,
     );

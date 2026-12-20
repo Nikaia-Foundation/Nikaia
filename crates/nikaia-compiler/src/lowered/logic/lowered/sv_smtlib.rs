@@ -11,6 +11,7 @@ pub(crate) struct SvLin {
 pub(crate) enum SvVal {
     Formula(i64),
     Lin(SvLin),
+    Bv(Vec<i64>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -51,6 +52,19 @@ pub struct SvNl {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvUfun {
+    pub(crate) args: Vec<String>,
+    pub(crate) result: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SvUfTerm {
+    pub name: String,
+    pub func: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvSmtReader {
     pub(crate) arena: TermArena,
     pub(crate) ints: collections::BTreeSet<String>,
@@ -68,6 +82,15 @@ pub(crate) struct SvSmtReader {
     pub(crate) nl: Vec<SvNl>,
     pub(crate) nl_names: collections::BTreeMap<String, String>,
     pub(crate) depth: i64,
+    pub(crate) bvs: collections::BTreeMap<String, Vec<i64>>,
+    pub(crate) bv_gates: i64,
+    pub(crate) bv_read: bool,
+    pub(crate) bv_defs: Vec<LgSexp>,
+    pub(crate) sorts: collections::BTreeSet<String>,
+    pub(crate) ufuns: collections::BTreeMap<String, SvUfun>,
+    pub(crate) unames: collections::BTreeSet<String>,
+    pub(crate) apps: Vec<SvUfTerm>,
+    pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
 
 pub(crate) fn sv_nesting_limit() -> i64 { 1200 }
@@ -216,11 +239,16 @@ impl SvSmtReader {
             let one = self.arena.int(1);
             return SvGot::Val(SvVal::Formula(self.arena.ge(v, one)));
         }
+        match self.bvs.get(nikaia_std::index::as_text(&name)) {
+            None => { },
+            Some(bits) => { return SvGot::Val(SvVal::Bv(bits.copy_owned())); },
+        }
         SvGot::Failed(SvReadWhy::Undeclared(nikaia_std::block::Text::from(name.to_string())))
     }
     pub(crate) fn atom(&mut self, a: &str) -> SvGot {
         if a == "true" { return SvGot::Val(SvVal::Formula(self.arena.boolean(true))); }
         if a == "false" { return SvGot::Val(SvVal::Formula(self.arena.boolean(false))); }
+        if a.starts_with('#') { return self.bv_literal(a); }
         if sv_is_numeral(a) {
             let n = match text::parse_i64(a) { Some(__nikaia_value) => __nikaia_value, None => return SvGot::Failed(SvReadWhy::Overflow(format!("the numeral {}", a))) };
             return SvGot::Val(SvVal::Lin(sv_lin_constant(sv_int(n))));
@@ -236,6 +264,10 @@ impl SvSmtReader {
             Some(ref got) => { return got.clone(); },
         }
         self.symbol(&lg_unquoted(a))
+    }
+    pub(crate) fn is_uninterpreted(&self, a: &SvLin) -> bool {
+        for (name, _) in a.terms.iter() { return a.terms.len() == 1 && self.unames.contains(nikaia_std::index::as_text(&name)); }
+        false
     }
     pub(crate) fn is_real(&self, a: &SvLin) -> bool {
         if !sv_rat_is_int(&a.c) { return true; }
@@ -253,12 +285,17 @@ impl SvSmtReader {
             LgSexp::List(items) => self.application(sexp, items),
         };
         self.depth -= 1;
+        match got {
+            SvGot::Val(SvVal::Bv(_)) => { self.bv_read = true; },
+            _ => { },
+        }
         got
     }
     pub(crate) fn formula(&mut self, sexp: &LgSexp) -> SvGot {
         let got = self.term(sexp);
         match got {
             SvGot::Val(SvVal::Lin(_)) => SvGot::Failed(SvReadWhy::Unsupported(format!("a number where a formula is meant: {}", lg_show(sexp)))),
+            SvGot::Val(SvVal::Bv(_)) => SvGot::Failed(SvReadWhy::Unsupported(format!("a bit-vector where a formula is meant: {}", lg_show(sexp)))),
             _ => got,
         }
     }
@@ -521,9 +558,15 @@ impl SvSmtReader {
                 if tc == 0 { return SvGot::Val(SvVal::Lin(b.clone())); }
                 let name = self.fresh_name("ite");
                 if self.is_real(a) || self.is_real(b) { self.reals.insert(nikaia_std::block::Text::from(name.to_string())); } else { self.ints.insert(nikaia_std::block::Text::from(name.to_string())); }
+                if self.is_uninterpreted(a) || self.is_uninterpreted(b) { self.unames.insert(nikaia_std::block::Text::from(name.to_string())); }
+                match self.ite_array(a, b) {
+                    None => { },
+                    Some(ref sort) => { self.arrays.insert(nikaia_std::block::Text::from(name.to_string()), sort.clone()); },
+                }
                 self.ites.insert(nikaia_std::block::Text::from(name.to_string()), SvIte { c, a: a.clone(), b: b.clone() });
                 SvGot::Val(SvVal::Lin(sv_lin_var(&name)))
             },
+            (SvVal::Bv(ref a), SvVal::Bv(ref b)) => self.bv_ite(sexp, c, a, b),
             _ => SvGot::Failed(SvReadWhy::Unsupported(format!("an ite mixing a formula and a number: {}", lg_show(sexp)))),
         }
     }
@@ -570,6 +613,7 @@ impl SvSmtReader {
             let id = *id;
             self.reads(id, &mut seen, &mut names);
         }
+        for app in self.apps.iter() { for arg in app.args.iter() { names.insert(nikaia_std::block::Text::from(arg.to_string())); } }
         let mut done: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut todo: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         todo.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() { todo.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
@@ -619,12 +663,80 @@ impl SvSmtReader {
         self.bound_values = outer_values;
         body
     }
+    pub(crate) fn apply_uf(&mut self, sexp: &LgSexp, name: String, fun: &SvUfun, args: &[SvVal]) -> SvGot {
+        if (args.len() as i64) != fun.args.len() as i64 || fun.result == "Real" { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+        let mut columns: Vec<String> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, a) = __nikaia_item; 
+            let boolean = *(&fun.args[nikaia_std::index::at(i)]) == "Bool";
+            let column = match (boolean, a.clone()) {
+                (true, SvVal::Formula(id)) => self.bool_column(id),
+                (false, SvVal::Lin(ref l)) => {
+                    if self.is_real(l) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+                    match self.nl_arg(l) { Some(__nikaia_value) => __nikaia_value, None => return SvGot::Failed(SvReadWhy::Overflow(lg_show(sexp))) }
+                },
+                _ => { return SvGot::Failed(SvReadWhy::Malformed(format!("an argument of the wrong sort: {}", lg_show(sexp)))); },
+            };
+            columns.push(column);
+        } } } }
+        let key = format!("uf {} {}", name, nikaia_std::block::Text::from(columns.join(" ")));
+        let column = match self.nl_names.get(nikaia_std::index::as_text(&key)) {
+            None => {
+                let fresh = self.fresh_name("uf");
+                self.ints.insert(nikaia_std::block::Text::from(fresh.to_string()));
+                if self.sorts.contains(nikaia_std::index::as_text(&fun.result)) || fun.result == "Bool" { self.unames.insert(nikaia_std::block::Text::from(fresh.to_string())); }
+                self.nl_names.insert(key, nikaia_std::block::Text::from(fresh.to_string()));
+                self.apps.push(SvUfTerm { name: nikaia_std::block::Text::from(fresh.to_string()), func: name, args: columns });
+                fresh
+            },
+            Some(found) => nikaia_std::block::Text::from(found.to_string()),
+        };
+        if fun.result == "Bool" {
+            let truth = self.truth_column();
+            return self.compare("=", &sv_lin_var(&column), &sv_lin_var(&truth));
+        }
+        SvGot::Val(SvVal::Lin(sv_lin_var(&column)))
+    }
+    pub(crate) fn truth_column(&mut self) -> String {
+        let name = "|sv!|uf:true";
+        if !self.unames.contains(nikaia_std::index::as_text(&name)) {
+            self.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+            self.unames.insert(nikaia_std::block::Text::from(name.to_string()));
+        }
+        nikaia_std::block::Text::from(name.to_string())
+    }
+    pub(crate) fn bool_column(&mut self, id: i64) -> String {
+        let key = format!("bool {}", id);
+        match self.nl_names.get(nikaia_std::index::as_text(&key)) {
+            None => { },
+            Some(name) => { return nikaia_std::block::Text::from(name.to_string()); },
+        }
+        let name = self.fresh_name("arg");
+        self.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+        self.nl_names.insert(key, nikaia_std::block::Text::from(name.to_string()));
+        let v = self.arena.var(&name);
+        let zero = self.arena.int(0);
+        let one = self.arena.int(1);
+        let low = self.arena.le(zero, v);
+        let high = self.arena.le(v, one);
+        let set = self.arena.ge(v, one);
+        let not_id = self.arena.not(id);
+        let not_set = self.arena.not(set);
+        let forward = self.arena.or(vec![not_id, set]);
+        let back = self.arena.or(vec![id, not_set]);
+        self.side.push(low);
+        self.side.push(high);
+        self.side.push(forward);
+        self.side.push(back);
+        name
+    }
     pub(crate) fn application(&mut self, sexp: &LgSexp, items: &[LgSexp]) -> SvGot {
         if items.is_empty() || !lg_is_atom(items, 0) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
         let op = lg_atom_at(items, 0);
         if op == "let" { return self.let_term(sexp, items); }
         if op == "!" { return self.annotated(sexp, items); }
         if op == "ite" { return self.ite(sexp, items); }
+        if op == "_" { return self.bv_indexed(sexp, items); }
         let mut args: Vec<SvVal> = vec![];
         match self.values(items, 1, &mut args) {
             None => { },
@@ -635,18 +747,26 @@ impl SvSmtReader {
     #[inline(never)]
     pub(crate) fn operation(&mut self, sexp: &LgSexp, op: &str, args: &[SvVal]) -> SvGot {
         let fun_name = lg_unquoted(op);
+        match self.ufuns.get(nikaia_std::index::as_text(&fun_name)) {
+            None => { },
+            Some(fun) => { return self.apply_uf(sexp, nikaia_std::block::Text::from(fun_name.to_string()), &fun.clone(), &args); },
+        }
         match self.funs.get(nikaia_std::index::as_text(&fun_name)) {
             None => { },
             Some(fun) => { return self.apply_fun(sexp, &fun.clone(), &args); },
         }
+        if fun_name == "select" || fun_name == "store" { return self.array_operation(sexp, &fun_name, &args); }
         let mut formulas: Vec<i64> = vec![];
         let mut lins: Vec<SvLin> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut bvs = 0;
         for a in args.iter() {
             match a {
                 SvVal::Formula(id) => { let id = *id; formulas.push(id); },
                 SvVal::Lin(l) => { lins.push_in(l.clone(), nikaia_std::block::place::Block); },
+                SvVal::Bv(_) => { bvs += 1; },
             }
         }
+        if bvs > 0 { return self.bv_operation(sexp, op, &args); }
         let n = args.len() as i64;
         let all_formulas = (formulas.len() as i64) == n;
         let all_lins = (lins.len() as i64) == n;
@@ -786,6 +906,11 @@ impl SvSmtReader {
             self.reals.insert(nikaia_std::block::Text::from(name.to_string()));
             return None;
         }
+        if self.sorts.contains(nikaia_std::index::as_text(&sort)) {
+            self.ints.insert(nikaia_std::block::Text::from(name.to_string()));
+            self.unames.insert(nikaia_std::block::Text::from(name.to_string()));
+            return None;
+        }
         if sort == "Bool" {
             self.bools.insert(nikaia_std::block::Text::from(name.to_string()));
             let v = self.arena.var(&format!("|sv!|b:{}", name));
@@ -798,6 +923,35 @@ impl SvSmtReader {
             return None;
         }
         Some(SvReadWhy::Unsupported(format!("the sort {} of {}", sort, name)))
+    }
+    pub(crate) fn declare_sorted(&mut self, name: String, sort: &LgSexp) -> Option<SvReadWhy> {
+        match sort {
+            LgSexp::Atom(a) => self.declare(&name, a),
+            LgSexp::List(items) => {
+                if lg_head(items) == "Array" { return self.declare_array(name, sort); }
+                self.declare_bv(&name, sort)
+            },
+        }
+    }
+    #[inline(always)]
+    pub(crate) fn declare_fun(&mut self, command: &LgSexp, items: &[LgSexp]) -> Option<SvReadWhy> {
+        let params = match (*(&items[2])).clone() {
+            LgSexp::List(inside) => inside,
+            LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(lg_show(command))); },
+        };
+        #[allow(unused_mut)] let mut args: Vec<String> = vec![];
+        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, _) = __nikaia_item; 
+            if !lg_is_atom(&params, i) { return Some(SvReadWhy::Unsupported(format!("a sort with parameters: {}", lg_show(command)))); }
+            let sort = lg_atom_at(&params, i);
+            if sort != "Int" && sort != "Bool" && !self.sorts.contains(nikaia_std::index::as_text(&sort)) { return Some(SvReadWhy::Unsupported(format!("the sort {} of an argument: {}", sort, lg_show(command)))); }
+            args.push(sort);
+        } } } }
+        if !lg_is_atom(items, 3) { return Some(SvReadWhy::Unsupported(format!("a sort with parameters: {}", lg_show(command)))); }
+        let result = lg_atom_at(items, 3); #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
+        if result != "Int" && result != "Bool" && result != "Real" && !self.sorts.contains(nikaia_std::index::as_text(&result)) { return Some(SvReadWhy::Unsupported(format!("the sort {} of {}", result, lg_show(command)))); }
+        self.ufuns.insert(lg_unquoted(&lg_atom_at(items, 1)), SvUfun { args, result });
+        None
     }
     #[inline(always)]
     pub(crate) fn define(&mut self, command: &LgSexp, items: &[LgSexp]) -> Option<SvReadWhy> {
@@ -849,6 +1003,10 @@ pub(crate) fn sv_smtlib_levels(items: &[LgSexp]) -> Option<i64> {
 pub struct SvSorts {
     pub(crate) reals: collections::BTreeSet<String>,
     pub(crate) nl: Vec<SvNl>,
+    pub(crate) bv: SvBvKept,
+    pub(crate) apps: Vec<SvUfTerm>,
+    pub(crate) unames: collections::BTreeSet<String>,
+    pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -857,8 +1015,17 @@ pub enum SvSmtRead {
     Failed(SvReadWhy),
 }
 
-#[inline(always)]
 pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
+    let read = sv_smtlib_script_euf(source);
+    match read {
+        SvSmtRead::Script(_, ref sorts) => { if !sorts.apps.is_empty() { return SvSmtRead::Failed(SvReadWhy::Unsupported(format!("uninterpreted function {}: answered by the e-graph engines only", unsafe { nikaia_std::proven::read(&sorts.apps, (0) as usize) }.func))); } },
+        _ => { },
+    }
+    read
+}
+
+#[inline(always)]
+pub(crate) fn sv_smtlib_script_euf(source: &str) -> SvSmtRead {
     let commands = match lg_parse(source) {
         LgParsedSexps::Done(ref read) => read.copy_owned(),
         LgParsedSexps::Failed(ref why) => {
@@ -877,8 +1044,9 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         }
     }
     if queries > 1 { return SvSmtRead::Failed(SvReadWhy::Unsupported(format!("{} check-sat commands: a query is self-contained (ADR-270 D3)", queries))); }
-    let mut reader = SvSmtReader { arena: TermArena::empty(), ints: collections::BTreeSet::new(), reals: collections::BTreeSet::new(), bools: collections::BTreeSet::new(), bound_names: vec![], bound_values: vec![], defined: collections::BTreeMap::new(), funs: collections::BTreeMap::new(), side: vec![], fresh: 0, ites: collections::BTreeMap::new(), folds: collections::BTreeMap::new(), made: collections::BTreeMap::new(), nl: vec![], nl_names: collections::BTreeMap::new(), depth: 0 };
+    let mut reader = SvSmtReader { arena: TermArena::empty(), ints: collections::BTreeSet::new(), reals: collections::BTreeSet::new(), bools: collections::BTreeSet::new(), bound_names: vec![], bound_values: vec![], defined: collections::BTreeMap::new(), funs: collections::BTreeMap::new(), side: vec![], fresh: 0, ites: collections::BTreeMap::new(), folds: collections::BTreeMap::new(), made: collections::BTreeMap::new(), nl: vec![], nl_names: collections::BTreeMap::new(), depth: 0, bvs: collections::BTreeMap::new(), bv_gates: 0, bv_read: false, bv_defs: vec![], sorts: collections::BTreeSet::new(), ufuns: collections::BTreeMap::new(), unames: collections::BTreeSet::new(), apps: vec![], arrays: collections::BTreeMap::new() };
     let mut stack: Vec<Vec<i64>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::place::Block);
+    let mut kept: Vec<Vec<LgSexp>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::place::Block);
     let mut asserted = 0;
     for command in commands.iter() {
         let items = match command.clone() {
@@ -889,21 +1057,34 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         let n = items.len() as i64;
         if head == "check-sat" || head == "exit" { break; }
         if sv_smtlib_skipped(&head) { continue; }
-        if n == 3 && head == "declare-const" && lg_is_atom(&items, 1) && lg_is_atom(&items, 2) {
-            match reader.declare(&lg_unquoted(&lg_atom_at(&items, 1)), &lg_atom_at(&items, 2)) {
+        if n == 3 && head == "declare-const" && lg_is_atom(&items, 1) {
+            match reader.declare_sorted(lg_unquoted(&lg_atom_at(&items, 1)), unsafe { nikaia_std::proven::read(&items, (2) as usize) }) {
                 None => { },
                 Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
             }
             continue;
         }
-        if n == 4 && head == "declare-fun" && lg_is_atom(&items, 1) && lg_is_empty_list(&items, 2) && lg_is_atom(&items, 3) {
-            match reader.declare(&lg_unquoted(&lg_atom_at(&items, 1)), &lg_atom_at(&items, 3)) {
+        if n == 3 && head == "declare-sort" && lg_is_atom(&items, 1) && lg_is_atom(&items, 2) {
+            if lg_atom_at(&items, 2) != "0" { return SvSmtRead::Failed(SvReadWhy::Unsupported(format!("a sort with parameters: {}", lg_show(command)))); }
+            reader.sorts.insert(lg_unquoted(&lg_atom_at(&items, 1)));
+            continue;
+        }
+        if n == 4 && head == "declare-fun" && lg_is_atom(&items, 1) && !lg_is_empty_list(&items, 2) {
+            match reader.declare_fun(command, &items) {
+                None => { },
+                Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
+            }
+            continue;
+        }
+        if n == 4 && head == "declare-fun" && lg_is_atom(&items, 1) && lg_is_empty_list(&items, 2) {
+            match reader.declare_sorted(lg_unquoted(&lg_atom_at(&items, 1)), unsafe { nikaia_std::proven::read(&items, (3) as usize) }) {
                 None => { },
                 Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
             }
             continue;
         }
         if head == "define-fun" {
+            reader.bv_defs.push(command.clone());
             match reader.define(command, &items) {
                 None => { },
                 Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
@@ -912,10 +1093,12 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         }
         if n == 2 && head == "assert" {
             asserted += 1;
+            reader.bv_read = false;
             match reader.formula(unsafe { nikaia_std::proven::read(&items, (1) as usize) }) {
                 SvGot::Val(SvVal::Formula(id)) => {
                     let last = unsafe { nikaia_std::proven::sub::<i64>(stack.len() as i64, 1) };
                     stack[nikaia_std::index::at(last)].push(id);
+                    if reader.bv_read { kept[nikaia_std::index::at(last)].push((*unsafe { nikaia_std::proven::read(&items, (1) as usize) }).clone()); }
                 },
                 SvGot::Val(_) => { },
                 SvGot::Failed(SvReadWhy::Malformed(ref s)) => { return SvSmtRead::Failed(SvReadWhy::Malformed(format!("{}, in assertion {}", s, asserted))); },
@@ -925,17 +1108,24 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         }
         if head == "push" {
             let levels = match sv_smtlib_levels(&items) { Some(__nikaia_value) => __nikaia_value, None => return SvSmtRead::Failed(SvReadWhy::Unsupported(lg_show(command))) };
-            for _ in 0..levels { stack.push_in(vec![], nikaia_std::block::place::Block); }
+            for _ in 0..levels {
+                stack.push_in(vec![], nikaia_std::block::place::Block);
+                kept.push_in(vec![], nikaia_std::block::place::Block);
+            }
             continue;
         }
         if head == "pop" {
             let levels = match sv_smtlib_levels(&items) { Some(__nikaia_value) => __nikaia_value, None => return SvSmtRead::Failed(SvReadWhy::Unsupported(lg_show(command))) };
             if levels >= stack.len() as i64 { return SvSmtRead::Failed(SvReadWhy::Unsupported(format!("{} below the first level", lg_show(command)))); }
-            for _ in 0..levels { stack.pop(); }
+            for _ in 0..levels {
+                stack.pop();
+                kept.pop();
+            }
             continue;
         }
         if n == 1 && head == "reset-assertions" {
             stack = vec![vec![]];
+            kept = vec![vec![]];
             continue;
         }
         return SvSmtRead::Failed(SvReadWhy::Unsupported(lg_show(command)));
@@ -960,7 +1150,14 @@ pub(crate) fn sv_smtlib_script(source: &str) -> SvSmtRead {
         let id = *id;
         assertions.push(id);
     }
-    SvSmtRead::Script(LgScript { arena: reader.arena, assertions }, SvSorts { reals: reader.reals, nl: reader.nl })
+    let mut bv = sv_bv_kept_none();
+    for (name, bits) in reader.bvs.iter() { bv.widths.insert(nikaia_std::block::Text::from(name.to_string()), bits.len() as i64); }
+    if !bv.widths.is_empty() {
+        bv.bools = reader.bools.copy_owned();
+        bv.defs = reader.bv_defs.copy_owned();
+        for level in kept.iter() { for a in level.iter() { bv.assertions.push(a.clone()); } }
+    }
+    SvSmtRead::Script(LgScript { arena: reader.arena, assertions }, SvSorts { reals: reader.reals, nl: reader.nl, bv, apps: reader.apps, unames: reader.unames, arrays: reader.arrays })
 }
 
 pub(crate) fn sv_read_why_text(why: &SvReadWhy) -> String {
@@ -988,7 +1185,7 @@ pub fn sv_smtlib_read(source: &str) -> LgRead {
 
 #[inline(always)]
 pub(crate) fn sv_smtlib_test_row(name: &str, source: &'static str) -> String {
-    match sv_smtlib_script(source) {
+    match sv_smtlib_script_euf(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             #[allow(unused_mut)] let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             shown.reserve_in(s.assertions.iter().size_hint().0, nikaia_std::block::place::Block); for id in s.assertions.iter() {
@@ -1014,9 +1211,9 @@ pub(crate) fn sv_smtlib_test_rows(files: &[(&'static str, &'static str)]) -> Str
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let files: Vec<(&'static str, &'static str)> = vec![("let", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (let ((y (+ x 1)) (z 2)) (< y z)))\n(check-sat)\n"), ("let, shadowing", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (let ((x 3)) (let ((x (+ x 1))) (= x 4))))\n(check-sat)\n"), ("named", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (or (! (= x 5) :named foo) (> x 9)))\n(assert (not foo))\n(check-sat)\n"), ("define-fun, constant", "(set-logic QF_LIA)\n(declare-const x Int)\n(define-fun big () Bool (> x 9))\n(assert big)\n(check-sat)\n"), ("define-fun, parameters", "(set-logic QF_LIA)\n(declare-const x Int)\n(define-fun twice ((a Int)) Int (* 2 a))\n(assert (= (twice x) (twice 3)))\n(check-sat)\n"), ("Bool constant", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-fun q () Bool)\n(assert (or p (not q)))\n(check-sat)\n"), ("ite, Boolean", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const x Int)\n(assert (ite p (> x 0) (< x 0)))\n(check-sat)\n"), ("ite, arithmetic", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const x Int)\n(assert (= x (+ 1 (ite p 2 3))))\n(check-sat)\n"), ("ite, constant condition", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= x (ite (< 1 2) 2 3)))\n(check-sat)\n"), ("ite, compared with a constant", "(set-logic QF_LIA)\n(declare-const p Bool)\n(assert (= (ite p 2 3) 3))\n(check-sat)\n"), ("ite, nested, compared with a constant", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (ite (= x 1) 5 (ite (= x 2) 7 x)) 7))\n(check-sat)\n"), ("ite, scaled and shifted", "(set-logic QF_LIA)\n(declare-const p Bool)\n(assert (<= (+ (* 2 (ite p 4 1)) 1) 5))\n(check-sat)\n"), ("ite, read twice", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const x Int)\n(assert (let ((v (ite p 1 0))) (and (= v 1) (> (+ x v) 3))))\n(check-sat)\n"), ("= between Booleans", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (>= x 5) (< x 0)))\n(check-sat)\n"), ("distinct between Booleans", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const q Bool)\n(assert (distinct p q))\n(check-sat)\n"), ("xor", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const q Bool)\n(assert (xor p q true))\n(check-sat)\n"), ("=> chain", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const q Bool)\n(declare-const r Bool)\n(assert (=> p q r))\n(check-sat)\n"), ("negative numeral", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (<= -175 x))\n(check-sat)\n"), ("skipped commands", "(set-logic QF_LIA)\n(set-option :produce-models true)\n(declare-const x Int)\n(assert (> x 0))\n(check-sat)\n(get-value (x))\n(get-model)\n(get-info :reason-unknown)\n(echo \"done\")\n"), ("push and pop", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 0))\n(push 1)\n(assert (< x 0))\n(pop 1)\n(push)\n(assert (< x 5))\n(check-sat)\n"), ("reset-assertions", "(set-logic QF_LIA)\n(assert (= 0 1))\n(reset-assertions)\n(declare-const x Int)\n(assert (> x 0))\n(check-sat)\n"), ("two check-sat", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 0))\n(check-sat)\n(assert (< x 0))\n(check-sat)\n"), ("non-linear product", "(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const y Int)\n(assert (= (* x y) 1))\n(check-sat)\n"), ("uninterpreted function", "(set-logic QF_LIA)\n(declare-fun f (Int) Int)\n(assert (= (f 1) 2))\n(check-sat)\n"), ("non-standard symbol", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (int.pow2 x) 2))\n(check-sat)\n"), ("undeclared name", "(set-logic QF_LIA)\n(assert (> y 0))\n(check-sat)\n"), ("numeral out of i64", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (< x 9223372036854775808))\n(check-sat)\n")];
+    let files: Vec<(&'static str, &'static str)> = vec![("let", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (let ((y (+ x 1)) (z 2)) (< y z)))\n(check-sat)\n"), ("let, shadowing", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (let ((x 3)) (let ((x (+ x 1))) (= x 4))))\n(check-sat)\n"), ("named", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (or (! (= x 5) :named foo) (> x 9)))\n(assert (not foo))\n(check-sat)\n"), ("define-fun, constant", "(set-logic QF_LIA)\n(declare-const x Int)\n(define-fun big () Bool (> x 9))\n(assert big)\n(check-sat)\n"), ("define-fun, parameters", "(set-logic QF_LIA)\n(declare-const x Int)\n(define-fun twice ((a Int)) Int (* 2 a))\n(assert (= (twice x) (twice 3)))\n(check-sat)\n"), ("Bool constant", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-fun q () Bool)\n(assert (or p (not q)))\n(check-sat)\n"), ("ite, Boolean", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const x Int)\n(assert (ite p (> x 0) (< x 0)))\n(check-sat)\n"), ("ite, arithmetic", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const x Int)\n(assert (= x (+ 1 (ite p 2 3))))\n(check-sat)\n"), ("ite, constant condition", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= x (ite (< 1 2) 2 3)))\n(check-sat)\n"), ("ite, compared with a constant", "(set-logic QF_LIA)\n(declare-const p Bool)\n(assert (= (ite p 2 3) 3))\n(check-sat)\n"), ("ite, nested, compared with a constant", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (ite (= x 1) 5 (ite (= x 2) 7 x)) 7))\n(check-sat)\n"), ("ite, scaled and shifted", "(set-logic QF_LIA)\n(declare-const p Bool)\n(assert (<= (+ (* 2 (ite p 4 1)) 1) 5))\n(check-sat)\n"), ("ite, read twice", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const x Int)\n(assert (let ((v (ite p 1 0))) (and (= v 1) (> (+ x v) 3))))\n(check-sat)\n"), ("= between Booleans", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (>= x 5) (< x 0)))\n(check-sat)\n"), ("distinct between Booleans", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const q Bool)\n(assert (distinct p q))\n(check-sat)\n"), ("xor", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const q Bool)\n(assert (xor p q true))\n(check-sat)\n"), ("=> chain", "(set-logic QF_LIA)\n(declare-const p Bool)\n(declare-const q Bool)\n(declare-const r Bool)\n(assert (=> p q r))\n(check-sat)\n"), ("negative numeral", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (<= -175 x))\n(check-sat)\n"), ("skipped commands", "(set-logic QF_LIA)\n(set-option :produce-models true)\n(declare-const x Int)\n(assert (> x 0))\n(check-sat)\n(get-value (x))\n(get-model)\n(get-info :reason-unknown)\n(echo \"done\")\n"), ("push and pop", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 0))\n(push 1)\n(assert (< x 0))\n(pop 1)\n(push)\n(assert (< x 5))\n(check-sat)\n"), ("reset-assertions", "(set-logic QF_LIA)\n(assert (= 0 1))\n(reset-assertions)\n(declare-const x Int)\n(assert (> x 0))\n(check-sat)\n"), ("two check-sat", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 0))\n(check-sat)\n(assert (< x 0))\n(check-sat)\n"), ("non-linear product", "(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const y Int)\n(assert (= (* x y) 1))\n(check-sat)\n"), ("uninterpreted function", "(set-logic QF_LIA)\n(declare-fun f (Int) Int)\n(assert (= (f 1) 2))\n(check-sat)\n"), ("declared sort", "(set-logic QF_UF)\n(declare-sort U 0)\n(declare-fun f (U U) U)\n(declare-const a U)\n(declare-fun b () U)\n(assert (distinct (f a b) (f a a) a))\n(check-sat)\n"), ("Boolean function", "(set-logic QF_UFLIA)\n(declare-fun p (Int Bool) Bool)\n(declare-const x Int)\n(assert (p (+ x 1) (> x 0)))\n(check-sat)\n"), ("sort with parameters", "(set-logic QF_UF)\n(declare-sort L 1)\n(check-sat)\n"), ("non-standard symbol", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (int.pow2 x) 2))\n(check-sat)\n"), ("undeclared name", "(set-logic QF_LIA)\n(assert (> y 0))\n(check-sat)\n"), ("numeral out of i64", "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (< x 9223372036854775808))\n(check-sat)\n")];
     let out = sv_smtlib_test_rows(&files);
-    let expected = vec!["let: yes, 1: x < 1", "let shadowing: yes, 1: true", "named: yes, 2: x == 5 || x > 9 ; !(x == 5)", "define-fun constant: yes, 1: x > 9", "define-fun parameters: yes, 1: 2 * x == 6", "Bool constant: yes, 5: |sv!|b:p >= 1 || !(|sv!|b:q >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1", "ite Boolean: yes, 3: |sv!|b:p >= 1 && x > 0 || !(|sv!|b:p >= 1) && x < 0 ; 0 <= |sv!|b:p ; |sv!|b:p <= 1", "ite arithmetic: yes, 4: x - |sv!|ite:1 == 1 ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; |sv!|b:p >= 1 && |sv!|ite:1 == 2 || !(|sv!|b:p >= 1) && |sv!|ite:1 == 3", "ite constant condition: yes, 1: x == 2", "ite compared with a constant: yes, 3: !(|sv!|b:p >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1", "ite nested compared with a constant: yes, 1: !(x == 1) && (x == 2 || x == 7)", "ite scaled and shifted: yes, 3: !(|sv!|b:p >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1", "ite read twice: yes, 4: |sv!|b:p >= 1 && x + |sv!|ite:1 > 3 ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; |sv!|b:p >= 1 && |sv!|ite:1 == 1 || !(|sv!|b:p >= 1) && |sv!|ite:1 == 0", "= between Booleans: yes, 1: x >= 5 && x < 0 || !(x >= 5) && !(x < 0)", "distinct between Booleans: yes, 5: !(|sv!|b:p >= 1 && |sv!|b:q >= 1 || !(|sv!|b:p >= 1) && !(|sv!|b:q >= 1)) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1", "xor: yes, 5: (|sv!|b:p >= 1 && !(|sv!|b:q >= 1) || !(|sv!|b:p >= 1) && |sv!|b:q >= 1) → !true ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1", "=> chain: yes, 7: |sv!|b:p >= 1 → (|sv!|b:q >= 1 → |sv!|b:r >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1 ; 0 <= |sv!|b:r ; |sv!|b:r <= 1", "negative numeral: yes, 1: -x <= 175", "skipped commands: yes, 1: x > 0", "push and pop: yes, 2: x > 0 ; x < 5", "reset-assertions: yes, 1: x > 0", "two check-sat: no, unsupported: 2 check-sat commands: a query is self-contained (ADR-270 D3)", "non-linear product: yes, 1: |sv!|nl:1 == 1", "uninterpreted function: no, unsupported: (declare-fun f (Int) Int)", "non-standard symbol: yes, 1: |sv!|nl:1 == 2", "undeclared name: no, undeclared: y", "numeral out of i64: no, overflow: the numeral 9223372036854775808"];
+    let expected = vec!["let: yes, 1: x < 1", "let shadowing: yes, 1: true", "named: yes, 2: x == 5 || x > 9 ; !(x == 5)", "define-fun constant: yes, 1: x > 9", "define-fun parameters: yes, 1: 2 * x == 6", "Bool constant: yes, 5: |sv!|b:p >= 1 || !(|sv!|b:q >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1", "ite Boolean: yes, 3: |sv!|b:p >= 1 && x > 0 || !(|sv!|b:p >= 1) && x < 0 ; 0 <= |sv!|b:p ; |sv!|b:p <= 1", "ite arithmetic: yes, 4: x - |sv!|ite:1 == 1 ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; |sv!|b:p >= 1 && |sv!|ite:1 == 2 || !(|sv!|b:p >= 1) && |sv!|ite:1 == 3", "ite constant condition: yes, 1: x == 2", "ite compared with a constant: yes, 3: !(|sv!|b:p >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1", "ite nested compared with a constant: yes, 1: !(x == 1) && (x == 2 || x == 7)", "ite scaled and shifted: yes, 3: !(|sv!|b:p >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1", "ite read twice: yes, 4: |sv!|b:p >= 1 && x + |sv!|ite:1 > 3 ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; |sv!|b:p >= 1 && |sv!|ite:1 == 1 || !(|sv!|b:p >= 1) && |sv!|ite:1 == 0", "= between Booleans: yes, 1: x >= 5 && x < 0 || !(x >= 5) && !(x < 0)", "distinct between Booleans: yes, 5: !(|sv!|b:p >= 1 && |sv!|b:q >= 1 || !(|sv!|b:p >= 1) && !(|sv!|b:q >= 1)) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1", "xor: yes, 5: (|sv!|b:p >= 1 && !(|sv!|b:q >= 1) || !(|sv!|b:p >= 1) && |sv!|b:q >= 1) → !true ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1", "=> chain: yes, 7: |sv!|b:p >= 1 → (|sv!|b:q >= 1 → |sv!|b:r >= 1) ; 0 <= |sv!|b:p ; |sv!|b:p <= 1 ; 0 <= |sv!|b:q ; |sv!|b:q <= 1 ; 0 <= |sv!|b:r ; |sv!|b:r <= 1", "negative numeral: yes, 1: -x <= 175", "skipped commands: yes, 1: x > 0", "push and pop: yes, 2: x > 0 ; x < 5", "reset-assertions: yes, 1: x > 0", "two check-sat: no, unsupported: 2 check-sat commands: a query is self-contained (ADR-270 D3)", "non-linear product: yes, 1: |sv!|nl:1 == 1", "uninterpreted function: yes, 2: |sv!|uf:2 == 2 ; |sv!|arg:1 == 1", "declared sort: yes, 1: |sv!|uf:1 - |sv!|uf:2 != 0 && -a + |sv!|uf:1 != 0 && -a + |sv!|uf:2 != 0", "Boolean function: yes, 6: |sv!|uf:3 - |sv!|uf:true == 0 ; -x + |sv!|arg:1 == 1 ; 0 <= |sv!|arg:2 ; |sv!|arg:2 <= 1 ; x > 0 → |sv!|arg:2 >= 1 ; x > 0 || !(|sv!|arg:2 >= 1)", "sort with parameters: no, unsupported: a sort with parameters: (declare-sort L 1)", "non-standard symbol: yes, 1: |sv!|nl:1 == 2", "undeclared name: no, undeclared: y", "numeral out of i64: no, overflow: the numeral 9223372036854775808"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

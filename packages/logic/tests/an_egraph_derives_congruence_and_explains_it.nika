@@ -1,0 +1,9 @@
+// ADR-solver-euf-v1 D3: the e-graph merges by congruence - `f(a) = f(b)`
+// and `f(f(a)) = f(f(b))` from `a = b` - explains each equality by the
+// asserted literals, finds a conflict with a disequality and takes every
+// merge back on undo.
+use logic
+
+fn main() throws {
+    println(logic::sv_egraph_demo())
+}

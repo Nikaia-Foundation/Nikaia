@@ -312,7 +312,7 @@ fn every_read_of_a_bytes_is_callable_on_a_cut() {
          fn reads(b: ref Bytes) throws {\n\
          \x20   println(b[1..<9].len())\n\
          \x20   println(b[1..<1].is_empty())\n\
-         \x20   println(b[1..<4].text().len())\n\
+         \x20   println(b[1..<4].text().bytes.len())\n\
          \x20   println(b[1..<9].find(108) ?? -1)\n\
          \x20   println(b[1..<9].find(bytes::ByteSet([108])) ?? -1)\n\
          \x20   let mut hits = 0\n\
