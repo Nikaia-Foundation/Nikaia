@@ -1008,7 +1008,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         own: &crate::contracts::Ledger,
         facts: &crate::check::CheckFacts,
     ) -> nikaia_compiler::sharing::Sharing {
-        crate::contracts::sharing::analyse_program(
+        crate::ledger_columns::sharing_analyse_program(
             self.parsed,
             own,
             self.library,

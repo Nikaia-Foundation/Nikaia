@@ -46,7 +46,10 @@ pub mod contracts {
     pub use nikaia_compiler::ledger::signature_of;
 
     pub mod order {
-        pub use crate::contracts::order::{Accounted, accounted, operation, verdict};
+        pub use crate::ledger_columns::{
+            order_accounted as accounted, order_operation as operation,
+        };
+        pub use nikaia_compiler::order::{Accounted, verdict};
     }
 
     pub mod send {
@@ -54,9 +57,12 @@ pub mod contracts {
     }
 
     pub mod sharing {
-        pub use crate::contracts::sharing::{
-            Count, Decision, Fallback, analyse, analyse_program, every_fallback, report,
+        pub use crate::ledger_columns::{
+            sharing_analyse as analyse, sharing_analyse_program as analyse_program,
+            sharing_report as report,
         };
+        pub use nikaia_compiler::sharing::{Decision, Fallback, every_fallback};
+        pub use nikaia_compiler::ty::Count;
     }
 
     pub mod sync {
@@ -65,7 +71,16 @@ pub mod contracts {
     }
 
     pub mod tether {
-        pub use crate::contracts::tether::{Held, RESULT, State, check, report};
+        pub use crate::contracts::keep::RESULT;
+        pub use crate::ledger_columns::tether_check as check;
+        pub use nikaia_compiler::ty::{Held, State};
+
+        /// What the tether analysis says of a unit, against `std`'s ledger.
+        pub fn report(parsed: &crate::parser::Parsed, ledger: &crate::contracts::Ledger) -> String {
+            crate::ledger_columns::tether_report(parsed, ledger, crate::contracts::std_ledger())
+                .as_str()
+                .to_owned()
+        }
     }
 
     pub mod touch {

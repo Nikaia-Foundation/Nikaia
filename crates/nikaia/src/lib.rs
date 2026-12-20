@@ -16,9 +16,13 @@
 #![allow(
     clippy::deref_addrof,
     clippy::explicit_auto_deref,
+    clippy::explicit_counter_loop,
+    clippy::let_and_return,
+    clippy::manual_map,
     clippy::manual_ok_err,
     clippy::match_single_binding,
     clippy::needless_borrow,
+    clippy::question_mark,
     clippy::redundant_closure,
     clippy::type_complexity,
     clippy::unnecessary_unwrap,

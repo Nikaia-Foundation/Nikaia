@@ -55,7 +55,10 @@ use crate::ast::{Expr, Span};
 use crate::parser::Parsed;
 
 use super::Ledger;
-use super::tether::{RESULT, State};
+use nikaia_compiler::ty::State;
+
+/// The name a function's **result** goes by among its parameters' views.
+pub const RESULT: &str = "<result>";
 /// What a whole unit says about views, which types hold one and what the
 /// structs among them are made of, with the questions asked of a type, a
 /// method's name and a ledger: `tools/keep.nika` (ADR-294, #125).
@@ -249,7 +252,7 @@ pub fn infer(ledger: &mut Ledger, units: &[&Parsed], library: &Ledger) {
                             changed = true;
                         }
                         None => {
-                            contract.views.push(super::tether::Held {
+                            contract.views.push(nikaia_compiler::ty::Held {
                                 position,
                                 state: State::Tethered,
                             });

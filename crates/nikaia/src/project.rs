@@ -3331,12 +3331,15 @@ fn tethers_report(
     package: Option<&check::PackageFacts>,
 ) -> String {
     let unit = &program.units[at];
-    crate::contracts::tether::report(&unit.parsed, &program.contracts)
-        + &nikaia_compiler::tether::reuses_report(
-            &propagation_of(program, reads, at, package).narrated,
-            &unit.source,
-            &unit.path.display().to_text(),
-        )
+    crate::ledger_columns::tether_report(
+        &unit.parsed,
+        &program.contracts,
+        crate::contracts::std_ledger(),
+    ) + &nikaia_compiler::tether::reuses_report(
+        &propagation_of(program, reads, at, package).narrated,
+        &unit.source,
+        &unit.path.display().to_text(),
+    )
 }
 
 impl ExplainHost<'_> {
@@ -3388,7 +3391,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                     tasks
                 }
             }
-            "sharing" => crate::contracts::sharing::report(
+            "sharing" => crate::ledger_columns::sharing_report(
                 &unit.parsed,
                 &program.contracts,
                 library,

@@ -145,7 +145,7 @@ impl CrossingOps for Crossing {
 /// not found, and says nothing.
 pub fn names_used(parsed: &Parsed, body: &Expr) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    super::order::names_in(parsed, body, &mut out);
+    nikaia_compiler::names::names_in(body, &parsed.interner, &mut out);
     out
 }
 

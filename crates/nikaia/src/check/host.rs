@@ -475,7 +475,7 @@ impl CheckWalkedPasses for Host<'_> {
         Option<Vec<nikaia_compiler::buffers::BufferPlan>>,
         Vec<Finding>,
     ) {
-        let plans = match self.package {
+        let mut plans = match self.package {
             // The views the package declares and the ledgers' method
             // indexes, made once for all its files (#2685).
             Some(package) => crate::contracts::keep::buffer_plans_indexed(
@@ -495,7 +495,7 @@ impl CheckWalkedPasses for Host<'_> {
         };
         let std = crate::contracts::std_ledger();
         let kept = (std::ptr::eq(self.library, std) || self.library == std).then(|| plans.clone());
-        (kept, crate::contracts::tether::refusals_of(plans))
+        (kept, crate::ledger_columns::tether_refusals_of(&mut plans))
     }
 
     fn trait_findings(&self) -> Vec<Finding> {

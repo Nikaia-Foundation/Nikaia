@@ -154,3 +154,85 @@ pub(crate) fn argument_name(parsed: &Parsed, expr: &compiler::Expr, position: Op
     }
 }
 
+pub fn order_accounted(parsed: &Parsed, stmt: &compiler::Stmt, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Accounted { compiler::accounted(stmt, &parsed.interner, &compiler::Walking { own, library, into: compiler::Going::Ours }) }
+
+pub fn order_operation(parsed: &Parsed, stmt: &compiler::Stmt, own: &compiler::Ledger, library: &compiler::Ledger) -> Option<compiler::Operation> {
+    match order_accounted(parsed, stmt, own, library) {
+        compiler::Accounted::Operation(operation) => Some(operation),
+        _ => None,
+    }
+}
+
+pub fn block_mentions(parsed: &Parsed, block: &compiler::Block, name: &str) -> bool {
+    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+    compiler::names_in_block(block, &parsed.interner, &mut found);
+    found.contains(nikaia_std::index::as_text(&name))
+}
+
+pub fn sharing_analyse_program(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> compiler::Sharing {
+    let moves = match facts {
+        None => compiler::sharing_moves_unknown(),
+        Some(known) => compiler::sharing_moves_of(known),
+    };
+    let asked = compiler::Asked { names: &parsed.interner, own, library };
+    compiler::sharing_of(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, moves)
+}
+
+pub fn sharing_analyse(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::Decision> { sharing_analyse_program(parsed, own, library, true, None).decisions }
+
+pub fn sharing_infer(ledger: &mut compiler::Ledger, parsed: &Parsed, library: &compiler::Ledger) {
+    let summaries = sharing_analyse_program(parsed, &ledger, library, true, None).summaries;
+    for (key, classes) in summaries.iter() {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.sharing = classes.copy_owned();
+    }
+}
+
+pub fn sharing_report(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> String {
+    let mut out = compiler::sharing_report(&sharing_analyse_program(parsed, own, library, crossings_are_possible, facts));
+    match facts {
+        None => { },
+        Some(known) => { out.push_str(&compiler::box_sites_report(&known.box_sites)); },
+    }
+    out
+}
+
+pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    compiler::tether_infer(ledger, &views, library);
+    contracts::keep::infer(ledger, units, library);
+}
+
+pub fn tether_makes_a_buffer(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Buffer {
+    let asked = compiler::Asked { names: &parsed.interner, own, library };
+    compiler::makes_a_buffer(expr, &asked, &mut |name| { parsed.unaliased(name) })
+}
+
+pub fn tether_report(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger) -> String {
+    let mut none = ledger_empty();
+    let here = compiler::ledger_declared_functions(&vec![parsed.view()], &mut none);
+    let plans = nikaia_std::block::List::from(contracts::keep::buffer_plans(parsed, None, ledger, library));
+    compiler::tethers_report(&parsed.text_tiers, ledger, &here, &plans, library)
+}
+
+pub fn tether_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::CheckFinding> { tether_refusals_of(&mut nikaia_std::block::List::from(contracts::keep::buffer_plans(parsed, None, own, library))) }
+
+pub fn tether_refusals_of(plans: &mut Vec<compiler::BufferPlan>) -> Vec<compiler::CheckFinding> { plans.drain(..).flat_map(|plan| { plan.refusals }).map(|found| { finding_of(found) }).collect::<Vec<_>>() }
+
+pub const LEDGER_INFERENCE: &str = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies";
+
+pub const LEDGER_VERSION: u32 = 4;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn ledger_empty() -> compiler::Ledger { compiler::contracts_headed(LEDGER_VERSION, &nikaia_std::block::Text::from(contracts::toolchain()), LEDGER_INFERENCE) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn finding_of(found: compiler::Finding) -> compiler::CheckFinding {
+    compiler::CheckFinding { severity: match found.warning {
+        true => compiler::CheckSeverity::Warning,
+        false => compiler::CheckSeverity::Error,
+    }, span: found.span, code: found.code, message: found.message, notes: found.notes, help: found.help, labels: found.labels, edit: None }
+}
+

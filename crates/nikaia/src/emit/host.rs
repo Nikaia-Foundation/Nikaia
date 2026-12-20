@@ -134,7 +134,7 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn block_mentions(&self, block: &Block, name: &str) -> bool {
-        crate::contracts::order::block_mentions(self.parsed, block, name)
+        crate::ledger_columns::block_mentions(self.parsed, block, name)
     }
 
     fn error_type(&self, node: &Expr) -> Option<String> {
