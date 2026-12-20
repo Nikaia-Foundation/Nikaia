@@ -1,0 +1,79 @@
+// **A value taken out of an optional keeps the facts of what it holds,
+// whichever way it is taken out, and only where it holds one** (#3446,
+// ADR-prover-found-facts-v1 D4, D5): `known ?? 0` past `known != null`
+// (`col`, the issue's shape, read by `use_col`), `known ?? return 0`
+// (`taken`) and a search's `found ?? return 0` (`left`) index `xs`. A map's
+// `get` that found nothing, or a search that returned `null`, says nothing
+// of the list's length, so `w = known ?? 0` with no guard (`unguarded`) and
+// `w = found ?? 0` (`searched`) keep their check: both were proved, and an
+// empty table or list read past its end.
+use std::collections
+
+pub struct Tab {
+	xs: Vec[i64],
+	of: collections::BTreeMap[i64, i64],
+}
+
+impl Tab {
+	fn add(ref mut self, x: i64) -> i64 {
+		let v = self.xs.len()
+		self.xs.push(x)
+		return v
+	}
+
+	pub fn col(ref mut self, c: i64) -> i64 {
+		let known: i64? = self.of.get(c)
+		if known != null {
+			return known ?? 0
+		}
+		let v = self.add(c)
+		self.of.insert(c, v)
+		return v
+	}
+
+	pub fn use_col(ref mut self, c: i64) -> i64 {
+		let v = self.col(c)
+		return self.xs[v]
+	}
+
+	pub fn taken(ref self, c: i64) -> i64 {
+		let known: i64? = self.of.get(c)
+		let w = known ?? return -1
+		return self.xs[w]
+	}
+
+	pub fn unguarded(ref self, c: i64) -> i64 {
+		let known: i64? = self.of.get(c)
+		let w = known ?? 0
+		return self.xs[w]
+	}
+}
+
+fn search(xs: ref Vec[i64], k: i64) -> i64? {
+	for i in 0..<xs.len() {
+		if xs[i] == k {
+			return i
+		}
+	}
+	return null
+}
+
+pub fn left(xs: Vec[i64], k: i64) -> i64 {
+	let found = search(xs, k)
+	let w = found ?? return -1
+	return xs[w]
+}
+
+pub fn searched(xs: Vec[i64], k: i64) -> i64 {
+	let found = search(xs, k)
+	let w = found ?? 0
+	return xs[w]
+}
+
+fn main() throws {
+	let mut t = Tab { xs: [], of: collections::BTreeMap() }
+	println(f"{t.taken(3)} {t.use_col(3)} {t.use_col(5)} {t.use_col(3)}")
+	println(f"{t.taken(5)} {t.taken(9)} {t.unguarded(5)}")
+	let v: Vec[i64] = [4, 6, 8]
+	println(f"{left(v, 8)} {left(v, 1)} {searched(v, 6)} {searched(v, 1)}")
+}

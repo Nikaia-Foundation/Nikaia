@@ -1,7 +1,7 @@
 bounds in tests/a_counter_reason_names_only_a_loop_that_raises_the_binding_the_site_reads.nika: 3 indexes, 0 proved; 3 operations, 1 proved
-    11  xs[at]   checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    11  xs[at]   checked: a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)
     16  at += 1  checked: a counter the loop on line 15 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-    24  xs[at]   checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    24  xs[at]   checked: a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)
     27  at += 1  checked: a counter the loop on line 26 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
     36  at += 1  proved
-    38  xs[at]   checked: a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)
+    38  xs[at]   checked: a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)

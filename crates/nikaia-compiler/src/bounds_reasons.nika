@@ -671,7 +671,7 @@ fn reason_call() -> String {
 }
 
 fn reason_optional() -> String {
-	return "a value taken out of an optional with `??`, of which the walk keeps no fact: no decision yet (#3284)"
+	return "a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)"
 }
 
 fn reason_pattern() -> String {

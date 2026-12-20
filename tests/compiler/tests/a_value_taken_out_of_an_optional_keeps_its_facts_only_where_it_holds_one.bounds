@@ -1,0 +1,7 @@
+bounds in tests/a_value_taken_out_of_an_optional_keeps_its_facts_only_where_it_holds_one.nika: 6 indexes, 4 proved; 0 operations, 0 proved
+    36  self.xs[v]  proved
+    42  self.xs[w]  proved
+    48  self.xs[w]  checked: a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)
+    54  xs[i]       proved
+    64  xs[w]       proved
+    70  xs[w]       checked: a value taken out of an optional with `??`, where no fact bounds what the optional holds, or the default where it is taken: the facts of what it holds hold of the value taken out (ADR-prover-found-facts-v1 D4, D5)
