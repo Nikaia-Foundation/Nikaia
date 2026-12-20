@@ -314,7 +314,15 @@ fn sv_new_line(
 	// The work of a fast path carries its name (#1283 item 4).
 	let path = if run.path == "" { "" } else { f"/{run.path}" }
 	let counted = if stats { f"\nstats: {sv_smt_stats_text(run.stats)}" } else { "" }
-	return f"{answer} {run.work}{path}{counted}"
+	// `log=true`: the hints the search took, as the setting `hints=` that
+	// replays it (ADR-solver-reformulation-v1 D5).
+	let mut shown = sv_params()
+	let logged = if sv_params_set_all(shown, settings) && shown.log {
+		f"\nhints: {run.hints}"
+	} else {
+		""
+	}
+	return f"{answer} {run.work}{path}{counted}{logged}"
 }
 
 /// The line of a query with non-linear terms `defs` (ADR-270 D28): a
