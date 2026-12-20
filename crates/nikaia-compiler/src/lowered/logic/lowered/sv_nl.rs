@@ -290,7 +290,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
     let __keep_11587 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "", &defs, &__keep_11587) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "table=false", &defs, &__keep_11587) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
     let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));
@@ -319,7 +319,7 @@ pub(crate) fn sv_nl_test_script(logic: &str, status: &str, sort: &str, names: &s
 
 pub(crate) fn sv_nl_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
-    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(&nikaia_std::block::Text::from(text.to_string()), "new"), sv_nl_test_lemmas(text)))); }
+    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:table=false"), sv_nl_test_lemmas(text)))); }
     out
 }
 

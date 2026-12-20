@@ -729,11 +729,11 @@ pub(crate) fn sv_smt_test_family(n: i64, k: i64, total: i64, status: &str, extra
 pub(crate) fn sv_smt_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
     for (name, source) in files.iter() {
-        let simplex = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-simplex");
-        let fm = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-fm");
-        let both = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new");
+        let simplex = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-simplex:table=false");
+        let fm = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-fm:table=false");
+        let both = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new:table=false");
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: simplex {}; fm {}; both {}\n", name, simplex, fm, both)));
-        for line in nikaia_std::text::text_lines(&sv_line_stats(source, "new", true)) { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}\n", line))); } }
+        for line in nikaia_std::text::text_lines(&sv_line_stats(source, "new:table=false", true)) { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}\n", line))); } }
     }
     out
 }
