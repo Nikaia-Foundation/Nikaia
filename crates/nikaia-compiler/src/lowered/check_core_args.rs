@@ -108,7 +108,7 @@ pub(crate) fn check_core_args_a_run_parameter(state: &CheckState, world: &CheckW
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, span: &Span) {
+pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], given: &[Ty], code: &Ty, own: bool, span: &Span) {
     let mut at: i64 = 0;
     for p in params.iter() {
         let p = *p;
@@ -117,6 +117,11 @@ pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &Ch
             let wanted = code.shown();
             let position: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             state.findings.push(check_refusal("NK1102", &check_span_at(world, arg, span), format!("This lambda takes `{}` without `mut`, but `{}` lends parameter {} as `mut`.", name, wanted, position), vec![String::from("`fn(S)` and `fn(mut S)` are different types: the code a `fn(mut S)` stands for changes that argument in place.")], Some(format!("Write `mut {}`.", name))));
+        } else if own && ((at) as usize) < given.len() && lent_mut(unsafe { nikaia_std::proven::read(&given, (at) as usize) }).is_none() && mutable.contains(&p) {
+            let name = nikaia_std::block::Text::from(world.words.resolve(p).to_string());
+            let wanted = code.shown();
+            let position: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            state.findings.push(check_refusal("NK1102", &check_span_at(world, arg, span), format!("This lambda takes `mut {}`, but `{}` lends parameter {} without `mut`.", name, wanted, position), vec![String::from("`fn(S)` and `fn(mut S)` are different types: the code a `fn(S)` stands for may not change that argument.")], Some(format!("Write `{}`; to change a copy, write `let mut c = {}.clone()` in the body.", name, name))));
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -167,7 +172,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     let pauses: bool = !is_sync;
                     let fails: bool = can_throw;
                     state.a_lambda_hands_back_nothing(id, (result).as_ref());
-                    check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, span);
+                    check_core_args_lambda_says_mut(state, world, arg, params, mutable, given, &code, declared_here || callee.is_none(), span);
                     if pauses && declared_here {
                         state.facts.future_lambdas.insert(id);
                         if runs {
