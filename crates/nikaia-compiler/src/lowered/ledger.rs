@@ -237,6 +237,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 if section == Section::Function {
                     ledger_borrows_in_order(&mut function);
                     ledger_step_errors(&mut function);
+                    ledger_pauses_on_checked(&function, &current)?;
                     ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
                     function = FnContract::empty();
                 }
@@ -278,6 +279,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
                 if section == Section::Function {
                     ledger_borrows_in_order(&mut function);
                     ledger_step_errors(&mut function);
+                    ledger_pauses_on_checked(&function, &current)?;
                     ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
                     function = FnContract::empty();
                 }
@@ -319,6 +321,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
     if section == Section::Function {
         ledger_borrows_in_order(&mut function);
         ledger_step_errors(&mut function);
+        ledger_pauses_on_checked(&function, &current)?;
         ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
     }
     if section == Section::Kind { ledger.types.insert(nikaia_std::block::Text::from(current.to_string()), a_type); }
@@ -414,7 +417,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
         let said = value.trim();
         if said != "true" && said != "false" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `default` is `true` or `false`, not `{}`", n, said)), &"function_key")); }
         entry.default_body = said == "true";
-    } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "throws" {
+    } else if key == "twin_of" { entry.twin_of = unquoted(value, n)?; } else if key == "sync" { entry.sync_claim = sync_of(value, n)?; } else if key == "pauses-on" { entry.pauses_on = entries(value, n)?; } else if key == "throws" {
         let through = throws_through(value);
         if !through.is_empty() { entry.throws_from = through; } else { entry.fails_with = throws_of(value, n)?; }
     } else if key == "returns" {
@@ -511,6 +514,31 @@ pub(crate) fn unquoted(value: &str, n: i64) -> Result<String, nikaia_std::error:
 
 pub(crate) fn entries(value: &str, n: i64) -> Result<Vec<String>, nikaia_std::error::Thrown<Refused>> {
     Ok(list_at(value, &format!("line {}: ", n))?)
+}
+
+pub(crate) fn ledger_pauses_on_checked(entry: &FnContract, name: &str) -> Result<(), nikaia_std::error::Thrown<Refused>> {
+    if entry.pauses_on.is_empty() || entry.sync_claim == Sync::Asserted { return Ok(()); }
+    return Err(nikaia_std::error::throwing(Refused::Because(format!("`{}`: `pauses-on` names the targets on which a `sync = true` does not hold, and this entry does not say `sync = true`", name)), &"ledger_pauses_on_checked"));
+}
+
+pub fn ledger_paused_on(ledger: &mut Ledger, target: &str) {
+    for contract in ledger.functions.values_mut() {
+        if nikaia_std::list::contains(&(*contract).pauses_on, &target) {
+            (*contract).sync_claim = Sync::No;
+            (*contract).pauses_here = nikaia_std::block::Text::from(target.to_string());
+        }
+    }
+}
+
+pub fn ledger_pauses_on_any(ledger: &Ledger, target: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match ledger.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| { nikaia_std::list::contains(&contract.pauses_on, &target) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+pub fn ledger_level_without_pause(contract: &FnContract) -> Option<String> {
+    if contract.pauses_here.is_empty() { return None; }
+    let levels = target_levels(&contract.pauses_here);
+    match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&level| { !nikaia_std::list::contains(&contract.pauses_on, &level) }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    }
 }
 
 pub(crate) fn sync_of(value: &str, n: i64) -> Result<Sync, nikaia_std::error::Thrown<Refused>> {

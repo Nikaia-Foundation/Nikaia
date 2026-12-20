@@ -233,6 +233,7 @@ pub fn read(written: ref String) -> Ledger throws {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
+					ledger_pauses_on_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -278,6 +279,7 @@ pub fn read(written: ref String) -> Ledger throws {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
+					ledger_pauses_on_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -347,6 +349,7 @@ pub fn read(written: ref String) -> Ledger throws {
 	if section == Section::Function {
 		ledger_borrows_in_order(function)
 		ledger_step_errors(function)
+		ledger_pauses_on_checked(function, current)
 		ledger.functions.insert(current.clone(), function)
 	}
 	if section == Section::Kind {
@@ -502,6 +505,11 @@ fn function_key(
 		entry.twin_of = unquoted(value, n)
 	} else if key == "sync" {
 		entry.sync_claim = sync_of(value, n)
+	} else if key == "pauses-on" {
+		// **The targets on which `sync = true` does not hold**
+		// (ADR-blocking-calls-v1 D4): read as not `sync` for a build for one
+		// of them (`ledger_paused_on`).
+		entry.pauses_on = entries(value, n)
 	} else if key == "throws" {
 		// `"throws(f)"`: the lambda decides (#2692), as `sync`'s twin says.
 		let through = throws_through(value)
@@ -765,6 +773,51 @@ fn unquoted(value: ref String, n: i64) -> String throws {
 // A list's entries, with the line a refusal names.
 fn entries(value: ref String, n: i64) -> Vec[String] throws {
 	return list_at(value, f"line {n}: ")
+}
+
+/// **`pauses-on` narrows a `sync = true`** (ADR-blocking-calls-v1 D4): on an
+/// entry that promises nothing, or promises it through its lambda or its body,
+/// it contradicts what the entry says, and the file is refused as for any
+/// other such pair.
+fn ledger_pauses_on_checked(entry: ref FnContract, name: ref String) throws {
+	if entry.pauses_on.is_empty() || entry.sync_claim == Sync::Asserted {
+		return
+	}
+	throw Refused::Because(f"`{name}`: `pauses-on` names the targets on which a `sync = true` does not hold, and this entry does not say `sync = true`")
+}
+
+/// **`std`'s ledger as a build for `target` reads it** (ADR-blocking-calls-v1
+/// D4): an entry whose `pauses-on` names the target is not `sync` there, and
+/// keeps the target, which the refusals name (D6). A level is named like a
+/// target (D5), so `wasm32-unknown` does not cover `wasm32-unknown-v2`. A
+/// function inferred from such an entry follows, since a ledger is the
+/// ledger of one build.
+pub fn ledger_paused_on(mut ledger: Ledger, target: ref String) {
+	for (_, mut contract) in ledger.functions {
+		if contract.pauses_on.contains(target) {
+			contract.sync_claim = Sync::No
+			contract.pauses_here = target.clone()
+		}
+	}
+}
+
+/// **Whether a ledger has an entry that pauses on `target`**
+/// (ADR-blocking-calls-v1 D4): where none has, a build for it reads the
+/// ledger as it is.
+pub fn ledger_pauses_on_any(ledger: ref Ledger, target: ref String) -> bool {
+	return ledger.functions.values().any(fn(contract) { contract.pauses_on.contains(target) })
+}
+
+/// **A level of the build's target on which `contract` does not pause**
+/// (ADR-blocking-calls-v1 D5, D6): the second way out a refusal names.
+/// `null` where the entry pauses on no target of this build, or on every
+/// level of it.
+pub fn ledger_level_without_pause(contract: ref FnContract) -> String? {
+	if contract.pauses_here.is_empty() {
+		return null
+	}
+	let levels = target_levels(contract.pauses_here)
+	return levels.iter().find(fn(level) { !contract.pauses_on.contains(level) })?.clone()
 }
 
 /// `sync = true` is a promise the source made, `"inferred"` one the body

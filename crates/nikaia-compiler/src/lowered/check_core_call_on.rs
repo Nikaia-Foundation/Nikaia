@@ -1385,7 +1385,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if !sync_close { state.a_pausing_method_in_a_sync_body(key, contract, span); }
     let own = state.inside_a_door;
     if key == "SharedMut::wait_until" || key == "Locked::wait_until" { state.inside_a_door = false; }
-    state.a_call_that_may_pause(&written, pauses, contract.sync_claim.is_unpromised() && !walks_a_pausing_step, span);
+    state.a_call_that_may_pause_on(&written, pauses, contract.sync_claim.is_unpromised() && !walks_a_pausing_step, &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()), span);
     state.inside_a_door = own;
     state.a_pausing_call_in_an_action(&written, contract, span);
     if joined_set.is_some() {

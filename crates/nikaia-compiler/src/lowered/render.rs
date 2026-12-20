@@ -115,7 +115,9 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
 
 pub(crate) fn helped(indent: &str, help: Option<&str>) -> String {
     let given = match help { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    format!("{}= help: {}\n", indent, said(given))
+    let mut out: String = String::from("");
+    for way in given.split("\nhelp: ") { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}= help: {}\n", indent, said(way))); }; }
+    out
 }
 
 pub(crate) fn in_order(placed: &[Placed]) -> Vec<Placed> {
@@ -200,6 +202,8 @@ pub struct Pause {
     pub from_library: bool,
     pub unpromised: bool,
     pub construct: bool,
+    pub pauses_here: String,
+    pub level: String,
 }
 
 pub fn paused(pause: &Pause) -> Shown {
@@ -212,6 +216,7 @@ pub fn paused(pause: &Pause) -> Shown {
         let function = &split.1;
         return Shown { warning: false, code: String::from("NK2202"), message: format!("`{}` is `{}`, but it calls `{}`, which doesn't promise that it never pauses.", caller, promise, callee), notes: vec![format!("`{}` is `{}`'s, and its source doesn't say `sync`. That its body doesn't pause today is not a promise another package can rely on.", callee, package)], help: Some(format!("Write `sync` after the result of `{}` in `{}`, or remove `{}` from `{}`.", function, package, promise, caller)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: String::from("doesn't promise `sync`"), main: true }], edit: None };
     }
+    if !pause.pauses_here.is_empty() && !pause.construct { return paused_on_this_target(pause); }
     let ledger = if pause.from_library { "`std`" } else { "this program" };
     let article = an_or_a(&callee);
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![String::from("A `sync` function promises that it never pauses and does no I/O.")];
@@ -221,6 +226,17 @@ pub fn paused(pause: &Pause) -> Shown {
     } else { notes.push(format!("`{}` isn't declared `sync` in {}.", callee, ledger)); }
     let message = if pause.construct && callee == "async" { format!("`{}` is `{}`, but it contains an `async` form, which can pause.", caller, promise) } else if pause.construct && callee == "race" { format!("`{}` is `{}`, but it contains a race over a walk (`par_iter(race:)`), which can pause.", caller, promise) } else if pause.construct { format!("`{}` is `{}`, but it contains {} `{}` block, which can pause.", caller, promise, article, callee) } else { format!("`{}` is `{}`, but it calls `{}`, which can pause.", caller, promise, callee) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     Shown { warning: false, code: String::from("NK2202"), message, notes, help: Some(format!("Remove `{}` from `{}`, or move the call out of it.", promise, caller)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: String::from("this can pause"), main: true }], edit: None }
+}
+
+pub(crate) fn paused_on_this_target(pause: &Pause) -> Shown {
+    let caller = nikaia_std::block::Text::from(pause.caller.to_string());
+    let promise = nikaia_std::block::Text::from(pause.promise.to_string());
+    let callee = nikaia_std::block::Text::from(pause.callee.to_string());
+    let target = nikaia_std::block::Text::from(pause.pauses_here.to_string());
+    let ledger = if pause.from_library { "`std`" } else { "this program" };
+    let mut help = format!("Call `{}` before the `{}` part and hand its result in.", callee, promise);
+    if !pause.level.is_empty() { help = format!("{}\nhelp: Or build for `{}`, where it does not pause.", help, pause.level); }
+    Shown { warning: false, code: String::from("NK2202"), message: format!("`{}` is `{}`, and `{}` can pause on `{}`.", caller, promise, callee, target), notes: vec![String::from("A `sync` function promises that it never pauses and does no I/O."), format!("`{}` is `sync` in {}, except on `{}`, which has one thread and a host that answers it later.", callee, ledger, target)], help: Some(help), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: format!("this can pause on `{}`", target), main: true }], edit: None }
 }
 
 pub(crate) fn package_and_function(callee: &str) -> (String, String) {

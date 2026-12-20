@@ -231,6 +231,9 @@ impl Settings {
         crate::contracts::program_races(&words.races);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
+        // The build's target narrows the std ledger's `sync = true` where an
+        // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
+        crate::contracts::build_target(&build.target.name());
         build.task_view = crate::emit::TaskView::parse(&words.task_view)
             .map_err(|thrown| refused!("{thrown}"))?;
         optimizations(&words.optimization)?;
@@ -5670,9 +5673,11 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // (ADR-trust-v1 D3).
         let trust = crate::contracts::program_trust_table();
         let races = crate::contracts::program_races_table();
+        let target = crate::contracts::build_target_name();
         let resolved = Settings::resolve(&manifest, None);
         crate::contracts::program_trust(&trust);
         crate::contracts::program_races(&races);
+        crate::contracts::build_target(&target);
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(

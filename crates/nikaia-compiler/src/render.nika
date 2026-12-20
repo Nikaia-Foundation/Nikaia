@@ -154,10 +154,16 @@ pub fn rendered_in(shown: ref Shown, path: ref String, lines: ref Vec[ref String
 	return out
 }
 
-// `= help: …`, where there is a way out to give.
+// `= help: …`, where there is a way out to give; one line for each way out,
+// where a help names more than one, each after the first on a line of its
+// own that starts `help: ` (ADR-blocking-calls-v1 D6).
 fn helped(indent: ref String, help: ref String?) -> String {
 	let given = help ?? return ""
-	return f"{indent}= help: {said(given)}\n"
+	let mut out: String = ""
+	for way in given.split("\nhelp: ") {
+		out.push_str(f"{indent}= help: {said(way)}\n")
+	}
+	return out
 }
 
 // By line and then column; places on one spot keep their order.
@@ -276,6 +282,12 @@ pub struct Pause {
 	pub unpromised: bool,
 	/// A `select` block rather than a call (ADR-292 D16).
 	pub construct: bool,
+	/// **The build's target, where the callee pauses only there**
+	/// (ADR-blocking-calls-v1 D6); empty otherwise.
+	pub pauses_here: String,
+	/// A level of that target where it does not pause (D5); empty where none
+	/// is known.
+	pub level: String,
 }
 
 /// What `NK2202` says. A construct has no ledger entry to name: a
@@ -306,6 +318,9 @@ pub fn paused(pause: ref Pause) -> Shown {
 			}],
 			edit: null,
 		}
+	}
+	if !pause.pauses_here.is_empty() && !pause.construct {
+		return paused_on_this_target(pause)
 	}
 	let ledger = if pause.from_library { "`std`" } else { "this program" }
 	let article = an_or_a(callee)
@@ -340,6 +355,40 @@ pub fn paused(pause: ref Pause) -> Shown {
 			span: pause.span.clone(),
 			word: callee.clone(),
 			text: "this can pause",
+			main: true,
+		}],
+		edit: null,
+	}
+}
+
+/// **`NK2202` for a callee that pauses only on this build's target**
+/// (ADR-blocking-calls-v1 D6): the message says so, and the help names the
+/// two ways out, the call before the part that may not pause and a level of
+/// the target where it does not pause.
+fn paused_on_this_target(pause: ref Pause) -> Shown {
+	let caller = pause.caller.clone()
+	let promise = pause.promise.clone()
+	let callee = pause.callee.clone()
+	let target = pause.pauses_here.clone()
+	let ledger = if pause.from_library { "`std`" } else { "this program" }
+	let mut help = f"Call `{callee}` before the `{promise}` part and hand its result in."
+	if !pause.level.is_empty() {
+		help = f"{help}\nhelp: Or build for `{pause.level}`, where it does not pause."
+	}
+	return Shown {
+		warning: false,
+		code: "NK2202",
+		message: f"`{caller}` is `{promise}`, and `{callee}` can pause on `{target}`.",
+		notes: [
+			"A `sync` function promises that it never pauses and does no I/O.",
+			f"`{callee}` is `sync` in {ledger}, except on `{target}`, which has one thread and a host that answers it later.",
+		],
+		help: help,
+		span: pause.span.clone(),
+		labels: [Marked {
+			span: pause.span.clone(),
+			word: callee.clone(),
+			text: f"this can pause on `{target}`",
 			main: true,
 		}],
 		edit: null,
