@@ -1,0 +1,18 @@
+// Known defect: NK1302 refuses an index the bounds walk proves, because the prover does not see `bounds::proven` (#3629)
+// An index data from outside reaches, which the prover cannot state but the
+// bounds walk proves by ranges, builds and keeps no refusal
+// (ADR-prover-refusals-v1 D3, D6, D7).
+use std::io
+
+fn main() throws {
+	let given: Vec[u8] = io::read_to_string().bytes().collect()
+	let xs = [10, 20, 30, 40]
+	if given.len() > 0 {
+		let j = given[0] as i64 % 4
+		if j >= 0 {
+			println(xs[j])
+		}
+		let m = (given[0] / 64) as i64
+		println(xs[m])
+	}
+}

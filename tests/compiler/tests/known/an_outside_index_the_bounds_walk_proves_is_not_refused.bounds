@@ -1,0 +1,7 @@
+bounds in tests/an_outside_index_the_bounds_walk_proves_is_not_refused.nika: 4 indexes, 4 proved; 0 operations, 0 proved
+    11  given[0]  proved
+    13  xs[j]     proved
+    15  given[0]  proved
+    16  xs[m]     proved
+  outside  13  `xs[j]`, `j` from `io::read_to_string`: proved by the bounds walk's ranges
+  outside  16  `xs[m]`, `m` from `io::read_to_string`: proved by the bounds walk's ranges
