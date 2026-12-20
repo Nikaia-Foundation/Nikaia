@@ -335,7 +335,7 @@ fn main() throws {
     println(first(v) ?? "none")
     let w = v[1]?.clone()
     println(w ?? "none")
-    println(f"{v[0]?.len() ?? 0}")
+    println(f"{v[0]?.bytes?.len() ?? 0}")
 }
 "#,
     );
@@ -388,7 +388,7 @@ struct Entry { n: i64, s: String }
 struct Pt { x: i64 }
 fn by_ref(e: ref Entry) -> i64 { e.n }
 fn by_val(e: Entry) -> i64 { e.n }
-fn text_len(s: String) -> i64 { s.len() }
+fn text_len(s: String) -> i64 { s.bytes.len() }
 fn typed_ref(v: ref Vec[Entry?]) -> i64 {
     let e: ref Entry = v[0] ?? return 0
     e.n
