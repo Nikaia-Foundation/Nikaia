@@ -469,7 +469,7 @@ fn bless_writes_no_stderr_for_warnings_and_no_refusal_for_rustc_failures() {
     std::fs::create_dir_all(&tests).expect("tests");
     std::fs::write(
         tests.join("warns.nika"),
-        "fn keep(s: ref String) -> i64 sync {\n    return s.len()\n}\n\nfn main() throws {\n    println(f\"{keep(\"ab\")}\")\n}\n",
+        "fn keep(s: ref String) -> i64 sync {\n    return s.bytes.len()\n}\n\nfn main() throws {\n    println(f\"{keep(\"ab\")}\")\n}\n",
     )
     .expect("warns");
     std::fs::write(tests.join("warns.stdout"), "").expect("stdout");
