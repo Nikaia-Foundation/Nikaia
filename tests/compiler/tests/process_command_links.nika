@@ -22,6 +22,9 @@ fn main() throws {
     println(f"env_remove: set again after the removal, ok {removed.ok}")
     let cleared = process::command("printenv", []).env_clear().env("ONLY", "this").text()
     println(f"env_clear: {cleared.trim_end()}")
+    println(f"envs: {process::command("printenv", []).env_clear().envs([("ONE", "1"), ("TWO", "2"), ("ONE", "3")]).text().lines().join(" ")}")
+    let gone = process::command("printenv", ["A", "B"]).env("A", "a").env("B", "b").env_removes(["A", "B"]).run()
+    println(f"env_removes: set again after the removals, ok {gone.ok}, {gone.stdout.lines().count()} lines")
 
     println(f"stdin Text: {cat.stdin(process::Input::Text("given text\n")).text().trim_end()}")
     println(f"stdin File: {cat.stdin(process::Input::File(f"{at}/in.txt")).text().trim_end()}")

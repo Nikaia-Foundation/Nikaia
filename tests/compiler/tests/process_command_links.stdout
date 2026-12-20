@@ -3,6 +3,8 @@ dir: in.txt
 env: b
 env_remove: set again after the removal, ok true
 env_clear: ONLY=this
+envs: ONE=3 TWO=2
+env_removes: set again after the removals, ok true, 2 lines
 stdin Text: given text
 stdin File: read from a file
 stdout Discarded: true, stderr kept true

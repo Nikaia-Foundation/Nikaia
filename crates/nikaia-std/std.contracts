@@ -8417,6 +8417,22 @@ sync = true
 touches = []
 signature = "(ref self, name: ref String) -> process::Command"
 
+# `.envs(pairs)`: `.env(name, value)` once per pair, in the list's order (D2, #4314).
+[fn."process::Command::envs"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, pairs: ref Vec[(String, String)]) -> process::Command"
+
+# `.env_removes(names)`: `.env_remove(name)` once per name, in the list's order (D2, #4314).
+[fn."process::Command::env_removes"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, names: ref Vec[String]) -> process::Command"
+
 # `.env_clear()`: its environment starts empty (ADR-243 D5); not a sandbox.
 [fn."process::Command::env_clear"]
 pub = true

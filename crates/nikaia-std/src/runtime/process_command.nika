@@ -91,6 +91,27 @@ impl Command {
 		return next
 	}
 
+	/// `.envs(pairs)`: `.env(name, value)` once per pair, in the list's order
+	/// (ADR-process-command-v1 D2, #4314), for an environment the program
+	/// computes.
+	pub fn envs(self, pairs: Vec[(String, String)]) -> Command sync {
+		let mut next = self.clone()
+		for (name, value) in pairs {
+			next.env.push((name.clone(), value.clone()))
+		}
+		return next
+	}
+
+	/// `.env_removes(names)`: `.env_remove(name)` once per name, in the
+	/// list's order (D2, #4314).
+	pub fn env_removes(self, names: Vec[String]) -> Command sync {
+		let mut next = self.clone()
+		for name in names {
+			next.env_remove.push(name.clone())
+		}
+		return next
+	}
+
 	/// `.env_clear()`: its environment starts empty, before `env_remove` and
 	/// `env` (ADR-243 D5). Not a sandbox: the child has the caller's rights.
 	pub fn env_clear(self) -> Command sync {
