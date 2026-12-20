@@ -1,0 +1,20 @@
+Result: done
+Files: benches/vcf/* tests/compiler/tests/bench_vcf_tsv.* tests/compiler/tests/bench_history_vcf.* tests/compiler/tests/fmt_holds_over_std_the_examples_and_the_packages.nika benches/perf.baseline tools/bench-history.nika .github/workflows/bench-history.yml
+Commit: benches/vcf: nikaia-vcf against bcftools stats and a Rust control, counted with callgrind; perf.baseline: rows vcf.nikaia, vcf.rust and vcf.bcftools; bench-history: the VCF suite, nikaia-vcf against bcftools stats and the Rust control
+Body: Three commits. 1) benches/vcf: nikaia-vcf vendored unchanged at 6ae1b20 with its Apache 2.0 LICENSE (the fmt guard leaves benches/vcf/nikaia-vcf/ in its authors' shape); control.rs, the same algorithm in plain Rust; vcf.nika writes a fixed-seed GIAB-like VCF, builds nikaia-vcf (opt-level 3, one codegen unit, not incremental, blocking I/O, trusting stdin and args), the control (rustc -O3, cgu 1) and bcftools 1.16 with htslib 1.16 (cloned from GitHub, about 20 s to build; where that fails it says so on stderr and counts the other two), checks that the nine counts agree byte for byte, counts each with callgrind and prints a table or --tsv rows. 2) perf.baseline: build lines and three 1 % runtime rows, on callgrind-x86_64 only (a row with no perf-aarch64 count is red on the arm runner), recorded with perfgate --bless. 3) bench-history: suite vcf (panel and table section, bcftools kept out of the Rust ratios) and a workflow step that counts it. Figures on 100,000 records (2026-12-19, 7d567713f): nikaia-vcf 882 Ir/record, Rust control 985 (0.89x), bcftools stats 11,203. The issue's 2,250 predates 0be888f39 (byte_lines reuses its buffer).
+Fixes: #4145
+Pushed: local 4cf2da5a9
+Tests: bench_vcf_tsv (new), bench_history_vcf (new), bench_history_* (6 ok), perfgate_baseline and perfgate_trust ok, fmt_holds_over_std_the_examples_and_the_packages ok; full driver run `nikaia run benches/vcf/vcf.nika` (68 s) and `-- --tsv` by hand; perfgate --bless on a baseline holding only the vcf lines; pre-push green for each commit
+Gate: green
+Deviation: the generator is part of the driver (`vcf.nika -- --input N`, printing to stdout), not a file of its own; bcftools is fetched by the driver, not vendored; the perf rows are on callgrind-x86_64 only until the arm runner records perf-aarch64 counts
+Found: scripts/perfgate.nika `summed` (traced) counts every callgrind row twice: it greps `^(totals|summary):` over each callgrind file, and callgrind 3.22 writes both lines with the same figures (`grep -E '^(totals|summary):' target/perfgate-vcf/out/vcf.rust.*.callgrind` printed `summary: 98542593 21130394 1138581 220171 340` and `totals: 98542593 21130394 1138581 220171 340`, and the gate recorded vcf.rust as 197,085,186, where `valgrind --tool=callgrind` alone gives 98,542,593); it should be one count per process (game.nika's `count` takes `head -1`). Fixing it halves every callgrind-x86_64 count, so the whole baseline must be re-recorded with it, and the new vcf rows use the doubled basis like the others; no decision yet on re-blessing the whole baseline under the never-raise rule
+Needs: none
+Changelog: benches/vcf: a VCF benchmark of nikaia-vcf against bcftools stats 1.16 and the same algorithm in Rust, counted with callgrind (`nikaia run benches/vcf/vcf.nika`), in the performance gate and the daily history
+Issue: complete
+Comment: #4143 With 0be888f39 (byte_lines hands out views of a reused buffer), nikaia-vcf counts 882 instructions a record on benches/vcf's 100,000-record input against 985 for the same algorithm in Rust (2026-12-19, 7d567713f); the issue measured 2,250 before.
+Friction: perfgate's --baseline refuses a path outside the checkout ("is not a relative path below the working directory"), so the scratch baseline had to go under target/
+Disk freed: 256M (target/perfgate-vcf, target/vcf-bench); target/nikaia-project-tests 2.4G, / 22G free; no new cache entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Supervisor: 2026-12-19: auto-accepted (Result/Deviation as written)
