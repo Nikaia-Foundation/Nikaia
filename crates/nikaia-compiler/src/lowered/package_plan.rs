@@ -88,3 +88,115 @@ pub fn bounds_package_taken(offered: &[Vec<DerivedFunction>], besides: &[&Bounds
     derived_taken((&offered[nikaia_std::index::at(at)]), &others, &heard)
 }
 
+pub const BOUNDS_NARROWINGS: i64 = 4;
+
+pub fn bounds_package_reads(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], founds: &[Option<BoundsFound>], at: i64) -> collections::BTreeMap<String, BoundsReturns> {
+    let handed = bounds_package_handed(offered, founds, at);
+    let mut out: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
+    for (key, one) in handed.returns.iter() {
+        let function = nikaia_std::block::Text::from(nikaia_std::index::or(key.split('#').next(), || "").to_string());
+        let name = nikaia_std::block::Text::from(nikaia_std::index::or(function.split('.').last(), || "").to_string());
+        if (&besides[nikaia_std::index::at(at)]).names.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(key.to_string()), one.clone()); }
+    }
+    out
+}
+
+pub fn bounds_package_wake(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], founds: &[Option<BoundsFound>], finding: &[i64], walked_with: &mut Vec<String>, narrowed: &mut Vec<i64>) -> Vec<i64> {
+    let mut woken: Vec<i64> = vec![];
+    for at in finding.iter() {
+        let at = *at;
+        if at < 0 || at >= walked_with.len() as i64 || at >= narrowed.len() as i64 || at >= besides.len() as i64 { continue; }
+        if *unsafe { nikaia_std::proven::read(&narrowed, (at) as usize) } >= BOUNDS_NARROWINGS { continue; }
+        let reads = bounds_package_reads(offered, besides, founds, at);
+        let mut text: String = String::from("");
+        if !reads.is_empty() {
+            let none: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
+            let nothing: collections::BTreeSet<String> = collections::BTreeSet::new();
+            text = bounds_found_text(&BoundsFound { field_bounds: none, returning: nothing, returns: reads });
+        }
+        if text != *unsafe { nikaia_std::proven::read(&walked_with, (at) as usize) } {
+            { let __nikaia_stored = text; unsafe { nikaia_std::proven::write(&mut *walked_with, (at) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = unsafe { nikaia_std::proven::add::<i64>(*nikaia_std::proven::read(&narrowed, (at) as usize), 1) }; unsafe { nikaia_std::proven::write(&mut *narrowed, (at) as usize, __nikaia_stored) }; }
+            woken.push(at);
+        }
+    }
+    woken
+}
+
+pub fn bounds_found_meet(old: &BoundsFound, new: &BoundsFound) -> BoundsFound {
+    let mut field_bounds = new.field_bounds.copy_owned();
+    for (name, range) in old.field_bounds.iter() {
+        let range = *range;
+        let met = match new.field_bounds.get(nikaia_std::index::as_text(&name)) {
+            None => range,
+            Some(now) => bounds_range_met(&range, &now),
+        };
+        field_bounds.insert(nikaia_std::block::Text::from(name.to_string()), met);
+    }
+    let mut returning = new.returning.copy_owned();
+    for name in old.returning.iter() { returning.insert(nikaia_std::block::Text::from(name.to_string())); }
+    let mut returns = new.returns.copy_owned();
+    for (name, before) in old.returns.iter() {
+        let met = match new.returns.get(nikaia_std::index::as_text(&name)) {
+            None => before.clone(),
+            Some(now) => bounds_returns_met(before, now),
+        };
+        returns.insert(nikaia_std::block::Text::from(name.to_string()), met);
+    }
+    BoundsFound { field_bounds, returning, returns }
+}
+
+pub(crate) fn bounds_range_met(old: &Range, new: &Range) -> Range {
+    let met = old.meet(new);
+    if met.lo.is_some() && met.hi.is_some() && nikaia_std::index::or(met.lo, || 0) > nikaia_std::index::or(met.hi, || 0) { return new.clone(); }
+    met
+}
+
+#[inline(always)]
+pub(crate) fn bounds_returns_met(old: &BoundsReturns, new: &BoundsReturns) -> BoundsReturns {
+    let mut out = new.clone();
+    if old.pending || new.pending || old.each != new.each || old.plain != new.plain { return out; }
+    out.range = match old.range {
+        None => new.range,
+        Some(held) => match new.range {
+            None => Some(held),
+            Some(now) => Some(bounds_range_met(&held, &now)),
+        },
+    };
+    bounds_set_join(&mut out.below, &old.below);
+    bounds_set_join(&mut out.sized, &old.sized);
+    bounds_set_join(&mut out.at_least, &old.at_least);
+    bounds_set_join(&mut out.within, &old.within);
+    bounds_set_join(&mut out.under, &old.under);
+    bounds_set_join(&mut out.at_most, &old.at_most);
+    bounds_set_join(&mut out.listed, &old.listed);
+    bounds_set_join(&mut out.filled, &old.filled);
+    bounds_set_join(&mut out.alike, &old.alike);
+    if old.scale > out.scale { out.scale = old.scale; }
+    bounds_set_join(&mut out.scaled, &old.scaled);
+    bounds_set_join(&mut out.guards, &old.guards);
+    for (key, positions) in old.lengths.iter() {
+        let mut all = nikaia_std::index::or(match out.lengths.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        bounds_set_join(&mut all, positions);
+        out.lengths.insert(nikaia_std::block::Text::from(key.to_string()), all);
+    }
+    for (key, positions) in old.reaches.iter() {
+        let mut all = nikaia_std::index::or(match out.reaches.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        bounds_set_join(&mut all, positions);
+        out.reaches.insert(nikaia_std::block::Text::from(key.to_string()), all);
+    }
+    for (key, n) in old.fixed.iter() {
+        let n = *n;
+        if !out.fixed.contains_key(nikaia_std::index::as_text(&key)) { out.fixed.insert(nikaia_std::block::Text::from(key.to_string()), n); }
+    }
+    out
+}
+
+pub(crate) fn bounds_set_join<T: Ord + Clone>(into: &mut collections::BTreeSet<T>, more: &collections::BTreeSet<T>) { for one in more.iter() { into.insert(one.clone()); } }
+

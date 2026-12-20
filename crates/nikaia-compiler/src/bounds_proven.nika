@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "9.1"
+pub comptime WALK_VERSION: ref String = "9.2"
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -820,6 +820,7 @@ pub fn bounds_found(
 	beside: ref Vec[ref BoundsBeside],
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
+	returned: ref collections::BTreeMap[String, BoundsReturns],
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
 	seeds: ref collections::BTreeMap[String, String],
@@ -845,6 +846,10 @@ pub fn bounds_found(
 		read,
 	)
 	context.around.rule_seeds = seeds.clone()
+	// **What the other files' functions are found to return so far**
+	// (ADR-prover-graph-v1 D3, #4043): a call of one reads it, and a file
+	// is walked again when what it reads narrows (`bounds_package_wake`).
+	bp_returned(context, returned)
 	// A trial where a type has no rules in the book, as `bounds_proven`'s.
 	let trial = keep("", 0, [], BP_RULES_MARK)
 	let held = context.clone()
@@ -860,10 +865,24 @@ pub fn bounds_found(
 	if !seen.is_empty() {
 		keep("", 0, seen, BP_RULES_KEEP)
 	}
+	// Of what the walks hold, the file's own: the handed stay the other
+	// files'.
+	let mut returning: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in context.around.returning {
+		if !returned.contains_key(name) {
+			returning.insert(name.clone())
+		}
+	}
+	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	for (name, found) in context.returns {
+		if !returned.contains_key(name) {
+			returns.insert(name.clone(), found.clone())
+		}
+	}
 	return BoundsFound {
 		field_bounds: context.around.field_bounds.clone(),
-		returning: context.around.returning.clone(),
-		returns: context.returns.clone(),
+		returning: returning,
+		returns: returns,
 	}
 }
 

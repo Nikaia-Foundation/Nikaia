@@ -10335,10 +10335,12 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
         }
     }
     if assumed.is_empty() { return; }
+    let mut handed: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
+    for (name, found) in context.returns.iter() { if !assumed.contains_key(nikaia_std::index::as_text(&name)) { handed.insert(nikaia_std::block::Text::from(name.to_string()), found.clone()); } }
     for (name, wanted) in assumed.iter() { if wanted.each { context.around.returning.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let mut walked: collections::BTreeMap<String, ReturnsWalked> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
     let mut measured: collections::BTreeMap<String, ReturnsMeasured> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    context.returns = assumed.copy_owned();
+    context.returns = bounding_returns_beside(&assumed, &handed);
     let mut collected = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut walked, &mut measured);
     for _more in 0..assumed.len() as i64 {
         let mut known = assumed.copy_owned();
@@ -10349,7 +10351,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
                 known.insert(nikaia_std::block::Text::from(name.to_string()), next);
             }
         }
-        context.returns = known.copy_owned();
+        context.returns = bounding_returns_beside(&known, &handed);
         let again = bounding_returns_round(context, &bodies, &keys, &known, program, words, &mut *ask, &mut walked, &mut measured);
         let before = bounding_returns_ranged(&collected);
         collected = again;
@@ -10368,15 +10370,21 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
     assumed = started;
     let rounds = bounding_returns_count(&assumed) + 1;
     for _round in 0..rounds {
-        context.returns = assumed.copy_owned();
+        context.returns = bounding_returns_beside(&assumed, &handed);
         let found = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut walked, &mut measured);
         if bounding_returns_count(&found) == bounding_returns_count(&assumed) {
-            bounding_returns_settle(context, found);
+            bounding_returns_settle(context, bounding_returns_beside(&found, &handed));
             return;
         }
         assumed = found;
     }
-    bounding_returns_settle(context, collections::BTreeMap::new());
+    bounding_returns_settle(context, bounding_returns_beside(&collections::BTreeMap::new(), &handed));
+}
+
+pub(crate) fn bounding_returns_beside(own: &collections::BTreeMap<String, BoundsReturns>, handed: &collections::BTreeMap<String, BoundsReturns>) -> collections::BTreeMap<String, BoundsReturns> {
+    let mut out = own.copy_owned();
+    for (name, found) in handed.iter() { if !out.contains_key(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string()), found.clone()); } }
+    out
 }
 
 #[inline(always)]

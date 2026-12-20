@@ -240,6 +240,46 @@ pub fn infer(
         for (at, one) in crate::proofs::in_parallel(&order, None, |at| (at, found(at))) {
             founds[at] = Some(one);
         }
+        // **One worklist over the files' found returns** (ADR-prover-graph-v1
+        // D3, #4043; `package_plan.nika`): a file whose reads of the other
+        // files' returns narrowed is walked again with them, on every core,
+        // and what it finds is met with what it found; up to its limit of
+        // narrowings.
+        let mut walked_with = vec![String::new(); walking.len()];
+        let mut narrowed = vec![0i64; walking.len()];
+        loop {
+            let woken = plan_of::bounds_package_wake(
+                &offered,
+                &besides,
+                &founds,
+                &plan.finding,
+                &mut walked_with,
+                &mut narrowed,
+            );
+            if woken.is_empty() {
+                break;
+            }
+            let order: Vec<usize> = woken.iter().map(|at| *at as usize).collect();
+            for &at in &order {
+                let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
+                crate::bounds::set_across(
+                    walking[at],
+                    crate::bounds::Across {
+                        foreign: handed.foreign,
+                        returns: plan_of::bounds_package_reads(
+                            &offered, &besides, &founds, at as i64,
+                        ),
+                        ..Default::default()
+                    },
+                );
+            }
+            for (at, one) in crate::proofs::in_parallel(&order, None, |at| (at, found(at))) {
+                founds[at] = Some(match founds[at].take() {
+                    Some(old) => plan_of::bounds_found_meet(&old, &one),
+                    None => one,
+                });
+            }
+        }
         for (at, unit) in walking.iter().enumerate() {
             let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
             crate::bounds::set_across(

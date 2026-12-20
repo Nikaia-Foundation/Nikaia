@@ -576,6 +576,7 @@ fn found_walked(
             .collect::<Vec<_>>(),
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
+        &across.returns,
         facts,
         ledgers,
         &crate::proofs::rules_here(),
