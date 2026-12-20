@@ -646,6 +646,8 @@ fn climb(path: &FilePath) -> Option<std::path::PathBuf> {
 /// **Not `async`**: one `stat`, the same size of blocking as [`scratch`]'s one
 /// system call, so it does not go through the I/O reactor as a read does.
 pub fn exists(path: impl AsRef<FilePath>, root: &Root) -> Result<bool, crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let asked = path.as_ref();
     let known = match Named::under(asked, root).stat() {
         Some(known) => known,
@@ -695,6 +697,8 @@ pub fn create_dir(
     root: &Root,
     recursive: bool,
 ) -> Result<(), crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let asked = path.as_ref();
     let resolved = resolve(asked, root)?;
     let made = match recursive {
@@ -711,6 +715,8 @@ pub fn remove(
     root: &Root,
     recursive: bool,
 ) -> Result<(), crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let asked = path.as_ref();
     let resolved = resolve(asked, root)?;
     let of = |e| crate::io::IoError::of(e, asked);
@@ -729,6 +735,8 @@ pub fn rename(
     to: impl AsRef<FilePath>,
     root: &Root,
 ) -> Result<(), crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let (from, to) = (from.as_ref(), to.as_ref());
     let source = resolve(from, root)?;
     let target = resolve(to, root)?;
@@ -742,6 +750,8 @@ pub fn copy(
     to: impl AsRef<FilePath>,
     root: &Root,
 ) -> Result<u64, crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let (from, to) = (from.as_ref(), to.as_ref());
     let source = resolve(from, root)?;
     let target = resolve(to, root)?;
@@ -757,6 +767,8 @@ pub fn copy_between(
     to: impl AsRef<FilePath>,
     to_root: &Root,
 ) -> Result<u64, crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let (from, to) = (from.as_ref(), to.as_ref());
     let source = resolve(from, from_root)?;
     let target = resolve(to, to_root)?;
@@ -842,6 +854,8 @@ pub async fn size(path: impl AsRef<FilePath>, root: &Root) -> Result<i64, crate:
 /// resolved under its root, one call and its error mapping.
 #[cfg(unix)]
 pub fn free_space(path: impl AsRef<FilePath>, root: &Root) -> Result<i64, crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let asked = path.as_ref();
     let known = rustix::fs::statvfs(resolve(asked, root)?)
         .map_err(|e| crate::io::IoError::of(e.into(), asked))?;
@@ -860,6 +874,8 @@ pub fn free_space(path: impl AsRef<FilePath>, _root: &Root) -> Result<i64, crate
 
 /// What the system knows of the name, which [`Metadata`] holds.
 pub fn metadata(path: impl AsRef<FilePath>, root: &Root) -> Result<Metadata, crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let asked = path.as_ref();
     let known = match Named::under(asked, root).stat() {
         Some(known) => known,
@@ -889,6 +905,8 @@ pub type DirEntries = crate::block::List<Path>;
 
 /// The names in the directory, as [`DirEntries`].
 pub fn read_dir(path: impl AsRef<FilePath>, root: &Root) -> Result<DirEntries, crate::io::IoError> {
+    // The thread waits for the disk here (ADR-blocking-calls-v1 D1).
+    let _blocking = crate::rt::exec::blocking();
     let asked = path.as_ref();
     let resolved = resolve(asked, root)?;
     let of = |e| crate::io::IoError::of(e, asked);

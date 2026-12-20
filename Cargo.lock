@@ -625,6 +625,7 @@ dependencies = [
  "sha256-ni",
  "shared-bytes",
  "sockets",
+ "stand-in",
  "task-block",
  "tether",
  "text-key",
@@ -1047,6 +1048,10 @@ version = "0.1.0"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "stand-in"
+version = "0.1.0"
 
 [[package]]
 name = "strsim"
