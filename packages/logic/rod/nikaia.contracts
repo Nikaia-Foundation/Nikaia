@@ -2338,6 +2338,13 @@ touches = []
 views = ["parts: borrowed"]
 signature = "(ref mut self, parts: ref Vec[i64]) -> i64"
 
+[fn."logic::SvSmtReader::bv_shifter"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(ref mut self, a: ref Vec[i64], b: ref Vec[i64], right: bool, fill: i64) -> Vec[i64]"
+
 [fn."logic::SvSmtReader::bv_signed_division"]
 sync = "inferred"
 panics = true
@@ -4734,6 +4741,13 @@ panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(a: ref logic::SvWord, b: ref logic::SvWord) -> bool"
+
+[fn."logic::sv_bv_eval_shift"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["op: borrowed", "a: borrowed", "t: borrowed"]
+signature = "(op: String, a: ref bigint::BigInt, t: ref bigint::BigInt, w: i64) -> bigint::BigInt?"
 
 [fn."logic::sv_bv_eval_signed"]
 sync = "inferred"
