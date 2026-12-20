@@ -90,7 +90,7 @@ use std::collections
 
 fn main() throws {
     let text = fs::read_to_string("app.conf", fs::Root::Anywhere)
-    let m: collections::HashMap[String, i64] = text.lines().map(fn(l) { (l, l.len()) }).collect()
+    let m: collections::HashMap[String, i64] = text.lines().map(fn(l) { (l, l.bytes.len()) }).collect()
     let s: collections::HashSet[String] = text.split(" ").collect()
     let d: collections::BTreeSet[String] = text.lines().collect()
     let t: String = "ab".scalars.collect()
