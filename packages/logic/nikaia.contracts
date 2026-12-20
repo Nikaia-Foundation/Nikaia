@@ -96,14 +96,14 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["term: borrowed"]
-signature = "(ref mut self, term: ref String) -> String"
+signature = "(ref mut self, term: String) -> String"
 
 [fn."LgProof::step"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["body: borrowed"]
-signature = "(ref mut self, body: ref String) -> String"
+signature = "(ref mut self, body: String) -> String"
 
 [fn."LgReader::application"]
 sync = "inferred"
@@ -2886,15 +2886,6 @@ touches = []
 views = ["arena: borrowed", "facts: borrowed", "certificate: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> String"
 
-[fn."lg_alethe_write"]
-pub = true
-sync = true
-panics = true
-places = true
-touches = []
-views = ["source: borrowed", "facts: borrowed"]
-signature = "(source: ref TermArena, facts: ref Vec[i64], goal: i64) -> String?"
-
 [fn."lg_atom"]
 sync = "inferred"
 panics = true
@@ -2909,13 +2900,6 @@ panics = false
 touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> String"
-
-[fn."lg_below"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-signature = "(mut search: LgSearch, depth: i64, mut chosen: Vec[LgPart]) -> LgBelow?"
 
 [fn."lg_bool_known"]
 sync = "inferred"
@@ -2937,13 +2921,6 @@ panics = false
 touches = []
 views = ["formula: borrowed"]
 signature = "(formula: ref LgFormula) -> LgLin?"
-
-[fn."lg_bound_term"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["lin: borrowed"]
-signature = "(mut arena: TermArena, lin: ref LgLin) -> i64"
 
 [fn."lg_bounds_limit"]
 sync = "inferred"
@@ -2992,14 +2969,6 @@ places = true
 touches = []
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> LgAnswer"
-
-[fn."lg_choice"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["chosen: borrowed"]
-signature = "(mut arena: TermArena, mut proof: LgProof, chosen: ref Vec[LgPart]) -> LgBelow?"
 
 [fn."lg_clause"]
 sync = "inferred"
@@ -3193,7 +3162,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["list: borrowed", "text: borrowed"]
-signature = "(list: ref Vec[String], text: ref String) -> bool"
+signature = "(list: ref Vec[String], text: String) -> bool"
 
 [fn."lg_head"]
 sync = "inferred"
@@ -3227,14 +3196,6 @@ touches = []
 views = ["w: borrowed", "alternatives: borrowed", "hull: borrowed", "held: borrowed"]
 signature = "(w: ref LgWalked, at: i64, alternatives: ref Vec[Vec[LgItem]], hull: ref LgLin, held: ref LgHolding, mut ex: LgExporting) -> LgHolding"
 
-[fn."lg_hulled"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["clause: borrowed"]
-signature = "(mut arena: TermArena, mut proof: LgProof, clause: ref LgClause) -> Vec[LgClause]"
-
 [fn."lg_indexed"]
 sync = "inferred"
 panics = true
@@ -3242,14 +3203,6 @@ places = true
 touches = []
 views = ["arena: borrowed", "facts: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mut why: LgWhy) -> LgIndexed?"
-
-[fn."lg_inserted"]
-sync = "inferred"
-keeps = ["part"]
-panics = false
-touches = []
-views = ["rest: borrowed"]
-signature = "(rest: ref Vec[LgPart], at: i64, keep part: LgPart) -> Vec[LgPart]"
 
 [fn."lg_is_atom"]
 sync = "inferred"
@@ -3265,13 +3218,6 @@ touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> bool"
 
-[fn."lg_is_literal"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["arena: borrowed", "part: borrowed"]
-signature = "(arena: ref TermArena, part: ref LgPart) -> bool"
-
 [fn."lg_junction"]
 sync = "inferred"
 panics = true
@@ -3286,14 +3232,6 @@ places = true
 touches = []
 views = ["arena: borrowed", "parts: borrowed", "negated: borrowed"]
 signature = "(arena: ref TermArena, parts: ref Vec[i64], is_and: bool, holds: bool, negated: String, mut ex: LgExporting) -> LgLemma?"
-
-[fn."lg_lemma_of"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["step: borrowed", "bounds: borrowed", "source_text: borrowed", "source_weight: borrowed", "made_lin: borrowed", "made_atom: borrowed"]
-signature = "(step: ref LgStep, bounds: ref Vec[LgLin], source_text: ref Vec[String], source_weight: ref Vec[i64], made_lin: ref Vec[LgLin], made_atom: ref Vec[String], mut used: Vec[String]) -> LgMade?"
 
 [fn."lg_lin_of_form"]
 sync = "inferred"
@@ -3316,14 +3254,6 @@ places = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(mut ex: LgExporting, lits: Vec[String], args: Vec[i64], a: ref LgFlat, b: ref LgFlat, sign: i64) -> String"
-
-[fn."lg_literal"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["arena: borrowed", "part: borrowed"]
-signature = "(arena: ref TermArena, part: ref LgPart) -> String"
 
 [fn."lg_lits_add"]
 sync = "inferred"
@@ -3401,7 +3331,7 @@ sync = "inferred"
 panics = false
 touches = []
 views = ["literal: borrowed"]
-signature = "(literal: ref String) -> String"
+signature = "(literal: String) -> String"
 
 [fn."lg_normal_of"]
 pub = true
@@ -3432,14 +3362,6 @@ panics = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64) -> bool"
-
-[fn."lg_opened"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["clause: borrowed"]
-signature = "(mut arena: TermArena, mut proof: LgProof, clause: ref LgClause, at: i64) -> Vec[LgClause]?"
 
 [fn."lg_overflowed"]
 sync = "inferred"
@@ -3522,13 +3444,6 @@ touches = []
 views = ["w: borrowed", "held: borrowed", "refutation: borrowed"]
 signature = "(w: ref LgWalked, held: ref collections::BTreeSet[i64], refutation: ref LgRefutation, mut ex: LgExporting) -> LgProved?"
 
-[fn."lg_refutation_of"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["answer: borrowed"]
-signature = "(answer: ref LgAnswer) -> LgRefutation?"
-
 [fn."lg_refuted"]
 sync = "inferred"
 panics = true
@@ -3549,14 +3464,6 @@ panics = true
 touches = []
 views = ["indexed: borrowed", "branch: borrowed", "step: borrowed", "made: borrowed"]
 signature = "(indexed: ref LgIndexed, branch: ref LgChecking, step: ref LgStep, made: ref Vec[LgLin], at: i64, case: i64) -> LgReplayed"
-
-[fn."lg_resolved"]
-sync = "inferred"
-panics = true
-places = true
-touches = []
-views = ["arena: borrowed", "clause: borrowed", "rest: borrowed", "tautology: borrowed", "instead: borrowed"]
-signature = "(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: ref String, instead: ref Vec[LgPart]) -> LgClause"
 
 [fn."lg_same_lin"]
 sync = "inferred"
@@ -3745,13 +3652,6 @@ panics = false
 touches = []
 views = ["name: borrowed"]
 signature = "(name: ref String) -> String"
-
-[fn."lg_unsplit"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["certificate: borrowed"]
-signature = "(certificate: ref LgCertificate) -> LgRefutation?"
 
 [fn."lg_variable"]
 sync = "inferred"
@@ -7875,12 +7775,6 @@ compares = true
 equates = true
 hashes = true
 
-[type."LgBelow"]
-fields = ["step: String", "lits: Vec[String]"]
-compares = true
-equates = true
-hashes = true
-
 [type."LgBranch"]
 fields = ["held_atoms: Vec[i64]", "held_why: Vec[collections::BTreeSet[i64]]", "open_ors: Vec[i64]", "open_why: Vec[collections::BTreeSet[i64]]"]
 compares = true
@@ -7904,12 +7798,6 @@ hashes = true
 
 [type."LgChecking"]
 fields = ["held: collections::BTreeSet[i64]", "open: collections::BTreeSet[i64]"]
-compares = true
-equates = true
-hashes = true
-
-[type."LgClause"]
-fields = ["step: String", "parts: Vec[LgPart]"]
 compares = true
 equates = true
 hashes = true
@@ -8005,12 +7893,6 @@ compares = true
 equates = true
 hashes = true
 
-[type."LgMade"]
-fields = ["bound: LgLin", "lemma: String"]
-compares = true
-equates = true
-hashes = true
-
 [type."LgModel"]
 pub = true
 fields = ["pub values: collections::BTreeMap[String, i64]"]
@@ -8042,13 +7924,6 @@ variants = ["Done(Vec[LgSexp])", "Failed(LgReadError)"]
 compares = true
 equates = true
 hashes = true
-
-[type."LgPart"]
-fields = ["id: i64", "positive: bool"]
-compares = true
-equates = true
-hashes = true
-copies = true
 
 [type."LgProof"]
 fields = ["text: String", "count: i64"]
@@ -8113,12 +7988,6 @@ hashes = true
 [type."LgScript"]
 pub = true
 fields = ["pub arena: TermArena", "pub assertions: Vec[i64]"]
-compares = true
-equates = true
-hashes = true
-
-[type."LgSearch"]
-fields = ["arena: TermArena", "proof: LgProof", "clauses: Vec[LgClause]", "work: i64"]
 compares = true
 equates = true
 hashes = true
