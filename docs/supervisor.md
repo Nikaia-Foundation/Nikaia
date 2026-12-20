@@ -856,6 +856,11 @@ own driver run:
   (indexes, divisors, overflow, relations between values, summaries), the
   ledger's facts. The lane owns the solver and the prover alike (owner,
   2026-11-22).
+* **EUF lane, `docs/briefs/euf/`** (owner, 2026-12-20): the issues labelled
+  `euf`: the solver's uninterpreted functions by an e-graph and its arrays by
+  read-over-write and extensionality lemmas (ADR-270 D13), in their own files
+  (`sv_egraph*`). Pinned like the solver lane; LIA, PB and SAT stay the
+  solver lane's.
 * **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
