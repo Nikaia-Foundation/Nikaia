@@ -433,7 +433,7 @@ fn check_arguments[H: CheckHost](
 		return signature.result_or_unit()
 	}
 
-	// **A length beside a view is checked at the call** (ADR-c-boundary-v1 D6), before
+	// **A length beside a view is checked at the call** (ADR-c-boundary-v2 D6), before
 	// the arguments are measured one at a time: the question is about a
 	// *pair* of them, and a `usize` that is measured on its own has already
 	// passed.
@@ -846,7 +846,7 @@ fn check_arguments[H: CheckHost](
 		}
 		// **What the callee keeps, it is given** (ADR-collections-v4 D39): no `&` is
 		// written for this position, so a name here moves. **Not across the C
-		// boundary** (ADR-c-boundary-v1 D5).
+		// boundary** (ADR-c-boundary-v2 D5).
 		// **Nor text read out of a field into a list of views** (ADR-views-v5
 		// D5, #2478): the text tiers made the receiver's element a view of a
 		// walked part, which the list keeps as `lent_fields` lets a field
@@ -1084,7 +1084,7 @@ fn check_arguments[H: CheckHost](
 				continue
 			}
 		// **A `usize` at the C boundary takes this language's own integer**
-		// (ADR-c-boundary-v1 D6, ADR-285 D1): this *is* the fit.
+		// (ADR-c-boundary-v2 D6, ADR-285 D1): this *is* the fit.
 		if state.a_count_at_the_boundary(written, want, found_here) {
 			continue
 		}

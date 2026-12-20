@@ -1,5 +1,5 @@
 // A `return` inside an `unsafe` block leaves the function, as in any block
-// (ADR-c-boundary-v1 D3, #3614): as its last statement and in the middle.
+// (ADR-c-boundary-v2 D3, #3614): as its last statement and in the middle.
 use std::raw
 
 fn first(p: raw::PointerMut[i64]) -> i64 {

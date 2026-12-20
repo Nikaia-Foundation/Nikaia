@@ -62,7 +62,7 @@ pub fn written_ty(
 			mutable: true,
 		}
 	}
-	// **What the C boundary lends** (ADR-c-boundary-v1 D5). A `?` on one of these is the
+	// **What the C boundary lends** (ADR-c-boundary-v2 D5). A `?` on one of these is the
 	// pointee's (D14): `&mut sqlite3?` is the out-parameter.
 	if ty.is_slice || ty.is_mut {
 		let item = lent_item(names, aliases, ty)

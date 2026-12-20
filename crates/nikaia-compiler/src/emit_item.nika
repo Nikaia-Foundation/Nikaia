@@ -163,7 +163,7 @@ impl EmitState {
 		return self.built_at_build_time.contains(emit_text(world, symbol))
 	}
 
-	/// What a declaration returns: a handle as the address it is (ADR-c-boundary-v1
+	/// What a declaration returns: a handle as the address it is (ADR-c-boundary-v2
 	/// D12), text a C library owns as `Option<CText>` (ADR-218).
 	fn emit_trait_returned[H: EmitHost](
 		ref self,
@@ -825,7 +825,7 @@ impl EmitState {
 				}
 				out.push(f"{vis}const {bound}: {value.0} = {value.1};\n")
 			},
-			// **Rust's own `extern` block** (ADR-c-boundary-v1 D1), `extern "C"` whatever
+			// **Rust's own `extern` block** (ADR-c-boundary-v2 D1), `extern "C"` whatever
 			// the source said (ADR-324 D6).
 			Item::Extern { abi, declarations, opaque, .. } => {
 				if abi != null {
@@ -834,7 +834,7 @@ impl EmitState {
 						at: at,
 					}
 				}
-				// **A handle is a type of its own, outside the block** (ADR-c-boundary-v1
+				// **A handle is a type of its own, outside the block** (ADR-c-boundary-v2
 				// D7), written before the declarations, because they name it.
 				for handle in opaque {
 					let st = out.mark()
@@ -1323,7 +1323,7 @@ impl EmitState {
 
 	/// One method of a `trait` or an `extern` block: a signature and a `;`.
 	/// `sync` is the caller's: a trait method without the word may pause
-	/// (ADR-288 D24), a C declaration never can (ADR-c-boundary-v1 D2). A trait's
+	/// (ADR-288 D24), a C declaration never can (ADR-c-boundary-v2 D2). A trait's
 	/// methods are barriers (ADR-010 D9): the keyed map.
 	fn emit_trait_method[H: EmitHost](
 		ref self,
@@ -1513,7 +1513,7 @@ impl EmitState {
 	}
 
 	/// **A type in an `extern "C"` declaration, as the pointer C wants**
-	/// (ADR-c-boundary-v1 D5): a view or a run (ADR-184 D3, D4) is `*const T` or
+	/// (ADR-c-boundary-v2 D5): a view or a run (ADR-184 D3, D4) is `*const T` or
 	/// `*mut T`, anything else the ordinary lowering.
 	fn emit_foreign_ty[H: EmitHost](
 		ref self,

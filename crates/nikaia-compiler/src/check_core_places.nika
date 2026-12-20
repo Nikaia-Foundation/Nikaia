@@ -256,7 +256,7 @@ fn check_core_places_a_named_field(
 			state.facts.boxed_reads.insert(id_of(expr) as i64)
 		}
 	}
-	// **A handle has no fields** (ADR-c-boundary-v1 D7).
+	// **A handle has no fields** (ADR-c-boundary-v2 D7).
 	if state.opaque_handles.contains(ty) {
 		state.a_handle_has_nothing_inside(ty, f"the field `{field}`", span)
 		return Ty::Unknown
@@ -2875,7 +2875,7 @@ fn check_core_index_of(
 		}
 		return Ty::Named { name: "Array", args: [args[0].clone()], view: true }
 	}
-	// **And no indexing** (ADR-c-boundary-v1 D7).
+	// **And no indexing** (ADR-c-boundary-v2 D7).
 	if state.opaque_handles.contains(name) {
 		state.a_handle_has_nothing_inside(name, "an index", span)
 		return Ty::Unknown

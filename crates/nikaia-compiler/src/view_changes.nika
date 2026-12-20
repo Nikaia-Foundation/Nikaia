@@ -140,7 +140,7 @@ struct VcWalk {
 	/// that outlives every place of its body (ADR-pointers-v1 D6).
 	params: collections::BTreeSet[String],
 	/// The unit's `extern` declarations, by name: C may keep a pointer it
-	/// is handed (ADR-c-boundary-v1 D9).
+	/// is handed (ADR-c-boundary-v2 D9).
 	externs: collections::BTreeSet[String],
 	/// The statements that are the value of the function walked, by their
 	/// first byte: its body's last expression, and an `unsafe` block's there.

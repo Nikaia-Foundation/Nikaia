@@ -219,7 +219,7 @@ fn crossing_walk(
 		Ty::Count(_) => Crossing::May,
 		// A jump hands nothing across (Part I 7.1).
 		Ty::Never => Crossing::May,
-		// What the C boundary lends lives for the call (ADR-c-boundary-v1 D5); a
+		// What the C boundary lends lives for the call (ADR-c-boundary-v2 D5); a
 		// variable nothing bound, a lambda's captures and what a sequence
 		// walks are written down nowhere.
 		Ty::Pointed { .. } => Crossing::Undecided { part: ty.text() },
