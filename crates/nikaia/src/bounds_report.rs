@@ -217,6 +217,22 @@ pub fn report_checked(
         Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &proven.trace),
         _ => String::new(),
     };
+    // The package's graph of places around the line asked (ADR-prover-graph-v1
+    // D2, #4042; `package_graph.nika`): built only for a trace of one line.
+    let traced = match trace.len() == 2 {
+        true => {
+            let mut programs = vec![&parsed.program];
+            let mut words = vec![&parsed.interner];
+            for other in beside {
+                programs.push(&other.program);
+                words.push(&other.interner);
+            }
+            let graph = nikaia_compiler::package_graph::bounds_graph(&programs, &words, library);
+            traced
+                + &nikaia_compiler::package_graph::bounds_graph_trace(&graph, 0, trace[0], trace[1])
+        }
+        false => traced,
+    };
     let facts = BoundsReportFacts {
         lists: checked.facts.list_indices.clone(),
         arithmetic: checked.facts.arithmetic.clone(),

@@ -2454,6 +2454,17 @@ mod order_lowered {
 pub use order_lowered::*;
 
 #[allow(unsafe_code)]
+mod package_graph_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/package_graph.rs");
+}
+#[allow(unused_imports)]
+pub use package_graph_lowered::*;
+
+#[allow(unsafe_code)]
 mod package_plan_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3824,6 +3835,10 @@ pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
 }
+pub mod package_graph {
+    #[allow(unused_imports)]
+    pub use super::{BoundsGraph, GraphPort, bounds_graph, bounds_graph_trace};
+}
 pub mod package_plan {
     #[allow(unused_imports)]
     pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_taken};
@@ -4160,4 +4175,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "073a89231b4240c17df1f2d99d72ef52c9f931349a1bfc60c18ebce59a4a0bca";
+pub const LOWERED_DIGEST: &str = "df09903f0486914bde55ff0ff2f5d9e8bd1adef3773aaa8c59acad0f1741ece2";
