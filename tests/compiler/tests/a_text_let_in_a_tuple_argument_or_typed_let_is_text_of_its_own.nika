@@ -3,7 +3,7 @@
 // position holds: text of its own where the position keeps it, a view of
 // the program's text where only literals reach it (ADR-text-representation-v2 D17, D29).
 fn length(t: (i64, String)) -> i64 {
-    return t.0 + t.1.len()
+    return t.0 + t.1.bytes.len()
 }
 
 fn keep(mut into: Vec[(i64, String)], t: (i64, String)) {

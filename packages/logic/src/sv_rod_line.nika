@@ -2,7 +2,8 @@
 //
 // **The measuring rod's per-file line** (ADR-270 D17, #1281): each SMT-LIB 2
 // file is answered by the engine, every *proved* is replayed by `lg_verify`,
-// every *refuted* model is evaluated by `lg_verify_model`, and the answer is
+// every *refuted* model is evaluated by `lg_verify_model` (and a model of
+// bit-vectors on words by `sv_bv_eval.nika`, ADR-solver-bv-v1 D6), and the answer is
 // held against the file's status. One line per file: `answer work`. It lives
 // in `tools/` so the package's tests and the CLI (`solver/sv_rod.nika`, run by
 // `scripts/solver.nika`) share it.
@@ -132,10 +133,18 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	let status = sv_status(source)
 	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut defs: Vec[SvNl] = []
-	let script = match sv_smtlib_script(source) {
+	let mut bv = sv_bv_kept_none()
+	let mut apps: Vec[SvUfTerm] = []
+	let mut unames: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut arrays: collections::BTreeMap[String, SvArraySort] = collections::BTreeMap()
+	let script = match sv_smtlib_script_euf(source) {
 		SvSmtRead::Script(s, sorts) => {
 			reals = sorts.reals.clone()
 			defs = sorts.nl.clone()
+			bv = sorts.bv.clone()
+			apps = sorts.apps.clone()
+			unames = sorts.unames.clone()
+			arrays = sorts.arrays.clone()
 			s.clone()
 		},
 		SvSmtRead::Failed(SvReadWhy::Overflow(_)) => {
@@ -155,6 +164,33 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	// strategy's set changed (`sv_params_set_all`, #1284 item 5).
 	let base = sv_engine_name(engine)
 	let settings = sv_engine_settings(engine)
+	// A model of bit-vectors is checked on words (ADR-solver-bv-v1 D6),
+	// which the line of non-linear terms does not do.
+	if bv.assertions.len() > 0 && defs.len() > 0 {
+		return "unknown (theory) 0"
+	}
+	// Uninterpreted functions: the new engines with the e-graph theory
+	// alone (ADR-solver-euf-v1 D3), a model checked on its function tables
+	// too; with nonlinear terms, or any other engine, unknown.
+	let euf = base == "new" || base == "new-fm" || base == "new-simplex"
+	if (apps.len() > 0 || arrays.len() > 0) && (!euf || defs.len() > 0) {
+		return "unknown (theory) 0"
+	}
+	if apps.len() > 0 || arrays.len() > 0 {
+		return sv_euf_line(
+			arena,
+			script.assertions,
+			goal,
+			budget,
+			status,
+			sv_new_theory(base),
+			reals,
+			settings,
+			apps,
+			unames,
+			arrays,
+		)
+	}
 	if (base == "new" || base == "new-fm" || base == "new-simplex") && defs.len() > 0 {
 		return sv_nl_line(
 			arena,
@@ -179,6 +215,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 			reals,
 			settings,
 			stats,
+			bv,
 		)
 	}
 	// `lg_check` reads every variable as an integer (ADR-270 D27): a real
@@ -198,8 +235,11 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 			}
 		},
 		LgAnswer::Refuted { model } => {
+			let words = sv_bv_verdict(bv, model.values)
 			if !lg_verify_model(arena, script.assertions, goal, model) {
 				"wrong (model rejected)"
+			} else if words != "" {
+				words
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
 			} else {
@@ -262,6 +302,66 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	return out
 }
 
+/// The new engine's line on a query with uninterpreted functions `apps`
+/// (ADR-solver-euf-v1 D3, D4, D5), in the combination's rounds
+/// (`sv_euf_engine`): a *proved* is its log replayed by `sv_check`,
+/// congruence included, on the query re-derived with the round's interface
+/// equalities; a model is evaluated on the assertions and on every
+/// function table (`sv_uf_terms_hold`).
+fn sv_euf_line(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	status: String,
+	theory: String,
+	reals: ref collections::BTreeSet[String],
+	settings: String,
+	apps: ref Vec[SvUfTerm],
+	unames: ref collections::BTreeSet[String],
+	arrays: ref collections::BTreeMap[String, SvArraySort],
+) -> String {
+	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings.clone(), apps, unames, arrays)
+		?? return f"unknown (settings {settings}) 0"
+	let run = done.run
+	if done.why == "budget" {
+		return f"unknown (combination, budget) {run.work}"
+	}
+	let answer = match run.driven {
+		SvDriven::Proved(_, steps) => {
+			let mut scratch = arena.clone()
+			let mut why = lg_why()
+			let ar = sv_array_facts(scratch, facts, done.lemmas, apps, arrays, unames)
+				?? return f"wrong (lemma rejected) {run.work}"
+			let all = sv_euf_facts(scratch, ar.facts, done.pairs) ?? return f"wrong (query not re-derived) {run.work}"
+			let cnf = sv_cnf_euf(scratch, all, goal, reals, ar.apps, ar.unames, why)
+				?? return f"wrong (query not re-derived) {run.work}"
+			let verdict = sv_check(cnf.query, steps)
+			if !verdict.ok {
+				f"wrong (log rejected at {verdict.step}: {verdict.reason})"
+			} else if status == "sat" {
+				"wrong (proved, status sat)"
+			} else {
+				"proved"
+			}
+		},
+		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			if !lg_verify_model(arena, facts, goal, model)
+				|| !sv_uf_terms_hold(apps, model)
+				|| !sv_array_holds(apps, arrays, model) {
+				"wrong (model rejected)"
+			} else if status == "unsat" {
+				"wrong (refuted, status unsat)"
+			} else {
+				"refuted"
+			}
+		},
+		SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(why),
+		else => "unknown",
+	}
+	return f"{answer} {run.work}"
+}
+
 /// The new engine's line (#1282, #1283) under the strategy's parameters
 /// with `settings` changed (#1284): a *proved* is its proof log replayed by
 /// `sv_check`, a model evaluated as Fourier-Motzkin's is, a rational one
@@ -276,6 +376,7 @@ fn sv_new_line(
 	reals: ref collections::BTreeSet[String],
 	settings: String,
 	stats: bool,
+	bv: ref SvBvKept,
 ) -> String {
 	let run = sv_smt_engine_set(arena, facts, goal, budget, theory, reals, settings)
 		?? return f"unknown (settings {settings}) 0"
@@ -291,8 +392,11 @@ fn sv_new_line(
 			}
 		},
 		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			let words = sv_bv_verdict(bv, model.values)
 			if !lg_verify_model(arena, facts, goal, model) {
 				"wrong (model rejected)"
+			} else if words != "" {
+				words
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
 			} else {
@@ -300,8 +404,11 @@ fn sv_new_line(
 			}
 		},
 		SvDriven::RealModel(values) => {
+			let words = sv_bv_verdict(bv, sv_bv_real_bits(values))
 			if !sv_real_model_holds(arena, facts, goal, values) {
 				"wrong (model rejected)"
+			} else if words != "" {
+				words
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
 			} else {

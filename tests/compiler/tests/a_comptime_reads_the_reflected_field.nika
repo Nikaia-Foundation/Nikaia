@@ -20,7 +20,7 @@ fn show[T: Struct]() throws {
 	for f in T::fields {
 		comptime A = f.name
 		comptime B = shout(f.name)
-		comptime N: i64 = f.name.len()
+		comptime N: i64 = f.name.bytes.len()
 		comptime W = f.attribute(Name)?.value ?? "-"
 		comptime D = f"<{f.name}>"
 		println(f"{A} {B} {N} {W} {D}")

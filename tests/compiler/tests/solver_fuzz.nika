@@ -22,7 +22,7 @@ use std::process
 // test stops and says why.
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -69,7 +69,7 @@ fn main() throws {
 		println(out.stdout.trim())
 		println(f"exit {out.code}")
 		// A failed inner run names its cause in the diff (#1305).
-		if out.stderr.trim().len() > 0 {
+		if !out.stderr.trim().is_empty() {
 			println("stderr:")
 			println(out.stderr.trim())
 		}

@@ -11,7 +11,7 @@ struct Shape {
 fn shape_of(lines: Vec[String]) -> Shape {
     let mut code: Vec[bool] = []
     for line in lines {
-        code.push(line.len() > 0)
+        code.push(!line.is_empty())
     }
     return Shape { code: code }
 }

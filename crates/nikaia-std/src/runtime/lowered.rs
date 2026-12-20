@@ -43,6 +43,8 @@ use nikaia_std::io;
 #[allow(unused_imports)]
 use nikaia_std::mem;
 #[allow(unused_imports)]
+use nikaia_std::net;
+#[allow(unused_imports)]
 use nikaia_std::process;
 #[allow(unused_imports)]
 use nikaia_std::raw;
@@ -247,6 +249,17 @@ mod meta_lowered {
 }
 #[allow(unused_imports)]
 pub use meta_lowered::*;
+
+#[allow(unsafe_code)]
+mod net_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/net.rs");
+}
+#[allow(unused_imports)]
+pub use net_lowered::*;
 
 #[allow(unsafe_code)]
 mod paths_lowered {
@@ -524,6 +537,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(grammar_span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ip_address_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(net_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(raw_sinks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(restart_policy_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(run_config_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -570,4 +584,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4609edfcc0f17c22f296bc24d80a618e36abd7561dd998a586f85ea1cfa4b318";
+pub const LOWERED_DIGEST: &str = "486298f30831ed3daba4be1a3a6bf90f1352b9784ace8051fe1bec6afd112be4";

@@ -10,7 +10,7 @@ fn main() throws {
     let mut seen = 0
     for line in io::lines() {
         seen += 1
-        if line.len() > longest.len() {
+        if line.bytes.len() > longest.bytes.len() {
             longest = line
         }
         if seen == 3 {

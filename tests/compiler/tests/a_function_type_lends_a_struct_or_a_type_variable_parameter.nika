@@ -30,7 +30,7 @@ fn count(b: Bytes, f: fn(Bytes) -> i64) -> i64 {
 }
 
 fn size(r: Row) -> i64 {
-    return r.name.len()
+    return r.name.bytes.len()
 }
 
 fn inc(v: i64) -> i64 {
@@ -56,9 +56,9 @@ fn make() -> String {
 
 fn main() throws {
     let r = Row { name: make() }
-    println(total(r, fn(v) { v.name.len() }))
+    println(total(r, fn(v) { v.name.bytes.len() }))
     println(total(r, size))
-    println(twice(r, fn(v) { v.name.len() }))
+    println(twice(r, fn(v) { v.name.bytes.len() }))
     println(twice(r, size))
     println(twice(5, fn(v) { v + 1 }))
     println(twice(5, inc))

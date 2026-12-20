@@ -41,7 +41,7 @@ fn order() throws {
 	eprint("err\n")
 	io::stdout().buffering(io::Buffering::Block)
 	async fn { println("unjoined task") catch { } }
-	let _beside = joined.len()
+	let _beside = joined.bytes.len()
 }
 
 fn whole() throws {

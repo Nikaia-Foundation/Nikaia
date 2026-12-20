@@ -21,7 +21,7 @@ fn main() throws {
     let mut kept: Vec[Record] = Vec()
     for path in ["app.conf", "extra.conf"] {
         let text = fs::read_to_string(path, root)
-        kept.push(Record { name: text.trim(), size: text.len() as i64 })
+        kept.push(Record { name: text.trim(), size: text.bytes.len() as i64 })
     }
     println(f"{kept.len()} {kept[1].size}")
     kept.clear()

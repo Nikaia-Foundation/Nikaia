@@ -27,6 +27,10 @@
 // * **Quotients** by a positive constant are read by `lg_linear` as the
 //   fresh column `quot#place`, and their definitions (`lg_quotient`) join the
 //   query as further facts.
+// * **Bits** (ADR-solver-bv-v1 D2): an atom over one column `|sv!|p:...`,
+//   a bit of a bit-vector, is a definition atom too: the SAT core decides
+//   it, the theory takes no column and no bound for it, and `sv_smt` writes
+//   its value into the model.
 //
 // A literal while it is built is an `i64`: `-1` true, `-2` false, else the
 // literal of `sv_proof.nika`.
@@ -61,6 +65,11 @@ struct SvTseitin {
 	definitions: i64,
 	/// The names of the real variables (ADR-270 D27).
 	real_names: collections::BTreeSet[String],
+	/// The columns the e-graph holds (ADR-solver-euf-v1 D1): the
+	/// applications, their arguments and the columns of a declared sort.
+	euf_names: collections::BTreeSet[String],
+	/// The columns of a declared sort, which no arithmetic reads.
+	uninterpreted: collections::BTreeSet[String],
 }
 
 /// The negation of a literal under way.
@@ -92,6 +101,32 @@ fn sv_cnf_sorted(
 	reals: ref collections::BTreeSet[String],
 	mut why: LgWhy,
 ) -> SvCnf? {
+	let none: Vec[SvUfTerm] = []
+	let unames: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_cnf_euf(arena, facts, goal, reals, none, unames, why)
+}
+
+/// `sv_cnf_sorted` with the applications `apps` of uninterpreted functions
+/// and the columns `unames` of a declared sort (ADR-solver-euf-v1 D1): an
+/// equality of two e-graph columns is one atom `x - y = 0`, tied to the two
+/// bounds where the columns are integers, and the query records the
+/// applications over their columns.
+fn sv_cnf_euf(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	reals: ref collections::BTreeSet[String],
+	apps: ref Vec[SvUfTerm],
+	unames: ref collections::BTreeSet[String],
+	mut why: LgWhy,
+) -> SvCnf? {
+	let mut euf_names = unames.clone()
+	for app in apps {
+		euf_names.insert(app.name.clone())
+		for arg in app.args {
+			euf_names.insert(arg.clone())
+		}
+	}
 	let mut t = SvTseitin {
 		atoms: [],
 		definition: [],
@@ -101,6 +136,8 @@ fn sv_cnf_sorted(
 		defined: collections::BTreeMap(),
 		definitions: 0,
 		real_names: reals.clone(),
+		euf_names: euf_names,
+		uninterpreted: unames.clone(),
 	}
 	for fact in facts {
 		t.assert(arena, fact, true, why) ?? return null
@@ -112,6 +149,22 @@ fn sv_cnf_sorted(
 	for formula in defined {
 		t.assert_formula(formula) ?? return null
 	}
+	let mut funcs: collections::BTreeMap[String, u32] = collections::BTreeMap()
+	let mut query_apps: Vec[SvApp] = []
+	for app in apps {
+		let missing: u32 = 4294967295
+		let mut func: u32 = funcs.get(app.func) ?? missing
+		if func == missing {
+			func = funcs.len().checked_u32() ?? return null
+			funcs.insert(app.func.clone(), func)
+		}
+		let col = t.vars.column(app.name) ?? return null
+		let mut args: Vec[u32] = []
+		for arg in app.args {
+			args.push(t.vars.column(arg) ?? return null)
+		}
+		query_apps.push(SvApp { col: col, func: func, args: args })
+	}
 	let columns = t.vars.names.len().checked_u32() ?? return null
 	let mut real_cols: Vec[u32] = []
 	let mut c: u32 = 0
@@ -122,7 +175,14 @@ fn sv_cnf_sorted(
 		c += 1
 	}
 	return SvCnf {
-		query: SvQuery { atoms: t.atoms, clauses: t.clauses, columns: columns, reals: real_cols, xors: [] },
+		query: SvQuery {
+			atoms: t.atoms,
+			clauses: t.clauses,
+			columns: columns,
+			reals: real_cols,
+			xors: [],
+			apps: query_apps,
+		},
 		names: t.vars.names,
 		definition: t.definition,
 	}
@@ -161,10 +221,18 @@ impl SvTseitin {
 			return sv_lit(known, false) as i64
 		}
 		let a = self.atoms.len().checked_u32() ?? return null
+		let bit = self.bit(normal)
 		self.atoms.push(SvAtom { row: normal, rel: SvRel::Le })
-		self.definition.push(false)
+		self.definition.push(bit)
 		self.known.insert(key, a)
 		return sv_lit(a, false) as i64
+	}
+
+	/// Whether `row` is over one bit of a bit-vector, a column `|sv!|p:...`
+	/// (ADR-solver-bv-v1 D2): its atom is a definition, which the SAT core
+	/// decides alone and the theory never sees.
+	fn bit(ref self, row: ref SvRow) -> bool {
+		return row.cols.len() == 1 && self.vars.names[row.cols[0] as i64].starts_with("|sv!|p:")
 	}
 
 	/// Whether `row` mentions a real variable.
@@ -221,7 +289,10 @@ impl SvTseitin {
 				if same >= 0 {
 					SvParts { conjunction: true, lits: [same] }
 				} else {
-					SvParts { conjunction: false, lits: self.lits(arena, items, why) ?? return null }
+					SvParts {
+						conjunction: false,
+						lits: self.lits(arena, items, why) ?? return null,
+					}
 				}
 			},
 			SolverTerm::Le(a, b) => {
@@ -242,6 +313,10 @@ impl SvTseitin {
 			},
 			SolverTerm::Eq(a, b) => {
 				let d = self.difference(arena, a, b, why) ?? return null
+				let same = self.euf_atom(d) ?? return sv_cnf_overflow_parts(why)
+				if same >= 0 {
+					return SvParts { conjunction: true, lits: [same] }
+				}
 				let e = sv_row_scale(d, -1) ?? return sv_cnf_overflow_parts(why)
 				let x = self.atom(d, false) ?? return sv_cnf_overflow_parts(why)
 				let y = self.atom(e, false) ?? return sv_cnf_overflow_parts(why)
@@ -249,6 +324,10 @@ impl SvTseitin {
 			},
 			SolverTerm::Ne(a, b) => {
 				let d = self.difference(arena, a, b, why) ?? return null
+				let same = self.euf_atom(d) ?? return sv_cnf_overflow_parts(why)
+				if same >= 0 {
+					return SvParts { conjunction: true, lits: [sv_cnf_not(same)] }
+				}
 				let e = sv_row_scale(d, -1) ?? return sv_cnf_overflow_parts(why)
 				let x = self.atom(d, true) ?? return sv_cnf_overflow_parts(why)
 				let y = self.atom(e, true) ?? return sv_cnf_overflow_parts(why)
@@ -267,7 +346,12 @@ impl SvTseitin {
 	/// atom. Its four clauses forbid the assignments of `d, p, q` with an
 	/// even number true: the XOR `d ⊕ p ⊕ q = 1` that `sv_xor_gather` finds,
 	/// in place of two definitions and a third over them.
-	fn equivalence(ref mut self, arena: ref TermArena, items: ref Vec[i64], mut why: LgWhy) -> i64? {
+	fn equivalence(
+		ref mut self,
+		arena: ref TermArena,
+		items: ref Vec[i64],
+		mut why: LgWhy,
+	) -> i64? {
 		if items.len() != 2 {
 			return -1
 		}
@@ -308,6 +392,53 @@ impl SvTseitin {
 			self.clauses.push(clause)
 		}
 		return d as i64
+	}
+
+	/// The literal of the atom `x - y = 0` where `row` is `x - y` over two
+	/// e-graph columns (ADR-solver-euf-v1 D1), its first coefficient 1; `-1`
+	/// where it is not. Over integer columns the atom is new with the three
+	/// clauses that make it the conjunction of `x - y <= 0` and `y - x <= 0`,
+	/// so the arithmetic learns what the e-graph decides and back.
+	fn euf_atom(ref mut self, row: SvRow) -> i64? {
+		if self.euf_names.len() == 0 || row.cols.len() != 2 || row.constant != 0 {
+			return -1
+		}
+		if row.ks[0] != 1 && row.ks[0] != -1 || row.ks[1] != -row.ks[0] {
+			return -1
+		}
+		let x = self.vars.names[row.cols[0] as i64].clone()
+		let y = self.vars.names[row.cols[1] as i64].clone()
+		if !self.euf_names.contains(x) && !self.euf_names.contains(y) {
+			return -1
+		}
+		let normal = SvRow { cols: row.cols.clone(), ks: [1, -1], constant: 0 }
+		let key = f"{sv_row_text(normal)} =="
+		let missing: u32 = 4294967295
+		let known: u32 = self.known.get(key) ?? missing
+		if known != missing {
+			return sv_lit(known, false) as i64
+		}
+		let a = self.atoms.len().checked_u32() ?? return null
+		self.atoms.push(SvAtom { row: normal.clone(), rel: SvRel::Eq })
+		self.definition.push(false)
+		self.known.insert(key, a)
+		let e = sv_lit(a, false)
+		if !self.uninterpreted.contains(x) || !self.uninterpreted.contains(y) {
+			let back = sv_row_scale(normal, -1) ?? return null
+			let le = self.atom(normal, false) ?? return null
+			let ge = self.atom(back, false) ?? return null
+			let tied: Vec[Vec[u32]] = [
+				[e ^ 1, le as u32],
+				[e ^ 1, ge as u32],
+				[e, (le as u32) ^ 1, (ge as u32) ^ 1],
+			]
+			for clause in tied {
+				let mut sorted = clause.clone()
+				sorted.sort()
+				self.clauses.push(sorted)
+			}
+		}
+		return e as i64
 	}
 
 	/// The one atom `row REL 0` as a conjunction of it.
@@ -539,7 +670,11 @@ fn sv_cnf_overflow_lit(mut why: LgWhy) -> i64? {
 // `tests/compiler/tests/solver_cnf.nika`, which compiled these files anew in a
 // program of its own on every run) ---
 
-fn sv_cnf_test_int(arena: ref TermArena, id: i64, env: ref collections::BTreeMap[String, i64]) -> i64 {
+fn sv_cnf_test_int(
+	arena: ref TermArena,
+	id: i64,
+	env: ref collections::BTreeMap[String, i64],
+) -> i64 {
 	return match arena.at(id) {
 		SolverTerm::Int(n) => n,
 		SolverTerm::Var(name) => env.get(name) ?? 0,
@@ -552,7 +687,11 @@ fn sv_cnf_test_int(arena: ref TermArena, id: i64, env: ref collections::BTreeMap
 	}
 }
 
-fn sv_cnf_test_bool(arena: ref TermArena, id: i64, env: ref collections::BTreeMap[String, i64]) -> bool {
+fn sv_cnf_test_bool(
+	arena: ref TermArena,
+	id: i64,
+	env: ref collections::BTreeMap[String, i64],
+) -> bool {
 	return match arena.at(id) {
 		SolverTerm::Bool(b) => b,
 		SolverTerm::Not(a) => !sv_cnf_test_bool(arena, a, env),
@@ -588,7 +727,9 @@ fn sv_cnf_test_row(r: ref SvRow, names: ref Vec[String]) -> String {
 		let k = r.ks[i]
 		let name = names[r.cols[i] as i64].clone()
 		let size = if k < 0 { -k } else { k }
-		let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else { if i == 0 { "" } else { " + " } }
+		let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else {
+			if i == 0 { "" } else { " + " }
+		}
 		let factor = if size == 1 { "" } else { f"{size}·" }
 		out = out + sign + factor + name
 		i += 1
@@ -794,7 +935,8 @@ test "the clauses of a query agree with its formula on every small value" {
 	let other = t.and([x2, not_y])
 	let z1 = t.equal(z, one)
 	let nested = t.or([both, other, z1])
-	out = out + sv_cnf_test_show("x <= 0 and y <= 0, or x >= 2 and not y < 1, or z = 1", t, [nested], no)
+	out = out
+		+ sv_cnf_test_show("x <= 0 and y <= 0, or x >= 2 and not y < 1, or z = 1", t, [nested], no)
 
 	let le = t.le(x, y)
 	let gt = t.lt(y, x)
@@ -908,4 +1050,48 @@ test "a query refuted by its clauses alone is unsat and its log checks" {
 	assert(answer == SvSatAnswer::Unsat)
 	let v = sv_check(cnf.query, s.book.log.steps)
 	assert(v.ok)
+}
+
+/// A bit of a bit-vector (ADR-solver-bv-v1 D2): `p0 >= 1 ∨ p1 >= 1` with
+/// `¬(p0 >= 1)` over the bit columns `|sv!|p:x#0` and `|sv!|p:x#1` gives two
+/// definition atoms, no fast path takes them, and the model the search
+/// answers carries each bit's SAT value, 0 and 1.
+test "a bit atom is a definition the SAT core decides, its value in the model" {
+	let mut t = TermArena::empty()
+	let p0 = t.var("|sv!|p:x#0")
+	let p1 = t.var("|sv!|p:x#1")
+	let one = t.int(1)
+	let b0 = t.ge(p0, one)
+	let b1 = t.ge(p1, one)
+	let either = t.or([b0, b1])
+	let not_b0 = t.not(b0)
+	let no = t.boolean(false)
+	let mut why = lg_why()
+	let cnf = sv_cnf(t, [either, not_b0], no, why) ?? {
+		assert(false)
+		return
+	}
+	assert(cnf.definition == [true, true])
+	let reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let run = sv_smt_engine_set(
+		t,
+		[either, not_b0],
+		no,
+		lg_budget(),
+		"simplex",
+		reals,
+		"stages=search",
+	)
+		?? {
+			assert(false)
+			return
+		}
+	assert(run.path == "")
+	match run.driven {
+		SvDriven::Answer(LgAnswer::Refuted { model }) => {
+			assert((model.values.get("|sv!|p:x#0") ?? -1) == 0)
+			assert((model.values.get("|sv!|p:x#1") ?? -1) == 1)
+		},
+		else => assert(false),
+	}
 }

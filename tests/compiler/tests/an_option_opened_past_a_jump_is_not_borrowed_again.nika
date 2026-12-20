@@ -5,14 +5,14 @@ fn lookup(opt: String?, m: collections::HashMap[String, i64]) -> i64 {
     let n = opt ?? return 0
     let a = m.get(n) ?? 0
     let b = if m.contains_key(n) { 1 } else { 0 }
-    return a + b + n.len()
+    return a + b + n.bytes.len()
 }
 
 fn lookup_owned(opt: String?, m: collections::HashMap[String, i64]) -> i64 {
     let n = opt ?? return 0
     let a = m.get(n) ?? 0
     let b = if m.contains_key(n) { 1 } else { 0 }
-    return a + b + n.len()
+    return a + b + n.bytes.len()
 }
 
 fn main() throws {

@@ -6,7 +6,7 @@ struct Holder { name: String }
 fn pick(h: ref Holder, c: bool, n: i64) -> i64 {
     let mut x = "none"
     x = if c { h.name } else { f"a{n}{n}" }
-    return x.len()
+    return x.bytes.len()
 }
 
 fn pick_match(h: ref Holder, n: i64) -> i64 {
@@ -16,7 +16,7 @@ fn pick_match(h: ref Holder, n: i64) -> i64 {
         1 => "one",
         else => f"m{n}{n}",
     }
-    return x.len()
+    return x.bytes.len()
 }
 
 fn main() throws {

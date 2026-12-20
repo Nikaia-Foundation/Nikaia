@@ -13,7 +13,7 @@ use std::process
 // (#1305).
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -74,8 +74,8 @@ fn main() throws {
 	let all = ["run", f"{repo}/scripts/solver.nika", "--", "run", "deep"]
 	let out = process::run(nikaia, all.clone(); dir: tmp.path().to_text())
 	println(out.stdout.trim())
-	if !out.ok || out.stderr.trim().len() > 0 {
+	if !out.ok || !out.stderr.trim().is_empty() {
 		println(f"inner run `nikaia {all.join(" ")}` exited {out.code}, stderr:")
-		if out.stderr.trim().len() == 0 { println("(empty)") } else { println(out.stderr.trim()) }
+		if out.stderr.trim().is_empty() { println("(empty)") } else { println(out.stderr.trim()) }
 	}
 }

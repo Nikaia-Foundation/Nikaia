@@ -38,6 +38,6 @@ fn main() throws {
 	let open = Shared(7)
 	println(tiny(open))
 	let meter = Meter { reading: 5 }
-	let floor = Shared(go(2).len() as i64)
+	let floor = Shared(go(2).bytes.len() as i64)
 	println(meter.above(floor))
 }

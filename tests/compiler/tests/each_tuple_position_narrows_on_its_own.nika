@@ -26,7 +26,7 @@ fn colored(c: Color?, n: i64?) -> i64 {
 fn pair(t: (String?, i64)) -> i64 {
     match t {
         (null, k) => k,
-        (s, k) => s.len() + k,
+        (s, k) => s.bytes.len() + k,
     }
 }
 

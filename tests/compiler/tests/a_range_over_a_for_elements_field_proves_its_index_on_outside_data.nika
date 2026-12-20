@@ -11,7 +11,7 @@ fn lent(files: Vec[F]) -> i64 {
     let mut n = 0
     for f in files {
         for i in 0..<f.lines.len() {
-            n += f.lines[i].len()
+            n += f.lines[i].bytes.len()
         }
     }
     return n
@@ -21,7 +21,7 @@ fn owned(files: Vec[F]) -> i64 {
     let mut n = 0
     for f in files {
         for i in 0..<f.lines.len() {
-            n += f.lines[i].len()
+            n += f.lines[i].bytes.len()
         }
     }
     return n

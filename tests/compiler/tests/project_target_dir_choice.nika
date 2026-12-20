@@ -11,7 +11,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -64,7 +64,7 @@ fn main() throws {
 	// under the scratch root, so no argument of `process::run` starts with it
 	// (ADR-raw-sinks-1 D18).
 	let below = rlib.strip_prefix(f"{at}/") ?? ""
-	if !process::is_operand(below) || below.len() == 0 {
+	if !process::is_operand(below) || below.is_empty() {
 		eprintln("the shared tree is not below the scratch directory")
 		process::exit(2)
 	}

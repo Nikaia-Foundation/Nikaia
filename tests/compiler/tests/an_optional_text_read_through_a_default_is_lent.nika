@@ -19,7 +19,7 @@ fn tag_written(tag: String) -> String {
 
 fn tag_length(tag: String?) -> i64 {
     let t = tag_written(tag ?? "")
-    return t.len() as i64
+    return t.bytes.len() as i64
 }
 
 fn tag_shown(tag: String?) -> String {

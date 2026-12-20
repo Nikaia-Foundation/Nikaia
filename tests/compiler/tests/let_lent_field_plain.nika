@@ -5,7 +5,7 @@ struct Holder { name: String }
 
 fn label(h: ref Holder) -> i64 {
     let x = h.name
-    return x.len()
+    return x.bytes.len()
 }
 
 fn assigned(h: ref Holder, c: bool) -> i64 {
@@ -13,7 +13,7 @@ fn assigned(h: ref Holder, c: bool) -> i64 {
     if c {
         x = h.name
     }
-    return x.len()
+    return x.bytes.len()
 }
 
 fn chosen(h: ref Holder, c: bool, d: bool) -> i64 {
@@ -21,12 +21,12 @@ fn chosen(h: ref Holder, c: bool, d: bool) -> i64 {
     if d {
         x = if c { h.name } else { "other" }
     }
-    return x.len()
+    return x.bytes.len()
 }
 
 fn mixed(h: ref Holder, c: bool) -> i64 {
     let x = if c { h.name } else { f"n{1}{2}" }
-    return x.len()
+    return x.bytes.len()
 }
 
 fn main() throws {

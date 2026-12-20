@@ -3,8 +3,8 @@
 fn pick(a: String?, b: String?) -> String {
     match (a, b) {
         (null, null) => "none",
-        (null, y) => f"b {y.len()}",
-        (x, _) => f"a {x.len()}",
+        (null, y) => f"b {y.bytes.len()}",
+        (x, _) => f"a {x.bytes.len()}",
     }
 }
 

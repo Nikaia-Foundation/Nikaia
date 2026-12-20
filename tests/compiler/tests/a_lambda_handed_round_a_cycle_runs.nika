@@ -1,7 +1,7 @@
 // #1023: a function on a call cycle that hands a new lambda to its own `fn`
 // parameter takes the parameter as `&dyn Fn` (ADR-277 D11): `impl Fn` would
 // instantiate `ping` anew for each lambda, without end.
-fn alt(name: String) -> i64? sync { return name.len() }
+fn alt(name: String) -> i64? sync { return name.bytes.len() }
 
 fn ping(n: i64, known: fn(String) -> i64? sync) -> i64 sync {
     if n == 0 { return known("a") ?? 0 }

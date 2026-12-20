@@ -42,7 +42,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -68,7 +68,7 @@ fn main() throws {
 		history.push_str(f"{head}\tn-body\tsize:speed\t900\t0\n")
 		history.push_str(f"{head}\tn-body\tsize:speed-unsafe\t920\t1\n")
 		history.push_str(f"{head}\tn-body\tc\t90\t1\n")
-		history.push_str(f"{head}\tn-body\tcpp\t{day[1].len() * 40}\t1\n")
+		history.push_str(f"{head}\tn-body\tcpp\t{day[1].bytes.len() * 40}\t1\n")
 		history.push_str(f"{head}\tn-body\tsize:c\t1500\t0\n")
 		history.push_str(f"{head}\tn-body\tsize:cpp\t1600\t0\n")
 		history.push_str(f"{head}\tbinary-trees\trust\t1000\t1\n")
@@ -95,7 +95,7 @@ fn main() throws {
 			history.push_str(f"{brc}\tnaive\t9100000\t160000\n")
 			history.push_str(f"{brc}\tai1\t6500000\t45000\n")
 			history.push_str(f"{brc}\tai2\t5500000\t39000\n")
-			history.push_str(f"{brc}\thuman-beowolx\t{units.len()}0300000\t27000\n")
+			history.push_str(f"{brc}\thuman-beowolx\t{units.bytes.len()}0300000\t27000\n")
 			history.push_str(f"{brc}\thuman-sheplu\t4400000\t31000\n")
 			history.push_str(f"{brc}\thuman-lehuyduc\t1500000\t100000\n")
 			history.push_str(f"{brc}\thuman-automataia-v16\t4800000\t30000\n")

@@ -2,7 +2,7 @@
 use std::io
 
 fn main() throws {
-	let mut u = io::lines().filter(fn(l) { l.len() > 1 })
+	let mut u = io::lines().filter(fn(l) { l.bytes.len() > 1 })
 	let w = u.next() ?? "none"
 	println(w)
 }

@@ -1118,11 +1118,11 @@ pub(crate) fn modules_places_named(rust: &str, units: &[(i64, i64, i64)], shown:
     for piece in rust.split(AsRef::<str>::as_ref(MODULES_PLACE_OPEN)) {
         if at == 0 {
             out.push_str(piece);
-            at = piece.len() as i64;
+            at = piece.as_bytes().len() as i64;
             continue;
         }
         let here: i64 = at;
-        at += unsafe { nikaia_std::proven::add::<i64>(MODULES_PLACE_OPEN.len() as i64, piece.len() as i64) };
+        at += unsafe { nikaia_std::proven::add::<i64>(MODULES_PLACE_OPEN.as_bytes().len() as i64, piece.as_bytes().len() as i64) };
         let (number, rest) = nikaia_std::index::or(piece.split_once('>'), || ("", ""));
         let byte = nikaia_std::index::or(text::parse_i64(number), || -1);
         let mut named = format!("{}{}", MODULES_PLACE_OPEN, piece);

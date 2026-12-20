@@ -11,13 +11,13 @@ fn main() throws {
 			out.push(c)
 		}
 		if round % 13 == 0 {
-			println(f"{round}: {out.len()} bytes")
+			println(f"{round}: {out.bytes.len()} bytes")
 		}
 		if round < 2 {
 			println(out)
 		}
 	}
-	println(f"{out.len()} bytes")
+	println(f"{out.bytes.len()} bytes")
 	let mut count = 0
 	for c in out.scalars {
 		if c == '😀' {

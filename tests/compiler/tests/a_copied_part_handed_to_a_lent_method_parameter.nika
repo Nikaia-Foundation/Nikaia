@@ -18,9 +18,9 @@ struct Calc {
 impl Calc {
     fn apply(self, op: Op, n: String) -> i64 {
         if op == Op::Add {
-            return self.base + n.len() as i64
+            return self.base + n.bytes.len() as i64
         }
-        return self.base - n.len() as i64
+        return self.base - n.bytes.len() as i64
     }
 
     fn total(self, exprs: Vec[Expr]) -> i64 {

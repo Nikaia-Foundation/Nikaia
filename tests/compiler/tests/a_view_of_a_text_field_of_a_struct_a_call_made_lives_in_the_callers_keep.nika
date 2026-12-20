@@ -31,7 +31,7 @@ fn ran(n: i64) -> Run {
 fn parse(n: i64) -> Tree throws {
     let res = ran(n)
     let copied = res.out.clone()
-    println(f"{copied.len()} {res.code} {res.names.len()}")
+    println(f"{copied.bytes.len()} {res.code} {res.names.len()}")
     return from_dump(res.out)
 }
 
