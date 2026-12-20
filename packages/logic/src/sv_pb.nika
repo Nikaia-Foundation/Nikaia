@@ -54,6 +54,9 @@ pub struct SvPbStats {
 	pub deleted: i64,
 	/// The occurrences and watches `pb_propagate` looked at.
 	pub visits: i64,
+	/// The reason clauses `pb_clause` wrote: one a literal a constraint
+	/// implied, where analysis reached it or at level zero (#4408).
+	pub reasons: i64,
 }
 
 /// A bound over the order literals: `Σ coefs[i]·lits[i] >= degree`.
@@ -218,6 +221,7 @@ fn sv_pb() -> SvPb {
 			too_large: 0,
 			deleted: 0,
 			visits: 0,
+			reasons: 0,
 		},
 	}
 }
@@ -801,6 +805,9 @@ impl SvSat {
 		}
 		let clause = made ?? return -1
 		self.stats.learned += 1
+		if p != 4294967295 {
+			self.pb.stats.reasons += 1
+		}
 		let mut lits = clause.lits
 		if lits.len() == 0 {
 			self.refuted = true
@@ -1078,7 +1085,8 @@ impl SvSat {
 		let mut form = self.pb_plan_form()
 		let mut id: u32 = 0
 		if steps > 0 {
-			id = self.book.combine([self.pb.src[k].clone()], [self.pb.sign[k]]) ?? return self.pb_plan_drop()
+			id = self.book.combine([self.pb.src[k].clone()], [self.pb.sign[k]])
+				?? return self.pb_plan_drop()
 			let mut i = 0
 			while i < steps {
 				let r = self.pb.plan_steps[3 * i]
@@ -1300,7 +1308,9 @@ impl SvSat {
 			self.pb.plan_vars.push(v)
 		}
 		let s = self.pb.plan_k[v]
-		let n = if (l & 1) == 0 { s.checked_add(a) ?? return false } else { s.checked_sub(a) ?? return false }
+		let n = if (l & 1) == 0 { s.checked_add(a) ?? return false } else {
+			s.checked_sub(a) ?? return false
+		}
 		let before = if s < 0 { 0 - s } else { s }
 		let after = if n < 0 { 0 - n } else { n }
 		let gone = (before.checked_add(a) ?? return false) - after

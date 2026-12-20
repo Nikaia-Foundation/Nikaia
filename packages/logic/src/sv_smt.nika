@@ -93,6 +93,9 @@ pub struct SvSmtStats {
 	fallbacks: i64,
 	clause_reasons: i64,
 	too_large: i64,
+	/// The reason clauses the constraints wrote for conflict analysis
+	/// (#4408).
+	pb_reasons: i64,
 	/// The sampler's hints the search took (D5 of
 	/// ADR-solver-reformulation-v1).
 	hints: i64,
@@ -125,6 +128,7 @@ fn sv_smt_stats_none() -> SvSmtStats {
 		fallbacks: 0,
 		clause_reasons: 0,
 		too_large: 0,
+		pb_reasons: 0,
 		hints: 0,
 		eliminations: 0,
 		pivots: 0,
@@ -144,7 +148,7 @@ fn sv_smt_stats_text(st: ref SvSmtStats) -> String {
 		text = f"{text}, xors {st.xors} (propagations {st.xor_propagations}, conflicts {st.xor_conflicts})"
 	}
 	if st.pb > 0 {
-		text = f"{text}, pseudo-Boolean {st.pb} (conflicts {st.pb_conflicts}, visits {st.pb_visits}, cuts {st.cuts} ({st.cuts_deleted} deleted), fallbacks {st.fallbacks}: {st.clause_reasons} at a clause's literal, {st.too_large} too large)"
+		text = f"{text}, pseudo-Boolean {st.pb} (conflicts {st.pb_conflicts}, visits {st.pb_visits}, cuts {st.cuts} ({st.cuts_deleted} deleted), fallbacks {st.fallbacks}: {st.clause_reasons} at a clause's literal, {st.too_large} too large, reason clauses {st.pb_reasons})"
 	}
 	if st.eliminations > 0 {
 		text = f"{text}, eliminations {st.eliminations}"
@@ -1250,6 +1254,7 @@ fn sv_smt_ended[T: SvTh](
 		fallbacks: s.sat.pb.stats.fallbacks,
 		clause_reasons: s.sat.pb.stats.clause_reasons,
 		too_large: s.sat.pb.stats.too_large,
+		pb_reasons: s.sat.pb.stats.reasons,
 		hints: s.hinted,
 		eliminations: s.sat.book.eliminations,
 		pivots: s.th.pivots(),

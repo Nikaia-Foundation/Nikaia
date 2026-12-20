@@ -102,7 +102,8 @@ pub struct SvParams {
 	/// where a cut does not assert, `"through"` cuts that go on through a
 	/// clause's reason read as a bound (`ClauseBound`) where `"cuts"`
 	/// learns a clause there. The pick sets `"cuts"` with `encode` where no
-	/// row mixes signs:
+	/// row mixes signs, `"clauses"` where every row is at most, at least
+	/// or exactly one (#4408):
 	/// `"through"` takes more cases per conflict on the colouring and
 	/// SUMINEQ files at 10 s (#4075).
 	pb: String,
@@ -558,14 +559,22 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	if p.cut_family == "turns" && f.disjunctions > 0 {
 		p.cut_family = "gomory"
 	}
-	// Cuts where every row is pseudo-Boolean of one sign (the colouring
-	// files); a row of both signs (SUMINEQ) keeps the cover clauses and
-	// the partial checks of the search, which close what no cut does
-	// at 10 s (#4075).
+	// Cuts where every row is pseudo-Boolean of one sign (subsetcard's
+	// cardinalities); a row of both signs (SUMINEQ) keeps the cover
+	// clauses and the partial checks of the search, which close what no
+	// cut does at 10 s (#4075). Where every row is at most, at least or
+	// exactly one (the colouring files), clause learning: most cuts there
+	// do not assert and fall back to a clause, whose reason clauses cost
+	// more than the cuts gain (#4408: `almost3reg-l030` 32.2 G Ir with
+	// cuts, colouring 16/19 at 10 s against 12/19).
 	if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
 		p.encode = true
 		if f.bounded.mixed == 0 {
-			p.pb = "cuts"
+			if f.bounded.unit == f.bounded.rows {
+				p.pb = "clauses"
+			} else {
+				p.pb = "cuts"
+			}
 		}
 	}
 	// The equalities' reduced directions on a conjunction with large

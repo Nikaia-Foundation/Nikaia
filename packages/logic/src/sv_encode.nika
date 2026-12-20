@@ -147,6 +147,11 @@ pub struct SvBoundedFeatures {
 	/// The pseudo-Boolean rows with coefficients of both signs
 	/// (SUMINEQ's sums against sums, #4075).
 	mixed: i64,
+	/// The pseudo-Boolean rows of coefficients `1` or `-1` over `0..1`
+	/// columns and constant `0` or `-1`: in the normal form `row <= 0`
+	/// (ADR-270 D19) none or at most one of the columns, `x + y + z >= 1`
+	/// the negation of `x + y + z <= 0` (the colouring files' rows, #4408).
+	unit: i64,
 	widest: i64,
 }
 
@@ -158,6 +163,7 @@ fn sv_bounded_features(cnf: ref SvCnf) -> SvBoundedFeatures {
 		rows: 0,
 		pseudo_boolean: 0,
 		mixed: 0,
+		unit: 0,
 		widest: 0,
 	}
 	for d in domains {
@@ -185,10 +191,14 @@ fn sv_bounded_features(cnf: ref SvCnf) -> SvBoundedFeatures {
 		}
 		f.rows += 1
 		let mut small = true
+		let mut unit = row.constant == 0 || row.constant == -1
 		for x in row.cols {
 			let size = domains[x as i64].size()
 			if size != 1 && size != 2 {
 				small = false
+			}
+			if size != 2 || domains[x as i64].low != 0 {
+				unit = false
 			}
 		}
 		if small {
@@ -204,6 +214,14 @@ fn sv_bounded_features(cnf: ref SvCnf) -> SvBoundedFeatures {
 			}
 			if up && down {
 				f.mixed += 1
+			}
+			for k in row.ks {
+				if k != 1 && k != -1 {
+					unit = false
+				}
+			}
+			if unit {
+				f.unit += 1
 			}
 		}
 	}

@@ -2,8 +2,9 @@
 // no triangle) has no three-colouring. Written the way the 3COL files of the
 // pseudo-Boolean set are, one 0/1 column per vertex and colour, a vertex's
 // colours summing to one and an edge's ends never both of one colour, every
-// row is pseudo-Boolean of one sign, so the pick learns cuts from the
-// conflicts (#4075). The counters show the work: conflicts and the cuts
+// row is pseudo-Boolean of one sign, and with `pb=cuts` the core learns
+// cuts from the conflicts (#4075; the pick learns clauses on rows of at
+// most one, #4408). The counters show the work: conflicts and the cuts
 // learned, each cut's steps replayed by the checker (`proved`). The book
 // builds a combination's row with its short rows summed apart (`SvRowSum`)
 // and a reason clause walks its bound's derivation once (`SvAssumes.memo`),
@@ -42,5 +43,5 @@ fn main() throws {
 		edges.push((5 + i, (i + 4) % 5))
 		edges.push((5 + i, 10))
 	}
-	println(logic::sv_line_stats(colouring(11, edges), "new", true))
+	println(logic::sv_line_stats(colouring(11, edges), "new:pb=cuts", true))
 }
