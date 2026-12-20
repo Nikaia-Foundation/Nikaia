@@ -354,43 +354,49 @@ pub(crate) fn vc_variable(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn vc_names_in_stmt(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn vc_names_in_stmt(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool { stmt_names_name(stmt, name, ask.names, &mut *holes_of) }
+
+pub(crate) fn vc_names_in(expr: &Expr, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool { expr_names_name(expr, name, ask.names, &mut *holes_of) }
+
+pub(crate) fn vc_mentions_stmt(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> bool { stmt_mentions_name(stmt, name, ask.names, &mut *holes_of) }
+
+pub(crate) fn stmt_names_name(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
     match stmt {
-        Stmt::Let { value, .. } => vc_names_in(value, name, ask, &mut &mut *holes_of),
-        Stmt::Comptime { value, .. } => vc_names_in(value, name, ask, &mut &mut *holes_of),
-        Stmt::Assign { target, value, .. } => vc_names_in(target, name, ask, &mut &mut *holes_of) || vc_names_in(value, name, ask, &mut &mut *holes_of),
-        Stmt::For { iter, .. } => vc_names_in(iter, name, ask, &mut &mut *holes_of),
-        Stmt::While { cond, .. } => vc_names_in(cond, name, ask, &mut &mut *holes_of),
+        Stmt::Let { value, .. } => expr_names_name(value, name, words, &mut &mut *holes_of),
+        Stmt::Comptime { value, .. } => expr_names_name(value, name, words, &mut &mut *holes_of),
+        Stmt::Assign { target, value, .. } => expr_names_name(target, name, words, &mut &mut *holes_of) || expr_names_name(value, name, words, &mut &mut *holes_of),
+        Stmt::For { iter, .. } => expr_names_name(iter, name, words, &mut &mut *holes_of),
+        Stmt::While { cond, .. } => expr_names_name(cond, name, words, &mut &mut *holes_of),
         Stmt::Return(value) => match value {
             None => false,
-            Some(returned) => vc_names_in(returned, name, ask, &mut &mut *holes_of),
+            Some(returned) => expr_names_name(returned, name, words, &mut &mut *holes_of),
         },
-        Stmt::Expr(expr) => vc_names_in(expr, name, ask, &mut &mut *holes_of),
+        Stmt::Expr(expr) => expr_names_name(expr, name, words, &mut &mut *holes_of),
         _ => false,
     }
 }
 
-pub(crate) fn vc_names_in(expr: &Expr, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+pub(crate) fn expr_names_name(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
     match expr {
         Expr::Variable(n, _) => {
             let n = *n;
-            if ask.names.resolve(n) == name { return true; }
+            if words.resolve(n) == name { return true; }
         },
         _ => { },
     }
     if check_visit_has_holes(expr) {
         for hole in holes_of(expr) {
-            if vc_names_in(&hole, name, ask, &mut &mut *holes_of) { return true; }
-            for inner in check_visit_expr_blocks(&hole) { for each in inner.stmts.iter() { if vc_mentions_stmt(&each.node, name, ask, &mut &mut *holes_of) { return true; } } }
+            if expr_names_name(&hole, name, words, &mut &mut *holes_of) { return true; }
+            for inner in check_visit_expr_blocks(&hole) { for each in inner.stmts.iter() { if stmt_mentions_name(&each.node, name, words, &mut &mut *holes_of) { return true; } } }
         }
     }
-    for child in check_visit_children(expr) { if vc_names_in(child, name, ask, &mut &mut *holes_of) { return true; } }
+    for child in check_visit_children(expr) { if expr_names_name(child, name, words, &mut &mut *holes_of) { return true; } }
     false
 }
 
-pub(crate) fn vc_mentions_stmt(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
-    if vc_names_in_stmt(stmt, name, ask, &mut &mut *holes_of) { return true; }
-    for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { if vc_mentions_stmt(&each.node, name, ask, &mut &mut *holes_of) { return true; } } }
+pub(crate) fn stmt_mentions_name(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>) -> bool {
+    if stmt_names_name(stmt, name, words, &mut &mut *holes_of) { return true; }
+    for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { if stmt_mentions_name(&each.node, name, words, &mut &mut *holes_of) { return true; } } }
     false
 }
 

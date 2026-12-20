@@ -352,6 +352,15 @@ struct BufferWalk {
 	/// name: its `let`, the local it points into, whose change a write
 	/// through it is, and whether it writes.
 	pointers: collections::BTreeMap[String, (i64, String, bool)],
+	/// The uses of each such pointer, by its `let` (#4282).
+	pointer_uses: collections::BTreeMap[i64, PointerUses],
+	/// The changes of a local while a pointer is held, by its `let`: each by
+	/// the statement of its own block that holds it, and the pointer `let`
+	/// it went through, `-1` for another way.
+	changes: collections::BTreeMap[i64, Vec[(i64, i64)]],
+	/// The statements walked while a pointer is held, by their first byte:
+	/// where a put lands, for a refusal's place.
+	spans: collections::BTreeMap[i64, Span],
 	/// The statement that is the body's value, where a method call changes
 	/// nothing: `out.trim()` as the last expression reads (#1276).
 	value_tail: i64,
@@ -397,6 +406,19 @@ struct BufferWalk {
 	/// The `let`s whose buffer is a whole file read (`fs::read_to_string`),
 	/// which a buffer freed before can be read into (#2859).
 	reads: collections::BTreeSet[i64],
+}
+
+// The uses of a pointer into a local after its `let` (#4282): each by the
+// statement of the local's own block that holds it, and its own statement.
+struct PointerUses {
+	name: String,
+	place: String,
+	place_at: i64,
+	made: Span,
+	/// The statement of the local's own block that takes it: a put after
+	/// that statement ends it.
+	taken: i64,
+	uses: Vec[(i64, Span)],
 }
 
 // Where a local is changed last: the statement of its `let`'s own block that
@@ -571,6 +593,7 @@ fn plan_of(
 		else => {},
 	}
 	late_puts(walk, plan)
+	pointers_past_puts(walk, plan)
 	places(walk, plan)
 	keeps_count(item, owner, walk, plan, ask, holes_of)
 	task_stream_plans(body, plan, ask, holes_of, unaliased)
@@ -778,6 +801,7 @@ fn task_stream_plans(
 			?? continue
 		stream_plan(streamed, found, task, false, ask, holes_of, unaliased)
 		late_puts(walk, found)
+		pointers_past_puts(walk, found)
 		places(walk, found)
 		joined_plan(found, plan)
 	}
@@ -2310,6 +2334,9 @@ fn walked_body(
 		hoisted: collections::BTreeMap(),
 		mutated: collections::BTreeMap(),
 		pointers: collections::BTreeMap(),
+		pointer_uses: collections::BTreeMap(),
+		changes: collections::BTreeMap(),
+		spans: collections::BTreeMap(),
 		value_tail: -1,
 		wholes: collections::BTreeMap(),
 		plain: collections::BTreeSet(),
@@ -2625,6 +2652,13 @@ fn late_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
 // or an assignment into it. Its put moves after the statement of the `let`'s
 // own block that holds the change.
 fn note_change(root: ref String, at: i64, mut walk: BufferWalk) {
+	note_change_through(root, at, -1, walk)
+}
+
+// A change through the pointer `let` at `through`, or `-1` for one by
+// another way: while a pointer is held, each is noted by the statement of
+// the local's own block that holds it (#4282).
+fn note_change_through(root: ref String, at: i64, through: i64, mut walk: BufferWalk) {
 	let local = local_of(root, walk) ?? return
 	if local.parameter || local.at <= 0 {
 		return
@@ -2635,6 +2669,11 @@ fn note_change(root: ref String, at: i64, mut walk: BufferWalk) {
 		after = walk.path[depth].0
 	}
 	walk.mutated.insert(local.at, Mutated { after: after, last: at, name: root.clone() })
+	if walk.pointers.len() > 0 {
+		let mut seen = walk.changes[local.at]?.clone() ?? []
+		seen.push((after, through))
+		walk.changes.insert(local.at, seen)
+	}
 }
 
 // **Taking a pointer that writes, and a write through one, change its
@@ -2672,23 +2711,204 @@ fn note_pointer_write(
 	}
 	let found = pointer_place(receiver, ask, walk) ?? return
 	if found.1 {
-		note_change(found.0, at, walk)
+		let named = pointer_name(receiver, ask) ?? return
+		let held = walk.pointers.get(named) ?? return
+		let through = held.0
+		note_change_through(found.0, at, through, walk)
+	}
+}
+
+// The pointer local a pointer is made of: `p`, `p.offset(1)`.
+fn pointer_name(expr: ref Expr, ask: ref BufferAsk) -> String? {
+	return match expr {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		Expr::MethodCall { receiver, .. } => pointer_name(receiver, ask),
+		else => null,
 	}
 }
 
 // A `let` of a pointer into a local is held by its name, for the writes
 // through it (#4282).
-fn note_pointer_let(stmt: ref Stmt, at: i64, ask: ref BufferAsk, mut walk: BufferWalk) {
+fn note_pointer_let(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, mut walk: BufferWalk) {
+	let at = span.start as i64
 	match stmt {
 		Stmt::Let { names, value, .. } => {
 			if names.len() != 1 {
 				return
 			}
 			let found = pointer_place(value, ask, walk) ?? return
-			walk.pointers.insert(ask.names.resolve(names[0]).clone(), (at, found.0, found.1))
+			let name = ask.names.resolve(names[0]).clone()
+			walk.pointers.insert(name.clone(), (at, found.0.clone(), found.1))
+			walk.spans.insert(at, span.clone())
+			let place = local_of(found.0, walk) ?? return
+			if place.parameter || place.at <= 0 {
+				return
+			}
+			let depth = place.path.len()
+			let mut taken = at
+			if walk.path.len() > depth {
+				taken = walk.path[depth].0
+			}
+			walk.pointer_uses.insert(
+				at,
+				PointerUses {
+					name: name,
+					place: found.0,
+					place_at: place.at,
+					made: span.clone(),
+					taken: taken,
+					uses: [],
+				},
+			)
 		}
 		else => {}
 	}
+}
+
+// A statement that names a pointer into a local, after the pointer's `let`,
+// is a use of it, by the statement of the local's own block that holds it
+// (#4282).
+fn note_pointer_uses(
+	stmt: ref Stmt,
+	span: ref Span,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: BufferWalk,
+) {
+	let at = span.start as i64
+	walk.spans.insert(at, span.clone())
+	let mut found: Vec[(i64, (i64, Span))] = []
+	for (name, held) in walk.pointers {
+		if held.0 >= at {
+			continue
+		}
+		let pointer = walk.pointer_uses[held.0] ?? continue
+		let bound = local_of(name, walk) ?? continue
+		let place = local_of(pointer.place, walk) ?? continue
+		if bound.at != held.0 || place.at != pointer.place_at {
+			continue
+		}
+		if !stmt_mentions_name(stmt, name, ask.names, holes_of) {
+			continue
+		}
+		let depth = place.path.len()
+		let mut enclosing = at
+		if walk.path.len() > depth {
+			enclosing = walk.path[depth].0
+		}
+		found.push((held.0, (enclosing, span.clone())))
+	}
+	for (bound, used) in found {
+		let mut pointer = walk.pointer_uses[bound]?.clone() ?? continue
+		pointer.uses.push(used)
+		walk.pointer_uses.insert(bound, pointer)
+	}
+}
+
+// **A pointer into a buffer put late is used no more after the put**
+// (ADR-pointers-v1 D4, ADR-tether-v1 D23, #4282): the inserted move ends it,
+// and its use in a later statement of the buffer's block is `NK2306`, which
+// names the view that made the move necessary.
+fn pointers_past_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
+	let mut refused: Vec[Finding] = []
+	for (at, late) in plan.late_puts {
+		for (bound, pointer) in walk.pointer_uses {
+			if pointer.place_at != at
+				|| pointer.taken > late.after
+				|| changed_another_way(at, pointer, bound, walk) {
+				continue
+			}
+			for (enclosing, used) in pointer.uses {
+				if enclosing > late.after {
+					refused.push(pointer_past_put(at, pointer, late, used, walk, plan))
+					break
+				}
+			}
+		}
+	}
+	plan.refusals.extend(refused)
+}
+
+// Whether the local was changed other than through the pointer after the
+// statement that took it: the pointer ended there, and `view_changes`
+// refuses its use (ADR-pointers-v1 D4).
+fn changed_another_way(
+	at: i64,
+	pointer: ref PointerUses,
+	bound: i64,
+	walk: ref BufferWalk,
+) -> bool {
+	let seen = walk.changes.get(at) ?? return false
+	for (after, through) in seen {
+		if after > pointer.taken && through != bound {
+			return true
+		}
+	}
+	return false
+}
+
+fn pointer_past_put(
+	at: i64,
+	pointer: ref PointerUses,
+	late: ref LatePut,
+	used: ref Span,
+	walk: ref BufferWalk,
+	plan: ref BufferPlan,
+) -> Finding {
+	let root = late.name.clone()
+	let name = pointer.name.clone()
+	let why = put_reason(at, plan)
+	let put = walk.spans[late.after]?.clone() ?? used.clone()
+	let mut found = refusal(
+		"NK2306",
+		put.clone(),
+		f"`{root}` moves into the keep after this statement, but the raw pointer `{name}` into it is used later.",
+		[
+			f"The compiler moves `{root}` into the keep after its last change, since {why} (ADR-tether-v1 D23), and a pointer into `{root}` holds until `{root}` is moved, changed other than through the pointer, or ends.",
+		],
+		f"Use `{name}` before `{root}` moves, in the statement of its last change or before it, or take a new pointer into `{root}` after it with `raw::address`.",
+	)
+	found.labels = [
+		CheckLabel {
+			span: put,
+			word: root.clone(),
+			text: f"`{root}` moves into the keep after this statement, since {why}",
+			main: true,
+		},
+		CheckLabel {
+			span: pointer.made.clone(),
+			word: name.clone(),
+			text: f"`{name}` is taken here, a pointer into `{root}`",
+			main: false,
+		},
+		CheckLabel {
+			span: used.clone(),
+			word: name.clone(),
+			text: f"`{name}` is used here, after it",
+			main: false,
+		},
+	]
+	return found
+}
+
+// Why a buffer put late is put at all: the first way out a view of it takes.
+fn put_reason(put_at: i64, plan: ref BufferPlan) -> String {
+	for (source, way) in plan.escapes {
+		let made = match source {
+			Source::Buffer { at, .. } => at.clone(),
+			else => -1,
+		}
+		if made != put_at {
+			continue
+		}
+		return match way {
+			Escape::Returned => "a view of it is handed back",
+			Escape::Param(keeper) => f"a view of it is kept by `{keeper}`",
+			Escape::Outer(keeper) => f"a view of it is kept by `{keeper}`, which outlives it",
+			Escape::Task => "a view of it is given to a task",
+		}
+	}
+	return "a view of it outlives its name"
 }
 
 /// **The local a pointer points into** (ADR-pointers-v1 D4), and whether it
@@ -2805,6 +3025,9 @@ fn buffer_statement(
 	// The statement a stream's item is kept by, for the refusal's place.
 	let outer = walk.stream_span.clone()
 	walk.stream_span = span.clone()
+	if walk.pointers.len() > 0 {
+		note_pointer_uses(stmt, span, ask, holes_of, walk)
+	}
 	walked_statement(stmt, span, ask, holes_of, unaliased, walk)
 	walk.stream_span = outer
 }
@@ -2823,7 +3046,7 @@ fn walked_statement(
 			spawns_in(value, ask, holes_of, walk)
 			nested_blocks(value, at, ask, holes_of, unaliased, walk)
 			let_statement(stmt, span, ask, holes_of, unaliased, walk)
-			note_pointer_let(stmt, at, ask, walk)
+			note_pointer_let(stmt, span, ask, walk)
 		}
 		Stmt::Assign { target, op, value } => {
 			spawns_in(value, ask, holes_of, walk)
