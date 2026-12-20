@@ -1643,6 +1643,17 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	}
 	for built in diagnostics_libraries_in(messages) {
 		let name = built.file_name() ?? continue
+		// A module is built under its project's tag in the shared directory
+		// (`bin_name`), so no other project's build of the name replaces it.
+		let shown = name.display()
+		let renamed: String = match module {
+			true => match shown.strip_suffix(f"_{host.root_tag()}.wasm") {
+				null => shown.clone(),
+				bare => f"{bare}.wasm",
+			},
+			false => shown.clone(),
+		}
+		let name: fs::Path = renamed
 		fs::copy(built, made.join(name), fs::Root::Anywhere) catch {
 			throw ProjectDriveRefusal::Failed(f"copying {built.display()}: {error}")
 		}

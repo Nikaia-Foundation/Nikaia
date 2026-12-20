@@ -3761,9 +3761,12 @@ impl Project {
             // other's. [`Self::own_copy`] gives it its own name back.
             bin_name: match kind {
                 CrateKind::Bin => self.program_name(&member.name).into(),
-                CrateKind::Lib | CrateKind::CLibrary | CrateKind::WasmLibrary => {
-                    member.name.replace('-', "_")
-                }
+                CrateKind::Lib | CrateKind::CLibrary => member.name.replace('-', "_"),
+                // **A module is named for its project in the shared directory
+                // too**: its file is `<name>.wasm` there whatever the project,
+                // and tests building one of a name at once replaced each
+                // other's. `project_drive_c_library` gives it its name back.
+                CrateKind::WasmLibrary => self.program_name(&member.name).replace('-', "_"),
             },
             bin_path: member.entry.clone(),
             features: runtime_features(&dependencies),
