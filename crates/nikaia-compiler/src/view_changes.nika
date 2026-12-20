@@ -728,6 +728,33 @@ fn vc_first_use(
 	return null
 }
 
+/// Whether every method of that name the ledgers know takes its subject as
+/// its own (`keep self`, ADR-views-v5 D2): neither lent nor written `mut`.
+fn vc_methods_all_take_self(method: ref String, ask: ref VcAsk, walk: ref VcWalk) -> bool {
+	let known = walk.methods[method] ?? return false
+	let mut found = false
+	for entry in known {
+		let contract = if entry.0 {
+			ask.own.functions[entry.1] ?? continue
+		} else {
+			ask.library.functions[entry.1] ?? continue
+		}
+		if !vc_takes_self(contract) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+fn vc_takes_self(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	return signature.params.len() > 0
+		&& signature.params[0].0 == "self"
+		&& !signature.params[0].1.is_a_view()
+		&& !signature.mutable.contains("self")
+}
+
 /// Whether every method of that name the ledgers know changes its subject
 /// (`mutates`), or leaves it (`!mutates`).
 fn vc_methods_all(method: ref String, mutates: bool, ask: ref VcAsk, walk: ref VcWalk) -> bool {
@@ -1188,15 +1215,22 @@ fn vc_changes_in(
 	}
 	// D6: a whole variable handed to a parameter the callee keeps or
 	// changes - not lowered as a view (Part I 6.5) - has a new owner.
-	let mut handed: Vec[(String, String)] = []
+	let mut handed: Vec[(String, String, bool)] = []
 	for call in calls {
 		let callee = call.callee ?? continue
 		if call.method {
 			for index in 0..<call.names.len() {
 				let name = call.names[index] ?? continue
 				if vc_method_keeps(callee, index, ask, walk) {
-					handed.push((name.clone(), callee.clone()))
+					handed.push((name.clone(), callee.clone(), false))
 				}
+			}
+			// **A whole variable a `keep self` method is called on is
+			// handed over too** (ADR-views-v5 D2, D9, #3720): `r.tags()`
+			// takes `r`.
+			let root = call.root ?? continue
+			if call.path == root && vc_methods_all_take_self(callee, ask, walk) {
+				handed.push((root.clone(), callee.clone(), true))
 			}
 			continue
 		}
@@ -1204,13 +1238,13 @@ fn vc_changes_in(
 		for index in 0..<call.names.len() {
 			let name = call.names[index] ?? continue
 			if vc_owns(contract, index) {
-				handed.push((name.clone(), callee.clone()))
+				handed.push((name.clone(), callee.clone(), false))
 			}
 		}
 	}
-	for (root, callee) in handed {
+	for (root, callee, subject) in handed {
 		if vc_first_viewing(views, root) >= 0 {
-			vc_refuse_hand_over(root, callee, at, views, walk)
+			vc_refuse_hand_over(root, callee, subject, at, views, walk)
 		}
 	}
 }
@@ -2600,6 +2634,7 @@ fn vc_label(span: Span, word: ref String, text: String, main: bool) -> CheckLabe
 fn vc_refuse_hand_over(
 	root: ref String,
 	callee: ref String,
+	subject: bool,
 	at: ref Span,
 	views: ref Vec[VcView],
 	mut walk: VcWalk,
@@ -2627,7 +2662,9 @@ fn vc_refuse_hand_over(
 		null => {}
 		way => notes.push(way.clone()),
 	}
-	let mut help = f"Use `{name}` first, or hand `{callee}` a copy: `{callee}({root}.clone())`."
+	// A `keep self` method is handed its copy as the subject (#3720).
+	let copied = if subject { f"{root}.clone().{callee}()" } else { f"{callee}({root}.clone())" }
+	let mut help = f"Use `{name}` first, or hand `{callee}` a copy: `{copied}`."
 	match view.call {
 		null => {}
 		call => help.push_str(f" Or copy `{name}` itself: `let {name} = {call}.clone()`."),
