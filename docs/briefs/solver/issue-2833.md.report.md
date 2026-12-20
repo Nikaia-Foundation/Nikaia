@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-compiler/src/bounds_rules.nika crates/nikaia-compiler/src/bounds_walk.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_rules.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/cexport.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/prover_arena.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/table.rs crates/nikaia-std/src/runtime/nikaia.proofs packages/logic/nikaia.proofs tests/language/nikaia.proofs tests/compiler/tests/a_map_value_held_under_a_nullable_name_keeps_its_bound.nika tests/compiler/tests/a_map_value_held_under_a_nullable_name_keeps_its_bound.stdout tests/compiler/tests/a_map_value_held_under_a_nullable_name_keeps_its_bound.bounds
+Commit: bounds walk: a map value held under a nullable name keeps its found bound, and `x ?? d` past `x != null` is `x` (ADR-prover-found-facts-v1 D5)
+Body: The D5 map rule (from "a map field of whole numbers gets an index rule") already held; two walk gaps left #2833's probe checked: (1) `rules_element_facts` (bounds_rules.nika) took only `m.get(k) ?? return`, now a bare `let known: i64? = m.get(k)` too, via `rules_got_base`, without the map-not-empty fact a missed get does not give; (2) the walk had no null state: `bounding_nullness` (bounds_walk.nika) turns `x != null` / `x == null` (and their denials) into a fact of `x.null#` for a nullable whole number with facts, forgotten with `x` as a path within it, and `bounding_lin` reads `x ?? d` as `x` where `bounding_present` finds it. Probe (issue shape, `var` returns `known ?? 0` after `known != null`, caller `let i = self.var(3) ?? return 0; self.xs[i]`): HEAD `checked: a value a call returns, with no bound found against a length`, now `proved`. Negatives stay checked: an unguarded `known ?? 0`, a join after `if known != null {}`, `known` reassigned, `xs.clear()` under the guard. Side gains, all `x ?? 0` under `x != null`: prover_arena.nika:143 `self.var_nodes[known ?? 0]`, cexport `held[at ?? 0]`, runtime table.nika `fixed`'s index (sign check). sv_simplex's own form_var/column_var callers stay checked for another reason: `tighten`'s `self.upper[v]` etc. are D11 parameters whose callers do not prove a bound (lengths of upper/values/... against var_col), not the map read. Ledgers refreshed: packages/logic, tests/language.
+Fixes: #2833
+Tests: new a_map_value_held_under_a_nullable_name_keeps_its_bound (both settings) green; on HEAD's binary all 4 of its indexes were checked (the 3 guarded ones now proved, unguarded line 57 stays checked); found_facts_through_a_nullable_result, a_map_field_of_positions_bounds_its_values_by_a_list_field and 5 other `.bounds` tests with null guards green; lower-std fixpoint stable after the second build; clippy -p nikaia-compiler -p nikaia-std clean; ledgers --check then --refresh; pre-push green (expectations 863 tests).
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: Bounds walk: a map's value held under a nullable name (`let known: i64? = m.get(k)`) keeps the map's found bound, and `x ?? d` past an `x != null` test reads as `x`, so a method handing back `known ?? 0` bounds its result (ADR-prover-found-facts-v1 D5)
+Issue: broke I7: the Found's "cause traced: bounds_walk knows no fact of a map element" was out of date, since the D5 map rule (Part of #3269) already proved `m.get(k) ?? return`; the gap was the bare nullable `get` and the missing null state of `known ?? 0`
+Owner: none
+Comment: none
+Friction: `nikaia fmt` of bounds_rules.nika and bounds_walk.nika rewrites about 650 lines of HEAD (the continuation-condition indentation), against the Core fact that these files are in fmt style; kept only my own hunks
+Disk freed: none (target/nikaia-project-tests 1.6G, / 24G free, no new cache entry over 100 MB)
+Reviewed: fc305e02a03a11fc9c1f84334f415a2b97507c7d3b2fa95945c9f32c6f284ff0
+Pushed: local 4f479b77d3378948b8361ce6a85198b11a1976ea
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwk9ubq9teP7QCErff
