@@ -348,6 +348,10 @@ struct BufferWalk {
 	hoisted: collections::BTreeMap[i64, i64],
 	/// The last change of a local after its `let` (#1276), by that `let`.
 	mutated: collections::BTreeMap[i64, Mutated],
+	/// **A pointer into a local** (ADR-pointers-v1 D4, D5, #4282), by its
+	/// name: its `let`, the local it points into, whose change a write
+	/// through it is, and whether it writes.
+	pointers: collections::BTreeMap[String, (i64, String, bool)],
 	/// The statement that is the body's value, where a method call changes
 	/// nothing: `out.trim()` as the last expression reads (#1276).
 	value_tail: i64,
@@ -2305,6 +2309,7 @@ fn walked_body(
 		holders: collections::BTreeMap(),
 		hoisted: collections::BTreeMap(),
 		mutated: collections::BTreeMap(),
+		pointers: collections::BTreeMap(),
 		value_tail: -1,
 		wholes: collections::BTreeMap(),
 		plain: collections::BTreeSet(),
@@ -2632,6 +2637,114 @@ fn note_change(root: ref String, at: i64, mut walk: BufferWalk) {
 	walk.mutated.insert(local.at, Mutated { after: after, last: at, name: root.clone() })
 }
 
+// **Taking a pointer that writes, and a write through one, change its
+// place** (ADR-pointers-v1 D5, #4282): `raw::address_mut(xs[0])` lends `xs`
+// `mut`, and `p.write(7)` changes it, so its put moves after them as after
+// `xs.push(..)`, and the lowered code borrows no moved buffer.
+fn note_address_mut(
+	func: ref Expr,
+	args: ref Vec[Expr],
+	at: i64,
+	ask: ref BufferAsk,
+	mut walk: BufferWalk,
+) {
+	let called = match func {
+		Expr::Path(segments, _) => path_text(segments, ask.names),
+		else => "",
+	}
+	if args.len() == 0 || (called != "raw::address_mut" && called != "raw::with_address_mut") {
+		return
+	}
+	let root = root_of(ask.names, args[0]) ?? return
+	note_change(root, at, walk)
+}
+
+// A write through a pointer into a local: `p.write(v)`, `p.offset(1).write(v)`.
+fn note_pointer_write(
+	receiver: ref Expr,
+	method: ref String,
+	at: i64,
+	ask: ref BufferAsk,
+	mut walk: BufferWalk,
+) {
+	if method != "write" {
+		return
+	}
+	let found = pointer_place(receiver, ask, walk) ?? return
+	if found.1 {
+		note_change(found.0, at, walk)
+	}
+}
+
+// A `let` of a pointer into a local is held by its name, for the writes
+// through it (#4282).
+fn note_pointer_let(stmt: ref Stmt, at: i64, ask: ref BufferAsk, mut walk: BufferWalk) {
+	match stmt {
+		Stmt::Let { names, value, .. } => {
+			if names.len() != 1 {
+				return
+			}
+			let found = pointer_place(value, ask, walk) ?? return
+			walk.pointers.insert(ask.names.resolve(names[0]).clone(), (at, found.0, found.1))
+		}
+		else => {}
+	}
+}
+
+/// **The local a pointer points into** (ADR-pointers-v1 D4), and whether it
+/// writes: `raw::address(xs[0])`, `raw::address_mut(buf[i])`, the last value
+/// of an `unsafe` block or a block that takes one, a pointer local the walk
+/// holds, or one made of either by `offset`, `reading`, `writing` or `cast`.
+fn pointer_place(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> (String, bool)? {
+	match expr {
+		Expr::Call { func, args, .. } => {
+			let called = match func {
+				Expr::Path(segments, _) => path_text(segments, ask.names),
+				else => "",
+			}
+			if args.len() != 1 || (called != "raw::address" && called != "raw::address_mut") {
+				return null
+			}
+			let place = root_of(ask.names, args[0]) ?? return null
+			return (place, called == "raw::address_mut")
+		}
+		Expr::Variable(name, _) => {
+			let pointer = ask.names.resolve(name)
+			let held = walk.pointers.get(pointer) ?? return null
+			let local = local_of(pointer, walk) ?? return null
+			if local.at != held.0 {
+				return null
+			}
+			return (held.1.clone(), held.2)
+		}
+		Expr::MethodCall { receiver, method, .. } => {
+			let made = ask.names.resolve(method)
+			if made != "offset" && made != "reading" && made != "writing" && made != "cast" {
+				return null
+			}
+			let found = pointer_place(receiver, ask, walk) ?? return null
+			return (found.0, (found.1 && made != "reading") || made == "writing")
+		}
+		Expr::Unsafe(block, _) => return block_pointer_place(block, ask, walk),
+		Expr::Block(block, _) => return block_pointer_place(block, ask, walk),
+		else => return null,
+	}
+}
+
+fn block_pointer_place(
+	block: ref Block,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+) -> (String, bool)? {
+	if block.stmts.len() == 0 {
+		return null
+	}
+	return match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(last) => pointer_place(last, ask, walk),
+		else => null,
+	}
+}
+
 fn carries_maybe(ty: ref Type?, ask: ref BufferAsk) -> bool {
 	let written = ty ?? return false
 	return ask.context.carries(ask.names, written) || names_a_library_struct_of_views(written, ask)
@@ -2710,6 +2823,7 @@ fn walked_statement(
 			spawns_in(value, ask, holes_of, walk)
 			nested_blocks(value, at, ask, holes_of, unaliased, walk)
 			let_statement(stmt, span, ask, holes_of, unaliased, walk)
+			note_pointer_let(stmt, at, ask, walk)
 		}
 		Stmt::Assign { target, op, value } => {
 			spawns_in(value, ask, holes_of, walk)
@@ -2950,11 +3064,12 @@ fn walked_statement(
 				else => {}
 			}
 			match expr {
-				Expr::MethodCall { receiver, .. } => {
+				Expr::MethodCall { receiver, method, .. } => {
 					let root = root_of(ask.names, receiver)
 					if root != null && at != walk.value_tail {
 						note_change(root ?? "", at, walk)
 					}
+					note_pointer_write(receiver, ask.names.resolve(method), at, ask, walk)
 				}
 				else => {}
 			}
@@ -4142,6 +4257,7 @@ fn nested_blocks(
 			walk,
 		),
 		Expr::Call { func, args, config, .. } => {
+			note_address_mut(func, args, at, ask, walk)
 			nested_blocks(func, at, ask, holes_of, unaliased, walk)
 			for arg in args {
 				nested_blocks(arg, at, ask, holes_of, unaliased, walk)

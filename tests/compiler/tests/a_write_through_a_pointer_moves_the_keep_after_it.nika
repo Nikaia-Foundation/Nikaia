@@ -1,0 +1,21 @@
+// A write through a pointer changes the place it points into (ADR-pointers-v1
+// D5, #4282): `xs` goes into the keep after `p.write(7)`, not after
+// `xs.push(n)`, and the view `w` is cut from what the write left.
+use std::raw
+
+fn cut(n: i64) -> ref Array[i64] {
+	let mut xs: Vec[i64] = [1, 2, 3]
+	xs.push(n)
+	let p = unsafe { raw::address_mut(xs[0]) }
+	unsafe {
+		p.write(7)
+		let v = p.read()
+		println(f"{v}") catch {}
+	}
+	let w = xs[0..<2]
+	return w
+}
+
+fn main() throws {
+	println(f"{cut(4)[0]}")
+}
