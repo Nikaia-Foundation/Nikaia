@@ -3760,7 +3760,10 @@ impl EmitState {
 				let limit = emit_call_option_named(world, config, "limit")
 				let within = emit_call_option_named(world, config, "within")
 				let admission = emit_call_option_named(world, config, "admission")
-				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 {
+				// **`stack_bytes:` gives the walk's workers their stack**
+				// (ADR-host-primitives-v1 D2), set on the walk as `stacked`.
+				let stack = emit_call_option_named(world, config, "stack_bytes")
+				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 || stack.len() > 0 {
 					if host.overlaps_user_code() {
 						out.push("nikaia_std::par::gated(&")
 						self.emit_core_receiver(
@@ -3803,6 +3806,11 @@ impl EmitState {
 						out.push("::<nikaia_std::task::Adaptive>")
 					}
 					out.push(")")
+					if stack.len() > 0 {
+						out.push(".stacked(")
+						self.emit_expr(world, walk, out, host, stack[0], depth, flow, scope)
+						out.push(")")
+					}
 					if boxed {
 						out.push(")")
 					}

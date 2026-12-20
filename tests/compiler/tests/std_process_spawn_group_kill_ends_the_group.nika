@@ -1,0 +1,60 @@
+// `process::spawn(group: true)` starts the child in its own process group,
+// and `kill` then ends the whole group: a grandchild the shell started in the
+// background ends with it. Without `group:` only the shell ends and the
+// grandchild runs on. `wait_timeout(d)` hands back `null` while the child
+// runs and its exit code once it ended (ADR-host-primitives-v1 D3, #4181).
+use std::fs
+use std::process
+use std::text
+use std::time
+
+/// Whether the process `pid` still runs: `ps` names it, and not as a zombie.
+fn runs(pid: i64) -> bool throws {
+	let seen = process::run("ps", ["-o", "stat=", "-p", f"{pid}"]).stdout.trim()
+	return !seen.is_empty() && !seen.starts_with("Z")
+}
+
+/// The pid the shell wrote into `name` once it started its grandchild.
+fn grandchild(tmp: ref fs::Root, name: String) -> i64 throws {
+	while true {
+		time::sleep(10.millis())
+		let read = fs::read_to_string(name, tmp) catch { String() }
+		if read.ends_with("\n") {
+			return text::parse_i64(read.trim()) ?? 0
+		}
+	}
+	return 0
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+
+	let mut grouped = process::spawn(
+		"sh",
+		["-c", "sleep 300 & echo $! > grouped; wait"]; dir: dir,
+		stdout: process::Stream::Discarded,
+		stderr: process::Stream::Discarded,
+		group: true,
+	)
+	let inner = grandchild(tmp, "grouped")
+	println(f"grouped, before: {grouped.wait_timeout(20.millis()) ?? 99}, grandchild runs {runs(inner)}")
+	grouped.kill()
+	let code = grouped.wait_timeout(10.seconds())
+	time::sleep(50.millis())
+	println(f"grouped, killed: {code ?? 99}, grandchild runs {runs(inner)}")
+
+	let mut alone = process::spawn(
+		"sh",
+		["-c", "sleep 300 & echo $! > alone; wait"]; dir: dir,
+		stdout: process::Stream::Discarded,
+		stderr: process::Stream::Discarded,
+	)
+	let left = grandchild(tmp, "alone")
+	alone.kill()
+	println(f"alone, killed: {alone.wait_timeout(10.seconds()) ?? 99}, grandchild runs {runs(left)}")
+	process::run("kill", ["-9", f"{left}"])
+
+	let mut quick = process::spawn("sh", ["-c", "exit 3"]; group: true)
+	println(f"quick: {quick.wait_timeout(10.seconds()) ?? 99}")
+}

@@ -1,0 +1,1 @@
+tests/par_iter_stack_bytes_below_the_least.nika:5: the program stopped: `stack_bytes:` is 1024, and it has to be at least 65536
