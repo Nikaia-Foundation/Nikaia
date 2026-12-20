@@ -48,7 +48,7 @@
 // rows a changed variable stands in) brought it to about 8 s.
 // RwMutex-PT-r0100w0010-RF-00 was refuted in 2208 cases while a theory
 // check could spend past its case share; since each check stops at its
-// share (#4089) it needs 3296, so a third run gives it 4096, the smallest
+// share (#4089) it needs 3234, so a third run gives it 4096, the smallest
 // power of four that solves it.
 use std::env
 use std::fs
