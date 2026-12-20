@@ -9679,3 +9679,15 @@ fields = ["pub nodes: Vec[logic::SolverTerm]", "var_ids: collections::BTreeMap[S
 compares = true
 equates = true
 hashes = true
+
+[const."logic::SV_ASK_COMPARE"]
+type = "ref String"
+
+[const."logic::SV_ASK_COUNT"]
+type = "ref String"
+
+[const."logic::SV_LOG_PREFIX"]
+type = "ref String"
+
+[const."logic::SV_TRIMMED_PREFIX"]
+type = "ref String"
