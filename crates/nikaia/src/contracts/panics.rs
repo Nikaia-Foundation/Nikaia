@@ -138,10 +138,13 @@ pub fn infer(
             with_summaries(walking[at], facts, own, library)
         })
     };
+    // **Only what the unit published, read before the package's ledger**
+    // (#4174): the walk reads the list first-wins, so this is the ledger
+    // with the published contracts without a copy of it per unit.
     let published_of = |at: usize| -> Ledger {
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
-        nikaia_compiler::prove_run::prove_with_published(own, &facts.published)
+        nikaia_compiler::prove_run::published_only(own, &facts.published)
     };
     let prove = |at: usize| {
         let beside = beside_of(at);
@@ -155,7 +158,7 @@ pub fn infer(
                 walking[at],
                 &beside,
                 summed,
-                &[&published, library],
+                &[&published, own, library],
                 book_written,
             )
         });
@@ -229,7 +232,7 @@ pub fn infer(
                     walking[at],
                     &beside_of(at),
                     summed_of(at),
-                    &[&published, library],
+                    &[&published, own, library],
                     book_written,
                 )
             })
