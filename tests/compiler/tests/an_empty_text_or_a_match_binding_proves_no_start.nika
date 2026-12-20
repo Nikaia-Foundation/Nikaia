@@ -13,19 +13,19 @@ use std::process
 fn joined() throws {
     let s = ""
     let arg = s + (cli::args().nth(1) ?? "")
-    process::run("git", ["show", arg])
+    process::command("git", ["show", arg]).run()
 }
 
 fn fstr() throws {
     let s = ""
     let arg = f"{s}{cli::args().nth(1) ?? ""}"
-    process::run("git", ["show", arg])
+    process::command("git", ["show", arg]).run()
 }
 
 fn chained() throws {
     let s = ""
     let t = s
-    process::run("git", ["show", t + (cli::args().nth(1) ?? "")])
+    process::command("git", ["show", t + (cli::args().nth(1) ?? "")]).run()
 }
 
 fn muts() throws {
@@ -33,7 +33,7 @@ fn muts() throws {
     if cli::args().len() > 9 {
         s = "./"
     }
-    process::run("git", ["show", s + (cli::args().nth(1) ?? "")])
+    process::command("git", ["show", s + (cli::args().nth(1) ?? "")]).run()
 }
 
 fn pick() -> String {
@@ -42,31 +42,31 @@ fn pick() -> String {
 }
 
 fn handed() throws {
-    process::run("git", ["show", pick()])
+    process::command("git", ["show", pick()]).run()
 }
 
 fn matched() throws {
     match cli::args().nth(2) ?? "" {
-        tip => process::run("git", ["show", tip]),
+        tip => process::command("git", ["show", tip]).run(),
     }
 }
 
 fn matched_let() throws {
     let a = cli::args().nth(2) ?? ""
     match a {
-        tip => process::run("git", ["show", tip]),
+        tip => process::command("git", ["show", tip]).run(),
     }
 }
 
 fn twin() throws {
     let s = "./"
     let arg = s + (cli::args().nth(1) ?? "")
-    process::run("git", ["show", arg])
+    process::command("git", ["show", arg]).run()
 }
 
 fn matched_twin() throws {
     match "HEAD" {
-        tip => process::run("git", ["show", tip.clone()]),
+        tip => process::command("git", ["show", tip.clone()]).run(),
     }
 }
 

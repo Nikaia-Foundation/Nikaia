@@ -11,12 +11,12 @@ fn main() throws {
     for (name, extra) in cases {
         let mut args: Vec[String] = [name.clone()]
         for a in extra { args.push(a) }
-        println(process::run("echo", args).stdout.trim())
+        println(process::command("echo", args).run().stdout.trim())
     }
     let pairs: Vec[(String, String)] = [("one", "10")]
     for (_, part) in pairs {
         let mut args: Vec[String] = []
         args.push(part)
-        println(process::run("echo", args).stdout.trim())
+        println(process::command("echo", args).run().stdout.trim())
     }
 }

@@ -11,7 +11,7 @@ use std::process
 
 fn bound(args: Vec[String]) throws {
 	if args.len() > 1 {
-		print(process::run("echo", [args[1].clone()]).stdout)
+		print(process::command("echo", [args[1].clone()]).run().stdout)
 	}
 }
 

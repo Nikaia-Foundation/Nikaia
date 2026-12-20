@@ -22,19 +22,19 @@ fn assigned(args: Vec[String]) throws {
 		}
 		i = i + 1
 	}
-	process::run("true", [e])
+	process::command("true", [e]).run()
 }
 
 fn bound(args: Vec[String]) throws {
 	if args.len() > 1 {
 		let e = args[1].clone()
-		process::run("true", [e])
+		process::command("true", [e]).run()
 	}
 }
 
 fn paired(files: Vec[(String, String)]) throws {
 	for (group, path) in files {
-		process::run("true", [path.clone()])
+		process::command("true", [path.clone()]).run()
 	}
 }
 

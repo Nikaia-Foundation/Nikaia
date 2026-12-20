@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 }
 
 fn ran(nikaia: String, tmp: String, label: String, input: String) throws {
-    let out = process::run(nikaia, ["run", "src/main.nika"]; dir: tmp, stdin: process::Input::Text(input), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["run", "src/main.nika"]).dir(tmp).stdin(process::Input::Text(input)).env("RUST_BACKTRACE", "0").run()
     println(f"-- {label}")
     println(f"exit {out.code}")
     print(out.stdout)
@@ -46,20 +46,20 @@ use std::process
 
 fn listed() throws {
     let name = io::read_line() ?? \"\"
-    print(process::run(\"echo\", [\"-e\", name]).stdout)
+    print(process::command(\"echo\", [\"-e\", name]).run().stdout)
 }
 
 fn handed(file: String) throws {
-    print(process::run(\"echo\", [file]).stdout)
+    print(process::command(\"echo\", [file]).run().stdout)
 }
 
 fn lent(file: String) throws {
-    print(process::run(\"echo\", [file.clone()]).stdout)
+    print(process::command(\"echo\", [file.clone()]).run().stdout)
 }
 
 fn each(files: Vec[String]) throws {
     for file in files {
-        print(process::run(\"echo\", [file.clone()]).stdout)
+        print(process::command(\"echo\", [file.clone()]).run().stdout)
     }
 }
 
@@ -67,7 +67,7 @@ fn bound() throws {
     let name = io::read_line() ?? \"\"
     let mut args: Vec[String] = [\"plain\"]
     args.push(name)
-    print(process::run(\"echo\", args).stdout)
+    print(process::command(\"echo\", args).run().stdout)
 }
 
 fn caught() {
@@ -75,7 +75,7 @@ fn caught() {
         return
     }
     let name = line ?? \"\"
-    let out = process::run(\"echo\", [name]) catch {
+    let out = process::command(\"echo\", [name]).run() catch {
         println(f\"caught: {error}\") catch {}
         return
     }

@@ -19,7 +19,7 @@ fn main() throws {
     let source = "use std::time\n\npub struct C {\n    name: String,\n    within: time::Duration?,\n}\n\npub fn made(name: String) -> C sync {\n    return C { name: name, within: null }\n}\n\nimpl C {\n    pub fn within(self, span: time::Duration) -> C sync {\n        let mut next = self.clone()\n        next.within = span\n        return next\n    }\n}\n"
     fs::write("probe.nika", tmp, source)
     fs::write("nikaia.toml", tmp, "[package]\nname = \"probe\"\nwithin = \"std\"\n")
-    let out = process::run(nikaia, ["check", "probe.nika"]; dir: tmp.path().to_text())
+    let out = process::command(nikaia, ["check", "probe.nika"]).dir(tmp.path().to_text()).run()
     let mut refused = 0
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("error") {
