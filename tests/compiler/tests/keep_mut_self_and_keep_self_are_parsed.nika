@@ -44,7 +44,7 @@ impl Sink for Bag {
 }
 
 fn look(s: String) -> i64 {
-	s.len() as i64
+	s.bytes.len() as i64
 }
 
 fn store(mut into: Vec[String], keep s: String) {

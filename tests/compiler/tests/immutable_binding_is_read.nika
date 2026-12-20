@@ -10,5 +10,5 @@ fn main() throws {
 	immutable shared: Shared[Point] = Shared(Point { x: 4, y: 5 })
 	let plain = 4
 	immutable next: fn() -> i64 = fn { plain + 1 }
-	println(f"{limit} {name} {p.x} {shared.y} {name.len()} {next()}")
+	println(f"{limit} {name} {p.x} {shared.y} {name.bytes.len()} {next()}")
 }

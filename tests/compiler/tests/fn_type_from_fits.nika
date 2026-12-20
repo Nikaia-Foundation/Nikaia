@@ -8,7 +8,7 @@ fn first(s: String) -> String {
 fn apply(f: fn(s: String) -> String from s, s: String) -> i64 throws {
     let t = f(s)
     print(f"[{t}]\n")
-    return t.len()
+    return t.bytes.len()
 }
 
 fn main() throws {

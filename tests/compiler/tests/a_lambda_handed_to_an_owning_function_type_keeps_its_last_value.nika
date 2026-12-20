@@ -12,7 +12,7 @@ fn main() throws {
 		t
 	}, g.clone()))
 	println(apply(fn(s) {
-		let t: String = if s.len() > 3 { "long" } else { "short" }
+		let t: String = if s.bytes.len() > 3 { "long" } else { "short" }
 		t
 	}, g.clone()))
 	let h: fn(s: String) -> String = fn(_s) {

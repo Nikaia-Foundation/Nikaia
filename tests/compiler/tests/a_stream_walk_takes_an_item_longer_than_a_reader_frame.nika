@@ -12,7 +12,7 @@ grammar Words {
 	@stream entry rule items -> Item = item*
 	@stream entry rule headed -> Item = head item*
 	rule head = until(";") ";" -> { }
-	rule item -> Item = w:until(";") ";" -> { Item { len: w.len() } }
+	rule item -> Item = w:until(";") ";" -> { Item { len: w.bytes.len() } }
 }
 
 // A word of 17 MiB and a bit, then `tail`.

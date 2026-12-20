@@ -16,7 +16,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -41,11 +41,11 @@ fn main() throws {
 		"json-large",
 		"json-deep",
 	] {
-		rows.push_str(f"game\t{case}\trust\t{case.len() * 1000}\t{case.len()}\n")
+		rows.push_str(f"game\t{case}\trust\t{case.bytes.len() * 1000}\t{case.bytes.len()}\n")
 		if case.starts_with("json") { continue }
-		rows.push_str(f"game\t{case}\tc\t{case.len() * 3000}\t{case.len() * 3}\n")
+		rows.push_str(f"game\t{case}\tc\t{case.bytes.len() * 3000}\t{case.bytes.len() * 3}\n")
 		if case == "n-body" { continue }
-		rows.push_str(f"game\t{case}\tcpp\t{case.len() * 5000}\t{case.len() * 5}\n")
+		rows.push_str(f"game\t{case}\tcpp\t{case.bytes.len() * 5000}\t{case.bytes.len() * 5}\n")
 	}
 	rows.push_str("game\tn-body\trust-safe\t7000\t7\n")
 	fs::write("rust.tsv", tmp, rows)

@@ -12,20 +12,20 @@ use std::mem
 fn main() throws {
     let first = io::read_line() ?? ""
     let mut lines = 1
-    let mut bytes = first.len()
+    let mut bytes = first.bytes.len()
     let mut repeated = 0
-    let mut longest = first.len()
+    let mut longest = first.bytes.len()
     let mut before: String = ""
     let mut prev: String = ""
     let start = mem::allocations()
     for line in io::lines() {
         lines += 1
-        bytes += line.len()
+        bytes += line.bytes.len()
         if line == prev {
             repeated += 1
         }
-        if line.len() > longest {
-            longest = line.len()
+        if line.bytes.len() > longest {
+            longest = line.bytes.len()
         }
         before = prev
         prev = line

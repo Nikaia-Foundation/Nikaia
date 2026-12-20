@@ -22,14 +22,14 @@ use std::path
 
 // `text` padded on the right to `width` columns.
 fn left(text: String, width: i64) -> String {
-	if text.len() >= width { return text }
-	return f"{text}{" ".repeat(width - text.len())}"
+	if text.bytes.len() >= width { return text }
+	return f"{text}{" ".repeat(width - text.bytes.len())}"
 }
 
 // `text` right-aligned in `width` columns.
 fn right(text: String, width: i64) -> String {
-	if text.len() >= width { return text }
-	return f"{" ".repeat(width - text.len())}{text}"
+	if text.bytes.len() >= width { return text }
+	return f"{" ".repeat(width - text.bytes.len())}{text}"
 }
 
 fn bump(mut counts: collections::BTreeMap[String, i64], key: String, by: i64) {

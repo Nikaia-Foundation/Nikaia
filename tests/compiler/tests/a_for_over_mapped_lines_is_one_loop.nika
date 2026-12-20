@@ -11,11 +11,11 @@ fn slow(n: i64) -> i64 {
 
 fn main() throws {
     let mut total = 0
-    for k in io::lines().take(3).map(fn(l) { l.len() }) {
+    for k in io::lines().take(3).map(fn(l) { l.bytes.len() }) {
         total += k
     }
     println(f"{total}")
-    for k in io::lines().filter(fn(l) { l.len() > 1 }).map(fn(l) { slow(l.len()) * 2 }).take(2) {
+    for k in io::lines().filter(fn(l) { l.bytes.len() > 1 }).map(fn(l) { slow(l.bytes.len()) * 2 }).take(2) {
         println(f"{k}")
     }
 }

@@ -5,35 +5,35 @@
 
 struct P { name: String }
 
-fn look(p: P) -> i64 { return p.name.len() }
+fn look(p: P) -> i64 { return p.name.bytes.len() }
 
-fn count(s: String) -> i64 { return s.len() }
+fn count(s: String) -> i64 { return s.bytes.len() }
 
 fn main() throws {
     let c = true
     let t = P { name: "a" }
     let a = look(if c { t } else { P { name: "bb" } })
-    println(a + t.name.len())
+    println(a + t.name.bytes.len())
     let u = P { name: "ccc" }
     let b = look(if !c { t } else { u })
-    println(b + t.name.len() + u.name.len())
+    println(b + t.name.bytes.len() + u.name.bytes.len())
     let k = 2
     let m = look(match k {
         0 => t,
         1 => u,
         else => P { name: "dddd" },
     })
-    println(m + t.name.len() + u.name.len())
+    println(m + t.name.bytes.len() + u.name.bytes.len())
     let s = f"s{k}"
     let x = count(if c { s } else { "longer" })
-    println(x + s.len())
+    println(x + s.bytes.len())
     let w = f"w{k}{k}"
     let y = count(match k {
         2 => w,
         3 => s,
         else => f"{k}",
     })
-    println(y + w.len() + s.len())
+    println(y + w.bytes.len() + s.bytes.len())
     let z = count(if c { s } else { w })
-    println(z + s.len() + w.len())
+    println(z + s.bytes.len() + w.bytes.len())
 }

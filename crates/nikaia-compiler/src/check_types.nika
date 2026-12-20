@@ -636,13 +636,16 @@ fn element_walked(over: ref Ty, bindings: i64) -> Ty {
 			// One argument is a list's or a set's element and nothing else's:
 			// an `Array` written with one is a run, read as `Pointed`. A cut
 			// of a list (`xs[a..]`) is a view of a run, its element the
-			// list's (ADR-collections-v4 D33).
+			// list's (ADR-collections-v4 D33). **An `Array[T]` with no
+			// length is a run whether or not it is written `ref`**
+			// (ADR-views-v5 D11, #1472, #4137): a plain parameter `xs:
+			// Array[u8]` binds `u8`, which a lent walk reads out of the view.
 			if args.len() == 1 {
 				if last == "Vec"
 					|| last == "List"
 					|| last == "BTreeSet"
 					|| last == "HashSet"
-					|| (view && name == ARRAY) {
+					|| name == ARRAY {
 						args[0].clone()
 					} else {
 						Ty::Unknown

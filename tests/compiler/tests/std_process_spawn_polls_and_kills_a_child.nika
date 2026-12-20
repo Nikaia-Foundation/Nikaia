@@ -23,7 +23,7 @@ fn main() throws {
     }
     println(f"killed {code ?? 0}")
     let ended = slow.wait()
-    println(f"{ended.ok} {ended.stdout.len()}")
+    println(f"{ended.ok} {ended.stdout.bytes.len()}")
     slow.kill()
 
     let missing = process::spawn("no-such-program-anywhere", []) catch {

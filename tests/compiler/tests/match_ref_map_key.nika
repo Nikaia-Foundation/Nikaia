@@ -47,7 +47,7 @@ fn twice(
 		SolverTerm::Var(name) => {
 			let a = values[name] ?? 0
 			let b = values.get(name.clone()) ?? 0
-			if name.len() > 5 {
+			if name.bytes.len() > 5 {
 				return null
 			}
 			a + b

@@ -8,7 +8,7 @@ fn make() -> String {
 }
 
 fn counter(keep a: String) -> fn() -> i64 {
-    return fn { a.len() }
+    return fn { a.bytes.len() }
 }
 
 fn main() throws {

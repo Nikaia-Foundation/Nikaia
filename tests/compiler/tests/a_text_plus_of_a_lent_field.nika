@@ -6,13 +6,13 @@ struct P { name: String }
 
 struct Q { inner: P }
 
-fn look(p: P) -> i64 { return p.name.len() }
+fn look(p: P) -> i64 { return p.name.bytes.len() }
 
 fn f(t: P) -> i64 { return look(P { name: t.name + "!" }) }
 
 fn let_bound(t: P) -> i64 {
     let joined = t.name + "?"
-    return joined.len() + t.name.len()
+    return joined.bytes.len() + t.name.bytes.len()
 }
 
 fn returned(t: P) -> String { return "<" + t.name + ">" }

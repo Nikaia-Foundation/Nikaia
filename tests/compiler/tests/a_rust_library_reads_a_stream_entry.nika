@@ -14,7 +14,7 @@ use std::process
 
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 
@@ -40,7 +40,7 @@ fn shown(made: ref fs::Root) throws {
     let mut inside = false
     for line in manifest.lines() {
         if line.starts_with("[") { inside = line == "[features]" }
-        if inside && line.len() > 0 { println(f"  {line}") }
+        if inside && !line.is_empty() { println(f"  {line}") }
     }
     let lib = fs::read_to_string("src/lib.rs", made)
     let mut readers = 0
@@ -67,7 +67,7 @@ fn main() throws {
     let toml = fs::read_to_string("lines/nikaia.toml", tmp)
     let whole = (toml.split("[features]").next() ?? "").clone()
     for features in ["stream = [\"lines::Words::items\"]\n", "all = [\"lines::Words\"]\n", ""] {
-        if features.len() > 0 {
+        if !features.is_empty() {
             fs::write("lines/nikaia.toml", tmp, f"{whole}[features]\n{features}")
             println(f"with `{features.trim()}`:")
         } else {

@@ -11,7 +11,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"
@@ -40,7 +40,7 @@ fn main() throws {
 		"                if recent.len() < 8 {",
 		"                    recent.push(Pair { a: w, b: v, n: 0 })",
 		"                } else {",
-		"                    total += recent[(i % 8)].a.len() as i64 + recent[(i % 8)].b.len() as i64",
+		"                    total += recent[(i % 8)].a.bytes.len() as i64 + recent[(i % 8)].b.bytes.len() as i64",
 		"                    recent[(i % 8)].a = w",
 		"                }",
 		"                break",

@@ -13,7 +13,7 @@ struct Pair {
 }
 
 fn size(b: Big) -> i64 {
-    return b.name.len()
+    return b.name.bytes.len()
 }
 
 fn by_index(xs: Array[Big], first: bool) -> i64 {

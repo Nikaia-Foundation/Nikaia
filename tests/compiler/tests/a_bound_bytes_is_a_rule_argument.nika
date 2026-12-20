@@ -5,7 +5,7 @@
 grammar Pairs {
 	rule WS = "" -> { }
 	entry rule top -> i64 = kt:bytes(k:Num) n:Sized(k, kt) eof -> { n }
-	rule Num -> i64 = d:text("1"+) -> { d.len() as i64 }
+	rule Num -> i64 = d:text("1"+) -> { d.bytes.len() as i64 }
 	rule Sized(n: i64, raw: Bytes) -> i64 = "" -> { n * 10 + raw.len() as i64 }
 }
 

@@ -15,7 +15,7 @@ use std::text
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -46,7 +46,7 @@ fn main() throws {
 	for line in out.stderr.lines() {
 		let runs = line.strip_prefix("nikaia: a task ran ") ?? ""
 		let count = runs.strip_suffix(" times") ?? ""
-		if count.len() > 0 {
+		if !count.is_empty() {
 			tasks += 1
 			let n = text::parse_i64(count) ?? 0
 			if n < 1 || n > 4 {

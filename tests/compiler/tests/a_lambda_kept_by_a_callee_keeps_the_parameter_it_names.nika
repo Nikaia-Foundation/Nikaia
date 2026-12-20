@@ -7,7 +7,7 @@ fn keep(f: fn(i64) -> i64) -> Vec[fn(i64) -> i64] {
     v
 }
 fn hand(s: String) -> i64 {
-    let v = keep(fn(x) { x + s.len() })
+    let v = keep(fn(x) { x + s.bytes.len() })
     v.len()
 }
 fn main() throws {

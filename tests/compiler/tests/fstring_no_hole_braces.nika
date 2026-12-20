@@ -1,8 +1,8 @@
 fn main() throws {
-    let n = f"a {{ b }}".len()
+    let n = f"a {{ b }}".bytes.len()
     println(n)
     println(f"a {{ b }}".clone())
-    println(f"{{}}".len())
+    println(f"{{}}".bytes.len())
     println(f"say \"hi\" \\ {{x}}".clone())
-    println(f"say \"hi\" \\ {{x}}".len())
+    println(f"say \"hi\" \\ {{x}}".bytes.len())
 }

@@ -8,7 +8,7 @@ use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 
@@ -25,7 +25,7 @@ fn said(label: String, out: process::Output, tmp: ref fs::Root) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    let source = "use std::fs\n\npub fn size(p: String) -> i64 sync throws {\n    return fs::read_to_string(p, fs::Root::Anywhere).len()\n}\n\npub fn count(p: String) -> i64 sync throws {\n    return fs::walk(p, fs::Root::Anywhere).len()\n}\n"
+    let source = "use std::fs\n\npub fn size(p: String) -> i64 sync throws {\n    return fs::read_to_string(p, fs::Root::Anywhere).bytes.len()\n}\n\npub fn count(p: String) -> i64 sync throws {\n    return fs::walk(p, fs::Root::Anywhere).len()\n}\n"
     fs::write("p.nika", tmp, f"{source}\nfn main() throws {{\n    println(f\"{{size(\"p.nika\")}} {{count(\".\")}}\")\n}}\n")
     said("a program", process::run(nikaia, ["check", "p.nika"]; dir: tmp.path().to_text()), tmp)
     // A sysroot of one tools file: `lower-std` checks it as it checks the

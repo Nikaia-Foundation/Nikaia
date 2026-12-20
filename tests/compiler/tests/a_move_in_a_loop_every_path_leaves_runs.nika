@@ -11,7 +11,7 @@ struct Holder {
 }
 
 fn kept(keep a: Expr, keep b: Expr) -> Expr {
-    if b.name.len() > 5 {
+    if b.name.bytes.len() > 5 {
         return b
     }
     return a

@@ -5,7 +5,7 @@
 
 fn first(site: (int, String, int)) -> int sync { return site.0 }
 
-fn second(site: (int, String, int)) -> int sync { return site.1.len() as int }
+fn second(site: (int, String, int)) -> int sync { return site.1.bytes.len() as int }
 
 fn main() throws {
 	let mut t: Vec[(int, String, int)] = [(5, "a", 1), (2, "b", 3)]

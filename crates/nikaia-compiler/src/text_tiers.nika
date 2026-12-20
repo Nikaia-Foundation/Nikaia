@@ -13794,7 +13794,18 @@ fn hb_root_within(
 		&& depth < 8
 		&& !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
 		let value = hb_let_value(body, root, words) ?? return null
-		if hb_place_root(value, words) == null {
+		// Only a place reached through an element, or another such `let`: a
+		// `let` of a field path (`let k = p.items`) moves the field out
+		// (NK2105, #665), and handing it back keeps the parameter (D12,
+		// #1239), so it is no view.
+		let another_let = match value {
+			Expr::Variable(name, _) => {
+				let named = words.resolve(name)
+				!args.iter().any(fn(arg) { words.resolve(arg.name) == named })
+			},
+			else => false,
+		}
+		if hb_place_root(value, words) == null || !(another_let || hb_place_indexed(value)) {
 			return null
 		}
 		return hb_root_within(value, body, args, plain_self, words, depth + 1)
@@ -13906,6 +13917,17 @@ fn hb_place_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 		Expr::Field { base, .. } => hb_place_root(base, words),
 		Expr::Index { base, .. } => hb_place_root(base, words),
 		else => null,
+	}
+}
+
+/// Whether the place `expr` reaches its root through an element (`xs[0]`,
+/// `xs[0].name`), which a `let` cannot move out, rather than through fields
+/// alone.
+fn hb_place_indexed(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Field { base, .. } => hb_place_indexed(base),
+		Expr::Index { .. } => true,
+		else => false,
 	}
 }
 

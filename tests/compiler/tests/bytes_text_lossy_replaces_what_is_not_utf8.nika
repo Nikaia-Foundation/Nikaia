@@ -6,7 +6,7 @@ fn shown(b: Bytes) -> String {
 fn main() throws {
     let b = Bytes([0x41, 0xff, 0x42])
     let t = b.text_lossy()
-    println(f"{t} {t.len()}")
+    println(f"{t} {t.bytes.len()}")
     let ok = Bytes("héllo".bytes().collect())
     println(shown(ok))
     let empty = Bytes([])

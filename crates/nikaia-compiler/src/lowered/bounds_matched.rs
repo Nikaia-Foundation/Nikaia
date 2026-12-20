@@ -388,8 +388,8 @@ pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {
             if name == "self" { method = true; } else { changing.push_str_in(if changes { "1" } else { "0" }, nikaia_std::block::place::Block); }
         }
         if method {
-            if changing.contains('1') { shared.insert(format!("p{}:{}{}", last.len() as i64, last, changing)); }
-            for name in signature.mutable.iter() { if name != "self" { shared.insert(format!("m{}:{}", last.len() as i64, last)); } }
+            if changing.contains('1') { shared.insert(format!("p{}:{}{}", last.as_bytes().len() as i64, last, changing)); }
+            for name in signature.mutable.iter() { if name != "self" { shared.insert(format!("m{}:{}", last.as_bytes().len() as i64, last)); } }
         } else if !key.contains("::") { free = flags; }
     }
     if !free.is_empty() {
@@ -432,7 +432,7 @@ pub(crate) fn bm_params_said(out: &mut String, contract: &FnContract) {
     out.push_str(")");
 }
 
-pub(crate) fn bm_said(out: &mut String, text: &str) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}:{}", text.len() as i64, text)); }; }
+pub(crate) fn bm_said(out: &mut String, text: &str) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}:{}", text.as_bytes().len() as i64, text)); }; }
 
 pub(crate) fn bm_char(ty: &Ty) -> bool {
     match ty {

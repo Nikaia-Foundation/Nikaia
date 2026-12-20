@@ -43,7 +43,7 @@ pub fn g(args: Vec[i64], m: i64) -> i64 {
 fn main() throws {
 	let mut xs: Vec[i64] = []
 	for a in cli::args() {
-		xs.push(a.len() as i64)
+		xs.push(a.bytes.len() as i64)
 	}
 	println(f(xs, 3))
 	println(g(xs, 3))

@@ -1579,6 +1579,13 @@ fn check_function_wrap_tail[H: CheckHost](
 	value: ref Expr,
 	span: ref Span,
 ) sync {
+	// **A tail that never ends takes no wrap** (#4136): `throw e` last in a
+	// function that returns `T?` has no value to put into the option, and
+	// `Some(return Err(…))` is a type Rust refuses.
+	match shown {
+		Ty::Never => return,
+		else => {},
+	}
 	let nullable = check_function_is_nullable(expected)
 	let branches = check_function_is_branching(value)
 	let how = check_widened_slot(state, world, host, shown, expected, value, span)

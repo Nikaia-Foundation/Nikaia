@@ -20,7 +20,7 @@ fn literal(n: Node, tag: String) -> Node sync {
 
 fn main() throws {
 	let input = "!a"
-	let a = owned(view(input), f"!{input.len()}")
-	let b = literal(view(input), f"!c{input.len()}")
+	let a = owned(view(input), f"!{input.bytes.len()}")
+	let b = literal(view(input), f"!c{input.bytes.len()}")
 	println(f"{a.tag ?? "none"} {b.tag ?? "none"}")
 }

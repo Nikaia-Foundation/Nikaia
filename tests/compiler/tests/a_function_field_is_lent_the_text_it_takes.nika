@@ -12,6 +12,6 @@ fn sum(ask: Ask) -> i64 {
 }
 
 fn main() throws {
-    let ask = Ask { name: "abc", size_of: fn(s) { s.len() } }
+    let ask = Ask { name: "abc", size_of: fn(s) { s.bytes.len() } }
     println(f"{sum(ask)}")
 }

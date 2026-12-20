@@ -3030,7 +3030,7 @@ impl EmitState {
 			attribute = f"#[cfg_attr(kani, kani::loop_invariant({joined}))]\n{indent}"
 			apart = f"\n{indent}"
 		}
-		let at = mark + written.len() - head.len()
+		let at = mark + written.bytes.len() - head.bytes.len()
 		// **A loop whose changed names are all `let mut` locals runs in a
 		// closure that hands them back** (ADR-proof-kani-v1 D2, amendment of
 		// 2026-12-19, #4168): CBMC inlines every call of a function with a

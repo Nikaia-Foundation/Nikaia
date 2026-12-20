@@ -2,8 +2,8 @@
 // `std` method over a list of them (`map`, `filter`, `any`): the method hands
 // each item over as a reference to it, the function takes the unsized view,
 // so the call coerces it in a closure (#2674).
-fn eat(a: String) -> i64 { return a.len() }
-fn long(a: String) -> bool { return a.len() > 2 }
+fn eat(a: String) -> i64 { return a.bytes.len() }
+fn long(a: String) -> bool { return a.bytes.len() > 2 }
 fn total(a: Vec[i64]) -> i64 { return a.len() as i64 }
 fn make() -> String { let mut s = String(); s.push_str("made"); return s }
 fn three() -> Vec[i64] { let mut v: Vec[i64] = []; v.push(1); v.push(2); v.push(3); return v }
