@@ -353,6 +353,28 @@ mod cexport_python_lowered {
 pub use cexport_python_lowered::*;
 
 #[allow(unsafe_code)]
+mod cexport_wasm_js_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/cexport_wasm_js.rs");
+}
+#[allow(unused_imports)]
+pub use cexport_wasm_js_lowered::*;
+
+#[allow(unsafe_code)]
+mod cexport_wasm_js_text_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/cexport_wasm_js_text.rs");
+}
+#[allow(unused_imports)]
+pub use cexport_wasm_js_text_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_access_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3297,6 +3319,11 @@ pub mod cexport_python {
     #[allow(unused_imports)]
     pub use super::{CxPython};
 }
+pub mod cexport_wasm_js {
+    #[allow(unused_imports)]
+    pub use super::{CxWasmJs};
+}
+pub mod cexport_wasm_js_text {}
 pub mod check_access {
     #[allow(unused_imports)]
     pub use super::{check_access_inside_std, check_access_in_own_tests};
@@ -4160,4 +4187,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5fb374c2a6a3c5bacfb037e115b667fa86a287b9c33538d531ddbf4c6aa89d8d";
+pub const LOWERED_DIGEST: &str = "856b9503bc5abb492bd347d7400520fa3e817efe1c6ebc320a8070437a2f34bd";

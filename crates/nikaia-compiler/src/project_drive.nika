@@ -31,6 +31,9 @@ pub struct ProjectDriveLowered {
 	pub python: String?,
 	pub node: String?,
 	pub java: String?,
+	/// `<package>.js` and `<package>.d.ts` beside a WebAssembly module (D22).
+	pub js: String?,
+	pub dts: String?,
 }
 
 /// **What the build without Cargo made** (`run_fast::compile`): `rustc`'s
@@ -384,6 +387,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	let mut python: String? = null
 	let mut node: String? = null
 	let mut java: String? = null
+	let mut js: String? = null
+	let mut dts: String? = null
 	let mut link_flags: Vec[String] = []
 	for at in order {
 		let member = members[at].clone()
@@ -464,6 +469,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 			python = lowered.python?.clone()
 			node = lowered.node?.clone()
 			java = lowered.java?.clone()
+			js = lowered.js?.clone()
+			dts = lowered.dts?.clone()
 		}
 		rust[at] = lowered.rust.clone()
 		// **A test block reaches the package's own Rust** (ADR-rust-boundary-1
@@ -727,7 +734,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	if code == 0 && subcommand != "check" {
 		match header {
 			null => {},
-			text => project_drive_c_library(host, text, python, node, java, messages),
+			text => project_drive_c_library(host, text, python, node, java, js, dts, messages),
 		}
 	}
 	let built = diagnostics_executable_in(messages)
@@ -1579,6 +1586,8 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	python: String?,
 	node: String?,
 	java: String?,
+	js: String?,
+	dts: String?,
 	messages: ref String,
 ) sync throws {
 	let made = host.own_dir().join("c-library")
@@ -1638,8 +1647,18 @@ fn project_drive_c_library[H: ProjectDriveHost](
 			throw ProjectDriveRefusal::Failed(f"copying {built.display()}: {error}")
 		}
 	}
-	// The module is one file, and the line names it.
+	// The module is one file, and the line names it. **Its `.js` and
+	// `.d.ts` beside it** (D22) are what a page imports.
 	if module {
+		let stem = package.replace("-", "_")
+		match js {
+			null => {},
+			text => host.write_if_changed(made.join(f"{stem}.js"), text),
+		}
+		match dts {
+			null => {},
+			text => host.write_if_changed(made.join(f"{stem}.d.ts"), text),
+		}
 		println(f"library: {made.join(f"{package.replace("-", "_")}.wasm").display()}")
 		return
 	}

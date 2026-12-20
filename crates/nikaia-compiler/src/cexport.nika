@@ -36,6 +36,10 @@ pub struct CxExported {
 	pub node: String,
 	/// `<package>/<Package>.java`, what `nikaia bind java` writes (D34).
 	pub java: String,
+	/// `<package>.js` beside a WebAssembly module, empty for another target (D22).
+	pub js: String,
+	/// `<package>.d.ts`, its types.
+	pub dts: String,
 }
 
 /// What every entry point is written against.
@@ -60,6 +64,7 @@ pub struct CxBuild {
 	pub python: CxPython,
 	pub node: CxNode,
 	pub java: CxJava,
+	pub wasm_js: CxWasmJs,
 }
 
 /// The generated sum of a set of error types (ADR-280 D15), named from its
@@ -342,6 +347,7 @@ pub fn cx_export(
 		python: CxPython::empty(),
 		node: CxNode::empty(),
 		java: CxJava::empty(),
+		wasm_js: CxWasmJs::empty(),
 	}
 	let mut at = 0
 	while at < handles.len() {
@@ -404,10 +410,25 @@ pub fn cx_export(
 	let python = build.python.module(package, prefix, ctx, held, build.any_pause)
 	let node = build.node.module(package, prefix, ctx, held)
 	let java = build.java.module(package, prefix, ctx, held)
+	let mut js: String = ""
+	let mut dts: String = ""
+	if module {
+		let (made_js, made_dts) = build.wasm_js.module(package, prefix, ctx, held)
+		js = made_js
+		dts = made_dts
+	}
 	if build.declarations.is_empty() {
 		return null
 	}
-	return CxExported { rust: build.rust, header: header, python: python, node: node, java: java }
+	return CxExported {
+		rust: build.rust,
+		header: header,
+		python: python,
+		node: node,
+		java: java,
+		js: js,
+		dts: dts,
+	}
 }
 
 fn cx_handle_named(handles: ref Vec[CxHandled], name: ref String) -> i64? {
@@ -569,7 +590,13 @@ fn cx_library_functions(prefix: ref String, user_code: ref String, module: bool)
 	} else {
 		out.push_str(f"\n/// Hands what the library holds to the caller's allocator: before `init` and\n/// before any other call, or it is `E_ARGUMENT` (ADR-284 D6, D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_set_allocator(alloc: Option<nikaia_std::c_boundary::Alloc>, free: Option<nikaia_std::c_boundary::Free>, ctx: *mut std::ffi::c_void) -> std::ffi::c_int {{\n    __NIKAIA_HEAP.set(alloc, free, ctx)\n}}\n")
 	}
-	out.push_str(f"\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n")
+	// **A panic in a module traps** (D35): the hook writes what it said, and
+	// its `.nika` site, where `<prefix>_last_error` hands it to the binding.
+	let mut reported: String = ""
+	if module {
+		reported = "    nikaia_std::abort::report_to_the_caller(__NIKAIA_PLACES, __nikaia_failed);\n"
+	}
+	out.push_str(f"\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n{reported}    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{user_code}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n")
 	return out
 }
 
@@ -840,6 +867,7 @@ fn cx_wrapper(
 	build.python.entry(words, ctx, entry, symbol, text_out, pauses)
 	build.node.entry(words, ctx, entry, symbol, text_out, pauses)
 	build.java.entry(words, ctx, entry, symbol, text_out)
+	build.wasm_js.entry(words, ctx, entry, symbol, text_out)
 	// **The `_async` form** (D9, D19): the same call on a library thread, `done`
 	// called exactly once with its status, and a ticket that cancels it at its
 	// next pause point. What C handed it stays C's to keep until `done`.

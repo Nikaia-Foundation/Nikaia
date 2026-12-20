@@ -10,6 +10,8 @@ pub struct CxExported {
     pub python: String,
     pub node: String,
     pub java: String,
+    pub js: String,
+    pub dts: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +35,7 @@ pub struct CxBuild {
     pub python: CxPython,
     pub node: CxNode,
     pub java: CxJava,
+    pub wasm_js: CxWasmJs,
 }
 
 pub(crate) fn cx_sum_name(members: &[String]) -> String {
@@ -187,7 +190,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
         symbols.insert(format!("{}_alloc", prefix));
         symbols.insert(format!("{}_free", prefix));
     }
-    let mut build = CxBuild { rust, declarations: String::from(""), crossing, symbols, any_pause: false, python: CxPython::empty(), node: CxNode::empty(), java: CxJava::empty() };
+    let mut build = CxBuild { rust, declarations: String::from(""), crossing, symbols, any_pause: false, python: CxPython::empty(), node: CxNode::empty(), java: CxJava::empty(), wasm_js: CxWasmJs::empty() };
     let mut at: i64 = 0;
     while at < handles.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
@@ -236,8 +239,15 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let python = build.python.module(package, prefix, &ctx, &held, build.any_pause);
     let node = build.node.module(package, prefix, &ctx, &held);
     let java = build.java.module(package, prefix, &ctx, &held);
+    let mut js: String = String::from("");
+    let mut dts: String = String::from("");
+    if module {
+        let (made_js, made_dts) = build.wasm_js.module(package, prefix, &ctx, &held);
+        js = made_js;
+        dts = made_dts;
+    }
     if build.declarations.is_empty() { return Ok(None); }
-    Ok(Some(CxExported { rust: build.rust, header, python, node, java }))
+    Ok(Some(CxExported { rust: build.rust, header, python, node, java, js, dts }))
 }
 
 #[inline(always)]
@@ -363,7 +373,9 @@ pub(crate) fn cx_module_buffers(prefix: &str) -> String { format!("\n/// A buffe
 pub(crate) fn cx_library_functions(prefix: &str, user_code: &str, module: bool) -> String {
     let mut out: String = format!("\n/// This thread's last failure, with its site, into the caller's buffer (ADR-284 D7).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_last_error(out: *mut u8, cap: usize, written: *mut usize) -> std::ffi::c_int {{\n    __NIKAIA_LAST_ERROR.with(|last| {{\n        // SAFETY: the C caller hands `cap` bytes at `out` and a place for the length, or NULL (ADR-284 D6).\n        unsafe {{ nikaia_std::c_boundary::hand_back(last.borrow().as_bytes(), out, cap, written) }}\n    }})\n}}\n", prefix);
     if module { out.push_str(&cx_module_buffers(prefix)); } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n/// Hands what the library holds to the caller's allocator: before `init` and\n/// before any other call, or it is `E_ARGUMENT` (ADR-284 D6, D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_set_allocator(alloc: Option<nikaia_std::c_boundary::Alloc>, free: Option<nikaia_std::c_boundary::Free>, ctx: *mut std::ffi::c_void) -> std::ffi::c_int {{\n    __NIKAIA_HEAP.set(alloc, free, ctx)\n}}\n", prefix)); }; }
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n", prefix, user_code, prefix, user_code)); };
+    let mut reported: &'static str = "";
+    if module { reported = "    nikaia_std::abort::report_to_the_caller(__NIKAIA_PLACES, __nikaia_failed);\n"; }
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n{}    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n", prefix, reported, user_code, prefix, user_code)); };
     out
 }
 
@@ -593,6 +605,7 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     build.python.entry(words, ctx, entry, &symbol, text_out, pauses);
     build.node.entry(words, ctx, entry, &symbol, text_out, pauses);
     build.java.entry(words, ctx, entry, &symbol, text_out);
+    build.wasm_js.entry(words, ctx, entry, &symbol, text_out);
     if pauses {
         build.any_pause = true;
         let names = cx_parameter_names(&rust_params);

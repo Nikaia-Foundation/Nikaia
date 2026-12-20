@@ -1,0 +1,116 @@
+/// A c-library for `wasm32-unknown` comes with `<package>.d.ts`: one
+/// declaration per entry point and handle class, `bigint | number` for an
+/// `i64` in and `number | bigint` out, `Uint8Array` for bytes, `string` for
+/// text, `| null` for an absent value (ADR-284 D22, #4150). The test prints
+/// its `export` lines. Where the target is missing, the test says so in one
+/// line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub extern fn count_lines(data: ref Array[u8]) -> i64 sync {",
+		"\tlet mut n = 0",
+		"\tfor b in data {",
+		"\t\tif b == 10 {",
+		"\t\t\tn = n + 1",
+		"\t\t}",
+		"\t}",
+		"\treturn n",
+		"}",
+		"",
+		"pub extern fn greet(name: ref String) -> String sync {",
+		"\treturn f\"Hello, {name}\"",
+		"}",
+		"",
+		"pub enum Oops {",
+		"\tNegative,",
+		"}",
+		"",
+		"impl Error for Oops {",
+		"\tfn message(ref self) -> String {",
+		"\t\treturn \"negative\"",
+		"\t}",
+		"}",
+		"",
+		"pub extern fn checked(n: i64) -> i64 sync throws {",
+		"\tif n < 0 {",
+		"\t\tthrow Oops::Negative",
+		"\t}",
+		"\treturn n",
+		"}",
+		"",
+		"pub extern fn half(n: i64) -> i64? sync {",
+		"\tif n % 2 == 1 {",
+		"\t\treturn null",
+		"\t}",
+		"\treturn n / 2",
+		"}",
+		"",
+		"pub struct Counter {",
+		"\tpub count: i64,",
+		"}",
+		"",
+		"impl Counter {",
+		"\tpub extern fn new() -> Counter sync {",
+		"\t\treturn Counter { count: 0 }",
+		"\t}",
+		"",
+		"\tpub extern fn bump(ref mut self, by: i64) sync {",
+		"\t\tself.count = self.count + by",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"vcfcheck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let declared = fs::read_to_string("target/nikaia/c-library/vcfcheck.d.ts", tmp)
+	for line in declared.lines() {
+		if line.starts_with("export") {
+			println(line)
+		}
+	}
+}

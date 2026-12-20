@@ -115,7 +115,10 @@ program means, and you do not rewrite code to move between them.
 
 `x86_64-linux` by default, `aarch64-linux` too. The machine decides what the standard
 library can offer and what a crash does: an unwind where the machine unwinds, a trap
-where it traps. `wasm32-unknown` is accepted as a name, but a program for it is refused
+where it traps. `wasm32-unknown` builds a library: with `artifact = "c-library"` beside
+it, `nikaia build` writes `<package>.wasm` and a `<package>.js` with its `<package>.d.ts`,
+so a web page or a Node program calls `vcfcheck.greet("Ren")` after
+`await vcfcheck.load(fetch("vcfcheck.wasm"))`. A program (`fn main`) for it is refused
 for now, and the compiler says what is missing.
 
 ### `user-pool`: how much of *your* code runs at once
