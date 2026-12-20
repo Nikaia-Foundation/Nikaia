@@ -1,0 +1,22 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 23568
+BACKUP fcffa72b and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+QUEUED #4299 fannkuch
+QUEUED #4300 fannkuch
+QUEUED-FLAG +#4299
+QUEUED-FLAG +#4300
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS fcffa72bd41c made
+builder done c0f9ede9 report /home/user/Nikaia/docs/briefs/fannkuch/issue-4299.md.report.md cost 4.7614622 turns 6
+FOUND issue-4299: Found: A map index of a Copy value bound by an untyped `let` and put into a struct field of type `i64?` is accepted by the checker and refus...
+FILED #4311 issue-4299
+BACKUP c0f9ede9 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+BACKUP c0f9ede9 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS c0f9ede9931f made
+WATCH the driver 23568 ended with the container (uptime 58 s, its pid file 3456 s old): started again
+STARTED 1042
+RESUME c0f9ede9 from drive-backup/fannkuch: 0 commits, 0 lane files
+BACKUP c0f9ede9 and docs/briefs/fannkuch pushed to drive-backup/fannkuch
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 54609bee report /home/user/Nikaia/docs/briefs/fannkuch/issue-4300.md.report.md cost 0.8582846000000001 turns 8
