@@ -1,0 +1,8 @@
+/// Whether `source` parses (#4182 probe).
+pub fn parses(source: String) -> bool sync {
+	return parsed_or_null(source) != null
+}
+
+fn parsed_or_null(source: String) -> parser::Parsed? sync {
+	return parser::parse_to_ast(source) catch { null }
+}

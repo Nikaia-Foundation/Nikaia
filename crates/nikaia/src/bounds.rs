@@ -648,8 +648,9 @@ fn unit_of(parsed: &Parsed) -> usize {
 
 /// **What a proof of `parsed` reads**, as one number: the unit and the files
 /// beside it by address, the facts `tools/bounds_proven.nika` reads, and of
-/// each ledger, in order, what `tools/bounds_matched.nika` reads of a
-/// function (its signature, `ensures`, `ensures_each`, `requires`, `from`).
+/// the ledgers, in order, what `tools/bounds_matched.nika` reads of a
+/// function (its signature, `ensures`, `ensures_each`, `requires`, `from`):
+/// the ledgers before the last as one ([`ledger_hashes`]), the last apart.
 fn question_of(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -698,7 +699,14 @@ struct Asked {
 fn asked_of(facts: &crate::check::CheckFacts, ledgers: &[&crate::contracts::Ledger]) -> Asked {
     Asked {
         read: hashed_thrice(|out| write_read(out, facts, ledgers)),
-        ledgers: ledgers.iter().map(|ledger| ledger_hashes(ledger)).collect(),
+        // **The ledgers before the last read as one** (#4174): a unit's
+        // published contracts before the package's ledger ask what the
+        // package's ledger with them added asks, as the lowering hands it.
+        ledgers: match ledgers.split_last() {
+            None => Vec::new(),
+            Some((last, [])) => vec![ledger_hashes(&[*last])],
+            Some((last, before)) => vec![ledger_hashes(before), ledger_hashes(&[*last])],
+        },
     }
 }
 
@@ -791,14 +799,33 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
     agree && !before.iter().any(|ledger| bm_names_text(ledger))
 }
 
-/// What [`question_of`] and [`walk_key`] read of one ledger
-/// ([`hashed_thrice`]); `std`'s, the same in every question, worked out once.
-fn ledger_hashes(ledger: &crate::contracts::Ledger) -> [u64; 3] {
+/// What [`question_of`] and [`walk_key`] read of `layers` read as one
+/// ledger ([`hashed_thrice`]): each function in key order, from the first
+/// layer that has it. A layer before another holds that one's functions
+/// with only their contracts added to (`prove_run::published_only`, #4174),
+/// so the signatures the walk reads of every layer are those it reads of
+/// the first. `std`'s, the same in every question, worked out once.
+fn ledger_hashes(layers: &[&crate::contracts::Ledger]) -> [u64; 3] {
     static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
     let hashes = || {
         hashed_thrice(|out| {
             use std::fmt::Write as _;
-            for (key, c) in &ledger.functions {
+            let mut heads: Vec<_> = layers
+                .iter()
+                .map(|layer| layer.functions.iter().peekable())
+                .collect();
+            while let Some(key) = heads
+                .iter_mut()
+                .filter_map(|h| h.peek().map(|(k, _)| *k))
+                .min()
+            {
+                let mut first = None;
+                for head in &mut heads {
+                    if let Some((_, c)) = head.next_if(|(k, _)| *k == key) {
+                        first.get_or_insert(c);
+                    }
+                }
+                let Some(c) = first else { break };
                 let _ = write!(
                     out,
                     "{key:?}{:?}",
@@ -813,10 +840,11 @@ fn ledger_hashes(ledger: &crate::contracts::Ledger) -> [u64; 3] {
             }
         })
     };
-    if std::ptr::eq(ledger, crate::contracts::std_ledger()) {
-        *STD.get_or_init(hashes)
-    } else {
-        hashes()
+    match layers {
+        [ledger] if std::ptr::eq(*ledger, crate::contracts::std_ledger()) => {
+            *STD.get_or_init(hashes)
+        }
+        _ => hashes(),
     }
 }
 
