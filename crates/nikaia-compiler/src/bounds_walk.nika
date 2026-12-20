@@ -914,7 +914,10 @@ fn bounds_rounds_settled(
 			walk.assumed_ends = bounding_found_ends(walk)
 		}
 		walk.collecting = false
-		for _round in 0..<4 {
+		// **Settled by removal** (ADR-prover-graph-v1 D4, #4043): each
+		// round keeps a part of what the last one assumed, so the rounds
+		// end where one keeps it all, at the latest with none left.
+		while !settled {
 			walk.proven = no_proofs()
 			bounding_pass(walk, args, body, context, program, words, ask)
 			let found = bounding_found(walk)
@@ -958,9 +961,6 @@ fn bounds_rounds_settled(
 		}
 	}
 	if !settled {
-		if !walk.shape.roots.is_empty() {
-			walk.assumed = context.around.field_bounds.clone()
-		}
 		walk.assumed_ends.clear()
 		walk.proven = no_proofs()
 		bounding_pass(walk, args, body, context, program, words, ask)
@@ -1028,11 +1028,14 @@ fn bounding_kept_texts(walk: ref BoundsWalk, kept: ref Vec[BoundsKept]) -> Vec[S
 }
 
 /// **The bounds of the list fields' values, found program-wide** (ADR-prover-found-facts-v1
-/// D2, #1397): D7's rounds, over the bodies that write a field the walks
-/// see. Two rounds collect what they write, the second with what the first
-/// found assumed; then each round keeps of the assumed bounds those every
-/// write held, with them assumed, until none is dropped. Not settled, no
-/// field has one.
+/// D2, #1397), over the bodies that write a field the walks see, narrowed
+/// on one worklist (ADR-prover-graph-v1 D3, #4043): a field with no bound
+/// is at its type's range, and each round meets what every write gave,
+/// read with the bounds of the round before, with the field's bound. So a
+/// bound holds as soon as it is found and only narrows; a round walks only
+/// the bodies whose reads narrowed (`fields_round`), the rounds end where
+/// none narrows, and a field narrowed `BOUNDS_NARROWINGS` times keeps its
+/// bound.
 fn bounds_fields(
 	mut context: BoundsContext,
 	program: ref Program,
@@ -1063,25 +1066,32 @@ fn bounds_fields(
 		}
 	}
 	let mut walked: collections::BTreeMap[i64, FieldsWalked] = collections::BTreeMap()
-	for _round in 0..<2 {
-		context.around.field_bounds = fields_round(context, bodies, program, words, ask, walked)
-	}
-	for _round in 0..<4 {
+	let mut narrowed: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut changed = true
+	while changed {
+		changed = false
 		let found = fields_round(context, bodies, program, words, ask, walked)
-		let before = context.around.field_bounds.len()
-		let mut kept: collections::BTreeMap[String, Range] = collections::BTreeMap()
-		for (key, bound) in context.around.field_bounds {
-			let seen = found.get(key) ?? continue
-			if bound.holds(seen) {
-				kept.insert(key.clone(), bound.clone())
+		let mut next = context.around.field_bounds.clone()
+		for (key, bound) in found {
+			let times: i64 = narrowed.get(key) ?? 0
+			if times >= BOUNDS_NARROWINGS {
+				continue
 			}
+			let was = context.around.field_bounds.get(key)
+			let mut met = bound.clone()
+			if was != null {
+				let old = was ?? Range::open()
+				met = old.meet(bound)
+				if met == old {
+					continue
+				}
+			}
+			next.insert(key.clone(), met)
+			narrowed.insert(key.clone(), times + 1)
+			changed = true
 		}
-		context.around.field_bounds = kept
-		if context.around.field_bounds.len() == before {
-			return
-		}
+		context.around.field_bounds = next
 	}
-	context.around.field_bounds.clear()
 }
 
 /// **What one body's walk in a round of [`bounds_fields`] found**

@@ -320,7 +320,7 @@ pub(crate) fn bounds_rounds_settled<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
             walk.assumed_ends = bounding_found_ends(&walk);
         }
         walk.collecting = false;
-        for _round in 0..4 {
+        while !settled {
             walk.proven = no_proofs();
             bounding_pass(walk, args, body, context, program, words, &mut *ask);
             let found = bounding_found(&walk);
@@ -355,7 +355,6 @@ pub(crate) fn bounds_rounds_settled<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
         }
     }
     if !settled {
-        if !walk.shape.roots.is_empty() { walk.assumed = context.around.field_bounds.copy_owned(); }
         walk.assumed_ends.clear();
         walk.proven = no_proofs();
         bounding_pass(walk, args, body, context, program, words, &mut *ask);
@@ -418,20 +417,29 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
         }
     }
     let mut walked: collections::BTreeMap<i64, FieldsWalked> = collections::BTreeMap::new();
-    for _round in 0..2 { context.around.field_bounds = fields_round(context, &bodies, program, words, &mut *ask, &mut walked); }
-    for _round in 0..4 {
+    let mut narrowed: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
         let found = fields_round(context, &bodies, program, words, &mut *ask, &mut walked);
-        let before = context.around.field_bounds.len() as i64;
-        let mut kept: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
-        for (key, bound) in context.around.field_bounds.iter() {
+        let mut next = context.around.field_bounds.copy_owned();
+        for (key, bound) in found.iter() {
             let bound = *bound;
-            let seen = match found.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if bound.holds(seen) { kept.insert(nikaia_std::block::Text::from(key.to_string()), bound.clone()); }
+            let times: i64 = nikaia_std::index::or(narrowed.get(nikaia_std::index::as_text(&key)), || 0);
+            if times >= BOUNDS_NARROWINGS { continue; }
+            let was = context.around.field_bounds.get(nikaia_std::index::as_text(&key));
+            let mut met = bound.clone();
+            if was.is_some() {
+                let old = nikaia_std::index::or(was, || Range::open());
+                met = old.meet(&bound);
+                if met == old { continue; }
+            }
+            next.insert(nikaia_std::block::Text::from(key.to_string()), met);
+            narrowed.insert(nikaia_std::block::Text::from(key.to_string()), times + 1);
+            changed = true;
         }
-        context.around.field_bounds = kept;
-        if (context.around.field_bounds.len() as i64) == before { return; }
+        context.around.field_bounds = next;
     }
-    context.around.field_bounds.clear();
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
