@@ -128,7 +128,7 @@ fn upper_exponent(c: ref Array[scalar], from: i64) -> i64 {
 /// **What may not follow a float's digits**: a scale, which stands on a whole
 /// number, and an exponent written `E`. The refusal's words, or `null` when
 /// neither is there.
-pub fn float_end(text: ref String) -> String? {
+pub fn float_end(text: String) -> String? {
 	let c: Vec[scalar] = text.scalars.collect()
 	let scale = scale_at(c, 0)
 	if scale != null {
@@ -144,7 +144,7 @@ pub fn float_end(text: ref String) -> String? {
 
 /// A number's magnitude times a small factor, in decimal, so a product past
 /// every integer type can still be said.
-fn times(digits: ref String, by: u64) -> String {
+fn times(digits: String, by: u64) -> String {
 	let d: Vec[scalar] = digits.scalars.collect()
 	let mut out: Vec[u64] = []
 	let mut carry: u64 = 0
@@ -175,7 +175,7 @@ fn times(digits: ref String, by: u64) -> String {
 }
 
 // Whether the digits, without leading zeros, say a number past the limit's.
-fn past(digits: ref String, limit: ref String) -> bool {
+fn past(digits: String, limit: String) -> bool {
 	if digits.bytes.len() != limit.bytes.len() {
 		return digits.bytes.len() > limit.bytes.len()
 	}
@@ -189,7 +189,7 @@ fn past(digits: ref String, limit: ref String) -> bool {
 	return false
 }
 
-fn without_leading_zeros(digits: ref String) -> String {
+fn without_leading_zeros(digits: String) -> String {
 	let d: Vec[scalar] = digits.scalars.collect()
 	let mut at = 0
 	while at + 1 < d.len() && d[at] == '0' {
@@ -198,7 +198,7 @@ fn without_leading_zeros(digits: ref String) -> String {
 	return slice(d, at, d.len())
 }
 
-fn magnitude_of(digits: ref String) -> u64 {
+fn magnitude_of(digits: String) -> u64 {
 	let mut n: u64 = 0
 	for ch in digits.scalars {
 		n = n * 10 + (digit_of(ch, 10) as u64)
@@ -216,7 +216,7 @@ fn too_big() -> String {
 /// `signed` says it is written directly against the digits. The separator is
 /// not in the value (D3); the radix is a spelling (D2); a scale spells the
 /// value (ADR-322); a refusal carries the caret to the character that is wrong.
-pub fn number_at(text: ref String, signed: bool) -> Number {
+pub fn number_at(text: String, signed: bool) -> Number {
 	let all: Vec[scalar] = text.scalars.collect()
 	let mut c: Vec[scalar] = []
 	let mut first = 0

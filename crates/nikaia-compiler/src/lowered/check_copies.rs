@@ -118,7 +118,7 @@ impl CheckState {
                 joining.push(nikaia_std::block::Text::from(name.to_string()));
             }
             if joining.is_empty() { break; }
-            copies.extend(joining.iter().cloned());
+            copies.extend(joining);
         }
         let mut in_package: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut package = package;
         let mut own: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut package = package;

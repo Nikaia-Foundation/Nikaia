@@ -12,7 +12,7 @@
 
 /// **The unsigned type of `T`'s width**, what the low half is held in: `""`
 /// for a `T` that has no `Wide`.
-fn wide_unsigned_of(element: ref String) -> String sync {
+fn wide_unsigned_of(element: String) -> String sync {
 	return match element {
 		"u8" => "u8",
 		"u32" => "u32",
@@ -32,7 +32,7 @@ fn wide_named(ty: ref Ty) -> String sync {
 }
 
 /// `name` as a type with no arguments.
-fn wide_plain(name: ref String) -> Ty sync {
+fn wide_plain(name: String) -> Ty sync {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
@@ -69,7 +69,7 @@ impl CheckState {
 	fn wide_made(
 		mut self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 		args: ref Vec[Expr],
 		found: ref Vec[Ty],
 		func: ref Expr,
@@ -135,7 +135,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		expr: ref Expr,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		span: ref Span,
 	) -> Ty? sync {
 		let element = self.wide_element(world, on)

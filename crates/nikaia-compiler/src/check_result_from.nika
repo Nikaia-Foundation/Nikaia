@@ -134,7 +134,7 @@ fn result_from_parameters(
 /// where one is not. Whether any was refused.
 fn result_from_names(
 	view: ref ParsedView,
-	function: ref String,
+	function: String,
 	at: ref Span,
 	ret_from: ref Vec[winnow_grammar::Symbol],
 	parameters: ref Vec[String],
@@ -161,7 +161,7 @@ fn result_from_names(
 /// `NK1335` at that parameter.
 fn mut_from_names(
 	view: ref ParsedView,
-	function: ref String,
+	function: String,
 	args: ref Vec[FnArg],
 	parameters: ref Vec[String],
 	mut out: Vec[CheckFinding],
@@ -186,7 +186,7 @@ fn mut_from_names(
 }
 
 /// `NK1335`'s words for a `from` that names no parameter.
-fn result_from_unknown(function: ref String, named: ref String) -> String {
+fn result_from_unknown(function: String, named: String) -> String {
 	return f"`{function}` writes `from {named}`, but `{named}` is no parameter of `{function}`."
 }
 

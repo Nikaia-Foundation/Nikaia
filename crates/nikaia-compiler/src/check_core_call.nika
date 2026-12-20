@@ -11,7 +11,7 @@
 use std::collections
 
 /// A type by its bare name.
-fn check_core_call_named(name: ref String) -> Ty {
+fn check_core_call_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
@@ -29,7 +29,7 @@ fn check_core_call_joined(
 
 /// The names this language offers as types of its own, which a path may
 /// start with (`OFFERED`).
-fn check_core_call_offered(head: ref String) -> bool {
+fn check_core_call_offered(head: String) -> bool {
 	return head == "i32"
 		|| head == "i64"
 		|| head == "u8"
@@ -111,7 +111,7 @@ fn check_core_call_free_callee(world: ref CheckWorld, func: ref Expr) -> String?
 }
 
 /// What a declared function says about taking a lock.
-fn check_core_call_holds(world: ref CheckWorld, name: ref String) -> Lock {
+fn check_core_call_holds(world: ref CheckWorld, name: String) -> Lock {
 	if world.own.functions.contains_key(name) {
 		let contract = world.own.functions[name] ?? return Lock::No
 		return contract.touches_a_lock.clone()
@@ -124,7 +124,7 @@ fn check_core_call_holds(world: ref CheckWorld, name: ref String) -> Lock {
 }
 
 /// `Op::Plus` names a variant of an enum declared here: the enum's name.
-fn check_core_call_variant(state: ref CheckState, name: ref String) -> String? {
+fn check_core_call_variant(state: ref CheckState, name: String) -> String? {
 	if !name.contains("::") {
 		return null
 	}
@@ -138,7 +138,7 @@ fn check_core_call_variant(state: ref CheckState, name: ref String) -> String? {
 }
 
 /// What comes before the last `::`, or the whole name.
-fn check_core_call_owner(name: ref String) -> String {
+fn check_core_call_owner(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	if parts.len() < 2 {
 		return name.clone()
@@ -187,7 +187,7 @@ fn check_core_call_lent(
 	args: ref Vec[Expr],
 	params: ref Vec[Ty],
 	found: ref Vec[Ty],
-	name: ref String,
+	name: String,
 	span: ref Span,
 ) sync {
 	// **Code takes as many arguments as its type says** (Part I 5.4 C,
@@ -247,7 +247,7 @@ fn check_core_call_kept_by_code(
 	given: ref Expr,
 	found: ref Ty,
 	want: ref Ty,
-	name: ref String,
+	name: String,
 	nth: i64,
 	span: ref Span,
 ) sync {
@@ -301,7 +301,7 @@ fn check_core_call_kept[H: CheckHost](
 	host: ref H,
 	func: ref Expr,
 	args: ref Vec[Expr],
-	name: ref String,
+	name: String,
 	params: ref Vec[Ty],
 	gives: Ty,
 	is_sync: bool,
@@ -364,7 +364,7 @@ fn check_core_call_mut_args(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	callee: ref FnContract?,
-	seen: ref String,
+	seen: String,
 	args: ref Vec[Expr],
 ) sync {
 	let contract: ref FnContract = callee ?? return
@@ -391,7 +391,7 @@ fn check_core_call_code_args(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	callee: ref FnContract?,
-	seen: ref String,
+	seen: String,
 	args: ref Vec[Expr],
 	span: ref Span,
 ) sync {
@@ -476,7 +476,7 @@ fn check_core_call_std_code_args(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	callee: ref FnContract?,
-	key: ref String,
+	key: String,
 	args: ref Vec[Expr],
 	parallel: bool,
 	span: ref Span,
@@ -534,7 +534,7 @@ fn check_core_call_std_code_args(
 
 // **A parameter of the function walked, not a `let` that hides one**: code
 // a `let` binds is handed as other code is, never as a parameter lent on.
-fn check_core_call_a_parameter(state: ref CheckState, name: ref String) -> bool sync {
+fn check_core_call_a_parameter(state: ref CheckState, name: String) -> bool sync {
 	let local: CheckLocal = state.binding(name) ?? return false
 	let written: CheckImmutable = local.without_mut ?? return false
 	return match written.kind {
@@ -549,7 +549,7 @@ fn check_core_call_mut_place(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	arg: ref Expr,
-	place: ref String,
+	place: String,
 ) sync {
 	match arg {
 		Expr::Variable(bound, _) => {
@@ -572,8 +572,8 @@ fn check_core_call_mut_place(
 // Whether `name` is a parameter of code of the function `current`.
 fn check_core_call_a_param_of(
 	world: ref CheckWorld,
-	current: ref String,
-	name: ref String,
+	current: String,
+	name: String,
 ) -> bool {
 	let contract = world.own.functions[current] ?? return false
 	let signature: ref Signature = contract.signature ?? return false
@@ -727,7 +727,7 @@ fn check_core_call_from_newly[H: CheckHost](
 // library's, into `set` (as the inference reads `free`).
 fn check_core_call_set_into(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	mut set: collections::BTreeSet[String],
 ) {
 	// A parameter of code handed on: what its place settled to.
@@ -753,7 +753,7 @@ fn check_core_call_feed_params[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
+	key: String,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	frame: ref CheckStoredCode,
@@ -781,7 +781,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	args: ref Vec[Expr],
-	name: ref String,
+	name: String,
 	span: ref Span,
 ) -> Ty sync {
 	let parts: Vec[Ty] = state.variant_parts[name]?.clone() ?? []
@@ -854,7 +854,7 @@ fn check_core_call_unresolved[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	func: ref Expr,
-	name: ref String,
+	name: String,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 	config: ref Vec[ConfigArg],
@@ -959,7 +959,7 @@ fn check_core_call_unresolved[H: CheckHost](
 fn check_core_call_rust_owner(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	span: ref Span,
@@ -1026,7 +1026,7 @@ fn check_core_call_rust_owner(
 fn check_core_call_a_method_by_its_path(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	span: ref Span,
@@ -1065,8 +1065,8 @@ fn check_core_call_described[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: ref String,
-	key: ref String,
+	name: String,
+	key: String,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -1169,10 +1169,10 @@ fn check_core_call_described[H: CheckHost](
 fn check_core_call_copied_whole(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
-	name: ref String,
+	name: String,
 	span: ref Span,
 ) sync {
 	if state.reading_only {
@@ -1199,7 +1199,7 @@ fn check_core_call_copied_whole(
 				continue
 			}
 			let place = parts[1].clone()
-			let element = parts[2].clone()
+			let element = parts[2]
 			let at_given = check_span_at(world, given, span)
 			let mut help = f"Let `{name}` keep `{parameter}` (`keep {parameter}: …`) and hand it over itself: write `{place} = {parameter}` or `{place}.push({parameter})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed."
 			if element != "" {
@@ -1236,13 +1236,13 @@ fn check_core_call_made_for_the_call(given: ref Expr) -> bool {
 fn check_core_call_constant_in_a_loop(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	contract: ref FnContract,
 	func: ref Expr,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	result: ref Ty,
-	name: ref String,
+	name: String,
 	span: ref Span,
 ) sync {
 	if state.reading_only || state.flow.inside_a_comptime || state.repeats.is_empty() {
@@ -1538,7 +1538,7 @@ fn check_core_call_options_handed_over(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	contract: ref FnContract,
-	written: ref String,
+	written: String,
 	config: ref Vec[ConfigArg],
 	passed: ref Vec[(String, Ty)],
 	span: ref Span,
@@ -1563,7 +1563,7 @@ fn check_core_call_options_handed_over(
 fn check_core_call_moving_options(
 	state: ref CheckState,
 	contract: ref FnContract,
-	written: ref String,
+	written: String,
 	passed: ref Vec[(String, Ty)],
 ) -> Vec[(String, Ty)] sync {
 	let signature = contract.signature ?? return []
@@ -1605,7 +1605,7 @@ fn check_core_call_names(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	func: ref Expr,
-	name: ref String,
+	name: String,
 	args: ref Vec[Expr],
 	span: ref Span,
 ) sync {
@@ -1717,7 +1717,7 @@ fn check_core_folded_count(
 	return integer_as_count(known.value)
 }
 
-fn check_core_a_constructor_with_options(world: ref CheckWorld, name: ref String) -> bool sync {
+fn check_core_a_constructor_with_options(world: ref CheckWorld, name: String) -> bool sync {
 	let contract = world.library.functions.get(f"{name}::new") ?? return false
 	let signature = contract.signature ?? return false
 	return signature.config.len() > 0
@@ -1729,7 +1729,7 @@ fn check_core_a_constructor_with_options(world: ref CheckWorld, name: ref String
 /// (`process::run(within:)` stays an option).
 fn check_core_call_within_at(
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	config: ref Vec[ConfigArg],
 ) -> i64 sync {
 	if name.ends_with(")") {
@@ -1765,7 +1765,7 @@ fn check_core_call_named_call[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	func: ref Expr,
-	name: ref String,
+	name: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -2463,7 +2463,7 @@ fn check_core_call_filled[H: CheckHost](
 
 /// The type parameters of the function `name` this file declares, in the
 /// order written.
-fn check_core_call_type_parameters(world: ref CheckWorld, name: ref String) -> Vec[String] sync {
+fn check_core_call_type_parameters(world: ref CheckWorld, name: String) -> Vec[String] sync {
 	let mut found: Vec[String] = []
 	for item in world.here.items {
 		match item.node {
@@ -2528,7 +2528,7 @@ fn check_core_call_variables_in(ty: ref Ty, mut found: Vec[String]) sync {
 }
 
 /// Whether a value parameter's type names the type parameter `parameter`.
-fn check_core_call_param_names(signature: ref Signature, parameter: ref String) -> bool sync {
+fn check_core_call_param_names(signature: ref Signature, parameter: String) -> bool sync {
 	for param in signature.params {
 		if param.0 != "" && check_core_call_ty_names(param.1, parameter) {
 			return true
@@ -2537,7 +2537,7 @@ fn check_core_call_param_names(signature: ref Signature, parameter: ref String) 
 	return false
 }
 
-fn check_core_call_ty_names(ty: ref Ty, parameter: ref String) -> bool sync {
+fn check_core_call_ty_names(ty: ref Ty, parameter: String) -> bool sync {
 	return match ty {
 		Ty::Named { name, args, .. } => {
 			if name == parameter {

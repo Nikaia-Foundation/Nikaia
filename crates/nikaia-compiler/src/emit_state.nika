@@ -818,7 +818,7 @@ impl EmitState {
 	/// (ADR-prover-checks-v2 D14): its place goes into the table of sites,
 	/// with what was proved of it where the walk proved it. `kind` is
 	/// `index`, `cut` or `copy`.
-	fn check_index(ref self, mut out: EmitOut, base: ref Expr, kind: ref String) {
+	fn check_index(ref self, mut out: EmitOut, base: ref Expr, kind: String) {
 		if !self.bounds_tested {
 			return
 		}

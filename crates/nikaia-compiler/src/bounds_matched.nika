@@ -100,7 +100,7 @@ fn bm_matched(
 fn bm_bound(
 	words: ref winnow_grammar::InternerContext,
 	rules: ref collections::BTreeSet[String],
-	bound_name: ref String,
+	bound_name: String,
 	what: ref Pattern,
 	mut found: BmMatched,
 ) {

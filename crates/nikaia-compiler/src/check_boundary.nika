@@ -33,7 +33,7 @@ impl CheckState {
 	fn a_declared_name(
 		ref self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		args: ref Vec[Ty],
 		view: bool,
 	) -> String? sync {
@@ -55,8 +55,8 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		element: ref Ty,
-		open: ref String,
-		close: ref String,
+		open: String,
+		close: String,
 	) -> String? sync {
 		let mut written = rust_constant_type(world.library, element)
 		if written == null {
@@ -125,7 +125,7 @@ impl CheckState {
 	/// like any other and is measured like one.
 	fn a_count_at_the_boundary(
 		ref self,
-		written: ref String,
+		written: String,
 		want: ref Ty,
 		found: ref Ty,
 	) -> bool sync {
@@ -147,7 +147,7 @@ impl CheckState {
 	/// Whether every method this name may be takes its receiver as a view and
 	/// changes nothing: a call that only reads what it is called on. A name
 	/// nothing describes is claimed nothing about (Part III C.4).
-	fn only_reads_its_receiver(ref self, world: ref CheckWorld, method: ref String) -> bool sync {
+	fn only_reads_its_receiver(ref self, world: ref CheckWorld, method: String) -> bool sync {
 		let mut candidates: Vec[FnContract] = []
 		for key in ledger_candidates(world.own, world.own_methods, method) {
 			candidates.push(world.own.functions[key]?.clone() ?? FnContract::empty())
@@ -189,7 +189,7 @@ impl CheckState {
 		}
 	}
 
-	fn a_payloadless_enum(ref self, name: ref String) -> bool sync {
+	fn a_payloadless_enum(ref self, name: String) -> bool sync {
 		if !self.enums.contains_key(name) {
 			return false
 		}
@@ -199,7 +199,7 @@ impl CheckState {
 		return parts.len() == 0
 	}
 
-	fn a_ledger_enum_holds_nothing(ref self, name: ref String) -> bool sync {
+	fn a_ledger_enum_holds_nothing(ref self, name: String) -> bool sync {
 		let variants = self.enums[name] ?? return true
 		for variant in variants {
 			let key = f"{name}::{variant}"
@@ -533,7 +533,7 @@ impl CheckState {
 	}
 
 	/// A parameter written `ref` that holds a list: `ns` of `ns: ref Vec[N]`.
-	fn a_lent_list_parameter(ref self, name: ref String) -> bool sync {
+	fn a_lent_list_parameter(ref self, name: String) -> bool sync {
 		let found = self.binding(name) ?? return false
 		let held = found.without_mut ?? return false
 		if held.kind != CheckKind::Parameter {
@@ -607,7 +607,7 @@ fn element_of(ty: ref Ty) -> Ty sync {
 /// **The parameters a function of this file writes its result `from`**
 /// (ADR-views-v5 D8), found by the ledger's key: `name`, or `Owner::name` for
 /// a method. None where it writes no `from`.
-fn written_from_of(world: ref CheckWorld, key: ref String) -> Vec[String] sync {
+fn written_from_of(world: ref CheckWorld, key: String) -> Vec[String] sync {
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name, ret_from, .. } => {
@@ -622,7 +622,7 @@ fn written_from_of(world: ref CheckWorld, key: ref String) -> Vec[String] sync {
 				for method in methods {
 					match method.node {
 						Item::Fn { name, ret_from, .. } => {
-							if written_from_names(world, name, owner.clone(), key) {
+							if written_from_names(world, name, owner, key) {
 								return ret_from.iter().map(fn(source) {
 									world.words.resolve(source).clone()
 								}).collect()
@@ -644,7 +644,7 @@ fn written_from_names(
 	world: ref CheckWorld,
 	name: winnow_grammar::Symbol?,
 	owner: String?,
-	key: ref String,
+	key: String,
 ) -> bool sync {
 	let symbol = name ?? return false
 	let own = world.words.resolve(symbol).clone()

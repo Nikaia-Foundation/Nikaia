@@ -864,8 +864,8 @@ impl EmitState {
                     }
                     emit_seeds_pinned(world.words, body, &walk.returned_names, &mut walk.pinned_values);
                 }
-                let mut vis: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                if nikaia_std::index::or(owner_bridged, || false) || is_public || self.every_item_public && !answers_a_trait { vis = String::from("pub "); }
+                let mut vis: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                if nikaia_std::index::or(owner_bridged, || false) || is_public || self.every_item_public && !answers_a_trait { vis = "pub "; }
                 let mut emitted: String = escaped_name(&own_name); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 if depth == 0 && own_name == "main" && self.user_main(world).is_some() { emitted = String::from("__nikaia_main"); }
                 let mut copy = false;
@@ -889,8 +889,8 @@ impl EmitState {
                 if emitted == "__nikaia_main" { host.set_main_params(&params); }
                 let mut declared_pausing = false;
                 if has_declared_by && !is_bridged { declared_pausing = self.emit_fn_declared_pausing(&format!("{}::{}", declared_by, own_name)); }
-                let mut pausing: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
-                if call_pauses(&self.own_contracts, &key) || declared_pausing || self.lambda_decides(&key) { pausing = String::from("async "); }
+                let mut pausing: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                if call_pauses(&self.own_contracts, &key) || declared_pausing || self.lambda_decides(&key) { pausing = "async "; }
                 let only_in_tests = emit_fn_only_in_tests(world.words, &written.attributes);
                 if only_in_tests {
                     out.push("#[cfg(test)]\n");
@@ -973,7 +973,7 @@ impl EmitState {
                     forwarded.push_in(String::from("__here"), nikaia_std::block::place::Block);
                     out.push("#[allow(dead_code)]\n");
                     out.push(&pad);
-                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &signed, &ret));
+                    out.push(&emit_fn_signature(vis, pausing, &emitted, &declared, &signed, &ret));
                     out.push(&format!("{{ nikaia_std::block::here(move |__here| {}__here({})) }}\n{}", emitted, nikaia_std::block::Text::from(forwarded.join(", ")), pad));
                     let mut handed = signed.copy_owned();
                     handed.push(String::from("__here: &nikaia_std::block::Block"));
@@ -981,10 +981,10 @@ impl EmitState {
                         out.push("#[allow(clippy::too_many_arguments)]\n");
                         out.push(&pad);
                     }
-                    out.push(&emit_fn_signature("", &pausing, &format!("{}__here", emitted), &declared, &handed, &ret));
+                    out.push(&emit_fn_signature("", pausing, &format!("{}__here", emitted), &declared, &handed, &ret));
                     walk.here_block = true;
                 } else {
-                    out.push(&emit_fn_signature(&vis, &pausing, &emitted, &declared, &signed, &ret));
+                    out.push(&emit_fn_signature(vis, pausing, &emitted, &declared, &signed, &ret));
                     walk.here_block = false;
                 }
                 if !checks.is_empty() && copy || value_lets != "" {
@@ -1005,7 +1005,7 @@ impl EmitState {
                 match (settle).copied() {
                     Some(failing) => {
                         let mut inner = EmitOut::empty();
-                        self.emit_function_grouped(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?;
+                        self.emit_function_grouped(world, walk, &mut inner, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, pausing)?;
                         let mut settle_fn: String = String::from("nikaia_std::cleanup::settle_with");
                         let mut rest: &'static str = "_, _";
                         if failing {
@@ -1025,7 +1025,7 @@ impl EmitState {
                             out.push(&format!(", &{}){} }}", rust_string(origin), awaits));
                         } else { out.push(&format!("){} }}", awaits)); }
                     },
-                    None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, &pausing)?; },
+                    None => { self.emit_function_grouped(world, walk, out, host, body, depth, throws_, returns_value, &awaited, &key, &channel, &ret, &returned, pausing)?; },
                 }
                 walk.unpinned = outer_unpinned;
                 walk.returned_names = outer_returned;

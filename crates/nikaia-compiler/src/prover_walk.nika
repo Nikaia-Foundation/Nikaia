@@ -413,8 +413,8 @@ fn prover_action(
 fn prover_action_number(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	name: ref String,
-	ty: ref String,
+	name: String,
+	ty: String,
 ) {
 	scope.ints.insert(name.clone())
 	if ty.starts_with("u") {
@@ -1616,7 +1616,7 @@ fn prover_stmt(
 fn prover_private_fields(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	ty: ref String,
+	ty: String,
 ) -> collections::BTreeSet[String] {
 	let mut hidden: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -1645,7 +1645,7 @@ fn prover_private_fields(
 fn prover_resumable(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	target: ref String,
+	target: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> ProverResumable? {
@@ -1721,7 +1721,7 @@ fn prover_len_value(body: ref Block, words: ref winnow_grammar::InternerContext)
 /// `resumes(…)` names** (ADR-iterator-v2 D9): a variant named, or one of a
 /// type named. A value the text does not tell - a binding, a call's result -
 /// may be one, so it counts as one: `resumes` is never believed unproved.
-fn prover_resumed_error(written: ref String, names: ref Vec[String]) -> bool sync {
+fn prover_resumed_error(written: String, names: ref Vec[String]) -> bool sync {
 	let mut head = written.clone()
 	for stop in ["(", " ", "{"] {
 		let at = head.find(stop) ?? continue
@@ -1828,8 +1828,8 @@ fn prover_resumed_throw(
 fn prover_resumed_refused(
 	mut walk: ProverWalk,
 	resumable: ref ProverResumable,
-	written: ref String,
-	unproved: ref String,
+	written: String,
+	unproved: String,
 	span: Span,
 ) {
 	let clause = resumable.names.join(", ")
@@ -1857,8 +1857,8 @@ fn prover_parameter_fields(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
 	mut params: collections::BTreeSet[String],
-	name: ref String,
-	ty: ref String,
+	name: String,
+	ty: String,
 	entered: bool,
 	stays: ref Block?,
 	program: ref Program,
@@ -1898,7 +1898,7 @@ fn prover_parameter_fields(
 fn prover_kept_lengths(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	ty: ref String,
+	ty: String,
 	body: ref Block,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -1936,8 +1936,8 @@ fn prover_dependency_fields(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
 	mut params: collections::BTreeSet[String],
-	name: ref String,
-	ty: ref String,
+	name: String,
+	ty: String,
 	stays: ref Block?,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -1980,9 +1980,9 @@ fn prover_parameter_path(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
 	mut params: collections::BTreeSet[String],
-	name: ref String,
-	field: ref String,
-	field_ty: ref String,
+	name: String,
+	field: String,
+	field_ty: String,
 	plain: bool,
 	entered: bool,
 	stays: ref Block?,
@@ -2158,7 +2158,7 @@ fn prover_built_literal(value: ref Expr, words: ref winnow_grammar::InternerCont
 fn prover_literal_fields(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	name: ref String,
+	name: String,
 	fields: ref Vec[FieldInit],
 	words: ref winnow_grammar::InternerContext,
 ) {
@@ -2211,7 +2211,7 @@ fn prover_field_value(
 	mut walk: ProverWalk,
 	scope: ref ProverScope,
 	value: ref Expr?,
-	field_name: ref String,
+	field_name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
 	if value == null {
@@ -2233,7 +2233,7 @@ fn prover_field_value(
 /// The list a field is given by name, or by the same name.
 fn prover_field_list(
 	value: ref Expr?,
-	field_name: ref String,
+	field_name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> String? {
 	if value == null {
@@ -2636,7 +2636,7 @@ fn prover_let(
 fn prover_result_fields(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	name: ref String,
+	name: String,
 	ty: ref Type?,
 	span: Span,
 	program: ref Program,
@@ -2663,7 +2663,7 @@ fn prover_result_fields(
 /// another value, `a ?? b ?? continue`, knows nothing.
 fn prover_found_value(
 	mut walk: ProverWalk,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -2714,7 +2714,7 @@ fn prover_found_value(
 /// that reads what the call does not give is left out.
 fn prover_found_facts(
 	mut walk: ProverWalk,
-	name: ref String,
+	name: String,
 	found: ref Expr,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -2794,7 +2794,7 @@ fn prover_found_facts(
 /// of `if a.len() < b.len() { a.len() } else { b.len() }` is below both.
 fn prover_chosen_value(
 	mut walk: ProverWalk,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -2862,7 +2862,7 @@ fn prover_chosen_value(
 /// `result.len() >= 1`, so `parts[parts.len() - 1]` is in bounds.
 fn prover_collected_parts(
 	mut walk: ProverWalk,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -3341,10 +3341,10 @@ fn prover_pinned_value(
 /// theirs. Nothing where the callee has no summary.
 fn prover_summed(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	written: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	bound: ref String,
+	bound: String,
 	scope: ref ProverScope,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -3409,7 +3409,7 @@ fn prover_summed(
 fn prover_summed_function(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	callee: ref String,
+	callee: String,
 ) -> FreeFunction? {
 	let free = free_function(program, words, callee)
 	if free != null {
@@ -3755,7 +3755,7 @@ fn prover_carry_fills(mut scope: ProverScope, fills: ref collections::BTreeMap[S
 fn prover_whole_element(
 	mut walk: ProverWalk,
 	mut inner: ProverScope,
-	name: ref String,
+	name: String,
 	unsigned: bool,
 ) {
 	inner.ints.insert(name.clone())
@@ -5075,7 +5075,7 @@ fn prover_condition_parts(
 /// pinned where the value shows it (`prover_null_fact`).
 fn prover_null_bound(
 	mut walk: ProverWalk,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -5095,7 +5095,7 @@ fn prover_null_bound(
 /// branch under its condition. Nothing where the value does not show it.
 fn prover_null_fact(
 	mut walk: ProverWalk,
-	flag: ref String,
+	flag: String,
 	value: ref Expr,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -5158,7 +5158,7 @@ fn prover_null_fact(
 
 fn prover_bind_condition(
 	mut walk: ProverWalk,
-	n: ref String,
+	n: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -6064,7 +6064,7 @@ fn prover_side(
 	dropped: ref collections::BTreeSet[String],
 	earlier: ref collections::BTreeMap[String, String],
 	assigns: ref collections::BTreeSet[String],
-	tag: ref String,
+	tag: String,
 ) -> i64 sync {
 	let mut parts: Vec[i64] = []
 	for fact in side.with_history() {
@@ -6334,7 +6334,7 @@ fn prover_indexed_lists(
 fn prover_reshaped_in(
 	mut walk: ProverWalk,
 	expr: ref Expr,
-	list: ref String,
+	list: String,
 	changed: bool,
 	words: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -7760,7 +7760,7 @@ fn prover_outside_index(
 /// through (`project_check_let_raw_sinks_through`).
 fn prover_raw_sink(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: Span,
@@ -8128,7 +8128,7 @@ fn prover_raw_sink(
 /// function called.
 fn raw_sink_through(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: Span,
@@ -8342,9 +8342,9 @@ fn raw_sink_through(
 /// parameter of the caller is carried on as the same sink.
 fn raw_sink_element_through(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	sink: ref ParamSink,
-	shown: ref String,
+	shown: String,
 	arg: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
@@ -8425,7 +8425,7 @@ fn raw_sink_element_through(
 fn raw_sink_root_through(
 	mut walk: ProverWalk,
 	sink: ref ParamSink,
-	shown: ref String,
+	shown: String,
 	written: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
@@ -8512,7 +8512,7 @@ fn raw_sink_root_through(
 /// Whether the `i`th argument of the `std` file operation `callee` stands
 /// at its parameter `root`, or `from_root` / `to_root` of a call on two roots
 /// (ADR-raw-sinks-1 D11, #2591; ADR-platform-layer-v1 D4).
-fn raw_sink_root_param(callee: ref String, i: i64, library: ref Ledger) -> bool {
+fn raw_sink_root_param(callee: String, i: i64, library: ref Ledger) -> bool {
 	let contract = library.functions[callee] ?? return false
 	let signature = contract.signature ?? return false
 	if i < 0 || i >= signature.params.len() {
@@ -8525,7 +8525,7 @@ fn raw_sink_root_param(callee: ref String, i: i64, library: ref Ledger) -> bool 
 /// (ADR-platform-layer-v1 D4): a call on two names with two roots
 /// (`fs::copy_between(from, from_root, to, to_root)`) pairs each root with
 /// the name just before it; every other call has one root after its names.
-fn raw_sink_first_name(callee: ref String, i: i64) -> i64 {
+fn raw_sink_first_name(callee: String, i: i64) -> i64 {
 	if callee == "fs::copy_between" && i > 0 {
 		return i - 1
 	}
@@ -8636,7 +8636,7 @@ fn raw_sink_checked_part(
 	whole: ref Expr,
 	check: i64,
 	checked: bool,
-	note: ref String,
+	note: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -8723,8 +8723,8 @@ fn raw_sink_option_checked(walk: ref ProverWalk, at: ref ProverWhere) -> bool {
 /// where it runs rather than as the whole list at the call (#3353).
 fn raw_sink_carried_param(
 	mut walk: ProverWalk,
-	guard: ref String,
-	kind: ref String,
+	guard: String,
+	kind: String,
 	part: ref Expr,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -8770,7 +8770,7 @@ fn raw_sink_carried_param(
 /// puts in too, so it is left out; an element a `for` binds stands for
 /// each element, and the whole list is checked (`ProverScope::carried_each`).
 fn raw_sink_picked_element(
-	kind: ref String,
+	kind: String,
 	text: bool,
 	part: ref Expr,
 	scope: ref ProverScope,
@@ -8816,9 +8816,9 @@ pub fn raw_sink_unchecked_notes() -> Vec[String] sync {
 fn raw_sink_stated_findings(
 	mut walk: ProverWalk,
 	before: i64,
-	callee: ref String,
-	param: ref String,
-	guard: ref String,
+	callee: String,
+	param: String,
+	guard: String,
 ) {
 	let mut claim = f"`assert({guard}({param}))`"
 	if guard == "path" {
@@ -8972,7 +8972,7 @@ fn raw_sink_part(
 /// `NK1308`, not as a claim the call proves.
 fn raw_sink_unstated(
 	state: ref ProverState,
-	callee: ref String,
+	callee: String,
 	params: ref Vec[String],
 	claims: ref Vec[PreClaim],
 ) -> Vec[PreClaim] {
@@ -9003,9 +9003,9 @@ fn raw_sink_unstated(
 fn raw_sink_stated(
 	state: ref ProverState,
 	at: ref ProverWhere,
-	guard: ref String,
+	guard: String,
 	part: ref Expr,
-	from: ref String,
+	from: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	if (raw_sink_name(part, words) ?? "") != from {
@@ -9025,7 +9025,7 @@ fn raw_sink_stated(
 
 /// Whether `written`, a claim as written, is the guard's predicate of the
 /// parameter `from` (`raw_sink_stated`).
-fn raw_sink_states_guard(guard: ref String, written: ref String, from: ref String) -> bool sync {
+fn raw_sink_states_guard(guard: String, written: String, from: String) -> bool sync {
 	if guard == "" {
 		return false
 	}
@@ -9056,7 +9056,7 @@ fn carried_param(
 /// `path::is_component` or `path::is_below`) proves `part` here.
 fn raw_sink_passes(
 	mut walk: ProverWalk,
-	guard: ref String,
+	guard: String,
 	part: ref Expr,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -9135,7 +9135,7 @@ fn raw_sink_root_path(part: ref Expr, words: ref winnow_grammar::InternerContext
 fn raw_sink_finding(
 	mut walk: ProverWalk,
 	sink: ref ParamSink,
-	shown: ref String,
+	shown: String,
 	part: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
@@ -9245,7 +9245,7 @@ fn raw_sink_literal_items(value: ref Expr) -> Vec[ref Expr]? {
 fn raw_sink_options(
 	mut walk: ProverWalk,
 	list: ref Expr,
-	through: ref String,
+	through: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9357,7 +9357,7 @@ fn raw_sink_options(
 fn raw_sink_option_items(
 	mut walk: ProverWalk,
 	items: ref Vec[Expr],
-	through: ref String,
+	through: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9603,7 +9603,7 @@ fn raw_sink_option_judged(
 
 /// The methods that only read the text or list they are called on: any other
 /// may change it in place.
-fn mut_scan_reading(method: ref String) -> bool {
+fn mut_scan_reading(method: String) -> bool {
 	return method == "clone"
 		|| method == "len"
 		|| method == "is_empty"
@@ -9625,7 +9625,7 @@ fn mut_scan_reading(method: ref String) -> bool {
 		|| method == "iter"
 }
 
-fn mut_scan_bind(mut scan: MutScan, name: ref String) {
+fn mut_scan_bind(mut scan: MutScan, name: String) {
 	let count = scan.lets[name] ?? 0
 	scan.lets.insert(name.clone(), count + 1)
 }
@@ -9943,7 +9943,7 @@ fn mut_scan_block(mut scan: MutScan, block: ref Block, words: ref winnow_grammar
 /// caller's argument answers for it.
 fn raw_sink_mut_starts(
 	mut walk: ProverWalk,
-	key: ref String,
+	key: String,
 	body: ref Block,
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
@@ -10036,7 +10036,7 @@ fn raw_sink_mut_judge(
 /// lent to a `mut` parameter nor named as a parameter, and what judging them
 /// needs.
 fn mut_plan_of(
-	key: ref String,
+	key: String,
 	body: ref Block,
 	args: ref Vec[FnArg],
 	config: ref Vec[ConfigParam],
@@ -10146,7 +10146,7 @@ fn mut_plan_of(
 fn mut_starts_judged(
 	walk: ref ProverWalk,
 	scan: ref MutScan,
-	name: ref String,
+	name: String,
 	params: ref collections::BTreeSet[String],
 	taken: ref collections::BTreeSet[String],
 	mut visiting: collections::BTreeSet[String],
@@ -10179,7 +10179,7 @@ fn mut_starts_judged(
 fn mut_start_judged(
 	walk: ref ProverWalk,
 	scan: ref MutScan,
-	own: ref String,
+	own: String,
 	value: ref Expr,
 	params: ref collections::BTreeSet[String],
 	taken: ref collections::BTreeSet[String],
@@ -10484,7 +10484,7 @@ fn raw_sink_option_list(
 /// judged at `process::run` (D18 item 3, #3131).
 fn raw_sink_option_pushed(
 	mut walk: ProverWalk,
-	list: ref String,
+	list: String,
 	item: ref Expr,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -10590,7 +10590,7 @@ fn raw_sink_worded_call(
 /// a number, a float (#2634), which proves a raw sink's part as a whole
 /// number does (ADR-raw-sinks-1 D2).
 fn raw_sink_few_words(
-	ty: ref String,
+	ty: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -10638,7 +10638,7 @@ fn prover_let_few_words(
 fn raw_sink_guarded(
 	mut walk: ProverWalk,
 	part: ref Expr,
-	predicate: ref String,
+	predicate: String,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
@@ -10662,8 +10662,8 @@ fn raw_sink_guarded(
 fn raw_sink_path_finding(
 	mut walk: ProverWalk,
 	part: ref Expr,
-	sink: ref String,
-	operation: ref String,
+	sink: String,
+	operation: String,
 	root_part: bool,
 	span: Span,
 	scope: ref ProverScope,
@@ -10717,7 +10717,7 @@ fn raw_sink_path_finding(
 /// `args`, `stdin`, `env`, `request`, `file`, `process` or `network`, by the
 /// module of the `std` call the value came from; empty where the walk does
 /// not know it, which only `true` admits.
-fn raw_sink_source_class(source: ref String) -> String {
+fn raw_sink_source_class(source: String) -> String {
 	if source.starts_with("cli::") {
 		return "args"
 	}
@@ -10745,7 +10745,7 @@ fn raw_sink_source_class(source: ref String) -> String {
 /// **The operation a path of an `fs` call is opened for** (ADR-raw-sinks-1
 /// D15), the `j`th argument of `callee`: `read`, `write` or `remove`.
 fn raw_sink_operation(
-	callee: ref String,
+	callee: String,
 	j: i64,
 	config: ref Vec[ConfigArg],
 	words: ref winnow_grammar::InternerContext,
@@ -11022,8 +11022,8 @@ fn prover_outside_record(
 	mut walk: ProverWalk,
 	span: Span,
 	written: String,
-	name: ref String,
-	source: ref String?,
+	name: String,
+	source: String?,
 	guard: (i64, String)?,
 	proved: bool,
 	operation: bool,
@@ -11430,7 +11430,7 @@ fn prover_i64_refuted_check(
 /// **A whole-number type's true ends**, for a refutation (#1810): an
 /// `i64`'s both, a `u64`'s only its low end, which the solver, counting in
 /// `i64`, can state; every other type's as `prover_stated_range` has them.
-fn prover_type_range(ty: ref String) -> (i64, i64?)? sync {
+fn prover_type_range(ty: String) -> (i64, i64?)? sync {
 	return match ty {
 		"i64" => (-9223372036854775807 - 1, 9223372036854775807),
 		"u64" => (0, null),
@@ -11444,7 +11444,7 @@ fn prover_type_range(ty: ref String) -> (i64, i64?)? sync {
 /// ADR-prover-refusals-v1 D13 step 2, #1810) - a goal within it implies the type's, and
 /// its constants leave the solver room. `prover_proof_window` names which
 /// ranges are such a window.
-fn prover_stated_range(ty: ref String) -> (i64, i64?)? sync {
+fn prover_stated_range(ty: String) -> (i64, i64?)? sync {
 	return match ty {
 		"i32" => (-2147483648, 2147483647),
 		"u8" => (0, 255),
@@ -11458,7 +11458,7 @@ fn prover_stated_range(ty: ref String) -> (i64, i64?)? sync {
 /// **The window `prover_stated_range` gives `ty`, written**, where its range
 /// is one and not the type's true ends (#1810): `±2^62` for an `i64`,
 /// `0..2^62` for a `u64`, "" for every other type.
-fn prover_proof_window(ty: ref String) -> String sync {
+fn prover_proof_window(ty: String) -> String sync {
 	return match ty {
 		"i64" => "±2^62",
 		"u64" => "0..2^62",
@@ -12376,7 +12376,7 @@ fn prover_pointed_in(stmt: ref Stmt, words: ref winnow_grammar::InternerContext)
 /// checks nobody writes in its body (ADR-prover-refusals-v1 D2): one diagnostic per call.
 fn prover_a_call(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	call: i64,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
@@ -12533,7 +12533,7 @@ fn prover_reads_a_call(expr: ref Expr, words: ref winnow_grammar::InternerContex
 /// what the call shows of it.
 fn prover_call_precondition(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	call: i64,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
@@ -12639,7 +12639,7 @@ fn prover_call_precondition(
 /// **Whether `key` is an entry of the program's own package** (#3272): a
 /// free function, or a method of a type the package declares; a
 /// dependency's entries are qualified with its name (ADR-286 D1).
-fn prover_same_package(own: ref Ledger, key: ref String) -> bool {
+fn prover_same_package(own: ref Ledger, key: String) -> bool {
 	let cut = key.rfind("::") ?? return true
 	let owner = key.before(cut.start)
 	return !owner.contains("::") && own.types.contains_key(owner)
@@ -12887,7 +12887,7 @@ fn prover_a_call_on(
 /// as there, a claim of the program at the call, keyed by `call`.
 fn prover_std_method_call(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	call: i64,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
@@ -12928,7 +12928,7 @@ fn prover_std_method_call(
 /// call.
 fn prover_unwritten_call(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	params: ref Vec[String],
 	args: ref Vec[Expr],
 	span: Span,
@@ -12960,7 +12960,7 @@ fn prover_unwritten_call(
 /// also a claim of its own, held and listed as an `assert` is (#1003).
 fn prover_record_call(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	params: ref Vec[String],
 	claims: ref Vec[PreClaim],
 	args: ref Vec[Expr],
@@ -13021,7 +13021,7 @@ fn prover_record_call(
 /// (ADR-369 D1, ADR-269 D18): `null` for a type this program declares, whose
 /// own rule's rewrite checks it (`type_rules`), and for one with no rule.
 fn prover_ruled_type(
-	owner: ref String,
+	owner: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
@@ -13050,7 +13050,7 @@ fn prover_ruled_type(
 /// Only a `with` copy asks it (#4054): the program's own literals are checked
 /// by the rewrite of `type_rules`, which cannot see a copy's type.
 fn prover_own_ruled_type(
-	owner: ref String,
+	owner: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> TypeContract? {
@@ -13083,7 +13083,7 @@ fn prover_own_ruled_type(
 
 /// The claim and the `message:` of a published rule,
 /// `assert(claim; message: "…")`; the message only where it is text.
-fn prover_rule_parts(rule: ref String) -> (String, String?) {
+fn prover_rule_parts(rule: String) -> (String, String?) {
 	let mut inner = rule.clone()
 	if rule.starts_with("assert(") && rule.ends_with(")") {
 		inner = (rule.strip_prefix("assert(") ?? "").clone()
@@ -13138,7 +13138,7 @@ fn prover_path_written(
 /// takes the name without `mut` (#3159), only lends what holds the path.
 fn prover_path_changed(
 	stmt: ref Stmt,
-	path: ref String,
+	path: String,
 	state: ref ProverState,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -13190,7 +13190,7 @@ fn prover_path_changed(
 fn prover_lends_receiver(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	callee: ref String,
+	callee: String,
 ) -> bool {
 	let cut = callee.rfind("::") ?? return false
 	let owner = callee.before(cut.start)
@@ -13326,7 +13326,7 @@ fn prover_paths_moved(
 /// Whether `stmt` reads the path `path` anywhere outside the blocks in it.
 fn prover_reads_path(
 	stmt: ref Stmt,
-	path: ref String,
+	path: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for expr in check_visit_stmt(stmt) {
@@ -13532,9 +13532,9 @@ fn prover_rule_literal(
 /// it at this point; `key` is the write's or the literal's node.
 fn prover_rule_kept(
 	mut walk: ProverWalk,
-	owner: ref String,
+	owner: String,
 	contract: ref TypeContract,
-	kind: ref String,
+	kind: String,
 	params: ref Vec[String],
 	args: ref Vec[Expr],
 	renamed: ref collections::BTreeMap[String, String],
@@ -13831,7 +13831,7 @@ fn prover_rule_changed_by_method(
 /// parameter of `callee` (`prover_rule_changed_lists`).
 fn prover_rule_changed_args(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	span: Span,
 	program: ref Program,
@@ -13878,7 +13878,7 @@ fn prover_rule_changed_args(
 fn prover_impl_mut_flags(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	callee: ref String,
+	callee: String,
 ) -> Vec[bool]? {
 	let cut = callee.rfind("::") ?? return null
 	let owner = callee.before(cut.start)
@@ -13915,7 +13915,7 @@ fn prover_impl_mut_flags(
 /// states with its signature; none where neither knows it.
 fn prover_mut_flags(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
@@ -14069,9 +14069,9 @@ pub fn prover_rule_reach_key(key: i64) -> (String, String) {
 /// rule's message and the type's name.
 fn prover_rule_check(
 	mut walk: ProverWalk,
-	owner: ref String,
-	claim: ref String,
-	message: ref String?,
+	owner: String,
+	claim: String,
+	message: String?,
 	term: i64,
 	on_value: ref collections::BTreeMap[String, i64],
 	escape: fn(ref String) -> String sync,
@@ -14099,7 +14099,7 @@ fn prover_rule_check(
 /// out, which only ever proves less.
 fn prover_foreign_contract(
 	mut walk: ProverWalk,
-	key: ref String,
+	key: String,
 	own: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> Foreign? {
@@ -14129,7 +14129,7 @@ fn prover_foreign_contract(
 /// proved (`NK1300`), as a `std` rule that does not read back is.
 fn prover_unread_foreign(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	own: ref Ledger,
 	foreign: ref Foreign,
 	call: i64,
@@ -14153,7 +14153,7 @@ fn prover_unread_foreign(
 /// reads of it.
 fn prover_std_requires(
 	mut walk: ProverWalk,
-	key: ref String,
+	key: String,
 	library: ref Ledger,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> Foreign? {
@@ -14178,8 +14178,8 @@ fn prover_std_requires(
 /// (ADR-381 D1, D5): `self.prop@.is_sorted()` of `self.is_sorted()`, where
 /// `owner`'s method is one of `std`'s properties; else `null`.
 fn prover_std_property_named(
-	text: ref String,
-	owner: ref String,
+	text: String,
+	owner: String,
 	properties: ref collections::BTreeSet[String],
 ) -> String? {
 	let called = text.strip_prefix("self.") ?? return null
@@ -14211,7 +14211,7 @@ fn prover_std_held(helds: ref Vec[ClaimHeld]) -> ClaimHeld {
 /// read back.
 fn prover_condition_term(
 	mut arena: logic::TermArena,
-	text: ref String,
+	text: String,
 	names: ref collections::BTreeSet[String],
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) -> i64 {
@@ -14226,10 +14226,10 @@ fn prover_condition_term(
 /// callee's own, or another package's ledger's.
 fn prover_postconditions_of(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	bound: ref String,
+	bound: String,
 	scope: ref ProverScope,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -14267,7 +14267,7 @@ fn prover_postconditions_of(
 /// Whether a function hands back a whole number.
 fn prover_returns_whole(
 	mut walk: ProverWalk,
-	callee: ref String,
+	callee: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
@@ -14488,7 +14488,7 @@ fn prover_properties_in(
 fn prover_property_facts(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	bound: ref String,
+	bound: String,
 	facts: ref Vec[i64],
 	call: String,
 ) {
@@ -14712,7 +14712,7 @@ fn prover_a_property_callee(
 fn prover_a_property(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	wanted: ref String,
+	wanted: String,
 ) -> bool {
 	for item in program.items {
 		match item.node {
@@ -14850,7 +14850,7 @@ fn prover_std_ensures_after(
 fn prover_a_method_property(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	wanted: ref String,
+	wanted: String,
 ) -> bool {
 	let mut found = false
 	for item in program.items {
@@ -14895,7 +14895,7 @@ fn prover_a_method_property(
 /// ADR-prover-walk-v1 D3): no call can be handed it to change.
 fn prover_property_changed(
 	stmt: ref Stmt,
-	base: ref String,
+	base: String,
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
@@ -14945,7 +14945,7 @@ fn prover_property_changed(
 /// "may change" for any callee it does not know).
 fn prover_elements_change(
 	stmt: ref Stmt,
-	base: ref String,
+	base: String,
 	state: ref ProverState,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -14962,7 +14962,7 @@ fn prover_elements_change(
 /// leaves as it was.
 fn prover_block_changes(
 	block: ref Block,
-	base: ref String,
+	base: String,
 	state: ref ProverState,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -14998,7 +14998,7 @@ fn prover_mut_params_ready(
 /// not take `mut` asked as a change of nothing.
 fn prover_changes_past_lends(
 	stmt: ref Stmt,
-	base: ref String,
+	base: String,
 	params: ref collections::BTreeMap[String, Vec[bool]],
 	code: ref collections::BTreeMap[String, Vec[bool]],
 	words: ref winnow_grammar::InternerContext,
@@ -15029,7 +15029,7 @@ fn prover_changes_past_lends(
 fn prover_changes_here(
 	expr: ref Expr,
 	seek: ref Seek,
-	base: ref String,
+	base: String,
 	params: ref collections::BTreeMap[String, Vec[bool]],
 	code: ref collections::BTreeMap[String, Vec[bool]],
 	words: ref winnow_grammar::InternerContext,
@@ -15064,7 +15064,7 @@ fn prover_changes_here(
 /// says.
 fn prover_condition_changes(
 	cond: ref Expr,
-	base: ref String,
+	base: String,
 	scope: ref ProverScope,
 	state: ref ProverState,
 	program: ref Program,
@@ -15243,7 +15243,7 @@ fn prover_variable_named(value: ref Expr?, words: ref winnow_grammar::InternerCo
 /// or cannot read the value, which then binds `x` again.
 fn prover_assigned(
 	mut walk: ProverWalk,
-	n: ref String,
+	n: String,
 	op: ref BinaryOp?,
 	value: ref Expr,
 	span: Span,
@@ -15302,7 +15302,7 @@ fn prover_assigned(
 /// value: the old one becomes a name of the history.
 fn prover_assign_term(
 	mut walk: ProverWalk,
-	n: ref String,
+	n: String,
 	term: i64,
 	span: Span,
 	mut scope: ProverScope,
@@ -15347,7 +15347,7 @@ fn prover_assign_term(
 }
 
 /// The number a fact `n == k` pins `n` to.
-fn prover_known_value(arena: ref logic::TermArena, facts: ref Vec[i64], n: ref String) -> i64? {
+fn prover_known_value(arena: ref logic::TermArena, facts: ref Vec[i64], n: String) -> i64? {
 	for fact in facts {
 		match arena.at(fact) {
 			logic::SolverTerm::Eq(a, b) => {
@@ -15641,7 +15641,7 @@ fn prover_loop_elements(
 /// repeated one's its count, a written `Vec`'s is unknown but not negative.
 fn prover_mutable_list(
 	mut walk: ProverWalk,
-	n: ref String,
+	n: String,
 	ty: ref Type?,
 	value: ref Expr,
 	mut scope: ProverScope,
@@ -15672,7 +15672,7 @@ fn prover_mutable_list(
 /// False where the value gives no length (a name too: the caller's rule).
 fn prover_list_length(
 	mut walk: ProverWalk,
-	n: ref String,
+	n: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -15753,7 +15753,7 @@ fn prover_follow_lengths(
 fn prover_list_given(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
-	list: ref String,
+	list: String,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -15815,7 +15815,7 @@ fn prover_condition_lengths(
 }
 
 /// `list`'s length unknown again, but not negative.
-fn prover_forget_length(mut walk: ProverWalk, list: ref String, mut scope: ProverScope) {
+fn prover_forget_length(mut walk: ProverWalk, list: String, mut scope: ProverScope) {
 	let length = length_of(list)
 	scope.rebind(walk.arena, length)
 	scope.has_length(walk.arena, list, null)
@@ -15826,7 +15826,7 @@ fn prover_forget_length(mut walk: ProverWalk, list: ref String, mut scope: Prove
 fn prover_length_set(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
-	list: ref String,
+	list: String,
 	span: Span,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -15910,7 +15910,7 @@ fn prover_length_set(
 /// to, as `prover_assigned` does: the new one then needs no earlier name.
 fn prover_pinned_old(
 	mut walk: ProverWalk,
-	n: ref String,
+	n: String,
 	term: i64,
 	scope: ref ProverScope,
 ) -> i64 {
@@ -16093,7 +16093,7 @@ fn prover_walked_length(
 /// problem reads (`loop_block`): not in the condition, and the list never
 /// bound again.
 fn prover_length_follows(
-	n: ref String,
+	n: String,
 	cond: ref Expr,
 	body: ref Block,
 	readers: ref collections::BTreeSet[String],
@@ -16111,7 +16111,7 @@ fn prover_length_follows(
 /// does a `mut` list parameter whose length is a name of the proof (#1375,
 /// #1385): the whole body keeps it, so the loop's element writes do too.
 fn prover_loop_keeps(
-	n: ref String,
+	n: String,
 	changed: ref collections::BTreeSet[String],
 	body: ref Block,
 	scope: ref ProverScope,
@@ -16123,7 +16123,7 @@ fn prover_loop_keeps(
 
 /// **A followed list's length a loop forgets** (#782) is still a length:
 /// never negative.
-fn prover_relength(mut walk: ProverWalk, n: ref String, mut scope: ProverScope) {
+fn prover_relength(mut walk: ProverWalk, n: String, mut scope: ProverScope) {
 	if n.ends_with(".len()") && scope.mutables.contains(n) {
 		scope.has_length(walk.arena, (n.strip_suffix(".len()") ?? "").clone(), null)
 	}
@@ -16233,7 +16233,7 @@ fn prover_typed_lambda(
 /// does not declare gives nothing.
 fn prover_typed_lambda_args(
 	mut walk: ProverWalk,
-	callee: ref String?,
+	callee: String?,
 	args: ref Vec[Expr],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -16264,7 +16264,7 @@ fn prover_typed_lambda_args(
 fn prover_declared_params(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	callee: ref String,
+	callee: String,
 ) -> Vec[FnArg]? {
 	let cut = callee.rfind("::")
 	for item in program.items {
@@ -16342,7 +16342,7 @@ fn prover_typed(ty: ref Type?, words: ref winnow_grammar::InternerContext, asked
 
 /// A function's name as `nikaia test` makes it from a `test` block:
 /// `__nikaia_test_` and a number.
-fn prover_a_test_function(name: ref String?) -> bool {
+fn prover_a_test_function(name: String?) -> bool {
 	let text = name ?? return false
 	let prefix = "__nikaia_test_"
 	if !text.starts_with(prefix) || text.bytes.len() == prefix.bytes.len() {
@@ -16359,7 +16359,7 @@ fn prover_a_test_function(name: ref String?) -> bool {
 
 fn prover_precondition_in(
 	map: ref collections::BTreeMap[String, Precondition],
-	callee: ref String,
+	callee: String,
 ) -> Precondition? {
 	let found = map[callee] ?? return null
 	return found.clone()
@@ -16367,7 +16367,7 @@ fn prover_precondition_in(
 
 fn prover_cached_foreign(
 	map: ref collections::BTreeMap[String, Foreign?],
-	key: ref String,
+	key: String,
 ) -> Foreign? {
 	let found = map[key] ?? return null
 	return found.clone()
@@ -16574,7 +16574,7 @@ fn prover_bit_range(
 /// constant is `prover_bit_range`'s.
 fn prover_and_of_terms(
 	mut walk: ProverWalk,
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	mut scope: ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -16664,7 +16664,7 @@ fn prover_loop_bits(
 fn prover_assigns_inside(
 	mut walk: ProverWalk,
 	block: ref Block,
-	name: ref String,
+	name: String,
 	bounds: ref ProverBits,
 	scope: ref ProverScope,
 	words: ref winnow_grammar::InternerContext,
@@ -17021,8 +17021,8 @@ fn prover_rule_bindings(
 /// `paths`, as `prover_path_changed` reads a change.
 fn prover_keeps_rule(
 	stmt: ref Stmt,
-	b: ref String,
-	owner: ref String,
+	b: String,
+	owner: String,
 	paths: ref Vec[String],
 	state: ref ProverState,
 	program: ref Program,
@@ -17073,7 +17073,7 @@ fn prover_keeps_rule(
 /// The fields and the rules' claims of the program's own type `owner`
 /// (ADR-369 D1); none for a type with no rule.
 fn prover_own_rules(
-	owner: ref String,
+	owner: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> (collections::BTreeSet[String], Vec[Expr]) {
@@ -17113,9 +17113,9 @@ fn prover_own_rules(
 fn prover_mutable_fields(
 	mut walk: ProverWalk,
 	mut scope: ProverScope,
-	name: ref String,
+	name: String,
 	ty: ref Type?,
-	literal: ref String?,
+	literal: String?,
 	span: Span,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,

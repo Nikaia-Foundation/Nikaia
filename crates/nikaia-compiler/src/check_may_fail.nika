@@ -7,7 +7,7 @@
 
 use std::collections
 
-fn check_is_fatal(ledger: ref Ledger, error: ref String) -> bool {
+fn check_is_fatal(ledger: ref Ledger, error: String) -> bool {
 	let types = ledger.implementations.get("Fatal") ?? return false
 	return types.contains(error)
 }
@@ -125,7 +125,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		key: ref String,
+		key: String,
 		contract: ref FnContract,
 		span: ref Span,
 	) sync {

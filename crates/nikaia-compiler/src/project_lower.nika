@@ -186,7 +186,7 @@ pub trait ProjectLowerHost {
 		theirs: ref Vec[String],
 	) -> String sync
 	/// `text` read as a ledger, `null` when it does not parse.
-	fn parse_ledger(ref self, text: ref String) -> Ledger? sync
+	fn parse_ledger(ref self, text: String) -> Ledger? sync
 }
 
 /// **One lowering**, its steps in order: the cache opened, the program's

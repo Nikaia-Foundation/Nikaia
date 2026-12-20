@@ -73,7 +73,7 @@ pub fn diagnostics_read_json(json: String) -> Vec[DiagnosticsRead] {
 			},
 		}
 		let primary = cargo_json_items(cargo_json_member(value, "spans")).iter().find(fn(span) {
-			cargo_json_bool(cargo_json_member(span.clone(), "is_primary")) ?? false
+			cargo_json_bool(cargo_json_member(span, "is_primary")) ?? false
 		})?.clone()
 		read.push(DiagnosticsRead {
 			level: cargo_json_text(cargo_json_member(value, "level")) ?? "",
@@ -87,8 +87,8 @@ pub fn diagnostics_read_json(json: String) -> Vec[DiagnosticsRead] {
 			span: Span { start: 0, end: 0 },
 			children: cargo_json_items(cargo_json_member(value, "children")).iter().map(fn(child) {
 				DiagnosticsChild {
-					level: cargo_json_text(cargo_json_member(child.clone(), "level")),
-					message: cargo_json_text(cargo_json_member(child.clone(), "message")),
+					level: cargo_json_text(cargo_json_member(child, "level")),
+					message: cargo_json_text(cargo_json_member(child, "message")),
 				}
 			}).collect(),
 		})
@@ -103,10 +103,10 @@ fn diagnostics_libraries_in(messages: String) -> Vec[fs::Path] {
 	return cargo_json_lines(messages).iter().filter(fn(value) {
 		cargo_json_an_artifact(value)
 	}).filter(fn(value) { cargo_json_items(cargo_json_member(
-		cargo_json_member(value.clone(), "target"),
+		cargo_json_member(value, "target"),
 		"kind",
 	)).iter().any(fn(kind) {
-		let named = cargo_json_text(kind.clone()) ?? ""
+		let named = cargo_json_text(kind) ?? ""
 		named == "cdylib" || named == "staticlib"
 	}) }).flat_map(fn(value) { cargo_json_filenames(value) }).collect()
 }
@@ -123,7 +123,7 @@ fn diagnostics_executable_in(messages: String) -> fs::Path? {
 	return cargo_json_lines(messages).iter().filter(fn(value) {
 		cargo_json_an_artifact(value)
 	}).filter_map(fn(value) {
-		cargo_json_text(cargo_json_member(value.clone(), "executable"))
+		cargo_json_text(cargo_json_member(value, "executable"))
 	}).map(fn(file) {
 		cargo_json_path(file)
 	}).last()

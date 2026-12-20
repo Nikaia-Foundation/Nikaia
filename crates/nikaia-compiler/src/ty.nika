@@ -387,7 +387,7 @@ fn code(params: ref Array[Ty], result: ref Ty?, is_sync: bool, can_throw: bool) 
 
 /// `ref Vec[Row]`. **`str` is the compiler's noun and `String` is the
 /// language's** (ADR-184 D2): a view of text prints as `ref String`.
-fn named_text(name: ref String, args: ref Array[Ty], view: bool) -> String {
+fn named_text(name: String, args: ref Array[Ty], view: bool) -> String {
 	let mut out: String = if view { "ref " } else { "" }
 	if view && name == TEXT_VIEW {
 		out.push_str(TEXT)
@@ -423,14 +423,14 @@ fn named_text(name: ref String, args: ref Array[Ty], view: bool) -> String {
 pub comptime HANDLE_SET: ref String = "throws"
 
 /// Whether a type of this name is a task's handle.
-pub fn a_handle_name(name: ref String) -> bool {
+pub fn a_handle_name(name: String) -> bool {
 	return name == "TaskHandle" || name == "task::ChildHandle"
 }
 
 /// The handle `name` of `value` whose task throws `raw` and whose `join`
 /// throws `joined` past its fallback (ADR-async-v7 D40).
 pub fn handle_carrying(
-	name: ref String,
+	name: String,
 	value: ref Ty,
 	raw: ref collections::BTreeSet[String],
 	joined: ref collections::BTreeSet[String],
@@ -619,7 +619,7 @@ fn shown_listed(parts: ref Array[Ty]) -> String {
 
 /// `Vec[String]`: the name, `String` for the compiler's noun of a view of
 /// text (ADR-184 D2), and the arguments as written.
-fn shown_named(name: ref String, args: ref Array[Ty]) -> String {
+fn shown_named(name: String, args: ref Array[Ty]) -> String {
 	let mut out: String = if name == TEXT_VIEW { TEXT.clone() } else { name.clone() }
 	// A handle's error set (ADR-async-v7 D40) is the checker's, not written:
 	// a message shows the handle as its type is written.
@@ -827,7 +827,7 @@ fn viewed_parts(ty: ref Ty) -> String? {
 }
 
 /// `a` or `an`, by the sound the written type starts with.
-fn article_of(written: ref String) -> String {
+fn article_of(written: String) -> String {
 	let first = written.scalars.next() ?? 'x'
 	if first == 'A'
 		|| first == 'E'
@@ -847,7 +847,7 @@ fn article_of(written: ref String) -> String {
 /// **What the parts a type holds as views are, said of a type that holds
 /// them**: `whose items are views`, or of code `whose result is a view of
 /// its argument`.
-fn parts_said_as_views(ty: ref Ty, parts: ref String) -> String {
+fn parts_said_as_views(ty: ref Ty, parts: String) -> String {
 	if parts == "content" {
 		return "whose content is a view"
 	}
@@ -868,7 +868,7 @@ fn parts_said_as_views(ty: ref Ty, parts: ref String) -> String {
 }
 
 /// The same parts, said of a type that owns them: `whose items are their own`.
-fn parts_said_as_own(parts: ref String) -> String {
+fn parts_said_as_own(parts: String) -> String {
 	if parts == "content" || parts == "result" {
 		return f"whose {parts} is its own"
 	}
@@ -929,7 +929,7 @@ pub fn spoken(ty: ref Ty, other: ref Ty?) -> String {
 /// words already bring is dropped. The message is written with
 /// [`Ty::text`] and said here once, so two types whose text differs only in
 /// a view are told apart in words, not printed alike.
-fn spoken_in(message: ref String, first: ref Ty, second: ref Ty?) -> String {
+fn spoken_in(message: String, first: ref Ty, second: ref Ty?) -> String {
 	let first_text = text(first)
 	let second_text = if second != null { text(second ?? Ty::Unknown) } else { "" }
 	let parts: Vec[ref String] = message.split("`").collect()
@@ -973,11 +973,11 @@ fn spoken_in(message: ref String, first: ref Ty, second: ref Ty?) -> String {
 /// text of `first` or `second` and the words differ from the text, `null`
 /// where it stays as written.
 fn said_for(
-	part: ref String,
+	part: String,
 	first: ref Ty,
-	first_text: ref String,
+	first_text: String,
 	second: ref Ty?,
-	second_text: ref String,
+	second_text: String,
 ) -> String? {
 	let mut said: String = ""
 	if part == first_text {
@@ -996,7 +996,7 @@ fn said_for(
 /// **The types in a help or a note, as a message prints them**: each written
 /// `` `T` `` that is the text of `first` or `second` becomes [`Ty::shown`].
 /// A help tells what to write, so a view is written as the source writes it.
-fn shown_in(message: ref String, first: ref Ty, second: ref Ty?) -> String {
+fn shown_in(message: String, first: ref Ty, second: ref Ty?) -> String {
 	let mut out = message.replace(f"`{text(first)}`", f"`{ty_shown(first)}`")
 	if second != null {
 		let other = second ?? Ty::Unknown
@@ -1009,7 +1009,7 @@ fn shown_in(message: ref String, first: ref Ty, second: ref Ty?) -> String {
 /// spellings a ledger may still hold (`&T` for `ref T`, `[T]` for
 /// `Array[T]`, ADR-184 D4). Nothing here refuses: text that is not a type is
 /// read as a name, which is what a type this compiler does not know is.
-pub fn parse(written: ref String) -> Ty {
+pub fn parse(written: String) -> Ty {
 	let trimmed = written.trim()
 	if trimmed.is_empty() || trimmed == "?" {
 		return Ty::Unknown
@@ -1078,7 +1078,7 @@ pub fn parse(written: ref String) -> Ty {
 
 /// **Split `a, b[c, d], (e, f)` on the commas that are not inside a bracket**,
 /// each part trimmed. An empty last part is not one.
-pub fn split_args(written: ref String) -> Vec[String] {
+pub fn split_args(written: String) -> Vec[String] {
 	let mut parts: Vec[String] = []
 	let mut depth = 0
 	let mut current: String = ""
@@ -1107,7 +1107,7 @@ pub fn split_args(written: ref String) -> Vec[String] {
 /// **The view marker off the front of a written type** (ADR-184 D1): `ref T`,
 /// and `&T`, the spelling it replaced. The word needs the space after it, so
 /// `reference` is not read as a view of `erence`.
-fn a_view_of(written: ref String) -> String? {
+fn a_view_of(written: String) -> String? {
 	// **`ref(a | b) T`, where a signature's result says what it points
 	// into** (ADR-251 D4): a view of `T` like any other, and the names are the
 	// ledger's to read, beside the type.
@@ -1150,7 +1150,7 @@ fn between(c: ref Array[scalar], from: i64, to: i64) -> String {
 
 /// `written` with `front` characters taken off the front and `back` off the
 /// back.
-fn cut(written: ref String, front: i64, back: i64) -> String {
+fn cut(written: String, front: i64, back: i64) -> String {
 	let c: Vec[scalar] = written.scalars.collect()
 	return between(c, front, c.len() - back)
 }
@@ -1182,7 +1182,7 @@ fn closing(c: ref Array[scalar], from: i64, closer: scalar) -> i64 {
 /// `tail` with `word` taken off its end, where the word stands on its own: at
 /// the start, or after a space. `Seq[T] ends` loses `ends`; `Seq[T]friends`
 /// does not.
-fn word_off(tail: ref String, word: ref String) -> String? {
+fn word_off(tail: String, word: String) -> String? {
 	if !tail.ends_with(word) {
 		return null
 	}
@@ -1202,7 +1202,7 @@ fn word_off(tail: ref String, word: ref String) -> String? {
 /// `ref mut T`, `ref Array[T]` and the two together. A plain `ref T` is not
 /// one: it is the view every other declaration writes. The `?` at the end is
 /// the pointee's (ADR-c-boundary-v1 D14).
-fn pointed_at(viewed: ref String) -> Ty? {
+fn pointed_at(viewed: String) -> Ty? {
 	let mut rest: String = viewed.clone()
 	let mut mutable = false
 	if rest.starts_with("mut ") {
@@ -1247,7 +1247,7 @@ fn pointed_at(viewed: ref String) -> Ty? {
 /// `fn(A, B) -> R sync throws`: the parenthesis matched rather than found at
 /// the end, and the words read off the back, because the result is whatever
 /// stands in front of them (ADR-277 D6).
-fn a_function(written: ref String) -> Ty? {
+fn a_function(written: String) -> Ty? {
 	let c: Vec[scalar] = written.scalars.collect()
 	let close = closing(c, 3, ')')
 	if close < 0 {
@@ -1304,7 +1304,7 @@ fn a_function(written: ref String) -> Ty? {
 /// `Seq[T] sync throws ends`, read the way a function type's tail is: the
 /// bracket matched, the words read off the back in any order. `sync` and
 /// `pauses` together, or a tail nobody wrote, is not this (ADR-172 D1).
-fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
+fn a_sequence(written: String, word: String, parallel: bool) -> Ty? {
 	if !written.starts_with(word) {
 		return null
 	}
@@ -1397,7 +1397,7 @@ fn a_sequence(written: ref String, word: ref String, parallel: bool) -> Ty? {
 /// A name, its arguments and whether it is a view, or a variable: `ref $V`
 /// is a view of what `$V` binds to. **A view of `String` is a view of text**
 /// (ADR-184 D2), read back as the compiler's own noun for one.
-fn a_name(rest: ref String, view: bool) -> Ty {
+fn a_name(rest: String, view: bool) -> Ty {
 	if rest.starts_with("$") && rest.bytes.len() > 1 {
 		return Ty::Var { name: cut(rest, 1, 0), view: view }
 	}
@@ -1618,7 +1618,7 @@ impl Touch {
 }
 
 /// [`Touch::text`], over a view of the parameter.
-fn touched(kind: ref String, parameter: ref String?, access: ref String) -> String {
+fn touched(kind: String, parameter: String?, access: String) -> String {
 	if parameter == null {
 		return f"{kind} {access}"
 	}
@@ -1641,7 +1641,7 @@ impl State {
 		}
 	}
 
-	pub fn parse(written: ref String) -> State? {
+	pub fn parse(written: String) -> State? {
 		let word = written.trim()
 		if word == "borrowed" {
 			return State::Borrowed
@@ -1711,7 +1711,7 @@ impl Count {
 		}
 	}
 
-	pub fn parse(written: ref String) -> Count? {
+	pub fn parse(written: String) -> Count? {
 		let word = written.trim()
 		if word == "plain" {
 			return Count::Plain
@@ -2797,7 +2797,7 @@ impl Ty {
 
 	fn qualified_in(
 		ref self,
-		module: ref String,
+		module: String,
 		declared: ref collections::BTreeSet[String],
 	) -> Ty {
 		return qualify(self, module, declared)
@@ -2809,7 +2809,7 @@ impl Ty {
 }
 
 // A view of a named type.
-fn viewed_name(name: ref String, args: ref Array[Ty], view: bool) -> Ty {
+fn viewed_name(name: String, args: ref Array[Ty], view: bool) -> Ty {
 	if view {
 		return Ty::Named { name: name.clone(), args: args.clone(), view: true }
 	}
@@ -2918,7 +2918,7 @@ fn lends_a_run_of(found: ref Ty, item: ref Ty) -> bool {
 	}
 }
 
-fn a_run_named(name: ref String, args: ref Array[Ty], item: ref Ty) -> bool {
+fn a_run_named(name: String, args: ref Array[Ty], item: ref Ty) -> bool {
 	if (name == "Vec" || name == "List") && args.len() == 1 {
 		return args[0].fits(item)
 	}
@@ -3010,7 +3010,7 @@ fn open_integer_fits(place: ref Ty) -> bool sync {
 
 fn named_fits(
 	found: ref Ty,
-	wanted: ref String,
+	wanted: String,
 	wanted_args: ref Array[Ty],
 	wanted_view: bool,
 ) -> bool {
@@ -3033,7 +3033,7 @@ fn erased_each(parts: ref Array[Ty], parameters: ref collections::BTreeSet[Strin
 }
 
 fn erased_name(
-	name: ref String,
+	name: String,
 	args: ref Array[Ty],
 	view: bool,
 	parameters: ref collections::BTreeSet[String],
@@ -3056,7 +3056,7 @@ fn parameterised_each(
 }
 
 fn parameterised_name(
-	name: ref String,
+	name: String,
 	args: ref Array[Ty],
 	view: bool,
 	parameters: ref collections::BTreeSet[String],
@@ -3137,7 +3137,7 @@ fn bind_only_null(ty: ref Ty) -> bool {
 }
 
 fn bind_named(
-	pattern_name: ref String,
+	pattern_name: String,
 	pattern_args: ref Array[Ty],
 	actual: ref Ty,
 	mut out: collections::BTreeMap[String, Ty],
@@ -3152,9 +3152,9 @@ fn bind_named(
 
 // Argument by argument, where the two are one name with as many arguments.
 fn bind_arguments(
-	pattern_name: ref String,
+	pattern_name: String,
 	pattern_args: ref Array[Ty],
-	name: ref String,
+	name: String,
 	args: ref Array[Ty],
 	mut out: collections::BTreeMap[String, Ty],
 ) {
@@ -3245,7 +3245,7 @@ pub fn substitute(ty: ref Ty, bound: ref collections::BTreeMap[String, Ty]) -> T
 	}
 }
 
-fn substituted(name: ref String, view: bool, bound: ref collections::BTreeMap[String, Ty]) -> Ty {
+fn substituted(name: String, view: bool, bound: ref collections::BTreeMap[String, Ty]) -> Ty {
 	if !bound.contains_key(name) {
 		return Ty::Unknown
 	}
@@ -3278,7 +3278,7 @@ fn views_text_slots(ty: ref Ty, bound: ref collections::BTreeMap[String, Ty], ow
 	}
 }
 
-fn text_bound(name: ref String, bound: ref collections::BTreeMap[String, Ty], owned: bool) -> bool {
+fn text_bound(name: String, bound: ref collections::BTreeMap[String, Ty], owned: bool) -> bool {
 	let found = bound[name]?.clone() ?? Ty::Unknown
 	return match found {
 		Ty::Named { name: held, args, view } => args.len() == 0
@@ -3303,7 +3303,7 @@ fn substituted_result(result: ref Ty?, bound: ref collections::BTreeMap[String, 
 /// (ADR-grammar-lowering-v1 D2): a module's own signature says `-> Conn`, and a caller writes
 /// `pool::Conn`. Made one where a unit is absorbed, the only place that knows
 /// both the module and what it declares.
-pub fn qualify(ty: ref Ty, module: ref String, declared: ref collections::BTreeSet[String]) -> Ty {
+pub fn qualify(ty: ref Ty, module: String, declared: ref collections::BTreeSet[String]) -> Ty {
 	return match ty {
 		Ty::Named { name, args, view } => Ty::Named {
 			name: qualified_name(name, module, declared),
@@ -3341,8 +3341,8 @@ pub fn qualify(ty: ref Ty, module: ref String, declared: ref collections::BTreeS
 }
 
 fn qualified_name(
-	name: ref String,
-	module: ref String,
+	name: String,
+	module: String,
 	declared: ref collections::BTreeSet[String],
 ) -> String {
 	if declared.contains(name) {
@@ -3353,7 +3353,7 @@ fn qualified_name(
 
 fn qualified_each(
 	parts: ref Array[Ty],
-	module: ref String,
+	module: String,
 	declared: ref collections::BTreeSet[String],
 ) -> Vec[Ty] {
 	let mut out: Vec[Ty] = []
@@ -3365,7 +3365,7 @@ fn qualified_each(
 
 fn qualified_result(
 	result: ref Ty?,
-	module: ref String,
+	module: String,
 	declared: ref collections::BTreeSet[String],
 ) -> Ty? {
 	return result?.qualified_in(module, declared)
@@ -3408,7 +3408,7 @@ pub fn renamed(ty: ref Ty, renames: ref collections::BTreeMap[String, String]) -
 	}
 }
 
-fn renamed_name(name: ref String, renames: ref collections::BTreeMap[String, String]) -> String {
+fn renamed_name(name: String, renames: ref collections::BTreeMap[String, String]) -> String {
 	if name.starts_with("&") {
 		let rest = cut(name, 1, 0)
 		let path = renamed_path(rest, renames)
@@ -3418,7 +3418,7 @@ fn renamed_name(name: ref String, renames: ref collections::BTreeMap[String, Str
 }
 
 // The package before the first `::`, renamed where the map has it.
-fn renamed_path(name: ref String, renames: ref collections::BTreeMap[String, String]) -> String {
+fn renamed_path(name: String, renames: ref collections::BTreeMap[String, String]) -> String {
 	let c: Vec[scalar] = name.scalars.collect()
 	for at in 0..<c.len() {
 		if at + 1 < c.len() && c[at] == ':' && c[at + 1] == ':' {
@@ -3475,7 +3475,7 @@ pub fn method_index(ledger: ref Ledger) -> MethodIndex {
 /// Every key of the indexed ledger that ends in `::{method}`, in key order:
 /// what a scan with `key.ends_with(f"::{method}")` finds. A key ending so has
 /// the same last `::` segment as the suffix, so the bucket holds them all.
-fn method_keys(index: ref MethodIndex, method: ref String) -> Vec[String] {
+fn method_keys(index: ref MethodIndex, method: String) -> Vec[String] {
 	// The last segment of `::{method}` is the method's own: no text is made
 	// for a name no key ends in (#727).
 	let last = method.rsplit("::").next() ?? ""
@@ -3492,7 +3492,7 @@ fn method_keys(index: ref MethodIndex, method: ref String) -> Vec[String] {
 
 // --- Tests moved from the compiler's `contracts::ty` (ADR-294, #125) ---
 
-fn ty_test_bound(pattern: ref String, actual: ref String) -> collections::BTreeMap[String, Ty] {
+fn ty_test_bound(pattern: String, actual: String) -> collections::BTreeMap[String, Ty] {
 	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	bind(parse(pattern), parse(actual), out)
 	return out

@@ -82,7 +82,7 @@ impl Reached {
 /// Deliberately not the claim that any two resources might coincide - D2
 /// names the file the program named, and ordinary statements (ADR-292 D1) are the escape for
 /// resources that look disjoint and are not.
-fn family(kind: ref String) -> String {
+fn family(kind: String) -> String {
 	if kind == "stderr" {
 		return "stdout"
 	}
@@ -532,7 +532,7 @@ fn lock_unnamed(touch: ref Touch) -> Touch {
 /// **What a callee's touch is in its caller's words** (ADR-288 D23, #2953):
 /// a lock the callee's parameter holds is, at each call of it, the caller's
 /// lock parameter the call hands it, or a lock where it hands something else.
-fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: ref String) -> Vec[Touch] {
+fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: String) -> Vec[Touch] {
 	let mut out: Vec[Touch] = []
 	let parameter = touch.parameter?.clone() ?? ""
 	if parameter.is_empty() {
@@ -611,7 +611,7 @@ fn touch_units(reaches: ref collections::BTreeMap[String, Reach]) -> Vec[Vec[Str
 
 fn touch_connect(
 	reaches: ref collections::BTreeMap[String, Reach],
-	name: ref String,
+	name: String,
 	mut walk: TouchComponents,
 ) {
 	walk.index.insert(name.clone(), walk.next)
@@ -976,7 +976,7 @@ fn of_self(touch: ref Touch) -> bool {
 // Whether every call of `callee`'s method in the body is on a parameter that
 // holds the value, so the bound calls name what its `self` reaches.
 fn covered_by_bound_calls(
-	callee: ref String,
+	callee: String,
 	contract: ref FnContract?,
 	doors: ref LockDoors,
 ) -> bool {
@@ -1257,7 +1257,7 @@ fn door_at(
 // `self` may or may not be among the arguments, so a method gives none.
 fn literal_for(
 	contract: ref FnContract,
-	parameter: ref String,
+	parameter: String,
 	literals: ref Vec[String?],
 ) -> String? {
 	let signature = contract.signature ?? return null

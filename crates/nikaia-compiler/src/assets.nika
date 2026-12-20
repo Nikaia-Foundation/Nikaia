@@ -29,7 +29,7 @@ pub enum Denied {
 
 /// The paths a list names: one per line, `#` begins a comment, blank lines
 /// are nothing (D2).
-pub fn allowlist_entries(text: ref String) -> collections::BTreeSet[String] {
+pub fn allowlist_entries(text: String) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	for line in text.lines() {
 		let parts: Vec[ref String] = line.split("#").collect()
@@ -45,7 +45,7 @@ pub fn allowlist_entries(text: ref String) -> collections::BTreeSet[String] {
 /// of it is `..`. **Lexical**, for the reason D4 gives about the literal: what
 /// a reader can decide by looking at the line is the property protected, and a
 /// link resolved behind their back is the opposite of that.
-pub fn leaves_the_root(path: ref String) -> bool {
+pub fn leaves_the_root(path: String) -> bool {
 	if path.starts_with("/") {
 		return true
 	}
@@ -74,7 +74,7 @@ pub fn unused_entries(
 }
 
 /// What `NK1175` notes about a refused read (ADR-310 D4, D6).
-fn why_not_read(why: ref Denied, path: ref String) -> String {
+fn why_not_read(why: ref Denied, path: String) -> String {
 	return match why {
 		Denied::NoList => "A build reads no files unless it's given a list of the files it may read.",
 		Denied::NotListed { list } => f"`{list}` is the list of files this build may read, and `{path}` isn't in it.",
@@ -87,7 +87,7 @@ fn why_not_read(why: ref Denied, path: ref String) -> String {
 /// The way out of a refused read that can actually be taken (Part III C.2):
 /// *add the flag* is not the answer to a path missing from the list, and *add
 /// the line* is not the answer to a build run with the reads switched off.
-fn way_out_of_a_read(why: ref Denied, path: ref String) -> String {
+fn way_out_of_a_read(why: ref Denied, path: String) -> String {
 	return match why {
 		Denied::NoList => "Pass `--allow-read-from-list=<file>`, and put this path in that file.",
 		Denied::NotListed { list } => f"Add `{path}` as a line in `{list}`.",

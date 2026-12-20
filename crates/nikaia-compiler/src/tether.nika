@@ -129,7 +129,7 @@ comptime ROOMLESS: Array[ref String, 28] = [
 	"SharedMut",
 ]
 
-fn a_type_with_no_room_for_a_view(name: ref String) -> bool {
+fn a_type_with_no_room_for_a_view(name: String) -> bool {
 	let base = base_name(name)
 	if base == "Locked" {
 		return true
@@ -149,7 +149,7 @@ fn a_type_with_no_room_for_a_view(name: ref String) -> bool {
 /// signature has no view.
 fn function_views(
 	item: ref Item,
-	target: ref String?,
+	target: String?,
 	names: ref winnow_grammar::InternerContext,
 	borrowing: ref collections::BTreeSet[String],
 ) -> Vec[Held] {
@@ -268,7 +268,7 @@ pub fn tether_infer(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref
 /// says nothing.
 fn solved_into(
 	mut solved: collections::BTreeMap[String, Vec[Held]],
-	key: ref String,
+	key: String,
 	held: Vec[Held],
 ) {
 	if held.len() > 0 {
@@ -285,8 +285,8 @@ fn solved_into(
 /// fixpoint. `key` is the function's key in the ledger, `target` its `impl`'s.
 pub fn tether_of_function(
 	item: ref Item,
-	target: ref String?,
-	key: ref String,
+	target: String?,
+	key: String,
 	names: ref winnow_grammar::InternerContext,
 	borrowing: ref collections::BTreeSet[String],
 	own: ref Ledger,
@@ -314,7 +314,7 @@ fn tether_of_entry_rule(
 fn tether_function_key(
 	names: ref winnow_grammar::InternerContext,
 	name: ref winnow_grammar::Symbol?,
-	target: ref String?,
+	target: String?,
 ) -> String {
 	let mut own: String = "new"
 	let symbol: winnow_grammar::Symbol? = name?.clone()
@@ -332,7 +332,7 @@ fn tether_function_key(
 fn lent_text(
 	held: Vec[Held],
 	item: ref Item,
-	key: ref String,
+	key: String,
 	own: ref Ledger,
 	library: ref Ledger,
 	names: ref winnow_grammar::InternerContext,
@@ -398,7 +398,7 @@ fn a_plain_text_parameter(arg: ref FnArg, names: ref winnow_grammar::InternerCon
 		&& !arg.mutable
 }
 
-fn a_borrowing_target(target: ref String?, borrowing: ref collections::BTreeSet[String]) -> bool {
+fn a_borrowing_target(target: String?, borrowing: ref collections::BTreeSet[String]) -> bool {
 	let named = target ?? return false
 	return borrowing.contains(named)
 }
@@ -467,7 +467,7 @@ pub fn makes_a_buffer(
 	}
 }
 
-fn a_method_buffer(method: ref String, receiver: ref Expr) -> Buffer {
+fn a_method_buffer(method: String, receiver: ref Expr) -> Buffer {
 	if method == "to_owned" {
 		return Buffer::Named("String")
 	}
@@ -511,7 +511,7 @@ fn a_call_buffer(
 }
 
 // The program's entry by this key, else `std`'s.
-fn an_entry(key: ref String, asked: ref Asked) -> FnContract? {
+fn an_entry(key: String, asked: ref Asked) -> FnContract? {
 	let mine: FnContract? = asked.own.functions[key]?.clone()
 	return mine ?? asked.library.functions[key]?.clone()
 }
@@ -525,7 +525,7 @@ fn is_a_buffer(ty: ref Ty) -> bool {
 	}
 }
 
-fn a_buffer_name(name: ref String, args: ref Vec[Ty]) -> bool {
+fn a_buffer_name(name: String, args: ref Vec[Ty]) -> bool {
 	let base = base_name(name)
 	if base == "String" || base == "Bytes" || base == "Mapped" {
 		return true
@@ -579,7 +579,7 @@ fn lives_in_a_local_keep(keep: ref KeepAt) -> bool {
 
 /// How `--tethers` names an argument made in a call (ADR-tether-v1 D24), from the
 /// key the keep plan files it under: `e#0` is *the argument made for `e`*.
-fn an_argument(key: ref String) -> String {
+fn an_argument(key: String) -> String {
 	// **A copy of a struct of views** (owner, 2026-12-02,
 	// ADR-grammar-typed-read-v2 D7): where the copy is made is named.
 	if key.starts_with("clone@") {
@@ -613,7 +613,7 @@ fn buffer_named(plan: ref BufferPlan, wanted: i64) -> String? {
 	return null
 }
 
-fn padded(word: ref String, width: i64) -> String {
+fn padded(word: String, width: i64) -> String {
 	let mut out = word.clone()
 	let mut n = word.scalars.count()
 	while n < width {
@@ -629,7 +629,7 @@ fn padded(word: ref String, width: i64) -> String {
 /// narrated as an assignment and as the last use of `x`, which is one site).
 fn narrated_lines(
 	narrated: ref collections::BTreeSet[(i64, String)],
-	source: ref String,
+	source: String,
 ) -> Vec[(i64, i64, String)] {
 	let mut out: Vec[(i64, i64, String)] = []
 	let mut said: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
@@ -647,8 +647,8 @@ fn narrated_lines(
 /// `FILE:LINE: replace works in the buffer of x`, the line from 1.
 pub fn reuses_report(
 	narrated: ref collections::BTreeSet[(i64, String)],
-	source: ref String,
-	path: ref String,
+	source: String,
+	path: String,
 ) -> String {
 	let mut out = String()
 	for (_, line, text) in narrated_lines(narrated, source) {
@@ -830,7 +830,7 @@ pub fn tethers_report(
 
 /// **The step a loop's views are counted with, in words**
 /// (ADR-stream-buffers-v1 D5), by the engine's `Counting` names.
-fn counting_words(counting: ref String) -> String {
+fn counting_words(counting: String) -> String {
 	if counting == "Cursor" {
 		return "one cursor"
 	}

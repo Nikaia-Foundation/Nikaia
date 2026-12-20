@@ -716,7 +716,7 @@ fn project_tests_program_endings() -> Vec[String] {
 
 /// **The issues a known defect names**: each `#N` in the comment lines its
 /// file starts with, once each, in order.
-fn project_tests_named_issues(text: ref String) -> Vec[i64] {
+fn project_tests_named_issues(text: String) -> Vec[i64] {
 	let mut found: Vec[i64] = []
 	for line in text.lines() {
 		if !line.trim().starts_with("//") {
@@ -1479,9 +1479,9 @@ pub trait ProjectTestsProgramHost {
 	/// at the `user-pool` `setting`, as for `compiler`.
 	fn ran_batched(
 		ref self,
-		setting: ref String,
+		setting: String,
 		binary: ref fs::Path,
-		name: ref String,
+		name: String,
 		dir: ref fs::Path,
 		own: ref fs::Path,
 		stdin: ref Bytes,
@@ -2399,7 +2399,7 @@ pub trait ProjectTestsHost {
 	/// sandbox, at the `user-pool` `setting`: what it did.
 	fn output_outcome(
 		ref self,
-		setting: ref String,
+		setting: String,
 		binary: ref fs::Path,
 		output: ref OutputTest,
 	) -> ProjectTestsOutcome sync throws
@@ -2642,6 +2642,6 @@ pub fn project_tests_run[H: ProjectTestsHost](
 /// **Whether `nikaia test --filter` runs the test named `name`** (#1238):
 /// every test where no filter is given, else the ones whose name holds one of
 /// the texts.
-pub fn project_tests_wanted(name: ref String, filters: ref Vec[String]) -> bool {
+pub fn project_tests_wanted(name: String, filters: ref Vec[String]) -> bool {
 	return filters.is_empty() || filters.iter().any(fn(text) { name.contains(text) })
 }

@@ -133,7 +133,7 @@ fn stmt_value(stmt: ref Stmt) -> ref Expr? sync {
 }
 
 // **The edit `NK1385` suggests**: the empty text's value replaced by the room.
-fn room_edit(world: ref CheckWorld, value: ref Expr?, room: ref String) -> CheckEdit? sync {
+fn room_edit(world: ref CheckWorld, value: ref Expr?, room: String) -> CheckEdit? sync {
 	let at = world.here.spans.get(id_of(value ?? return null)) ?? return null
 	return CheckEdit { span: Span { start: at.start, end: at.end }, text: room.clone(), also: [] }
 }
@@ -153,7 +153,7 @@ fn room_named(world: ref CheckWorld, expr: ref Expr) -> String sync {
 }
 
 // Whether `stmt` is a `let` that binds `name` again.
-fn room_binds(world: ref CheckWorld, stmt: ref Stmt, name: ref String) -> bool sync {
+fn room_binds(world: ref CheckWorld, stmt: ref Stmt, name: String) -> bool sync {
 	match stmt {
 		Stmt::Let { names, .. } => {
 			for one in names {
@@ -168,7 +168,7 @@ fn room_binds(world: ref CheckWorld, stmt: ref Stmt, name: ref String) -> bool s
 }
 
 // `return out`, or `out` as the block's value.
-fn room_handed_back(world: ref CheckWorld, stmt: ref Stmt, out: ref String) -> bool sync {
+fn room_handed_back(world: ref CheckWorld, stmt: ref Stmt, out: String) -> bool sync {
 	return match stmt {
 		Stmt::Return(value) => room_named(world, value ?? return false) == out,
 		Stmt::Expr(value) => room_named(world, value) == out,
@@ -348,7 +348,7 @@ fn room_pushes(
 	block: ref Block,
 	upto: i64,
 	body: ref Block,
-	out: ref String,
+	out: String,
 	source: ref RoomSource,
 ) -> i64 sync {
 	let mut count = 0
@@ -376,7 +376,7 @@ fn room_pushes_in(
 	block: ref Block,
 	upto: i64,
 	value: ref Expr,
-	out: ref String,
+	out: String,
 	source: ref RoomSource,
 ) -> i64 sync {
 	match value {

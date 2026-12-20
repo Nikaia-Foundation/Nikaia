@@ -144,8 +144,8 @@ impl EmitState {
 		throws_: bool,
 		returns_value: bool,
 		awaited: ref Vec[winnow_grammar::Symbol],
-		key: ref String,
-		channel: ref String,
+		key: String,
+		channel: String,
 		counts_steps: bool,
 		skip_free_at_exit: bool,
 	) sync throws {

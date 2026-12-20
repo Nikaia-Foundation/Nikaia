@@ -118,7 +118,7 @@ impl KeepContext {
 	fn struct_not_held(
 		ref self,
 		names: ref winnow_grammar::InternerContext,
-		name: ref String,
+		name: String,
 		mut seen: Vec[String],
 	) -> String? {
 		let declared = self.structs[name] ?? return null
@@ -231,7 +231,7 @@ pub fn takes_a_keep(contract: ref FnContract) -> bool {
 /// as a name `std` does not declare does. One answer for the text tiers and
 /// the buffers' plan, so a program's method of the same name (a `next` of
 /// its own) is not taken for `std`'s on its value.
-fn std_method_result_type(library: ref Ledger, methods: ref MethodIndex, method: ref String) -> String? {
+fn std_method_result_type(library: ref Ledger, methods: ref MethodIndex, method: String) -> String? {
 	let mut found: String? = null
 	for key in method_keys(methods, method) {
 		let contract = library.functions[key] ?? continue
@@ -259,9 +259,9 @@ fn std_method_result_type(library: ref Ledger, methods: ref MethodIndex, method:
 fn keeping_method_key(
 	ledger: ref Ledger,
 	methods: ref MethodIndex,
-	target: ref String?,
+	target: String?,
 	on_self: bool,
-	method: ref String,
+	method: String,
 ) -> String? {
 	if on_self && target != null {
 		let owner = target ?? ""
@@ -382,7 +382,7 @@ comptime TAKES: Array[ref String, 6] = [
 ]
 
 /// A method whose result is a value of its own, not a view of the receiver.
-fn hands_back_its_own(method: ref String) -> bool {
+fn hands_back_its_own(method: String) -> bool {
 	for one in OWNED {
 		if one == method {
 			return true
@@ -392,7 +392,7 @@ fn hands_back_its_own(method: ref String) -> bool {
 }
 
 /// A method that keeps what it is given in its receiver.
-fn keeps_what_it_is_given(method: ref String) -> bool {
+fn keeps_what_it_is_given(method: String) -> bool {
 	for one in KEEPS {
 		if one == method {
 			return true
@@ -402,7 +402,7 @@ fn keeps_what_it_is_given(method: ref String) -> bool {
 }
 
 /// A method that drops entries from its receiver.
-fn drops_entries(method: ref String) -> bool {
+fn drops_entries(method: String) -> bool {
 	for one in SHEDS {
 		if one == method {
 			return true
@@ -412,7 +412,7 @@ fn drops_entries(method: ref String) -> bool {
 }
 
 /// A method that hands back the element it removes.
-fn hands_back_what_it_removes(method: ref String) -> bool {
+fn hands_back_what_it_removes(method: String) -> bool {
 	for one in TAKES {
 		if one == method {
 			return true
@@ -422,7 +422,7 @@ fn hands_back_what_it_removes(method: ref String) -> bool {
 }
 
 /// A sentence's first letter made a capital.
-fn capitalised(text: ref String) -> String {
+fn capitalised(text: String) -> String {
 	let mut out: String = ""
 	let mut first = true
 	for c in text.scalars {

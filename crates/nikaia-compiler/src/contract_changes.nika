@@ -94,7 +94,7 @@ pub fn changed_contracts(
 /// `NK1208` for each text position whose `mixed` column moved (Part III 13.5,
 /// ADR-text-representation-v2 D22): a user in another package was lowered
 /// for the other kind, and builds again against the new one.
-fn mixed_moved(who: ref String, old: ref Vec[String], new: ref Vec[String]) -> String {
+fn mixed_moved(who: String, old: ref Vec[String], new: ref Vec[String]) -> String {
 	let mut out: String = ""
 	for position in new {
 		if !old.contains(position) {
@@ -137,7 +137,7 @@ fn field_names(contract: ref TypeContract) -> collections::BTreeSet[String] {
 /// `NK1265` for each parameter of the trait method `key` whose `keeps` moved
 /// between the committed entry `old` and `new`.
 fn column_moved(
-	key: ref String,
+	key: String,
 	old: ref FnContract,
 	new: ref FnContract,
 	by_parameter: ref collections::BTreeMap[String, Vec[String]],
@@ -166,7 +166,7 @@ fn column_moved(
 /// `NK1208` for each parameter the `pub` function `key` keeps now and the
 /// committed entry `old` says it lends (ADR-views-v5 D2, D10). One it no
 /// longer keeps asks nothing more of a caller and is not said.
-fn keeps_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> String {
+fn keeps_moved(key: String, old: ref FnContract, new: ref FnContract) -> String {
 	let mut out: String = ""
 	for parameter in new.keeps {
 		if old.keeps.contains(parameter) {
@@ -181,7 +181,7 @@ fn keeps_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> Str
 /// now and the committed entry `old` does not name among its sources
 /// (ADR-views-v5 D8, D10). A source dropped asks nothing more of a caller
 /// and is not said.
-fn sources_moved(key: ref String, old: ref FnContract, new: ref FnContract) -> String {
+fn sources_moved(key: String, old: ref FnContract, new: ref FnContract) -> String {
 	let mut out: String = ""
 	for parameter in new.borrows {
 		if old.borrows.contains(parameter) {

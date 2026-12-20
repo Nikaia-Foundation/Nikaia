@@ -23,7 +23,7 @@ impl CheckState {
 	/// a lambda is handed over.
 	fn a_call_that_may_pause(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		pauses: bool,
 		unpromised: bool,
 		span: ref Span,
@@ -45,7 +45,7 @@ impl CheckState {
 	}
 
 	/// A cleanup that may pause.
-	fn a_cleanup_that_may_pause(ref mut self, name: ref String, span: ref Span) sync {
+	fn a_cleanup_that_may_pause(ref mut self, name: String, span: ref Span) sync {
 		let pause = CheckPause {
 			what: f"the cleanup of `{name}`",
 			unpromised: null,
@@ -62,8 +62,8 @@ impl CheckState {
 	/// held at its block's end: one handed on before dies elsewhere.
 	fn a_pausing_cleanup_in_a_sync_body(
 		ref mut self,
-		name: ref String,
-		owner: ref String,
+		name: String,
+		owner: String,
 		span: ref Span,
 		waits: bool,
 	) sync {
@@ -148,7 +148,7 @@ impl CheckState {
 	/// which is what lets `@frame` parse in parallel.
 	fn a_pausing_call_in_an_action(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		contract: ref FnContract,
 		span: ref Span,
 	) sync {
@@ -174,7 +174,7 @@ impl CheckState {
 	/// `NK2202`: a call in a `sync` function that may pause.
 	fn a_pausing_method_in_a_sync_body(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		contract: ref FnContract,
 		span: ref Span,
 	) sync {

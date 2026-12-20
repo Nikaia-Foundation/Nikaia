@@ -669,7 +669,7 @@ pub(crate) fn check_core_call_copied_whole(state: &mut CheckState, world: &Check
             let parts: Vec<&str> = copy.split(':').collect::<Vec<_>>();
             if parts.len() != 3 || *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } != parameter { continue; }
             let place = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
-            let element = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).to_string());
+            let element = *unsafe { nikaia_std::proven::read(&parts, (2) as usize) };
             let at_given = check_span_at(world, given, span);
             let mut help = format!("Let `{}` keep `{}` (`keep {}: …`) and hand it over itself: write `{} = {}` or `{}.push({})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, place, parameter, place, parameter);
             if element != "" { help = format!("Let `{}` keep `{}` (`keep {}: …`) and push its elements themselves: `for {} in {} {{ {}.push({}) }}`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, element, parameter, place, element); }

@@ -102,11 +102,11 @@ impl CheckState {
         };
         if known.is_none() { known = self.followed_here(local.id, written); }
         let value = match known { Some(__nikaia_value) => __nikaia_value, None => return Folded::Nothing };
-        if local.open_number.is_some() { return Folded::Value(Constant { value: value.clone(), pinned: String::from("") }); }
+        if local.open_number.is_some() { return Folded::Value(Constant { value, pinned: String::from("") }); }
         let declared = integer_named(&local.ty);
-        if declared.is_some() { return Folded::Value(Constant { value: value.clone(), pinned: match declared { Some(__nikaia_value) => __nikaia_value, None => return Folded::Nothing } }); }
-        if integer_fits(&value, "i32") { return Folded::Value(Constant { value: value.clone(), pinned: String::from("i32") }); }
-        Folded::Value(Constant { value: value.clone(), pinned: String::from("i64") })
+        if declared.is_some() { return Folded::Value(Constant { value, pinned: match declared { Some(__nikaia_value) => __nikaia_value, None => return Folded::Nothing } }); }
+        if integer_fits(&value, "i32") { return Folded::Value(Constant { value, pinned: String::from("i32") }); }
+        Folded::Value(Constant { value, pinned: String::from("i64") })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -275,7 +275,7 @@ impl CheckState {
         let found = match self.an_open_comptime_in(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut finding = match self.findings.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
         finding.labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("taken as a `{}` here", ty), main: true });
-        finding.labels.push(CheckLabel { span: found.at.clone(), word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("`{}` is computed here", found.name), main: false });
+        finding.labels.push(CheckLabel { span: found.at, word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("`{}` is computed here", found.name), main: false });
         self.findings.push(finding);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

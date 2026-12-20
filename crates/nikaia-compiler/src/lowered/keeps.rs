@@ -1001,9 +1001,9 @@ pub(crate) fn takes_self(contract: &FnContract) -> bool {
 
 pub(crate) fn keep_what_a_task_names(body: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, walk: &mut KeepsWalk) {
     let seen = match body {
-        Expr::Closure { body, .. } => seen_in(body, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
-        Expr::Block(block, _) => seen_in(block, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
-        Expr::AsyncGroup(block, _, _, _, _) => seen_in(block, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
+        Expr::Closure { body, .. } => seen_in(body, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
+        Expr::Block(block, _) => seen_in(block, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
+        Expr::AsyncGroup(block, _, _, _, _) => seen_in(block, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
         _ => {
             walk.uses.kept.extend(context.parameters.iter().cloned());
             return;
@@ -1031,7 +1031,7 @@ pub(crate) fn keep_what_a_task_names(body: &Expr, interner: &winnow_grammar::Int
 
 pub(crate) fn keeps_named_by_a_lambda(arg: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, walk: &KeepsWalk) -> Vec<String> {
     let seen = match arg {
-        Expr::Closure { body, .. } => seen_in(body, interner, &mut name_as_it_is, &mut *holes_of, &mut no_root, true),
+        Expr::Closure { body, .. } => seen_in(body, interner, &mut |__nikaia_a0| name_as_it_is(__nikaia_a0), &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), true),
         _ => return vec![],
     };
     let mut names: Vec<String> = vec![];

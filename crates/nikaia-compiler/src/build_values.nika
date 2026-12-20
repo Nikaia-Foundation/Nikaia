@@ -107,7 +107,7 @@ fn floats_operated(op: ref BinaryOp, a: f64, b: f64) -> BuildValue? {
 	}
 }
 
-fn texts_operated(op: ref BinaryOp, a: ref String, b: ref String) -> BuildValue? {
+fn texts_operated(op: ref BinaryOp, a: String, b: String) -> BuildValue? {
 	return match op {
 		BinaryOp::Add => BuildValue::Text(f"{a}{b}"),
 		BinaryOp::Eq => BuildValue::Bool(a == b),

@@ -14,7 +14,7 @@ impl CheckState {
 		ref mut self,
 		base: ref Expr,
 		expr: ref Expr,
-		field: ref String,
+		field: String,
 		span: ref Span,
 	) sync {
 		// Once per expression, as the read it extends: an argument walked a

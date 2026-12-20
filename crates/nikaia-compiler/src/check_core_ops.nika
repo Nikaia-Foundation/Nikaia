@@ -9,17 +9,17 @@
 // compare is `host.a_type_that_does_not_compare`, which reads the parts beside.
 
 /// A type by its bare name.
-fn check_core_ops_named(name: ref String) -> Ty {
+fn check_core_ops_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
 /// A view of a type by its bare name, `Ty::view`.
-fn check_core_ops_view(name: ref String) -> Ty {
+fn check_core_ops_view(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: true }
 }
 
 /// The last segment of a path, `ty::base`.
-fn check_core_ops_base(name: ref String) -> String {
+fn check_core_ops_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	if parts.len() == 0 {
 		return name.clone()
@@ -389,12 +389,12 @@ fn check_core_ops_same(
 			let b = check_core_ops_whole_name(rhs, right)
 			if a != "" && b != "" {
 				if a == b {
-					named = a.clone()
+					named = a
 				}
 			} else if a != "" {
-				named = a.clone()
+				named = a
 			} else if b != "" {
-				named = b.clone()
+				named = b
 			}
 		}
 	if left.is_open() {
@@ -701,7 +701,7 @@ fn check_core_ops_outcome[H: CheckHost](
 	if op == BinaryOp::Div || op == BinaryOp::Rem {
 		let divided = check_core_ops_division(lhs, left, rhs, right)
 		if divided != "" {
-			state.facts.divisions.insert(at.start as i64, divided.clone())
+			state.facts.divisions.insert(at.start as i64, divided)
 		}
 		let signed = check_core_ops_constant_division(lhs, left, rhs)
 		if signed != "" {
@@ -782,7 +782,7 @@ fn check_core_ops_binary[H: CheckHost](
 	let mut right: Ty = walked_right
 	if value_of_a_copy(left.unseen()) == byte
 		&& state.text_literal(world, byte, rhs, false) != null {
-			right = byte.clone()
+			right = byte
 		}
 	// **An operator on a vector or a mask** (ADR-377 D3, D4).
 	if !check_simd_kind(value_of_a_copy(left.unseen())).is_empty()
@@ -917,7 +917,7 @@ fn check_core_ops_a_map_read_past_a_jump(
 }
 
 /// Whether the binding `name` is a view of what a map keeps.
-fn check_core_ops_a_map_view(state: ref CheckState, name: ref String) -> bool sync {
+fn check_core_ops_a_map_view(state: ref CheckState, name: String) -> bool sync {
 	let local = state.binding(name) ?? return false
 	return state.flow.map_views.contains(local.id)
 }
@@ -1131,7 +1131,7 @@ fn check_core_ops_kind(ty: ref Ty) -> String {
 }
 
 /// `bool`, `char`, `scalar`, `String` or `str`.
-fn check_core_ops_plain_base(base: ref String) -> bool {
+fn check_core_ops_plain_base(base: String) -> bool {
 	return base == "bool" || base == "char" || base == "scalar" || base == "String" || base == "str"
 }
 
@@ -1144,7 +1144,7 @@ fn check_core_ops_held(inner: ref Ty) -> Ty sync {
 }
 
 /// A named type a map holds: `str` is `String`, a view is the value.
-fn check_core_ops_held_named(name: ref String, args: ref Vec[Ty]) -> Ty sync {
+fn check_core_ops_held_named(name: String, args: ref Vec[Ty]) -> Ty sync {
 	if name == "str" {
 		return check_core_ops_named(TEXT)
 	}
@@ -1773,7 +1773,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 		// stays a view, so a `??` over the name lent as an argument
 		// borrows nothing more.
 		if !from_a_map && check_core_ops_inside(other).is_unknown() {
-			return left.clone()
+			return left
 		}
 		return other
 	}
@@ -1962,7 +1962,7 @@ fn check_core_ops_all_written(written: ref Vec[Ty?]) -> Vec[Ty]? sync {
 /// lambda `given`, and the lambda says it takes `written`.
 fn check_core_ops_written_fits(
 	mut state: CheckState,
-	name: ref String,
+	name: String,
 	written: ref Ty,
 	given: ref Ty,
 	span: ref Span,
@@ -2140,7 +2140,7 @@ fn check_core_ops_closure[H: CheckHost](
 		Ty::Tuple(parts) => parts.len() == 0,
 		else => false,
 	}
-	let result: Ty? = if nothing { null } else { tail.clone() }
+	let result: Ty? = if nothing { null } else { tail }
 	// Its parameters are written out with their types, and one that pauses
 	// is the language below's `async` closure, as one a use types (#997).
 	if !state.facts.lambda_params_by_use.contains_key(id) {

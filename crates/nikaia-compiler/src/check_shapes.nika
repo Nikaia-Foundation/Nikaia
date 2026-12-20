@@ -169,7 +169,7 @@ fn rust_constant_type(library: ref Ledger, ty: ref Ty) -> String? sync {
 
 fn a_named_constant_type(
 	library: ref Ledger,
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
 	view: bool,
 ) -> String? sync {
@@ -228,8 +228,8 @@ fn tuple_constant_type(library: ref Ledger, parts: ref Vec[Ty]) -> String? sync 
 fn wrapped_constant(
 	library: ref Ledger,
 	inner: ref Ty,
-	open: ref String,
-	close: ref String,
+	open: String,
+	close: String,
 ) -> String? sync {
 	let element = rust_constant_type(library, inner) ?? return null
 	return f"{open}{element}{close}"
@@ -284,7 +284,7 @@ fn is_growable(ty: ref Ty) -> bool sync {
 
 /// The type a `constant` constructor makes: its path without the last
 /// segment, `time::Duration` for `time::Duration::new`.
-pub fn constructed(constructor: ref String) -> String? sync {
+pub fn constructed(constructor: String) -> String? sync {
 	let parts: Vec[ref String] = constructor.split("::").collect()
 	if parts.len() < 2 {
 		return null

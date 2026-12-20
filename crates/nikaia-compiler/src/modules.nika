@@ -208,7 +208,7 @@ pub fn could_promise(
 	return out
 }
 
-fn of_a_dependency(key: ref String, theirs: ref collections::BTreeMap[String, Ledger]) -> bool {
+fn of_a_dependency(key: String, theirs: ref collections::BTreeMap[String, Ledger]) -> bool {
 	let parts: Vec[ref String] = key.splitn(2, "::").collect()
 	return parts.len() == 2 && theirs.contains_key(parts[0])
 }
@@ -405,7 +405,7 @@ pub struct ModulesPause {
 /// ADR-288 D32's warning where there is no statement to point at - a method
 /// call only the type checker resolved - said without one rather than not at
 /// all.
-fn lost_sync_unplaced(message: ref String, help: ref String) -> String {
+fn lost_sync_unplaced(message: String, help: String) -> String {
 	return f"warning[NK2211]: {message}\n   = note: a method call it makes, or one of the calls it leads to, can pause.\n   = help: {help}\n"
 }
 
@@ -632,7 +632,7 @@ fn absorb_own(
 
 /// Each unit's path as a message says it: the entry under `shown_as` where
 /// that is set (`Program::entry_shown_as`, #510).
-pub fn shown_paths(paths: ref Vec[String], shown_as: ref String?) -> Vec[String] {
+pub fn shown_paths(paths: ref Vec[String], shown_as: String?) -> Vec[String] {
 	return (0..<paths.len()).map(fn(at) {
 		if at == 0 && shown_as != null { shown_as?.clone() ?? "" } else { paths[at].clone() }
 	}).collect()
@@ -668,10 +668,10 @@ pub fn test_function(k: i64) -> String {
 /// `cli` is the entry's word for `std::cli`, and `with_use` whether the entry
 /// has none and it is added here.
 pub fn test_dispatcher(
-	cli: ref String,
+	cli: String,
 	with_use: bool,
 	count: i64,
-	dispatch: ref String,
+	dispatch: String,
 ) -> String {
 	let mut text: String = ""
 	if with_use {
@@ -720,7 +720,7 @@ pub fn modules_cli_word(
 pub fn modules_dispatcher_as_main(
 	mut items: Vec[Spanned[Item]],
 	names: ref winnow_grammar::InternerContext,
-	dispatch: ref String,
+	dispatch: String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) {
 	let main = intern("main")
@@ -778,7 +778,7 @@ fn modules_named(item: Item, to: winnow_grammar::Symbol) -> Item {
 /// test's title as written and the line its block starts on in `source`.
 pub fn modules_tests_as_functions(
 	mut items: Vec[Spanned[Item]],
-	source: ref String,
+	source: String,
 	first: i64,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Vec[(String, i64)] {
@@ -836,7 +836,7 @@ pub fn modules_tests_as_functions(
 /// function beside it that runs it to its end (#2316).
 pub fn modules_test_wrappers(
 	titles: ref Vec[String],
-	stem: ref String,
+	stem: String,
 	pausing: ref Vec[bool],
 ) -> String {
 	let mut shims: String = ""
@@ -992,7 +992,7 @@ fn modules_close_over(
 }
 
 // The line the byte `at` of `source` stands on, the first being 1.
-fn modules_line_of(source: ref String, at: i64) -> i64 {
+fn modules_line_of(source: String, at: i64) -> i64 {
 	let mut line = 1
 	let mut seen = 0
 	for b in source.bytes() {
@@ -1087,7 +1087,7 @@ pub trait ModulesHost {
 	/// Parses `source`, read at `path`, as a file of `package`, keeps it and
 	/// gives its number; `null` where it does not parse, and the host holds
 	/// the refusal, rendered against `path` where it is a finding.
-	fn parse_unit(ref self, path: ref fs::Path, source: ref String, package: String?) -> i64? sync
+	fn parse_unit(ref self, path: ref fs::Path, source: String, package: String?) -> i64? sync
 	/// The names file `unit` declares, each with its item (`declared_at`).
 	fn declared(ref self, unit: i64) -> Vec[(String, Span)] sync
 	/// The refusal of file `unit`'s first `use` that names what it may not
@@ -1430,7 +1430,7 @@ fn modules_one_namespace[H: ModulesHost](units: ref Vec[ModulesUnit], host: ref 
 fn modules_check_imports[H: ModulesHost](
 	unit: i64,
 	at: ref fs::Path,
-	source: ref String,
+	source: String,
 	reachable: ref collections::BTreeSet[String],
 	standing: ModulesStanding,
 	host: ref H,
@@ -1641,7 +1641,7 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLedgerHost](
 	host: ref H,
 	dependencies: ref Vec[ProjectMembersDependency],
-	package: ref String?,
+	package: String?,
 	from: i64,
 	to: i64,
 	beside: ref Vec[i64],
@@ -1989,10 +1989,10 @@ pub trait ModulesEmitHost {
 	/// `diagnostics::render_refusal`).
 	fn render_refusal(
 		ref self,
-		message: ref String,
+		message: String,
 		at: i64,
-		path: ref String,
-		source: ref String,
+		path: String,
+		source: String,
 	) -> String sync
 	/// The program's failure is unit `at`'s error, or the refusal `rendered`
 	/// where one is given.
@@ -2192,7 +2192,7 @@ comptime MODULES_PLACE_OPEN: ref String = "<nikaia-at "
 /// **Each marked place as `FILE:LINE`** (#3869), once the table of lines is
 /// written: the mark and its name stand on one line, so no line moves.
 fn modules_places_named(
-	rust: ref String,
+	rust: String,
 	units: ref Vec[(i64, i64, i64)],
 	shown: ref Vec[String],
 	sources: ref Vec[ref String],

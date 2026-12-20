@@ -391,7 +391,7 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
             let mut params: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let across = across;
             params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
             let leaves = derived_leaves(&claims, &counted);
-            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: nikaia_std::block::Text::from(text.to_string()), key, position, params, claims, sites: sites.copy_owned(), leaves, across });
+            derived.functions.insert(nikaia_std::block::Text::from(text.to_string()), DerivedFunction { name: text, key, position, params, claims, sites, leaves, across });
         },
         _ => { },
     }

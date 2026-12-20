@@ -1003,7 +1003,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         }
         out.push("match ");
         let text = self.facts.text_scrutinees.contains(&node_key(value));
-        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(if self.facts.changed_scrutinees.contains(&node_key(value)) { "&mut " } else { "&" }); }
+        if self.facts.lent_scrutinees.contains(&node_key(value)) && !text { out.push(&if self.facts.changed_scrutinees.contains(&node_key(value)) { String::from("&mut ") } else { String::from("&") }); }
         let subject_flow = EmitFlow { subject_copies: emit_match_is_match(value), ..flow };
         emit_match_subject(self, world, walk, out, host, value, arms, depth, subject_flow, scope, &self.emit_match_lent_subject(world, value), text, self.facts.copied_walks.contains(&node_key(value)))?;
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
@@ -1024,7 +1024,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 let inner = depth + 1;
                 let nests = self.emit_core_arm_pattern_written(world, walk, out, host, arm, true, -1, boxed, inner, flow, scope)?;
                 for at in 0..nests {
-                    out.push(if at == 0 { " if " } else { " && " });
+                    out.push(&if at == 0 { String::from(" if ") } else { String::from(" && ") });
                     out.push(&format!("matches!(nikaia_std::boxed::peek(&__nikaia_box{}), ", at));
                     self.emit_core_nest_written(world, walk, out, host, &arm.pattern, at, 0, true, inner, flow, scope)?;
                     out.push(")");

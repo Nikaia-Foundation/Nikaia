@@ -176,7 +176,7 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
                 if !is_extern { continue; }
                 let key = key_of_function((name).as_ref(), "", view.words);
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false);
+                let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false);
                 if !contract.sync_claim.is_sync() {
                     found.push(check_refusal("NK1404", &item.span, format!("`{}` is an entry point that can pause, and a library for `{}` cannot export one yet.", key, triple), vec![String::from("A pausing entry point is a Promise in the `.js`, driven by the module's executor from the host's event loop, and that bridge (ADR-284 D24) is not built for this target yet (ADR-284 D36).")], Some(format!("Export a `sync` function, one that does not reach {}.", ext_reaching_pause(&seen, view, own, library)))));
                     continue;

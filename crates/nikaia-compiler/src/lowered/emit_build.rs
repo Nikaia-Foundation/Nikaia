@@ -165,10 +165,10 @@ impl BoundsChecks {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn name(&self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            BoundsChecks::Kept => "keep",
-            BoundsChecks::Removed => "remove",
+            BoundsChecks::Kept => String::from("keep"),
+            BoundsChecks::Removed => String::from("remove"),
         }
     }
 }
@@ -191,10 +191,10 @@ impl OverflowChecks {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn name(&self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            OverflowChecks::Kept => "keep",
-            OverflowChecks::Removed => "remove",
+            OverflowChecks::Kept => String::from("keep"),
+            OverflowChecks::Removed => String::from("remove"),
         }
     }
 }

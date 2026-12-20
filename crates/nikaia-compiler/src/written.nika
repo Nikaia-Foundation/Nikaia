@@ -60,7 +60,7 @@ pub fn written_expression(names: ref winnow_grammar::InternerContext, expr: ref 
 fn hole_written(
 	names: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
-	spec: ref String?,
+	spec: String?,
 ) -> String {
 	let format = spec ?? return f"{{{written_expression(names, expr)}}}"
 	return f"{{{written_expression(names, expr)}:{format}}}"

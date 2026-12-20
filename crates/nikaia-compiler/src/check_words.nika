@@ -7,7 +7,7 @@
 
 /// **A word another language reserves and this one does not**: what to write
 /// instead, for the refusal of a name nothing declares.
-fn reserved_elsewhere(name: ref String) -> String? {
+fn reserved_elsewhere(name: String) -> String? {
 	if name == "loop" {
 		return "Nikaia has no `loop` keyword. Write `while true { … }`. (`loop` is an ordinary name, so `let loop = 3` is fine.)"
 	}
@@ -25,7 +25,7 @@ fn reserved_elsewhere(name: ref String) -> String? {
 
 /// The closest name among `among`, when one is close enough to be worth
 /// suggesting: at most one edit for every three characters of the name.
-fn nearest_name(name: ref String, among: ref Vec[String]) -> String? sync {
+fn nearest_name(name: String, among: ref Vec[String]) -> String? sync {
 	let mut best: String? = null
 	let mut best_distance = -1
 	let mut longest = name.bytes.len()
@@ -46,7 +46,7 @@ fn nearest_name(name: ref String, among: ref Vec[String]) -> String? sync {
 }
 
 /// `a` or `an` in front of a word, which may be spelled in backticks.
-fn with_article(what: ref String) -> String sync {
+fn with_article(what: String) -> String sync {
 	return f"{article(what)} {what}"
 }
 
@@ -55,7 +55,7 @@ fn with_article(what: ref String) -> String sync {
 /// is said by its name: `an f64`, `an i64`, `an f"…"`, `a u8`. Otherwise a
 /// vowel takes `an` (`an io::IoError`), and a `u` said *you* does not (`a
 /// usize`).
-pub fn article(what: ref String) -> String sync {
+pub fn article(what: String) -> String sync {
 	let mut first = ' '
 	let mut alone = true
 	for c in what.scalars {
@@ -91,7 +91,7 @@ pub fn article(what: ref String) -> String sync {
 }
 
 /// `1 field`, `2 fields`.
-pub fn counted(n: i64, what: ref String) -> String {
+pub fn counted(n: i64, what: String) -> String {
 	if n == 1 {
 		return f"1 {what}"
 	}
@@ -115,7 +115,7 @@ fn names_listed(names: ref Vec[String]) -> String {
 
 /// Every `{…}` group in a string, by the text between the braces - a
 /// `\u{…}` escape is not one, and an empty group is left out.
-fn brace_groups(text: ref String) -> Vec[String] {
+fn brace_groups(text: String) -> Vec[String] {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut found: Vec[String] = []
 	let mut at = 0
@@ -156,7 +156,7 @@ fn brace_groups(text: ref String) -> Vec[String] {
 /// `null` where it holds none (#1361). `{{` is one; `}}` is one only where no
 /// single `{` before it is still open, so the closing braces of nested JSON,
 /// `{"a":{}}`, are not. A `\u{…}` escape is passed over.
-fn collapsed_doubled_braces(text: ref String) -> String? {
+fn collapsed_doubled_braces(text: String) -> String? {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut out: String = ""
 	let mut doubled = false
@@ -206,7 +206,7 @@ fn collapsed_doubled_braces(text: ref String) -> String? {
 /// What a refusal adds about another package's entry that never promised
 /// `sync` (ADR-288 D28): whose it is, and that the word is missing there
 /// rather than a pause here.
-fn not_promised_note(callee: ref String) -> String {
+fn not_promised_note(callee: String) -> String {
 	let parts: Vec[ref String] = callee.splitn(2, "::").collect()
 	let mut package: String = "its package"
 	let mut function = callee.clone()
@@ -220,7 +220,7 @@ fn not_promised_note(callee: ref String) -> String {
 /// **A `std` lookup whose key the language below takes by reference**: the
 /// map or set is asked about the key and keeps nothing - a removal takes the
 /// entry along and is one too.
-fn is_a_lookup(key: ref String) -> bool {
+fn is_a_lookup(key: String) -> bool {
 	let bare: String = (key.strip_prefix("collections::") ?? key).clone()
 	return bare == "HashMap::get"
 		|| bare == "HashMap::contains_key"
@@ -240,7 +240,7 @@ fn is_a_lookup(key: ref String) -> bool {
 /// emitter (ADR-246): a struct's field by its name, a variant's part as
 /// `Variant#0`, a variant's named field as `Variant.name`. `at` is -1 and
 /// `field` empty where there is none.
-fn boxed_member(owner: ref String, at: i64, field: ref String) -> String {
+fn boxed_member(owner: String, at: i64, field: String) -> String {
 	if at >= 0 {
 		return f"{owner}#{at}"
 	}
@@ -254,7 +254,7 @@ fn boxed_member(owner: ref String, at: i64, field: ref String) -> String {
 /// before a backticked word is set by `article`, `A`/`An` keep their capital,
 /// and a word that starts with a sign keeps what was written. The backticked
 /// word itself, closing tick included, is copied as it is.
-pub fn articles(text: ref String) -> String {
+pub fn articles(text: String) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut out: String = ""
 	let mut before: Vec[scalar] = []

@@ -15,11 +15,11 @@ pub struct CheckRaised {
 	pub ram: u64?,
 }
 
-fn kind_a_bound_name(name: ref String) -> bool {
+fn kind_a_bound_name(name: String) -> bool {
 	return name == "steps" || name == "ram"
 }
 
-fn kind_unknown_bound_help(name: ref String) -> String {
+fn kind_unknown_bound_help(name: String) -> String {
 	let among: Vec[String] = ["steps", "ram"]
 	let near = nearest_name(name, among)
 		?? return "Name `steps` or `ram`, like `comptime(steps: 50G) …`."
@@ -76,7 +76,7 @@ fn kind_array_room(found: ref Vec[Ty], at: i64) -> i64? {
 	}
 }
 
-fn kind_array_count(name: ref String, args: ref Vec[Ty]) -> i64? {
+fn kind_array_count(name: String, args: ref Vec[Ty]) -> i64? {
 	if name == ARRAY && args.len() == 2 {
 		return kind_count_of(args[1])
 	}
@@ -161,7 +161,7 @@ fn kind_some_binding(world: ref CheckWorld, pattern: ref MatchPattern) -> String
 }
 
 /// The numbers' type names.
-fn kind_a_number_name(name: ref String) -> bool {
+fn kind_a_number_name(name: String) -> bool {
 	return name == "i8"
 		|| name == "i16"
 		|| name == "i32"
@@ -192,7 +192,7 @@ fn kind_of_a_literal(literal: ref Expr) -> String? {
 
 /// Whether a literal pattern is certainly of another kind than `kind`
 /// (`kind_of_the_matched`). A number against a `char` is not asked.
-fn kind_a_literal_misfit(literal: ref Expr, kind: ref String) -> bool {
+fn kind_a_literal_misfit(literal: ref Expr, kind: String) -> bool {
 	let written: String = kind_of_a_literal(literal) ?? return false
 	if written == kind {
 		return false
@@ -204,7 +204,7 @@ fn kind_a_literal_misfit(literal: ref Expr, kind: ref String) -> bool {
 }
 
 /// Whether the block assigns `name` as a whole and never reads it.
-fn kind_an_update_only_replaces(world: ref CheckWorld, name: ref String, body: ref Block) -> bool {
+fn kind_an_update_only_replaces(world: ref CheckWorld, name: String, body: ref Block) -> bool {
 	let mut assigned = false
 	let mut read = false
 	for stmt in body.stmts {
@@ -227,7 +227,7 @@ fn kind_an_update_only_replaces(world: ref CheckWorld, name: ref String, body: r
 	return assigned && !read
 }
 
-fn kind_is_the_name(world: ref CheckWorld, target: ref Expr, name: ref String) -> bool {
+fn kind_is_the_name(world: ref CheckWorld, target: ref Expr, name: String) -> bool {
 	return match target {
 		Expr::Variable(n, _) => world.words.resolve(n) == name,
 		else => false,
@@ -310,7 +310,7 @@ impl CheckState {
 	fn a_length_that_fits_its_buffer(
 		ref mut self,
 		world: ref CheckWorld,
-		written: ref String,
+		written: String,
 		wanted: ref Vec[(String, Ty)],
 		given: ref Vec[Expr],
 		found: ref Vec[Ty],
@@ -329,7 +329,7 @@ impl CheckState {
 	fn a_buffer_and_its_count(
 		ref mut self,
 		world: ref CheckWorld,
-		written: ref String,
+		written: String,
 		wanted: ref Vec[(String, Ty)],
 		given: ref Vec[Expr],
 		found: ref Vec[Ty],
@@ -535,7 +535,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		pattern: ref MatchPattern,
-		kind: ref String,
+		kind: String,
 	) -> bool sync {
 		match pattern {
 			MatchPattern::Literal(literal) => return kind_a_literal_misfit(literal, kind),
@@ -568,7 +568,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		path: ref Vec[winnow_grammar::Symbol],
-		kind: ref String,
+		kind: String,
 	) -> bool sync {
 		if path.len() != 2 {
 			return false

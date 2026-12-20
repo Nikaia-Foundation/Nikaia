@@ -5,7 +5,7 @@
 // entry point, a `pub extern struct` and a `pub extern enum`, and the table of
 // what an entry point takes and hands back.
 
-fn ext_a_number(name: ref String) -> bool {
+fn ext_a_number(name: String) -> bool {
 	return name == "i32"
 		|| name == "i64"
 		|| name == "u8"
@@ -15,7 +15,7 @@ fn ext_a_number(name: ref String) -> bool {
 		|| name == "char"
 }
 
-fn ext_a_text(base: ref String) -> bool {
+fn ext_a_text(base: String) -> bool {
 	return base == "String" || base == "str"
 }
 
@@ -126,7 +126,7 @@ impl CheckState {
 	fn what_an_entry_point_hands_back(
 		ref mut self,
 		world: ref CheckWorld,
-		written: ref String,
+		written: String,
 		ret_type: ref Type?,
 		span: ref Span,
 	) sync {
@@ -267,8 +267,8 @@ impl CheckState {
 	fn a_variant_field(
 		ref mut self,
 		world: ref CheckWorld,
-		written: ref String,
-		variant_name: ref String,
+		written: String,
+		variant_name: String,
 		field: String,
 		ty: ref Type,
 		at: ref Span,
@@ -334,8 +334,8 @@ impl CheckState {
 	fn ext_table(
 		ref self,
 		world: ref CheckWorld,
-		name: ref String,
-		base: ref String,
+		name: String,
+		base: String,
 		args: ref Vec[String],
 		view: bool,
 		out: bool,
@@ -395,7 +395,7 @@ impl CheckState {
 /// **What an entry point may reach on a target whose rows are not built**
 /// (ADR-284 D36): the resources of Part III 17.2 outside the program's
 /// memory. `lock`, `handle(p)` and `channel(p)` are memory and stay allowed.
-fn ext_outside_memory(kind: ref String) -> bool {
+fn ext_outside_memory(kind: String) -> bool {
 	return kind == "file"
 		|| kind == "stdin"
 		|| kind == "stdout"
@@ -466,7 +466,7 @@ fn ext_reaching(
 	view: ref ParsedView,
 	own: ref Ledger,
 	library: ref Ledger,
-	kind: ref String,
+	kind: String,
 ) -> String {
 	for one in seen {
 		match one {

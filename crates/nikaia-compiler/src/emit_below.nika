@@ -39,7 +39,7 @@ fn emit_is_a_par_fold(rule: ref GrammarRule) -> bool {
 /// The function `item` is, when it is one called `own` whose parameter `at`
 /// takes text of both kinds: `1` when it does, `0` when it does not, `-1` when
 /// the item is no such function.
-fn emit_either_at(world: ref EmitWorld, item: ref Item, own: ref String, at: i64) -> i64 {
+fn emit_either_at(world: ref EmitWorld, item: ref Item, own: String, at: i64) -> i64 {
 	match item {
 		Item::Fn { name, args, .. } => {
 			let called = name ?? return -1
@@ -78,7 +78,7 @@ fn emit_callee_text(world: ref EmitWorld, func: ref Expr) -> String? {
 /// **`int`'s limits are `i64`'s below** (Part I 2.2, #1325): `int::MAX`,
 /// in an expression or a pattern, is written `i64::MAX`; any other path as it
 /// stands.
-fn integer_limit_below(path: ref String) -> String {
+fn integer_limit_below(path: String) -> String {
 	if path == "int::MIN" {
 		return "i64::MIN"
 	}
@@ -163,7 +163,7 @@ impl EmitState {
 	/// Whether parameter `at` of what `callee` names is text both kinds of
 	/// which flow into (ADR-text-representation-v2 D14): a function of this unit by name, or a
 	/// method by its name where every method of that name agrees.
-	fn either_param(ref self, world: ref EmitWorld, callee: ref String, at: i64) -> bool {
+	fn either_param(ref self, world: ref EmitWorld, callee: String, at: i64) -> bool {
 		let own = emit_base(callee)
 		let mut seen = 0
 		for item in world.items {
@@ -198,7 +198,7 @@ impl EmitState {
 	/// (`IntoEitherMaybe` for a `String?`, ADR-text-representation-v2 D23): a
 	/// `pub fn` of this unit, or one another package's ledger lists as
 	/// `mixed` (Part III 13.5).
-	fn takes_either_by_impl(ref self, world: ref EmitWorld, callee: ref String, at: i64) -> bool {
+	fn takes_either_by_impl(ref self, world: ref EmitWorld, callee: String, at: i64) -> bool {
 		if callee.contains("::") {
 			let found = self.own_contracts.functions.get(callee)
 			if found != null {
@@ -406,7 +406,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		value: ref Expr,
-		function: ref String,
+		function: String,
 	) -> bool {
 		let kind = call_either_kind(world.words, world.items, function)
 		if kind == 0 {
@@ -449,7 +449,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		value: ref Expr,
-		function: ref String,
+		function: String,
 	) {
 		if call_returns_either(world.words, world.items, function) {
 			return
@@ -543,7 +543,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		value: ref Expr,
-		function: ref String,
+		function: String,
 		at: i64,
 	) -> bool {
 		return !self.facts.lent_returns.contains(at)
@@ -571,8 +571,8 @@ impl EmitState {
 	fn owned_text_field(
 		ref self,
 		world: ref EmitWorld,
-		owner: ref String,
-		field: ref String,
+		owner: String,
+		field: String,
 	) -> bool {
 		for item in world.items {
 			match item.node {
@@ -600,7 +600,7 @@ impl EmitState {
 	fn either_field(
 		ref self,
 		world: ref EmitWorld,
-		owner: ref String,
+		owner: String,
 		field: winnow_grammar::Symbol,
 	) -> bool {
 		let wanted = world.words.resolve(field)
@@ -635,7 +635,7 @@ impl EmitState {
 	/// Whether `variant` is a variant of the enum `owner`: one this file
 	/// declares, or one another unit of the package declares, which its entry
 	/// in the package's ledger says.
-	fn is_variant(ref self, world: ref EmitWorld, owner: ref String, variant: ref String) -> bool {
+	fn is_variant(ref self, world: ref EmitWorld, owner: String, variant: String) -> bool {
 		for item in world.items {
 			match item.node {
 				Item::Enum { name, variants, .. } => {
@@ -673,8 +673,8 @@ impl EmitState {
 	fn count_at(
 		ref self,
 		crossings: bool,
-		function: ref String,
-		value: ref String,
+		function: String,
+		value: String,
 		instance: bool,
 	) -> Count {
 		if !crossings {
@@ -685,7 +685,7 @@ impl EmitState {
 			return Count::Atomic
 		}
 		let found = self.shared.get(key) ?? return Count::Atomic
-		return found.clone()
+		return found
 	}
 
 	/// **Whether a door on this lock skips the notification** (ADR-281 D39):
@@ -936,7 +936,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		crossings: bool,
 		trusting: bool,
-		name: ref String,
+		name: String,
 		count: Count,
 	) -> String {
 		if name == "Shared" {
@@ -969,7 +969,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		crossings: bool,
 		trusting: bool,
-		name: ref String,
+		name: String,
 		count: Count,
 	) -> Vec[String]? {
 		if name == "Shared" {
@@ -989,7 +989,7 @@ impl EmitState {
 	fn attributes_read(
 		ref self,
 		world: ref EmitWorld,
-		wanted: ref String,
+		wanted: String,
 		args: ref Vec[Expr],
 		texts: ref Vec[String],
 	) -> String {
@@ -1021,7 +1021,7 @@ impl EmitState {
 
 /// Whether a bound is one the language below does not carry: `Struct` and
 /// `Enum`, when the file declares no trait of that name.
-fn emit_is_a_shape_bound(world: ref EmitWorld, bound: ref String) -> bool {
+fn emit_is_a_shape_bound(world: ref EmitWorld, bound: String) -> bool {
 	if bound != "Struct" && bound != "Enum" {
 		return false
 	}
@@ -1040,7 +1040,7 @@ fn emit_is_a_shape_bound(world: ref EmitWorld, bound: ref String) -> bool {
 
 /// Whether a bound is the language's `Hash` (ADR-010 D13): the file declares
 /// no trait of that name.
-fn emit_is_the_hash_bound(world: ref EmitWorld, bound: ref String) -> bool {
+fn emit_is_the_hash_bound(world: ref EmitWorld, bound: String) -> bool {
 	if bound != "Hash" {
 		return false
 	}
@@ -1086,7 +1086,7 @@ fn emit_bounded_with(
 }
 
 /// Whether this file declares an enum by the name.
-fn emit_below_an_enum_named(world: ref EmitWorld, wanted: ref String) -> bool {
+fn emit_below_an_enum_named(world: ref EmitWorld, wanted: String) -> bool {
 	for item in world.items {
 		match item.node {
 			Item::Enum { name, .. } => {

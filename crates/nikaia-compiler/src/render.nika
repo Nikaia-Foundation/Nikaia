@@ -60,14 +60,14 @@ struct Placed {
 }
 
 /// The finding, laid out.
-pub fn rendered(shown: ref Shown, path: ref String, source: ref String) -> String {
+pub fn rendered(shown: ref Shown, path: String, source: String) -> String {
 	let lines: Vec[ref String] = source.split("\n").collect()
 	return rendered_in(shown, path, lines)
 }
 
 /// [`rendered`] over a source already split into its lines:
 /// a file with many findings splits once, not once per finding (#727).
-pub fn rendered_in(shown: ref Shown, path: ref String, lines: ref Vec[ref String]) -> String {
+pub fn rendered_in(shown: ref Shown, path: String, lines: ref Vec[ref String]) -> String {
 	let mut labels: Vec[Marked] = shown.labels.clone()
 	// One layout for every message: a finding that names no place of its own
 	// is marked where it stands.
@@ -155,7 +155,7 @@ pub fn rendered_in(shown: ref Shown, path: ref String, lines: ref Vec[ref String
 }
 
 // `= help: …`, where there is a way out to give.
-fn helped(indent: ref String, help: ref String?) -> String {
+fn helped(indent: String, help: String?) -> String {
 	let given = help ?? return ""
 	return f"{indent}= help: {said(given)}\n"
 }
@@ -348,7 +348,7 @@ pub fn paused(pause: ref Pause) -> Shown {
 
 // `pkg::f` as its package and its function; a name with no `::` is its
 // package's, unnamed.
-fn package_and_function(callee: ref String) -> (String, String) {
+fn package_and_function(callee: String) -> (String, String) {
 	let parts: Vec[ref String] = callee.splitn(2, "::").collect()
 	if parts.len() < 2 {
 		return ("its package", callee.clone())
@@ -358,7 +358,7 @@ fn package_and_function(callee: ref String) -> (String, String) {
 
 /// `an` before a word that starts with a vowel the way these names are
 /// written, `a` otherwise.
-fn an_or_a(word: ref String) -> String {
+fn an_or_a(word: String) -> String {
 	let first: Vec[scalar] = word.scalars.collect()
 	if first.len() > 0
 		&& (first[0] == 'i' || first[0] == 'a' || first[0] == 'e' || first[0] == 'o' || first[0] == 'I' || first[0] == 'A' || first[0] == 'E' || first[0] == 'O') {
@@ -368,7 +368,7 @@ fn an_or_a(word: ref String) -> String {
 }
 
 /// What follows the `help: ` a note starts with, however often it is written.
-fn after_help(note: ref String) -> String {
+fn after_help(note: String) -> String {
 	let rest = note.strip_prefix("help: ") ?? return note.clone()
 	return after_help(rest)
 }
@@ -382,9 +382,9 @@ fn after_help(note: ref String) -> String {
 /// D2), the rustc output is the backend's own words.
 fn rustc_refused(
 	message: ref Relayed,
-	at: ref String,
-	path: ref String,
-	source: ref String,
+	at: String,
+	path: String,
+	source: String,
 ) -> String {
 	let mut notes: Vec[String] = []
 	match message.internal {
@@ -458,9 +458,9 @@ pub struct Relayed {
 /// nothing maps to would be a guess.
 pub fn relayed(
 	message: ref Relayed,
-	path: ref String,
-	source: ref String,
-	generated_path: ref String,
+	path: String,
+	source: String,
+	generated_path: String,
 ) -> String {
 	let mut at = generated_path.clone()
 	if message.generated_line > 0 {

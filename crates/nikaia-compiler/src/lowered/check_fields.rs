@@ -175,7 +175,7 @@ pub(crate) fn check_fields_holds_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
     if nikaia_std::list::contains(&open, &base) { return false; }
     let fields = match *nikaia_std::index::get(&world.fields_by_base, &base) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut deeper = open.copy_owned();
-    deeper.push(nikaia_std::block::Text::from(base.to_string()));
+    deeper.push(base);
     for field in fields.iter() { if check_fields_holds_text(world, field, &deeper) { return true; } }
     false
 }

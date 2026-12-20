@@ -547,7 +547,7 @@ fn default_text(expr: ref Expr) -> String {
 fn declared_trait_method(
 	names: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
-	trait_name: ref String,
+	trait_name: String,
 	method: ref TraitMethod,
 	public: bool,
 ) -> DeclaredFn {

@@ -270,7 +270,7 @@ pub(crate) fn way_out_of_a_mismatch(found: &Ty, want: &Ty) -> String {
     if !thrown.is_empty() && handle_set(want, false).is_none() && found.shown() == want.shown() { return format!("A written `{}` names no error set, so it takes only a task that cannot fail, and this task can throw {}; a handle whose type the checker makes keeps that set (ADR-async-v7 D40).", want.shown(), thrown); }
     if found.shown() == want.shown() && !found.is_a_view() && !want.is_a_view() { return format!("Make it {}.", spoken(want, Some(found))); }
     let keeps_where_lent = code_keeps_where_lent(found, want);
-    let found_written = if keeps_where_lent { nikaia_std::index::or(code_as_written(found), || found_text.into()) } else { nikaia_std::block::Text::from(found_text.to_string()) };
+    let found_written = if keeps_where_lent { nikaia_std::index::or(code_as_written(found), || found_text.into()) } else { found_text };
     let shown = if keeps_where_lent { nikaia_std::index::or(code_as_written(want), || want.owned().text().into()) } else { want.owned().text() };
     let article = if shown.starts_with('i') || shown.starts_with('a') || shown.starts_with('e') || shown.starts_with('o') || shown.starts_with('I') || shown.starts_with('A') || shown.starts_with('E') || shown.starts_with('O') { "an" } else { "a" };
     let mut wanted: String = format!("Make it {} `{}`", article, shown);

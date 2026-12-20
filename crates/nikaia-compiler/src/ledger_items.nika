@@ -14,7 +14,7 @@ use logic
 /// The types Part I 2.2 offers, by name. Two questions read it: whether `as`
 /// names a type this language has (ADR-285 D1), and whether an `impl`'s type
 /// argument is a parameter or a type.
-fn is_offered(name: ref String) -> bool {
+fn is_offered(name: String) -> bool {
 	return name == "i32"
 		|| name == "i64"
 		|| name == "u8"
@@ -270,7 +270,7 @@ fn declared_grammar(
 fn grammar_entry_interns(
 	words: ref winnow_grammar::InternerContext,
 	definition: ref GrammarDef,
-	entry: ref String,
+	entry: String,
 ) -> bool {
 	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
 	for r in definition.rules {
@@ -823,7 +823,7 @@ pub fn grammar_error_qualified() -> String {
 }
 
 /// Whether `name` is the error a grammar's entry fails with, by either name.
-pub fn a_grammar_error(name: ref String) -> bool {
+pub fn a_grammar_error(name: String) -> bool {
 	return name == grammar_error_short() || name == grammar_error_qualified()
 }
 
@@ -844,7 +844,7 @@ pub fn ledger_declared_functions(
 /// The options of `function` whose default is an expression to evaluate.
 fn computed_defaults(
 	mut into: Vec[ComputedAt],
-	key: ref String,
+	key: String,
 	unit: i64,
 	item: i64,
 	method: i64?,
@@ -1131,7 +1131,7 @@ pub trait LedgerInferHost {
 	fn computed_literal(
 		ref self,
 		unit: i64,
-		name: ref String,
+		name: String,
 		expr: ref Expr,
 		ty: ref Ty,
 	) -> String? sync
@@ -1362,7 +1362,7 @@ fn ledger_requires[H: LedgerInferHost](mut ledger: Ledger, count: i64, host: ref
 /// `from` ahead of the `ensures`' own; whether that changed the entry.
 fn ledger_requires_set(
 	mut ledger: Ledger,
-	key: ref String,
+	key: String,
 	requires: Vec[String],
 	from: Vec[String],
 ) -> bool {

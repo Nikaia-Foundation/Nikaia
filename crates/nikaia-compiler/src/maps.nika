@@ -251,7 +251,7 @@ fn mp_of(
 
 /// Whether the position at `p` is the one at `path` or below it: a field
 /// (`.f`) or the values of a map that holds maps (`[]`, #3781).
-fn mp_under(p: ref String, path: ref String) -> bool {
+fn mp_under(p: String, path: String) -> bool {
 	return p == path || p.starts_with(f"{path}.") || p.starts_with(f"{path}[]")
 }
 

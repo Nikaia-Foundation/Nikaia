@@ -41,7 +41,7 @@ impl Range {
 	}
 
 	/// The values a whole-number type holds, where `ty` is one.
-	fn of_type(ty: ref String) -> Range? {
+	fn of_type(ty: String) -> Range? {
 		return match ty {
 			"i8" => Range { lo: -128, hi: 127 },
 			"i16" => Range { lo: -32768, hi: 32767 },
@@ -65,7 +65,7 @@ impl Range {
 	/// the proof can state. `of_type` claims `i64::MAX` for them, which is
 	/// right for a goal (staying below it is stronger) and wrong for a fact:
 	/// `(k.bits_as_u64() >> 56)` is 255 for `k = -1`, not at most 127.
-	fn held_by_type(ty: ref String) -> Range? {
+	fn held_by_type(ty: String) -> Range? {
 		if ty == "u64" || ty == "usize" {
 			return Range { lo: 0, hi: null }
 		}
@@ -338,7 +338,7 @@ fn propagate(
 /// the side that matters and it fits.
 fn least_of_the_rest(
 	atom: ref Form,
-	x: ref String,
+	x: String,
 	known: ref collections::BTreeMap[String, Range],
 ) -> i64? {
 	let mut rest = atom.k

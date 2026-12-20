@@ -129,12 +129,12 @@ fn sum_name(members: ref Vec[String]) -> String {
 }
 
 /// The variant of that sum type a member is.
-fn sum_variant(member: ref String) -> String {
+fn sum_variant(member: String) -> String {
 	return member.replace("::", "_")
 }
 
 /// The key a variant's field has in the tables that name it.
-fn variant_slot(owner: ref String, variant: ref String, at: i64) -> String {
+fn variant_slot(owner: String, variant: String, at: i64) -> String {
 	return f"{owner}.{variant}#{at}"
 }
 
@@ -154,7 +154,7 @@ fn dsl_name(
 fn error_kind(
 	declared: ref collections::BTreeSet[String],
 	library: ref Ledger,
-	name: ref String,
+	name: String,
 ) -> i64 {
 	if name == "?" {
 		return 0
@@ -180,7 +180,7 @@ fn error_kind_known(
 	declared: ref collections::BTreeSet[String],
 	library: ref Ledger,
 	own: ref Ledger,
-	name: ref String,
+	name: String,
 ) -> i64 {
 	let kind = error_kind(declared, library, name)
 	if kind == 0 && name.contains("::") && own.types.contains_key(name) {
@@ -192,7 +192,7 @@ fn error_kind_known(
 /// The type a member of a generated error sum is held as: in the envelope
 /// where it is a name (`kind` as `error_kind` gives it, or 1 for an error a
 /// dependency declares, #1418), as it is written where not.
-fn sum_member_type(kind: i64, name: ref String, params: ref String, is_std: bool) -> String {
+fn sum_member_type(kind: i64, name: String, params: String, is_std: bool) -> String {
 	if kind == 0 {
 		return name.clone()
 	}
@@ -207,7 +207,7 @@ fn sum_member_type(kind: i64, name: ref String, params: ref String, is_std: bool
 /// `io::IoError`, reached through a callee in a file that has no `use
 /// std::io`, is written `nikaia_std::io::IoError` there. A program has the
 /// prelude, and its path stays as the ledger names it.
-fn library_error_path(name: ref String, is_std: bool) -> String {
+fn library_error_path(name: String, is_std: bool) -> String {
 	if name == grammar_error_qualified() {
 		return "nikaia_std::grammar::ParseError"
 	}

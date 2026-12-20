@@ -630,7 +630,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		called: ref String,
+		called: String,
 		args: ref Vec[Spanned[Pattern]],
 	) sync throws {
 		if args.len() == 1 && called != "until" && emit_groups_parts(args[0].node) {
@@ -697,11 +697,11 @@ fn emit_label_names(world: ref EmitWorld, pattern: ref Pattern, mut names: Vec[S
 /// as written reads it again. A scan that stops at the end is within the
 /// bytes a stream notes as touched, so the walk reads on as it did.
 fn emit_scan_function(
-	grammar_name: ref String,
+	grammar_name: String,
 	at: i64,
-	params: ref String,
-	x: ref String,
-	cond: ref String,
+	params: String,
+	x: String,
+	cond: String,
 ) -> String {
 	let mut out: Vec[String] = []
 	let taken = if !params.is_empty() { f", {params}" } else { "" }

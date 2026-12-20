@@ -9,7 +9,7 @@
 use std::collections
 
 /// How a lent `??` opens its option, as the emitter is told.
-fn check_reference_opened(opened: ref String) -> String {
+fn check_reference_opened(opened: String) -> String {
 	if opened == ".as_deref()" {
 		return ".as_deref()"
 	}
@@ -186,7 +186,7 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		takes_a_receiver: bool,
-		written: ref String,
+		written: String,
 		span: ref Span,
 	) -> bool sync {
 		// **A `ref` written in front of it is the compiler's to write as
@@ -290,7 +290,7 @@ impl CheckState {
 		found: ref Ty,
 		want: ref Ty,
 		own: bool,
-		written: ref String,
+		written: String,
 		span: ref Span,
 	) -> bool sync {
 		// `arguments()` drops the receiver, and the contract's positions do
@@ -309,7 +309,7 @@ impl CheckState {
 			// parameter lowers to `&mut T` and the argument gains a `&mut`,
 			// both off the word the author wrote.
 			if position < signature.params.len() {
-				let name = signature.params[position].0.clone()
+				let name = signature.params[position].0
 				changes = signature.mutable.contains(name)
 			}
 		}
@@ -539,7 +539,7 @@ impl CheckState {
 /// a `return` or a `throw`. Either needs the part itself and not a view of it.
 fn check_gives_back(
 	body: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return check_gives_back_tail(body, name, words) || check_gives_back_returns(body, name, words)
@@ -550,7 +550,7 @@ fn check_gives_back(
 /// after `name`. Whether one moves is the caller's to say, by its type.
 fn check_gives_back_parts(
 	body: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[Vec[String]] {
 	let mut found: Vec[Vec[String]] = []
@@ -560,7 +560,7 @@ fn check_gives_back_parts(
 
 fn check_gives_back_parts_into(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 	mut found: Vec[Vec[String]],
 ) {
@@ -604,7 +604,7 @@ fn check_gives_back_parts_into(
 /// `name.a.b` as `["a", "b"]`; `null` where the fields are not of `name`.
 fn check_gives_back_field_path(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[String]? {
 	return match expr {
@@ -620,7 +620,7 @@ fn check_gives_back_field_path(
 
 fn check_gives_back_is_name(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -631,7 +631,7 @@ fn check_gives_back_is_name(
 
 fn check_gives_back_tail(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -664,7 +664,7 @@ fn check_gives_back_tail(
 
 fn check_gives_back_block_tail(
 	block: ref Block,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	if block.stmts.len() == 0 {
@@ -678,7 +678,7 @@ fn check_gives_back_block_tail(
 
 fn check_gives_back_block_returns(
 	block: ref Block,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for stmt in block.stmts {
@@ -713,7 +713,7 @@ fn check_gives_back_block_returns(
 
 fn check_gives_back_returns(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let mut found = false

@@ -1070,7 +1070,7 @@ pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_
     let mut moved: Vec<i64> = vec![];
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
-        let read = (*(&state.reads_on_paths[nikaia_std::index::at(at)])).clone();
+        let read = (&state.reads_on_paths[nikaia_std::index::at(at)]);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }
@@ -1087,7 +1087,7 @@ pub(crate) fn check_core_task_moves_in(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_core_task_lends_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, from: i64, floor: i64) -> bool {
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
-        let read = (*(&state.reads_on_paths[nikaia_std::index::at(at)])).clone();
+        let read = (&state.reads_on_paths[nikaia_std::index::at(at)]);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return false };
         if bound > floor { continue; }
@@ -1115,7 +1115,7 @@ pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'
     let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut owned = owned;
     let mut at = from;
     while at < state.reads_on_paths.len() as i64 {
-        let read = (*(&state.reads_on_paths[nikaia_std::index::at(at)])).clone();
+        let read = (&state.reads_on_paths[nikaia_std::index::at(at)]);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let bound = match read.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         if bound > floor { continue; }
@@ -1127,7 +1127,7 @@ pub(crate) fn check_core_task_shares_in(state: &CheckState, world: &CheckWorld<'
             Ty::Named { name: ref kind, ref args, view } => !view && (kind == "Shared" || kind == "SharedMut" || kind == "Locked") && args.len() == 1 && check_core_shares_freely(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
             _ => false,
         };
-        if handle { if !nikaia_std::list::contains(&handles, &name) { handles.push(nikaia_std::block::Text::from(name.to_string())); } } else if check_core_task_may_take(state, world, &name, &ty) { if !nikaia_std::list::contains(&owned, &name) { owned.push(nikaia_std::block::Text::from(name.to_string())); } } else { return None; }
+        if handle { if !nikaia_std::list::contains(&handles, &name) { handles.push(name); } } else if check_core_task_may_take(state, world, &name, &ty) { if !nikaia_std::list::contains(&owned, &name) { owned.push(name); } } else { return None; }
     }
     Some((owned, handles))
 }

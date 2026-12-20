@@ -33,7 +33,7 @@ fn check_core_a_field_of_a_borrowed_subject[H: CheckHost](
 	host: ref H,
 	value: ref Expr,
 	span: ref Span,
-	what: ref String,
+	what: String,
 ) sync {
 	check_core_a_field_of_a_borrowed_subject_given(state, world, host, value, span, what, false)
 }
@@ -46,7 +46,7 @@ fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](
 	host: ref H,
 	value: ref Expr,
 	span: ref Span,
-	what: ref String,
+	what: String,
 	read: bool,
 ) sync {
 	if !state.borrowing_self {
@@ -168,7 +168,7 @@ impl CheckState {
 // The list or map a read as `view_of` holds it names (`path` of
 // `path.last()`, `m` of `m[k]`); `null` for a `for mut`'s list, which is a
 // dotted path with no call or brackets.
-fn check_core_leaves_list_of_a_read(read: ref String) -> String? sync {
+fn check_core_leaves_list_of_a_read(read: String) -> String? sync {
 	let bracket = read.find("[")
 	if bracket != null {
 		let at = bracket ?? return null
@@ -189,10 +189,10 @@ fn check_core_leaves_list_of_a_read(read: ref String) -> String? sync {
 // clones (`path.last()?` for the element, `s.inner` for a field of it).
 fn check_core_leaves_an_element_read_given_away(
 	mut state: CheckState,
-	what: ref String,
-	list: ref String,
-	read: ref String,
-	copy: ref String,
+	what: String,
+	list: String,
+	read: String,
+	copy: String,
 	part: bool,
 	span: ref Span,
 ) sync {
@@ -270,7 +270,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				))
 				return
 			}
-			let list = local.view_of.clone()
+			let list = local.view_of
 			// **An element read by `first`, `last`, `get` or a map's
 			// brackets** (#1044): `view_of` holds the read as written.
 			let of = check_core_leaves_list_of_a_read(list)
@@ -607,7 +607,7 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 	host: ref H,
 	want: ref Ty,
 	params: ref Vec[Ty],
-	named: ref String,
+	named: String,
 	span: ref Span,
 ) -> bool sync {
 	let local = state.binding(named) ?? return false
@@ -631,7 +631,7 @@ fn check_core_a_kept_shorthand[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	want: ref Ty,
-	named: ref String,
+	named: String,
 	span: ref Span,
 ) sync {
 	let inner: Ty = match want {
@@ -1458,7 +1458,7 @@ fn check_core_a_lent_tuple_handed_back(
 fn check_core_a_lent_tuple(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	found: ref Ty,
 ) -> bool sync {
 	let a_tuple = match found {

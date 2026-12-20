@@ -521,7 +521,7 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        if self.map_key(index, true).is_none() { self.check_index(out, base, if self.slices(index) { "cut" } else { "index" }); }
+        if self.map_key(index, true).is_none() { self.check_index(out, base, &if self.slices(index) { String::from("cut") } else { String::from("index") }); }
         self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
         match index {
             Expr::Range { start, end, inclusive, .. } => {

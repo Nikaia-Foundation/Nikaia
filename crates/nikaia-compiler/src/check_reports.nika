@@ -31,7 +31,7 @@ pub enum CheckWall {
 }
 
 /// The lines of a text, each moved in by four spaces.
-fn report_indented(text: ref String) -> String {
+fn report_indented(text: String) -> String {
 	let mut out: String = ""
 	let mut first = true
 	for line in text.lines() {
@@ -59,7 +59,7 @@ impl CheckState {
 	fn bounds_wanted(
 		ref self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 	) -> collections::BTreeMap[String, Vec[String]]? sync {
 		if self.declared_bounds.contains_key(key) {
 			return self.declared_bounds[key]?.clone()
@@ -75,7 +75,7 @@ impl CheckState {
 	fn a_bound_the_argument_does_not_meet(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 		bound: ref collections::BTreeMap[String, Ty],
 		span: ref Span,
 	) sync {
@@ -139,7 +139,7 @@ impl CheckState {
 	/// arguments, the `impl`'s).
 	fn a_bound_with_other_arguments(
 		ref mut self,
-		key: ref String,
+		key: String,
 		bound: ref collections::BTreeMap[String, Ty],
 		unmet: ref Vec[(String, String, String, String)],
 		span: ref Span,
@@ -163,8 +163,8 @@ impl CheckState {
 	/// change is certain.
 	fn a_changed_binding_says_mut(
 		ref mut self,
-		name: ref String,
-		how: ref String,
+		name: String,
+		how: String,
 		changed_at: Span,
 	) sync {
 		self.a_change_noted(name)
@@ -184,7 +184,7 @@ impl CheckState {
 			notes.push("A `for` binding is the element of this turn, and it changes only if the head says `mut`.")
 			help = f"For a change meant for this turn only, change a copy: `let mut {name}_own = {name}.clone()`."
 			if without_mut.over != "" {
-				let list = without_mut.over.clone()
+				let list = without_mut.over
 				notes.push(f"`for mut {name} in {list}` makes `{name}` the element of `{list}` itself, and a change to it reaches `{list}`.")
 				help = f"To change `{list}`, write `for mut {name} in {list}`. For a change meant for this turn only, write `let mut {name}_own = {name}.clone()`."
 			}
@@ -211,13 +211,13 @@ impl CheckState {
 		}
 		self.said_mut.insert(declared)
 		let there = CheckLabel {
-			span: without_mut.at.clone(),
+			span: without_mut.at,
 			word: name.clone(),
 			text: declared_text,
 			main: false,
 		}
 		let here = CheckLabel {
-			span: changed_at.clone(),
+			span: changed_at,
 			word: name.clone(),
 			text: how.clone(),
 			main: true,
@@ -239,7 +239,7 @@ impl CheckState {
 	/// lending adapter hands. Labelled at the `mut`.
 	fn a_for_mut_that_cannot_write(
 		ref mut self,
-		why: ref String,
+		why: String,
 		iter: ref Expr,
 		world: ref CheckWorld,
 		span: ref Span,
@@ -283,8 +283,8 @@ impl CheckState {
 	/// `mut x`, `(k, mut v)` over a map (section 6, #1133).
 	fn a_for_mut_over_a_list_not_mut(
 		ref mut self,
-		list: ref String,
-		head: ref String,
+		list: String,
+		head: String,
 		kind: CheckKind,
 		span: ref Span,
 	) sync {
@@ -337,8 +337,8 @@ impl CheckState {
 	/// about it differs completely.
 	fn a_grammar_that_did_not_run(
 		ref mut self,
-		owner: ref String,
-		rule: ref String,
+		owner: String,
+		rule: String,
 		why: ref CheckWall,
 		span: ref Span,
 	) sync {
@@ -391,10 +391,10 @@ impl CheckState {
 	/// the list of escapes there are.
 	pub fn an_escape_nothing_names(
 		ref mut self,
-		text: ref String,
-		written: ref String,
-		why: ref String,
-		all: ref String,
+		text: String,
+		written: String,
+		why: String,
+		all: String,
 		span: ref Span,
 	) sync {
 		let letters: Vec[scalar] = written.scalars.collect()
@@ -421,7 +421,7 @@ impl CheckState {
 	/// handle. The type it comes to is the handle of what it holds.
 	pub fn hull(
 		ref mut self,
-		handle: ref String,
+		handle: String,
 		count: i64,
 		found: ref Vec[Ty],
 		span: ref Span,
@@ -460,7 +460,7 @@ impl CheckState {
 	fn a_std_name_without_its_module(
 		ref mut self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		span: ref Span,
 	) sync {
 		if name.contains("::") {
@@ -494,12 +494,12 @@ impl CheckState {
 		if keys.len() != 1 {
 			return
 		}
-		let key = keys[0].clone()
+		let key = keys[0]
 		let parts: Vec[ref String] = key.split("::").collect()
 		if parts.len() < 2 {
 			return
 		}
-		let module = parts[0].clone()
+		let module = parts[0]
 		if !self.std_modules.contains(module) {
 			return
 		}
@@ -520,8 +520,8 @@ impl CheckState {
 	/// the engine the program runs, and the message is the engine's own.
 	fn a_known_pattern_that_does_not_compile(
 		ref mut self,
-		function: ref String,
-		said: ref String,
+		function: String,
+		said: String,
 		span: ref Span,
 	) sync {
 		let mut engine: String = "The engine says:"
@@ -546,10 +546,10 @@ impl CheckState {
 	/// function of another file, its name.
 	fn a_build_time_run_that_stopped_at(
 		ref mut self,
-		bound: ref String,
-		why: ref String,
+		bound: String,
+		why: String,
 		at: i64,
-		function: ref String?,
+		function: String?,
 		span: ref Span,
 	) sync {
 		let mut labels: Vec[CheckLabel] = []
