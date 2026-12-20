@@ -1,0 +1,90 @@
+Gate: red short-checks
+running 59 tests
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... FAILED
+program "solver_sample" (tests/solver_sample.nika) ... FAILED
+program "solver_targets" (tests/solver_targets.nika) ... ok
+
+failures:
+
+--- program "solver_run" (tests/solver_run.nika)
+standard output (- expected, + printed):
+  …
+  exact/unsat-sum-of-fractions.smt2 proved 0
+  exact: 4 files, solved 2 (proved 1, refuted 1), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1024.5, certificates checked 1, models evaluated 1
++ exact/unsat-seeds-cut_lemma_03_011.smt2 proved 1164/walk
++ exact: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1164.0, certificates checked 1, models evaluated 0
++ exact/sat-seeds-unbd-sage2.smt2 refuted 5386/walk+lineality+pre:l2f0
++ exact: 1 files, solved 1 (proved 0, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 5386.0, certificates checked 0, models evaluated 1
+- exact/unsat-seeds-cut_lemma_03_011.smt2 proved 3812/walk
+- exact: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 3812.0, certificates checked 1, models evaluated 0
+- exact/sat-seeds-unbd-sage2.smt2 refuted 7722/walk+lineality+pre:l2f0
+- exact: 1 files, solved 1 (proved 0, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 7722.0, certificates checked 0, models evaluated 1
+
+--- program "solver_sample" (tests/solver_sample.nika)
+standard output (- expected, + printed):
+  sample/qflia/20180326-Bromberger: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 419.0, certificates checked 1, models evaluated 0
+  sample/qflia/20220307-SMPT: 16 files, solved 16 (proved 3, refuted 13), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 18.3, certificates checked 3, models evaluated 13
++ sample/qflia/seeds: 8 files, solved 8 (proved 5, refuted 3), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 146.6, certificates checked 5, models evaluated 3
+- sample/qflia/seeds: 8 files, solved 8 (proved 5, refuted 3), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 185.1, certificates checked 5, models evaluated 3
+  sample/qflra/clock_synchro: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 39.0, certificates checked 1, models evaluated 0
+  sample/qflra/seeds: 24 files, solved 24 (proved 8, refuted 16), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 7.0, certificates checked 8, models evaluated 16
++ all: 50 files, solved 50 (proved 18, refuted 32), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 41.8, certificates checked 18, models evaluated 32
+- all: 50 files, solved 50 (proved 18, refuted 32), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 48.0, certificates checked 18, models evaluated 32
+
+test result: FAILED. 57 passed; 2 failed
