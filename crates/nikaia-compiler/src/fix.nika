@@ -4,7 +4,8 @@
 // made in the source, so that the author reviews them as a diff. A finding
 // carries an edit (`CheckEdit`) only where its help names one unambiguous
 // change; the first is `NK1350`'s, the `.clone()` that copies nothing new,
-// deleted, and `NK1353`'s, an error, `.scalars` for `.chars()` (#1974). Diagnostics suggest and the author decides (ADR-005 §3): the
+// deleted, `NK1261`'s, the `ref` of a `ref String` (read off the source,
+// `fix_text_by_ref`), and `NK1353`'s, an error, `.scalars` for `.chars()` (#1974). Diagnostics suggest and the author decides (ADR-005 §3): the
 // compiler drops no clone by itself, and what a cleanup point is stays written
 // in the source (ADR-037 D7).
 //
@@ -153,7 +154,7 @@ fn fix_planned(
 	let mut edits: Vec[FixEdit] = []
 	let mut group = 0
 	for shown in found {
-		let edit = shown.edit ?? continue
+		let edit = shown.edit?.clone() ?? fix_text_by_ref(shown, source) ?? continue
 		if !only.is_empty() && !only.contains(shown.code) {
 			continue
 		}
@@ -368,6 +369,29 @@ fn fix_cut(source: String, a: i64, b: i64) -> String? sync {
 	}
 	let cut = source.bytes[a..<b].text() catch { return null }
 	return cut.clone()
+}
+
+/// **`NK1261`'s edit, read off the source** (#4269): the `ref ` of the one
+/// `ref String` the finding's place holds, deleted, as its help says. A `let`
+/// is left alone, since its help asks the author to choose (#1388), and so is
+/// a place holding no `ref String` or more than one: the edit must be
+/// unambiguous.
+fn fix_text_by_ref(shown: ref Shown, source: ref String) -> CheckEdit? sync {
+	if shown.code != "NK1261" || shown.message.contains("`let`") {
+		return null
+	}
+	let mut within = shown.span.clone()
+	if !shown.labels.is_empty() {
+		within = shown.labels[0].span.clone()
+	}
+	let text = fix_cut(source, within.start as i64, within.end as i64) ?? return null
+	let pieces: Vec[ref String] = text.split("ref String").collect()
+	if pieces.len() != 2 {
+		return null
+	}
+	let at = within.start.checked_add(pieces[0].bytes.len() as u32) ?? return null
+	let end = at.checked_add(4) ?? return null
+	return CheckEdit { span: Span { start: at, end: end }, text: "", also: [] }
 }
 
 // The file `path` names, as one key for every path to it: its canonical

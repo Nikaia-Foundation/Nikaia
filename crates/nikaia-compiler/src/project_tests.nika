@@ -1419,6 +1419,10 @@ pub trait ProjectTestsProgramHost {
 	/// and the run says where it was `capped` (#1919); so for the methods
 	/// below that take them. `main` is the file the program stands in as
 	/// (`env::current_main`, ADR-program-path-1 D3): the test's own file.
+	/// **Warnings are denied only where `deny` holds** (#4269): the compiler
+	/// and what it starts run without `project_check_deny_var()` otherwise,
+	/// and so do the program runs and checks of the methods below, so a
+	/// program that spawns `nikaia` sees the warnings it tests.
 	fn compiler(
 		ref self,
 		verb: ref String,
@@ -1430,6 +1434,7 @@ pub trait ProjectTestsProgramHost {
 		within: i64,
 		processes: i64,
 		main: ref fs::Path,
+		deny: bool,
 	) -> ProjectTestsRan sync throws
 	/// This compiler's `check ARGS ENTRY` (`--bounds --optimization LEVEL`,
 	/// `--asserts`): what it printed. `main` is the test's own file, as for
@@ -1595,6 +1600,14 @@ fn project_tests_batch_carrier() -> String {
 	return "grammar Carrier {\n    rule n -> ref Bytes = s:bytes(until(\";\")) -> { s }\n    entry rule top -> i64 = x:n \";\" -> { x.len() }\n}\n\nfn main() throws {\n    let r = Carrier::top(\"abc;\") catch { -1 }\n    println(f\"{r}\")\n}\n"
 }
 
+/// **Whether a program's standard error is pinned** (#4269): by a `.stderr`
+/// or a `.stops`, which name every warning its build says, so a run that
+/// denies warnings does not deny them in its build. A test whose subject is a
+/// warning keeps it.
+fn project_tests_pinned(program: ref ProgramTest) -> bool {
+	return program.stderr != null || program.stops != null
+}
+
 /// **One setting's batches of `programs`** (`project_batch.nika`), each a
 /// package in a directory of its own under `own`: by program name, the binary
 /// that holds it and its entry. A batch whose build fails is built again
@@ -1617,7 +1630,12 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 	if env::var("NIKAIA_TEST_NO_BATCH") != null {
 		return found
 	}
-	let wanted: Vec[ProgramTest] = programs.iter().map(fn(program) { program.clone() }).collect()
+	// **A program whose standard error is pinned is built alone** where the
+	// run denies warnings (#4269): its build does not deny them.
+	let denying = project_check_denying()
+	let wanted: Vec[ProgramTest] = programs.iter().filter(fn(program) {
+		!denying || !project_tests_pinned(program)
+	}).map(fn(program) { program.clone() }).collect()
 	if wanted.len() < project_tests_batch_least() {
 		return found
 	}
@@ -1810,6 +1828,7 @@ pub fn project_tests_warm_up[H: ProjectTestsProgramHost](
 		limit,
 		0,
 		project.join("src").join("main.nika"),
+		false,
 	)
 	if out.timed_out {
 		throw ProjectTestsRefusal::Refused(f"the warm-up of the program std (#1955) timed out after {limit} s\n{out.stderr.text_lossy()}")
@@ -2100,7 +2119,18 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 	let asserts = reports.asserts.clone()
 	let sharing = reports.sharing.clone()
 	let building = project_tests_build_time_limit()
-	let built = host.compiler("build", setting, project, own, own, Bytes([]), building, 0, main)
+	let built = host.compiler(
+		"build",
+		setting,
+		project,
+		own,
+		own,
+		Bytes([]),
+		building,
+		0,
+		main,
+		!project_tests_pinned(program),
+	)
 	if built.timed_out {
 		return project_tests_build_timed_out_outcome(
 			building,
@@ -2130,6 +2160,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 				limit,
 				processes,
 				main,
+				false,
 			)
 			let said = out.stderr.clone()
 			(out, said)

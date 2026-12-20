@@ -9,6 +9,7 @@
 // `ProjectCheckExplainHost`.
 
 use std::collections
+use std::env
 
 /// **The tally of a refused program**: one line per family of the errors in
 /// `findings` (its warnings are not counted), and `violations`, the calls
@@ -505,6 +506,36 @@ pub fn project_check_adjusted(
 	return all
 }
 
+/// **The variable that makes every warning an error** (#4269): `nikaia
+/// --deny-warnings` sets it to `1` for itself and every run it starts, a
+/// nested build included, as `-D warnings` is for Rust.
+pub fn project_check_deny_var() -> String {
+	return "NIKAIA_DENY_WARNINGS"
+}
+
+/// Whether this run makes every warning an error (`project_check_deny_var`).
+pub fn project_check_denying() -> bool {
+	return (env::var(project_check_deny_var()) ?? "") == "1"
+}
+
+/// **A warning is an error where the run denies warnings** (#4269): each
+/// keeps its code, its text and its help, and gains a note that says why it
+/// stops the build. Called last, after the switches that turn an error into a
+/// warning: `--unproved-claims warn` lets a claim through as a warning, and a
+/// run that denies warnings refuses it as one.
+pub fn project_check_denied(mut findings: Vec[CheckFinding]) {
+	if !project_check_denying() {
+		return
+	}
+	for mut finding in findings {
+		if finding.severity != CheckSeverity::Warning {
+			continue
+		}
+		finding.severity = CheckSeverity::Error
+		finding.notes.push("`--deny-warnings` makes this warning an error")
+	}
+}
+
 /// **The ledger a unit is checked against** (issue #159): a dependency's
 /// unit as its own package writes it, `as_its_own` of its `package` (the
 /// program's `contracts` qualified its keys and the types inside them, and
@@ -692,6 +723,7 @@ pub fn project_check_check[H: ProjectCheckHost](
 	project_check_let_refuted_claims_through(all, refuted_claims)
 	project_check_let_unproved_claims_through(all, unproved_claims)
 	all = project_check_let_raw_sinks_through(all, raw_sinks, allow, package)
+	project_check_denied(all)
 	let violations = host.sync_violations()
 	if all.is_empty() && violations == 0 {
 		return ProjectCheckSaid { warnings: "", refused: null }

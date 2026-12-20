@@ -4886,6 +4886,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         within: i64,
         processes: i64,
         main: &Path,
+        deny: bool,
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
@@ -4893,6 +4894,9 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
+        if !deny {
+            command.env_remove(project_check::project_check_deny_var());
+        }
         if kani_asked() {
             command.arg("--kani");
             // The build runs `cargo kani` on the program's crate (#3671).
@@ -4922,7 +4926,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg("check")
             .args(args)
             .arg(entry)
-            .env(nikaia_std::env::MAIN_VAR, main);
+            .env(nikaia_std::env::MAIN_VAR, main)
+            .env_remove(project_check::project_check_deny_var());
         self.held(
             self.ran(&self.exe, command, own, &[], 0, 0)
                 .map(|out| out.stdout),
@@ -4951,7 +4956,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         let mut command = std::process::Command::new(&binary);
         command
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main, setting));
+            .envs(test_launch_vars(main, setting))
+            .env_remove(project_check::project_check_deny_var());
         self.held(
             self.ran(&binary, command, dir, stdin, within, processes)
                 .map(Some),
@@ -5003,7 +5009,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         command
             .arg(name)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main, setting));
+            .envs(test_launch_vars(main, setting))
+            .env_remove(project_check::project_check_deny_var());
         self.held(self.ran(binary, command, dir, stdin, within, processes))
     }
 }
