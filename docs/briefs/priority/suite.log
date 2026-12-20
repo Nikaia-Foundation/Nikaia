@@ -1,0 +1,201 @@
+Gate: red short-checks
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_a_value_read_out_of_a_map" (tests/prove_a_value_read_out_of_a_map.nika) ... ok
+program "prove_a_whole_number_a_for_binds_is_tested" (tests/prove_a_whole_number_a_for_binds_is_tested.nika) ... ok
+program "prove_element_bound_pub_field_library" (tests/prove_element_bound_pub_field_library.nika) ... ok
+program "prove_through_loops_in_the_manifest_is_refused" (tests/prove_through_loops_in_the_manifest_is_refused.nika) ... ok
+program "proved_reasons" (tests/proved_reasons.nika) ... ok
+program "pub_callers" (tests/pub_callers.nika) ... ok
+program "push_str_of_formatted_text_formats_into_the_text" (tests/push_str_of_formatted_text_formats_into_the_text.nika) ... ok
+program "races_file_line_line" (tests/races_file_line_line.nika) ... ok
+program "races_level_deny_shared_any_order" (tests/races_level_deny_shared_any_order.nika) ... ok
+program "races_level_dependency_ignored" (tests/races_level_dependency_ignored.nika) ... ok
+program "races_level_warn_stdout" (tests/races_level_warn_stdout.nika) ... ok
+program "races_report_all" (tests/races_report_all.nika) ... ok
+program "races_report_filter_kind" (tests/races_report_filter_kind.nika) ... ok
+program "races_report_filter_status" (tests/races_report_filter_status.nika) ... ok
+program "races_report_json" (tests/races_report_json.nika) ... ok
+program "raw_sinks_manifest_keys" (tests/raw_sinks_manifest_keys.nika) ... ok
+program "refusal_in_a_callee_file_is_said" (tests/refusal_in_a_callee_file_is_said.nika) ... ok
+program "regex_find" (tests/regex_find.nika) ... ok
+program "regex_find_all" (tests/regex_find_all.nika) ... ok
+program "regex_find_from_a_position" (tests/regex_find_from_a_position.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "rt_a_body_on_the_pool_is_waited_for_at_one_user_thread" (tests/rt_a_body_on_the_pool_is_waited_for_at_one_user_thread.nika) ... ok
+program "rt_a_c_library_call_keeps_its_thread_and_can_be_cancelled" (tests/rt_a_c_library_call_keeps_its_thread_and_can_be_cancelled.nika) ... ok
+program "rt_a_detached_task_still_runs_after_main_ends" (tests/rt_a_detached_task_still_runs_after_main_ends.nika) ... ok
+program "rt_a_fifo_read_in_a_task_lets_main_go_on" (tests/rt_a_fifo_read_in_a_task_lets_main_go_on.nika) ... ok
+program "rt_a_moved_sleeping_task_runs_once_per_wake" (tests/rt_a_moved_sleeping_task_runs_once_per_wake.nika) ... ok
+program "rt_a_pair_of_reads_answers_the_same_on_either_mechanism" (tests/rt_a_pair_of_reads_answers_the_same_on_either_mechanism.nika) ... ok
+program "rt_a_pausing_task_moves_also_where_it_fails" (tests/rt_a_pausing_task_moves_also_where_it_fails.nika) ... ok
+program "rt_a_pausing_task_moves_only_where_it_shares_nothing" (tests/rt_a_pausing_task_moves_only_where_it_shares_nothing.nika) ... ok
+program "rt_a_pool_task_shares_a_lock" (tests/rt_a_pool_task_shares_a_lock.nika) ... ok
+program "rt_a_pool_task_shares_a_lock_made_of_a_literal" (tests/rt_a_pool_task_shares_a_lock_made_of_a_literal.nika) ... ok
+program "rt_a_pool_task_takes_an_owned_value_at_its_last_use" (tests/rt_a_pool_task_takes_an_owned_value_at_its_last_use.nika) ... ok
+program "rt_a_sleeping_task_runs_once_per_sleep" (tests/rt_a_sleeping_task_runs_once_per_sleep.nika) ... ok
+program "rt_a_task_that_never_pauses_runs_on_the_pool" (tests/rt_a_task_that_never_pauses_runs_on_the_pool.nika) ... ok
+program "rt_an_expired_drain_ends_with_70" (tests/rt_an_expired_drain_ends_with_70.nika) ... ok
+program "rt_one_worker_runs_on_the_programs_thread" (tests/rt_one_worker_runs_on_the_programs_thread.nika) ... ok
+program "rt_pool_tasks_borrow_for_a_stretch" (tests/rt_pool_tasks_borrow_for_a_stretch.nika) ... ok
+program "rt_pool_tasks_share_for_their_run" (tests/rt_pool_tasks_share_for_their_run.nika) ... ok
+program "rt_pool_tasks_that_fail_hold_or_wait" (tests/rt_pool_tasks_that_fail_hold_or_wait.nika) ... ok
+program "rt_pool_tasks_wait_in_a_par_iter_group" (tests/rt_pool_tasks_wait_in_a_par_iter_group.nika) ... ok
+program "rt_pool_tasks_wait_in_written_order" (tests/rt_pool_tasks_wait_in_written_order.nika) ... ok
+program "rt_reads_in_flight_at_once_each_get_their_own_bytes" (tests/rt_reads_in_flight_at_once_each_get_their_own_bytes.nika) ... ok
+program "rt_the_pool_runs_tasks_and_wakes_them" (tests/rt_the_pool_runs_tasks_and_wakes_them.nika) ... ok
+program "rt_the_runtime_config_is_read_and_its_mistakes_named" (tests/rt_the_runtime_config_is_read_and_its_mistakes_named.nika) ... ok
+program "run_a_test_program_names_nikaia_test" (tests/run_a_test_program_names_nikaia_test.nika) ... ok
+program "run_after_a_toolchain_left" (tests/run_after_a_toolchain_left.nika) ... ok
+program "run_again_ignores_variables_the_compiler_reads_not" (tests/run_again_ignores_variables_the_compiler_reads_not.nika) ... ok
+program "run_again_says_its_warning_once_and_reads_nothing" (tests/run_again_says_its_warning_once_and_reads_nothing.nika) ... ok
+program "run_by_relative_and_absolute_path_compiles_once" (tests/run_by_relative_and_absolute_path_compiles_once.nika) ... ok
+program "run_rebuilds_after_a_std_path_dependency_changed" (tests/run_rebuilds_after_a_std_path_dependency_changed.nika) ... ok
+program "run_same_script_at_once" (tests/run_same_script_at_once.nika) ... ok
+program "runtime_parts_a_program_reaches" (tests/runtime_parts_a_program_reaches.nika) ... ok
+program "rust_lends_a_list_without_a_copy" (tests/rust_lends_a_list_without_a_copy.nika) ... ok
+program "rust_owner_followed_through_the_package_is_nk2506" (tests/rust_owner_followed_through_the_package_is_nk2506.nika) ... ok
+program "rust_owner_method_of_a_known_receiver" (tests/rust_owner_method_of_a_known_receiver.nika) ... ok
+program "rust_owner_of_a_pub_parameter_is_nk2506" (tests/rust_owner_of_a_pub_parameter_is_nk2506.nika) ... ok
+program "rust_owner_rebound_to_a_copy_is_followed" (tests/rust_owner_rebound_to_a_copy_is_followed.nika) ... ok
+program "rust_owns_a_list_where_it_was_built" (tests/rust_owns_a_list_where_it_was_built.nika) ... ok
+program "rust_owns_lists_in_options_tuples_and_texts" (tests/rust_owns_lists_in_options_tuples_and_texts.nika) ... ok
+program "rustc_runs_once_on_the_same_rust" (tests/rustc_runs_once_on_the_same_rust.nika) ... ok
+program "rustc_store_reads_only_below_the_generated_sources" (tests/rustc_store_reads_only_below_the_generated_sources.nika) ... ok
+program "rustc_store_records_a_c_library" (tests/rustc_store_records_a_c_library.nika) ... ok
+program "self_hosting_share" (tests/self_hosting_share.nika) ... ok
+program "settings_disagree_shows_each_setting" (tests/settings_disagree_shows_each_setting.nika) ... ok
+program "shards_dealt_by_duration" (tests/shards_dealt_by_duration.nika) ... ok
+program "simd_f64_lanes_answer_their_scalars_at_every_level" (tests/simd_f64_lanes_answer_their_scalars_at_every_level.nika) ... ok
+program "slot_fixed_dir" (tests/slot_fixed_dir.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "sort_by_key_named_fn_lent_text" (tests/sort_by_key_named_fn_lent_text.nika) ... ok
+program "spec_coverage_table" (tests/spec_coverage_table.nika) ... ok
+program "std_compiled_once" (tests/std_compiled_once.nika) ... ok
+program "std_handing_on_requests_no_memory" (tests/std_handing_on_requests_no_memory.nika) ... ok
+program "std_is_compiled_optimized_in_every_build" (tests/std_is_compiled_optimized_in_every_build.nika) ... ok
+program "std_method_named_fn_lent_text" (tests/std_method_named_fn_lent_text.nika) ... ok
+program "std_process_spawn_polls_and_kills_a_child" (tests/std_process_spawn_polls_and_kills_a_child.nika) ... ok
+program "std_read_from_a_seed_being_written" (tests/std_read_from_a_seed_being_written.nika) ... ok
+program "std_read_from_the_seed_cache" (tests/std_read_from_the_seed_cache.nika) ... ok
+program "std_sources_need_no_tether" (tests/std_sources_need_no_tether.nika) ... ok
+program "stdout_a_task_text_goes_out_before_its_end" (tests/stdout_a_task_text_goes_out_before_its_end.nika) ... ok
+program "stdout_per_thread_buffers_keep_each_call_whole" (tests/stdout_per_thread_buffers_keep_each_call_whole.nika) ... ok
+program "steps_over_lines_copy_no_line" (tests/steps_over_lines_copy_no_line.nika) ... ok
+program "string_pop_insert_str" (tests/string_pop_insert_str.nika) ... ok
+program "sysroot_ledger_text_round_trip" (tests/sysroot_ledger_text_round_trip.nika) ... ok
+program "target_has_answers_each_named_level_at_build_time" (tests/target_has_answers_each_named_level_at_build_time.nika) ... FAILED
+program "target_has_answers_the_baseline_of_the_targets_architecture" (tests/target_has_answers_the_baseline_of_the_targets_architecture.nika) ... ok
+program "task_view_dumps_each_wait_on_sigquit" (tests/task_view_dumps_each_wait_on_sigquit.nika) ... ok
+program "task_view_no_builds_the_program_without_the_key" (tests/task_view_no_builds_the_program_without_the_key.nika) ... ok
+program "task_view_on_is_refused_naming_yes_and_no" (tests/task_view_on_is_refused_naming_yes_and_no.nika) ... ok
+program "temp_arg_returned" (tests/temp_arg_returned.nika) ... ok
+program "test_variants_built_once" (tests/test_variants_built_once.nika) ... ok
+program "tethers_name_a_stream_loop_inside_a_task" (tests/tethers_name_a_stream_loop_inside_a_task.nika) ... ok
+program "tethers_name_each_counting_step" (tests/tethers_name_each_counting_step.nika) ... ok
+program "tethers_narrate_consuming_twins" (tests/tethers_narrate_consuming_twins.nika) ... ok
+program "tethers_narrate_gives_and_reuses" (tests/tethers_narrate_gives_and_reuses.nika) ... ok
+program "text_bytes_collected_to_be_lent_are_the_texts_own" (tests/text_bytes_collected_to_be_lent_are_the_texts_own.nika) ... ok
+program "text_cut_pushed_reuses_buffer" (tests/text_cut_pushed_reuses_buffer.nika) ... ok
+program "text_from_utf8_takes_a_vector_over" (tests/text_from_utf8_takes_a_vector_over.nika) ... ok
+program "text_normalized_forms" (tests/text_normalized_forms.nika) ... ok
+program "text_pos_cut_at_proven_positions_has_no_boundary_check" (tests/text_pos_cut_at_proven_positions_has_no_boundary_check.nika) ... ok
+program "text_push_is_inlined_into_a_loop" (tests/text_push_is_inlined_into_a_loop.nika) ... ok
+program "text_push_is_inlined_into_the_json_package" (tests/text_push_is_inlined_into_the_json_package.nika) ... ok
+program "the_allocator_hands_back_what_it_was_given" (tests/the_allocator_hands_back_what_it_was_given.nika) ... ok
+program "the_build_writes_the_crate_cargo_publish_takes" (tests/the_build_writes_the_crate_cargo_publish_takes.nika) ... ok
+program "the_command_line_is_untrusted_unless_the_manifest_trusts_it" (tests/the_command_line_is_untrusted_unless_the_manifest_trusts_it.nika) ... ok
+program "the_compiler_dumps_its_questions_as_smtlib" (tests/the_compiler_dumps_its_questions_as_smtlib.nika) ... ok
+program "the_language_package_is_a_book_fixpoint_after_one_build" (tests/the_language_package_is_a_book_fixpoint_after_one_build.nika) ... ok
+program "the_log_escapes_untrusted_text" (tests/the_log_escapes_untrusted_text.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_scratch_root_tool_rewrites_a_temporary_directory" (tests/the_scratch_root_tool_rewrites_a_temporary_directory.nika) ... ok
+program "the_unproved_claims_flag_wins_over_the_manifest" (tests/the_unproved_claims_flag_wins_over_the_manifest.nika) ... ok
+program "throws_dependency_error_question" (tests/throws_dependency_error_question.nika) ... ok
+program "to_string_of_a_lent_parameter_stored" (tests/to_string_of_a_lent_parameter_stored.nika) ... ok
+program "tokenspeed_row_formatting" (tests/tokenspeed_row_formatting.nika) ... ok
+program "trust_comes_from_the_programs_manifest" (tests/trust_comes_from_the_programs_manifest.nika) ... ok
+program "trusted_reads_are_recorded_in_the_ledger" (tests/trusted_reads_are_recorded_in_the_ledger.nika) ... ok
+program "turn_region_exits" (tests/turn_region_exits.nika) ... ok
+program "turn_region_reset" (tests/turn_region_reset.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "two_chains_over_lines_joined_by_if_are_an_enum" (tests/two_chains_over_lines_joined_by_if_are_an_enum.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "unproved_checks_warn_names_the_pub_field_another_package_may_write" (tests/unproved_checks_warn_names_the_pub_field_another_package_may_write.nika) ... ok
+program "unproved_ratchet_fails_when_a_count_grows" (tests/unproved_ratchet_fails_when_a_count_grows.nika) ... ok
+program "use_official_package_taken_in" (tests/use_official_package_taken_in.nika) ... ok
+program "use_refused_alone_nk1339" (tests/use_refused_alone_nk1339.nika) ... ok
+program "use_refused_beside_nk1340" (tests/use_refused_beside_nk1340.nika) ... ok
+program "use_refused_no_dependency_nk1341" (tests/use_refused_no_dependency_nk1341.nika) ... ok
+program "use_refused_path_nk1337" (tests/use_refused_path_nk1337.nika) ... ok
+program "use_refused_twice_nk1338" (tests/use_refused_twice_nk1338.nika) ... ok
+program "view_of_a_call_result" (tests/view_of_a_call_result.nika) ... ok
+program "view_of_a_mixed_field_in_a_result" (tests/view_of_a_mixed_field_in_a_result.nika) ... ok
+program "views_a_bare_self_is_lent" (tests/views_a_bare_self_is_lent.nika) ... ok
+program "views_a_mixed_field_of_a_lent_struct_handed_back" (tests/views_a_mixed_field_of_a_lent_struct_handed_back.nika) ... ok
+program "views_call_slice_result_to_slice_param" (tests/views_call_slice_result_to_slice_param.nika) ... ok
+program "views_result_source_accepted" (tests/views_result_source_accepted.nika) ... ok
+program "views_view_result_as_argument" (tests/views_view_result_as_argument.nika) ... ok
+program "wasm_entry_point_that_prints_is_refused" (tests/wasm_entry_point_that_prints_is_refused.nika) ... ok
+program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika) ... ok
+program "wasm_program_is_refused_naming_the_library_artifact" (tests/wasm_program_is_refused_naming_the_library_artifact.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "drive_cleanup" (tests/drive_cleanup.nika)
+standard output (- expected, + printed):
+  …
+  would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+  ESCALATE drive: less than 3 GB free after the cleanup (2000 MB) (drive.nika SHA)
+- CLEANUP removed 1 briefs, 1 MB
+- bins of HEAD~0: true
+- bins of HEAD~1: true
+- bins of HEAD~2: true
+- bins of HEAD~3: false
+- bins of HEAD~4: true
+- bins of another commit: false
+- issue-1.md: false
+- issue-1.md.posted: false
+- issue-1.md.run.json: false
+- issue-1.md.report.md: false
+- issue-1.md.run2.report.md: false
+- issue-1.debrief.md: false
+- issue-2.md: true
+- issue-2.md.posted: true
+- issue-3.md: true
+- issue-4.md: true
+- issue-4.md.posted: true
+- issue-4.debrief.md: true
+- cost.txt: true
+- session of issue 1: false, another: true
+- 4 old deps variants
+- nikaia-0000000000000001: false
+- nikaia-0000000000000001.d: false
+- nikaia-0000000000000002: false
+- nikaia-00000000000000a3: true
+- libfoo-00000000000000b1.rlib: false
+- libfoo-00000000000000b2.rlib: true
+- libfoo-00000000000000b2.rmeta: true
+- libbar-00000000000000c1.rlib: true
+- plain: true
+timed out after 300 s
+
+--- program "target_has_answers_each_named_level_at_build_time" (tests/target_has_answers_each_named_level_at_build_time.nika)
+standard output (- expected, + printed):
+  …
+  x86-64-v2: crc32c true, bmi2 false, avx2 false, byte lookup true
+  x86-64-v3: crc32c true, bmi2 true, avx2 true, byte lookup true
+- x86-64-v4: crc32c true, bmi2 true, avx2 true, byte lookup true
+timed out after 300 s
+
+test result: FAILED. 839 passed; 2 failed
