@@ -1024,6 +1024,10 @@ fn check_walks_door_on(
 		"any_order"
 	} else if lock == "SharedMut" && door == "update" && args.len() == 1 {
 		check_walks_update_family(args[0], check_walks_held_name(held), words)
+	} else if door == "wait_until" {
+		// **A wait is not a plain read** (ADR-281 D39): a task that writes
+		// the lock beside it is what it waits for (`Reached::waits_beside`).
+		"wait"
 	} else {
 		""
 	}
