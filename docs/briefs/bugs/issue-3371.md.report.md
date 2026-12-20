@@ -1,0 +1,18 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/bounds_frame.nika crates/nikaia-std/src/compiler/bounds_shape.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_frame.rs crates/nikaia-std/src/compiler/lowered/bounds_shape.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_pre.rs crates/nikaia-std/src/compiler/lowered/text_tiers.rs crates/nikaia-std/src/compiler/nikaia.proofs tests/compiler/tests/a_counter_handed_to_a_variant_keeps_its_bound.nika tests/compiler/tests/a_counter_handed_to_a_variant_keeps_its_bound.stdout tests/compiler/tests/a_counter_handed_to_a_variant_keeps_its_bound.bounds
+Commit: bounds: a counter handed to an enum variant's constructor keeps its bound
+Body: Cause traced: changed_by (bounds_walk.nika) asks callee_params (bounds_shape.nika) for a callee's mut parameters; that answered only an Expr::Variable callee, so for `Owner::Named(x, at)` (an Expr::Path) hands_on was true and the loop counted `at` as jumping, forgot it at the head and never assumed the guard. bounds_around (bounds_frame.nika) now enters every enum variant with values, as `Enum::Variant` with no parameter mut, from the file proved and from the files beside it (new BoundsBeside.constructors), and callee_params resolves a path callee. Now proved: text_tiers flow_payload (the issue's site), bind_static_payloads, call_ties, flow_args, and logic sv_pre.
+Fixes: #3371
+Tests: new tests/compiler/tests/a_counter_handed_to_a_variant_keeps_its_bound (passes, --both-settings); on the unfixed binary `check --bounds` gave `14 parts[at] checked: a counter the loop on line 13 changes...` and `15 at += 1 checked`, against the proved/proved in its .bounds; lower-std fixpoint stable; fmt --check clean; clippy -p nikaia-std clean
+Gate: green
+Deviation: none
+Found: check_takes.nika place_clones_handed_back (line 2494 `while at < self.flow.place_clones.len() as i64 { let name = self.flow.place_clones[at].name.clone(); if named.contains(name) && self.binding(name)?.id == self.flow.place_clones[at].binding { self.flow.place_clones[at].escaped = true }; at += 1 }`) still leaves lines 2496/2498/2500 checked on a binary built from this run's commit: `lower-std --bounds --bounds-trace check_takes.nika:2496` gives `goal at >= 0 && at < self.flow.place_clones.len(): open`, facts `at#0 == 0, at >= at#0, at >= 0, self.flow.place_clones.len() >= 0, ... <= 2^60`, so the guard `at < len` is never assumed (should be proved as in a_place_clone_read at line 2472); a different cause than the variant constructor (none in this body); standalone shapes that prove today: the same loop in a `ref mut self` method of a struct-in-struct, with a `ref self` method `find(name)?.escaped` in the condition, also with that method in a file beside; cause unknown, suspected bounding_while/bounding_assume in bounds_walk.nika (check: a trace of bounding_assume's claim of the guard)
+Changelog: The bounds prover keeps a loop counter's bound when the counter is handed to an enum variant's constructor (`Owner::Named(name, at)`): a constructor changes none of its values.
+Issue: complete
+Friction: `lower-std --bounds` has no file filter, so each trace or variant of a std site costs a whole 6.5-minute run.
+Disk freed: scratch HEAD copy removed; target/nikaia-project-tests 1.7G, / 7.0G free (83% used), no new cache entry over 100 MB
+Reviewed: 60e0c6e83784f03c55745573bcf2477d665814f76ad97007cb929eb0ecc28337
+Pushed: local 4fc451f45bad45a50bbdc428130e3f8cb6edc960
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
