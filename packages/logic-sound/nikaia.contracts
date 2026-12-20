@@ -29,6 +29,30 @@ requires = ["lin.constant > 0"]
 from = ["assert(lin.constant > 0)"]
 signature = "(lin: ref logic::LgLin, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
 
+[fn."lg_sound_refutation"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "branch: borrowed", "refutation: borrowed", "a: borrowed"]
+signature = "(indexed: ref logic::LgIndexed, branch: ref logic::LgChecking, refutation: ref logic::LgRefutation, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
+
+[fn."lg_sound_some_case"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "branch: borrowed", "a: borrowed"]
+signature = "(indexed: ref logic::LgIndexed, branch: ref logic::LgChecking, which: i64, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
+
+[fn."lg_sound_split"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "branch: borrowed", "a: borrowed"]
+signature = "(indexed: ref logic::LgIndexed, branch: ref logic::LgChecking, which: i64, a: ref collections::BTreeMap[String, bigint::BigInt]) -> bool"
+
 [fn."lg_sound_test_a"]
 sync = "inferred"
 panics = false
@@ -41,23 +65,23 @@ sync = "inferred"
 panics = true
 places = true
 touches = []
-signature = "(source: ref String) -> String"
+views = ["source: borrowed"]
+signature = "(source: String) -> String"
 
 [fn."lg_sound_test_chained"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "() -> ref String"
+signature = "() -> String"
 
 [fn."lg_sound_test_combined"]
 sync = "inferred"
 panics = false
 touches = []
-signature = "() -> ref String"
+signature = "() -> String"
 
 [fn."lg_sound_test_query"]
 sync = "inferred"
-mixed = ["source"]
 panics = true
 places = true
 touches = []
@@ -81,7 +105,7 @@ signature = "(certificate: ref logic::LgCertificate, mut out: Vec[logic::LgRefut
 sync = "inferred"
 panics = false
 touches = []
-signature = "() -> ref String"
+signature = "() -> String"
 
 [fn."lg_sound_test_steps"]
 sync = "inferred"
@@ -95,7 +119,7 @@ signature = "(indexed: ref logic::LgIndexed, refutation: ref logic::LgRefutation
 sync = "inferred"
 panics = false
 touches = []
-signature = "() -> ref String"
+signature = "() -> String"
 
 [fn."lg_sound_tighten"]
 pub = true

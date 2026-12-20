@@ -64,6 +64,58 @@ pub fn lg_sound_contradiction(
 	return true
 }
 
+/// `Refuted`: where `lg_replay` accepts `refutation` on `branch`, `branch`
+/// holds under no assignment. Proved from the three step claims by induction
+/// over the steps: every bound made holds where the branch does, and the
+/// last holds nowhere.
+pub fn lg_sound_refutation(
+	indexed: ref logic::LgIndexed,
+	branch: ref logic::LgChecking,
+	refutation: ref logic::LgRefutation,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	assert(logic::lg_replay(indexed, branch, refutation, 0) == null)
+	assert(!logic::lg_branch_holds(indexed, branch, a))
+	return true
+}
+
+/// Whether some alternative of disjunction `which`, absorbed into `branch`
+/// as `lg_follow` absorbs it, makes a branch that holds under `a`.
+pub fn lg_sound_some_case(
+	indexed: ref logic::LgIndexed,
+	branch: ref logic::LgChecking,
+	which: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	if which < 0 || which >= indexed.ors.len() {
+		return false
+	}
+	for alternative in indexed.ors[which] {
+		let mut next = logic::LgChecking { held: branch.held.clone(), open: branch.open.clone() }
+		next.open.remove(which)
+		next.absorb(alternative)
+		if logic::lg_branch_holds(indexed, next, a) {
+			return true
+		}
+	}
+	return false
+}
+
+/// `Split`: where `branch` has disjunction `which` open and holds under `a`,
+/// one of the cases `lg_follow` follows holds under `a`, so refuting every
+/// case refutes the branch.
+pub fn lg_sound_split(
+	indexed: ref logic::LgIndexed,
+	branch: ref logic::LgChecking,
+	which: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	assert(branch.open.contains(which))
+	assert(logic::lg_branch_holds(indexed, branch, a))
+	assert(lg_sound_some_case(indexed, branch, which, a))
+	return true
+}
+
 // --- Tests: the steps of certificates `lg_check` answers and `lg_verify`
 // accepts, each claim called under the assignments of a small range where
 // its premises hold. A claim the prover does not prove is checked here
@@ -221,4 +273,47 @@ test "the step claims hold on the steps of accepted certificates" {
 		"split, 3 steps: t0 c0 e10, 3 steps: t0 c0 e10",
 	]
 	assert(out == expected.join("\n") + "\n")
+}
+
+test "the refutation claim holds on the refuted branches" {
+	for source in [lg_sound_test_combined(), lg_sound_test_tightened(), lg_sound_test_chained()] {
+		let read = lg_sound_test_query(source)
+		assert(read != null)
+		let query = read ?? return
+		let mut branch = logic::LgChecking {
+			held: collections::BTreeSet(),
+			open: collections::BTreeSet(),
+		}
+		branch.absorb(query.indexed.top)
+		let mut refutations: Vec[logic::LgRefutation] = []
+		lg_sound_test_refutations(query.certificate, refutations)
+		for x in lg_sound_test_range() {
+			assert(lg_sound_refutation(
+				query.indexed,
+				branch,
+				refutations[0],
+				lg_sound_test_a(query.indexed, x),
+			))
+		}
+	}
+}
+
+test "the split claim holds where the open disjunction does" {
+	let read = lg_sound_test_query(lg_sound_test_split())
+	assert(read != null)
+	let query = read ?? return
+	let mut split = logic::LgChecking {
+		held: collections::BTreeSet(),
+		open: collections::BTreeSet(),
+	}
+	split.open.insert(0)
+	let mut called = 0
+	for x in lg_sound_test_range() {
+		let a = lg_sound_test_a(query.indexed, x)
+		if logic::lg_branch_holds(query.indexed, split, a) {
+			assert(lg_sound_split(query.indexed, split, 0, a))
+			called += 1
+		}
+	}
+	assert(called == 4)
 }
