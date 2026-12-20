@@ -2007,6 +2007,9 @@ Some modules are available, or behave restrictively, depending on the target. *N
   D3): `.spawn()` starts it and hands back a `process::Child` at once, with
   the same links and rules, so the same command starts the same child; a
   spawned command with a deadline is refused while building, `NK2731`.
+  A joined command spawned is one `Child` over every step, each in a process
+  group of its own: `wait()` answers as its `run` does, `kill()` ends every
+  step, and a step not yet started then starts no more.
   `child.id()` is its process id, an `i64`; `try_wait()` its exit code once it
   has ended, `kill()` ends it (as a group where it was started with
   `.group(true)`), `wait()` waits and hands back its `Output`, its captured

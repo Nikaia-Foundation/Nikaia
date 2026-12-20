@@ -154,8 +154,11 @@ pub async fn command_text(c: &Command) -> Result<String, nikaia_std::error::Thro
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn command_spawned(c: &Command) -> Result<process::Child, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    if c.how != Join::Alone { return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(format!("{}: a joined command is not spawned yet; run it with `run` or `text`", c.program))), &"command_spawned")); }
     if c.within.is_some() { return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(format!("{}: a spawned program has no deadline; end it with `kill`", c.program))), &"command_spawned")); }
+    if c.how != Join::Alone {
+        let whole = command_settled(c);
+        return Ok(process::command_spawn_join(&whole)?);
+    }
     Ok(process::command_spawn(&c.program, c.args.copy_owned(), &c.dir, c.env.copy_owned(), c.env_remove.copy_owned(), c.env_clear, c.stdin.clone(), c.stdout.clone(), c.stderr.clone(), c.group)?)
 }
 

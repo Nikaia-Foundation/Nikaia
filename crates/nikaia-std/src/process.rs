@@ -385,6 +385,7 @@ fn started(
     environment: Option<Vec<(OsString, OsString)>>,
     within: Option<Duration>,
     streams: Streams,
+    stop: Option<&Stop>,
 ) -> std::io::Result<Ran> {
     let started = Instant::now();
     // Before a child starts (ADR-output-buffering-v1 D3.4).
@@ -400,7 +401,7 @@ fn started(
         .env_remove(crate::env::MAIN_VAR)
         .env_remove(crate::env::SHOWN_VAR);
     #[cfg(unix)]
-    if within.is_some() || streams.group {
+    if within.is_some() || streams.group || stop.is_some() {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
@@ -417,6 +418,9 @@ fn started(
         .stdout(out_handle)
         .stderr(err_handle)
         .spawn()?;
+    if let Some(stop) = stop {
+        stop.enlist(child.id());
+    }
     // The writing ends of the pipes this program reads are the child's
     // alone from here, so a read ends where the child's last copy closes.
     drop(command);
@@ -459,6 +463,13 @@ fn started(
             .join()
             .unwrap_or_else(|_| Err(std::io::Error::other("writing standard input panicked")))
     });
+    // A `kill` of the spawned whole reaches only a child not yet reaped,
+    // so its id cannot have been taken over.
+    if let Some(stop) = stop {
+        let ended = child_usage::cap::wait_unreaped(&child);
+        stop.forget(child.id());
+        ended?;
+    }
     let waited = child_usage::wait(child)?;
     let elapsed = started.elapsed();
     if let Some((done, thread)) = watchdog {
@@ -509,10 +520,11 @@ pub async fn command_run(
         outputs: outputs(stdout, stderr)?,
         group,
     };
-    let finished =
-        crate::rt::io::beside(move || started(&found, &args, &dir, environment, within, streams))
-            .await
-            .map_err(|e| IoError::of(e, &named))?;
+    let finished = crate::rt::io::beside(move || {
+        started(&found, &args, &dir, environment, within, streams, None)
+    })
+    .await
+    .map_err(|e| IoError::of(e, &named))?;
     output_of(&named, finished)
 }
 
@@ -683,6 +695,8 @@ enum Done {
     Part {
         named: String,
         ran: Option<Ran>,
+        /// Not started because the spawned whole was killed first.
+        killed: bool,
     },
     Joined {
         and: Option<bool>,
@@ -838,7 +852,7 @@ fn sooner(a: Option<Instant>, b: Option<Instant>) -> Option<Instant> {
 }
 
 /// The plan run beside the task, to the end of every part it starts.
-fn ran_plan(plan: Plan, deadline: Option<Instant>) -> Result<Done, IoError> {
+fn ran_plan(plan: Plan, deadline: Option<Instant>, stop: Option<&Stop>) -> Result<Done, IoError> {
     match plan {
         Plan::Part(part) => {
             let PlannedPart {
@@ -854,15 +868,29 @@ fn ran_plan(plan: Plan, deadline: Option<Instant>) -> Result<Done, IoError> {
             let within = match deadline {
                 Some(at) => match at.checked_duration_since(Instant::now()) {
                     Some(left) if !left.is_zero() => Some(left),
-                    _ => return Ok(Done::Part { named, ran: None }),
+                    _ => {
+                        return Ok(Done::Part {
+                            named,
+                            ran: None,
+                            killed: false,
+                        });
+                    }
                 },
                 None => None,
             };
-            let ran = started(&found, &args, &dir, environment, within, streams)
+            if stop.is_some_and(Stop::killed) {
+                return Ok(Done::Part {
+                    named,
+                    ran: None,
+                    killed: true,
+                });
+            }
+            let ran = started(&found, &args, &dir, environment, within, streams, stop)
                 .map_err(|e| IoError::of(e, &named))?;
             Ok(Done::Part {
                 named,
                 ran: Some(ran),
+                killed: false,
             })
         }
         Plan::Joined {
@@ -880,8 +908,8 @@ fn ran_plan(plan: Plan, deadline: Option<Instant>) -> Result<Done, IoError> {
             });
             let done = match and {
                 None => std::thread::scope(|scope| {
-                    let beside = scope.spawn(move || ran_plan(*first, deadline));
-                    let next = ran_plan(*next, deadline);
+                    let beside = scope.spawn(move || ran_plan(*first, deadline, stop));
+                    let next = ran_plan(*next, deadline, stop);
                     let first = beside.join().unwrap_or_else(|_| {
                         Err(IoError::Other("a part of a pipe panicked".to_string()))
                     });
@@ -892,9 +920,9 @@ fn ran_plan(plan: Plan, deadline: Option<Instant>) -> Result<Done, IoError> {
                     })
                 }),
                 Some(and_then) => {
-                    let first = ran_plan(*first, deadline)?;
+                    let first = ran_plan(*first, deadline, stop)?;
                     let next = if crate::runtime::command_runs_next(and_then, first.ok()) {
-                        Some(Box::new(ran_plan(*next, deadline)?))
+                        Some(Box::new(ran_plan(*next, deadline, stop)?))
                     } else {
                         None
                     };
@@ -957,22 +985,29 @@ impl Done {
     /// What it answers, on the task again (D4).
     fn answered(self) -> Result<Output, IoError> {
         match self {
-            Done::Part { named, ran: None } => Ok(Output {
+            Done::Part {
+                named,
+                ran: None,
+                killed,
+            } => Ok(Output {
                 code: -1,
                 ok: false,
                 stdout: crate::block::Text::from(String::new()),
-                stderr: crate::block::Text::from(format!(
-                    "{named}: not started, the deadline had passed\n"
-                )),
+                stderr: crate::block::Text::from(if killed {
+                    format!("{named}: not started, the command was killed\n")
+                } else {
+                    format!("{named}: not started, the deadline had passed\n")
+                }),
                 elapsed: Duration::ZERO,
                 user_time: Duration::ZERO,
                 system_time: Duration::ZERO,
                 max_rss_kib: None,
-                timed_out: true,
+                timed_out: !killed,
             }),
             Done::Part {
                 named,
                 ran: Some(ran),
+                ..
             } => output_of(&named, ran),
             Done::Joined { and, first, next } => {
                 let broken = first.broken();
@@ -1004,10 +1039,109 @@ pub async fn command_join(whole: &Command) -> Result<Output, IoError> {
     };
     let plan = planned(whole, given)?;
     let named = String::from(whole.program.clone());
-    let done = crate::rt::io::beside(move || Ok(ran_plan(plan, None)))
+    let done = crate::rt::io::beside(move || Ok(ran_plan(plan, None, None)))
         .await
         .map_err(|e| IoError::of(e, &named))??;
     done.answered()
+}
+
+/// **The steps of a spawned joined command still running** (ADR-process-command-v1
+/// D3, D4): each starts in a process group of its own and is named here
+/// while it runs, so `kill` ends every step as a group, and a step not yet
+/// started then starts no more. A step is forgotten before it is reaped, so
+/// its id is never taken over while it is named.
+#[derive(Debug, Default)]
+struct Stop {
+    state: std::sync::Mutex<Stopped>,
+}
+
+#[derive(Debug, Default)]
+struct Stopped {
+    running: Vec<u32>,
+    first: Option<u32>,
+    killed: bool,
+}
+
+impl Stop {
+    fn state(&self) -> std::sync::MutexGuard<'_, Stopped> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn enlist(&self, pid: u32) {
+        let mut state = self.state();
+        if state.killed {
+            child_usage::kill_group(pid);
+        }
+        state.first.get_or_insert(pid);
+        state.running.push(pid);
+    }
+
+    fn forget(&self, pid: u32) {
+        self.state().running.retain(|&running| running != pid);
+    }
+
+    fn killed(&self) -> bool {
+        self.state().killed
+    }
+
+    fn kill(&self) {
+        let mut state = self.state();
+        state.killed = true;
+        for &pid in &state.running {
+            child_usage::kill_group(pid);
+        }
+    }
+}
+
+/// **A joined command spawned** (ADR-process-command-v1 D3, D4,
+/// ADR-platform-layer-v1): `whole`, its links handed to its parts by
+/// `settled`, planned and run on a thread of its own; the `Child` handed
+/// back answers for every step, as the joined run does. It returns once the
+/// first step has started (its id is the child's), or with the error where
+/// none could. `std`'s own.
+pub fn command_spawn_join(whole: &Command) -> Result<Child, IoError> {
+    let given = Given {
+        stdin: GivenIn::Closed,
+        stdout: Opened::Captured(None),
+        stderr: Opened::Captured(None),
+    };
+    let plan = planned(whole, given)?;
+    let named = String::from(whole.program.clone());
+    let stop = std::sync::Arc::new(Stop::default());
+    let started = Instant::now();
+    let run = {
+        let stop = stop.clone();
+        std::thread::spawn(move || ran_plan(plan, None, Some(&stop)))
+    };
+    let mut pause = Duration::from_micros(50);
+    let pid = loop {
+        if let Some(pid) = stop.state().first {
+            break i64::from(pid);
+        }
+        if run.is_finished() {
+            match run.join() {
+                Ok(Err(e)) => return Err(e),
+                Ok(Ok(done)) => {
+                    let done = done.answered()?;
+                    return Ok(Child::joined(named, started, -1, stop, Some(done)));
+                }
+                Err(_) => {
+                    return Err(IoError::Other(format!(
+                        "{named}: a joined command panicked"
+                    )));
+                }
+            }
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(5));
+    };
+    let mut child = Child::joined(named, started, pid, stop, None);
+    if let Some(joined) = child.joined.as_mut() {
+        joined.run = Some(run);
+    }
+    Ok(child)
 }
 
 /// **The program found and the child's environment**, shared by `run` and
@@ -1223,6 +1357,17 @@ pub struct Child {
     stdout: Option<std::thread::JoinHandle<Vec<u8>>>,
     stderr: Option<std::thread::JoinHandle<Vec<u8>>>,
     status: Option<std::process::ExitStatus>,
+    /// The steps of a joined command, where it is one.
+    joined: Option<Joined>,
+}
+
+/// What a spawned joined command holds: the steps to `kill`, the thread
+/// running them, and how they ended once that is known.
+#[derive(Debug)]
+struct Joined {
+    stop: std::sync::Arc<Stop>,
+    run: Option<std::thread::JoinHandle<Result<Done, IoError>>>,
+    done: Option<Output>,
 }
 
 /// The pipe read to its end on a thread of its own; what could not be read
@@ -1299,6 +1444,7 @@ pub fn command_spawn(
         stdout,
         stderr,
         status: None,
+        joined: None,
     })
 }
 
@@ -1309,6 +1455,31 @@ fn code_of(status: std::process::ExitStatus) -> i64 {
 }
 
 impl Child {
+    /// A joined command's child, its first step's id as its own.
+    fn joined(
+        named: String,
+        started: Instant,
+        pid: i64,
+        stop: std::sync::Arc<Stop>,
+        done: Option<Output>,
+    ) -> Child {
+        Child {
+            named,
+            pid,
+            group: true,
+            started,
+            child: None,
+            stdout: None,
+            stderr: None,
+            status: None,
+            joined: Some(Joined {
+                stop,
+                run: None,
+                done,
+            }),
+        }
+    }
+
     /// The operating system's process id (ADR-243 D11).
     pub fn id(&self) -> i64 {
         self.pid
@@ -1317,6 +1488,28 @@ impl Child {
     /// The exit code where the program has ended, `-1` where a signal ended
     /// it; nothing while it runs. It does not wait.
     pub fn try_wait(&mut self) -> Result<Option<i32>, IoError> {
+        if let Some(joined) = self.joined.as_mut() {
+            if joined.done.is_none() && joined.run.as_ref().is_some_and(|run| run.is_finished()) {
+                let run = joined.run.take();
+                joined.done = run
+                    .map(|run| {
+                        run.join().unwrap_or_else(|_| {
+                            Err(IoError::Other(format!(
+                                "{}: a joined command panicked",
+                                self.named
+                            )))
+                        })
+                    })
+                    .transpose()?
+                    .map(Done::answered)
+                    .transpose()?;
+            }
+            // An exit code fits `i32`, as `try_wait` of one program hands it.
+            return Ok(joined
+                .done
+                .as_ref()
+                .map(|done| i32::try_from(done.code).unwrap_or(-1)));
+        }
         if self.status.is_none()
             && let Some(child) = self.child.as_mut()
         {
@@ -1328,6 +1521,10 @@ impl Child {
     /// End the program (SIGKILL on Unix). One that has ended already is no
     /// failure.
     pub fn kill(&mut self) -> Result<(), IoError> {
+        if let Some(joined) = self.joined.as_ref() {
+            joined.stop.kill();
+            return Ok(());
+        }
         if self.status.is_some() {
             return Ok(());
         }
@@ -1352,6 +1549,26 @@ impl Child {
     /// where this wait is the one that saw it end, zero and `null` where
     /// `try_wait` saw it first.
     pub async fn wait(&mut self) -> Result<Output, IoError> {
+        if let Some(joined) = self.joined.as_mut() {
+            let named = self.named.clone();
+            if let Some(done) = joined.done.take() {
+                return Ok(done);
+            }
+            let Some(run) = joined.run.take() else {
+                return Err(IoError::Other(format!("{named}: waited for twice")));
+            };
+            let panicked = named.clone();
+            let done = crate::rt::io::beside(move || {
+                Ok(run.join().unwrap_or_else(|_| {
+                    Err(IoError::Other(format!(
+                        "{panicked}: a joined command panicked"
+                    )))
+                }))
+            })
+            .await
+            .map_err(|e| IoError::of(e, &named))??;
+            return done.answered();
+        }
         let named = self.named.clone();
         let started = self.started;
         let child = self.child.take();
@@ -1416,7 +1633,7 @@ impl Child {
         let deadline = Instant::now() + within;
         let mut pause = Duration::from_millis(1);
         loop {
-            if self.child.is_none() || self.try_wait()?.is_some() {
+            if (self.child.is_none() && self.joined.is_none()) || self.try_wait()?.is_some() {
                 return Ok(self.wait().await?);
             }
             let left = deadline.saturating_duration_since(Instant::now());

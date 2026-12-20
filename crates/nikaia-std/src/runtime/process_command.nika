@@ -229,17 +229,17 @@ pub fn command_text(c: ref Command) -> String throws {
 /// **`.spawn()`** (D3): start it and hand it back running, as a
 /// `process::Child` (`id`, `wait`, `kill`). A spawned child is ended with
 /// `kill`, so one with a deadline starts nothing (`NK2731` refuses one
-/// written so).
+/// written so). A joined command is one child over every step (D4): its
+/// `wait` answers as the joined `run` does, and `kill` ends every step.
 pub fn command_spawned(c: ref Command) -> process::Child sync throws {
-	if c.how != Join::Alone {
-		throw io::IoError::Other(
-			f"{c.program}: a joined command is not spawned yet; run it with `run` or `text`",
-		)
-	}
 	if c.within != null {
 		throw io::IoError::Other(
 			f"{c.program}: a spawned program has no deadline; end it with `kill`",
 		)
+	}
+	if c.how != Join::Alone {
+		let whole = command_settled(c)
+		return process::command_spawn_join(whole)
 	}
 	return process::command_spawn(
 		c.program,

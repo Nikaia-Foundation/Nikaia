@@ -8292,6 +8292,20 @@ provenance = "untrusted"
 # No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
 signature = "(whole: ref Command) -> process::Output"
 
+# **A joined command spawned** (ADR-process-command-v1 D3, D4,
+# ADR-platform-layer-v1): its steps run on a thread of their own, each in a
+# process group of its own; the `process::Child` handed back once the first
+# step has started waits for every step and answers as the joined run does,
+# and its `kill` ends every step. `std`'s own.
+[fn."process::command_spawn_join"]
+pub = false
+panics = false
+sync = true
+throws = ["io::IoError"]
+provenance = "untrusted"
+# No `touches` line (ADR-touch-kinds-v1 D6): the children can do anything.
+signature = "(whole: ref Command) -> process::Child"
+
 # --- `process::command`: a command as a value (ADR-process-command-v1) -------
 #
 # Written in Nikaia, `src/runtime/process_command.nika`; `process.rs`
@@ -8480,7 +8494,9 @@ signature = "(ref self) -> String"
 # **`.spawn()`** (D3): start it and hand it back running, a `process::Child`
 # with `run`'s rules for the environment and the streams (ADR-243 D11: it
 # outlives this program unless waited on or killed). One with a deadline
-# starts nothing and throws (`NK2731` refuses one written so).
+# starts nothing and throws (`NK2731` refuses one written so). A joined
+# command is one child over every step: `wait` answers as its `run` does,
+# `kill` ends every step (D4).
 [fn."process::Command::spawn"]
 pub = true
 panics = false

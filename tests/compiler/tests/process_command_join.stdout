@@ -12,3 +12,5 @@ a deadline over a pipe: timed out true, ok false, within a second true
 an input of the whole: GIVEN
 text of a failing pipe: false | cat ended with exit code 1
 after it: true
+a spawned pipe: ok true, SPAWNED, an id true
+a spawned and, killed: ok false, code -1, stdout empty true, within a second true

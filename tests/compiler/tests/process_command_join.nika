@@ -70,4 +70,12 @@ fn main() throws {
         ""
     }
     println(f"after it: {named.is_empty()}")
+
+    let mut piped = process::command("echo", ["spawned"]).pipe(process::command("tr", ["a-z", "A-Z"])).spawn()
+    let piped_out = piped.wait()
+    println(f"a spawned pipe: ok {piped_out.ok}, {piped_out.stdout.trim_end()}, an id {piped.id() > 0}")
+    let mut long = process::command("sleep", ["5"]).and(process::command("echo", ["never"])).spawn()
+    long.kill()
+    let ended = long.wait()
+    println(f"a spawned and, killed: ok {ended.ok}, code {ended.code}, stdout empty {ended.stdout.is_empty()}, within a second {ended.elapsed < 1.seconds()}")
 }
