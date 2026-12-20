@@ -408,6 +408,7 @@ dependencies = [
  "sha256-ni",
  "shared-bytes",
  "sockets",
+ "stand-in",
  "task-block",
  "tether",
  "text-key",
@@ -738,6 +739,10 @@ version = "0.1.0"
 dependencies = [
  "libc",
 ]
+
+[[dependencies]]
+name = "stand-in"
+version = "0.1.0"
 
 [[dependencies]]
 name = "subtle"
