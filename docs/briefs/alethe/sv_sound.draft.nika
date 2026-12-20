@@ -1,0 +1,460 @@
+// packages/logic/src/sv_sound.nika
+//
+// **What each rule of the checker proves** (ADR-270 D30, #4262 item 3): one
+// `sv_sound_<kind>` per step kind. Its first asserts say the rule accepts the
+// step and its premises hold under the assignment `a`; its last assert says
+// every entry the rule derives holds under `a` (`sv_meaning.nika`). Where the
+// prover shows the last from the first, the rule is sound; the claims it does
+// not show yet are counted by `nikaia check --asserts`. These functions are
+// never on the checker's path.
+
+use std::bigint
+
+/// Whether every entry of `got` holds under `a`.
+fn sv_sound_all_hold(
+	atoms: ref Vec[SvAtom],
+	got: ref Vec[SvEntry],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	for e in got {
+		if !sv_entry_holds(atoms, e, a) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether the entries `ids` of `entries` hold under `a`; an id past the
+/// end holds nowhere.
+fn sv_sound_cited_hold(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	for id in ids {
+		let at = id as i64
+		if at >= entries.len() || !sv_entry_holds(atoms, entries[at], a) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether the bound of `sum` holds under `a`; no bound holds nowhere.
+fn sv_sound_sum_holds(sum: ref SvSum, a: ref Vec[bigint::BigInt]) -> bool {
+	let b = sum.bound ?? return false
+	return sv_bound_holds(b, a)
+}
+
+/// What a lemma's walk gives: where every literal of `assumed` holds under
+/// `a`, every source's bound in `got` holds.
+fn sv_sound_sources_hold(
+	atoms: ref Vec[SvAtom],
+	assumed: ref Vec[u32]?,
+	got: ref Vec[SvSum],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let all = assumed ?? return false
+	for l in all {
+		if !sv_lit_holds(atoms, l, a) {
+			return true
+		}
+	}
+	for sum in got {
+		if !sv_sound_sum_holds(sum, a) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Input: the query's clause `c` holds, so does the entry.
+fn sv_sound_input(query: ref SvQuery, c: u32, a: ref Vec[bigint::BigInt]) -> bool {
+	let ruled = sv_rule_input(query, c, query.atoms.len())
+	assert(ruled.why == "")
+	assert(sv_clause_holds(query.atoms, query.clauses[c as i64], a))
+	assert(sv_sound_all_hold(query.atoms, ruled.got, a))
+	return true
+}
+
+/// Learn: the hints hold, so does the clause unit propagation reaches.
+fn sv_sound_learn(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	mut value: Vec[i64],
+	lits: ref Vec[u32],
+	hints: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_learn(entries, value, atoms.len(), lits, hints)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, hints, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Delete: it derives nothing.
+fn sv_sound_delete(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	id: u32,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_delete(entries, id)
+	assert(ruled.why == "")
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Farkas: where the assumed literals hold, the sources do; the combination
+/// is a contradiction, so some assumed literal fails and its negation in
+/// the clause holds.
+fn sv_sound_farkas(
+	atoms: ref Vec[SvAtom],
+	got: ref Vec[SvSum],
+	assumed: ref Vec[u32]?,
+	lits: ref Vec[u32],
+	multipliers: ref Vec[i64],
+	den: i64,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_farkas(got, assumed, atoms.len(), lits, multipliers, den)
+	assert(ruled.why == "")
+	assert(sv_sound_sources_hold(atoms, assumed, got, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Farkas with `BigInt` multipliers.
+fn sv_sound_big_farkas(
+	atoms: ref Vec[SvAtom],
+	got: ref Vec[SvSum],
+	assumed: ref Vec[u32]?,
+	lits: ref Vec[u32],
+	multipliers: ref Vec[bigint::BigInt],
+	den: i64,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_big_farkas(got, assumed, atoms.len(), lits, multipliers, den)
+	assert(ruled.why == "")
+	assert(sv_sound_sources_hold(atoms, assumed, got, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Combine: the sources hold, so does their combination.
+fn sv_sound_combine(
+	atoms: ref Vec[SvAtom],
+	got: ref Vec[SvSum],
+	multipliers: ref Vec[i64],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_combine(got, multipliers)
+	assert(ruled.why == "")
+	for sum in got {
+		assert(sv_sound_sum_holds(sum, a))
+	}
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Round: the source holds over the integers, so does it divided and
+/// rounded.
+fn sv_sound_round(
+	atoms: ref Vec[SvAtom],
+	got: ref SvSum,
+	reals: ref Vec[u32],
+	d: i64,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_round(got, reals, d)
+	assert(ruled.why == "")
+	assert(sv_sound_sum_holds(got, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Clause bound: the clause and the guards hold, and each literal that
+/// holds makes its bound hold.
+fn sv_sound_clause_bound(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	id: u32,
+	lits: ref Vec[u32],
+	lit_got: ref Vec[SvSum],
+	guard_got: ref Vec[SvSum],
+	ks: ref Vec[i64],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_clause_bound(entries, id, lits, lit_got, guard_got, ks)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, [id], a))
+	for guard in guard_got {
+		assert(sv_sound_sum_holds(guard, a))
+	}
+	let mut i = 0
+	while i < lits.len() {
+		assert(!sv_lit_holds(atoms, lits[i], a) || sv_sound_sum_holds(lit_got[i], a))
+		i += 1
+	}
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// Split: over the integers one side holds; the clause names the two atoms
+/// the step adds after `atoms`.
+fn sv_sound_split(
+	atoms: ref Vec[SvAtom],
+	columns: u32,
+	reals: ref Vec[u32],
+	le: ref SvRow,
+	ge: ref SvRow,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_split(columns, reals, atoms.len(), le, ge)
+	assert(ruled.why == "")
+	let mut after = atoms.clone()
+	after.push(SvAtom { row: le.clone(), rel: SvRel::Le })
+	after.push(SvAtom { row: ge.clone(), rel: SvRel::Le })
+	assert(sv_sound_all_hold(after, ruled.got, a))
+	return true
+}
+
+/// Extend: where the fresh column `q` is `⌊l / m⌋` under `a`, that is
+/// `m·q <= l <= m·q + m - 1`, both bounds hold.
+fn sv_sound_extend(
+	atoms: ref Vec[SvAtom],
+	columns: u32,
+	reals: ref Vec[u32],
+	l: ref SvRow,
+	m: i64,
+	q: u32,
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_extend(columns, reals, l, m, q)
+	assert(ruled.why == "")
+	let mq = bigint::BigInt::of(m).mul(sv_column_value(q, a))
+	let lv = sv_row_value(l, a)
+	assert(mq.compare(lv) <= 0)
+	assert(lv.compare(mq.add(bigint::BigInt::of(m - 1))) <= 0)
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// XOR input: the query's XOR `k` holds, so does the entry.
+fn sv_sound_xor_input(query: ref SvQuery, k: u32, a: ref Vec[bigint::BigInt]) -> bool {
+	let ruled = sv_rule_xor_input(query, k, query.atoms.len())
+	assert(ruled.why == "")
+	let x = query.xors[k as i64]
+	assert(sv_xor_holds(query.atoms, x.vars, x.odd, a))
+	assert(sv_sound_all_hold(query.atoms, ruled.got, a))
+	return true
+}
+
+/// XOR sum: the cited XORs hold, so does their sum.
+fn sv_sound_xor_sum(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	odd_in: Vec[bool],
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_xor_sum(entries, odd_in, ids)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, ids, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// XOR clause: the cited XORs hold, and the clause's falsifying assignment
+/// breaks their sum, so the clause holds.
+fn sv_sound_xor_clause(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	odd_in: Vec[bool],
+	mut value: Vec[i64],
+	lits: ref Vec[u32],
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_xor_clause(entries, odd_in, value, atoms.len(), lits, ids)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, ids, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+/// XOR gather: the cited clauses hold, and they forbid every assignment of
+/// the other parity, so the XOR holds.
+fn sv_sound_xor_gather(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	vars: ref Vec[u32],
+	odd: bool,
+	ids: ref Vec[u32],
+	a: ref Vec[bigint::BigInt],
+) -> bool {
+	let ruled = sv_rule_xor_gather(entries, atoms.len(), vars, odd, ids)
+	assert(ruled.why == "")
+	assert(sv_sound_cited_hold(atoms, entries, ids, a))
+	assert(sv_sound_all_hold(atoms, ruled.got, a))
+	return true
+}
+
+// --- Tests ---
+
+fn sv_sound_test_a(xs: Vec[i64]) -> Vec[bigint::BigInt] {
+	let mut a: Vec[bigint::BigInt] = []
+	for x in xs {
+		a.push(bigint::BigInt::of(x))
+	}
+	return a
+}
+
+fn sv_sound_test_sum(atom: SvAtom) -> SvSum {
+	return SvSum { bound: SvBound { row: atom.row, rel: atom.rel }, why: "" }
+}
+
+fn sv_sound_test_clause_entries() -> Vec[SvEntry] {
+	let mut entries: Vec[SvEntry] = []
+	for c in sv_check_test_clauses().clauses {
+		entries.push(SvEntry::Clause(c))
+	}
+	return entries
+}
+
+// The steps of the accepted logs of `sv_check.nika`, each under two
+// assignments where its premises hold.
+test "each rule's soundness claim holds on accepted steps" {
+	let mut n = 0
+	let pos0 = sv_check_test_pos(0)
+	let pos1 = sv_check_test_pos(1)
+	let neg0 = sv_check_test_neg(0)
+	let neg1 = sv_check_test_neg(1)
+
+	let clauses = sv_check_test_clauses()
+	let entries = sv_sound_test_clause_entries()
+	for xs in [[0, 0], [1, -3]] {
+		let a = sv_sound_test_a(xs)
+		if sv_sound_input(clauses, 0, a) {
+			n += 1
+		}
+		if sv_sound_delete(clauses.atoms, entries, 0, a) {
+			n += 1
+		}
+	}
+	for xs in [[0, 0], [-2, 7]] {
+		let a = sv_sound_test_a(xs)
+		if sv_sound_learn(clauses.atoms, entries, [0, 0], [pos0], [0, 1], a) {
+			n += 1
+		}
+	}
+
+	// x <= 2 and x >= 3, and 2x < 3 and 2x >= 3 over 2.
+	let bounds = sv_check_test_bounds()
+	let got = [sv_sound_test_sum(bounds.atoms[0]), sv_sound_test_sum(bounds.atoms[1])]
+	let assumed: Vec[u32]? = [pos0, pos1]
+	let strict = sv_check_test_strict()
+	let strict_got = [sv_sound_test_sum(strict.atoms[0]), sv_sound_test_sum(strict.atoms[1])]
+	for xs in [[0], [5]] {
+		let a = sv_sound_test_a(xs)
+		if sv_sound_farkas(bounds.atoms, got, assumed, [neg0, neg1], [1, 1], 1, a) {
+			n += 1
+		}
+		if sv_sound_farkas(strict.atoms, strict_got, assumed, [neg0, neg1], [1, 1], 2, a) {
+			n += 1
+		}
+		let one = bigint::BigInt::of(1)
+		if sv_sound_big_farkas(bounds.atoms, got, assumed, [neg0, neg1], [one.clone(), one], 1, a) {
+			n += 1
+		}
+	}
+
+	// x = 2y and x = 5, and q = ⌊x / 2⌋ in the third column.
+	let parity = sv_check_test_parity()
+	let x = sv_check_test_row([1], 0)
+	for xs in [[5, 0, 2], [5, 9, 2]] {
+		let a = sv_sound_test_a(xs)
+		if sv_sound_extend(parity.atoms, 2, parity.reals, x, 2, 2, a) {
+			n += 1
+		}
+		// x - 2q - 1 <= 0 minus x - 5 = 0.
+		let below = sv_check_test_le([1, 0, -2], -1)
+		let five = sv_sound_test_sum(parity.atoms[1])
+		if sv_sound_combine(parity.atoms, [sv_sound_test_sum(below), five.clone()], [1, -1], a) {
+			n += 1
+		}
+		// 2q - 5 <= 0, rounded: q - 2 <= 0.
+		let upper = sv_sound_test_sum(sv_check_test_le([0, 0, 2], -5))
+		if sv_sound_round(parity.atoms, upper, parity.reals, 2, a) {
+			n += 1
+		}
+	}
+
+	// 2x <= 1 and 2x >= 1, split on x <= 0 or x >= 1.
+	let half = sv_check_test_half()
+	for xs in [[0], [4]] {
+		let a = sv_sound_test_a(xs)
+		let le = sv_check_test_row([1], 0)
+		let ge = sv_check_test_row([-1], 1)
+		if sv_sound_split(half.atoms, 1, half.reals, le, ge, a) {
+			n += 1
+		}
+	}
+
+	// b0 >= 1 or b1 >= 1, b0 >= 0 and b1 >= 0: b0 + b1 >= 1.
+	let ones = [sv_check_test_le([-1], 1), sv_check_test_le([0, -1], 1)]
+	let either = [SvEntry::Clause([pos0, pos1])]
+	let lit_got = [sv_sound_test_sum(ones[0]), sv_sound_test_sum(ones[1])]
+	let guard_got = [
+		sv_sound_test_sum(sv_check_test_le([-1], 0)),
+		sv_sound_test_sum(sv_check_test_le([0, -1], 0)),
+	]
+	for xs in [[1, 0], [0, 3]] {
+		let a = sv_sound_test_a(xs)
+		if sv_sound_clause_bound(ones, either, 0, [pos0, pos1], lit_got, guard_got, [1, 1], a) {
+			n += 1
+		}
+	}
+
+	// Atoms x0 <= 0, x1 <= 0, x2 <= 0; the XOR of the first two odd.
+	let xor_atoms = [
+		sv_check_test_le([1], 0),
+		sv_check_test_le([0, 1], 0),
+		sv_check_test_le([0, 0, 1], 0),
+	]
+	let xor_query = SvQuery {
+		atoms: xor_atoms.clone(),
+		clauses: [],
+		columns: 3,
+		reals: [],
+		xors: [SvXor { vars: [0, 1], odd: true }],
+	}
+	let xors = [SvEntry::Xor([0, 1], true), SvEntry::Xor([1, 2], false)]
+	let gathered = [SvEntry::Clause([pos0, pos1]), SvEntry::Clause([neg0, neg1])]
+	for xs in [[0, 1, 1], [1, 0, 0]] {
+		let a = sv_sound_test_a(xs)
+		if sv_sound_xor_input(xor_query, 0, a) {
+			n += 1
+		}
+		if sv_sound_xor_sum(xor_atoms, xors, [false, false, false], [0, 1], a) {
+			n += 1
+		}
+		if sv_sound_xor_clause(
+			xor_atoms,
+			xors,
+			[false, false, false],
+			[0, 0, 0],
+			[pos0, pos1],
+			[0],
+			a,
+		) {
+			n += 1
+		}
+		if sv_sound_xor_gather(xor_atoms, gathered, [0, 1], true, [0, 1], a) {
+			n += 1
+		}
+	}
+	assert(n == 30)
+}

@@ -1,0 +1,165 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika c0ae427b)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika c0ae427b)
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 24115
+BACKUP 0b681f69 and docs/briefs/alethe pushed to drive-backup/alethe
+SKIPPED #4259 waits for #4258
+QUEUED #4258 alethe
+QUEUED-FLAG +#4258
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 0b681f69bfae made
+builder done da9420b3 report /home/user/Nikaia/docs/briefs/alethe/issue-4258.md.report.md cost 9.440437000000005 turns 146
+COMMENT #4258 issue-4258
+BACKUP da9420b3 and docs/briefs/alethe pushed to drive-backup/alethe
+BACKUP da9420b3 and docs/briefs/alethe pushed to drive-backup/alethe
+SKIPPED #4263 issue-check: possible missing Needs #798: #798 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED #4262 alethe
+QUEUED-FLAG +#4262
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS da9420b3abc5 made
+WATCH the driver 24115 runs: watched
+WATCH the driver 24115 runs: watched
+builder done c99f881d report /home/user/Nikaia/docs/briefs/alethe/issue-4262.md.report.md cost 9.077547799999998 turns 18
+FOUND issue-4262: Found: the keep walk misses a return nested in an expression (buffers nested_blocks has no Expr::Return or Coalesce arm, traced). This probe...
+FOUND issue-4262: Found: a `let mut` text handed back into a view struct is not put in the keep (cause unknown, suspected buffers escape of a reassigned local...
+FOUND issue-4262: Found: a local that is put in the keep cannot hand on a moving field (suspected: buffers or emit puts the whole local by __keep.put and then...
+FOUND issue-4262: Found: the prover reads none of item 3's 43 asserts (`nikaia check --asserts`, all NK1300). Their kinds: `ruled.why == ""` (28), "`ruled`/`q...
+FILED #4307 issue-4262
+FILED #4308 issue-4262
+FILED #4309 issue-4262
+FILED #4310 issue-4262
+COMMENT #4262 issue-4262
+BACKUP c99f881d and docs/briefs/alethe pushed to drive-backup/alethe
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1159 MB, 51531 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1310 MB, 50347 MB free: target/ledger-target/fast/incremental 1460 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.contracts benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.contracts packages/logic/nikaia.derived packages/logic/nikaia.proofs packages/logic/nikaia.lock packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.contracts packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 3d0479bc short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+SUITE 3d0479bc red in the short checks, not pushed
+BACKUP 3d0479bc and docs/briefs/alethe pushed to drive-backup/alethe
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 50372 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+SUITE 3d0479bc red short-checks
+BINS 3d0479bc673e made
+no issue for qa-task
+qa done 2b979fce report /home/user/Nikaia/docs/briefs/alethe/qa/qa-task.md.report.md cost 0.16031740000000003 turns 11
+CLEANUP after the ledgers freed 0 MB, 49892 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 2b979fce short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests a_field_that_holds_no_view_is_no_view_of_what_built_it a_keeping_method_is_known_by_its_receivers_type a_view_an_arm_hands_back_from_its_own_local_is_kept_by_the_caller the_alethe_tool_exports_a_books_certificates the_compiler_dumps_its_questions_as_smtlib
+KNOWN timing 3 s
+BLAME develop red at 4d56137e run 50580567043 by (no commit of develop missing here)
+SUITE 2b979fce short checks green, develop red at 4d56137e: pushed
+QUEUED 2b979fce on queue/alethe, 7 reports
+RELEASE ROWS none
+SUITE 2b979fce queued for the integration
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE CUT issue-4262.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/alethe/issue-4262.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4262.md: Result: partial -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 24115 has ended: started again
+STARTED 17690
+RESUME 3d0479bc from drive-backup/alethe: 0 commits, 0 lane files
+BACKUP 78e37b12 and docs/briefs/alethe pushed to drive-backup/alethe
+QUEUED #4310 alethe
+QUEUED-FLAG +#4310
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 78e37b125596 made
+builder done a2e21047 report /home/user/Nikaia/docs/briefs/alethe/issue-4310.md.report.md cost 4.7237896 turns 137
+FOUND issue-4310: Found: an unproved assert's failure branch evaluates a call operand again after the condition moved its receiver: package `[package] name = ...
+FOUND issue-4310: Found: a tuple variant constructor accepts a view from a for over a field, which rustc refuses: `struct Q { cl: Vec[Vec[u32]] } enum E { C(V...
+FOUND issue-4310: Found: a for over a field of a call result whose body pushes evaluates the call twice: `struct Q { cl: Vec[Vec[u32]] } fn q() -> Q throws { ...
+FILED #4324 issue-4310
+FILED #4325 issue-4310
+FILED #4326 issue-4310
+COMMENT #4310 issue-4310
+BACKUP a2e21047 and docs/briefs/alethe pushed to drive-backup/alethe
+BACKUP a2e21047 and docs/briefs/alethe pushed to drive-backup/alethe
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1158 MB, 49962 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1173 MB, 49790 MB free: target/ledger-target/fast/incremental 1316 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.contracts packages/logic/nikaia.proofs packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE 72a6acb6 short checks
+LOCAL tests gate solver_ prover_
+SUITE 72a6acb6 red in the short checks, not pushed
+SUITE 72a6acb6 red short-checks
+BINS 72a6acb691b6 made
+no issue for qa-task
+qa done 3018af6c report /home/user/Nikaia/docs/briefs/alethe/qa/qa-task.md.report.md cost 0.11453220000000001 turns 6
+CLEANUP after the ledgers freed 0 MB, 49027 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 3018af6c short checks
+LOCAL tests gate solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests a_field_that_holds_no_view_is_no_view_of_what_built_it a_keeping_method_is_known_by_its_receivers_type a_view_an_arm_hands_back_from_its_own_local_is_kept_by_the_caller gate_full_dry_run the_alethe_tool_exports_a_books_certificates the_compiler_dumps_its_questions_as_smtlib
+KNOWN timing 3 s
+SUITE 3018af6c short checks green, develop red at 4d56137e: pushed
+QUEUED 3018af6c on queue/alethe, 8 reports
+RELEASE ROWS none
+SUITE 3018af6c queued for the integration
+ESCALATE CUT issue-4310.md: Deviation: the claims are test blocks that assert sv_sound_x(...), not programs printing true; sv_sound_extend binds `let top = mq.add(bigi...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/alethe/issue-4310.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4310.md: Deviation: the claims are test blocks that assert sv_sound_x(...), not programs printing true; sv_sound_extend binds `let top = mq.add(bigi...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 17690 has ended: started again
+STARTED 11466
+RESUME a2e21047 from drive-backup/alethe: 0 commits, 0 lane files
+BACKUP 3018af6c and docs/briefs/alethe pushed to drive-backup/alethe
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49191 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 11466 has ended: started again
+STARTED 12004
+RESUME 3018af6c from drive-backup/alethe: 0 commits, 0 lane files
+BACKUP 3018af6c and docs/briefs/alethe pushed to drive-backup/alethe
+QUEUED-FLAG +#4263
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 3018af6c828f made
+builder done 0179ca7f report /home/user/Nikaia/docs/briefs/alethe/issue-4263.md.report.md cost 2.9690412 turns 69
+FOUND issue-4263: Found: census `nikaia check --asserts packages/logic-sound/src/lg_sound.nika` (binary 3018af6c, 2026-12-20): 21 asserts, 0 proved; the 5 cla...
+FILED #4341 issue-4263
+COMMENT #4263 issue-4263
+BACKUP 0179ca7f and docs/briefs/alethe pushed to drive-backup/alethe
+BACKUP 0179ca7f and docs/briefs/alethe pushed to drive-backup/alethe
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 48665 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1174 MB, 48657 MB free: target/ledger-target/fast/incremental 1316 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock
+MERGE 7f168ad5 short checks
+LOCAL tests gate solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests a_field_that_holds_no_view_is_no_view_of_what_built_it a_keeping_method_is_known_by_its_receivers_type a_view_an_arm_hands_back_from_its_own_local_is_kept_by_the_caller gate_full_dry_run the_alethe_tool_exports_a_books_certificates the_compiler_dumps_its_questions_as_smtlib
+KNOWN timing 3 s
+SUITE 7f168ad5 short checks green, develop red at 4d56137e: pushed
+QUEUED 7f168ad5 on queue/alethe, 11 reports
+RELEASE ROWS none
+SUITE 7f168ad5 queued for the integration
+ESCALATE CUT issue-4263.md: Deviation: the assignment is a BTreeMap[String, BigInt] keyed by name, not the issue's ref Vec[BigInt], because LgLin terms are keyed by St...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/alethe/issue-4263.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4263.md: Deviation: the assignment is a BTreeMap[String, BigInt] keyed by name, not the issue's ref Vec[BigInt], because LgLin terms are keyed by St...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 12004 has ended: started again
+STARTED 24144
+RESUME 0179ca7f from drive-backup/alethe: 0 commits, 0 lane files
+BACKUP 967e6937 and docs/briefs/alethe pushed to drive-backup/alethe
+QUEUED-FLAG +#4343
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 967e693713de made
+builder done fa898af0 report /home/user/Nikaia/docs/briefs/alethe/issue-4343.md.report.md cost 5.986893200000002 turns 8
+COMMENT #4264 issue-4343
+BACKUP fa898af0 and docs/briefs/alethe pushed to drive-backup/alethe
