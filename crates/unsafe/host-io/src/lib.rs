@@ -14,6 +14,13 @@
 //! The import is plain, with no `#[no_mangle]` export behind it, so the
 //! linker keeps it only in a module whose code reads or writes a file. On
 //! every other target the crate is empty.
+//!
+//! **Standard output and standard error go to the host too** (#4380): the
+//! bytes the runtime's buffer would write are handed to the import
+//! `env.nikaia_write(stream, at, len)`, synchronously; the `.js` writes them
+//! to `console.log` / `console.error` by line, or to `load`'s `stdout` /
+//! `stderr`. When to write, and what, stays `nikaia-std`'s buffer's
+//! (ADR-output-buffering-v1).
 #![no_std]
 
 /// The kind of a read: the whole file, handed back.
@@ -34,6 +41,11 @@ pub const PERMISSION: i32 = 2;
 /// The file exists already (the WASI `EEXIST`).
 pub const EXISTS: i32 = 20;
 
+/// The stream of a write: standard output.
+pub const STDOUT: i32 = 1;
+/// The stream of a write: standard error.
+pub const STDERR: i32 = 2;
+
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod host {
     #[link(wasm_import_module = "env")]
@@ -51,6 +63,21 @@ mod host {
             data_len: i32,
             flags: i32,
         );
+
+        /// Hands the host `len` bytes at `at` of the stream `stream`
+        /// (`STDOUT` or `STDERR`). The host decodes them before it returns
+        /// (#4380).
+        fn nikaia_write(stream: i32, at: i32, len: i32);
+    }
+
+    /// **Bytes of standard output or standard error, handed to the host**
+    /// (#4380): `stream` is `STDOUT` or `STDERR`. Synchronous: the host has
+    /// taken them when it returns.
+    pub fn write(stream: i32, bytes: &[u8]) {
+        // SAFETY: the slice is live for the call, and the host only reads it
+        // before it returns (the import's contract, kept by the generated
+        // `.js`); on wasm32 an address and a length fit an `i32`.
+        unsafe { nikaia_write(stream, bytes.as_ptr() as usize as i32, bytes.len() as i32) }
     }
 
     /// **A read or a write, asked of the host**: `kind` is `READ` or
@@ -79,4 +106,4 @@ mod host {
 }
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-pub use host::submit;
+pub use host::{submit, write};

@@ -22,11 +22,20 @@ before anything is asked. The import is plain, with no `#[no_mangle]`
 export behind it, so the linker keeps it only in a module whose code reads
 or writes a file.
 
+Standard output and standard error go to the host through a second
+import, `env.nikaia_write(stream, at, len)` (#4380): `stream` 1 for
+standard output, 2 for standard error. It is synchronous, as
+`console.log` is: the host decodes the bytes before it returns, and keeps
+one pending line per stream. What is written when stays `nikaia-std`'s
+buffer's (ADR-output-buffering-v1); the runtime reaches the import only
+from its prints, so a module that never prints does not import it.
+
 ## Every `unsafe`, and why it is sound
 
 | where | what | why it holds |
 | :--- | :--- | :--- |
 | `submit` | a call of the import `nikaia_io(...)` with two slices of the module's memory | both slices are live for the call; the host copies them out before it returns and writes nothing into the module's memory there |
+| `write` | a call of the import `nikaia_write(stream, at, len)` with one slice of the module's memory | the slice is live for the call; the host reads it before it returns and writes nothing into the module's memory |
 
 ## Checks
 

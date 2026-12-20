@@ -66,9 +66,10 @@ fn main() throws {
 		nikaia,
 		"use std::fs\n\npub extern fn size(name: ref String) -> i64 throws {\n\treturn fs::metadata(name, fs::Root::Anywhere).len()\n}\n",
 	))
-	// Standard output through a function of the file, beside a write: refused, naming that call.
+	// Standard input through a function of the file, beside a write: refused, naming that call
+	// (standard output is the host's since #4380).
 	println(checked(
 		nikaia,
-		"use std::fs\n\nfn told(name: String) {\n\tprintln(name) catch {}\n}\n\npub extern fn noted(name: ref String) throws {\n\tfs::write(name, fs::Root::Anywhere, \"x\")\n\ttold(name)\n}\n",
+		"use std::fs\nuse std::io\n\nfn asked() -> String {\n\treturn (io::read_line() catch { null }) ?? \"\"\n}\n\npub extern fn noted(name: ref String) throws {\n\tfs::write(name, fs::Root::Anywhere, asked())\n}\n",
 	))
 }

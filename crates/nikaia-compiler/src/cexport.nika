@@ -924,8 +924,16 @@ fn cx_wrapper(
 	// **A module has no blocking form** (#4292): one thread, which a pause
 	// gives back to the host.
 	let hosted = pauses && ctx.module
+	// **What a module's call printed reaches the host before it returns**
+	// (#4380, ADR-output-buffering-v1): the guard empties standard output
+	// when the call ends.
+	let returning = if ctx.module {
+		"    let _returning = nikaia_std::rt::hosted::Returning;\n"
+	} else {
+		""
+	}
 	if !hosted {
-		build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}({rust_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{checks}    {ran} {{\n        {handed_back}{failed}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n")
+		build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}({rust_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{returning}{checks}    {ran} {{\n        {handed_back}{failed}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n")
 	}
 	let c_text = if c_params.len() == 0 { "void" } else { c_params.join(", ") }
 	if !hosted {

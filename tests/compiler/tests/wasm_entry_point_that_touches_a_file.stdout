@@ -6,7 +6,7 @@ error[NK1404]: `size` reaches `file` through the call to `fs::metadata`, and a l
 = note: Part III 17.2's rows for `file` are built for `wasm32-unknown-unknown` only for `fs::read`, `fs::read_to_string` and `fs::write`, which the host does (#4338); an entry point there builds when it touches nothing else outside the program's memory (ADR-284 D36).
 = help: Hand what `size` needs in as an argument and its result back, and leave `file` to the host.
 exit 1
-error[NK1404]: `noted` reaches `stdout` through the call to `told`, and a library for `wasm32-unknown-unknown` has no `stdout` yet.
---> src/main.nika:7:1
-= note: Part III 17.2's rows for `stdout` are not built for `wasm32-unknown-unknown`: an entry point there builds when it touches only the program's memory (ADR-284 D36).
-= help: Hand what `noted` needs in as an argument and its result back, and leave `stdout` to the host.
+error[NK1404]: `noted` reaches `stdin` through the call to `asked`, and a library for `wasm32-unknown-unknown` has no `stdin` yet.
+--> src/main.nika:8:1
+= note: Part III 17.2's rows for `stdin` are not built for `wasm32-unknown-unknown`: an entry point there builds when it touches only the program's memory (ADR-284 D36).
+= help: Hand what `noted` needs in as an argument and its result back, and leave `stdin` to the host.

@@ -1086,6 +1086,22 @@ exists, polls every paused call again. A read's bytes come in memory the `.js`
 took with `<prefix>_alloc`, which the module owns from then on. A name that
 leaves its root is `IoError::Outside` before the host is asked (17.1).
 
+Standard output and standard error are the host's too (#4380): the
+runtime's buffer writes the bytes it would write, at the same points and in
+the same order (ADR-output-buffering-v1), through the synchronous import
+`env.nikaia_write(stream, at, len)`, stream 1 standard output and 2
+standard error. `Auto` buffering is by line there, there being no terminal
+to ask, and every entry point empties standard output before it returns or
+pauses. The `.js` decodes the bytes as UTF-8 and, by default, calls
+`console.log` (standard output) or `console.error` (standard error) once per
+complete line, without its line end; a line not yet ended waits for its end,
+or is written as a line when the entry point returns or its Promise
+settles. `load(source, { stdout, stderr })` takes a function per stream,
+`(text: string) => void`, which receives the decoded text as it is written,
+with no line splitting, in place of the console. A module that never prints
+does not import `env.nikaia_write`. Standard input stays refused (`NK1404`):
+a library takes its input as arguments.
+
 A pausing entry point that hands back a `String`, bytes or a list of structs
 cannot be asked again with more room, since the call has run. Its `_async`
 form takes no `out, cap, written`, but two slots `int32_t *at, int32_t *len`
@@ -1841,6 +1857,7 @@ Every value of every build option has the same `std::fs` surface; only the targe
 | `open` | yes | yes — backed by OPFS |
 | `map` | yes | **compile error** — the platform has no memory mapping |
 | `metadata`, `read_dir`, `create_dir`, `remove`, `rename`, `copy` | yes | yes — OPFS, within the origin's sandbox |
+| stdio: `print`, `println`, `eprint`, `eprintln` | yes | yes — `console.log` / `console.error`, or `load`'s `stdout` / `stderr` (15.3); standard input is refused |
 
 `std::thread` (17.2) and `fs::map` are barred only by the **target**.
 
@@ -1994,7 +2011,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
 ### 17.2. Availability by Target
 Some modules are available, or behave restrictively, depending on the target. *Note (2026-12-01): this section also depended on the build option `user_parallelism`, removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
-**`wasm32-unknown` has rows only for `std::fs`, `std::thread` and the clock so far**, and of `std::fs` only `fs::read`, `fs::read_to_string` and `fs::write` are built: the host reads and writes the whole file over OPFS (15.3, #4338). Standard input and output, `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` waits through a host timer, `env.nikaia_timer`, answered by `<prefix>_wake` (15.3). Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource; an entry point that touches only memory builds, a pausing one as a Promise ([ADR-284](adr/adr-284.md) D36).
+**`wasm32-unknown` has rows only for `std::fs`, `std::thread`, standard output and error, and the clock so far**, and of `std::fs` only `fs::read`, `fs::read_to_string` and `fs::write` are built: the host reads and writes the whole file over OPFS (15.3, #4338). **Standard output and standard error** are built: they reach `console.log` and `console.error`, a line at a time, or the functions `load` was given (15.3, #4380); standard input stays refused. `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` waits through a host timer, `env.nikaia_timer`, answered by `<prefix>_wake` (15.3). Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource; an entry point that touches only memory builds, a pausing one as a Promise ([ADR-284](adr/adr-284.md) D36).
 
 **A target without an operating system** is one more column of this section. `user-pool` is one on it. `fs`, `net`, `process`, threads and memory mapping do not exist on it, and neither does the `http` package, which is built on `net`. Everything the language itself is carries over: `async`, a free task as a coroutine, the four doors, `Cleanup`, `Seen`, grammars, `comptime` and Chapter 16's assembly. The emitted Rust is `no_std`, the executor is the target's with interrupts as wakers, an interrupt handler is a `fn() sync` that touches no lock, a lock is a critical section the length of its block, and a build may forbid allocation after start.
 

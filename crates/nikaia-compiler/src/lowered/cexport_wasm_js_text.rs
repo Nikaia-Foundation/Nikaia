@@ -20,6 +20,15 @@ let $epoch = 0;
 // The directory a file read or written is asked of: `load`'s `storage`, else
 // the origin private file system, asked for at the first file (#4338).
 let $storage = null;
+// Standard output (1) and standard error (2) (#4380): `load`'s `stdout` and
+// `stderr`, else null for the console; a decoder per stream, so a character
+// cut between two writes stays whole; and the line not yet ended per stream.
+const $OUTPUTS = [null, null, null];
+const $STREAMS = [null, new TextDecoder(), new TextDecoder()];
+const $PENDING = ['', '', ''];
+// How many calls of the module are on the stack: the rest of a line is
+// written when the outermost one returns.
+let $depth = 0;
 
 function $failure(status, message) {
   const code = $NAMES.get(status) ?? $UPPER + '_E_' + status;
@@ -381,6 +390,7 @@ function $call(body) {
   const scope = new $Scope();
   let trapped = false;
   let result;
+  $depth += 1;
   try {
     result = body(scope);
   } catch (error) {
@@ -396,9 +406,13 @@ function $call(body) {
     }
     throw error;
   } finally {
+    $depth -= 1;
     scope.unback();
     if (!trapped) {
       scope.free();
+    }
+    if ($depth === 0) {
+      $ended();
     }
   }
   // A callback that threw: the call throws what it threw.
@@ -494,7 +508,56 @@ function $done(status, ctx) {
   $wasm.@P@_op_free($view().getUint32(call.op, true));
   call.scope.unback();
   call.scope.free();
+  // The rest of a line is written once the module has returned, which
+  // empties its standard output first, and before the caller goes on (#4380).
+  queueMicrotask($ended);
   settle();
+}
+
+// **The module writes standard output (1) or standard error (2)** (#4380):
+// `len` bytes at `at`, decoded as UTF-8. To `load`'s `stdout` / `stderr` as
+// they come, else to console.log / console.error once per complete line,
+// without its line end.
+function $write(stream, at, len) {
+  const text = $STREAMS[stream].decode($bytesAt(at >>> 0, len >>> 0), { stream: true });
+  if ($OUTPUTS[stream] !== null) {
+    if (text !== '') {
+      $OUTPUTS[stream](text);
+    }
+    return;
+  }
+  const lines = ($PENDING[stream] + text).split('\\n');
+  $PENDING[stream] = lines.pop();
+  for (const line of lines) {
+    $console(stream, line);
+  }
+}
+
+function $console(stream, line) {
+  if (stream === 2) {
+    console.error(line);
+  } else {
+    console.log(line);
+  }
+}
+
+// **An entry point returned, or its Promise settled** (#4380): a line not yet
+// ended is written as a line.
+function $ended() {
+  for (const stream of [1, 2]) {
+    const rest = $STREAMS[stream].decode();
+    if ($OUTPUTS[stream] !== null) {
+      if (rest !== '') {
+        $OUTPUTS[stream](rest);
+      }
+      continue;
+    }
+    const line = $PENDING[stream] + rest;
+    $PENDING[stream] = '';
+    if (line !== '') {
+      $console(stream, line);
+    }
+  }
 }
 
 // The module asks to be polled again in `millis`: a timer of this instance.
@@ -748,10 +811,14 @@ export function shutdown() {
  * bytes or a WebAssembly.Module (ADR-284 D22). `storage`, a directory handle
  * or a promise of one, is where its files are read and written; it is the
  * origin private file system, navigator.storage.getDirectory(), without it
- * (#4338).
+ * (#4338). `stdout` and `stderr`, each a function, take the text the module
+ * writes to standard output and standard error as it is written; without
+ * them it goes to console.log and console.error, a line per call (#4380).
  */
 export async function load(source, options) {
   $storage = options?.storage ?? null;
+  $OUTPUTS[1] = options?.stdout ?? null;
+  $OUTPUTS[2] = options?.stderr ?? null;
   let from = await source;
   if (typeof Response === 'function' && from instanceof Response) {
     if (!from.ok) {

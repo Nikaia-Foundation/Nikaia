@@ -165,7 +165,7 @@ impl CheckState {
     }
 }
 
-pub(crate) fn ext_outside_memory(kind: &str) -> bool { kind == "file" || kind == "stdin" || kind == "stdout" || kind == "stderr" || kind == "args" || kind == "socket" || kind == "env" || kind == "process" }
+pub(crate) fn ext_outside_memory(kind: &str) -> bool { kind == "file" || kind == "stdin" || kind == "args" || kind == "socket" || kind == "env" || kind == "process" }
 
 pub(crate) fn ext_built(key: &str) -> bool { key == "fs::read" || key == "fs::read_to_string" || key == "fs::write" }
 

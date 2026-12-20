@@ -1,7 +1,0 @@
-exit 1
-error[NK1404]: `say` reaches `stdout` through the call to `println`, and a library for `wasm32-unknown-unknown` has no `stdout` yet.
---> src/main.nika:1:1
-= note: Part III 17.2's rows for `stdout` are not built for `wasm32-unknown-unknown`: an entry point there builds when it touches only the program's memory (ADR-284 D36).
-= help: Hand what `say` needs in as an argument and its result back, and leave `stdout` to the host.
-exit 0
-exit 0

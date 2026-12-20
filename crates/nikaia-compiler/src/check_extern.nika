@@ -398,12 +398,13 @@ impl CheckState {
 /// (ADR-284 D36): the resources of Part III 17.2 outside the program's
 /// memory. `lock`, `handle(p)` and `channel(p)` are memory and stay allowed,
 /// and `clock` has its row: the host's clocks, through the imports
-/// `env.nikaia_monotonic` and `env.nikaia_wall` (#4291).
+/// `env.nikaia_monotonic` and `env.nikaia_wall` (#4291). So do `stdout` and
+/// `stderr`: the runtime's buffer writes them through `env.nikaia_write`, to
+/// the console or `load`'s `stdout` / `stderr` (#4380). `stdin` stays
+/// refused: a library takes its input as arguments.
 fn ext_outside_memory(kind: ref String) -> bool {
 	return kind == "file"
 		|| kind == "stdin"
-		|| kind == "stdout"
-		|| kind == "stderr"
 		|| kind == "args"
 		|| kind == "socket"
 		|| kind == "env"

@@ -22,6 +22,10 @@
 //! under its id; the `.js` does the work over OPFS and calls the export
 //! `<prefix>_io_done(id, status, at, len)`, which is [`io_done`]: the answer
 //! is kept and every task is polled again, the way [`wake`] polls them.
+//!
+//! **What the module printed goes to the host before it returns** (#4380):
+//! [`run`] ends in standard output's point, and an entry point that does not
+//! pause holds a [`Returning`].
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
@@ -158,6 +162,24 @@ fn run() {
         break;
     }
     RUNNING.with(|running| running.set(false));
+    // Every task paused or finished: what they printed goes to the host
+    // before the call returns to it (#4380, ADR-output-buffering-v1's point
+    // "before the program waits").
+    crate::io::out_point();
+}
+
+/// **An entry point's return** (#4380): standard output is emptied when it
+/// is dropped, so what the call printed reaches the host before the call
+/// returns to it (ADR-output-buffering-v1's point "before the program
+/// waits"). The `.js` writes the rest of a line then. Every entry point of a
+/// `wasm32-unknown` library that does not pause holds one; a pausing one
+/// ends in [`run`], which empties it too.
+pub struct Returning;
+
+impl Drop for Returning {
+    fn drop(&mut self) {
+        crate::io::out_point();
+    }
 }
 
 /// Ask the host for a timer due at `due`, unless one already armed fires
