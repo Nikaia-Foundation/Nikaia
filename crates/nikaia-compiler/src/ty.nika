@@ -1618,8 +1618,9 @@ pub struct Touch {
 	/// (ADR-races-v1 D1, D3): `line` where every piece is a line and its
 	/// newline, put out at once, as `println` does (a ledger says `stdout
 	/// line`); `add`, `max`, `min` or `insert` where it is an `update` of a
-	/// lock of that commuting family (`lock(n) add`, #3676); empty for any
-	/// other access. `write` is true with any of them.
+	/// lock of that commuting family (`lock(n) add`, #3676); `wait` for the
+	/// read of a `wait_until` (`lock(n) wait`, ADR-281 D39), the one that is
+	/// no write; empty for any other access. `write` is true with the others.
 	pub how: String,
 }
 
