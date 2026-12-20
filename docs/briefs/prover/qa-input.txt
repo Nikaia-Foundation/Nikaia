@@ -1,0 +1,148 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 66 tests
+program "a_call_that_returns_a_masked_value_bounds_its_caller" (tests/a_call_that_returns_a_masked_value_bounds_its_caller.nika) ... ok
+program "a_computed_comptime_bounds_an_index" (tests/a_computed_comptime_bounds_an_index.nika) ... ok
+program "a_condition_bound_by_a_let_bounds_a_read" (tests/a_condition_bound_by_a_let_bounds_a_read.nika) ... ok
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length" (tests/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.nika) ... ok
+program "a_found_relation_bounds_a_result_below_twice_a_length" (tests/a_found_relation_bounds_a_result_below_twice_a_length.nika) ... ok
+program "a_found_rule_bounds_a_list_below_twice_another_length" (tests/a_found_rule_bounds_a_list_below_twice_another_length.nika) ... ok
+program "a_guard_comparing_a_name_with_text_bounds_its_branch" (tests/a_guard_comparing_a_name_with_text_bounds_its_branch.nika) ... ok
+program "a_guard_with_an_unreadable_part_still_bounds_a_read" (tests/a_guard_with_an_unreadable_part_still_bounds_a_read.nika) ... ok
+program "a_map_field_of_positions_bounds_its_values_by_a_list_field" (tests/a_map_field_of_positions_bounds_its_values_by_a_list_field.nika) ... ok
+program "a_mask_by_a_term_bounds_the_let_it_names" (tests/a_mask_by_a_term_bounds_the_let_it_names.nika) ... ok
+program "a_mask_or_a_shift_bounds_its_result" (tests/a_mask_or_a_shift_bounds_its_result.nika) ... ok
+program "a_min_read_before_its_name_moves_bounds_nothing_after" (tests/a_min_read_before_its_name_moves_bounds_nothing_after.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "a_nullable_result_bounds_its_value_after_the_null_test" (tests/a_nullable_result_bounds_its_value_after_the_null_test.nika) ... ok
+program "a_parameter_no_precondition_bounds_names_its_gate" (tests/a_parameter_no_precondition_bounds_names_its_gate.nika) ... ok
+program "a_private_function_takes_the_bounds_its_callers_in_another_file_prove" (tests/a_private_function_takes_the_bounds_its_callers_in_another_file_prove.nika) ... ok
+program "a_remainder_by_a_known_divisor_bounds_what_it_multiplies" (tests/a_remainder_by_a_known_divisor_bounds_what_it_multiplies.nika) ... ok
+program "a_resize_sets_the_length_the_bounds_walk_knows" (tests/a_resize_sets_the_length_the_bounds_walk_knows.nika) ... ok
+program "a_search_over_a_struct_parameters_list_bounds_its_twin_list" (tests/a_search_over_a_struct_parameters_list_bounds_its_twin_list.nika) ... ok
+program "an_ascending_list_field_bounds_every_element_by_its_last" (tests/an_ascending_list_field_bounds_every_element_by_its_last.nika) ... ok
+program "an_assert_on_a_setting_bounds_the_arithmetic_after_it" (tests/an_assert_on_a_setting_bounds_the_arithmetic_after_it.nika) ... ok
+program "an_impl_bounds_its_parameter" (tests/an_impl_bounds_its_parameter.nika) ... ok
+program "bounds_capped_rules_probe" (tests/bounds_capped_rules_probe.nika) ... ok
+program "bounds_census" (tests/bounds_census.nika) ... ok
+program "bounds_counter_inner_length" (tests/bounds_counter_inner_length.nika) ... ok
+program "bounds_expectation_guards_a_proof" (tests/bounds_expectation_guards_a_proof.nika) ... ok
+program "bounds_goal_among_facts" (tests/bounds_goal_among_facts.nika) ... ok
+program "bounds_loops_in_a_row_walk_once" (tests/bounds_loops_in_a_row_walk_once.nika) ... ok
+program "bounds_reason_groups" (tests/bounds_reason_groups.nika) ... ok
+program "bounds_reason_names_the_loop_of_an_unbounded_counter" (tests/bounds_reason_names_the_loop_of_an_unbounded_counter.nika) ... ok
+program "bounds_reason_names_where_an_element_comes_from" (tests/bounds_reason_names_where_an_element_comes_from.nika) ... ok
+program "bounds_sum_chain" (tests/bounds_sum_chain.nika) ... ok
+program "bounds_trace_all" (tests/bounds_trace_all.nika) ... ok
+program "bounds_trace_lists_the_asks" (tests/bounds_trace_lists_the_asks.nika) ... ok
+program "bounds_trace_shows_a_lost_rule" (tests/bounds_trace_shows_a_lost_rule.nika) ... ok
+program "bounds_trace_shows_an_operations_goal" (tests/bounds_trace_shows_an_operations_goal.nika) ... FAILED
+program "bounds_trace_shows_the_facts" (tests/bounds_trace_shows_the_facts.nika) ... FAILED
+program "bounds_trace_shows_why_a_goal_is_open" (tests/bounds_trace_shows_why_a_goal_is_open.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+
+failures:
+
+--- program "bounds_trace_shows_an_operations_goal" (tests/bounds_trace_shows_an_operations_goal.nika)
+standard output (- expected, + printed):
+  …
+      open part: a + b >= -4611686018427387904, a + b <= 4611686018427387904
+      nothing known of: a, b
++ graph place result add
++   port out add: return
++   port in main: call
++   readers: main
+  bounds trace 7:
+    goal i + 1 <= 4611686018427387904: proved
+      facts (2 asked; 2 connected of 2 held, 0 evicted by the cap of 256): i >= 0, i < 100
+      rules: none
++ graph place result next
++   port out next: return
++   port out next: return
++   port in main: call
++   readers: main
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/bounds_trace_shows_an_operations_goal.nika:12:8
+    |
+ 12 |     if exe.len() > 0 { return exe }
+    |        ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+--- program "bounds_trace_shows_the_facts" (tests/bounds_trace_shows_the_facts.nika)
+standard output (- expected, + printed):
+  …
+      rules: none
+    read xs[…]: proved
++ graph place result pick
++   port out pick: return
++   port out pick: return
++   port in main: call
++   readers: main
+  bounds trace main.nika:5:
+    goal 0 >= 0 && 0 < xs.len(): open
+  …
+      open part: 0 < xs.len()
+    read xs[…]: checked
++ graph place result pick
++   port out pick: return
++   port out pick: return
++   port in main: call
++   readers: main
+  other.nika:5: the report alone
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/bounds_trace_shows_the_facts.nika:12:8
+    |
+ 12 |     if exe.len() > 0 { return exe }
+    |        ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+test result: FAILED. 64 passed; 2 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+f0f5c2665 bounds: the package's fact programs are joined into one graph of places
+9a3d5de64 ledgers: regenerate for the tree under test
+7103f50b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+179c5dae9 a_types_found_rules_are_kept_in_the_book: the book keeps the opened walk's rule seeds under its own phases
+33bb2c157 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+10475ce06 ledgers: regenerate for the tree under test
+6116acf82 bounds_fields: a writer body is walked again only where a field bound, callee return or rule it read changed
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-4042.md
+/home/user/Nikaia/docs/briefs/prover/issue-4042.md.report.md
