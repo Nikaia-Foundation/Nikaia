@@ -1,0 +1,47 @@
+Gate: red short-checks
+cargo test --test it (the watched tests)
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error[E0432]: unresolved import `nikaia_compiler::logic::logic_alethe::lg_alethe_write`
+ --> crates/nikaia/tests/it/../common/nikaia_logic.rs:8:5
+  |
+8 | use nikaia_compiler::logic::logic_alethe::lg_alethe_write;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^---------------
+  |                                           |
+  |                                           no `lg_alethe_write` in `logic::logic_alethe`
+  |
+help: a similar name exists in the module
+  |
+8 - use nikaia_compiler::logic::logic_alethe::lg_alethe_write;
+8 + use nikaia_compiler::logic::logic_alethe::lg_alethe_of;
+  |
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `nikaia` (test "it") due to 1 previous error
