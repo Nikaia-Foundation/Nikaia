@@ -1186,7 +1186,16 @@ pub(crate) fn check_core_ops_lambda_tail_wrapped<H: CheckHost>(state: &mut Check
         _ => return,
     };
     let nullable = matches!(want, Ty::Nullable(_));
-    if !nullable || body.stmts.is_empty() || a_body_never_ends(body) { return; }
+    if !nullable || !wholly_known(&want) { return; }
+    let mut vars: Vec<String> = vec![];
+    check_core_call_variables_in(&want, &mut vars);
+    if !vars.is_empty() { return; }
+    let returns: Vec<CheckLambdaReturn> = state.flow.last_lambda_returns.copy_owned();
+    for one in returns.iter() {
+        if one.ty.is_never() || check_function_is_nullable(&one.ty) { continue; }
+        for value in one.value.iter() { check_function_wrap_tail(state, world, host, &one.ty, &want, value, &one.at); }
+    }
+    if body.stmts.is_empty() || a_body_never_ends(body) { return; }
     let last = unsafe { nikaia_std::proven::read(&body.stmts, (nikaia_std::proven::sub::<i64>(body.stmts.len() as i64, 1)) as usize) };
     let at = Span { start: last.span.start, end: last.span.end };
     match &last.node {
