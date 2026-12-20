@@ -186,6 +186,16 @@ things are assumed: the axioms of the language (ADR-prover-walk-v1 D11, D13, D14
 function's own `requires` inside its harness. No `kani::assume` stands for a
 fact the prover found.
 
+**Amendment (supervisor, 2026-12-20, from #4167 and #4210).** Neither Kani
+0.68.0 nor Kani main compiles a std `thread_local!` whose value has a
+destructor: registering it reaches `catch_unwind`. A harness never ends a
+thread, so such a destructor is code no harness runs. Under `cfg(kani)` the
+runtime's thread-locals are declared without their destructor (`impl Drop` under
+`cfg(not(kani))`); everything a harness does run (the spare cache of
+task-block's `SPARE`, the thread heap of `OWNER`) stays as it is. This removes
+no obligation and assumes no fact. It narrows what Kani checks by what happens
+at a thread's end, and the run names that limit, as D5 names an unwound loop.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,

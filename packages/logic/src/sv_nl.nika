@@ -112,6 +112,7 @@ fn sv_nl_worked(run: ref SvEngineRun, work: i64) -> SvEngineRun {
 		path: run.path.clone(),
 		carried: run.carried.clone(),
 		stats: run.stats.clone(),
+		hints: run.hints.clone(),
 	}
 }
 
@@ -395,7 +396,7 @@ fn sv_nl_test_lemmas(source: String) -> String {
 	}
 	let mut arena = script.arena.clone()
 	let goal = arena.boolean(false)
-	let nl = sv_nl_engine(arena, script.assertions, goal, lg_budget(), "both", reals, "", defs) ?? return ""
+	let nl = sv_nl_engine(arena, script.assertions, goal, lg_budget(), "both", reals, "table=false", defs) ?? return ""
 	let mut names: Vec[String] = []
 	for l in nl.lemmas {
 		names.push(l.schema.clone())
@@ -439,7 +440,7 @@ fn sv_nl_test_script(logic: String, status: String, sort: String, names: String,
 fn sv_nl_test_lines(files: Vec[(String, String)]) -> String {
 	let mut out: String = ""
 	for (name, text) in files {
-		out = out + f"{name}.smt2: {sv_line(text.clone(), "new")}{sv_nl_test_lemmas(text)}\n"
+		out = out + f"{name}.smt2: {sv_line(text.clone(), "new:table=false")}{sv_nl_test_lemmas(text)}\n"
 	}
 	return out
 }

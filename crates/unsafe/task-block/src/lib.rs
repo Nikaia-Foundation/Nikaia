@@ -570,6 +570,10 @@ const SPARES: usize = 4;
 /// A thread's spare blocks, handed back to the system with the thread.
 struct Spares(Cell<[*mut u8; SPARES]>);
 
+/// Under `cfg(kani)` a thread's spares have no destructor (ADR-proof-kani-v1
+/// D4): Kani cannot compile a `thread_local!` destructor's registration, and
+/// a harness never ends its thread, so the spare cache itself stays checked.
+#[cfg(not(kani))]
 impl Drop for Spares {
     fn drop(&mut self) {
         for memory in self.0.get() {

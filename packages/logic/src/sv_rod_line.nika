@@ -59,7 +59,10 @@ fn sv_status(source: String) -> String {
 	for raw in source.lines() {
 		let line = raw.trim()
 		if line.starts_with("(set-info :status ") {
-			let rest = (line.strip_prefix("(set-info :status ") ?? "").replace(")", "").trim().clone()
+			let rest = (line.strip_prefix("(set-info :status ") ?? "").replace(
+				")",
+				"",
+			).trim().clone()
 			if rest == "sat" || rest == "unsat" {
 				return rest
 			}
@@ -122,6 +125,10 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	if sv_engine_name(engine) == "xor" {
 		return sv_xor_line(source, sv_engine_settings(engine), stats)
 	}
+	// The query's class, which keys the strategy table (#4021).
+	if engine == "class" {
+		return sv_class_line(source)
+	}
 	let status = sv_status(source)
 	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut defs: Vec[SvNl] = []
@@ -149,7 +156,17 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	let base = sv_engine_name(engine)
 	let settings = sv_engine_settings(engine)
 	if (base == "new" || base == "new-fm" || base == "new-simplex") && defs.len() > 0 {
-		return sv_nl_line(arena, script.assertions, goal, budget, status, sv_new_theory(base), reals, settings, defs)
+		return sv_nl_line(
+			arena,
+			script.assertions,
+			goal,
+			budget,
+			status,
+			sv_new_theory(base),
+			reals,
+			settings,
+			defs,
+		)
 	}
 	if base == "new" || base == "new-fm" || base == "new-simplex" {
 		return sv_new_line(
@@ -297,7 +314,15 @@ fn sv_new_line(
 	// The work of a fast path carries its name (#1283 item 4).
 	let path = if run.path == "" { "" } else { f"/{run.path}" }
 	let counted = if stats { f"\nstats: {sv_smt_stats_text(run.stats)}" } else { "" }
-	return f"{answer} {run.work}{path}{counted}"
+	// `log=true`: the hints the search took, as the setting `hints=` that
+	// replays it (ADR-solver-reformulation-v1 D5).
+	let mut shown = sv_params()
+	let logged = if sv_params_set_all(shown, settings) && shown.log {
+		f"\nhints: {run.hints}"
+	} else {
+		""
+	}
+	return f"{answer} {run.work}{path}{counted}{logged}"
 }
 
 /// The line of a query with non-linear terms `defs` (ADR-270 D28): a
@@ -340,7 +365,8 @@ fn sv_nl_line(
 			}
 		},
 		SvDriven::Answer(LgAnswer::Refuted { model }) => {
-			if !lg_verify_model(arena, facts, goal, model) || !sv_nl_holds(defs, sv_nl_rats(model)) {
+			if !lg_verify_model(arena, facts, goal, model)
+				|| !sv_nl_holds(defs, sv_nl_rats(model)) {
 				"wrong (model rejected)"
 			} else if status == "unsat" {
 				"wrong (refuted, status unsat)"
@@ -362,4 +388,3 @@ fn sv_nl_line(
 	}
 	return f"{answer} {run.work}"
 }
-

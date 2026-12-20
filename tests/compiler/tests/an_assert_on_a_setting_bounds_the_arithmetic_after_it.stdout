@@ -1,0 +1,5 @@
+     4  cap * 1000                  proved
+    15  s + cap                     proved
+    17  (v.len() - s) * 1000 / per  proved
+    17  (v.len() - s) * 1000        proved
+    17  v.len() - s                 proved

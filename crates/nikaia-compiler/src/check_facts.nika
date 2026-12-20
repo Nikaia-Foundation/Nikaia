@@ -1331,6 +1331,11 @@ pub struct CheckFacts {
 	/// The bindings (`CheckLocal::id`) a `let mut` of a giving cut made: the
 	/// text in them sits in the whole source's buffer (ADR-text-representation-v2 D32).
 	pub given_names: collections::BTreeSet[i64],
+	/// The bindings (`CheckLocal::id`) a `let` of a cut of a lent `Bytes`
+	/// made: the name is a view of the run, as the cut passed directly is,
+	/// and a cut of it kept is copied, since nothing owns it to count
+	/// (ADR-views-v5 D23, D35, #4144).
+	pub lent_cut_names: collections::BTreeSet[i64],
 	/// **The uses of a given name where its text leaves** (returned, pushed,
 	/// stored in a place, the body's last value): the emitter shrinks the
 	/// buffer there when the text fills less than half of it
@@ -1951,6 +1956,7 @@ impl CheckFacts {
 			grown_views: collections::BTreeSet(),
 			cut_gives: collections::BTreeSet(),
 			given_names: collections::BTreeSet(),
+			lent_cut_names: collections::BTreeSet(),
 			shrunk_leaves: collections::BTreeSet(),
 			pushed_cuts: collections::BTreeSet(),
 			text_scalars: collections::BTreeSet(),

@@ -455,9 +455,15 @@ comptime SYSROOT_PACKAGE_HANDED: ref Array[ref String] = [
 /// gives them. `null` for a package with no files, which has no index to
 /// add the modules to: the Rust host calls this, so the failure is in the
 /// result, not a precondition (#3254, ADR-269 D20).
+///
+/// **A dependency lowered elsewhere** (`elsewhere`, each `(name, crate)`,
+/// ADR-toolchain-package-reach-v1 D1, D3) has no files here: the index names
+/// its crate under the dependency's name, so `compiler::Program` is the
+/// crate's `nikaia_compiler::Program`, and nothing of it is lowered again.
 pub fn sysroot_package_with_dependencies(
 	package: Vec[(String, String)],
 	dependencies: ref Vec[(String, Vec[(String, String)])],
+	elsewhere: ref Vec[(String, String)],
 ) -> Vec[(String, String)]? {
 	if package.is_empty() {
 		return null
@@ -468,6 +474,9 @@ pub fn sysroot_package_with_dependencies(
 		files.push(package[at].clone())
 	}
 	let handed = SYSROOT_PACKAGE_HANDED.iter().join(", ")
+	for (name, lowered) in elsewhere {
+		index.push_str(f"#[allow(unused_imports)]\npub use {lowered} as {name};\n")
+	}
 	for (name, theirs) in dependencies {
 		index.push_str(f"pub mod {name} {{\n    #[allow(unused_imports)]\n    use super::{{{handed}}};\n    include!(\"{SYSROOT_COMPILER_FILES}/{name}/{SYSROOT_COMPILER_PACKAGE}\");\n}}\n")
 		for (file, text) in theirs {
@@ -557,7 +566,17 @@ fn sysroot_package_digest(index: ref String, files: ref Vec[(String, String)]) -
 test "an empty package is a failure in the result, not a stop" {
 	let none: Vec[(String, String)] = []
 	let theirs: Vec[(String, Vec[(String, String)])] = []
-	assert(sysroot_package_with_dependencies(none, theirs) == null)
+	let elsewhere: Vec[(String, String)] = []
+	assert(sysroot_package_with_dependencies(none, theirs, elsewhere) == null)
 	let one: Vec[(String, String)] = [("lowered.rs", "")]
-	assert(sysroot_package_with_dependencies(one, theirs) != null)
+	assert(sysroot_package_with_dependencies(one, theirs, elsewhere) != null)
+}
+
+test "a dependency lowered elsewhere is its crate under its name, with no files" {
+	let one: Vec[(String, String)] = [("lowered.rs", "")]
+	let theirs: Vec[(String, Vec[(String, String)])] = []
+	let elsewhere: Vec[(String, String)] = [("compiler", "nikaia_compiler")]
+	let all = sysroot_package_with_dependencies(one, theirs, elsewhere) ?? return
+	assert(all.len() == 1)
+	assert(all[0].1.contains("pub use nikaia_compiler as compiler;"))
 }
