@@ -185,6 +185,12 @@ pub struct Workspace {
     pub members: Vec<(String, CargoProject)>,
     pub profile_name: String,
     pub profile: Profile,
+    /// **`std`'s dependency tree, optimized as `std` is** (ADR-002 D7 as
+    /// extended on #3489): the entries the driver derived from Cargo's
+    /// resolve (`cr_std_tree_profile` in `comptime_driver.nika`), written
+    /// last and as given, so the driver finds the manifest without them by
+    /// the line they start with.
+    pub std_tree: String,
 }
 
 /// The package name a member depends on `std` by, and the one its profile
@@ -293,6 +299,7 @@ impl Workspace {
                 key(&member.package.name)
             ));
         }
+        out.push_str(&self.std_tree);
         out
     }
 
@@ -785,6 +792,7 @@ mod tests {
                 debug: None,
                 panic: Some("unwind".into()),
             },
+            std_tree: String::new(),
         }
     }
 
