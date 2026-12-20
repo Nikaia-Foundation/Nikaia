@@ -1,0 +1,16 @@
+1. **Most turns or time:** five `lower-std` cycles of about 10 minutes each, because every change to a `bounds_*.nika` re-proves std. Three of them went on fact-selection side effects (`bounding_nearest`, the lone-name rule) that I found only after building: the builder claim failing past 48 facts, then the 32-push regression, then the four lost heap proofs.
+2. **Looked up:** how a D7 read claim is asked at a call (`bounding_derived_read`, `bounding_derived_asked`), how `bounding_nearest` picks facts, and the #3161 lone-name rule. The brief could have named `bounding_method_call` as where a push forgets list facts; the issue only said "the push arm".
+3. **Checks run:** the Found's probe, reduced probes (bisecting the push count), `check --bounds` on `packages/logic` and `lower-std --bounds` with the before and new binaries, all 257 `.bounds` programs diffed one by one, the new test with both settings, clippy and pre-push. Wasted: the first `packages/logic` run on the new binary, made before I knew the 12-push builder still failed; a reduced probe would have shown that in a second.
+4. **One change:** builder.md should say that a change to the bounds walk is checked first by diffing every `.bounds` test with `check --bounds`, old binary against new, in the scratchpad (about 3 minutes). That caught both regressions without the suite.
+5. **What the issue lacked:**
+   - `wrong I7`: the push arm was not the whole cause. sv_sat 204 also needed the claim's element tied to its read (`bounding_derived_read`), and the question had to reach it past the 48-fact pick.
+   - `knowledge: Prover | sv_sat 960 also needs SvSat to hold the D3 pair rule over heap and place, which it does not today.`
+6. **Traps for the next builder:**
+   - Fact: Prover | `bounding_nearest` treats any `name == term` fact as a definition of the name (#3161), so a new kind of equation fact can crowd out the facts a question on that name needs; check `prove_a_read_after_many_lists`.
+   - Fact: Prover | Element links (`xs[v] == xs[][v]`) are added only after the 48-fact pick, so a goal that names only `xs[v]` does not reach facts about `xs[][n]` or `v`.
+   - Fact: Prover | Adding element links as ways in `bounding_nearest` changes the pick for every question and lost 4 heap proofs in `a_fact_held_again_takes_one_place_of_a_question`.
+   - Fact: Probes | A derived claim at a call prints no `--bounds-trace` goal ("no goal"); probe it with a direct read of the same element in the caller instead.
+7. **For the next builder in this area:**
+   - Fact: Ledger and bounds proofs | Diff every `.bounds` test old against new: copy each `tests/compiler/tests/NAME.nika` into the scratchpad, run `check --bounds` with `$NIKAIA_OLD` and with `target/fast/nikaia`, then `cmp`; about 3 minutes for 257 tests (2026-12-07, 21107f7e5).
+   - Fact: Ledger and bounds proofs | `check --bounds packages/logic/src/main.nika` took 67 s on HEAD's binary (bcd04c801) and 134 s on the new one (2026-12-07). The new one's extra time is probably questions missing from the package's `nikaia.proofs` book; I did not confirm it.
+   - Fact: Ledger and bounds proofs | sv_sat.nika had 93 of 159 indexes and 82 of 132 operations proved (2026-12-07, bcd04c801), unchanged by 21107f7e5; 960 `self.heap[i]` waits on SvSat's `pair heap place` rule.
