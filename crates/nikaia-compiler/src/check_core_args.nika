@@ -168,7 +168,12 @@ fn check_core_args_a_run_parameter(
 /// recorded as kept, run or boxed into a future (ADR-277 D11, D12).
 /// **A lambda handed to `fn(mut S)` says `mut` where the type does**
 /// (#1134): `fn(S)` and `fn(mut S)` are different types, so a parameter the
-/// type lends `mut` is written `mut` in the lambda too.
+/// type lends `mut` is written `mut` in the lambda too. **And the other
+/// way** (#3523): handed to a program's own `fn(S)`, a lambda that says
+/// `mut b` asks for a parameter it may change, which `fn(S)` does not give.
+/// `std`'s own signatures are left out (`own` false): a lock's `update`
+/// hands its block the value in place and `serve` its handler an owned
+/// connection, both written `fn(T)`.
 fn check_core_args_lambda_says_mut(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -177,6 +182,7 @@ fn check_core_args_lambda_says_mut(
 	mutable: ref Vec[winnow_grammar::Symbol],
 	given: ref Vec[Ty],
 	code: ref Ty,
+	own: bool,
 	span: ref Span,
 ) sync {
 	let mut at = 0
@@ -191,6 +197,17 @@ fn check_core_args_lambda_says_mut(
 				f"This lambda takes `{name}` without `mut`, but `{wanted}` lends parameter {position} as `mut`.",
 				["`fn(S)` and `fn(mut S)` are different types: the code a `fn(mut S)` stands for changes that argument in place."],
 				f"Write `mut {name}`.",
+			))
+		} else if own && at < given.len() && lent_mut(given[at]) == null && mutable.contains(p) {
+			let name = world.words.resolve(p).clone()
+			let wanted = code.shown()
+			let position = at + 1
+			state.findings.push(check_refusal(
+				"NK1102",
+				check_span_at(world, arg, span),
+				f"This lambda takes `mut {name}`, but `{wanted}` lends parameter {position} without `mut`.",
+				["`fn(S)` and `fn(mut S)` are different types: the code a `fn(S)` stands for may not change that argument."],
+				f"Write `{name}`; to change a copy, write `let mut c = {name}.clone()` in the body.",
 			))
 		}
 		at += 1
@@ -274,6 +291,7 @@ fn check_core_args_lambda[H: CheckHost](
 						mutable,
 						given,
 						code,
+						declared_here || callee == null,
 						span,
 					)
 					if pauses && declared_here {
