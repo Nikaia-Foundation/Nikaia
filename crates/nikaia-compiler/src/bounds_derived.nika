@@ -1060,7 +1060,8 @@ fn derived_claims(
 	let mut first: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A dividend of a division by a positive literal** (#3634): a signed
 	// parameter read there asks `0 <= p`, under which the division is its
-	// unsigned twin's.
+	// unsigned twin's; so does one shifted right by a positive literal
+	// (#3626).
 	let mut divided: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A list whose length a comparison reads** (#3366): `k < present.len()`.
 	let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1091,7 +1092,8 @@ fn derived_claims(
 		}
 		match e {
 			Expr::Binary { op, lhs, rhs, .. } => {
-				if (op == BinaryOp::Div || op == BinaryOp::Rem) && derived_positive_literal(rhs) {
+				if (op == BinaryOp::Div || op == BinaryOp::Rem || op == BinaryOp::Shr)
+					&& derived_positive_literal(rhs) {
 					names_in(lhs, words, divided)
 				}
 				if op == BinaryOp::Lt
