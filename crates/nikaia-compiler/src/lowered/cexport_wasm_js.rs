@@ -299,9 +299,9 @@ impl CxWasmJs {
             lines.push_in(format!("  __nikaia_back_{}: ({}) => $back(ctx, {}, {}),", at, nikaia_std::block::Text::from(params.join(", ")), zero, run), nikaia_std::block::place::Block);
             at += 1;
         }
-        format!("const $IMPORTS = {{ env: {{ nikaia_random: $random, nikaia_monotonic: () => performance.now(), nikaia_wall: () => Date.now() }}, nikaia: {{\n{}\n}} }};\n", nikaia_std::block::Text::from(lines.join("\n")))
+        format!("const $IMPORTS = {{ env: {{ nikaia_random: $random, nikaia_monotonic: () => performance.now(), nikaia_wall: () => Date.now(), nikaia_timer: $timer }}, nikaia: {{\n  __nikaia_done: $done,\n{}\n}} }};\n", nikaia_std::block::Text::from(lines.join("\n")))
     }
-    pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool) {
+    pub fn entry(&mut self, words: &winnow_grammar::InternerContext, ctx: &CxCtx, entry: &CxEntry, symbol: &str, text_out: bool, pauses: bool) {
         let by_value = entry.of_a_record(&ctx.records);
         let owner_name = match entry.owner.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -314,13 +314,13 @@ impl CxWasmJs {
         let constructor = owner_name.is_some() && !by_value && entry.receiver.is_none() && !entry.getter && entry.name == "new";
         let written = entry.written();
         let function = format!("nk_{}", symbol);
-        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        #[allow(unused_mut)] let mut params: Vec<String> = vec![];
         #[allow(unused_mut)] let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         #[allow(unused_mut)] let mut args: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps;
         #[allow(unused_mut)] let mut typed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
-        let mut refused: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
+        let mut refused: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut typed = typed;
         if entry.receiver.is_some() && owner_name.is_some() {
-            params.push_in(String::from("self"), nikaia_std::block::place::Block);
+            params.push(String::from("self"));
             if by_value {
                 steps.push_in(format!("const self_at = s.record(self, 'self', $rec_{});", owner_text), nikaia_std::block::place::Block);
                 args.push(String::from("self_at"));
@@ -338,7 +338,7 @@ impl CxWasmJs {
             if taken.is_none() { continue; }
             let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
             let value = format!("p{}", at);
-            params.push_in(nikaia_std::block::Text::from(value.to_string()), nikaia_std::block::place::Block);
+            params.push(nikaia_std::block::Text::from(value.to_string()));
             let said = format!("'{}'", name);
             let shown = cx_js_name(&name);
             match kind_taken {
@@ -436,11 +436,15 @@ impl CxWasmJs {
             }
         }
         let found = cx_result_of(entry, words, &ctx.plains, &ctx.handles, &ctx.records);
-        #[allow(unused_mut)] let mut body: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
+        #[allow(unused_mut)] let mut body: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut typed = typed;
         let mut returned: String = String::from("void"); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut typed = typed; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
-        let call = format!("$wasm.{}", symbol); #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
+        let mut call = format!("$wasm.{}", symbol); #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
+        if pauses { call = format!("$wasm.{}_async", symbol); }
+        let started = "(done, ctx, op) => "; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
         match found {
             CxResult::Made(ref out) => {
+                let retried = matches!(*out, CxOut::Buffer | CxOut::Records(_));
+                if pauses && retried { refused = Some(format!("`{}` pauses and gives a buffer or a list, which a WebAssembly module does not hand back across a pause yet", written)); }
                 match *out {
                     CxOut::Buffer => {
                         let mut asked = args.copy_owned();
@@ -468,26 +472,44 @@ impl CxWasmJs {
                     _ => {
                         let (size, align, read, ts) = cx_js_back(out, ctx, constructor);
                         body.push_in(format!("const out = s.slot({}, {});", size, align), nikaia_std::block::place::Block);
-                        let mut asked = args.copy_owned();
+                        #[allow(unused_mut)] let mut asked = args.copy_owned();
                         asked.push(String::from("out"));
                         if out.flagged() {
                             body.push_in(String::from("const present = s.slot(1, 1);"), nikaia_std::block::place::Block);
                             asked.push(String::from("present"));
                         }
-                        body.push_in(format!("$check({}({}));", call, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
-                        if by_value && entry.exclusive && owner_name.is_some() { body.push_in(format!("Object.assign(self, $rec_{}.read(self_at));", owner_text), nikaia_std::block::place::Block); }
-                        if out.flagged() { body.push_in(format!("return $view().getUint8(present) !== 0 ? {} : null;", read), nikaia_std::block::place::Block); } else { body.push_in(format!("return {};", read), nikaia_std::block::place::Block); }
+                        let mut read_out = nikaia_std::block::Text::from(read.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut asked = asked;
+                        if out.flagged() { read_out = format!("$view().getUint8(present) !== 0 ? {} : null", read); }
+                        if pauses {
+                            asked.push(String::from("done"));
+                            asked.push(String::from("ctx"));
+                            asked.push(String::from("op"));
+                            body.push_in(format!("return [{}{}({}), () => {}];", started, call, nikaia_std::block::Text::from(asked.join(", ")), read_out), nikaia_std::block::place::Block);
+                        } else {
+                            body.push_in(format!("$check({}({}));", call, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
+                            if by_value && entry.exclusive && owner_name.is_some() { body.push_in(format!("Object.assign(self, $rec_{}.read(self_at));", owner_text), nikaia_std::block::place::Block); }
+                            if out.flagged() { body.push_in(format!("return $view().getUint8(present) !== 0 ? {} : null;", read), nikaia_std::block::place::Block); } else { body.push_in(format!("return {};", read), nikaia_std::block::place::Block); }
+                        }
                         returned = ts;
                     },
                 }
             },
             CxResult::Refused => { refused = Some(format!("`{}` gives a result a WebAssembly module does not cross", written)); },
             CxResult::Nothing => {
-                body.push_in(format!("$check({}({}));", call, nikaia_std::block::Text::from(args.join(", "))), nikaia_std::block::place::Block);
-                if by_value && entry.exclusive && owner_name.is_some() { body.push_in(format!("Object.assign(self, $rec_{}.read(self_at));", owner_text), nikaia_std::block::place::Block); }
+                if pauses {
+                    let mut asked = args.copy_owned();
+                    asked.push(String::from("done"));
+                    asked.push(String::from("ctx"));
+                    asked.push(String::from("op"));
+                    body.push_in(format!("return [{}{}({}), () => undefined];", started, call, nikaia_std::block::Text::from(asked.join(", "))), nikaia_std::block::place::Block);
+                } else {
+                    body.push_in(format!("$check({}({}));", call, nikaia_std::block::Text::from(args.join(", "))), nikaia_std::block::place::Block);
+                    if by_value && entry.exclusive && owner_name.is_some() { body.push_in(format!("Object.assign(self, $rec_{}.read(self_at));", owner_text), nikaia_std::block::place::Block); }
+                }
             },
         }
-        let mut text: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
+        if pauses && constructor { refused = Some(format!("`{}` pauses, and a constructor cannot be awaited", written)); }
+        let mut text: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut steps = steps; #[allow(unused_mut, clippy::redundant_locals)] let mut typed = typed; #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
         if refused.is_some() {
             let why = nikaia_std::index::or(refused, || "".into());
             text = format!("// `{}`\nfunction {}() {{\n  throw new TypeError('{}');\n}}\n", written, function, why);
@@ -497,7 +519,13 @@ impl CxWasmJs {
             for step in steps.iter() { { use ::core::fmt::Write as _; let _ = lines.write_fmt(format_args!("\n    {}", step)); }; }
             for step in body.iter() { { use ::core::fmt::Write as _; let _ = lines.write_fmt(format_args!("\n    {}", step)); }; }
             let count = params.len() as i64;
-            text = format!("// `{}`\nfunction {}({}) {{\n  if (arguments.length < {}) {{\n    throw new TypeError('`{}` takes {} arguments');\n  }}\n  return $call((s) => {{{}\n  }});\n}}\n", written, function, nikaia_std::block::Text::from(params.join(", ")), count, written, count, lines);
+            if pauses {
+                let mut taken = params.copy_owned();
+                taken.push(String::from("options"));
+                text = format!("// `{}`\nfunction {}({}) {{\n  if (arguments.length < {}) {{\n    return Promise.reject(new TypeError('`{}` takes {} arguments'));\n  }}\n  return $callAsync(options, (s) => {{{}\n  }});\n}}\n", written, function, nikaia_std::block::Text::from(taken.join(", ")), count, written, count, lines);
+                typed.push_in(String::from("options?: { signal?: AbortSignal }"), nikaia_std::block::place::Block);
+                returned = format!("Promise<{}>", returned);
+            } else { text = format!("// `{}`\nfunction {}({}) {{\n  if (arguments.length < {}) {{\n    throw new TypeError('`{}` takes {} arguments');\n  }}\n  return $call((s) => {{{}\n  }});\n}}\n", written, function, nikaia_std::block::Text::from(params.join(", ")), count, written, count, lines); }
         }
         self.functions.push(text);
         let name = nikaia_std::block::Text::from(entry.name.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut typed = typed;

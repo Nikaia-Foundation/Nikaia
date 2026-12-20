@@ -1063,6 +1063,20 @@ imports the same way. A `time::Instant` there is a reading of the first,
 kept in whole microseconds: it never goes back and means something only
 within the instance ([ADR-368](adr/adr-368.md) D1, #4291).
 
+A pausing entry point is a function of the `.js` that returns a Promise and
+takes, after its arguments, an optional `{ signal }`. Underneath it is the
+callback form `<prefix>_<name>_async` (D9) alone, with no blocking form: it
+runs the call on the calling thread until the call pauses, and returns. The
+host is the module's I/O worker: where the module would wait for a time, it
+imports `env.nikaia_timer(id, millis)`, which the `.js` answers with
+`setTimeout` and then the export `<prefix>_wake(id)`, which polls every paused
+call again. The call ends in the import `nikaia.__nikaia_done(status, ctx)`,
+which settles the Promise; an `AbortSignal` that fires calls
+`<prefix>_cancel` and `<prefix>_wake(0)`, and the Promise rejects with
+`<PREFIX>_E_CANCELLED` ([ADR-284](adr/adr-284.md) D19, D24, D25, #4292). A
+pausing entry point that hands back a buffer or a list, which a call asks
+again where its room was too small, throws a `TypeError` naming it.
+
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
 `<PREFIX>_E_PANICKED` and the message and `.nika` site the panic hook wrote
@@ -1071,16 +1085,15 @@ throws the same without entering the module, and on `shutdown` then `init`
 instantiates the compiled module again with fresh memory, so no call runs on a
 heap the trap interrupted; a handle made before the reset is dead
 ([ADR-284](adr/adr-284.md) D35).
-Until 17.2 has its `wasm32` rows and the Promise bridge is built, such a
-library builds only the entry points that touch nothing outside memory: one
-whose ledger entry (13.5) is `sync` and whose `touches` names no `file(path)`,
+Until 17.2 has its `wasm32` rows, such a library builds only the entry
+points that touch nothing outside memory: one whose ledger entry (13.5)
+`touches` no `file(path)`,
 `stdin`, `stdout`, `stderr`, `args`, `socket`, `env` or `process(p)`
 (`lock`, `handle(p)` and `channel(p)` are memory; `clock` has its row, read
 from the host). Any other entry point is
 refused at its declaration with `NK1404`, which names the target, the resource
 and the call that reaches it, and says that the rows of 17.2 are not built for
-this target; a pausing one is refused with the same code, naming the Promise
-bridge. Each row, once built, takes its resource out of the refusal
+this target. Each row, once built, takes its resource out of the refusal
 ([ADR-284](adr/adr-284.md) D36).
 
 **JavaScript Interoperability (`dsl js`)**
@@ -1955,7 +1968,7 @@ An untrusted map is seeded randomly, so **its iteration order is not stable betw
 ### 17.2. Availability by Target
 Some modules are available, or behave restrictively, depending on the target. *Note (2026-12-01): this section also depended on the build option `user_parallelism`, removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
-**`wasm32-unknown` has rows only for `std::fs`, `std::thread` and the clock so far.** Standard input and output, `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` pauses, so it waits for the Promise bridge. Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource, and every pausing entry point while the Promise bridge is missing; an entry point that is `sync` and touches only memory builds ([ADR-284](adr/adr-284.md) D36).
+**`wasm32-unknown` has rows only for `std::fs`, `std::thread` and the clock so far.** Standard input and output, `net`, `process` and `env` have none yet. **The clock** is read from the host (15.3): `time::now`, `Instant::elapsed` and `time::since_start` read `performance.now()` through the import `env.nikaia_monotonic`, and `time::since_epoch` reads `Date.now()` through `env.nikaia_wall`; `time::sleep` waits through a host timer, `env.nikaia_timer`, answered by `<prefix>_wake` (15.3). Until a row is built, a library for this target (15.3) refuses, with `NK1404`, every entry point whose ledger `touches` names that resource; an entry point that touches only memory builds, a pausing one as a Promise ([ADR-284](adr/adr-284.md) D36).
 
 **A target without an operating system** is one more column of this section. `user-pool` is one on it. `fs`, `net`, `process`, threads and memory mapping do not exist on it, and neither does the `http` package, which is built on `net`. Everything the language itself is carries over: `async`, a free task as a coroutine, the four doors, `Cleanup`, `Seen`, grammars, `comptime` and Chapter 16's assembly. The emitted Rust is `no_std`, the executor is the target's with interrupts as wakers, an interrupt handler is a `fn() sync` that touches no lock, a lock is a critical section the length of its block, and a build may forbid allocation after start.
 

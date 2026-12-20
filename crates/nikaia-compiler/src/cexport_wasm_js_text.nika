@@ -375,6 +375,138 @@ function $call(body) {
   return result;
 }
 
+// **A pausing call is a Promise** (#4292, ADR-284 D24, D25): its `_async`
+// form runs on this thread until the call pauses and returns; the host's event
+// loop is the module's I/O worker. Where the module would wait, it asks for a
+// timer (env.nikaia_timer), answered with setTimeout and its `_wake`; the
+// import `done` settles the Promise, and an AbortSignal is `_cancel`.
+const $CALLS = new Map();
+let $calls = 0;
+
+function $callAsync(options, body) {
+  if ($poisoned !== null) {
+    return Promise.reject($failure(-4, $poisoned));
+  }
+  if (!$running) {
+    return Promise.reject($stopped());
+  }
+  const signal = options == null ? undefined : options.signal;
+  if (signal != null && signal.aborted) {
+    return Promise.reject($failure(-7, 'the call was cancelled'));
+  }
+  return new Promise((resolve, reject) => {
+    const scope = new $Scope();
+    $calls = $calls >= 0x7fffffff ? 1 : $calls + 1;
+    const ctx = $calls;
+    const call = { scope, resolve, reject, read: null, op: 0, signal, abort: null };
+    try {
+      const [started, read] = body(scope);
+      call.read = read;
+      call.op = scope.slot(4, 4);
+      $CALLS.set(ctx, call);
+      const status = started($wasm.__nikaia_done_at(), ctx, call.op);
+      if (status !== 0) {
+        $CALLS.delete(ctx);
+        throw $fail(status);
+      }
+    } catch (error) {
+      $CALLS.delete(ctx);
+      if (error instanceof WebAssembly.RuntimeError) {
+        reject($trapped(error));
+        return;
+      }
+      scope.unback();
+      scope.free();
+      reject(scope.failed !== null ? scope.failed.error : error);
+      return;
+    }
+    if (signal != null && $CALLS.has(ctx)) {
+      call.abort = () => {
+        if (!$CALLS.has(ctx) || $wasm === null || $poisoned !== null) {
+          return;
+        }
+        try {
+          $wasm.@P@_cancel($view().getUint32(call.op, true));
+          $wasm.@P@_wake(0);
+        } catch (error) {
+          $hostTrapped(error);
+        }
+      };
+      signal.addEventListener('abort', call.abort, { once: true });
+    }
+  });
+}
+
+// The import a pausing call ends in: its status, and the context naming it.
+function $done(status, ctx) {
+  const call = $CALLS.get(ctx);
+  if (call === undefined) {
+    return;
+  }
+  $CALLS.delete(ctx);
+  if (call.abort !== null) {
+    call.signal.removeEventListener('abort', call.abort);
+  }
+  let settle;
+  try {
+    $check(status);
+    if (call.scope.failed !== null) {
+      throw call.scope.failed.error;
+    }
+    const value = call.read();
+    settle = () => call.resolve(value);
+  } catch (error) {
+    settle = () => call.reject(error);
+  }
+  $wasm.@P@_op_free($view().getUint32(call.op, true));
+  call.scope.unback();
+  call.scope.free();
+  settle();
+}
+
+// The module asks to be polled again in `millis`: a timer of this instance.
+function $timer(id, millis) {
+  const epoch = $epoch;
+  setTimeout(() => {
+    if (epoch !== $epoch || $wasm === null || !$running || $poisoned !== null) {
+      return;
+    }
+    try {
+      $wasm.@P@_wake(id);
+    } catch (error) {
+      $hostTrapped(error);
+    }
+  }, millis);
+}
+
+// A trap while the module ran a paused call: it is poisoned, and every call
+// still waiting rejects with E_PANICKED (ADR-284 D35).
+function $trapped(error) {
+  $poisoned = $lastError() || 'the library trapped: ' + error.message;
+  const panicked = $failure(-4, $poisoned);
+  panicked.cause = error;
+  $abandon(panicked);
+  return panicked;
+}
+
+function $hostTrapped(error) {
+  if (!(error instanceof WebAssembly.RuntimeError)) {
+    throw error;
+  }
+  $trapped(error);
+}
+
+// The calls still waiting reject with `error`: the instance is gone or poisoned.
+function $abandon(error) {
+  for (const call of $CALLS.values()) {
+    if (call.abort !== null) {
+      call.signal.removeEventListener('abort', call.abort);
+    }
+    call.reject(error);
+  }
+  $CALLS.clear();
+}
+
 // A handle is an offset wrapped in its class, freed by close() or, where the
 // host offers it, by the collector: a convenience, not a guarantee (ADR-284 D23).
 const $HANDLES = new WeakMap();
@@ -485,6 +617,7 @@ export function shutdown() {
   $running = false;
   $poisoned = null;
   $wasm = null;
+  $abandon($stopped());
   if (error !== null) {
     throw error;
   }

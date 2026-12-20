@@ -5,6 +5,12 @@ On `wasm32-unknown`, the host's two clocks, each through one import:
 (`Date.now()`), both milliseconds as an `f64`. On every other target the
 crate is empty. `no_std`.
 
+Its third import, `env.nikaia_timer(id, millis)`, is the runtime's wait on
+this target (#4292, ADR-284 D25): where a native executor parks until its
+nearest timer, `nikaia-std`'s `rt::hosted` asks the host for a timer and
+returns; the `.js` answers with `setTimeout` and the export
+`<prefix>_wake(id)`. Only a library with a pausing entry point imports it.
+
 The target has no clock Rust knows: `std::time::Instant::now()` and
 `SystemTime::now()` panic there, which traps the module (ADR-284 D35). So on
 `wasm32-unknown`, `nikaia-std`'s `time::Instant` is its own type,
@@ -21,6 +27,7 @@ clock imports neither.
 | :--- | :--- | :--- |
 | `monotonic` | a call of the import `nikaia_monotonic()` | it takes nothing, touches no memory of the module and returns a number |
 | `wall` | a call of the import `nikaia_wall()` | as `monotonic` |
+| `timer` | a call of the import `nikaia_timer(id, millis)` | it takes two numbers, touches no memory of the module and returns nothing |
 
 ## Checks
 

@@ -430,6 +430,12 @@ pub async fn sleep(span: Duration) {
     if span.is_zero() {
         return;
     }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return HostSleeping {
+        until: host_monotonic() + span.as_secs_f64() * 1000.0,
+    }
+    .await;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     Sleeping {
         until: std::time::Instant::now() + span,
     }
@@ -469,6 +475,30 @@ impl std::future::Future for Sleeping {
             return std::task::Poll::Ready(());
         }
         crate::rt::timer::wake_at(self.until);
+        std::task::Poll::Pending
+    }
+}
+
+/// [`Sleeping`] on `wasm32-unknown` (#4292): the target has no `Instant`, so
+/// the deadline is a reading of the host's monotonic clock in milliseconds,
+/// and `rt::hosted` asks the host for a timer to it (`env.nikaia_timer`).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+struct HostSleeping {
+    until: f64,
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl std::future::Future for HostSleeping {
+    type Output = ();
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        if host_monotonic() >= self.until {
+            return std::task::Poll::Ready(());
+        }
+        crate::rt::timer::wake_at_host(self.until);
         std::task::Poll::Pending
     }
 }

@@ -51,6 +51,9 @@ pub struct CxCtx {
 	pub prefix: String,
 	pub upper: String,
 	pub user_code: String,
+	/// A WebAssembly module (ADR-284 D22): a pausing entry point runs on the
+	/// calling thread, driven from the host's event loop (#4292).
+	pub module: bool,
 }
 
 /// What is gathered while the entry points are written.
@@ -327,6 +330,7 @@ pub fn cx_export(
 		prefix: prefix.clone(),
 		upper: upper.clone(),
 		user_code: user_code.clone(),
+		module: module,
 	}
 	// **No symbol twice** (D13): a method, a getter and `_free` share a
 	// handle's names.
@@ -370,6 +374,13 @@ pub fn cx_export(
 			cx_claim(build.symbols, f"{prefix}_{own}", own)
 		}
 		build.rust.push_str(cx_ticket(prefix))
+		// **A module's executor is the host's event loop** (#4292, ADR-284
+		// D24, D25): `done` is the import the `.js` resolves the Promise in,
+		// and `_wake` the export its timers and cancels poll again through.
+		if module {
+			cx_claim(build.symbols, f"{prefix}_wake", "wake")
+			build.rust.push_str(cx_hosted(prefix))
+		}
 		build.declarations.push_str(f"\n/* An _async call's ticket: cancel it at its next pause point, free it after done (ADR-284 D19). */\nint {prefix}_cancel({prefix}_op *op);\nint {prefix}_op_free({prefix}_op *op);\n")
 	}
 	// **A handle is an opaque struct** C holds by its address (D5).
@@ -607,6 +618,14 @@ fn cx_ticket(prefix: ref String) -> String {
 	return f"\n/// An `_async` call's ticket (ADR-284 D19).\n#[derive(Default)]\npub struct __NikaiaTicket {{\n    cancelled: std::sync::atomic::AtomicBool,\n    done: std::sync::atomic::AtomicBool,\n    waker: std::sync::Mutex<Option<std::task::Waker>>,\n}}\n\nimpl __NikaiaTicket {{\n    fn cancel(&self) {{\n        self.cancelled.store(true, std::sync::atomic::Ordering::SeqCst);\n        let waker = self.waker.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();\n        if let Some(waker) = waker {{\n            waker.wake();\n        }}\n    }}\n}}\n\nstd::thread_local! {{\n    /// The ticket of the `_async` call this library thread runs.\n    static __NIKAIA_TICKET: std::cell::RefCell<Option<std::sync::Arc<__NikaiaTicket>>> = const {{ std::cell::RefCell::new(None) }};\n}}\n\n/// `work`, or `None` once its ticket is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable<T>(work: impl std::future::Future<Output = T>) -> Option<T> {{\n    let ticket = __NIKAIA_TICKET.with(|current| current.borrow().clone());\n    let mut work = std::pin::pin!(work);\n    std::future::poll_fn(|context| {{\n        if let Some(ticket) = &ticket {{\n            *ticket.waker.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(context.waker().clone());\n            if ticket.cancelled.load(std::sync::atomic::Ordering::SeqCst) {{\n                return std::task::Poll::Ready(None);\n            }}\n        }}\n        work.as_mut().poll(context).map(Some)\n    }})\n    .await\n}}\n\n/// Cancels an `_async` call at its next pause point; after `done`, or twice, it is `OK` (ADR-284 D19).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_cancel(op: *const nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>) -> std::ffi::c_int {{\n    // SAFETY: the C caller hands a ticket this library made and has not freed, or NULL (ADR-284 D19).\n    match unsafe {{ nikaia_std::c_boundary::shared(op) }} {{\n        Ok(ticket) => {{\n            ticket.cancel();\n            0\n        }}\n        Err(status) => status,\n    }}\n}}\n\n/// Frees a ticket after `done`; before it, `E_ARGUMENT`, and the ticket is kept (ADR-284 D19).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_op_free(op: *mut nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>) -> std::ffi::c_int {{\n    if op.is_null() {{\n        return 0;\n    }}\n    // SAFETY: as `cancel`'s.\n    let finished = match unsafe {{ nikaia_std::c_boundary::shared(op) }} {{\n        Ok(ticket) => ticket.done.load(std::sync::atomic::Ordering::SeqCst),\n        Err(status) => return status,\n    }};\n    if !finished {{\n        return -1;\n    }}\n    // SAFETY: the C caller uses the ticket no more (ADR-284 D19).\n    unsafe {{ nikaia_std::c_boundary::free(op) }}\n}}\n"
 }
 
+/// **A module's side of a pausing call** (#4292, ADR-284 D24, D25): the
+/// ticket a task is cancelled through, the import `done` resolves the
+/// Promise in, and `<prefix>_wake`, which the host's timer (`env.nikaia_timer`)
+/// and a cancel call to poll every task again.
+fn cx_hosted(prefix: ref String) -> String {
+	return f"\n/// `work`, or `None` once `ticket` is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable_by<T>(ticket: std::sync::Arc<__NikaiaTicket>, work: impl std::future::Future<Output = T>) -> Option<T> {{\n    __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket));\n    __nikaia_cancellable(work).await\n}}\n\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A pausing call's `done`: the `.js` settles the Promise `ctx` names (#4292, ADR-284 D24).\n    fn __nikaia_done(status: std::ffi::c_int, ctx: *mut std::ffi::c_void);\n}}\n\n/// The address of `__nikaia_done`, which the `.js` hands a pausing call as its `done` (#4292).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_done_at() -> usize {{\n    __nikaia_done as *const () as usize\n}}\n\n/// Polls every paused call again: the host's timer `id` fired, or (0) a cancel wants its call to see it (#4292, ADR-284 D25).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {prefix}_wake(id: std::ffi::c_int) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    nikaia_std::rt::hosted::wake(id);\n    0\n}}\n"
+}
+
 /// One status code's arms for the error's type, matched on its value.
 fn cx_arms(raising: ref CxRaising) -> String {
 	let mut parts: Vec[String] = []
@@ -833,6 +852,7 @@ fn cx_wrapper(
 	if by_value && exclusive {
 		call = f"{{ let __nikaia_result = {call}; // SAFETY: as the read above; the struct is written back as the method left it (ADR-284 D16).\nunsafe {{ nikaia_std::c_boundary::put(__nikaia_at, __nikaia_c_{owner_text}::from_nikaia(__nikaia_self)) }}; __nikaia_result }}"
 	}
+	let polled = call.clone()
 	if pauses {
 		call = f"{{ let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{ctx.user_code}); nikaia_std::rt::exec::block_on(__nikaia_cancellable({call})) }}"
 	}
@@ -858,9 +878,16 @@ fn cx_wrapper(
 	if pauses {
 		ran = f"let __nikaia_ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {call}));\n    let __nikaia_ran = match __nikaia_ran {{\n        Ok(Some(value)) => Ok(value),\n        Ok(None) => {{\n            __nikaia_failed(String::from(\"the call was cancelled\"));\n            return -7;\n        }}\n        Err(panic) => Err(panic),\n    }};\n    match __nikaia_ran"
 	}
-	build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}({rust_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{checks}    {ran} {{\n        {handed_back}{failed}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n")
+	// **A module has no blocking form** (#4292): one thread, which a pause
+	// gives back to the host.
+	let hosted = pauses && ctx.module
+	if !hosted {
+		build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {symbol}({rust_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{checks}    {ran} {{\n        {handed_back}{failed}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n")
+	}
 	let c_text = if c_params.len() == 0 { "void" } else { c_params.join(", ") }
-	build.declarations.push_str(f"int {symbol}({c_text});\n")
+	if !hosted {
+		build.declarations.push_str(f"int {symbol}({c_text});\n")
+	}
 	let mut text_out = false
 	let returns = entry.ret_type?.clone()
 	if returns != null {
@@ -870,7 +897,7 @@ fn cx_wrapper(
 	build.python.entry(words, ctx, entry, symbol, text_out, pauses)
 	build.node.entry(words, ctx, entry, symbol, text_out, pauses)
 	build.java.entry(words, ctx, entry, symbol, text_out)
-	build.wasm_js.entry(words, ctx, entry, symbol, text_out)
+	build.wasm_js.entry(words, ctx, entry, symbol, text_out, pauses)
 	// **The `_async` form** (D9, D19): the same call on a library thread, `done`
 	// called exactly once with its status, and a ticket that cancels it at its
 	// next pause point. What C handed it stays C's to keep until `done`.
@@ -882,7 +909,15 @@ fn cx_wrapper(
 		async_params.push("__nikaia_done: Option<extern \"C\" fn(std::ffi::c_int, *mut std::ffi::c_void)>, __nikaia_done_ctx: *mut std::ffi::c_void, __nikaia_op: *mut *mut nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>")
 		let async_symbol = f"{symbol}_async"
 		cx_claim(build.symbols, async_symbol, written)
-		build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {async_symbol}({async_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let Some(__nikaia_done) = __nikaia_done else {{ return -1; }};\n    let ticket = std::sync::Arc::new(__NikaiaTicket::default());\n    if !__nikaia_op.is_null() {{\n        // SAFETY: the C caller hands a place for one ticket (ADR-284 D19).\n        unsafe {{ nikaia_std::c_boundary::put(__nikaia_op, nikaia_std::c_boundary::handle(ticket.clone())) }};\n    }}\n    // SAFETY: the C caller keeps what it handed this call, and `done`'s context, until `done` (ADR-284 D9).\n    let sent = unsafe {{ nikaia_std::c_boundary::sent(({forwarded}, __nikaia_done_ctx)) }};\n    // A library thread, kept for the next call (`rt::library`).\n    nikaia_std::rt::library::run(std::boxed::Box::new(move || {{\n        let ({forwarded}, __nikaia_done_ctx) = sent.into_inner();\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket.clone()));\n        let status = {symbol}({forwarded});\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = None);\n        ticket.done.store(true, std::sync::atomic::Ordering::SeqCst);\n        __nikaia_done(status, __nikaia_done_ctx);\n    }}));\n    0\n}}\n")
+		if hosted {
+			// **On the calling thread** (#4292, ADR-284 D24): the call is
+			// polled until it pauses, and the host's event loop polls it again
+			// (`rt::hosted`); `done` is the last thing it does. What the `.js`
+			// handed it stays the `.js`'s to keep until `done`.
+			build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {async_symbol}({async_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let Some(__nikaia_done) = __nikaia_done else {{ return -1; }};\n{checks}    let ticket = std::sync::Arc::new(__NikaiaTicket::default());\n    if !__nikaia_op.is_null() {{\n        // SAFETY: the caller hands a place for one ticket (ADR-284 D19).\n        unsafe {{ nikaia_std::c_boundary::put(__nikaia_op, nikaia_std::c_boundary::handle(ticket.clone())) }};\n    }}\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{ctx.user_code});\n    nikaia_std::rt::hosted::spawn(async move {{\n        let __nikaia_ran = __nikaia_cancellable_by(ticket.clone(), {polled}).await;\n        let status: std::ffi::c_int = match __nikaia_ran {{\n            None => {{\n                __nikaia_failed(String::from(\"the call was cancelled\"));\n                -7\n            }}\n            // A panic traps the module (ADR-284 D35): what comes here returned.\n            Some(__nikaia_value) => match Ok::<_, ()>(__nikaia_value) {{\n                {handed_back}{failed}\n                Err(()) => -4,\n            }},\n        }};\n        ticket.done.store(true, std::sync::atomic::Ordering::SeqCst);\n        __nikaia_done(status, __nikaia_done_ctx);\n    }});\n    0\n}}\n")
+		} else {
+			build.rust.push_str(f"\n#[unsafe(no_mangle)]\npub extern \"C\" fn {async_symbol}({async_params.join(", ")}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let Some(__nikaia_done) = __nikaia_done else {{ return -1; }};\n    let ticket = std::sync::Arc::new(__NikaiaTicket::default());\n    if !__nikaia_op.is_null() {{\n        // SAFETY: the C caller hands a place for one ticket (ADR-284 D19).\n        unsafe {{ nikaia_std::c_boundary::put(__nikaia_op, nikaia_std::c_boundary::handle(ticket.clone())) }};\n    }}\n    // SAFETY: the C caller keeps what it handed this call, and `done`'s context, until `done` (ADR-284 D9).\n    let sent = unsafe {{ nikaia_std::c_boundary::sent(({forwarded}, __nikaia_done_ctx)) }};\n    // A library thread, kept for the next call (`rt::library`).\n    nikaia_std::rt::library::run(std::boxed::Box::new(move || {{\n        let ({forwarded}, __nikaia_done_ctx) = sent.into_inner();\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket.clone()));\n        let status = {symbol}({forwarded});\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = None);\n        ticket.done.store(true, std::sync::atomic::Ordering::SeqCst);\n        __nikaia_done(status, __nikaia_done_ctx);\n    }}));\n    0\n}}\n")
+		}
 		let mut c_async: Vec[String] = []
 		if c_text != "void" {
 			c_async.push(c_text)

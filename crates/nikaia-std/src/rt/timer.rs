@@ -50,6 +50,10 @@ pub fn taken() -> Option<Instant> {
 /// last read it - an armed timer, for
 /// [ADR-263](../../../../docs/specification/adr/adr-263.md) D2.
 pub fn armed() -> bool {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    if EARLIEST_HOST.with(|earliest| earliest.get().is_some()) {
+        return true;
+    }
     EARLIEST.with(|earliest| earliest.get().is_some())
 }
 
@@ -70,4 +74,32 @@ pub fn untold() {
 /// Whether [`untold`] was called since this was last called, and clear it.
 pub fn took_untold() -> bool {
     UNTOLD.with(|untold| untold.replace(false))
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+thread_local! {
+    /// [`EARLIEST`] on `wasm32-unknown`, in the host's monotonic milliseconds:
+    /// the target has no `Instant` (#4291), so a sleep there leaves its
+    /// deadline as a reading of `host_clock::monotonic()` (#4292).
+    static EARLIEST_HOST: Cell<Option<f64>> = const { Cell::new(None) };
+}
+
+/// [`wake_at`] on `wasm32-unknown`: *poll me again no later than this reading
+/// of the host's monotonic clock* (#4292).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn wake_at_host(millis: f64) {
+    EARLIEST_HOST.with(|earliest| {
+        let soonest = match earliest.get() {
+            Some(already) if already <= millis => already,
+            _ => millis,
+        };
+        earliest.set(Some(soonest));
+    });
+}
+
+/// [`taken`] on `wasm32-unknown`: the earliest host reading asked for, and
+/// clear it (#4292).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub fn taken_host() -> Option<f64> {
+    EARLIEST_HOST.with(|earliest| earliest.take())
 }

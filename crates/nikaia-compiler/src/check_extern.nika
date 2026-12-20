@@ -409,9 +409,10 @@ fn ext_outside_memory(kind: ref String) -> bool {
 }
 
 /// **The entry points a `wasm32-unknown` library cannot build yet**
-/// (ADR-284 D36): one whose ledger entry pauses, which needs D24's bridge,
-/// and one whose `touches` name a resource outside the program's memory,
-/// each `NK1404` at its declaration, naming the call that reaches it.
+/// (ADR-284 D36): one whose `touches` name a resource outside the program's
+/// memory, `NK1404` at its declaration, naming the call that reaches it. A
+/// pausing one builds: it is a Promise in the `.js`, driven from the host's
+/// event loop (D24, #4292).
 pub fn ext_memory_only(
 	view: ref ParsedView,
 	own: ref Ledger,
@@ -429,16 +430,6 @@ pub fn ext_memory_only(
 				let key = key_of_function(name, "", view.words)
 				let contract = own.functions[key] ?? continue
 				let seen = seen_in(body, view.words, fn(n) { view.unaliased(n) }, holes_of, no_root, false)
-				if !contract.sync_claim.is_sync() {
-					found.push(check_refusal(
-						"NK1404",
-						item.span,
-						f"`{key}` is an entry point that can pause, and a library for `{triple}` cannot export one yet.",
-						["A pausing entry point is a Promise in the `.js`, driven by the module's executor from the host's event loop, and that bridge (ADR-284 D24) is not built for this target yet (ADR-284 D36)."],
-						f"Export a `sync` function, one that does not reach {ext_reaching_pause(seen, view, own, library)}.",
-					))
-					continue
-				}
 				for touch in contract.touches {
 					if !ext_outside_memory(touch.kind) {
 						continue
@@ -486,26 +477,4 @@ fn ext_reaching(
 		}
 	}
 	return "a call this check cannot name"
-}
-
-/// The first call in `seen` whose ledger entry pauses, as the refusal names
-/// it.
-fn ext_reaching_pause(seen: ref Vec[Seen], view: ref ParsedView, own: ref Ledger, library: ref Ledger) -> String {
-	for one in seen {
-		match one {
-			Seen::Call { name, .. } => {
-				let callee = callee_named(view.words, name.clone(), own, library, view.items) ?? continue
-				let pauses = match callee {
-					Callee::Own(key) => !((own.functions[key] ?? continue).sync_claim.is_sync()),
-					Callee::Library { never_pauses, .. } => !never_pauses,
-					else => false,
-				}
-				if pauses {
-					return f"`{name}`"
-				}
-			}
-			else => {},
-		}
-	}
-	return "a call that pauses"
 }

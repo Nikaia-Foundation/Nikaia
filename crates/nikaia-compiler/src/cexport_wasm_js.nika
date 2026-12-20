@@ -435,7 +435,9 @@ impl CxWasmJs {
 	/// `env.nikaia_random` (#276), which every module imports, its clocks
 	/// `env.nikaia_monotonic` (`performance.now()`) and `env.nikaia_wall`
 	/// (`Date.now()`), which a module imports only where its code reads that
-	/// clock (#4291), and per callback shape, the function that
+	/// clock (#4291), its timer `env.nikaia_timer` and a pausing call's
+	/// `nikaia.__nikaia_done`, which only a module with a pausing entry point
+	/// imports (#4292), and per callback shape, the function that
 	/// decodes what the module lends, calls the host's function and hands its
 	/// answer back.
 	fn imports(ref self) -> String {
@@ -467,7 +469,7 @@ impl CxWasmJs {
 			lines.push(f"  __nikaia_back_{at}: ({params.join(", ")}) => $back(ctx, {zero}, {run}),")
 			at += 1
 		}
-		return f"const $IMPORTS = {{ env: {{ nikaia_random: $random, nikaia_monotonic: () => performance.now(), nikaia_wall: () => Date.now() }}, nikaia: {{\n{lines.join("\n")}\n}} }};\n"
+		return f"const $IMPORTS = {{ env: {{ nikaia_random: $random, nikaia_monotonic: () => performance.now(), nikaia_wall: () => Date.now(), nikaia_timer: $timer }}, nikaia: {{\n  __nikaia_done: $done,\n{lines.join("\n")}\n}} }};\n"
 	}
 
 	/// One entry point: a function, or a handle's constructor, method or
@@ -479,6 +481,7 @@ impl CxWasmJs {
 		entry: ref CxEntry,
 		symbol: ref String,
 		text_out: bool,
+		pauses: bool,
 	) {
 		let by_value = entry.of_a_record(ctx.records)
 		let owner_name = entry.owner?.clone()
@@ -635,9 +638,26 @@ impl CxWasmJs {
 		let found = cx_result_of(entry, words, ctx.plains, ctx.handles, ctx.records)
 		let mut body: Vec[String] = []
 		let mut returned: String = "void"
-		let call = f"$wasm.{symbol}"
+		let mut call = f"$wasm.{symbol}"
+		// **A pausing call is its `_async` form** (#4292, ADR-284 D24): the
+		// body hands `$callAsync` the start, which takes `done`, its context
+		// and the ticket's place, and the read of the result after `done`.
+		if pauses {
+			call = f"$wasm.{symbol}_async"
+		}
+		let started = "(done, ctx, op) => "
 		match found {
 			CxResult::Made(out) => {
+				// A buffer is asked again where it was too small, which a call
+				// that ran across a pause cannot be.
+				let retried = match out {
+					CxOut::Buffer => true,
+					CxOut::Records(_) => true,
+					else => false,
+				}
+				if pauses && retried {
+					refused = f"`{written}` pauses and gives a buffer or a list, which a WebAssembly module does not hand back across a pause yet"
+				}
 				match out {
 					CxOut::Buffer => {
 						let mut asked = args.clone()
@@ -671,14 +691,25 @@ impl CxWasmJs {
 							body.push("const present = s.slot(1, 1);")
 							asked.push("present")
 						}
-						body.push(f"$check({call}({asked.join(", ")}));")
-						if by_value && entry.exclusive && owner_name != null {
-							body.push(f"Object.assign(self, $rec_{owner_text}.read(self_at));")
-						}
+						let mut read_out = read.clone()
 						if out.flagged() {
-							body.push(f"return $view().getUint8(present) !== 0 ? {read} : null;")
+							read_out = f"$view().getUint8(present) !== 0 ? {read} : null"
+						}
+						if pauses {
+							asked.push("done")
+							asked.push("ctx")
+							asked.push("op")
+							body.push(f"return [{started}{call}({asked.join(", ")}), () => {read_out}];")
 						} else {
-							body.push(f"return {read};")
+							body.push(f"$check({call}({asked.join(", ")}));")
+							if by_value && entry.exclusive && owner_name != null {
+								body.push(f"Object.assign(self, $rec_{owner_text}.read(self_at));")
+							}
+							if out.flagged() {
+								body.push(f"return $view().getUint8(present) !== 0 ? {read} : null;")
+							} else {
+								body.push(f"return {read};")
+							}
 						}
 						returned = ts
 					},
@@ -688,11 +719,22 @@ impl CxWasmJs {
 				refused = f"`{written}` gives a result a WebAssembly module does not cross"
 			},
 			CxResult::Nothing => {
-				body.push(f"$check({call}({args.join(", ")}));")
-				if by_value && entry.exclusive && owner_name != null {
-					body.push(f"Object.assign(self, $rec_{owner_text}.read(self_at));")
+				if pauses {
+					let mut asked = args.clone()
+					asked.push("done")
+					asked.push("ctx")
+					asked.push("op")
+					body.push(f"return [{started}{call}({asked.join(", ")}), () => undefined];")
+				} else {
+					body.push(f"$check({call}({args.join(", ")}));")
+					if by_value && entry.exclusive && owner_name != null {
+						body.push(f"Object.assign(self, $rec_{owner_text}.read(self_at));")
+					}
 				}
 			},
+		}
+		if pauses && constructor {
+			refused = f"`{written}` pauses, and a constructor cannot be awaited"
 		}
 		let mut text: String = ""
 		if refused != null {
@@ -708,7 +750,16 @@ impl CxWasmJs {
 				lines.push_str(f"\n    {step}")
 			}
 			let count = params.len()
-			text = f"// `{written}`\nfunction {function}({params.join(", ")}) {{\n  if (arguments.length < {count}) {{\n    throw new TypeError('`{written}` takes {count} arguments');\n  }}\n  return $call((s) => {{{lines}\n  }});\n}}\n"
+			if pauses {
+				// The last argument, `{ signal }`, may be left out (ADR-284 D24).
+				let mut taken = params.clone()
+				taken.push("options")
+				text = f"// `{written}`\nfunction {function}({taken.join(", ")}) {{\n  if (arguments.length < {count}) {{\n    return Promise.reject(new TypeError('`{written}` takes {count} arguments'));\n  }}\n  return $callAsync(options, (s) => {{{lines}\n  }});\n}}\n"
+				typed.push("options?: { signal?: AbortSignal }")
+				returned = f"Promise<{returned}>"
+			} else {
+				text = f"// `{written}`\nfunction {function}({params.join(", ")}) {{\n  if (arguments.length < {count}) {{\n    throw new TypeError('`{written}` takes {count} arguments');\n  }}\n  return $call((s) => {{{lines}\n  }});\n}}\n"
+			}
 		}
 		self.functions.push(text)
 		let name = entry.name.clone()

@@ -55,6 +55,9 @@ pub mod config;
 /// The executor (ADR-055 D3): what drives a program that can pause.
 pub mod exec;
 pub mod exit;
+/// The executor on `wasm32-unknown`, driven from the host's event loop (#4292).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub mod hosted;
 pub mod library;
 pub mod pool;
 pub mod timer;

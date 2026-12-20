@@ -177,10 +177,6 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
                 let key = key_of_function((name).as_ref(), "", view.words);
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut no_root, false);
-                if !contract.sync_claim.is_sync() {
-                    found.push(check_refusal("NK1404", &item.span, format!("`{}` is an entry point that can pause, and a library for `{}` cannot export one yet.", key, triple), vec![String::from("A pausing entry point is a Promise in the `.js`, driven by the module's executor from the host's event loop, and that bridge (ADR-284 D24) is not built for this target yet (ADR-284 D36).")], Some(format!("Export a `sync` function, one that does not reach {}.", ext_reaching_pause(&seen, view, own, library)))));
-                    continue;
-                }
                 found.reserve(contract.touches.iter().size_hint().0); for touch in contract.touches.iter() {
                     if !ext_outside_memory(&touch.kind) { continue; }
                     let call = ext_reaching(&seen, view, own, library, &touch.kind);
@@ -211,24 +207,5 @@ pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, 
         }
     }
     String::from("a call this check cannot name")
-}
-
-#[inline(always)]
-pub(crate) fn ext_reaching_pause(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger) -> String {
-    for one in seen.iter() {
-        match one {
-            Seen::Call { name, .. } => {
-                let callee = match callee_named(view.words, nikaia_std::block::Text::from(name.to_string()), own, library, view.items) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let pauses = match callee {
-                    Callee::Own(ref key) => !match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue }.sync_claim.is_sync(),
-                    Callee::Library { never_pauses, .. } => !never_pauses,
-                    _ => false,
-                };
-                if pauses { return format!("`{}`", name); }
-            },
-            _ => { },
-        }
-    }
-    String::from("a call that pauses")
 }
 
