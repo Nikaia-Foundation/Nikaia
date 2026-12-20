@@ -1002,12 +1002,23 @@ fn lower_package_in_book(
     // (`modules_test_wrappers`), from the file parsed again. Parsed once,
     // here: the ledger proves that parse and keeps the proof for its
     // lowering (ADR-prover-loops-v1 D17).
+    //
+    // **The package's tiers as its files read after their own refine**
+    // (#4384): what each tested file is refined against, the same for all of
+    // them, so computed once for the package, not once per tested file.
+    let has_tests: Vec<bool> = parsed
+        .iter()
+        .map(|unit| nikaia_compiler::modules::modules_test_count(&unit.program.items) > 0)
+        .collect();
+    let refined = has_tests
+        .contains(&true)
+        .then(|| crate::text_tiers::beside_fields(&units));
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
-        .zip(&parsed)
-        .map(|(path, unit)| {
-            let has_tests = nikaia_compiler::modules::modules_test_count(&unit.program.items) > 0;
-            has_tests.then(|| with_tests_as_functions(path, &parsed))
+        .zip(&has_tests)
+        .map(|(path, has_tests)| {
+            let refined = refined.as_ref().filter(|_| *has_tests)?;
+            Some(with_tests_as_functions(path, refined))
         })
         .collect();
     let proved_as: Vec<Option<&crate::parser::Parsed>> = tested
@@ -1341,13 +1352,15 @@ type TestedParse = (crate::parser::Parsed, Vec<String>, String);
 
 /// The file at `path` parsed again with its `test` blocks as functions, and
 /// the text of the list that names them, which `nikaia test --std` runs
-/// (#2082): compiled into the compiler, no `#[cfg(test)]`.
-fn with_tests_as_functions(path: &Path, all: &[crate::parser::Parsed]) -> Result<TestedParse> {
+/// (#2082): compiled into the compiler, no `#[cfg(test)]`. Refined against
+/// `refined`, the package's tiers read from its files once refined.
+fn with_tests_as_functions(
+    path: &Path,
+    refined: &nikaia_compiler::text_tiers_write::TierBeside,
+) -> Result<TestedParse> {
     let source = std::fs::read_to_string(path)?;
     let mut again = crate::parser::parse_unrefined(&source).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let read: Vec<&crate::parser::Parsed> = all.iter().collect();
-    let beside = crate::text_tiers::beside_fields(&read);
-    crate::text_tiers::refine_with(&mut again, &beside);
+    crate::text_tiers::refine_with(&mut again, refined);
     let interner = &again.interner;
     let found = nikaia_compiler::modules::modules_tests_as_functions(
         &mut again.program.items,
