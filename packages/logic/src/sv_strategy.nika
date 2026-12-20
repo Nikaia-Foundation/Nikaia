@@ -47,10 +47,12 @@ pub struct SvParams {
 	walk_after: bool,
 	walk_first: i64,
 	walk: SvWalkParams,
-	/// The simplex's: pivots before Bland's rule, pivots before a check
+	/// The simplex's: pivots before Bland's rule, the moves of a leaving
+	/// variable before it (#4287), pivots before a check
 	/// gives up, the GCD test, the cut (`"gmi"`, `"cg"`, `"none"`) and the
 	/// cuts in a row before a split.
 	bland_after: i64,
+	bland_repeat: i64,
 	pivot_limit: i64,
 	/// The work the simplex may spend past `i64` in one query, in pivots
 	/// and 64-bit digit products (#2707); spent, the query is unknown
@@ -156,7 +158,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-11",
+		version: "sv-params-12",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -165,6 +167,7 @@ fn sv_params() -> SvParams {
 		walk_first: 250,
 		walk: sv_walk_params(),
 		bland_after: 64,
+		bland_repeat: 0,
 		pivot_limit: 100000,
 		big_budget: 50000000,
 		gcd_test: true,
@@ -308,6 +311,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.walk.seed = n
 	} else if name == "bland_after" {
 		p.bland_after = n
+	} else if name == "bland_repeat" {
+		p.bland_repeat = n
 	} else if name == "pivot_limit" && n > 0 {
 		p.pivot_limit = n
 	} else if name == "big_budget" && n > 0 {
@@ -567,8 +572,12 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	// coefficients (#4019): the market-split shape, where splits on the
 	// columns halve little. The stage itself skips a query without an
 	// equality.
+	// There the rule by coefficients stalls (Griggio's `cut_lemma` files:
+	// 60 pivots a case, 64 to Bland's rule in most checks), so a variable
+	// that moves again hands the check to Bland's rule (#4287).
 	if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient {
 		p.lattice = true
+		p.bland_repeat = 2
 	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
@@ -757,6 +766,7 @@ fn sv_strategy_pipeline(p: ref SvParams) -> SvPipeline {
 fn sv_strategy_simplex(names: Vec[String], p: ref SvParams) -> SvSimplex {
 	let mut sx = sv_simplex(names)
 	sx.bland_after = p.bland_after
+	sx.bland_repeat = p.bland_repeat
 	sx.pivot_limit = p.pivot_limit
 	sx.big_budget = p.big_budget
 	sx.gcd_test = p.gcd_test
@@ -1870,7 +1880,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-11",
+		"parameters sv-params-12",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
@@ -1957,7 +1967,9 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 	// dense file, the rest without it; `choice`'s class has a row of the
 	// table (`sv_strategy_table`), whose pipeline walks first too. The
 	// dense file's search needs past the 1024 cases (2152 while a check
-	// could spend past its share), so it ends unknown within them (#4089).
+	// could spend past its share), so it ends unknown within them (#4089);
+	// after the cube and Gomory's cuts its checks turn to Bland's rule on a
+	// stall and find the model in 94 (#4287).
 	let expected = [
 		"dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024",
 		"choice: refuted 1/walk; refuted 1/walk; refuted 5",
@@ -1966,7 +1978,7 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 		"search: unknown (cases) 1024; proved 0/pre",
 		"walk@500>search: refuted 2/walk; proved 512/walk+pre",
 		"search@1>walk: refuted 5/walk; proved 0/pre",
-		"cube>gomory>search: unknown (cases) 1024; proved 0/pre",
+		"cube>gomory>search: refuted 94; proved 0/pre",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

@@ -18,7 +18,8 @@
 // leaving variable is the lowest violated one; the entering variable the one
 // with the smallest coefficient in its row (D11: small multipliers keep the
 // rows small), of those the one in the fewest rows (its pivot combines
-// fewer, #1960), and after `bland_after` pivots in one check the lowest
+// fewer, #1960), and after `bland_after` pivots in one check, or once a
+// leaving variable makes its `bland_repeat`-th move (#4287), the lowest
 // eligible one, Bland's rule, which cannot cycle. A pivot whose rows would
 // leave `i64` is not taken; when no pivot remains the answer is *unknown*,
 // `Overflow`. A row with no eligible variable is a conflict: the bounds of
@@ -275,6 +276,11 @@ pub struct SvSimplex {
 	pub branching: bool,
 	/// Pivots in one check before Bland's rule takes over.
 	pub bland_after: i64,
+	/// The moves into or out of the basis after which a variable that
+	/// leaves it hands the check to Bland's rule, a stall of the rule by
+	/// coefficients (`2`: one that entered or left before; `0`: never,
+	/// #4287).
+	pub bland_repeat: i64,
 	/// Pivots in one check before the check gives up.
 	pub pivot_limit: i64,
 	/// The count of `pivots` at which a check stops, `Unknown(TooManyCases)`:
@@ -405,6 +411,7 @@ fn sv_simplex(names: Vec[String]) -> SvSimplex {
 		reals: [],
 		branching: true,
 		bland_after: 64,
+		bland_repeat: 0,
 		pivot_limit: 100000,
 		pivot_stop: 9223372036854775807,
 		gcd_test: true,
@@ -1425,6 +1432,11 @@ impl SvSimplex {
 	/// `i64`, before the tableau came back to it).
 	fn feasible_from(ref mut self, start: i64, mut book: SvBook) -> SvStaged {
 		let mut count = start
+		// The variables that entered or left the basis in this check
+		// before Bland's rule: one that leaves on its `bland_repeat`-th
+		// move marks a stall, and Bland's rule takes over at once (#4287).
+		let mut moved: Vec[i64] = []
+		let mut stalled = false
 		while true {
 			let mut at = self.violated()
 			if at.row < 0 {
@@ -1433,7 +1445,7 @@ impl SvSimplex {
 			if count >= self.pivot_limit || self.pivots >= self.pivot_stop {
 				return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases))
 			}
-			let bland = count >= self.bland_after
+			let bland = stalled || count >= self.bland_after
 			let mut pivoted = self.pivot_row(at, bland, book)
 			match pivoted {
 				SvPivoted::Done => {},
@@ -1478,6 +1490,17 @@ impl SvSimplex {
 				},
 			}
 			let b = at.var
+			if !bland && self.bland_repeat > 0 {
+				let mut seen = 1
+				for v in moved {
+					if v == b {
+						seen += 1
+					}
+				}
+				stalled = seen >= self.bland_repeat
+				moved.push(b)
+				moved.push(self.basic[at.row])
+			}
 			let target = if at.below { self.lower[b].value.clone() } else {
 				self.upper[b].value.clone()
 			}
