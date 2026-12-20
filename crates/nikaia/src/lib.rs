@@ -13,7 +13,12 @@
 // **What the lowered files below may write** (ADR-294 D23): the lints the
 // emitter's shapes draw, allowed for the whole crate as the compiler crate
 // allows them.
-#![allow(clippy::manual_ok_err)]
+#![allow(
+    clippy::manual_ok_err,
+    clippy::needless_borrow,
+    clippy::redundant_closure,
+    clippy::unnecessary_unwrap
+)]
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
