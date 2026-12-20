@@ -21,7 +21,7 @@ fn pairs(mut out: Vec[u8], k: i64) {
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"
