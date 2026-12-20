@@ -1,0 +1,12 @@
+1. **Most cost:** sorting out which shape was the real false refusal. The issue's probe has a field that can hold its own text or a view, so its NK2305 is D21's by design. Finding the view-field method shape (k.nika), and the two NK1343 crashes beside it, took about a dozen probes plus `--tethers` runs. Reading the lent_let and text_tiers code before I knew the field's tier also cost time.
+2. **Looked up:** what `nikaia check --tethers` says about a field's tier; ADR-text-representation-v2 D21 and D32; how `receiver_views` is set (`check_core_method.nika`, about line 1008) and read (`vc_view_of`, `vc_got_view`); that `let r = self.rest` of a view field is not a lent let.
+3. **Checks:** the probes on the old and new binary, the new test on both, `--filter view` (418) and `--filter cut` (61), pre-push plus `--only expectations`, and clippy on the compiler crate. Wasted: the first `nikaia fmt` (it rewrote 119 lines I had not touched, so I put the file back) and the `probe.nika --file` call with an absolute path.
+4. **Biggest saving:** a builder.md line saying to run `nikaia check --tethers` first on any view, cut or NK2305 issue, before reading the walk's code.
+5. **What the issue lacked:**
+   - `wrong I7`: it claimed D21 makes a cut of a view field view what the field views. In its own probe the field holds either its own text or a view, so the refusal is D21's.
+   - `broke I5`: no expected output from a run or an ADR for the shape that is truly wrong (the method form).
+   - `knowledge: Lowering | a free fn with a mut struct parameter ties its result to the borrow, a method ties it to 'a`.
+6. Fact: Core | `nikaia fmt` on `check_core_method.nika` rewrites the bodies after `&& ... {` continuation lines on develop, so a builder keeps only its own hunk (pre-push fmt passes on that hunk).
+   Fact: Core | `scripts/probe.nika --file` refuses an absolute path, so a scratch probe runs as `cd <scratch> && <repo>/target/fast/nikaia run X.nika`.
+   Fact: Views | before tracing an NK2305 on a struct field, `nikaia check --tethers F.nika` shows whether the field is a view or holds either its own text or a view; for the latter, D21 makes a cut take its struct.
+7. Fact: Views | the view-change walk is `view_changes.nika` (`vc_view_of`, `vc_got_view`, `vc_place_view`, new `vc_field_view`), fed by `receiver_views` from `check_core_method.nika`; after a change there, run `test --both-settings --project tests/compiler --filter view` (418 passed, 2026-12-18, d8ae053b).
