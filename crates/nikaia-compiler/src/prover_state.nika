@@ -123,6 +123,16 @@ pub struct ProverState {
 	/// list's name: judged at `process::command` as the items of a list literal
 	/// there are, so the parameter carries the sink to the callers.
 	pub option_carried: collections::BTreeMap[String, Vec[Expr]],
+	/// **The parameter each start of such a value reads**, by the start's
+	/// node (#3612): an element a `for` binds from a list parameter is out of
+	/// scope at `process::run` after the loop, so `carried_param` takes the
+	/// parameter it read where it was put in.
+	pub option_carried_from: collections::BTreeMap[i64, String],
+	/// **The starts of such values that are an element a `for` binds from a
+	/// list parameter**, by node (#3612): every element of the list goes in,
+	/// so the parameter carries the sink of the whole list handed to
+	/// `process::run`, judged at the call item by item (`options`).
+	pub option_carried_each: collections::BTreeSet[i64],
 	/// **How many `catch`es guard the expression walked**
 	/// (ADR-raw-sinks-1 D7, D18): an argument of `process::command` checked
 	/// where it runs fails with the call's own error, which the `catch`
@@ -259,6 +269,8 @@ impl ProverState {
 			method_callees: collections::BTreeMap(),
 			option_lists: collections::BTreeMap(),
 			option_carried: collections::BTreeMap(),
+			option_carried_from: collections::BTreeMap(),
+			option_carried_each: collections::BTreeSet(),
 			caught: 0,
 			mut_starts: collections::BTreeMap(),
 			mut_proved: collections::BTreeSet(),
