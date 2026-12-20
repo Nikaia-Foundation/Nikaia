@@ -1,0 +1,10 @@
+1. **Most cost:** the build cycle (old binary's `lower-std`, build, new binary's `lower-std`), about 10 minutes of waiting. Second was choosing where to keep the "bound without `mut`" mark: I read `ProverScope`, `prover_function`, `prover_let`, `prover_if` and `prover_join` to make sure branch scopes are clones and a missed binding stays cautious.
+2. **Looked up:** the "a property stops where an argument may change" rule (ADR-381 D2, ADR-306 D17). I also probed whether a non-`mut` local can go to a `mut` parameter (NK1139 refuses it), and found how warnings are pinned: an empty `.stderr` means no warning, and `--bless` does not write a `.stderr`.
+3. **Checks:** the probes on HEAD and on the fixed binary, the two new tests on both settings, five filters of neighbouring tests, the fails-before run, clippy, fmt and pre-push. One fails-before run was wasted: a test with only a `.stdout` passed on the old binary, because warnings are not compared without a `.stderr`.
+4. **One change:** builder.md should say that a test meant to show "no warning" needs an empty `.stderr`, because without one a stray warning goes unnoticed.
+5. **The issue:** it was otherwise good: probe, suspected function and settling check were all there. Two gaps, each `knowledge`:
+   - `knowledge: Probes | a regression test asserting "no warning" needs an empty NAME.stderr, since a .stdout-only test ignores warnings and passes before the fix too`
+   - `knowledge: Core | nikaia test --bless writes only .stdout; a .stderr is written by hand from a scratch run with the path shown as tests/NAME.nika`
+6. **Traps:**
+   - `Fact: Probes | a .stdout-only program test passes whatever warnings the compiler prints, so a fix that removes a warning needs an empty .stderr to fail before the fix`
+   - `Fact: Lowering and lower-std | the prover drops a named property wherever prover_property_changed says its argument may change (bounds_basic.nika Seek::ElementsChanged); ProverScope.fixed now exempts names bound without mut`
