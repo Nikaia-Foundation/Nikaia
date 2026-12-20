@@ -90,15 +90,19 @@ Option C.
   The table `SvApp { col, func, args }` stands beside `SvNl` in what the reader
   returns, and the encoding carries it into the query: `SvQuery.apps`, the
   application's column, the function's number and the argument columns.
-* **Bool.** A Bool-valued function's column is a 0/1 integer column, as a Bool
-  constant already is, and its use as a formula is the atom `c >= 1`. A Bool
-  argument is the formula's 0/1 column. Congruence over such columns then
-  reaches the arithmetic through D4 like any integer column.
+* **Bool.** A Bool-valued application is a predicate: its column is a node
+  of the e-graph, and its use as a formula is the equality `c = t` with one
+  column `|sv!|uf:true` per query that stands for true. Congruence then
+  decides a predicate as it decides any equality, with no arithmetic between
+  (a 0/1 column read by `c >= 1` would leave the predicate's truth to the
+  arithmetic, which the e-graph does not see). A Bool argument is the
+  formula's 0/1 column.
 * **Equalities.** An equality of two terms of an uninterpreted sort, or of two
   integer columns of which one is an application or an argument, is the atom
   `x - y = 0` (`SvRel::Eq`) the reader writes today; `distinct` is the pairwise
   negations. An `ite` of an uninterpreted sort is a fresh column with the two
-  implications, as the reader does for integers.
+  implications, as the reader does for integers; an application inside an
+  `ite` branch is read like any other, its argument columns declared with it.
 
 ### D2 — One proof step, `EufClause(lits)`, checked by congruence closure.
 
@@ -153,13 +157,17 @@ needs is added between runs, by the loop of D28:
 
 * When the engine answers sat, the round holds the arithmetic model against
   the e-graph: two applications of one function whose argument values agree
-  but whose values differ, or two integer nodes in one class with different
-  values, name a pair of columns whose equality neither side decides.
-* For each such pair the round adds the lemma `interface(x, y)`, the formula
-  `(or (= x y) (not (= x y)))`: a new schema of `sv_lemma.nika`, derived by the
-  checker from the two columns like every schema, sound because it is a
-  tautology. It gives the engine the atom; the e-graph and the arithmetic then
-  decide it in the next run.
+  but whose values differ break that function's table. Each of the two is
+  then paired with every application of its function, by each pair of
+  distinct argument columns and by the pair of the applications: one broken
+  model names all the rivals of an application at once, so the rounds grow
+  with the functions, not with the pairs met one by one.
+* For each such pair the round adds the interface equality
+  `(or (= x y) (not (= x y)))` to the facts. The check of a proof re-derives
+  these formulas from the pairs alone (`sv_euf_facts`), never takes them from
+  the solver, and checks the log against the facts with them; sound because
+  each is a tautology. It gives the engine the atom; the e-graph and the
+  arithmetic then decide it in the next run.
 * A run with no such pair is a model of the query (D5). The rounds share D28's
   budget; past it the answer is `unknown (combination, budget)`.
 * A query with non-linear terms and applications runs both kinds of lemma in

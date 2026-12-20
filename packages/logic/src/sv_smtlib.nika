@@ -1148,17 +1148,8 @@ impl SvSmtReader {
 			null => {
 				let fresh = self.fresh_name("uf")
 				self.ints.insert(fresh.clone())
-				if self.sorts.contains(fun.result) {
+				if self.sorts.contains(fun.result) || fun.result == "Bool" {
 					self.unames.insert(fresh.clone())
-				}
-				if fun.result == "Bool" {
-					let v = self.arena.var(fresh)
-					let zero = self.arena.int(0)
-					let one = self.arena.int(1)
-					let low = self.arena.le(zero, v)
-					let high = self.arena.le(v, one)
-					self.side.push(low)
-					self.side.push(high)
 				}
 				self.nl_names.insert(key, fresh.clone())
 				self.apps.push(SvUfTerm { name: fresh.clone(), func: name, args: columns })
@@ -1166,12 +1157,25 @@ impl SvSmtReader {
 			},
 			found => found.clone(),
 		}
+		// A predicate's application holds where its class is the one of
+		// `true`: an equality the e-graph decides by congruence alone,
+		// never a column of the arithmetic (ADR-solver-euf-v1 D1).
 		if fun.result == "Bool" {
-			let v = self.arena.var(column)
-			let one = self.arena.int(1)
-			return SvGot::Val(SvVal::Formula(self.arena.ge(v, one)))
+			let truth = self.truth_column()
+			return self.compare("=", sv_lin_var(column), sv_lin_var(truth))
 		}
 		return SvGot::Val(SvVal::Lin(sv_lin_var(column)))
+	}
+
+	/// The column a predicate's application equals where it holds: one per
+	/// query, of no sort the query declares.
+	fn truth_column(ref mut self) -> String {
+		let name = "|sv!|uf:true"
+		if !self.unames.contains(name) {
+			self.ints.insert(name.clone())
+			self.unames.insert(name.clone())
+		}
+		return name.clone()
 	}
 
 	/// The 0/1 column of the formula `id` as an argument: a fresh one, 1
@@ -2048,7 +2052,7 @@ test "the integer forms are read or refused with their reasons" {
 		"non-linear product: yes, 1: |sv!|nl:1 == 1",
 		"uninterpreted function: yes, 2: |sv!|uf:2 == 2 ; |sv!|arg:1 == 1",
 		"declared sort: yes, 1: |sv!|uf:1 - |sv!|uf:2 != 0 && -a + |sv!|uf:1 != 0 && -a + |sv!|uf:2 != 0",
-		"Boolean function: yes, 8: |sv!|uf:3 >= 1 ; -x + |sv!|arg:1 == 1 ; 0 <= |sv!|arg:2 ; |sv!|arg:2 <= 1 ; x > 0 → |sv!|arg:2 >= 1 ; x > 0 || !(|sv!|arg:2 >= 1) ; 0 <= |sv!|uf:3 ; |sv!|uf:3 <= 1",
+		"Boolean function: yes, 6: |sv!|uf:3 - |sv!|uf:true == 0 ; -x + |sv!|arg:1 == 1 ; 0 <= |sv!|arg:2 ; |sv!|arg:2 <= 1 ; x > 0 → |sv!|arg:2 >= 1 ; x > 0 || !(|sv!|arg:2 >= 1)",
 		"sort with parameters: no, unsupported: a sort with parameters: (declare-sort L 1)",
 		"non-standard symbol: yes, 1: |sv!|nl:1 == 2",
 		"undeclared name: no, undeclared: y",
