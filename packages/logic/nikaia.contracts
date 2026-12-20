@@ -596,6 +596,12 @@ panics = true
 touches = []
 signature = "(ref mut self, x: i64, y: i64) -> Vec[i64]"
 
+[fn."SvEufIndex::back"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, depth: i64)"
+
 [fn."SvEufIndex::class_of"]
 sync = "inferred"
 panics = true
@@ -612,8 +618,7 @@ signature = "(ref self, c: i64) -> i64"
 sync = "inferred"
 panics = true
 touches = []
-views = ["apps: borrowed"]
-signature = "(ref mut self, apps: ref Vec[SvApp])"
+signature = "(ref mut self)"
 
 [fn."SvEufIndex::hash"]
 sync = "inferred"
@@ -634,12 +639,6 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref mut self, x: i64, y: i64) -> Vec[i64]"
-
-[fn."SvEufIndex::reset"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref mut self)"
 
 [fn."SvEufIndex::same"]
 sync = "inferred"
@@ -845,6 +844,7 @@ signature = "(ref mut self, id: u32) -> String"
 [fn."SvReplay::euf_clause"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 views = ["query: borrowed", "lits: borrowed"]
 signature = "(ref mut self, query: ref SvQuery, lits: ref Vec[u32]) -> String"
@@ -4751,6 +4751,7 @@ signature = "(query: ref SvQuery, log: ref SvSteps) -> SvVerdict"
 [fn."sv_check_euf"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 views = ["atoms: borrowed", "apps: borrowed", "lits: borrowed"]
 signature = "(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], mut index: SvEufIndex, columns: u32, lits: ref Vec[u32]) -> String"
@@ -5420,6 +5421,13 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "() -> SvEufClasses"
+
+[fn."sv_euf_close"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["atoms: borrowed", "apps: borrowed"]
+signature = "(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], mut index: SvEufIndex, l: u32)"
 
 [fn."sv_euf_engine"]
 sync = "inferred"
@@ -9082,7 +9090,7 @@ equates = true
 hashes = true
 
 [type."SvEufIndex"]
-fields = ["root: Vec[i64]", "uses: Vec[Vec[i64]]", "keys: Vec[i64]", "top_col: i64", "top_arg: i64", "up: Vec[i64]", "ring: Vec[i64]", "size: Vec[i64]", "undo: Vec[i64]", "seen: Vec[i64]", "slots: Vec[i64]", "signed: Vec[i64]"]
+fields = ["root: Vec[i64]", "uses: Vec[Vec[i64]]", "keys: Vec[i64]", "top_col: i64", "top_arg: i64", "up: Vec[i64]", "ring: Vec[i64]", "size: Vec[i64]", "undo: Vec[i64]", "seen: Vec[i64]", "slots: Vec[i64]", "signed: Vec[i64]", "hashes: Vec[i64]", "held: Vec[u32]", "marks: Vec[i64]", "signs: Vec[i64]"]
 compares = true
 equates = true
 hashes = true

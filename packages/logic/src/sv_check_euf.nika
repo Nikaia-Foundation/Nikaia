@@ -50,7 +50,11 @@ struct SvEufClasses {
 
 /// No column merged.
 fn sv_euf_classes() -> SvEufClasses {
-	return SvEufClasses { up: collections::BTreeMap(), ring: collections::BTreeMap(), size: collections::BTreeMap() }
+	return SvEufClasses {
+		up: collections::BTreeMap(),
+		ring: collections::BTreeMap(),
+		size: collections::BTreeMap(),
+	}
 }
 
 impl SvEufClasses {
@@ -105,9 +109,12 @@ impl SvEufClasses {
 /// columns. And the classes a clause joins these to, kept between clauses:
 /// per class of the index the union-find (`up`), a ring through the classes
 /// joined to it (`ring`) and how many columns they hold (`size`), the joins
-/// to undo (`undo`), and the clause's own table of the applications by
-/// their key now (`seen`), its slots in use (`slots`) and the applications
-/// in it (`signed`).
+/// to undo (`undo`), and the table of the applications by their key now
+/// (`seen`), its slots in use (`slots`) and the applications in it
+/// (`signed`) with the hash each was signed by (`hashes`). These hold the closure of the negated equalities on a stack
+/// (`held`), each with the joins and the signed applications before it
+/// (`marks`, `signs`), so that the next clause takes off only the ones it
+/// lacks and those above them (#4367).
 struct SvEufIndex {
 	root: Vec[i64],
 	uses: Vec[Vec[i64]],
@@ -121,6 +128,10 @@ struct SvEufIndex {
 	seen: Vec[i64],
 	slots: Vec[i64],
 	signed: Vec[i64],
+	hashes: Vec[i64],
+	held: Vec[u32],
+	marks: Vec[i64],
+	signs: Vec[i64],
 }
 
 /// The size of a hash table for `n` keys: a power of two, at least twice
@@ -227,16 +238,19 @@ impl SvEufIndex {
 		return -1
 	}
 
-	/// An application signed in this clause whose key now is application
-	/// `i`'s, or `-1` after signing `i`.
+	/// An application signed on the stack whose key now is application
+	/// `i`'s, or `-1` after signing `i`. An entry of `i` itself, signed by
+	/// a key it no longer has, is passed over: it is signed again by its
+	/// key now.
 	fn sign(ref mut self, apps: ref Vec[SvApp], i: i64) -> i64 {
 		if (self.signed.len() + 1) * 2 > self.seen.len() {
-			self.grow(apps)
+			self.grow()
 		}
 		let n = self.seen.len()
-		let mut s = self.hash(apps[i], false) % n
+		let h = self.hash(apps[i], false)
+		let mut s = h % n
 		while self.seen[s] != -1 {
-			if self.same(apps[i], apps[self.seen[s]], false) {
+			if self.seen[s] != i && self.same(apps[i], apps[self.seen[s]], false) {
 				return self.seen[s]
 			}
 			s = (s + 1) % n
@@ -244,35 +258,48 @@ impl SvEufIndex {
 		self.seen[s] = i
 		self.slots.push(s)
 		self.signed.push(i)
+		self.hashes.push(h)
 		return -1
 	}
 
-	/// Doubles the clause's table and signs its applications again.
-	fn grow(ref mut self, apps: ref Vec[SvApp]) {
-		let old = self.signed.clone()
+	/// Doubles the table and places its applications again in the order
+	/// they were signed, each by the hash it was signed by: the table a
+	/// signing in that order makes, so that taking them off in the reverse
+	/// order leaves the table of the stack below.
+	fn grow(ref mut self) {
 		self.seen = sv_euf_table(self.seen.len())
 		self.slots = []
-		self.signed = []
 		let n = self.seen.len()
-		for i in old {
-			let mut s = self.hash(apps[i], false) % n
+		let mut k: i64 = 0
+		while k < self.signed.len() {
+			let mut s = self.hashes[k] % n
 			while self.seen[s] != -1 {
 				s = (s + 1) % n
 			}
-			self.seen[s] = i
+			self.seen[s] = self.signed[k]
 			self.slots.push(s)
-			self.signed.push(i)
+			k = k + 1
 		}
 	}
 
-	/// Undoes the joins and the signing of a clause, the last join first.
-	fn reset(ref mut self) {
-		while self.slots.len() > 0 {
+	/// Takes the negated equalities off the stack down to its first `depth`,
+	/// with their joins and signing, the last join first.
+	fn back(ref mut self, depth: i64) {
+		if depth >= self.held.len() {
+			return
+		}
+		let joins = self.marks[depth]
+		let signs = self.signs[depth]
+		self.held.truncate(depth)
+		self.marks.truncate(depth)
+		self.signs.truncate(depth)
+		while self.slots.len() > signs {
 			let s = self.slots.pop() ?? 0
 			self.seen[s] = -1
+			self.signed.pop()
+			self.hashes.pop()
 		}
-		self.signed = []
-		while self.undo.len() > 0 {
+		while self.undo.len() > joins {
 			let small = self.undo.pop() ?? 0
 			let big = self.up[small]
 			let after_small = self.ring[big]
@@ -383,6 +410,10 @@ fn sv_euf_index(apps: ref Vec[SvApp], columns: u32) -> SvEufIndex {
 		seen: sv_euf_table(apps.len()),
 		slots: [],
 		signed: [],
+		hashes: [],
+		held: [],
+		marks: [],
+		signs: [],
 	}
 	let n = index.keys.len()
 	i = 0
@@ -414,6 +445,34 @@ fn sv_euf_join(mut index: SvEufIndex, mut queue: Vec[i64], x: i64, y: i64) {
 	}
 }
 
+/// Pushes the negated equality `l` on the index's stack and closes the
+/// classes under congruence: a worklist signs again the applications whose
+/// key a join changed.
+fn sv_euf_close(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], mut index: SvEufIndex, l: u32) {
+	index.held.push(l)
+	index.marks.push(index.undo.len())
+	index.signs.push(index.signed.len())
+	let mut queue: Vec[i64] = []
+	match sv_euf_sides(atoms, (l / 2) as i64) {
+		null => {},
+		(x, y) => {
+			sv_euf_join(index, queue, x as i64, y as i64)
+		},
+	}
+	let mut at: i64 = 0
+	while at < queue.len() {
+		let i = queue[at]
+		at = at + 1
+		let mut other = index.sign(apps, i)
+		if other == -1 {
+			other = index.known(apps, apps[i])
+		}
+		if other != -1 {
+			sv_euf_join(index, queue, apps[i].col as i64, apps[other].col as i64)
+		}
+	}
+}
+
 /// `""` where the clause `lits` holds by congruence over `apps`, else why
 /// not; `columns` is how many columns there are, `index` the applications'
 /// [`SvEufIndex`]. The index holds the classes of the applications alone,
@@ -422,9 +481,12 @@ fn sv_euf_join(mut index: SvEufIndex, mut queue: Vec[i64], x: i64, y: i64) {
 /// argument in the smaller class of each join, the only keys a join
 /// changes. A new key is looked up among those signed again, then among
 /// the index's: one there whose classes are all still classes of their
-/// own is the key of its application now. So a check costs the smaller
-/// classes of its joins, not all the applications, and leaves the index
-/// as it found it (#4334).
+/// own is the key of its application now. So a join costs the smaller
+/// classes it joins, not all the applications (#4334). The closure of a
+/// set of equalities is the same in any order, so the index keeps the
+/// closure of the last clause's negated equalities, each closed before the
+/// next: a clause takes off the stack from the first one it lacks and
+/// joins only those it adds (#4367).
 fn sv_check_euf(
 	atoms: ref Vec[SvAtom],
 	apps: ref Vec[SvApp],
@@ -449,27 +511,25 @@ fn sv_check_euf(
 			},
 		}
 	}
-	let mut queue: Vec[i64] = []
+	let mut adds: Vec[u32] = []
 	for l in lits {
-		if l % 2 == 1 {
+		if l % 2 == 1 && !adds.contains(l) {
 			match sv_euf_sides(atoms, (l / 2) as i64) {
 				null => {},
-				(x, y) => {
-					sv_euf_join(index, queue, x as i64, y as i64)
+				else => {
+					adds.push(l)
 				},
 			}
 		}
 	}
-	let mut at: i64 = 0
-	while at < queue.len() {
-		let i = queue[at]
-		at = at + 1
-		let mut other = index.sign(apps, i)
-		if other == -1 {
-			other = index.known(apps, apps[i])
-		}
-		if other != -1 {
-			sv_euf_join(index, queue, apps[i].col as i64, apps[other].col as i64)
+	let mut depth: i64 = 0
+	while depth < index.held.len() && adds.contains(index.held[depth]) {
+		depth = depth + 1
+	}
+	index.back(depth)
+	for l in adds {
+		if !index.held.contains(l) {
+			sv_euf_close(atoms, apps, index, l)
 		}
 	}
 	let mut out = "no equality of the clause follows by congruence from its negated ones"
@@ -485,7 +545,6 @@ fn sv_check_euf(
 			}
 		}
 	}
-	index.reset()
 	return out
 }
 
@@ -578,13 +637,31 @@ test "two equal applications are equal without a negated literal" {
 	// holds, though no literal merges a column (#4334).
 	let mut q = sv_euf_test_query(1, false)
 	q.apps = [SvApp { col: 2, func: 0, args: [0] }, SvApp { col: 3, func: 0, args: [0] }]
-	let alone = sv_check_euf(q.atoms, q.apps, sv_euf_index(q.apps, q.columns), q.columns, [sv_lit(1, false)])
+	let alone = sv_check_euf(
+		q.atoms,
+		q.apps,
+		sv_euf_index(q.apps, q.columns),
+		q.columns,
+		[sv_lit(1, false)],
+	)
 	// `g(f(x)) = g(f(y))` (atom 2) needs the index closed under congruence.
 	q.apps.push(SvApp { col: 4, func: 1, args: [2] })
 	q.apps.push(SvApp { col: 5, func: 1, args: [3] })
-	let deep = sv_check_euf(q.atoms, q.apps, sv_euf_index(q.apps, q.columns), q.columns, [sv_lit(2, false)])
+	let deep = sv_check_euf(
+		q.atoms,
+		q.apps,
+		sv_euf_index(q.apps, q.columns),
+		q.columns,
+		[sv_lit(2, false)],
+	)
 	// `f(x) = y` (atom 3) still does not follow.
-	let wrong = sv_check_euf(q.atoms, q.apps, sv_euf_index(q.apps, q.columns), q.columns, [sv_lit(3, false)])
+	let wrong = sv_check_euf(
+		q.atoms,
+		q.apps,
+		sv_euf_index(q.apps, q.columns),
+		q.columns,
+		[sv_lit(3, false)],
+	)
 	assert(alone == "")
 	assert(deep == "")
 	assert(wrong != "")
@@ -601,7 +678,13 @@ test "a clause joins a class of equal applications by congruence" {
 		SvApp { col: 5, func: 0, args: [1] },
 	]
 	let mut index = sv_euf_index(q.apps, q.columns)
-	let joined = sv_check_euf(q.atoms, q.apps, index, q.columns, [sv_lit(0, true), sv_lit(2, false)])
+	let joined = sv_check_euf(
+		q.atoms,
+		q.apps,
+		index,
+		q.columns,
+		[sv_lit(0, true), sv_lit(2, false)],
+	)
 	// Without `x = y` it does not follow.
 	let alone = sv_check_euf(q.atoms, q.apps, index, q.columns, [sv_lit(2, false)])
 	assert(joined == "")
@@ -612,7 +695,7 @@ test "the table of a clause grows past its first size" {
 	// `x0 = x1 = … = x11` gives `g(f(x0)) = g(f(x11))` through twelve `f`
 	// and twelve `g`, checked from a table of 16 slots; then the 24
 	// applications signed one by one fill it past its half, so it grows,
-	// and each keeps its place (#4334).
+	// and each keeps its place (#4334, #4367).
 	let k: u32 = 12
 	let mut atoms: Vec[SvAtom] = []
 	let mut apps: Vec[SvApp] = []
@@ -637,17 +720,71 @@ test "the table of a clause grows past its first size" {
 	let mut wrong = lits.clone()
 	wrong.push(sv_lit(k, false))
 	let refused = sv_check_euf(atoms, apps, index, 3 * k, wrong)
-	let mut probe = sv_euf_index(apps, 3 * k)
+	// A 25th application with the key of the first finds it after the
+	// growth.
+	let mut twins = apps.clone()
+	twins.push(SvApp { col: 3 * k, func: 0, args: [0] })
+	let mut probe = sv_euf_index(twins, 3 * k + 1)
 	probe.seen = sv_euf_table(0)
 	let mut signs: Vec[i64] = []
 	let mut at: i64 = 0
-	while at < apps.len() {
-		signs.push(probe.sign(apps, at))
+	while at < twins.len() {
+		signs.push(probe.sign(twins, at))
 		at = at + 1
 	}
-	signs.push(probe.sign(apps, 0))
 	assert(probe.seen.len() > 16)
 	assert(signs[24] == 0)
 	assert(grown == "")
 	assert(refused != "")
+}
+
+test "a chain of clauses keeps only the closure of the equalities each names" {
+	// `x0 = x1` and `x1 = x2` give `f(x0) = f(x2)`; the index keeps the
+	// closure from clause to clause, and a clause that names fewer
+	// equalities, a lower one dropped or the order changed, is checked
+	// against those it names alone (#4367).
+	let atoms = [
+		sv_euf_test_eq(0, 1),
+		sv_euf_test_eq(1, 2),
+		sv_euf_test_eq(3, 5),
+		sv_euf_test_eq(4, 5),
+		sv_euf_test_eq(3, 4),
+	]
+	let apps = [
+		SvApp { col: 3, func: 0, args: [0] },
+		SvApp { col: 4, func: 0, args: [1] },
+		SvApp { col: 5, func: 0, args: [2] },
+	]
+	let mut index = sv_euf_index(apps, 6)
+	let mut out: Vec[String] = []
+	let clauses = [
+		[sv_lit(0, true), sv_lit(1, true), sv_lit(2, false)],
+		[sv_lit(0, true), sv_lit(2, false)],
+		[sv_lit(1, true), sv_lit(0, true), sv_lit(2, false)],
+		[sv_lit(1, true), sv_lit(3, false)],
+		[sv_lit(1, true), sv_lit(2, false)],
+		[sv_lit(4, false)],
+		[sv_lit(0, true), sv_lit(1, true), sv_lit(1, true), sv_lit(4, false)],
+	]
+	for c in clauses {
+		let why = sv_check_euf(atoms, apps, index, 6, c)
+		out.push(if why == "" { "holds" } else { "refused" })
+	}
+	assert(out.join(" ") == "holds refused holds holds refused refused holds")
+}
+
+test "an application signed again passes over its own entry" {
+	// A queued application whose own entry lies on its probe answered
+	// itself and was not signed by its key now, so an equal one met later
+	// was missed (#4367). Signed twice, it is signed twice; an equal
+	// application finds it.
+	let apps = [SvApp { col: 2, func: 0, args: [0] }, SvApp { col: 3, func: 0, args: [0] }]
+	let mut index = sv_euf_index(apps, 4)
+	let first = index.sign(apps, 0)
+	let again = index.sign(apps, 0)
+	let equal = index.sign(apps, 1)
+	assert(first == -1)
+	assert(again == -1)
+	assert(equal == 0)
+	assert(index.signed.len() == 2)
 }
