@@ -1,0 +1,38 @@
+Gate: red short-checks
+running 4 tests
+program "a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps" (tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika) ... FAILED
+program "a_name_function_build_holds_only_what_it_reaches" (tests/a_name_function_build_holds_only_what_it_reaches.nika) ... ok
+program "a_small_copys_self_is_lowered_by_value" (tests/a_small_copys_self_is_lowered_by_value.nika) ... ok
+program "shape_walk_called_by_a_generic_method" (tests/shape_walk_called_by_a_generic_method.nika) ... ok
+
+failures:
+
+--- program "a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps" (tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika)
+2 0 7
+8 3
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika:11:11
+    |
+ 11 | \t\tText => k.len(),
+    |           ^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika:17:10
+    |
+ 17 | \tlet s = K::name.len()
+    |          ^^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/a_copy_per_type_reads_a_parameter_only_in_the_arms_it_keeps.nika:19:11
+    |
+ 19 | \t\tText => k.len(),
+    |           ^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+test result: FAILED. 3 passed; 1 failed
