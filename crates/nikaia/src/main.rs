@@ -1269,7 +1269,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
     settings.sinks(args.raw_sinks.as_deref(), &args.allow)?;
     settings.environment(args.environment.as_deref())?;
     settings.kani(args.kani);
-    if let Some(missing) = settings.build.target.unbuildable() {
+    if let Some(missing) = settings.build.target.unbuildable(settings.library()) {
         refuse!(
             "cannot build for `{}` yet: {missing}",
             settings.build.target.triple()
@@ -1336,32 +1336,6 @@ pub fn main() -> std::process::ExitCode {
     orchestrator::cache::settle();
     prover_counts();
     code
-}
-
-/// **`nikaia cache prune`**: the pass a build runs after it adds an entry,
-/// by hand, with what it removed said. The pass itself is the build's
-/// (`orchestrator::cache::prune`), so this only reports it.
-fn cache_prune() {
-    use orchestrator::cache::{Layout, limit, prune, show_size};
-    let (limit, warning) = limit();
-    if let Some(warning) = warning {
-        eprintln!("{warning}");
-    }
-    let dir = Layout::user_cache_dir();
-    let pruned = prune(&dir, limit);
-    for (entry, size) in &pruned.removed {
-        println!("removed {} ({})", entry.display(), show_size(*size));
-    }
-    let bound = match limit {
-        0 => "no limit".to_text(),
-        limit => format!("limit {}", show_size(limit)),
-    };
-    println!(
-        "{}: {} in entries, {bound}, {} removed",
-        dir.display(),
-        show_size(pruned.size),
-        pruned.removed.len()
-    );
 }
 
 /// `NIKAIA_PROVER_COUNTS`: what the prover's extra work came to (ADR-359
@@ -1496,7 +1470,7 @@ fn run() -> Result<()> {
         Command::Cache {
             action: CacheAction::Prune,
         } => {
-            cache_prune();
+            nikaia::cache_prune().map_err(|thrown| anyhow::anyhow!("{}", thrown.split().0))?;
             Ok(())
         }
         command => {

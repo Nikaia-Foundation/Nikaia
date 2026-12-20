@@ -1,0 +1,36 @@
+// #3721: `nikaia migrate views-3` migrates a package whose only dependencies are Rust crates.
+// ADR-views-v5 D4: a package's files are migrated with their neighbours, and
+// only a Nikaia dependency's ledger is needed for that; a Rust crate
+// (`type = "rust"`, Part III 13.3) has no Nikaia ledger, so a package that
+// depends only on Rust crates (as packages/yaml does) is migrated like one with
+// no dependencies: its file is rewritten and the run exits 0.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/words/src"])
+	fs::write(
+		"words/nikaia.toml",
+		tmp,
+		"[package]\nname = \"words\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n\n[dependencies]\nserde = { type = \"rust\", version = \"1\" }\n",
+	)
+	fs::write(
+		"words/src/main.nika",
+		tmp,
+		"pub fn count(text: ref String) -> i64 {\n    return text.bytes.len()\n}\n",
+	)
+	let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/words/src"])
+	println(f"exit: {out.code}")
+	print(out.stdout.replace(tmp.path().to_text(), "TMP"))
+	print(out.stderr.replace(tmp.path().to_text(), "TMP"))
+	print(fs::read_to_string("words/src/main.nika", tmp))
+}

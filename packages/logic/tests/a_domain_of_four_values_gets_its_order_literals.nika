@@ -8,6 +8,6 @@ use logic
 
 fn main() throws {
 	let text = "(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= 0 x 3))\n(assert (<= 0 y 3))\n(assert (>= (+ x y) 7))\n(check-sat)\n"
-	println(f"picked: {logic::sv_line_stats(text, "new", false)}")
-	println(f"encode=true: {logic::sv_line_stats(text, "new:encode=true", false)}")
+	println(f"picked: {logic::sv_line_stats(text, "new:table=false", false)}")
+	println(f"encode=true: {logic::sv_line_stats(text, "new:encode=true,table=false", false)}")
 }

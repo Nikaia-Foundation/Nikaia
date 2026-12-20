@@ -74,6 +74,7 @@ pub(crate) fn sv_line(source: &str, engine: &str) -> String { sv_line_stats(sour
 // this was written - see `contracts::sync`.
 pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     if sv_engine_name(engine) == "xor" { return sv_xor_line(source, sv_engine_settings(engine), stats); }
+    if engine == "class" { return sv_class_line(source); }
     let status = sv_status(source);
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut defs: Vec<SvNl> = vec![];
@@ -143,13 +144,15 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
     };
     let path = if run.path == "" { String::from("") } else { format!("/{}", run.path) };
     let counted = if stats { format!("\nstats: {}", sv_smt_stats_text(&run.stats)) } else { String::from("") };
-    format!("{} {}{}{}", answer, run.work, path, counted)
+    let mut shown = sv_params();
+    let logged = if sv_params_set_all(&mut shown, settings) && shown.log { format!("\nhints: {}", run.hints) } else { String::from("") };
+    format!("{} {}{}{}{}", answer, run.work, path, counted, logged)
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_10331 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_10331) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_10766 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_10766) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }

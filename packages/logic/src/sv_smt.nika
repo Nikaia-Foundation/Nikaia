@@ -56,6 +56,10 @@ pub struct SvEngineRun {
 	carried: Vec[Vec[u32]],
 	/// What the search did, for `--stats`.
 	stats: SvSmtStats,
+	/// The log of the hints the search was given (`sv_hints_text`, D5 of
+	/// ADR-solver-reformulation-v1): a run with the setting `hints=` and it
+	/// replays the search without sampling.
+	hints: String,
 }
 
 /// The search's counters (#1312 item 2): the SAT core's conflicts, the
@@ -89,6 +93,9 @@ pub struct SvSmtStats {
 	fallbacks: i64,
 	clause_reasons: i64,
 	too_large: i64,
+	/// The sampler's hints the search took (D5 of
+	/// ADR-solver-reformulation-v1).
+	hints: i64,
 }
 
 fn sv_smt_stats_none() -> SvSmtStats {
@@ -112,6 +119,7 @@ fn sv_smt_stats_none() -> SvSmtStats {
 		fallbacks: 0,
 		clause_reasons: 0,
 		too_large: 0,
+		hints: 0,
 	}
 }
 
@@ -140,6 +148,7 @@ fn sv_engine_unknown(why: LgUnknown, work: i64) -> SvEngineRun {
 		path: "",
 		carried: [],
 		stats: sv_smt_stats_none(),
+		hints: "",
 	}
 }
 
@@ -319,6 +328,11 @@ pub struct SvSmt[T: SvTh] {
 	/// core's Luby schedule.
 	since: i64,
 	restarts: i64,
+	/// The sampler's hints (`SvHint`), the next one to take, and how many
+	/// took.
+	hints: Vec[SvHint],
+	hint_at: i64,
+	hinted: i64,
 }
 
 /// How the search ended.
@@ -479,6 +493,10 @@ fn sv_smt_search[T: SvTh](mut s: SvSmt[T]) -> SvSmtEnd {
 					s.since = 0
 					s.restarts += 1
 					s.sat.pb_restart()
+					let vars = s.theory_atom.len()
+					let (at, took) = sv_hints_apply(s.sat, s.hints, s.hint_at, s.restarts, vars)
+					s.hint_at = at
+					s.hinted += took
 				}
 			}
 			sv_smt_sync(s)
@@ -782,7 +800,9 @@ fn sv_smt_engine_set(
 
 /// The search of the strategy's pipeline (`sv_strategy.nika`) on `cnf`
 /// under `p`: the fast paths, the preprocessing, the CDCL(T) search over
-/// `p.theory`, its SAT core starting from `phases` where they are given.
+/// `p.theory`, its SAT core taking `hints` (`SvHint`, D5 of
+/// ADR-solver-reformulation-v1): those of restart 0 before the first
+/// decision, the others at the restarts they name.
 fn sv_smt_search_cnf(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
@@ -790,7 +810,7 @@ fn sv_smt_search_cnf(
 	budget: ref LgBudget,
 	cnf: ref SvCnf,
 	p: ref SvParams,
-	phases: ref Vec[bool],
+	hints: ref Vec[SvHint],
 ) -> SvEngineRun {
 	let theory = p.theory
 	let real = cnf.query.reals.len() > 0
@@ -813,6 +833,7 @@ fn sv_smt_search_cnf(
 			path: fast.path.clone(),
 			carried: [],
 			stats: sv_smt_stats_none(),
+			hints: "",
 		},
 		SvFastEnd::Sat(values) => return SvEngineRun {
 			driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)),
@@ -820,6 +841,7 @@ fn sv_smt_search_cnf(
 			path: fast.path.clone(),
 			carried: [],
 			stats: sv_smt_stats_none(),
+			hints: "",
 		},
 		SvFastEnd::Skip => {},
 	}
@@ -836,6 +858,7 @@ fn sv_smt_search_cnf(
 			path: "pre",
 			carried: [],
 			stats: sv_smt_stats_none(),
+			hints: "",
 		}
 	}
 	let shown = sv_smt_pre_shown(pre)
@@ -916,18 +939,17 @@ fn sv_smt_search_cnf(
 			sat.xor_build_later()
 		}
 	}
-	// What crosses from a walk run first (ADR-270 D14): each atom's truth
-	// where it came closest.
-	let mut v = 0
-	while v < phases.len() && v < vars as i64 {
-		sat.set_phase(v, phases[v])
-		v += 1
-	}
+	// What crosses from a sampler (ADR-270 D14, ADR-solver-reformulation-v1
+	// D5): the hints of restart 0, a walk's phases where it came closest.
+	let (hint_at, hinted) = sv_hints_apply(sat, hints, 0, 0, vars as i64)
 	let mut run = if real {
 		let mut sx = sv_strategy_simplex(cnf.names.clone(), p)
 		sx.reals = cnf.query.reals.clone()
 		sv_smt_run(sx, sat,
 			theory_atom,
+			hints,
+			hint_at,
+			hinted,
 			known,
 			cnf,
 			arena,
@@ -938,6 +960,9 @@ fn sv_smt_search_cnf(
 	} else if theory == "fm" {
 		sv_smt_run(sv_theory(cnf.names.clone()), sat,
 			theory_atom,
+			hints,
+			hint_at,
+			hinted,
 			known,
 			cnf,
 			arena,
@@ -950,6 +975,9 @@ fn sv_smt_search_cnf(
 		sx.lattice = lattice.columns.clone()
 		sv_smt_run(sx, sat,
 			theory_atom,
+			hints,
+			hint_at,
+			hinted,
 			known,
 			cnf,
 			arena,
@@ -963,6 +991,9 @@ fn sv_smt_search_cnf(
 		both.simplex.lattice = lattice.columns.clone()
 		sv_smt_run(both, sat,
 			theory_atom,
+			hints,
+			hint_at,
+			hinted,
 			known,
 			cnf,
 			arena,
@@ -1005,6 +1036,9 @@ fn sv_smt_run[T: SvTh](
 	th: T,
 	sat: SvSat,
 	theory_atom: Vec[bool],
+	hints: ref Vec[SvHint],
+	hint_at: i64,
+	hinted: i64,
 	known: Vec[u32],
 	cnf: ref SvCnf,
 	arena: ref TermArena,
@@ -1029,6 +1063,9 @@ fn sv_smt_run[T: SvTh](
 		fresh: true,
 		since: 0,
 		restarts: 0,
+		hints: hints.clone(),
+		hint_at: hint_at,
+		hinted: hinted,
 	}
 	for f in known {
 		match s.th.fact(f, s.sat.book) {
@@ -1039,6 +1076,8 @@ fn sv_smt_run[T: SvTh](
 		}
 	}
 	let end = sv_smt_search(s)
+	// The hints the search was given, as the log a run replays (D5).
+	let log = sv_hints_text(s.hints)
 	let stats = SvSmtStats {
 		conflicts: s.sat.stats.conflicts,
 		theory_conflicts: s.conflicts,
@@ -1059,6 +1098,7 @@ fn sv_smt_run[T: SvTh](
 		fallbacks: s.sat.pb.stats.fallbacks,
 		clause_reasons: s.sat.pb.stats.clause_reasons,
 		too_large: s.sat.pb.stats.too_large,
+		hints: s.hinted,
 	}
 	return match end {
 		SvSmtEnd::Unsat => SvEngineRun {
@@ -1067,6 +1107,7 @@ fn sv_smt_run[T: SvTh](
 			path: "",
 			carried: [],
 			stats: stats.clone(),
+			hints: log.clone(),
 		},
 		SvSmtEnd::Sat => {
 			if cnf.query.reals.len() == 0 {
@@ -1082,12 +1123,14 @@ fn sv_smt_run[T: SvTh](
 					path: "",
 					carried: [],
 					stats: stats.clone(),
+					hints: log.clone(),
 				}
 			}
 			let values = s.th.real_values()
 			if !sv_real_model_holds(arena, facts, goal, values) {
 				let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent)
 				none.stats = stats.clone()
+				none.hints = log.clone()
 				return none
 			}
 			SvEngineRun {
@@ -1096,6 +1139,7 @@ fn sv_smt_run[T: SvTh](
 				path: "",
 				carried: [],
 				stats: stats.clone(),
+				hints: log.clone(),
 			}
 		},
 		SvSmtEnd::Unknown(why) => {
@@ -1103,6 +1147,7 @@ fn sv_smt_run[T: SvTh](
 			// level-zero units over the query's own atoms.
 			let mut run = sv_engine_unknown(why.clone(), s.spent)
 			run.stats = stats.clone()
+			run.hints = log.clone()
 			let atoms = cnf.query.atoms.len()
 			for c in s.sat.carried() {
 				let mut inside = true
@@ -1293,11 +1338,11 @@ fn sv_smt_test_family(n: i64, k: i64, total: i64, status: String, extra: String)
 fn sv_smt_test_lines(files: Vec[(String, String)]) -> String {
 	let mut out: String = ""
 	for (name, source) in files {
-		let simplex = sv_line(source.clone(), "new-simplex")
-		let fm = sv_line(source.clone(), "new-fm")
-		let both = sv_line(source.clone(), "new")
+		let simplex = sv_line(source.clone(), "new-simplex:table=false")
+		let fm = sv_line(source.clone(), "new-fm:table=false")
+		let both = sv_line(source.clone(), "new:table=false")
 		out = out + f"{name}.smt2: simplex {simplex}; fm {fm}; both {both}\n"
-		for line in sv_line_stats(source, "new", true).lines() {
+		for line in sv_line_stats(source, "new:table=false", true).lines() {
 			if line.starts_with("stats:") {
 				out = out + f"  {line}\n"
 			}

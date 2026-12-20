@@ -971,7 +971,7 @@ fn comptime_piece(
 /// the package's entries.
 pub fn comptime_unit_carries(pieces: ref Vec[ComptimePiece], kept: ref Vec[bool]) -> bool sync {
 	for at in 0..<pieces.len() {
-		if kept[at] && !pieces[at].import {
+		if at < kept.len() && kept[at] && !pieces[at].import {
 			return true
 		}
 	}
@@ -2594,7 +2594,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 		if at == here {
 			entry = reached.len()
 			reached.push(units[at])
-		} else if comptime_unit_carries(pieces[at], kept[at]) {
+		} else if at < pieces.len() && comptime_unit_carries(pieces[at], kept[at]) {
 			reached.push(units[at])
 		}
 	}

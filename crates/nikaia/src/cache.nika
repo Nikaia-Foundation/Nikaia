@@ -1,0 +1,19 @@
+/// **`nikaia cache prune`**: the pass a build runs after it adds an entry,
+/// by hand, with what it removed said. The pass itself is the build's
+/// (`orchestrator::cache::prune`), so this only reports it.
+pub fn cache_prune() throws {
+	let (limit, warning) = orchestrator::cache::limit()
+	if warning != null {
+		eprintln(warning)
+	}
+	let dir = orchestrator::cache::Layout::user_cache_dir()
+	let pruned = orchestrator::cache::prune(dir, limit)
+	for (entry, size) in pruned.removed {
+		println(f"removed {entry.display()} ({orchestrator::cache::show_size(size)})")
+	}
+	let mut bound = "no limit"
+	if limit != 0 {
+		bound = f"limit {orchestrator::cache::show_size(limit)}"
+	}
+	println(f"{dir.display()}: {orchestrator::cache::show_size(pruned.size)} in entries, {bound}, {pruned.removed.len()} removed")
+}
