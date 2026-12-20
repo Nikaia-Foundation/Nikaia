@@ -1,0 +1,51 @@
+PIN repin red: the tests of packages/logic failed with 61199e5c, kept unknown
+program "a_c_inference_entering_rule_takes_its_case_count" (tests/a_c_inference_entering_rule_takes_its_case_count.nika) ... FAILED
+program "a_c_inference_query_is_refuted_with_its_model_checked" (tests/a_c_inference_query_is_refuted_with_its_model_checked.nika) ... FAILED
+program "a_check_that_crosses_to_bigint_often_keeps_its_stack" (tests/a_check_that_crosses_to_bigint_often_keeps_its_stack.nika) ... FAILED
+program "a_cut_problem_found_unsat_is_answered_by_the_search" (tests/a_cut_problem_found_unsat_is_answered_by_the_search.nika) ... FAILED
+program "a_domain_of_four_values_gets_its_order_literals" (tests/a_domain_of_four_values_gets_its_order_literals.nika) ... FAILED
+program "a_fact_at_i64_min_is_no_overflow" (tests/a_fact_at_i64_min_is_no_overflow.nika) ... FAILED
+program "a_lineality_space_is_cut_to_find_a_model" (tests/a_lineality_space_is_cut_to_find_a_model.nika) ... FAILED
+program "a_proof_log_is_kept_trimmed" (tests/a_proof_log_is_kept_trimmed.nika) ... FAILED
+program "a_sat_proof_log_is_held_to_its_step_limit" (tests/a_sat_proof_log_is_held_to_its_step_limit.nika) ... FAILED
+program "a_script_read_is_proved_and_verified" (tests/a_script_read_is_proved_and_verified.nika) ... FAILED
+program "a_shifted_domain_and_an_equality_row_are_encoded" (tests/a_shifted_domain_and_an_equality_row_are_encoded.nika) ... FAILED
+program "an_lra_pivot_past_i64_resumes_in_bigint" (tests/an_lra_pivot_past_i64_resumes_in_bigint.nika) ... FAILED
+program "no_lineality_space_takes_no_cut" (tests/no_lineality_space_takes_no_cut.nika) ... FAILED
+program "pseudo_boolean_conflicts_learn_cuts" (tests/pseudo_boolean_conflicts_learn_cuts.nika) ... FAILED
+program "pseudo_boolean_cuts_are_deleted" (tests/pseudo_boolean_cuts_are_deleted.nika) ... FAILED
+program "pseudo_boolean_cuts_through_clauses" (tests/pseudo_boolean_cuts_through_clauses.nika) ... FAILED
+program "pseudo_boolean_rows_are_encoded_as_cover_clauses" (tests/pseudo_boolean_rows_are_encoded_as_cover_clauses.nika) ... FAILED
+program "xor_parity_chains_are_solved_by_gauss_jordan" (tests/xor_parity_chains_are_solved_by_gauss_jordan.nika) ... FAILED
+program "xor_parity_in_clauses_is_gathered" (tests/xor_parity_in_clauses_is_gathered.nika) ... FAILED
+program "xor_variables_in_two_xors_are_concatenated" (tests/xor_variables_in_two_xors_are_concatenated.nika) ... FAILED
+test result: FAILED. 91 passed; 20 failed
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+error: Expected `}` here, but found `.`.
+PIN cd62d9d7 renewed: 112 passed
+STARTED 6733
+BACKUP cd62d9d7 and docs/briefs/euf pushed to drive-backup/euf
+QUEUED #3895 euf
+QUEUED-FLAG +#3895
+PIN cd62d9d7 kept before the next issue
+BINS cd62d9d7b43c made
+builder done f2febb01 report /home/user/Nikaia/docs/briefs/euf/issue-3895.md.report.md cost 7.479146999999999 turns 160
+COMMENT #3895 issue-3895
+BACKUP f2febb01 and docs/briefs/euf pushed to drive-backup/euf
