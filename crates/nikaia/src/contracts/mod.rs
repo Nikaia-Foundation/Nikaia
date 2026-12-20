@@ -36,7 +36,6 @@ pub mod send;
 pub mod sharing;
 pub mod sync;
 pub mod tether;
-pub mod throws;
 pub mod touch;
 pub mod trust;
 pub mod ty;
@@ -972,7 +971,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_throws(&self, ledger: &mut Ledger) {
         self.timed("throws", || {
-            throws::infer(
+            crate::ledger_columns::throws_infer(
                 ledger,
                 self.units,
                 self.library,

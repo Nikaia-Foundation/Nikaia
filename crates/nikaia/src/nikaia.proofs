@@ -4,4 +4,18 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
-trace 7qyW8zsB.[p7${)m_8]Ll^DfcVvyYLfpx-)6]MM`
+trace 86CT/8ApD61VCC?zo?5xRj!/i-Rv_uk$v~*0`0M`
+8j)@r=$Vvok/ndiyXDh^~bmVCSB#)Vp?C[^W1@%a proved R(h1,h2,c1:1:0:1)
+Af0Ipx$SVa){p~BlRO)17@zQY_xIV:NWE?4`RI~- refuted b6.20
+D/?BQmbz=u)CY#tdj3`#sYTJ5D6d81krV.RdHxvM proved R(h1,h14,c1:1:0:1)
+Gy2m]/}mrfu^eHOt-8L58T7^Z27NJ]=wh^s6?iD~ refuted d-1,0,0
+JiNt:ct+)eP-.=A[/`?[@OH4j]Yw$]i1l{l4DJ5% proved R(h1,h3,c0:1:1:1)
+MhJrvEjXJoAGtk-X71GgFHcHD6cvhS=R8i!d{}~` proved R(h1,h4,c1:1:0:1)
+RQ.eJ)vOf+mK1%6k-B#i80}qS(QOKZaN1{$TZr)J proved R(h0,h13,c0:1:1:1)
+ZE!^HBuYr[`QPT]E@EMRxi[Qx33L?~2G}w~d)}Q? proved R(h1,h6,c1:1:0:1)
+trace ^82t}WZ8PkSSdAbmPDCU=%lVCpFu__/H]{]?J1E5
+trace `1CO5yOA[TVR[Z@@r[kDl4U5dsq0G*`M::{@i(Y!
+h]KBHTB57}uY[ikppyz%dQN5v+[)Fc^%6ENHNwxe proved R(h1,h16,c1:1:0:1)
+v81@9VAAL}q_{{1`3jeCupW4wKca~/BQ^EOk@:P6 proved R(h1,h4,c1:1:0:1)
+trace xOJMpyt0:3jmZa3be?wvzm2tX+J49t[[5Z6f?efT
+trace zS-N7ycuUejI-oc=UQ_1M$%D5@@ezBOIeyv}b6=^

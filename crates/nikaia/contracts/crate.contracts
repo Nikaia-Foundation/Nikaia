@@ -195,3 +195,20 @@ touches = []
 throws = []
 signature = "(parsed: ref Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
 
+
+# **What one pass of the checker learned** (`check/mod.rs`): its findings,
+# the facts the emitter reads, and what each function calls through a
+# method or a stored function field.
+[type."check::Checked"]
+pub = false
+fields = ["pub findings: Vec[compiler::CheckFinding]", "pub facts: compiler::CheckFacts", "pub methods: collections::BTreeMap[String, compiler::CheckMethodCalls]", "pub stored_code: collections::BTreeMap[String, compiler::CheckStoredCode]"]
+
+# Whether this build is at `raw-sinks = "warn"` (ADR-raw-sinks-1 D3, D7):
+# set once when the settings are resolved.
+[fn."contracts::raw_sinks_are_warn"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"

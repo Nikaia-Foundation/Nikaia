@@ -88,7 +88,7 @@ pub mod host {
 }
 pub mod ledger_columns {
     #[allow(unused_imports)]
-    pub use super::{touch_infer, locks_free_calls, locks_infer, sync_check, sync_infer};
+    pub use super::{touch_infer, locks_free_calls, locks_infer, sync_check, sync_infer, throws_infer};
 }
 pub mod parsed {
     #[allow(unused_imports)]
@@ -100,4 +100,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "46eaa96d8cfd8d97b5cbf15d455995b2f6ebbc9c029b0d6c32498093387fabc3";
+pub const LOWERED_DIGEST: &str = "08e90805277d362fb4ee2bb08256053c6a5ec4c063818cfe2d1c78049d8080a0";

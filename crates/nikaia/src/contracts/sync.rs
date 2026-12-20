@@ -35,11 +35,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // **assertion you write where you want it held**, checked against the body,
 // rather than a mode you have to enter.
 
-use crate::ast::Expr;
-use crate::parser::Parsed;
-
-use super::Ledger;
-
 /// One call that a `sync` function may not make, declared in Nikaia
 /// (`nikaia-compiler/src/sync.nika`): the statement it is in, the caller and
 /// what it promised, the callee as the ledger names it, whether a library
@@ -57,64 +52,3 @@ pub use nikaia_compiler::modules::ModulesNoted as Noted;
 /// **The way from a function to the statement that makes it pause**, in
 /// Nikaia (`tools/modules.nika`, which says it, ADR-294, #125).
 pub use nikaia_compiler::modules::ModulesPause as Pause;
-
-/// What one expression tells either analysis, where it is a call at all.
-///
-/// One resolution rule, written once. The check and the inference disagree
-/// about what to *do* with `Opaque` - the first shrugs, the second refuses -
-/// and that disagreement is the design. Having them disagree about what a call
-/// even resolves to would just be a bug waiting to happen.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Reached {
-    /// A function this package declares, by the name the ledger records it under.
-    Own(String),
-    /// A function in a library, and what that library's ledger says about it.
-    Library { key: String, sync: bool },
-    /// A method call. Neither analysis here can resolve one: `stats.add(5)`
-    /// names `add` and says nothing about what `stats` is.
-    ///
-    /// The **type checker** can, and does (ADR-288). So this is not "unknown"
-    /// but "asked elsewhere", and the two callers of `reached` take it
-    /// differently: the inference merges in the checker's answer per function,
-    /// and the check looks the resolved name up the same way it looks up any
-    /// other. Collapsing this into `Opaque` was what threw the answer away.
-    Method,
-    /// A call whose target this compiler cannot name and nobody else can
-    /// either: a name no ledger knows.
-    ///
-    /// Also everything that is not a plain call but still *runs* something -
-    /// `spawn`, a `dsl` - because a body containing one is not the pure CPU
-    /// task Part II 12.1 describes, whatever the thing it runs turns out to do.
-    ///
-    /// `Some(name)` where the source wrote one and no ledger knew it, `None`
-    /// for a construct that has no callee to name. Both block, and the name is
-    /// carried only so the diagnostic can say which call it was about.
-    Opaque(Option<String>),
-}
-
-/// What a call resolves to, by the same rule for every analysis:
-/// `tools/calls.nika`'s `callee_of` (#125). This compiler's walk hands it each
-/// expression and reads the answer back as its own enum.
-///
-/// `None` means the expression is not a call at all - or a variant of a type,
-/// which builds a value and runs no body - the one case no analysis has
-/// anything to say about.
-pub(crate) fn reached(
-    parsed: &Parsed,
-    expr: &Expr,
-    own: &Ledger,
-    library: &Ledger,
-) -> Option<Reached> {
-    use nikaia_compiler::calls::{Callee, callee_of};
-    Some(
-        match callee_of(&parsed.interner, expr, own, library, &parsed.program.items)? {
-            Callee::Own(name) => Reached::Own(name),
-            Callee::Library { key, never_pauses } => Reached::Library {
-                key,
-                sync: never_pauses,
-            },
-            Callee::Method => Reached::Method,
-            Callee::Opaque(name) => Reached::Opaque(name),
-        },
-    )
-}

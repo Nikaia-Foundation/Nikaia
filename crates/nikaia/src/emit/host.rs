@@ -138,7 +138,7 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn error_type(&self, node: &Expr) -> Option<String> {
-        crate::contracts::throws::error_type(self.parsed, node)
+        nikaia_compiler::throws::error_type(&self.parsed.interner, node)
     }
 
     fn overlaps_user_code(&self) -> bool {

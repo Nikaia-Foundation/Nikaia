@@ -25,3 +25,132 @@ pub fn sync_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &co
     compiler::ModulesNoted { by_code: noted.by_code, why: noted.why, column: compiler::modules_noted_none().column }
 }
 
+pub(crate) const UNNAMED_ERROR: &str = "?";
+
+pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>, checked: &[check::Checked]) {
+    let mut graph = compiler::throws_graph(&ledger, library, resolved);
+    let fatal = graph.fatal.copy_owned();
+    let places = compiler::throws_places(&ledger, library, &mut stored.copy_owned(), &mut graph);
+    let empty = compiler::CheckFacts::empty();
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parsed) = __nikaia_item; 
+        let facts = if at < checked.len() as i64 { &(&checked[nikaia_std::index::at(at)]).facts } else { &empty };
+        let tasks = task_facts(facts);
+        compiler::unit_throws(&parsed.program, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
+            match expr {
+                compiler::Expr::Async(task, _, _, _, _) => crashed(parsed, task, &tasks, &ledger, library),
+                _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types),
+            }
+        }, &ledger, library, contracts::raw_sinks_are_warn(), &mut graph);
+    } } } }
+    compiler::throws_record(ledger, &graph, &places);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple5696| {
+        let (key, _) = __nikaia_tuple5696; let key = nikaia_std::num::value(key);
+        key
+    }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn crashed(parsed: &Parsed, task: &compiler::Expr, facts: &compiler::PanicFacts, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Contribution {
+    let can = compiler::panics_of_task(task, &parsed.program.items, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, facts, own, library);
+    let places = compiler::places_of_task(task, &parsed.program.items, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, facts, own, library);
+    let mut errors: Vec<String> = vec![];
+    if can { errors.push(String::from("task::Crashed")); }
+    if places { errors.push(String::from("task::OverBudget")); }
+    compiler::Contribution { call: None, given: vec![], errors, fatal: vec![], result: None }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger, fatal: &collections::BTreeSet<String>, thrown: &collections::BTreeMap<i64, String>) -> compiler::Contribution {
+    let typed = match *nikaia_std::index::get(&thrown, &(compiler::id_of(expr) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let reach = match compiler::callee_of(&parsed.interner, expr, own, library, &parsed.program.items) { Some(__nikaia_value) => __nikaia_value, None => return compiler::Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: typed } };
+    #[allow(unused_mut)] let mut given: Vec<String> = vec![];
+    let callee = match reach {
+        compiler::Callee::Own(ref name) => *nikaia_std::index::get(&own.functions, name),
+        compiler::Callee::Library { ref key, .. } => *nikaia_std::index::get(&library.functions, key),
+        _ => None,
+    };
+    let result = nikaia_std::index::or_maybe(match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+        Some(__nikaia_it) => Some(__nikaia_it.text()),
+        None => None,
+    }, || typed); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    let mut call: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    let mut errors: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    match reach {
+        compiler::Callee::Own(ref name) => { call = Some(nikaia_std::block::Text::from(name.to_string())); },
+        compiler::Callee::Library { ref key, .. } => { match *nikaia_std::index::get(&library.functions, key) {
+            None => { },
+            Some(contract) => { errors = from_given(parsed, expr, contract, own, library, &mut given); },
+        }; },
+        compiler::Callee::Opaque(ref name) => { match *name {
+            None => { errors.push(nikaia_std::block::Text::from(UNNAMED_ERROR.to_string())); },
+            Some(ref written) => { call = Some(format!("@{}", written)); },
+        }; },
+        _ => { },
+    }
+    let fatal_errors = errors.iter().filter(move |&e| { fatal.contains(nikaia_std::index::as_text(&e)) }).cloned().collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
+    compiler::Contribution { call, given, errors, fatal: fatal_errors, result }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &compiler::FnContract, own: &compiler::Ledger, library: &compiler::Ledger, given: &mut Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for error in contract.fails_with.iter() {
+        if !compiler::throws_given(error) {
+            out.push(nikaia_std::block::Text::from(error.to_string()));
+            continue;
+        }
+        let param = nikaia_std::index::or(match error.strip_prefix("from(") {
+            Some(__nikaia_it) => __nikaia_it.strip_suffix(")"),
+            None => None,
+        }, || "");
+        let position = match match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.params) {
+            Some(__nikaia_it) => Some(__nikaia_it.iter()),
+            None => None,
+        } {
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple9467| {
+                let (p, _) = __nikaia_tuple9467;
+                p == param
+            }).map(|at| at as i64),
+            None => None,
+        };
+        match argument_name(parsed, expr, position) {
+            None => { out.push(nikaia_std::block::Text::from(UNNAMED_ERROR.to_string())); },
+            Some(name) => { if own.functions.contains_key(nikaia_std::index::as_text(&name)) { given.push(name); } else {
+                match *nikaia_std::index::get(&library.functions, &name) {
+                    None => { out.push(nikaia_std::block::Text::from(UNNAMED_ERROR.to_string())); },
+                    Some(known) => { out.extend(known.fails_with.iter().cloned()); },
+                }
+            } },
+        }
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn argument_name(parsed: &Parsed, expr: &compiler::Expr, position: Option<i64>) -> Option<String> {
+    let at = match position { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let args = match expr {
+        compiler::Expr::Call { args, .. } => args,
+        _ => return None,
+    };
+    let arg = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match arg {
+        compiler::Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(parsed.interner.resolve(name).to_string())) },
+        _ => None,
+    }
+}
+
