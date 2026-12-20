@@ -1264,15 +1264,19 @@ fn lower_package_in_book(
         // inferred here, against it and `std`, and the list runs a pausing
         // one through `block_on`.
         let with_tests;
-        let (unit, own, wrappers) = match tests {
+        // Whether the file's ledger names the package's functions and no
+        // other, so that the package's method index is its index (#4396): a
+        // test that pauses adds a function.
+        let (unit, own, wrappers, own_keys) = match tests {
             Some(Ok((again, titles, stem))) => {
                 let (ledger, pausing) = with_test_contracts(again, &own, &library, titles.len());
                 with_tests = ledger;
                 let wrappers =
                     nikaia_compiler::modules::modules_test_wrappers(titles, stem, &pausing);
-                (again, &with_tests, wrappers)
+                let own_keys = with_tests.functions.len() == own.functions.len();
+                (again, &with_tests, wrappers, own_keys)
             }
-            _ => (unit, &own, String::new()),
+            _ => (unit, &own, String::new(), true),
         };
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
@@ -1290,9 +1294,9 @@ fn lower_package_in_book(
                 .clone()
         });
         // The package's index of `own`'s methods, made once with its check
-        // facts (#4388); a file lowered with its tests has a ledger of its own.
-        let file_methods = tests
-            .is_none()
+        // facts (#4388); a file lowered with a pausing test has a ledger of
+        // its own (#4396).
+        let file_methods = own_keys
             .then_some(package_facts)
             .flatten()
             .map(|package| &package.own_methods);

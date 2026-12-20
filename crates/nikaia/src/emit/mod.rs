@@ -1003,6 +1003,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     fn propagation_leaving_values(
         &self,
         own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
     ) -> crate::check::CheckFacts {
         crate::check::propagation_leaving_values(
             self.parsed,
@@ -1010,11 +1011,23 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             own,
             self.described,
             self.reads,
+            own_methods,
         )
     }
 
-    fn propagation_against(&self, own: &crate::contracts::Ledger) -> crate::check::CheckFacts {
-        crate::check::propagation_against(self.parsed, self.beside, own, self.described, self.reads)
+    fn propagation_against(
+        &self,
+        own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+    ) -> crate::check::CheckFacts {
+        crate::check::propagation_against_indexed(
+            self.parsed,
+            self.beside,
+            own,
+            self.described,
+            self.reads,
+            own_methods,
+        )
     }
 
     fn proven(
@@ -1089,12 +1102,16 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     fn buffer_plans(
         &self,
         own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+        library_methods: &nikaia_compiler::ty::MethodIndex,
     ) -> Vec<nikaia_compiler::buffers::BufferPlan> {
-        crate::ledger_columns::keep_buffer_plans(
+        crate::ledger_columns::keep_buffer_plans_indexed(
             self.parsed,
             Some(&crate::ledger_columns::keep_beside(self.units)),
             own,
             self.library,
+            own_methods,
+            library_methods,
         )
     }
 
