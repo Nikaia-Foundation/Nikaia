@@ -90,6 +90,7 @@ pub(crate) struct SvSmtReader {
     pub(crate) ufuns: collections::BTreeMap<String, SvUfun>,
     pub(crate) unames: collections::BTreeSet<String>,
     pub(crate) apps: Vec<SvUfTerm>,
+    pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
 
 pub(crate) fn sv_nesting_limit() -> i64 { 1200 }
@@ -558,6 +559,10 @@ impl SvSmtReader {
                 let name = self.fresh_name("ite");
                 if self.is_real(a) || self.is_real(b) { self.reals.insert(nikaia_std::block::Text::from(name.to_string())); } else { self.ints.insert(nikaia_std::block::Text::from(name.to_string())); }
                 if self.is_uninterpreted(a) || self.is_uninterpreted(b) { self.unames.insert(nikaia_std::block::Text::from(name.to_string())); }
+                match self.ite_array(a, b) {
+                    None => { },
+                    Some(ref sort) => { self.arrays.insert(nikaia_std::block::Text::from(name.to_string()), sort.clone()); },
+                }
                 self.ites.insert(nikaia_std::block::Text::from(name.to_string()), SvIte { c, a: a.clone(), b: b.clone() });
                 SvGot::Val(SvVal::Lin(sv_lin_var(&name)))
             },
@@ -750,6 +755,7 @@ impl SvSmtReader {
             None => { },
             Some(fun) => { return self.apply_fun(sexp, &fun.clone(), &args); },
         }
+        if fun_name == "select" || fun_name == "store" { return self.array_operation(sexp, &fun_name, &args); }
         let mut formulas: Vec<i64> = vec![];
         let mut lins: Vec<SvLin> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut bvs = 0;
@@ -918,10 +924,13 @@ impl SvSmtReader {
         }
         Some(SvReadWhy::Unsupported(format!("the sort {} of {}", sort, name)))
     }
-    pub(crate) fn declare_sorted(&mut self, name: &str, sort: &LgSexp) -> Option<SvReadWhy> {
+    pub(crate) fn declare_sorted(&mut self, name: String, sort: &LgSexp) -> Option<SvReadWhy> {
         match sort {
-            LgSexp::Atom(a) => self.declare(name, a),
-            LgSexp::List(_) => self.declare_bv(name, sort),
+            LgSexp::Atom(a) => self.declare(&name, a),
+            LgSexp::List(items) => {
+                if lg_head(items) == "Array" { return self.declare_array(name, sort); }
+                self.declare_bv(&name, sort)
+            },
         }
     }
     #[inline(always)]
@@ -997,6 +1006,7 @@ pub struct SvSorts {
     pub(crate) bv: SvBvKept,
     pub(crate) apps: Vec<SvUfTerm>,
     pub(crate) unames: collections::BTreeSet<String>,
+    pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1034,7 +1044,7 @@ pub(crate) fn sv_smtlib_script_euf(source: &str) -> SvSmtRead {
         }
     }
     if queries > 1 { return SvSmtRead::Failed(SvReadWhy::Unsupported(format!("{} check-sat commands: a query is self-contained (ADR-270 D3)", queries))); }
-    let mut reader = SvSmtReader { arena: TermArena::empty(), ints: collections::BTreeSet::new(), reals: collections::BTreeSet::new(), bools: collections::BTreeSet::new(), bound_names: vec![], bound_values: vec![], defined: collections::BTreeMap::new(), funs: collections::BTreeMap::new(), side: vec![], fresh: 0, ites: collections::BTreeMap::new(), folds: collections::BTreeMap::new(), made: collections::BTreeMap::new(), nl: vec![], nl_names: collections::BTreeMap::new(), depth: 0, bvs: collections::BTreeMap::new(), bv_gates: 0, bv_read: false, bv_defs: vec![], sorts: collections::BTreeSet::new(), ufuns: collections::BTreeMap::new(), unames: collections::BTreeSet::new(), apps: vec![] };
+    let mut reader = SvSmtReader { arena: TermArena::empty(), ints: collections::BTreeSet::new(), reals: collections::BTreeSet::new(), bools: collections::BTreeSet::new(), bound_names: vec![], bound_values: vec![], defined: collections::BTreeMap::new(), funs: collections::BTreeMap::new(), side: vec![], fresh: 0, ites: collections::BTreeMap::new(), folds: collections::BTreeMap::new(), made: collections::BTreeMap::new(), nl: vec![], nl_names: collections::BTreeMap::new(), depth: 0, bvs: collections::BTreeMap::new(), bv_gates: 0, bv_read: false, bv_defs: vec![], sorts: collections::BTreeSet::new(), ufuns: collections::BTreeMap::new(), unames: collections::BTreeSet::new(), apps: vec![], arrays: collections::BTreeMap::new() };
     let mut stack: Vec<Vec<i64>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::place::Block);
     let mut kept: Vec<Vec<LgSexp>> = nikaia_std::block::List::from_array_in([vec![]], nikaia_std::block::place::Block);
     let mut asserted = 0;
@@ -1048,7 +1058,7 @@ pub(crate) fn sv_smtlib_script_euf(source: &str) -> SvSmtRead {
         if head == "check-sat" || head == "exit" { break; }
         if sv_smtlib_skipped(&head) { continue; }
         if n == 3 && head == "declare-const" && lg_is_atom(&items, 1) {
-            match reader.declare_sorted(&lg_unquoted(&lg_atom_at(&items, 1)), unsafe { nikaia_std::proven::read(&items, (2) as usize) }) {
+            match reader.declare_sorted(lg_unquoted(&lg_atom_at(&items, 1)), unsafe { nikaia_std::proven::read(&items, (2) as usize) }) {
                 None => { },
                 Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
             }
@@ -1067,7 +1077,7 @@ pub(crate) fn sv_smtlib_script_euf(source: &str) -> SvSmtRead {
             continue;
         }
         if n == 4 && head == "declare-fun" && lg_is_atom(&items, 1) && lg_is_empty_list(&items, 2) {
-            match reader.declare_sorted(&lg_unquoted(&lg_atom_at(&items, 1)), unsafe { nikaia_std::proven::read(&items, (3) as usize) }) {
+            match reader.declare_sorted(lg_unquoted(&lg_atom_at(&items, 1)), unsafe { nikaia_std::proven::read(&items, (3) as usize) }) {
                 None => { },
                 Some(ref why) => { return SvSmtRead::Failed(why.clone()); },
             }
@@ -1147,7 +1157,7 @@ pub(crate) fn sv_smtlib_script_euf(source: &str) -> SvSmtRead {
         bv.defs = reader.bv_defs.copy_owned();
         for level in kept.iter() { for a in level.iter() { bv.assertions.push(a.clone()); } }
     }
-    SvSmtRead::Script(LgScript { arena: reader.arena, assertions }, SvSorts { reals: reader.reals, nl: reader.nl, bv, apps: reader.apps, unames: reader.unames })
+    SvSmtRead::Script(LgScript { arena: reader.arena, assertions }, SvSorts { reals: reader.reals, nl: reader.nl, bv, apps: reader.apps, unames: reader.unames, arrays: reader.arrays })
 }
 
 pub(crate) fn sv_read_why_text(why: &SvReadWhy) -> String {

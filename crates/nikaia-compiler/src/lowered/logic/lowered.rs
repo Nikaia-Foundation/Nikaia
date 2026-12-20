@@ -136,6 +136,17 @@ mod solver_terms_lowered {
 pub use solver_terms_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_array_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_array.rs");
+}
+#[allow(unused_imports)]
+pub use sv_array_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_ask_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -542,6 +553,10 @@ pub mod solver_terms {
     #[allow(unused_imports)]
     pub use super::{SolverTerm};
 }
+pub mod sv_array {
+    #[allow(unused_imports)]
+    pub use super::{SvArraySort};
+}
 pub mod sv_ask {
     #[allow(unused_imports)]
     pub use super::{SV_ASK_COMPARE, SV_ASK_COUNT, sv_count, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
@@ -668,6 +683,7 @@ pub mod term_text {
 /// name, as `nikaia test --std` runs them.
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
+    all.extend(sv_array_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_bv_eval_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_check_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_check_euf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -729,4 +745,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d41a94de35b65709b6899861059908801f4c13095716f286d73a8d8c64fb4073";
+pub const LOWERED_DIGEST: &str = "8ed50a4970f7b33a1e352d466c8e92669ea0405483acd08258c2346de168af38";

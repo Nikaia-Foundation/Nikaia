@@ -245,6 +245,7 @@ pub(crate) struct SvPair {
 pub(crate) struct SvEufRun {
     pub(crate) run: SvEngineRun,
     pub(crate) pairs: Vec<SvPair>,
+    pub(crate) lemmas: Vec<SvArrLemma>,
     pub(crate) why: &'static str,
 }
 
@@ -294,22 +295,33 @@ pub(crate) fn sv_euf_split(apps: &[SvUfTerm], model: &LgModel) -> Vec<SvPair> {
 pub(crate) fn sv_pair(x: String, y: String) -> SvPair { SvPair { x, y } }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sv_euf_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>) -> Option<SvEufRun> {
+pub(crate) fn sv_euf_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, arrays: &collections::BTreeMap<String, SvArraySort>) -> Option<SvEufRun> {
     let mut pairs: Vec<SvPair> = vec![];
+    let mut lemmas: Vec<SvArrLemma> = vec![];
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut work: i64 = 0;
     for _ in 0..sv_euf_rounds() {
         let mut scratch = arena.clone();
-        let all = match sv_euf_facts(&mut scratch, facts, &pairs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let run = match sv_smt_engine_euf(&scratch, &all, goal, budget, nikaia_std::block::Text::from(theory.to_string()), reals, &nikaia_std::block::Text::from(settings.to_string()), apps, unames) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let ar = match sv_array_facts(&mut scratch, facts, &lemmas, apps, arrays, unames) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let all = match sv_euf_facts(&mut scratch, &ar.facts, &pairs) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let run = match sv_smt_engine_euf(&scratch, &all, goal, budget, nikaia_std::block::Text::from(theory.to_string()), reals, &nikaia_std::block::Text::from(settings.to_string()), &ar.apps, &ar.unames) { Some(__nikaia_value) => __nikaia_value, None => return None };
         work += run.work;
         let model = match run.driven {
             SvDriven::Answer(LgAnswer::Refuted { ref model }) => model.clone(),
-            _ => { return Some(SvEufRun { run: sv_nl_worked(&run, work), pairs, why: "" }); },
+            _ => { return Some(SvEufRun { run: sv_nl_worked(&run, work), pairs, lemmas, why: "" }); },
         };
-        if lg_verify_model(arena, facts, goal, &model) && sv_uf_terms_hold(apps, &model) { return Some(SvEufRun { run: sv_nl_worked(&run, work), pairs, why: "" }); }
+        let scan = sv_array_scan(&ar.apps, arrays, &model);
+        if lg_verify_model(arena, facts, goal, &model) && sv_uf_terms_hold(&ar.apps, &model) && scan.ok { return Some(SvEufRun { run: sv_nl_worked(&run, work), pairs, lemmas, why: "" }); }
         let mut added = 0;
-        for p in sv_euf_split(apps, &model) {
+        for l in scan.lemmas.iter() {
+            let key = format!("{} {} {}", l.kind, l.x, l.y);
+            if !seen.contains(nikaia_std::index::as_text(&key)) && !seen.contains(nikaia_std::index::as_text(&(format!("{} {} {}", l.kind, l.y, l.x)))) {
+                seen.insert(key);
+                lemmas.push(l.clone());
+                added += 1;
+            }
+        }
+        for p in sv_euf_split(&ar.apps, &model) {
             let key = format!("{} {}", p.x, p.y);
             if !seen.contains(nikaia_std::index::as_text(&key)) && !seen.contains(nikaia_std::index::as_text(&(format!("{} {}", p.y, p.x)))) {
                 seen.insert(key);
@@ -319,7 +331,7 @@ pub(crate) fn sv_euf_engine(arena: &TermArena, facts: &[i64], goal: i64, budget:
         }
         if added == 0 { break; }
     }
-    Some(SvEufRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), pairs, why: "budget" })
+    Some(SvEufRun { run: sv_engine_unknown(LgUnknown::NoContradiction, work), pairs, lemmas, why: "budget" })
 }
 
 pub(crate) fn sv_uf_test_lines(files: &[(String, String)]) -> String {

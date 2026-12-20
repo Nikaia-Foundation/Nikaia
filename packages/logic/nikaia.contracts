@@ -135,6 +135,21 @@ panics = false
 touches = []
 signature = "(ref self) -> String"
 
+[fn."SvArrFacts::app"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["func: borrowed", "name: borrowed"]
+signature = "(ref self, func: String, name: String) -> SvUfTerm?"
+
+[fn."SvArrFacts::select_at"]
+sync = "inferred"
+keeps = ["b", "j"]
+panics = true
+touches = []
+views = ["sort: borrowed"]
+signature = "(ref mut self, keep b: String, keep j: String, sort: ref SvArraySort) -> String"
+
 [fn."SvAssumes::assumed"]
 sync = "inferred"
 panics = true
@@ -2100,6 +2115,57 @@ touches = []
 views = ["sexp: borrowed", "fun: borrowed", "args: borrowed"]
 signature = "(ref mut self, sexp: ref LgSexp, keep name: String, fun: ref SvUfun, args: ref Vec[SvVal]) -> SvGot"
 
+[fn."SvSmtReader::array_app"]
+sync = "inferred"
+keeps = ["columns", "func"]
+panics = true
+touches = []
+signature = "(ref mut self, keep func: String, keep columns: Vec[String], declared: bool) -> String"
+
+[fn."SvSmtReader::array_arg_column"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["v: borrowed"]
+signature = "(ref mut self, v: ref SvVal) -> String?"
+
+[fn."SvSmtReader::array_arg_why"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["sexp: borrowed", "v: borrowed", "sort: borrowed"]
+signature = "(ref self, sexp: ref LgSexp, v: ref SvVal, sort: String) -> SvReadWhy?"
+
+[fn."SvSmtReader::array_column"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["a: borrowed"]
+signature = "(ref self, a: ref SvLin) -> String?"
+
+[fn."SvSmtReader::array_operation"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed", "op: borrowed", "args: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, op: String, args: ref Vec[SvVal]) -> SvGot"
+
+[fn."SvSmtReader::array_sort_of"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["a: borrowed"]
+signature = "(ref self, a: ref SvLin) -> SvArraySort?"
+
+[fn."SvSmtReader::array_sort_ok"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["s: borrowed"]
+signature = "(ref self, s: String) -> bool"
+
 [fn."SvSmtReader::atom"]
 sync = "inferred"
 panics = true
@@ -2218,6 +2284,15 @@ touches = []
 views = ["name: borrowed", "sort: borrowed"]
 signature = "(ref mut self, name: String, sort: String) -> SvReadWhy?"
 
+[fn."SvSmtReader::declare_array"]
+sync = "inferred"
+keeps = ["name"]
+panics = true
+places = true
+touches = []
+views = ["sort: borrowed"]
+signature = "(ref mut self, keep name: String, sort: ref LgSexp) -> SvReadWhy?"
+
 [fn."SvSmtReader::declare_bv"]
 sync = "inferred"
 panics = true
@@ -2236,11 +2311,12 @@ signature = "(ref mut self, command: ref LgSexp, items: ref Vec[LgSexp]) -> SvRe
 
 [fn."SvSmtReader::declare_sorted"]
 sync = "inferred"
+keeps = ["name"]
 panics = true
 places = true
 touches = []
-views = ["name: borrowed", "sort: borrowed"]
-signature = "(ref mut self, name: String, sort: ref LgSexp) -> SvReadWhy?"
+views = ["sort: borrowed"]
+signature = "(ref mut self, keep name: String, sort: ref LgSexp) -> SvReadWhy?"
 
 [fn."SvSmtReader::define"]
 sync = "inferred"
@@ -2316,6 +2392,13 @@ places = true
 touches = []
 views = ["sexp: borrowed", "items: borrowed"]
 signature = "(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot"
+
+[fn."SvSmtReader::ite_array"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(ref self, a: ref SvLin, b: ref SvLin) -> SvArraySort?"
 
 [fn."SvSmtReader::let_term"]
 sync = "inferred"
@@ -4118,6 +4201,61 @@ touches = []
 views = ["parts: borrowed"]
 signature = "(parts: ref Vec[i64], base: i64) -> Vec[i64]"
 
+[fn."sv_arr_find"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["parent: borrowed"]
+signature = "(parent: ref collections::BTreeMap[i64, i64], x: i64) -> i64"
+
+[fn."sv_arr_select"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."sv_arr_store"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."sv_arr_union"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut parent: collections::BTreeMap[i64, i64], x: i64, y: i64)"
+
+[fn."sv_arr_value"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["model: borrowed", "name: borrowed"]
+signature = "(model: ref LgModel, name: String) -> i64"
+
+[fn."sv_array_facts"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["facts: borrowed", "lemmas: borrowed", "apps: borrowed", "arrays: borrowed", "unames: borrowed"]
+signature = "(mut arena: TermArena, facts: ref Vec[i64], lemmas: ref Vec[SvArrLemma], apps: ref Vec[SvUfTerm], arrays: ref collections::BTreeMap[String, SvArraySort], unames: ref collections::BTreeSet[String]) -> SvArrFacts?"
+
+[fn."sv_array_holds"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["apps: borrowed", "arrays: borrowed", "model: borrowed"]
+signature = "(apps: ref Vec[SvUfTerm], arrays: ref collections::BTreeMap[String, SvArraySort], model: ref LgModel) -> bool"
+
+[fn."sv_array_scan"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["apps: borrowed", "arrays: borrowed", "model: borrowed"]
+signature = "(apps: ref Vec[SvUfTerm], arrays: ref collections::BTreeMap[String, SvArraySort], model: ref LgModel) -> SvArrScan"
+
 [fn."sv_ask"]
 pub = true
 sync = true
@@ -5212,8 +5350,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "apps: borrowed", "unames: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, theory: String, reals: ref collections::BTreeSet[String], settings: String, apps: ref Vec[SvUfTerm], unames: ref collections::BTreeSet[String]) -> SvEufRun?"
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "apps: borrowed", "unames: borrowed", "arrays: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, theory: String, reals: ref collections::BTreeSet[String], settings: String, apps: ref Vec[SvUfTerm], unames: ref collections::BTreeSet[String], arrays: ref collections::BTreeMap[String, SvArraySort]) -> SvEufRun?"
 
 [fn."sv_euf_facts"]
 sync = "inferred"
@@ -5235,8 +5373,8 @@ locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
-views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "apps: borrowed", "unames: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, status: String, theory: String, reals: ref collections::BTreeSet[String], settings: ref String, apps: ref Vec[SvUfTerm], unames: ref collections::BTreeSet[String]) -> String"
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "status: borrowed", "theory: borrowed", "reals: borrowed", "settings: borrowed", "apps: borrowed", "unames: borrowed", "arrays: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, status: String, theory: String, reals: ref collections::BTreeSet[String], settings: ref String, apps: ref Vec[SvUfTerm], unames: ref collections::BTreeSet[String], arrays: ref collections::BTreeMap[String, SvArraySort]) -> String"
 
 [fn."sv_euf_rounds"]
 sync = "inferred"
@@ -8602,6 +8740,37 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvArrAt"]
+fields = ["x: i64", "parent: collections::BTreeMap[i64, i64]", "known: collections::BTreeMap[i64, i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvArrFacts"]
+fields = ["facts: Vec[i64]", "apps: Vec[SvUfTerm]", "unames: collections::BTreeSet[String]", "made: i64"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvArrLemma"]
+fields = ["kind: ref String", "x: String", "y: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvArrScan"]
+fields = ["ok: bool", "lemmas: Vec[SvArrLemma]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvArraySort"]
+pub = true
+fields = ["index: String", "element: String"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvAsserted"]
 pub = true
 fields = ["bound: SvBound", "src: SvSrc"]
@@ -8811,7 +8980,7 @@ equates = true
 hashes = true
 
 [type."SvEufRun"]
-fields = ["run: SvEngineRun", "pairs: Vec[SvPair]", "why: ref String"]
+fields = ["run: SvEngineRun", "pairs: Vec[SvPair]", "lemmas: Vec[SvArrLemma]", "why: ref String"]
 compares = true
 equates = true
 hashes = true
@@ -9234,7 +9403,7 @@ equates = true
 hashes = true
 
 [type."SvSmtReader"]
-fields = ["arena: TermArena", "ints: collections::BTreeSet[String]", "reals: collections::BTreeSet[String]", "bools: collections::BTreeSet[String]", "bound_names: Vec[String]", "bound_values: Vec[SvVal]", "defined: collections::BTreeMap[String, SvVal]", "funs: collections::BTreeMap[String, SvFun]", "side: Vec[i64]", "fresh: i64", "ites: collections::BTreeMap[String, SvIte]", "folds: collections::BTreeMap[String, i64]", "made: collections::BTreeMap[String, i64]", "nl: Vec[SvNl]", "nl_names: collections::BTreeMap[String, String]", "depth: i64", "bvs: collections::BTreeMap[String, Vec[i64]]", "bv_gates: i64", "bv_read: bool", "bv_defs: Vec[LgSexp]", "sorts: collections::BTreeSet[String]", "ufuns: collections::BTreeMap[String, SvUfun]", "unames: collections::BTreeSet[String]", "apps: Vec[SvUfTerm]"]
+fields = ["arena: TermArena", "ints: collections::BTreeSet[String]", "reals: collections::BTreeSet[String]", "bools: collections::BTreeSet[String]", "bound_names: Vec[String]", "bound_values: Vec[SvVal]", "defined: collections::BTreeMap[String, SvVal]", "funs: collections::BTreeMap[String, SvFun]", "side: Vec[i64]", "fresh: i64", "ites: collections::BTreeMap[String, SvIte]", "folds: collections::BTreeMap[String, i64]", "made: collections::BTreeMap[String, i64]", "nl: Vec[SvNl]", "nl_names: collections::BTreeMap[String, String]", "depth: i64", "bvs: collections::BTreeMap[String, Vec[i64]]", "bv_gates: i64", "bv_read: bool", "bv_defs: Vec[LgSexp]", "sorts: collections::BTreeSet[String]", "ufuns: collections::BTreeMap[String, SvUfun]", "unames: collections::BTreeSet[String]", "apps: Vec[SvUfTerm]", "arrays: collections::BTreeMap[String, SvArraySort]"]
 compares = true
 equates = true
 hashes = true
@@ -9256,7 +9425,7 @@ hashes = true
 
 [type."SvSorts"]
 pub = true
-fields = ["reals: collections::BTreeSet[String]", "nl: Vec[SvNl]", "bv: SvBvKept", "apps: Vec[SvUfTerm]", "unames: collections::BTreeSet[String]"]
+fields = ["reals: collections::BTreeSet[String]", "nl: Vec[SvNl]", "bv: SvBvKept", "apps: Vec[SvUfTerm]", "unames: collections::BTreeSet[String]", "arrays: collections::BTreeMap[String, SvArraySort]"]
 compares = true
 equates = true
 hashes = true
