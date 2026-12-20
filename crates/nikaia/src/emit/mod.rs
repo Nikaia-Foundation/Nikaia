@@ -44,15 +44,11 @@ use crate::refused;
 /// here ([`default_target`]).
 pub use nikaia_compiler::emit_build::Target;
 
-/// **The machine this compiler is running on.** The compiler is a native
-/// program, so the triple it was built for (`build.rs`) is the machine it
-/// runs on: `x86_64-linux` on a Linux PC, `aarch64-linux-android` on a
-/// phone, `aarch64-apple-darwin` on a Mac.
-///
-/// `None` only for a triple Rust's target list does not know: a build
-/// there has to name its target.
+/// **The machine this compiler is running on**: `host.nika`, which reads
+/// the triple `build.rs` fixed through `build_env` (ADR-host-primitives-v1
+/// D1). `None` only for a triple Rust's target list does not know.
 pub fn host_target() -> Option<Target> {
-    Target::parse(env!("NIKAIA_HOST_TRIPLE")).ok()
+    crate::host::host_target()
 }
 
 /// The target a build without `--target` is for: the host, or `x86_64-linux`

@@ -23,6 +23,63 @@ touches = []
 throws = ["anyhow::Error"]
 signature = "(input: ref String) -> parser::Parsed"
 
+# **The values `build.rs` fixes** (ADR-host-primitives-v1 D1, #4181 m1):
+# one accessor each, `env!` inside, reviewed against `src/build_env.rs`.
+
+# The triple this compiler is built for: the machine it runs on.
+[fn."build_env::host_triple"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# `rustc --version` of the toolchain that built this compiler, or `unknown`.
+[fn."build_env::rustc_version"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The `rustc` Cargo built this compiler with.
+[fn."build_env::rustc"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The fingerprint `build.rs` takes of the sources that decide the output.
+[fn."build_env::compiler_fingerprint"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The workspace's `winnow` dependency, as one inline-table line.
+[fn."build_env::runtime_winnow"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The workspace's `winnow-grammar` dependency, as one inline-table line.
+[fn."build_env::runtime_winnow_grammar"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
 # **The build cache, `orchestrator::cache`** (#4181 m6): a crate of its own
 # that `crates/nikaia` links, reached from its Nikaia by the crate's name,
 # reviewed against `crates/orchestrator/src/cache.rs`.

@@ -1,0 +1,13 @@
+use compiler
+
+/// **The machine this compiler is running on.** The compiler is a native
+/// program, so the triple it was built for (`build.rs`, read through
+/// `build_env`, ADR-host-primitives-v1 D1) is the machine it runs on:
+/// `x86_64-linux` on a Linux PC, `aarch64-linux-android` on a phone,
+/// `aarch64-apple-darwin` on a Mac.
+///
+/// `null` only for a triple Rust's target list does not know: a build
+/// there has to name its target.
+pub fn host_target() -> compiler::Target? sync {
+	return compiler::Target::parse(build_env::host_triple()) catch { null }
+}

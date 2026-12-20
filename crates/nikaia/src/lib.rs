@@ -28,6 +28,7 @@ pub mod ast;
 pub(crate) mod baton;
 pub mod bounds;
 pub mod bounds_report;
+pub mod build_env;
 pub mod build_eval_host;
 pub mod cexport;
 pub mod check;
