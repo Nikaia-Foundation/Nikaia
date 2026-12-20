@@ -782,12 +782,16 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
             nikaia_std::hash::sha256_hex(printed.as_bytes()).to_text()
         });
         let file = self.files[here as usize];
+        // **The level and the target's architecture** (ADR-371 D6): each
+        // architecture's baseline is the empty level, so without the
+        // architecture an aarch64 build read an x86-64 build's `target::has`.
         let level = CPU_LEVEL
             .lock()
             .map(|held| held.clone())
             .unwrap_or_default();
+        let arch = cpu_arch();
         format!(
-            "{sources}\n{here}\n{bound}\n{}\n{}\n{}\n{}\n{}\n{}\n{stamp}\n{level}",
+            "{sources}\n{here}\n{bound}\n{}\n{}\n{}\n{}\n{}\n{}\n{stamp}\n{level}\n{arch}",
             named_print(file, value),
             named_print(file, ty),
             self.bounds.steps,
@@ -1145,12 +1149,7 @@ impl ComptimeBundleHost for BundleHost {
     }
 
     fn cpu_arch(&self) -> String {
-        CPU_ARCH
-            .lock()
-            .ok()
-            .map(|held| held.clone())
-            .filter(|held| !held.is_empty())
-            .unwrap_or_else(|| std::env::consts::ARCH.to_text())
+        cpu_arch()
     }
 
     fn not_built(&self, key: &str) -> Option<String> {
@@ -1209,6 +1208,16 @@ static CPU_LEVEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()
 /// the first part of its triple: the table the level is read in. Empty for
 /// this machine's.
 static CPU_ARCH: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The architecture `CPU_ARCH` names, this machine's where it is empty.
+fn cpu_arch() -> String {
+    CPU_ARCH
+        .lock()
+        .ok()
+        .map(|held| held.clone())
+        .filter(|held| !held.is_empty())
+        .unwrap_or_else(|| std::env::consts::ARCH.to_text())
+}
 
 /// The lowering that follows builds for the CPU level `key` of the target
 /// `triple`.
