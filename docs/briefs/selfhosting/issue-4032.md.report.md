@@ -1,0 +1,21 @@
+Result: partial
+Files: tools/grammar_move/.gitignore tools/grammar_move/nikaia.toml tools/grammar_move/nikaia.contracts tools/grammar_move/nikaia.derived tools/grammar_move/nikaia.lock tools/grammar_move/nikaia.proofs tools/grammar_move/src/main.nika tools/grammar_move/src/types.nika tools/grammar_move/src/actions.nika tools/grammar_move/src/patterns.nika tests/compiler/tests/grammar_move_reproduces_the_moved_rules.nika tests/compiler/tests/grammar_move_reproduces_the_moved_rules.stdout
+Commit: tools/grammar_move: write the Rust grammar! block in parser_grammar.nika's syntax
+Body: New package tools/grammar_move reads crates/nikaia/src/parser/mod.rs with the parser_generator port and writes each rule as parser_grammar.nika syntax (patterns rule for rule; mechanical actions translated; an untranslatable action is named on stderr and kept as a `// rust:` comment); `--new GRAMMAR RUST` prints only the rules GRAMMAR lacks, `--compare GRAMMAR RUST` the rules that differ. Over today's block: 95 of the 139 hand rules the same, 16 differ, 28 are hand-only helpers; 16 explained: WSE COMMENT BLOCK_COMMENT BLOCK_INNER async_before_fn stateless by design (ADR-grammar-syntax-v1 D3, D18); promise_after_the_type code_param type_ref use hand helpers; path_segment type_name DIGITS build text where the Rust interns; generic_param generic_bound generic_bound_one generic_bound_tail type_ref RESERVED_C are stale by hand (the Rust grammar gained type_projection, bound_type_args, KW_IMMUTABLE since the move).
+Part: #4032
+Tests: grammar_move_reproduces_the_moved_rules (new, --both-settings, passes: prints the 16 differing rules and the 95/16/28/139 summary); pre-push green (badges the driver's)
+Gate: green
+Deviation: items 3 and 4 not built in this run: about 340 Rust rules still to place in parser_grammar.nika, about 53 untranslated actions by hand (15 parser-state calls, 8 `let [a, b]` array patterns, 8 unwrap_or_default of tuples, 4 `if let`, 3 closures, 2 turbofish, matches!, an `as`), the 6 stale hand rules to update, and the AST-equality test over tests/compiler/tests and crates/nikaia-compiler/src
+Found: NK1343 ICE, views lowering: `struct Ex { text: String, loose: bool }` `fn ex(t: String) -> Ex { return Ex { text: t, loose: false } }` `fn expr(i: i64) -> (Ex, i64) { return (ex(f"x{i}"), i + 1) }` `fn main() throws { let mut k = 0; while k < 3 { let (e, next) = expr(k); println(e.text); k = next } }` (one statement per line, in a fresh package, target/fast/nikaia run at HEAD) gives NK1343 at `let mut k = 0` "can't call method `hold` on ambiguous numeric type `{integer}`" and at `k = next` "no method named `hold` found for type `i64`"; it should print x0 x1 x2 (check accepts it, NK1343's own help says it is a bug); `fn ex(keep t: String)` prints x0 x1 x2, the loop-free `let (e, next) = expr(0)` works; suspected: the view-hold lowering of a destructured tuple applies `.hold` to the i64 element too (settle with the lowered Rust of the probe)
+Needs: none
+Changelog: none (a tool, no language change; the supervisor may list "grammar_move: a tool writes the Rust grammar! block as parser_grammar.nika rules")
+Issue: meets I1-I13; its 124-rule figure is 139 today, and 6 hand rules are stale against the Rust block, which item 3 should update rather than reproduce
+Comment: #4032 tools/grammar_move built and tested (items 1-2): `nikaia run tools/grammar_move -- crates/nikaia/src/parser/mod.rs` writes every rule, `-- --new crates/nikaia-compiler/src/parser_grammar.nika crates/nikaia/src/parser/mod.rs` only the missing ones; left: place them (item 3, ~53 actions by hand) and the AST-equality test (item 4)
+Friction: the views ICE above cost about 10 turns (check passed, the build failed only at run); worked through with `keep` params, which the tool's Ex helpers mean anyway
+Reviewed: 81eff3e68bc4fb5eb75ba20c700371c367122c1257cab4699cda85f7d6a8356b
+Pushed: local 839324fb628cb3ffc26664281593bf1fd356563a
+Disk freed: tools/grammar_move/target 7.5M; target/nikaia-project-tests 1.3G kept, / 41G free, no new cache entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhgjRw4muv7VDzhwED8
+Supervisor: 2026-12-19: auto-accepted (Result/Deviation as written)
