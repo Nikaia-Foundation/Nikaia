@@ -158,15 +158,14 @@ impl SvEufIndex {
 		return at
 	}
 
-	/// Joins the classes of classes `x` and `y` of the index; the classes
-	/// of the index in the smaller one, whose applications have a new key,
-	/// or none where they were one.
-	fn merge(ref mut self, x: i64, y: i64) -> Vec[i64] {
+	/// Joins the classes of classes `x` and `y` of the index and queues on
+	/// `queue` the applications with an argument in the smaller one, whose
+	/// key changed; none where they were one.
+	fn merge(ref mut self, x: i64, y: i64, mut queue: Vec[i64]) {
 		let rx = self.find(x)
 		let ry = self.find(y)
-		let mut moved: Vec[i64] = []
 		if rx == ry {
-			return moved
+			return
 		}
 		let mut small = rx
 		let mut big = ry
@@ -174,11 +173,14 @@ impl SvEufIndex {
 			small = ry
 			big = rx
 		}
-		moved.push(small)
-		let mut at = self.ring[small]
-		while at != small {
-			moved.push(at)
+		let mut at = small
+		let mut more = true
+		while more {
+			for a in self.uses[at] {
+				queue.push(a)
+			}
 			at = self.ring[at]
+			more = at != small
 		}
 		self.up[small] = big
 		self.size[big] = self.size[big] + self.size[small]
@@ -186,7 +188,6 @@ impl SvEufIndex {
 		self.ring[small] = self.ring[big]
 		self.ring[big] = after_small
 		self.undo.push(small)
-		return moved
 	}
 
 	/// The class of column `c` now, or in the index where `base`.
@@ -226,9 +227,9 @@ impl SvEufIndex {
 	/// The application of the index whose key over its classes is `app`'s
 	/// key now, or `-1`. Its classes are then all still classes of their
 	/// own, so that is its key now too.
-	fn known(ref self, apps: ref Vec[SvApp], app: ref SvApp) -> i64 {
+	fn known(ref self, apps: ref Vec[SvApp], app: ref SvApp, h: i64) -> i64 {
 		let n = self.keys.len()
-		let mut s = self.hash(app, false) % n
+		let mut s = h % n
 		while self.keys[s] != -1 {
 			if self.same(app, apps[self.keys[s]], true) {
 				return self.keys[s]
@@ -242,12 +243,11 @@ impl SvEufIndex {
 	/// `i`'s, or `-1` after signing `i`. An entry of `i` itself, signed by
 	/// a key it no longer has, is passed over: it is signed again by its
 	/// key now.
-	fn sign(ref mut self, apps: ref Vec[SvApp], i: i64) -> i64 {
+	fn sign(ref mut self, apps: ref Vec[SvApp], i: i64, h: i64) -> i64 {
 		if (self.signed.len() + 1) * 2 > self.seen.len() {
 			self.grow()
 		}
 		let n = self.seen.len()
-		let h = self.hash(apps[i], false)
 		let mut s = h % n
 		while self.seen[s] != -1 {
 			if self.seen[s] != i && self.same(apps[i], apps[self.seen[s]], false) {
@@ -438,11 +438,7 @@ fn sv_euf_index(apps: ref Vec[SvApp], columns: u32) -> SvEufIndex {
 /// the applications whose key changed: those with an argument in the
 /// smaller class.
 fn sv_euf_join(mut index: SvEufIndex, mut queue: Vec[i64], x: i64, y: i64) {
-	for r in index.merge(index.root[x], index.root[y]) {
-		for a in index.uses[r] {
-			queue.push(a)
-		}
-	}
+	index.merge(index.root[x], index.root[y], queue)
 }
 
 /// Pushes the negated equality `l` on the index's stack and closes the
@@ -463,9 +459,10 @@ fn sv_euf_close(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], mut index: SvEufIn
 	while at < queue.len() {
 		let i = queue[at]
 		at = at + 1
-		let mut other = index.sign(apps, i)
+		let h = index.hash(apps[i], false)
+		let mut other = index.sign(apps, i, h)
 		if other == -1 {
-			other = index.known(apps, apps[i])
+			other = index.known(apps, apps[i], h)
 		}
 		if other != -1 {
 			sv_euf_join(index, queue, apps[i].col as i64, apps[other].col as i64)
@@ -486,7 +483,10 @@ fn sv_euf_close(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], mut index: SvEufIn
 /// set of equalities is the same in any order, so the index keeps the
 /// closure of the last clause's negated equalities, each closed before the
 /// next: a clause takes off the stack from the first one it lacks and
-/// joins only those it adds (#4367).
+/// joins only those it adds (#4367). It stops at the first of them after
+/// which an equality of the clause holds: the stack is then still the
+/// closure of its negated equalities, each of the clause, and the next
+/// clause pays only for the ones it needs (#4387).
 fn sv_check_euf(
 	atoms: ref Vec[SvAtom],
 	apps: ref Vec[SvApp],
@@ -526,26 +526,59 @@ fn sv_check_euf(
 	while depth < index.held.len() && adds.contains(index.held[depth]) {
 		depth = depth + 1
 	}
-	index.back(depth)
+	// Those taken off that the clause names go back first, in their order
+	// on the stack: the next clauses likely keep them too (#4387).
+	let mut order: Vec[u32] = []
+	let mut k = depth
+	while k < index.held.len() {
+		if adds.contains(index.held[k]) {
+			order.push(index.held[k])
+		}
+		k = k + 1
+	}
 	for l in adds {
-		if !index.held.contains(l) {
-			sv_euf_close(atoms, apps, index, l)
+		if !order.contains(l) {
+			order.push(l)
 		}
 	}
-	let mut out = "no equality of the clause follows by congruence from its negated ones"
+	index.back(depth)
+	let mut goals: Vec[i64] = []
 	for l in lits {
 		if l % 2 == 0 {
 			match sv_euf_sides(atoms, (l / 2) as i64) {
 				null => {},
 				(x, y) => {
-					if index.find(index.root[x as i64]) == index.find(index.root[y as i64]) {
-						out = ""
-					}
+					goals.push(x as i64)
+					goals.push(y as i64)
 				},
 			}
 		}
 	}
-	return out
+	if sv_euf_reached(index, goals) {
+		return ""
+	}
+	for l in order {
+		if !index.held.contains(l) {
+			sv_euf_close(atoms, apps, index, l)
+			if sv_euf_reached(index, goals) {
+				return ""
+			}
+		}
+	}
+	return "no equality of the clause follows by congruence from its negated ones"
+}
+
+/// Whether one pair of columns of `goals`, taken two by two, is in one
+/// class of `index` now.
+fn sv_euf_reached(index: ref SvEufIndex, goals: ref Vec[i64]) -> bool {
+	let mut k: i64 = 0
+	while k + 1 < goals.len() {
+		if index.find(index.root[goals[k]]) == index.find(index.root[goals[k + 1]]) {
+			return true
+		}
+		k = k + 2
+	}
+	return false
 }
 
 // --- Tests: clauses by congruence accepted, ones that do not follow
@@ -729,7 +762,7 @@ test "the table of a clause grows past its first size" {
 	let mut signs: Vec[i64] = []
 	let mut at: i64 = 0
 	while at < twins.len() {
-		signs.push(probe.sign(twins, at))
+		signs.push(probe.sign(twins, at, probe.hash(twins[at], false)))
 		at = at + 1
 	}
 	assert(probe.seen.len() > 16)
@@ -773,6 +806,37 @@ test "a chain of clauses keeps only the closure of the equalities each names" {
 	assert(out.join(" ") == "holds refused holds holds refused refused holds")
 }
 
+test "a clause stops at the first of its equalities after which it holds" {
+	// `x0 = x1` alone gives `f(x0) = f(x1)`: the clause leaves `x1 = x2`
+	// off the stack, and a later clause that needs it joins it then; one
+	// that `x1 = x2` alone does not give is still refused (#4387).
+	let atoms = [
+		sv_euf_test_eq(0, 1),
+		sv_euf_test_eq(1, 2),
+		sv_euf_test_eq(3, 5),
+		sv_euf_test_eq(4, 5),
+		sv_euf_test_eq(3, 4),
+	]
+	let apps = [
+		SvApp { col: 3, func: 0, args: [0] },
+		SvApp { col: 4, func: 0, args: [1] },
+		SvApp { col: 5, func: 0, args: [2] },
+	]
+	let mut index = sv_euf_index(apps, 6)
+	let mut out: Vec[String] = []
+	let clauses = [
+		[sv_lit(0, true), sv_lit(1, true), sv_lit(4, false)],
+		[sv_lit(0, true), sv_lit(1, true), sv_lit(2, false)],
+		[sv_lit(1, true), sv_lit(0, true), sv_lit(3, false)],
+		[sv_lit(1, true), sv_lit(4, false)],
+	]
+	for c in clauses {
+		let why = sv_check_euf(atoms, apps, index, 6, c)
+		out.push(f"{if why == "" { "holds" } else { "refused" }} {index.held.len()}")
+	}
+	assert(out.join(", ") == "holds 1, holds 2, holds 2, refused 1")
+}
+
 test "an application signed again passes over its own entry" {
 	// A queued application whose own entry lies on its probe answered
 	// itself and was not signed by its key now, so an equal one met later
@@ -780,9 +844,9 @@ test "an application signed again passes over its own entry" {
 	// application finds it.
 	let apps = [SvApp { col: 2, func: 0, args: [0] }, SvApp { col: 3, func: 0, args: [0] }]
 	let mut index = sv_euf_index(apps, 4)
-	let first = index.sign(apps, 0)
-	let again = index.sign(apps, 0)
-	let equal = index.sign(apps, 1)
+	let first = index.sign(apps, 0, index.hash(apps[0], false))
+	let again = index.sign(apps, 0, index.hash(apps[0], false))
+	let equal = index.sign(apps, 1, index.hash(apps[1], false))
 	assert(first == -1)
 	assert(again == -1)
 	assert(equal == 0)
