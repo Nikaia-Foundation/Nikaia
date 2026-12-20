@@ -11,11 +11,11 @@
 //
 // Known: `=`, `distinct`, `ite`, the Boolean connectives, the bitwise
 // operations, `bvcomp`, `concat`, `extract`, the extensions, `repeat`, the
-// rotations, `bvadd`, `bvneg`, `bvsub` and the unsigned and signed
-// orderings. A model an assertion fails on is refused (`wrong`, never
-// `sat`); a term the evaluator does not know (an operation of a later step,
-// a number sort) leaves the model unchecked, which the rod answers
-// `unknown`.
+// rotations, `bvadd`, `bvneg`, `bvsub`, `bvmul`, `bvudiv`, `bvurem`,
+// `bvsdiv`, `bvsrem`, `bvsmod` and the unsigned and signed orderings. A
+// model an assertion fails on is refused (`wrong`, never `sat`); a term the
+// evaluator does not know (an operation of a later step, a number sort)
+// leaves the model unchecked, which the rod answers `unknown`.
 
 use std::bigint
 use std::collections
@@ -571,6 +571,57 @@ fn sv_bv_eval_words(op: String, words: ref Vec[SvWord]) -> SvWv? {
 			?? return null
 		return SvWv::Word(SvWord { width: w, value: low })
 	}
+	// `bvmul` the product modulo `2^w`; `bvudiv` and `bvurem` the integer
+	// quotient and remainder, all ones and `a` where `b = 0` (SMT-LIB).
+	if op == "bvmul" && n >= 2 {
+		let mut product = bigint::BigInt::of(1)
+		for word in words {
+			product = product.mul(word.value)
+		}
+		let (_, low) = product.div_rem(modulus) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
+	if (op == "bvudiv" || op == "bvurem") && n == 2 {
+		if words[1].value.sign() == 0 {
+			let value = if op == "bvudiv" { modulus.sub(bigint::BigInt::of(1)) } else {
+				words[0].value.clone()
+			}
+			return SvWv::Word(SvWord { width: w, value: value })
+		}
+		let (q, r) = words[0].value.div_rem(words[1].value) ?? return null
+		return SvWv::Word(SvWord { width: w, value: if op == "bvudiv" { q } else { r } })
+	}
+	// The signed forms on the two's complement values `s` and `t`: the
+	// quotient rounded toward zero, the remainder `s - t·q` with the sign of
+	// `s`, `bvsmod` that remainder plus `t` where it is non-zero and its sign
+	// is not that of `t`; where `t = 0` the quotient is `-1` for `s >= 0`
+	// and `1` below, the remainders `s`. Each reduced modulo `2^w`.
+	if (op == "bvsdiv" || op == "bvsrem" || op == "bvsmod") && n == 2 {
+		let s = sv_bv_eval_signed(words[0])
+		let t = sv_bv_eval_signed(words[1])
+		let exact = if t.sign() == 0 {
+			if op != "bvsdiv" {
+				s
+			} else if s.sign() < 0 {
+				bigint::BigInt::of(1)
+			} else {
+				bigint::BigInt::of(-1)
+			}
+		} else {
+			let (m, _) = s.abs().div_rem(t.abs()) ?? return null
+			let q = if s.sign() * t.sign() < 0 { m.neg() } else { m.clone() }
+			let r = s.sub(t.mul(q))
+			if op == "bvsdiv" {
+				q.clone()
+			} else if op == "bvsrem" || r.sign() == 0 || r.sign() == t.sign() {
+				r
+			} else {
+				r.add(t)
+			}
+		}
+		let (_, low) = exact.add(modulus).div_rem(modulus) ?? return null
+		return SvWv::Word(SvWord { width: w, value: low })
+	}
 	// The orderings on the values: unsigned as they are, signed as two's
 	// complement (`a - 2^w` where `a >= 2^(w-1)`).
 	let unsigned = op == "bvult" || op == "bvule" || op == "bvugt" || op == "bvuge"
@@ -707,8 +758,21 @@ fn sv_bv_eval_test_read(w: i64, body: String) -> (LgScript, SvBvKept)? {
 
 // How many of the assignments of `x`, `y` and `b` at width `w` the
 // blasted assertions and the words judge alike; `-1` where unread.
+// The fresh bits of a division (its quotient and remainder, D4) are
+// existential: the blasted assertions hold where some value of them makes
+// them hold, which is tried on each.
 fn sv_bv_eval_test_agree(w: i64, body: String) -> i64 {
 	let (script, kept) = sv_bv_eval_test_read(w, body) ?? return -1
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for a in script.assertions {
+		script.arena.variables(a, names)
+	}
+	let mut fresh: Vec[String] = []
+	for name in names {
+		if name.starts_with("|sv!|p:|div:") {
+			fresh.push(name.clone())
+		}
+	}
 	let mut agree = 0
 	let total = 1 << (2 * w + 1)
 	for code in 0..<total {
@@ -718,11 +782,24 @@ fn sv_bv_eval_test_agree(w: i64, body: String) -> i64 {
 			values.insert(f"|sv!|p:y#{i}", (code >> (w + i)) % 2)
 		}
 		values.insert("|sv!|b:b", (code >> (2 * w)) % 2)
-		let mut blasted = true
-		for a in script.assertions {
-			let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
-			let holds = lg_bool_known(script.arena, a, values, known) ?? return -1
-			blasted = blasted && holds
+		let mut blasted = false
+		for choice in 0..<(1 << fresh.len()) {
+			for at in 0..<fresh.len() {
+				values.insert(fresh[at].clone(), (choice >> at) % 2)
+			}
+			let mut holds_all = true
+			for a in script.assertions {
+				let mut known: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+				let holds = lg_bool_known(script.arena, a, values, known) ?? return -1
+				holds_all = holds_all && holds
+				if !holds_all {
+					break
+				}
+			}
+			if holds_all {
+				blasted = true
+				break
+			}
 		}
 		let words = sv_bv_model_holds(kept, values) ?? return -1
 		if words == blasted {
@@ -833,6 +910,38 @@ test "the unsigned and signed comparators agree with the words on every assignme
 				assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
 			}
 		}
+	}
+}
+
+test "the multiplier agrees with the words on every assignment" {
+	for w in 1..<5 {
+		for body in [
+			"(assert (= (bvmul x y) (_ bv2 @W)))\n",
+			"(assert (= (bvmul x y x) (ite b y (_ bv1 @W))))\n",
+			"(assert (distinct (bvmul x (_ bv3 @W)) (bvadd x x x)))\n",
+			"(assert (= (bvmul x (bvneg y)) (bvneg (bvmul y x))))\n",
+		] {
+			assert(sv_bv_eval_test_agree(w, body.replace("@W", f"{w}")) == (1 << (2 * w + 1)))
+		}
+	}
+}
+
+test "the unsigned and signed divisions agree with the words on every assignment" {
+	for w in 1..<5 {
+		for op in ["bvudiv", "bvurem", "bvsdiv", "bvsrem", "bvsmod"] {
+			for body in [
+				"(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n",
+				"(assert (distinct (@OP x y) y))\n",
+				"(assert (= (@OP x (_ bv0 @W)) y))\n",
+			] {
+				let text = body.replace("@OP", op).replace("@W", f"{w}")
+				assert(sv_bv_eval_test_agree(w, text) == (1 << (2 * w + 1)))
+			}
+		}
+		// `bvudiv` and `bvurem` of the same words share one quotient and
+		// remainder.
+		let shared = "(assert (= (bvadd (bvmul (bvudiv x y) y) (bvurem x y)) x))\n"
+		assert(sv_bv_eval_test_agree(w, shared) == (1 << (2 * w + 1)))
 	}
 }
 
