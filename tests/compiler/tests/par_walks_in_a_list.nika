@@ -1,0 +1,30 @@
+// Walks on every core with different lambdas joined in one list, an `if`
+// or a `match` run (#2606): each is its place in nested `Either`s, since
+// two lambdas are two Rust types and rayon's walks are no trait object.
+fn main() throws {
+	let xs = [1, 2, 3]
+	let ws = [xs.par_iter().map(fn(x) { x * 2 }), xs.par_iter().map(fn(x) { x + 1 })]
+	for v in ws.drain() {
+		println(f"{v.count()}")
+	}
+	let ys: Vec[i64] = [1, 2, 3]
+	let three = [
+		ys.par_iter().filter(fn(x) { x > 1 }),
+		ys.par_iter().map(fn(x) { x - 1 }).filter(fn(x) { x > 0 }),
+		ys.par_iter().filter(fn(x) { x < 3 }),
+	]
+	for v in three.drain() {
+		println(f"{v.sum()}")
+	}
+	let picked = if ys.len() > 2 {
+		ys.par_iter().map(fn(x) { x * 3 })
+	} else {
+		ys.par_iter().map(fn(x) { x })
+	}
+	println(f"{picked.sum()}")
+	let matched = match ys.len() {
+		3 => ys.par_iter().map(fn(x) { x * 4 }),
+		else => ys.par_iter().map(fn(x) { x * 5 }),
+	}
+	println(f"{matched.sum()}")
+}

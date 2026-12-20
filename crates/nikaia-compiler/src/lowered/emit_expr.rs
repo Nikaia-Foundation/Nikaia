@@ -64,10 +64,12 @@ impl EmitState {
         }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
-            out.push(nikaia_std::index::or(variant.as_deref(), || ""));
+            let named = nikaia_std::index::or(variant, || "".into());
+            out.push(&named);
             out.push("(");
             self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
             out.push(")");
+            for _ in named.split('(').skip(1) { out.push(")"); }
             return Ok(());
         }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
