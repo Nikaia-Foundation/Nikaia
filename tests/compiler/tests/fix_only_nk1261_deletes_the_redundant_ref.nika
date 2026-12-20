@@ -1,0 +1,35 @@
+// #4269: `nikaia fix --only NK1261` deletes the `ref` of a `ref String` the
+// warning names, read off the source: on a parameter, an optional one and a
+// field. A `let` is left alone, since its help asks the author to choose
+// (#1388), and its warning stays.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let file = f"{tmp.path().to_text()}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"fn first(s: ref String, t: ref String?) -> bool {\n\treturn s.is_empty() && t == null\n}\n\nstruct Held {\n\tname: ref String,\n}\n\nfn main() throws {\n\tlet x: ref String = \"a\"\n\tprintln(f\"{first(x, null)}\")\n}\n",
+	)
+	let fixed = process::run(nikaia, ["fix", "--only", "NK1261", file.clone()])
+	print(f"{fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::run(nikaia, ["check", file])
+	for line in checked.stderr.lines() {
+		if line.starts_with("warning") {
+			println(line)
+		}
+	}
+}

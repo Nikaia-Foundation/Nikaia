@@ -77,15 +77,24 @@
 // before may hold what is not so, `y` where the walk only proves more.
 // Nothing of those staged: the line says `walk-version skipped`.
 //
+// `warnings` (#4361, owner, 2026-12-20: no new code brings in a warning),
+// when a staged path is a `.nika` file, counts the Nikaia warnings of the
+// trees those files belong to in the copy (`scripts/warnings.nika`, run with
+// the compiler that runs this script; a compiler `.nika` staged counts its
+// package by `lower-std --findings`, a few minutes) and is red where a file
+// and code has more than `docs/warnings.baseline` says, naming each warning.
+// Nothing of those staged: the line says `warnings skipped`.
+//
 // `--since REV` judges the paths changed between REV and what is staged
 // (`git diff --cached --name-only REV`) instead of the staged ones, for
-// `lowered-digest`, `derived`, `page-examples`, `expectations` and
-// `area-tests`: on the
+// `lowered-digest`, `derived`, `page-examples`, `expectations`,
+// `area-tests` and `warnings`: on the
 // merge commit of a hand push nothing is staged (`--since origin/develop`).
 //
 // `--only NAME,NAME` runs only the named checks after `index` (the names of
 // their lines: `fmt`, `adr-refs`, `badges`, `version`, `lowered-digest`,
-// `derived`, `page-examples`, `expectations`, `area-tests`, `walk-version`);
+// `derived`, `page-examples`, `expectations`, `area-tests`, `walk-version`,
+// `warnings`);
 // the others print nothing and
 // fail nothing.
 // For the tests of one check (pre_push_generated.nika runs `lowered-digest`
@@ -501,6 +510,29 @@ fn pre_push_in_slot(args: Vec[String]) throws {
     process::exit(ran.code)
 }
 
+// The Nikaia warnings of the trees the staged `.nika` files belong to,
+// counted in the copy against its census (scripts/warnings.nika, #4361).
+fn warnings(copy: String, staged: ref Vec[String]) -> bool throws {
+    let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
+    for line in staged {
+        if line.ends_with(".nika") && process::is_operand(line) { args.push(line.clone()) }
+    }
+    if args.len() == 3 {
+        println("warnings skipped")
+        return true
+    }
+    let exe = env::current_exe()?.display() ?? "nikaia"
+    let out = process::run(exe, args; dir: copy, env: [("NIKAIA_CACHE_LIMIT", "2G")])
+    if out.code == 0 {
+        println(out.stdout.lines().next() ?? "warnings green")
+        return true
+    }
+    println("warnings red")
+    println(out.stdout.trim_end())
+    println(out.stderr.trim_end())
+    return false
+}
+
 // Whether a path is one of the walk's files (ADR-prover-loops-v1 D19).
 fn walk_file(path: String) -> bool {
     if path == "crates/nikaia/src/bounds.rs" { return true }
@@ -608,6 +640,9 @@ fn main() throws {
         }
         if all || only.contains("walk-version") {
             ok = walk_version(staged, since) && ok
+        }
+        if all || only.contains("warnings") {
+            ok = warnings(copy, staged) && ok
         }
     }
     if !ok { process::exit(1) }

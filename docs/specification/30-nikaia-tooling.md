@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1796 (Draft)
-**Date:** 2026-12-19
+**Version:** 0.0.1797 (Draft)
+**Date:** 2026-12-20
 
 ---
 
@@ -47,6 +47,8 @@ Four commands take a single `.nika` file:
 * `nikaia explain <file>.nika`: reads `rustc --error-format=json` on stdin and reports each message against the `.nika` source instead of the emitted Rust.
 
 A file inside a project is a file of that project: the nearest `nikaia.toml` above it decides its `[build]` settings and its dependencies, exactly as `nikaia build` reads them. A file outside any project is standalone. It has the default settings and the command-line switches, and no dependencies.
+
+**Warnings denied.** `--deny-warnings` on `nikaia build`, `run`, `test`, `check` and `lower-std` makes every warning of the checker (each code of 14.2 marked a warning) an error, as `-D warnings` does for Rust: the warning keeps its code, its text and its help, gains a note naming the switch, and the run fails with the tally of a refused program. The switch sets the environment variable `NIKAIA_DENY_WARNINGS=1` for the run and every run it starts, so a build's nested compiler and a test's own `nikaia` deny warnings too; the variable alone does the same. `nikaia test` does not deny the warnings of a test program whose standard error a `NAME.stderr` or `NAME.stops` pins (14.1), since that file names every warning its build says, and it runs each test program, and each report check, without the variable. A cached build or lowering that warned is built again under the switch, so nothing it would refuse is replayed.
 
 **Backends.** `nikaia build`, `nikaia run` and `nikaia lower` compile through the `rust` backend. It is the only code generator, and it is part of every installation. `nikaia interpret` runs a program instead of producing one. There is no `--backend` switch: each command says which job is asked.
 
