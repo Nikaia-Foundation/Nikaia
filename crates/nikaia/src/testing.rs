@@ -53,7 +53,41 @@ pub mod contracts {
     }
 
     pub mod send {
-        pub use crate::contracts::send::{Crossing, Destination, crossing, held_across_a_pause};
+        pub use nikaia_compiler::threads::{Crossing, Going as Destination};
+        use nikaia_std::block::names::{String, Vec};
+
+        /// Whether a value of this type may cross into `into` (ADR-024):
+        /// `threads.nika`'s `crossing`, through the two ledgers.
+        pub fn crossing(
+            ty: &nikaia_compiler::ty::Ty,
+            own: &crate::contracts::Ledger,
+            library: &crate::contracts::Ledger,
+            into: Destination,
+        ) -> Crossing {
+            nikaia_compiler::threads::crossing(
+                ty,
+                &nikaia_compiler::threads::Walking { own, library, into },
+            )
+        }
+
+        /// The names bound before a pause and named after it:
+        /// `threads.nika`'s `held_across_a_pause`, at the tests' offsets.
+        pub fn held_across_a_pause(
+            bound: &[(String, usize)],
+            pauses: &[usize],
+            named: &std::collections::BTreeMap<String, usize>,
+        ) -> std::collections::BTreeSet<String> {
+            let bound: Vec<(String, i64)> = bound
+                .iter()
+                .map(|(name, at)| (name.clone(), *at as i64))
+                .collect();
+            let pauses: Vec<i64> = pauses.iter().map(|at| *at as i64).collect();
+            let named = named
+                .iter()
+                .map(|(name, at)| (name.clone(), *at as i64))
+                .collect();
+            nikaia_compiler::threads::held_across_a_pause(&bound, &pauses, &named)
+        }
     }
 
     pub mod sharing {

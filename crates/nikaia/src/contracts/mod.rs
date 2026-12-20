@@ -27,10 +27,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // compiler that infers more will write a different name there, and `--locked`
 // will say so rather than quietly accepting the weaker answer.
 
-pub mod keeps;
-pub mod maps;
 pub mod panics;
-pub mod send;
 pub mod trust;
 
 use std::cell::RefCell;
@@ -567,7 +564,7 @@ pub const PARSE_ERROR: &str = "ParseError";
 ///
 /// A name rather than four spellings of it, because three analyses have to
 /// agree on it: the loop below writes the signature, `ledger_columns.nika`'s `tether_infer` writes
-/// the state of the views a parse hands back, and [`keeps::infer`] says whether
+/// the state of the views a parse hands back, and [`keeps_infer`](crate::ledger_columns::keeps_infer) says whether
 /// the entry keeps it. A column that names a position no signature has is a
 /// column nobody can read.
 pub const INPUT: &str = "input";
@@ -794,7 +791,7 @@ struct InferHost<'a> {
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
     stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
     noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,
-    column: RefCell<Option<keeps::Column>>,
+    column: RefCell<Option<nikaia_compiler::keeps::KeepsColumn>>,
     /// Whether `check_units` checks the units on every core (#1277).
     parallel: bool,
     /// Whether each pass's end and time go to stderr (`lower-std`'s run).
@@ -1020,7 +1017,12 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_keeps(&self, ledger: &mut Ledger) {
         let column = self.timed("keeps", || {
-            keeps::infer(ledger, self.units, self.library, &self.resolved.borrow())
+            crate::ledger_columns::keeps_infer(
+                ledger,
+                self.units,
+                self.library,
+                &self.resolved.borrow(),
+            )
         });
         *self.column.borrow_mut() = Some(column);
     }
@@ -1032,7 +1034,9 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
     }
 
     fn infer_maps(&self, ledger: &mut Ledger) {
-        self.timed("maps", || maps::infer(ledger, self.units));
+        self.timed("maps", || {
+            crate::ledger_columns::maps_infer(ledger, self.units)
+        });
     }
 
     fn infer_locks(&self, ledger: &mut Ledger) {

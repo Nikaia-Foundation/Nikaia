@@ -493,7 +493,7 @@ pub(crate) fn keep_marks_callee_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn keep_marks_sites<H: KeepsHost>(findings: &mut Vec<CheckFinding>, kept_by_calls: &collections::BTreeMap<i64, (String, String)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], here: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, host: &H) {
+pub fn keep_marks_sites(findings: &mut Vec<CheckFinding>, kept_by_calls: &collections::BTreeMap<i64, (String, String)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], here: i64, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl FnMut(i64, &Expr) -> Vec<Expr>) {
     if kept_by_calls.is_empty() { return; }
     for finding in findings.iter_mut() {
         if (*finding).code != "NK1102" { continue; }
@@ -510,7 +510,7 @@ pub fn keep_marks_sites<H: KeepsHost>(findings: &mut Vec<CheckFinding>, kept_by_
             let site = match keep_marks_keeping_site(view, &callee.item, (match callee.target.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }).as_deref(), &parameter, own, library, &indexes, resolved, &mut |e| { host.holes(at_unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => break };
+            }).as_deref(), &parameter, own, library, &indexes, resolved, &mut |e| { holes_of(at_unit, e) }) { Some(__nikaia_value) => __nikaia_value, None => break };
             let mut notes: Vec<String> = vec![];
             let mut first = true;
             notes.reserve((*finding).notes.iter().size_hint().0); for note in (*finding).notes.iter() {

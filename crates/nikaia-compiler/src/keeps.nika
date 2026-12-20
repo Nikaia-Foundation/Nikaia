@@ -3184,12 +3184,6 @@ fn hands_on_a_bound_tail(
 // D17): each function's own evidence from the walk above, the edges between a
 // trait's methods and its impls, and then the least fixpoint (`kept_by`).
 
-/// What the compiler does for the walk: the holes of a literal are read from
-/// a unit's source, which the compiler holds.
-pub trait KeepsHost {
-	fn holes(ref self, unit: i64, expr: ref Expr) -> Vec[Expr] sync
-}
-
 /// **What the impls of trait methods keep on their own evidence** (ADR-277
 /// D17), for the build to say.
 pub struct KeepsColumn {
@@ -3405,12 +3399,12 @@ fn no_uses() -> Uses {
 /// answer does not depend on the order the source declared things in - which
 /// it must not, because Part III 13.5 makes this file a pure function of
 /// (source, toolchain) and `--locked` compares it byte for byte.
-pub fn keeps_infer[H: KeepsHost](
+pub fn keeps_infer(
 	mut ledger: Ledger,
 	units: ref Vec[ParsedView],
 	library: ref Ledger,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
-	host: ref H,
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 ) -> KeepsColumn {
 	// The two ledgers by a method's name (#727): the walk adds no function,
 	// so neither index goes stale.
@@ -3448,7 +3442,7 @@ pub fn keeps_infer[H: KeepsHost](
 						library,
 						indexes,
 						resolved,
-						fn(e) { host.holes(unit, e) },
+						fn(e) { holes_of(unit, e) },
 					)
 						?? continue
 					if !found.counted.is_empty() {
@@ -3471,7 +3465,7 @@ pub fn keeps_infer[H: KeepsHost](
 							library,
 							indexes,
 							resolved,
-							fn(e) { host.holes(unit, e) },
+							fn(e) { holes_of(unit, e) },
 						)
 							?? continue
 						if trait_name != null {
@@ -3653,7 +3647,7 @@ pub fn keeps_infer[H: KeepsHost](
 		library,
 		indexes,
 		resolved,
-		host,
+		holes_of,
 	)
 	for (name, parameters) in kept {
 		if ledger.functions.contains_key(name) {
@@ -3704,7 +3698,7 @@ pub fn keeps_infer[H: KeepsHost](
 	keeps_by_value(ledger, units, library)
 	keeps_copies_whole(ledger, units)
 	keeps_copies_run(ledger, units)
-	keeps_held_whole(ledger, units, library, indexes, resolved, host, graph)
+	keeps_held_whole(ledger, units, library, indexes, resolved, holes_of, graph)
 	return column
 }
 
@@ -3715,13 +3709,13 @@ pub fn keeps_infer[H: KeepsHost](
 /// reads its argument again hands over a copy. Asked only of a parameter
 /// the body keeps on its own evidence, a free function's or an inherent
 /// method's: a trait's entry keeps what any impl keeps.
-fn keeps_held_whole[H: KeepsHost](
+fn keeps_held_whole(
 	mut ledger: Ledger,
 	units: ref Vec[ParsedView],
 	library: ref Ledger,
 	indexes: KeepsIndexes,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
-	host: ref H,
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 	graph: ref collections::BTreeMap[String, Uses],
 ) {
 	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
@@ -3740,7 +3734,7 @@ fn keeps_held_whole[H: KeepsHost](
 						library,
 						indexes,
 						resolved,
-						fn(e) { host.holes(unit, e) },
+						fn(e) { holes_of(unit, e) },
 						graph,
 					)
 					if !held.is_empty() {
@@ -3767,7 +3761,7 @@ fn keeps_held_whole[H: KeepsHost](
 							library,
 							indexes,
 							resolved,
-							fn(e) { host.holes(unit, e) },
+							fn(e) { holes_of(unit, e) },
 							graph,
 						)
 						if !held.is_empty() {
@@ -4391,7 +4385,7 @@ fn add_impl(
 /// it the column itself), against the library's column; a position it keeps
 /// that the column runs is `NK1264`, at the first statement whose prefix of the
 /// body keeps it.
-fn keeps_the_impls_own[H: KeepsHost](
+fn keeps_the_impls_own(
 	units: ref Vec[ParsedView],
 	rows: ref Vec[KeepsImplRow],
 	graph: ref collections::BTreeMap[String, Uses],
@@ -4399,7 +4393,7 @@ fn keeps_the_impls_own[H: KeepsHost](
 	library: ref Ledger,
 	indexes: KeepsIndexes,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
-	host: ref H,
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 ) -> KeepsColumn {
 	let mut column = KeepsColumn { beyond: [], keepers: collections::BTreeMap() }
 	for row in rows {
@@ -4470,7 +4464,7 @@ fn keeps_the_impls_own[H: KeepsHost](
 						library,
 						indexes,
 						resolved,
-						fn(e) { host.holes(row.unit, e) },
+						fn(e) { holes_of(row.unit, e) },
 					)
 					if !foreign {
 						add_keeper(

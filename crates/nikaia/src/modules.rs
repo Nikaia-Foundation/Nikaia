@@ -1121,7 +1121,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
             .filter(|u| u.package.as_deref() == Some(package))
             .map(|u| &u.parsed)
             .collect();
-        crate::contracts::maps::keyed_functions(&files, &self.program.contracts, package)
+        crate::ledger_columns::maps_keyed_functions(&files, &self.program.contracts, package)
     }
 
     fn own_names(&self) -> BTreeSet<String> {

@@ -22,6 +22,21 @@ pub fn touch_infer(
 	})
 }
 
+/// **Which parameters each function of the package keeps** (ADR-views-v5
+/// D2, ADR-277 D17): the walk and the least fixpoint are `keeps.nika`'s
+/// `keeps_infer`; what is here hands it each unit's view and holes.
+pub fn keeps_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) -> compiler::KeepsColumn {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	return compiler::keeps_infer(ledger, views, library, resolved, fn(unit, expr) {
+		return emit::literal_expressions(units[unit], expr)
+	})
+}
+
 /// **The free calls a lambda's body makes**, for the checker to remember
 /// with the function field it is stored in (ADR-230 D1).
 pub fn locks_free_calls(
@@ -654,4 +669,96 @@ pub fn finding_of(found: compiler::Finding) -> compiler::CheckFinding sync {
 		labels: found.labels,
 		edit: null,
 	}
+}
+/// **The maps' analysis of the package** (Part III 17.1, `contracts::maps`
+/// before #4183): `maps.nika`'s `mp_analyse`, against the seeds' tables read
+/// so far, for the private items a `pub` one reaches.
+pub fn maps_analyse_in(
+	units: ref Vec[ref Parsed],
+	tables: ref compiler::EmitSeedsTables,
+	reached: ref collections::BTreeSet[String],
+) -> Vec[compiler::MpFnMaps] {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let held = compiler::MpHeld { units: views }
+	return compiler::mp_analyse(held, reached, fn(unit, ty) {
+		return compiler::emit_seeds_key(units[unit].interner, ty, true)
+	}, fn(name) {
+		return tables.arity(name)
+	})
+}
+
+/// The positions in `from..<to` that start a group of their own and are no
+/// position of the `impl` type's parameters.
+fn maps_counted(shape: ref compiler::MpShape, from: i64, to: i64) -> i64 {
+	let mut counted = 0
+	for at in from..<to {
+		if shape.within[at] == null && shape.groups[at] == at {
+			counted += 1
+		}
+	}
+	return counted
+}
+
+/// Per `pub` function of the analysis its key, whether its `impl`'s own type
+/// is joined, and how many hidden parameters it declares and its parameters
+/// fix (what `emit_seeds_read` and `emit_seeds_fill_calls` read).
+pub fn maps_analysed(found: ref Vec[compiler::MpFnMaps]) -> Vec[(String, bool, i64, i64)] {
+	return found.iter().map(fn(each) {
+		let shape = each.shape
+		return (
+			each.key.clone(),
+			shape.conflict,
+			maps_counted(shape, shape.start, shape.groups.len()),
+			maps_counted(shape, shape.start, shape.start + shape.of_params),
+		)
+	}).collect()
+}
+
+/// **The seeds' tables of every file of every package in the build**, and
+/// the hidden parameters of each `pub` function by its ledger key; the
+/// reading is `emit_seeds.nika`'s, the maps' analysis this file's.
+pub fn maps_read_seeds(
+	units: ref Vec[ref Parsed],
+	described: ref Vec[String],
+) -> (compiler::EmitSeedsTables, collections::BTreeMap[String, compiler::MpShape]) {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let mut tables = compiler::emit_seeds_read(fn(read) {
+		return maps_analysed(maps_analyse_in(units, read, read.reached))
+	}, views, described)
+	let found = maps_analyse_in(units, tables, tables.reached)
+	let analysed = maps_analysed(found)
+	let mut shapes: collections::BTreeMap[String, compiler::MpShape] = collections::BTreeMap()
+	for each in found {
+		shapes.insert(each.key.clone(), each.shape.clone())
+	}
+	compiler::emit_seeds_fill_calls(tables, views, analysed)
+	return (tables, shapes)
+}
+
+/// The maps' analysis against every table, with no private item reached.
+fn maps_analyse(units: ref Vec[ref Parsed]) -> Vec[compiler::MpFnMaps] {
+	let (tables, _) = maps_read_seeds(units, Vec())
+	return maps_analyse_in(units, tables, collections::BTreeSet())
+}
+
+/// **Give every function the `maps` key its body earns** (Part III 17.1).
+pub fn maps_infer(mut ledger: compiler::Ledger, units: ref Vec[ref Parsed]) {
+	for found in maps_analyse(units) {
+		let mut contract = ledger.functions.get(found.key) ?? continue
+		contract.maps = found.lines
+	}
+}
+
+/// The keys of the functions whose maps are the keyed hash: the ledger
+/// says nothing of their maps, or names one `keyed`.
+pub fn maps_keyed_functions(
+	units: ref Vec[ref Parsed],
+	ledger: ref compiler::Ledger,
+	package: ref String,
+) -> Vec[String] {
+	let found = maps_analyse(units)
+	return found.iter().map(fn(each) { return each.key.clone() }).filter(fn(key) {
+		let contract = ledger.functions.get(f"{package}::{key}") ?? return true
+		return contract.maps.is_empty() || contract.maps.iter().any(fn(line) { return line.ends_with(": keyed") })
+	}).collect()
 }

@@ -100,11 +100,10 @@ struct MpPosition {
 }
 
 /// A field of a struct.
-/// The parsed units: the programs, and the words each one's names are
-/// interned in.
+/// The parsed units, each one's view: its items, and the words its names
+/// are interned in.
 pub struct MpHeld {
-	pub units: ref Vec[ref Program],
-	pub words: ref Vec[ref winnow_grammar::InternerContext],
+	pub units: ref Vec[ParsedView],
 }
 
 struct MpField {
@@ -128,12 +127,12 @@ fn mp_structs(held: ref MpHeld) -> collections::BTreeMap[String, MpStruct] {
 					let mut own: Vec[MpField] = []
 					for f in fields {
 						own.push(MpField {
-							name: held.words[u].resolve(f.name).clone(),
+							name: held.units[u].words.resolve(f.name).clone(),
 							ty: f.ty.clone(),
 						})
 					}
 					by_name.insert(
-						held.words[u].resolve(name).clone(),
+						held.units[u].words.resolve(name).clone(),
 						MpStruct { unit: u, fields: own },
 					)
 				},
@@ -190,7 +189,7 @@ fn mp_of(
 	if ty.code != null || depth > 6 {
 		return
 	}
-	let name = held.words[unit].resolve(ty.name).clone()
+	let name = held.units[unit].words.resolve(ty.name).clone()
 	if !ty.is_tuple && mp_is_map(name) {
 		let seed = key(unit, ty)
 		let within = mp_ordinal(g, at)
@@ -1616,7 +1615,7 @@ fn mp_lines(
 	let mut target_name: String = ""
 	if target != null {
 		let t = target ?? return null
-		target_name = mp_short(held.words[unit].resolve(t.name))
+		target_name = mp_short(held.units[unit].words.resolve(t.name))
 	}
 	let mut g = MpGather { target: target_name.clone(), nested: false, counters: [] }
 	let mut positions: Vec[MpPosition] = []
@@ -1654,7 +1653,7 @@ fn mp_lines(
 		names.insert(p.name.clone())
 	}
 	let mut b = MpBody {
-		words: held.words[unit],
+		words: held.units[unit].words,
 		params: names,
 		roots: collections::BTreeMap(),
 		root_name: [],
@@ -1874,7 +1873,7 @@ pub fn mp_analyse(
 					// Only a function `mp_pass` analyses is pending: a call to
 					// one it never reaches doubts, it does not join nothing (#3795).
 					if receiver == null {
-						let fname = held.words[u].resolve(name ?? continue).clone()
+						let fname = held.units[u].words.resolve(name ?? continue).clone()
 						if is_public || reached.contains(fname) {
 							pending.insert(fname)
 						}
@@ -1928,7 +1927,7 @@ fn mp_pass(
 					if receiver != null || name == null {
 						continue
 					}
-					let fname = held.words[u].resolve(name ?? continue).clone()
+					let fname = held.units[u].words.resolve(name ?? continue).clone()
 					// **A private function a `pub` one reaches** has the shape
 					// a `pub` one would (#3777, supervisor decision).
 					if !is_public && !reached.contains(fname) {
@@ -1937,7 +1936,7 @@ fn mp_pass(
 					let mut params: Vec[MpParam] = []
 					for a in args {
 						params.push(MpParam {
-							name: held.words[u].resolve(a.name).clone(),
+							name: held.units[u].words.resolve(a.name).clone(),
 							ty: a.ty.clone(),
 						})
 					}
@@ -1961,21 +1960,21 @@ fn mp_pass(
 					}
 				},
 				Item::Impl { target, methods, trait_name, .. } => {
-					let target_name = held.words[u].resolve(target.name).clone()
+					let target_name = held.units[u].words.resolve(target.name).clone()
 					for method in methods {
 						match method.node {
 							Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
 								if !is_public || name == null {
 									continue
 								}
-								let fname = f"{target_name}::{held.words[u].resolve(name ?? continue)}"
+								let fname = f"{target_name}::{held.units[u].words.resolve(name ?? continue)}"
 								let mut params: Vec[MpParam] = []
 								if receiver != null {
 									params.push(MpParam { name: mp_self(), ty: target.clone() })
 								}
 								for a in args {
 									params.push(MpParam {
-										name: held.words[u].resolve(a.name).clone(),
+										name: held.units[u].words.resolve(a.name).clone(),
 										ty: a.ty.clone(),
 									})
 								}

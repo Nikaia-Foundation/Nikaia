@@ -965,3 +965,33 @@ fn a_described_call_that_says_it_threads_is_asked_and_a_silent_one_is_not() {
         finding.notes
     );
 }
+
+/// `Ledger::empty()` against std's ledger, into a thread of ours.
+fn crossing_of(text: &str) -> Crossing {
+    let own = Ledger::empty();
+    let library = Ledger::parse(STD).expect("std ships a ledger");
+    send::crossing(&parse_ty(text), &own, &library, send::Destination::Ours)
+}
+
+#[test]
+fn a_library_type_whose_fields_are_rust_is_undecided() {
+    assert!(matches!(crossing_of("Mapped"), Crossing::Undecided { .. }));
+    assert!(matches!(crossing_of("Lines"), Crossing::Undecided { .. }));
+}
+
+#[test]
+fn nothing_but_a_lock_or_a_count_is_refused_at_either_destination() {
+    let own = Ledger::empty();
+    let library = Ledger::parse(STD).expect("std ships a ledger");
+    for into in [send::Destination::Ours, send::Destination::Foreign] {
+        for name in own.types.keys().chain(library.types.keys()) {
+            let answer = send::crossing(&a_named_ty(name.clone()), &own, &library, into);
+            assert!(
+                answer.refused_part().is_none()
+                    || ["Locked", "SharedMut", "Shared", "Pointer", "PointerMut"]
+                        .contains(&nikaia_compiler::check_types::type_last_segment(name).as_str()),
+                "`{name}` into {into:?}: {answer:?}"
+            );
+        }
+    }
+}

@@ -908,7 +908,9 @@ impl nikaia_compiler::project_check::ProjectCheckFinishing for Finishing<'_> {
                 library: &library_methods,
             },
             self.methods,
-            &crate::contracts::keeps::Host { units: &units },
+            &mut |unit: i64, expr: &Expr| {
+                crate::emit::literal_expressions(units[unit as usize], expr)
+            },
         );
     }
 
