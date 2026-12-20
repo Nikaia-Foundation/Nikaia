@@ -102,9 +102,7 @@ impl Command {
 	/// computes.
 	pub fn envs(self, pairs: Vec[(String, String)]) -> Command sync {
 		let mut next = self.clone()
-		for (name, value) in pairs {
-			next.env.push((name.clone(), value.clone()))
-		}
+		next.env.extend(pairs)
 		return next
 	}
 
@@ -112,9 +110,7 @@ impl Command {
 	/// list's order (D2, #4314).
 	pub fn env_removes(self, names: Vec[String]) -> Command sync {
 		let mut next = self.clone()
-		for name in names {
-			next.env_remove.push(name.clone())
-		}
+		next.env_remove.extend(names)
 		return next
 	}
 

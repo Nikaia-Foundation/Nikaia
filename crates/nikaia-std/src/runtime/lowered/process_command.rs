@@ -66,16 +66,16 @@ impl Command {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn envs(&self, pairs: &[(String, String)]) -> Command {
+    pub fn envs(&self, pairs: Vec<(String, String)>) -> Command {
         let mut next = self.clone();
-        for (name, value) in pairs.iter() { next.env.push((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(value.to_string()))); }
+        next.env.extend(pairs);
         next
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn env_removes(&self, names: &[String]) -> Command {
+    pub fn env_removes(&self, names: Vec<String>) -> Command {
         let mut next = self.clone();
-        for name in names.iter() { next.env_remove.push(nikaia_std::block::Text::from(name.to_string())); }
+        next.env_remove.extend(names);
         next
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
