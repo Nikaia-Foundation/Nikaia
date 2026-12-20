@@ -169,6 +169,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                 Ty::Fn { params: ref given, ref result, is_sync, can_throw, .. } => {
                     let result = nikaia_std::boxed::open(result);
                     check_core_ops_written_against(state, world, params, types, given, span);
+                    check_core_ops_lent_code(state, world, Some(&code), params, id);
                     let pauses: bool = !is_sync;
                     let fails: bool = can_throw;
                     state.a_lambda_hands_back_nothing(id, (result).as_ref());
