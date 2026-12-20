@@ -1,0 +1,13 @@
+1. **Most time:** Kani runs. The issue's probe ran as a contracted harness and was killed for lack of memory after 8m20s. Then the plain form wrote no harness at all, and two more test rewrites followed before it proved. The two runs over the existing Kani programs took about 10 more minutes.
+2. **Looked up:** two rules about which harness Kani mode writes. An `assert` on a parameter becomes `kani::requires`, so the harness is `proof_for_contract`. A function with no proved step gets no harness. I also had to find that the `any_vec` length (8) was tied to the bound (9), and where the Kani crate and `cbmc-args` sit in the user cache.
+3. **Checks run:** lower-std/build/lower-std cycle, the `kani_mode` filter with bless, the driver test with bless, the new test under both settings, `tools/kani.nika` on the new test with the new and the old binary, the seven existing Kani programs, and pre-push. Wasted: the 8m20s contracted run and a 2s run that found no harness. Clippy was skipped: only a lowered constant changed.
+4. **Brief change:** a test that "runs the plain `kani::proof` form" should get its snippet checked with `nikaia lower --kani` before it is written into the issue, and the issue should quote the harness line that comes out.
+5. **What the issue lacked:**
+   - `wrong I5`: the probe has a parameter `assert`, so its harness is `proof_for_contract`, not the plain form the issue's figures describe. That contracted form runs out of memory at bound 17.
+   - `knowledge: Core | Kani mode writes a harness only for a function with at least one proved operation, and a parameter assert makes it a contract harness.`
+   - `rules-gap`: the issue left open whether the D6 `Vec` length follows the bound as 17-1 or 17; I took 16.
+6. `Fact: Core | cargo-kani 0.68 is installed on the builder host, so the Kani driver tests run real Kani here and the cargo.sh stand-in does not apply; budget minutes per program.`
+   `Fact: Core | A contract harness (proof_for_contract with kani_thread_start) over a HashMap read exhausts 15 GB at unwind(17) (2026-12-20, f5cf178d), while the plain harness proves in 61 s.`
+7. `Fact: Kani | Key files: emit_function.nika (emit_kani_harness, emit_kani_argument, EMIT_KANI_UNWIND, EMIT_KANI_STUBS) and tools/kani.nika (report, field_limit, loop_bound); the emitted Rust is at ~/.cache/nikaia/test-places/<tag>/0-NAME/project/target/nikaia/gen/program_test/program_test.rs.`
+   `Fact: Kani | Measure with time nikaia run tools/kani.nika -- NAME --chunk 1; the map test proved in 1m01s at bound 17 and was refused in 30s at bound 9 (2026-12-20, f5cf178d).`
+   `Fact: Kani | The seven *_verified_by_kani / *_for_kani programs with 16-long Vec arguments proved in 7m08s plus 3m25s (2026-12-20, f5cf178d).`
