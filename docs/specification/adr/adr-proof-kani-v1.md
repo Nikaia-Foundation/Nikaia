@@ -226,6 +226,20 @@ task-block's own harnesses and its Miri tests keep checking the carving
 per allocation"). The program's bounds, the ones the prover removes, are
 checked more strictly than before.
 
+**Amendment 4 (supervisor, 2026-12-20, from #4328).** Amendment 3 refused a
+raised limit for the cost of one segment-sized object, not for a limit sized
+to small objects. A harness puts no block in place, so its allocations already
+come from the platform allocator, which Kani models as one object each. A
+small map table is still over 64 elements: the table for one entry is 96
+bytes. `nikaia build --kani` and the Kani run therefore pass a raised
+`--max-field-sensitivity-array-size`. The limit only says how precisely CBMC
+tracks an object, and below or above it the verdict is the same: it changes
+the cost, not what is checked, so nothing is assumed (D4). The value is the
+smallest power of two that lets the map harnesses end within the run's limit;
+the bare map probe ends at 128 in 19.4 s. Amendment 3 stands: it covers code
+that runs inside a block, where a segment is far over any such limit and an
+access past the end of a block would stay unseen.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
