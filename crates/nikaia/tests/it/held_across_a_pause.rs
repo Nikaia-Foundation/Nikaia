@@ -27,7 +27,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet};
 
 use nikaia::testing::contracts::send::held_across_a_pause;
-use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -182,7 +182,6 @@ fn a_call_nothing_describes_counts_as_a_pause() {
 #[test]
 fn nothing_may_not_cross_into_our_own_code_today() {
     use nikaia::testing::contracts::send::{Crossing, Destination, crossing};
-    use nikaia::testing::contracts::ty::Ty;
 
     let own = Ledger::blank();
     let library = Ledger::parse(STD).expect("std ships a ledger");
@@ -195,7 +194,7 @@ fn nothing_may_not_cross_into_our_own_code_today() {
         "SharedMut[i64]",
         "Locked[i64]",
     ] {
-        let ty = Ty::parse(text);
+        let ty = parse_ty(text);
         assert!(
             !matches!(
                 crossing(&ty, &own, &library, Destination::Ours),
@@ -210,7 +209,7 @@ fn nothing_may_not_cross_into_our_own_code_today() {
     // arm is reachable at all and the verdict is not simply stuck on `May`.
     assert!(matches!(
         crossing(
-            &Ty::parse("Locked[i64]"),
+            &parse_ty("Locked[i64]"),
             &own,
             &library,
             Destination::Foreign

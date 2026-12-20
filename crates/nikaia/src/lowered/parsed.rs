@@ -51,6 +51,9 @@ impl Parsed {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

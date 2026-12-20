@@ -199,14 +199,14 @@ pub fn crossing(ty: &Ty, own: &Ledger, library: &Ledger, into: Destination) -> C
 mod tests {
     use super::*;
     use crate::contracts::LedgerOps;
-    use crate::contracts::ty::TyOps;
+    use nikaia_compiler::ty::{a_named_ty, parse as parse_ty};
 
     // The rest of this module's tests moved to `tools/threads.nika` (ADR-294,
     // #125). These two read `std`'s own ledger, which only Rust parses.
     fn of(text: &str) -> Crossing {
         let own = Ledger::empty();
         let library = Ledger::parse(super::super::STD).expect("std ships a ledger");
-        crossing(&Ty::parse(text), &own, &library, Destination::Ours)
+        crossing(&parse_ty(text), &own, &library, Destination::Ours)
     }
 
     /// `std`'s own opaque types are undecided and not refused: their fields are
@@ -227,7 +227,7 @@ mod tests {
         let library = Ledger::parse(super::super::STD).expect("std ships a ledger");
         for into in [Destination::Ours, Destination::Foreign] {
             for name in own.types.keys().chain(library.types.keys()) {
-                let answer = crossing(&Ty::named(name.clone()), &own, &library, into);
+                let answer = crossing(&a_named_ty(name.clone()), &own, &library, into);
                 assert!(
                     answer.refused().is_none()
                         || ["Locked", "SharedMut", "Shared", "Pointer", "PointerMut"].contains(

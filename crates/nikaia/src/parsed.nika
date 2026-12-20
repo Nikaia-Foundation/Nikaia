@@ -123,6 +123,12 @@ impl Parsed {
 	pub fn unaliased(ref self, name: ref String) -> String sync {
 		return compiler::unaliased_in(self.aliases, name)
 	}
+
+	/// The type a declaration of this file names (`declared.nika`'s
+	/// `written_ty`), with the file's aliases.
+	pub fn written_ty(ref self, ty: ref compiler::Type) -> compiler::Ty sync {
+		return compiler::written_ty(self.interner, self.aliases, ty)
+	}
 }
 
 /// Whether `source` parses (#4182 probe).

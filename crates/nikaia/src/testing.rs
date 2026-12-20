@@ -39,9 +39,11 @@ pub mod comptime_run {
 
 pub mod contracts {
     pub use crate::contracts::{
-        FnContract, INFERENCE, Ledger, LedgerOps, Lock, Provenance, STD, Signature, SignatureOps,
-        Sync, SyncOps, TypeContract,
+        FnContract, INFERENCE, Ledger, LedgerOps, Lock, Provenance, STD, Signature, Sync,
+        TypeContract,
     };
+    pub use nikaia_compiler::contracts_core::{contracts_arguments, contracts_sync_from};
+    pub use nikaia_compiler::ledger::signature_of;
 
     pub mod order {
         pub use crate::contracts::order::{Accounted, accounted, operation, verdict};
@@ -74,7 +76,8 @@ pub mod contracts {
     }
 
     pub mod ty {
-        pub use crate::contracts::ty::{Ty, TyOps, bind};
+        pub use crate::contracts::ty::{Ty, bind};
+        pub use nikaia_compiler::ty::{a_named_ty, parse};
     }
 }
 

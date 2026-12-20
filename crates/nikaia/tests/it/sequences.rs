@@ -16,7 +16,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::contracts::ty::{self, Ty};
 use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::parser::parse_to_ast;
@@ -53,7 +53,7 @@ fn the_words_round_trip() {
         "Seq[HashMap[$K, $V]] sync",
         "Seq[($K, $V)] sync",
     ] {
-        let parsed = Ty::parse(written);
+        let parsed = parse_ty(written);
         assert!(
             matches!(parsed, Ty::Seq { .. }),
             "`{written}` is a sequence: {parsed:?}"
@@ -64,7 +64,7 @@ fn the_words_round_trip() {
     // **The bracket is matched and not found at the end**, which is what
     // `Seq[HashMap[$K, $V]] sync` above is for: the tail begins after the
     // sequence's own `]`.
-    let nested = Ty::parse("Seq[HashMap[$K, $V]] sync");
+    let nested = parse_ty("Seq[HashMap[$K, $V]] sync");
     let Ty::Seq { item, is_sync, .. } = &nested else {
         panic!("a sequence: {nested:?}");
     };
@@ -82,7 +82,7 @@ fn the_words_round_trip() {
 fn only_the_two_words_may_follow() {
     for written in ["Sequence[$T]", "Seq", "Seq[$T] of stuff", "Seqx[$T]"] {
         assert!(
-            !matches!(Ty::parse(written), Ty::Seq { .. }),
+            !matches!(parse_ty(written), Ty::Seq { .. }),
             "`{written}` is not a sequence"
         );
     }
@@ -97,8 +97,8 @@ fn only_the_two_words_may_follow() {
 fn a_sequence_binds_through_its_item() {
     let mut bound = std::collections::BTreeMap::new();
     ty::bind(
-        &Ty::parse("Seq[$T]"),
-        &Ty::parse("Seq[String] throws"),
+        &parse_ty("Seq[$T]"),
+        &parse_ty("Seq[String] throws"),
         &mut bound,
     );
     assert_eq!(bound.get("T").map(|t| t.text()), Some("String".to_text()));
@@ -106,11 +106,7 @@ fn a_sequence_binds_through_its_item() {
     // The two words are not compared: they are what a step may do, and an entry
     // writes the ones its own steps have rather than a demand on the receiver.
     let mut bound = std::collections::BTreeMap::new();
-    ty::bind(
-        &Ty::parse("Seq[$T]"),
-        &Ty::parse("Par[i64] sync"),
-        &mut bound,
-    );
+    ty::bind(&parse_ty("Seq[$T]"), &parse_ty("Par[i64] sync"), &mut bound);
     assert_eq!(bound.get("T").map(|t| t.text()), Some("i64".to_text()));
 }
 
@@ -712,22 +708,22 @@ fn a_walk_of_a_temporary_says_nothing() {
 /// is X*.
 #[test]
 fn a_sequence_fits_a_sequence() {
-    let seq = Ty::parse("Seq[String] throws");
+    let seq = parse_ty("Seq[String] throws");
     assert!(seq.fits(&seq), "a type fits itself");
     assert!(
-        Ty::parse("Seq[String] sync").fits(&Ty::parse("Seq[String]")),
+        parse_ty("Seq[String] sync").fits(&parse_ty("Seq[String]")),
         "steps that never pause go where pausing is allowed"
     );
     assert!(
-        !Ty::parse("Seq[String]").fits(&Ty::parse("Seq[String] sync")),
+        !parse_ty("Seq[String]").fits(&parse_ty("Seq[String] sync")),
         "and not the other way round"
     );
     assert!(
-        Ty::parse("Par[i64] sync").fits(&Ty::parse("Seq[i64] sync")),
+        parse_ty("Par[i64] sync").fits(&parse_ty("Seq[i64] sync")),
         "a `Par`'s surface is a `Seq`'s (D3)"
     );
     assert!(
-        !Ty::parse("Seq[i64] sync").fits(&Ty::parse("Par[i64] sync")),
+        !parse_ty("Seq[i64] sync").fits(&parse_ty("Par[i64] sync")),
         "and a `Seq` is not promised to run at once"
     );
 }

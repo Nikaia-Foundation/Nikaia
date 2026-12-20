@@ -60,18 +60,6 @@ pub use nikaia_compiler::ty::{
     Sync, Threads, TypeContract, VariantContract,
 };
 
-/// What stays Rust of [`Sync`]: the name a `sync` was taken from.
-pub trait SyncOps {
-    fn from(&self) -> Option<&str>;
-}
-
-impl SyncOps for Sync {
-    fn from(&self) -> Option<&str> {
-        // In Nikaia (`tools/contracts_core.nika`, #125).
-        nikaia_compiler::contracts_core::contracts_sync_from(self)
-    }
-}
-
 /// The contracts `std` ships, as the library ships them.
 ///
 /// Part III 13.5 has a consumer read a package's ledger from the package.
@@ -111,38 +99,6 @@ pub const INFERENCE: &str =
 /// type's `tethered` lists its places in the order the fields are written, and
 /// a reading package takes one lifetime per place from it.
 pub const VERSION: u32 = 4;
-
-/// What stays Rust of a variant's entry until its text moves (ADR-294 step
-/// (c)): reading one back. The declaration and `text` are `tools/ty.nika`'s.
-pub trait VariantOps {
-    fn parse(text: &str) -> VariantContract;
-}
-
-impl VariantOps for VariantContract {
-    fn parse(text: &str) -> VariantContract {
-        nikaia_compiler::ledger::variant_of(text)
-    }
-}
-
-/// What stays Rust of a [`Signature`] (ADR-294 step (b)): the parameters
-/// after the receiver, as a slice of the entry's own, and reading one back.
-/// The declaration, `text` and the rest are `tools/ty.nika`'s.
-pub trait SignatureOps: Sized {
-    fn arguments(&self) -> &[(String, ty::Ty)];
-    fn parse(text: &str) -> Result<Self>;
-}
-
-impl SignatureOps for Signature {
-    /// The arguments a *call* passes, which is the parameters after a receiver.
-    fn arguments(&self) -> &[(String, ty::Ty)] {
-        nikaia_compiler::contracts_core::contracts_arguments(self)
-    }
-
-    /// Read one back from the text above.
-    fn parse(text: &str) -> Result<Signature> {
-        nikaia_compiler::ledger::signature_of(text).map_err(|refusal| anyhow!("{refusal}"))
-    }
-}
 
 /// What the compiler does with a ledger: infer, absorb, render and read it
 /// back. The record is `tools/ty.nika`'s (ADR-294 D12); these stay Rust until

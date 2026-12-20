@@ -17,8 +17,7 @@
 //! parse, read back, fit, lower and are refused.
 
 use nikaia::testing::ast::Item;
-use nikaia::testing::contracts::ty::Ty;
-use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
@@ -101,7 +100,7 @@ fn the_ledger_carries_the_type_and_its_two_promises() {
         // closing parenthesis is counted rather than looked for at the end.
         "fn(fn(i64)) -> i64",
     ] {
-        assert_eq!(Ty::parse(written).text(), written);
+        assert_eq!(parse_ty(written).text(), written);
     }
 }
 
@@ -111,7 +110,7 @@ fn the_ledger_carries_the_type_and_its_two_promises() {
 /// declaration, made about somebody else's code.
 #[test]
 fn a_lambda_that_does_less_fits_a_type_that_allows_more() {
-    let fits = |a: &str, b: &str| Ty::parse(a).fits(&Ty::parse(b));
+    let fits = |a: &str, b: &str| parse_ty(a).fits(&parse_ty(b));
     assert!(
         fits("fn() sync", "fn()"),
         "never pausing goes where pausing is allowed"

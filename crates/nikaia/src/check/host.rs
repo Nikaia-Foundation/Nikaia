@@ -302,7 +302,7 @@ impl CheckHost for Host<'_> {
     }
 
     fn type_of(&self, ty: &crate::ast::Type) -> Ty {
-        Ty::from_ast(self.parsed, ty)
+        self.parsed.written_ty(ty)
     }
 
     fn constants_beside(&self) -> Vec<(String, Ty)> {
@@ -317,7 +317,7 @@ impl CheckHost for Host<'_> {
                 };
                 let declared = ty
                     .as_ref()
-                    .map(|ty| Ty::from_ast(other, ty))
+                    .map(|ty| other.written_ty(ty))
                     .unwrap_or(Ty::Unknown);
                 found.push((other.text(*name).to_text(), declared));
             }

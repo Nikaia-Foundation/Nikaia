@@ -50,7 +50,7 @@ use std::path::Path;
 use nikaia::testing::check::{self, Finding};
 use nikaia::testing::contracts::order;
 use nikaia::testing::contracts::send::{self, Crossing};
-use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::ty::{a_named_ty, parse as parse_ty};
 use nikaia::testing::contracts::{Ledger, LedgerOps, STD, ty::Ty};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -259,7 +259,7 @@ fn a_lock_goes_into_a_task_of_our_own() {
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
     assert_eq!(
         send::crossing(
-            &Ty::parse("SharedMut[i32]"),
+            &parse_ty("SharedMut[i32]"),
             &own,
             &library,
             send::Destination::Ours
@@ -670,7 +670,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     );
     assert_eq!(
         send::crossing(
-            &Ty::named("Args"),
+            &a_named_ty("Args".into()),
             &Ledger::empty(),
             &library,
             send::Destination::Ours
@@ -690,7 +690,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     .expect("the probe ledger parses");
     assert!(matches!(
         send::crossing(
-            &Ty::named("Args"),
+            &a_named_ty("Args".into()),
             &Ledger::empty(),
             &silent,
             send::Destination::Ours
@@ -716,15 +716,21 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
     };
 
     assert_eq!(
-        answer(&describing("crosses = true\n"), Ty::named("LocalHandle")),
+        answer(
+            &describing("crosses = true\n"),
+            a_named_ty("LocalHandle".into())
+        ),
         Crossing::May,
         "`true` is the claim it may, as it always was"
     );
     assert!(matches!(
-        answer(&describing(""), Ty::named("LocalHandle")),
+        answer(&describing(""), a_named_ty("LocalHandle".into())),
         Crossing::Undecided { .. }
     ));
-    let refused = answer(&describing("crosses = false\n"), Ty::named("LocalHandle"));
+    let refused = answer(
+        &describing("crosses = false\n"),
+        a_named_ty("LocalHandle".into()),
+    );
     assert!(
         matches!(&refused, Crossing::MayNot { part, .. } if part == "LocalHandle"),
         "`false` is the claim it may not, and names the type: {refused:#?}"
@@ -737,7 +743,7 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
     // crossable.
     let wrapped = answer(
         &describing("crosses = false\n"),
-        Ty::parse("LocalHandle[String]"),
+        parse_ty("LocalHandle[String]"),
     );
     assert!(
         matches!(wrapped, Crossing::MayNot { .. }),
@@ -746,7 +752,7 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
     assert!(matches!(
         answer(
             &describing("crosses = true\n"),
-            Ty::parse("LocalHandle[String]")
+            parse_ty("LocalHandle[String]")
         ),
         Crossing::Undecided { .. }
     ));

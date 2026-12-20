@@ -34,7 +34,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::Reads;
 use crate::ast::{Expr, Item};
-use crate::contracts::ty::TyOps;
 use crate::contracts::{FieldContract, Ledger, ty::Ty};
 use crate::fold::Constant;
 use crate::parser::Parsed;

@@ -101,8 +101,7 @@ pub use nikaia_compiler::ty::{Class, Count};
 use crate::ast::Expr;
 use crate::parser::Parsed;
 
-use super::{Ledger, ty::Ty};
-use crate::contracts::ty::TyOps;
+use super::Ledger;
 
 /// Every reason this analysis answers `atomic` **because nothing decided it**
 /// ([`Fallback`]), what it chose for one value ([`Decision`]) and for all of
@@ -160,7 +159,7 @@ pub fn analyse_program(
         &parsed.program,
         &asked,
         &mut |expr: &Expr| crate::emit::literal_expressions(parsed, expr),
-        &mut |ty: &crate::ast::Type| Ty::from_ast(parsed, ty),
+        &mut |ty: &crate::ast::Type| parsed.written_ty(ty),
         crossings_are_possible,
         // Which handovers duplicate a handle is the checker's (ADR-312 D2,
         // #1502); without a check every one counts, as before.

@@ -845,7 +845,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
     }
 
     fn ty_of(&self, at: i64, written: &crate::ast::Type) -> Ty {
-        <Ty as crate::contracts::ty::TyOps>::from_ast(self.files[at as usize], written)
+        self.files[at as usize].written_ty(written)
     }
 }
 

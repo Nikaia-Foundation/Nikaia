@@ -31,7 +31,7 @@ use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -110,10 +110,7 @@ fn the_word_is_in_the_signature_and_parses_back() {
     assert_eq!(signature.mutable, ["out"]);
     assert_eq!(
         signature.params[0],
-        (
-            "out".to_text(),
-            nikaia::testing::contracts::ty::Ty::parse("Vec[i64]")
-        ),
+        ("out".to_text(), parse_ty("Vec[i64]")),
         "the word is the parameter's and not part of its type"
     );
     assert_eq!(read.render(), rendered);

@@ -21,7 +21,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use nikaia::testing::contracts::LedgerOps;
 
 use nikaia::testing::contracts::ty::Ty;
-use nikaia::testing::contracts::ty::TyOps;
+use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -62,13 +62,13 @@ fn the_shape_words_round_trip() {
         "Seq[i64] sync ends sized replays",
         "Seq[String] pauses throws",
     ] {
-        let parsed = Ty::parse(written);
+        let parsed = parse_ty(written);
         assert!(matches!(parsed, Ty::Seq { .. }), "`{written}`: {parsed:?}");
         assert_eq!(parsed.text(), written, "it writes itself back");
     }
     // In any order among the step's words, and written back in one.
     assert_eq!(
-        Ty::parse("Seq[$T] sized sync ends").text(),
+        parse_ty("Seq[$T] sized sync ends").text(),
         "Seq[$T] sync ends sized"
     );
 }
@@ -76,10 +76,10 @@ fn the_shape_words_round_trip() {
 /// **In a position that asks for a word, a sequence without it does not fit.**
 #[test]
 fn a_demand_is_met_only_by_a_sequence_that_has_the_word() {
-    let wants = Ty::parse("Seq[$T] ends");
-    assert!(Ty::parse("Seq[$T] sync ends sized").fits(&wants));
-    assert!(!Ty::parse("Seq[$T] sync sized").fits(&wants));
-    assert!(Ty::parse("Seq[$T] sync").fits(&Ty::parse("Seq[$T]")));
+    let wants = parse_ty("Seq[$T] ends");
+    assert!(parse_ty("Seq[$T] sync ends sized").fits(&wants));
+    assert!(!parse_ty("Seq[$T] sync sized").fits(&wants));
+    assert!(parse_ty("Seq[$T] sync").fits(&parse_ty("Seq[$T]")));
 }
 
 // --- D3: a range is a value ------------------------------------------------

@@ -10,9 +10,8 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
-use nikaia::testing::contracts::SignatureOps;
-use nikaia::testing::contracts::SyncOps;
 use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::contracts::{contracts_arguments, contracts_sync_from};
 use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
@@ -370,7 +369,7 @@ fn a_detached_lambda_may_not_use_from() {
 
     let mut checked = 0;
     for (name, contract) in &shipped.functions {
-        let Some(parameter) = contract.sync_claim.from() else {
+        let Some(parameter) = contracts_sync_from(&contract.sync_claim) else {
             continue;
         };
         // **The doors over several locks are the compiler's to type**
@@ -393,8 +392,7 @@ fn a_detached_lambda_may_not_use_from() {
             .signature
             .as_ref()
             .unwrap_or_else(|| panic!("`{name}` says `from({parameter})` and has no signature"));
-        let found = signature
-            .arguments()
+        let found = contracts_arguments(signature)
             .iter()
             .find(|(argument, _)| argument == parameter)
             .unwrap_or_else(|| {
@@ -664,7 +662,7 @@ fn a_bound_is_in_the_signature_and_reads_back() {
 #[test]
 fn the_bound_list_carries_every_shape() {
     let signature =
-        nikaia::testing::contracts::Signature::parse("[H: a::One + b::Two, U](h: $H, u: $U)")
+        nikaia::testing::contracts::signature_of("[H: a::One + b::Two, U](h: $H, u: $U)")
             .expect("it parses");
     assert_eq!(
         signature.bounds,
@@ -681,9 +679,8 @@ fn the_bound_list_carries_every_shape() {
 /// everything below it is the grammar that was always there.
 #[test]
 fn a_signature_with_no_bound_list_is_what_it_was() {
-    let signature =
-        nikaia::testing::contracts::Signature::parse("(path: ?, root: ref Root) -> Mapped")
-            .expect("it parses");
+    let signature = nikaia::testing::contracts::signature_of("(path: ?, root: ref Root) -> Mapped")
+        .expect("it parses");
     assert!(signature.bounds.is_empty());
     assert_eq!(signature.text(), "(path: ?, root: ref Root) -> Mapped");
 }
