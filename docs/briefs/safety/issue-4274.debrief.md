@@ -1,0 +1,16 @@
+1. **Most cost:** getting a new std API to build took about 6 lower-std/build cycles of 5–10 minutes each. The causes: re-exporting a runtime file that was not lowered yet; a new `group` parameter on `process::run` that the old binary's built-in contracts did not know (rustc then wanted 11 arguments, the lowered code passed 10); `loop` not being a keyword; `error.message()` on a library method written in Nikaia; and a method throwing two error types. Bisecting the NK2302 false refusal also cost about 8 turns.
+2. **Looked up:** how a std module half in Nikaia, half in Rust is wired (`runtime/*.nika` re-exported, and `fs::size`'s `map_err(split)` wrapper); that contracts are compiled into the binary; that a std `String` field is a view; the NK code table row; the `throw` and `catch` syntax.
+3. **Checks run:** the new tests; 16 existing process tests; pre-push twice (its expectations step ran about 977 tests each time); clippy. Wasted: the first two cycles, which failed on bootstrap order, and a 95 s `check` of `views.nika` with the old binary.
+4. **One change:** add a builder-facts section, "Adding a std API in Nikaia", covering the bootstrap order, the error wrapper and the digest split.
+5. **Issue judgement:**
+   - `broke I9`: To build 1–7 is far more than one run holds, and the issue does not say which steps one run should take.
+   - `rules-gap`: the issue did not say that about 45 call sites pass `env`/`env_remove` as a computed list, which D2's one-pair links cannot take.
+   - `knowledge: Self-hosting, std and contracts | a std function in runtime/*.nika that throws hands back Thrown<E>, so a contracted method needs a Rust wrapper in the module that splits the error out, as fs::size does.`
+   - `knowledge: Self-hosting, std and contracts | std.contracts is compiled into the binary, so a new parameter on an existing std fn breaks the lowered compiler (the old binary writes the old argument count); add a new private fn instead.`
+6. **Traps for the next builder:**
+   - Fact: Self-hosting, std and contracts | A new runtime/*.nika that process.rs (or another module) re-exports needs the re-export commented out for the first lower-std, which writes runtime/lowered/X.rs, before the build.
+   - Fact: Self-hosting, std and contracts | In a std package, a struct with a String field holds views, so a link storing a by-value parameter needs `.clone()` (NK2302), and the struct is lowered with a lifetime unless its constructor clones its text.
+   - Fact: Core | pre-push's lowered-digest check prints the staged set's hash, so a defect fix can be committed apart from a step by staging lowered.rs with that digest (`git update-index --cacheinfo`).
+   - Fact: Self-hosting, std and contracts | A Nikaia std function that throws two error types cannot be called from a program yet (NK1343: no From for the std-private sum).
+7. **First needs in this area:**
+   - Fact: Self-hosting, std and contracts | process::Command lives in crates/nikaia-std/src/runtime/process_command.nika; its endings and streams are in process.rs (command_run, command_spawn, outputs, Reading); the build-time checks NK2730/NK2731 are in check_core_method.nika's check_core_method_command (2026-12-20, 3f5f46f66).

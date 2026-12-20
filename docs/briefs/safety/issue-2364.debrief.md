@@ -1,0 +1,11 @@
+1. **What cost the most:** tracing why a site was outside, in `from_outside`/`outside_source` (prover_calls.nika) and in the rounds of `prove_outside`. I fixed two defects in the check (branch tails, functions that hand back only literals), and each needed a full lower-std/build cycle. A test round run while the build swapped the binary gave a misleading result. Fixing the E0382 move in lowered prover_calls.rs cost one more cycle.
+2. **What I looked up that the brief could have handed me:** the exact text of ADR-raw-sinks-1 D10, D12 and D14 (that D10 admits no guard for a program); ADR-program-path-1 D3 (current_exe and current_main are trusted, current_main is absolute); and that the inner run's NK1308 warnings reach a test's stderr.
+3. **Checks:** `nikaia check` on both scripts, the three tests, the two new tests on both binaries, pre-push, and the commit dry-run. Wasted: one test round during the binary swap, and a re-check of a_manifest_allows_untrusted_paths_per_operation_and_source, which was already red on develop.
+4. **One change that would have saved the most:** builder.md: "Never run tests while a build cycle is running in the background; wait for its wake-up first."
+5. **What the issue lacked:**
+   - `broke I5`: the *Done when* asks for the old .stdout with no NK1308, but no form covers a program taken from a variable (`bin` at six sites). A probe of one `process::run(bin, ...)` site, run before filing, would have shown the issue needed a decision.
+   - `knowledge: Core | NK1308 warnings of a script run inside a test reach that test's stderr, so one unproved sink fails the test even when stdout matches.`
+   - `knowledge: Lowering | Reading a variable after `??` can draw rustc E0382 in the lowered Rust, because the lowering moves the value; order the checks so the moved value comes last.`
+6. **Traps the next builder will meet:**
+   - `Fact: Core | A new helper function name in a compiler/*.nika can clash with one in another file of the module (NK1148, e.g. literal_value in prove_terms.nika); grep the name across compiler/ first.`
+   - `Fact: Core | A D14 guard (path::is_component, is_below) proves only the sink argument it guards directly; a let built from the guarded value is still outside.`
