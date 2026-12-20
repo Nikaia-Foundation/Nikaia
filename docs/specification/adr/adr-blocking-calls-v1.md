@@ -73,6 +73,13 @@ without moving anything: the values the queue's tasks share stay `Local`, the
 stand-in reaches them after the handover and never beside the thread, and the
 handover itself is the one synchronisation they need.
 
+**The queue is every task the thread would run next**, also the members of a
+group that the line which started them keeps waiting (Part II 12.7): their
+values may be borrowed from that line's frame, and while the line is inside
+the blocking call the frame lives and nothing on the thread touches it. The
+stand-in polls them under the same rule, one thread at a time, and the
+handover is their synchronisation as it is the queue's.
+
 **A thread with a door open is not stood in for** (Part II 12.2). A door's
 body is `sync`, and a call into C is `sync` too, so one may run with a lock
 held; a stand-in that ran a task which opens the same door would wait for the
