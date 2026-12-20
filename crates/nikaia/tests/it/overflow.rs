@@ -405,7 +405,7 @@ fn truncating_says_by_name_what_a_conversion_no_longer_does_quietly() {
          }\n\
          \n\
          fn counted(text: ref String) -> i32 {\n    \
-             return text.len().truncating_i32()\n\
+             return text.bytes.len().truncating_i32()\n\
          }\n\
          \n\
          fn widened(small: i32) -> i64 {\n    \
@@ -429,7 +429,10 @@ fn truncating_says_by_name_what_a_conversion_no_longer_does_quietly() {
     // `text.len().truncating_i32()` is two of them and the inner one has to
     // happen first. A parenthesis nobody needs is a warning about a file nobody
     // wrote (Part III, C.1), which is why this is not simply always.
-    assert!(rust.contains("(text.len() as i64) as i32"), "{rust}");
+    assert!(
+        rust.contains("(text.as_bytes().len() as i64) as i32"),
+        "{rust}"
+    );
     assert!(
         !rust.contains("try_from") && !rust.contains("nikaia_std::num"),
         "nothing here is checked - that is what the name asked for:\n{rust}"
