@@ -440,8 +440,8 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
     for item in bodies.iter() {
         let item = *item;
         match &item.node {
-            Item::Fn { args, body, .. } => {
-                let proven = bounds_aggressive(args, body, collections::BTreeSet::new(), &context, program, words, &mut *ask);
+            Item::Fn { args, config, body, .. } => {
+                let proven = bounds_aggressive(&walked_params(args, config), body, collections::BTreeSet::new(), &context, program, words, &mut *ask);
                 context.questions.extend(proven.questions.iter().cloned());
                 rules_held_keep(context, &proven.held, &proven.held_reads);
                 rules_checked_keep(context, &proven.checked);
@@ -461,6 +461,13 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
         let bound = *bound;
         if !lost.contains(nikaia_std::index::as_text(&key)) { out.insert(nikaia_std::block::Text::from(key.to_string()), bound.clone()); }
     }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn walked_params(args: &[FnArg], config: &[ConfigParam]) -> Vec<FnArg> {
+    let mut out = args.copy_owned();
+    out.reserve(config.iter().size_hint().0); for setting in config.iter() { out.push(FnArg { name: setting.name, ty: setting.ty.clone(), mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: setting.default_span, attributes: vec![] }); }
     out
 }
 
