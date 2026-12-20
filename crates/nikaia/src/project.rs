@@ -3843,6 +3843,7 @@ impl Project {
                 debug: codegen.get("debug").cloned(),
                 panic: Some(self.settings.panic_strategy().into()),
             },
+            std_tree: std::string::String::new(),
         })
     }
 
@@ -5287,13 +5288,16 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         toolchain_can_build_for(triple)
     }
 
-    fn write_workspace(&self, rust: &[String]) -> HostResult<PathBuf> {
+    fn write_workspace(&self, rust: &[String], std_tree: &str) -> HostResult<PathBuf> {
         let project = self.project;
         let members = self.members.borrow();
         self.held(
             project
                 .cargo_workspace(&members, rust)
-                .and_then(|workspace| workspace.write_to(&project.build_dir())),
+                .and_then(|mut workspace| {
+                    workspace.std_tree = std_tree.to_string();
+                    workspace.write_to(&project.build_dir())
+                }),
         )
     }
 

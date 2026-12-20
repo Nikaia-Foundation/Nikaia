@@ -789,7 +789,12 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 		throw ComptimeBundleFailed::Said(f"{dir.display()}: {error}")
 	}
 	let cargo_toml = dir.join("Cargo.toml")
-	comptime_bundle_write_if_changed(cargo_toml, manifest, host.unique_beside(cargo_toml))
+	let held = cr_std_tree_held(dir)
+	comptime_bundle_write_if_changed(
+		cargo_toml,
+		f"{manifest}{cr_std_tree_profile(held)}",
+		host.unique_beside(cargo_toml),
+	)
 	let lib_rs = dir.join("src").join("lib.rs")
 	comptime_bundle_write_if_changed(lib_rs, bundle_source, host.unique_beside(lib_rs))
 	let cargo = env::var("CARGO") ?? "cargo"
@@ -798,6 +803,27 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 	// both bundles, the grammar runs' parsers and a program with no settings.
 	let target = host.shared_target()
 	let triple = host.build_target()
+	// **And `std`'s tree as a program's build optimizes it** (ADR-002 D7).
+	let no_config: Vec[String] = []
+	let no_env: Vec[(String, String)] = []
+	let names = cr_std_tree(
+		cargo_toml,
+		manifest,
+		triple,
+		cargo,
+		no_config,
+		false,
+		host.where_tools_start().display(),
+		no_env,
+		no_config,
+	)
+	if names != held {
+		comptime_bundle_write_if_changed(
+			cargo_toml,
+			f"{manifest}{cr_std_tree_profile(names)}",
+			host.unique_beside(cargo_toml),
+		)
+	}
 	let elf = triple.contains("-linux")
 	let mut args: Vec[String] = [
 		"rustc",

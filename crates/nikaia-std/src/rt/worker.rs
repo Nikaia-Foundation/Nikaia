@@ -76,11 +76,16 @@ pub(super) enum Op {
     /// endings in what comes back and asks again when the buffer runs out, so
     /// the hops are one per buffer.
     ///
-    /// An empty answer is the end of the stream, which is what a read of zero
-    /// bytes means everywhere.
-    StdinChunk {
+    /// **Read into `into` at `at`, the buffer handed back with it** (#4143):
+    /// the caller reuses its buffers, so only bytes the buffer never had are
+    /// zeroed, and its length is left as it is, past what the read brought;
+    /// the answer is the buffer and how many bytes came. Zero is the end of
+    /// the stream, which is what a read of zero bytes means everywhere.
+    StdinAt {
+        into: Vec<u8>,
+        at: usize,
         want: usize,
-        reply: Sender<io::Result<Vec<u8>>>,
+        reply: Sender<io::Result<(Vec<u8>, usize)>>,
     },
     /// **The next chunk of standard input, read into a buffer the caller
     /// hands over and given back with it** (ADR-stream-buffers-v1 D1, D5):
@@ -384,7 +389,12 @@ fn perform(op: Op) {
                 .map(|_| bytes);
             let _ = reply.send(read);
         }
-        Op::StdinChunk { want, reply } => {
+        Op::StdinAt {
+            mut into,
+            at,
+            want,
+            reply,
+        } => {
             use std::io::Read;
 
             // **One read and not a loop to fill the buffer.** Short is not the
@@ -392,11 +402,15 @@ fn perform(op: Op) {
             // whatever is there now - a pipe that produces a line a second is
             // a program that prints a line a second, and filling 64 KiB first
             // would make it a program that prints nothing for eighteen hours.
-            let mut bytes = vec![0_u8; want];
-            let read = std::io::stdin().lock().read(&mut bytes).map(|n| {
-                bytes.truncate(n);
-                bytes
-            });
+            // The buffer keeps its length, so a reused one is never zeroed
+            // again: only the bytes it grows by are (#4143).
+            if into.len() < at + want {
+                into.resize(at + want, 0);
+            }
+            let read = std::io::stdin()
+                .lock()
+                .read(&mut into[at..at + want])
+                .map(|n| (into, n));
             let _ = reply.send(read);
         }
         Op::StdinInto {
@@ -406,7 +420,7 @@ fn perform(op: Op) {
         } => {
             use std::io::Read;
 
-            // One read, as `StdinChunk`'s, after what the buffer already holds.
+            // One read, as `StdinAt`'s, after what the buffer already holds.
             let from = into.len();
             into.resize(from + want, 0);
             let read = std::io::stdin().lock().read(&mut into[from..]);

@@ -279,6 +279,11 @@ pub struct EmitWalk {
 	/// (`KaniIntoIter` for `slice::Iter<T>` asks `T: Copy`), and these are
 	/// the walked lists whose element the emitter knows to be one.
 	pub kani_scalar_lists: Vec[String],
+	/// **The locals its body has bound so far** (#4168), by their Rust
+	/// name: true where every binding of the name was `let mut`. A loop whose
+	/// changed names are all such locals may be wrapped in a closure that
+	/// hands them back (ADR-proof-kani-v1 D2, amendment of 2026-12-19).
+	pub kani_lets: collections::BTreeMap[String, bool],
 	/// **The functions of this unit whose harness checks their contract**
 	/// (#2725, ADR-proof-kani-v1 D3): each other harness takes them by
 	/// their contract, `kani::stub_verified`, once the unit is written.
@@ -670,6 +675,7 @@ impl EmitWalk {
 			kani_unwound: [],
 			kani_function: "",
 			kani_scalar_lists: [],
+			kani_lets: collections::BTreeMap(),
 			kani_contracted: collections::BTreeSet(),
 			stepping_receiver: -1,
 			reached_copy: false,
