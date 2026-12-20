@@ -1,0 +1,47 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/wasm/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it (the watched tests)
+
+running 6 tests
+contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources --- FAILED
+.....
+failures:
+
+---- contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources stdout ----
+
+thread 'contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources' (18214) panicked at crates/nikaia/tests/it/contracts.rs:719:13:
+std.contracts has no entry for the type `time::HostInstant`, which `time.nika` declares
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+
+test result: FAILED. 5 passed; 1 failed; 0 ignored; 0 measured; 2795 filtered out; finished in 20.54s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+d12b14112 ledgers: regenerate for the tree under test
+3e6dc51a2 wasm: a library reads the clock from the host (env.nikaia_monotonic, env.nikaia_wall)
+6512f3954 ledgers: regenerate for the tree under test
+24bc07d77 On wasm32-unknown a keyed map hashes with keys drawn from the host once per instance
+ad1bcb652 A WebAssembly library takes its random bytes from the host: env.nikaia_random, supplied by the .js
+0c1d15a4c nikaia bind js writes the WebAssembly library's .js and .d.ts
+fec1b9234 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+95222e154 A WebAssembly library's .js passes a JavaScript function where an entry point takes a callback
+b0d8b618e A guide page builds a WebAssembly library that checks a file a web page feeds it in chunks
+2e5e8e978 A WebAssembly line checker reads a file fed in chunks from JavaScript and counts what the native build counts
+717beee94 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c3dfc4377 A WebAssembly module is built under its project's tag in the shared directory
+ba4800348 ledgers: regenerate for the tree under test
+e4032d51a A WebAssembly library comes with <package>.js and <package>.d.ts
+
+Briefs and reports of this batch (docs/briefs/wasm/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/wasm/issue-4291.md
+/home/user/Nikaia/docs/briefs/wasm/issue-4291.md.report.md
