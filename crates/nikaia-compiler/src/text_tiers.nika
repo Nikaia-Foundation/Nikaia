@@ -663,6 +663,9 @@ struct TextDeclared {
 	/// Their text and copied scalar fields, keyed `Struct.field`
 	/// (`hb_private_fields`, #2478).
 	private_fields: collections::BTreeMap[String, bool],
+	/// The structs this program implements `Error` for: thrown out of the
+	/// frame that lends to them, so their text is their own (#2659).
+	thrown_structs: collections::BTreeSet[String],
 }
 
 fn declared_of(
@@ -682,6 +685,7 @@ fn declared_of(
 		comptime_texts: collections::BTreeSet(),
 		private_structs: collections::BTreeSet(),
 		private_fields: hb_private_fields(program.items, names),
+		thrown_structs: collections::BTreeSet(),
 	}
 	let traits_fed = hb_traits_fed(program.items, names)
 	for item in program.items {
@@ -763,6 +767,9 @@ fn declared_of(
 				let of = match trait_name {
 					null => "",
 					t => names.resolve(t),
+				}
+				if last_segment(of) == "Error" {
+					declared.thrown_structs.insert(owner.clone())
 				}
 				for method in methods {
 					let called = match method.node {
@@ -929,13 +936,17 @@ fn position_published(owner: ref TextOwner, declared: ref TextDeclared) -> bool 
 }
 
 /// Whether a position is a parameter written `keep`, or a place of one
-/// (ADR-views-v5 D5, #1532).
+/// (ADR-views-v5 D5, #1532). **Or a field of a type thrown as an error**
+/// (#2659): an error leaves the frame that lends to it, so what it holds is
+/// its own, and a view of a lent value stored in it is refused with a
+/// `.clone()` help (`NK2106`), as owned text's is.
 fn a_keep_position(owner: ref TextOwner, declared: ref TextDeclared) -> bool {
 	return match owner {
 		TextOwner::Param(key, at) => {
 			let function = declared.fns[key] ?? return false
 			at < function.keeps.len() && function.keeps[at]
 		},
+		TextOwner::Field(of, _) => declared.thrown_structs.contains(of),
 		else => false,
 	}
 }
