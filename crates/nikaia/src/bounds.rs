@@ -151,11 +151,12 @@ pub fn proven_for_lowering(
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    hashed: &Hashed,
     book_written: bool,
 ) -> Proven {
     // The key and the question read the facts and the ledgers alike: one
     // pass for both (#3942).
-    let asked = asked_of(facts, ledgers);
+    let asked = asked_of(facts, ledgers, Some(hashed));
     let key = walk_key_asked(parsed, &asked);
     let out = match key.as_deref().and_then(|key| walk_kept(key, book_written)) {
         Some(kept) => kept,
@@ -221,8 +222,9 @@ fn walk_key(
     parsed: &Parsed,
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    hashed: Option<&Hashed>,
 ) -> Option<String> {
-    walk_key_asked(parsed, &asked_of(facts, ledgers))
+    walk_key_asked(parsed, &asked_of(facts, ledgers, hashed))
 }
 
 /// [`walk_key`] of what the walk reads, worked out ([`asked_of`]).
@@ -535,10 +537,11 @@ pub fn found(
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    hashed: &Hashed,
     book_written: bool,
 ) -> Found {
     use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
-    let key = walk_key(parsed, facts, ledgers).map(|key| format!("found-{key}"));
+    let key = walk_key(parsed, facts, ledgers, Some(hashed)).map(|key| format!("found-{key}"));
     if let Some(kept) = key
         .as_deref()
         .and_then(|key| kept_text(key, book_written))
@@ -657,7 +660,7 @@ fn question_of(
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Vec<u64> {
-    question_asked(parsed, beside, &asked_of(facts, ledgers))
+    question_asked(parsed, beside, &asked_of(facts, ledgers, None))
 }
 
 /// [`question_of`] of what the walk reads, worked out ([`asked_of`]).
@@ -695,8 +698,13 @@ struct Asked {
     ledgers: Vec<[u64; 3]>,
 }
 
-/// [`Asked`] of `facts` and `ledgers`.
-fn asked_of(facts: &crate::check::CheckFacts, ledgers: &[&crate::contracts::Ledger]) -> Asked {
+/// [`Asked`] of `facts` and `ledgers`; a ledger `hashed` holds is not read
+/// again (#4224).
+fn asked_of(
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+    hashed: Option<&Hashed>,
+) -> Asked {
     Asked {
         read: hashed_thrice(|out| write_read(out, facts, ledgers)),
         // **The ledgers before the last read as one** (#4174): a unit's
@@ -704,8 +712,11 @@ fn asked_of(facts: &crate::check::CheckFacts, ledgers: &[&crate::contracts::Ledg
         // package's ledger with them added asks, as the lowering hands it.
         ledgers: match ledgers.split_last() {
             None => Vec::new(),
-            Some((last, [])) => vec![ledger_hashes(&[*last])],
-            Some((last, before)) => vec![ledger_hashes(before), ledger_hashes(&[*last])],
+            Some((last, [])) => vec![ledger_hashes(&[*last], hashed)],
+            Some((last, before)) => vec![
+                ledger_hashes(before, hashed),
+                ledger_hashes(&[*last], hashed),
+            ],
         },
     }
 }
@@ -800,52 +811,111 @@ fn text_twins_alike(ledgers: &[&crate::contracts::Ledger]) -> bool {
 }
 
 /// What [`question_of`] and [`walk_key`] read of `layers` read as one
-/// ledger ([`hashed_thrice`]): each function in key order, from the first
-/// layer that has it. A layer before another holds that one's functions
-/// with only their contracts added to (`prove_run::published_only`, #4174),
-/// so the signatures the walk reads of every layer are those it reads of
-/// the first. `std`'s, the same in every question, worked out once.
-fn ledger_hashes(layers: &[&crate::contracts::Ledger]) -> [u64; 3] {
+/// ledger: each function by its key, from the first layer that has it,
+/// hashed apart ([`function_hashes`]) and summed, so the sum does not
+/// depend on how the functions are split into layers. A layer before
+/// another holds that one's functions with only their contracts added to
+/// (`prove_run::published_only`, #4174), so the signatures the walk reads of
+/// every layer are those it reads of the first, and `[published, own]` asks
+/// what the lowering's one ledger of both asks. A layer `hashed` holds is
+/// not read again, only the functions a layer before it shadows (#4224);
+/// `std`'s, the same in every question, worked out once.
+fn ledger_hashes(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> [u64; 3] {
     static STD: std::sync::OnceLock<[u64; 3]> = std::sync::OnceLock::new();
-    let hashes = || {
-        hashed_thrice(|out| {
-            use std::fmt::Write as _;
-            let mut heads: Vec<_> = layers
-                .iter()
-                .map(|layer| layer.functions.iter().peekable())
-                .collect();
-            while let Some(key) = heads
-                .iter_mut()
-                .filter_map(|h| h.peek().map(|(k, _)| *k))
-                .min()
-            {
-                let mut first = None;
-                for head in &mut heads {
-                    if let Some((_, c)) = head.next_if(|(k, _)| *k == key) {
-                        first.get_or_insert(c);
+    if let [ledger] = layers
+        && std::ptr::eq(*ledger, crate::contracts::std_ledger())
+    {
+        return *STD.get_or_init(|| ledger_sums(ledger));
+    }
+    let mut sums = [0; 3];
+    for (at, layer) in layers.iter().enumerate() {
+        let before = &layers[..at];
+        let shadowed = |key: &String, layers: &[&crate::contracts::Ledger]| {
+            layers.iter().any(|l| l.functions.contains_key(key))
+        };
+        match hashed.filter(|h| std::ptr::eq(h.ledger, *layer)) {
+            Some(known) => {
+                added(&mut sums, known.sums, false);
+                for (shown, earlier) in before.iter().enumerate() {
+                    for key in earlier.functions.keys() {
+                        if let Some(c) = layer.functions.get(key)
+                            && !shadowed(key, &before[..shown])
+                        {
+                            added(&mut sums, function_hashes(key, c), true);
+                        }
                     }
                 }
-                let Some(c) = first else { break };
-                let _ = write!(
-                    out,
-                    "{key:?}{:?}",
-                    (
-                        &c.signature,
-                        &c.ensures,
-                        &c.ensures_each,
-                        &c.requires,
-                        &c.from
-                    )
-                );
             }
-        })
-    };
-    match layers {
-        [ledger] if std::ptr::eq(*ledger, crate::contracts::std_ledger()) => {
-            *STD.get_or_init(hashes)
+            None => {
+                for (key, c) in layer.functions.iter() {
+                    if !shadowed(key, before) {
+                        added(&mut sums, function_hashes(key, c), false);
+                    }
+                }
+            }
         }
-        _ => hashes(),
     }
+    sums
+}
+
+/// **A ledger's hashes, worked out once** for every question that reads it
+/// ([`ledger_hashes`], #4224): the package's ledger, fixed while the
+/// package is proved, is read by every unit's questions, and hashing it
+/// again for each made the questions quadratic in the package's size.
+/// It borrows the ledger, so the ledger cannot change or go while it lives.
+pub struct Hashed<'a> {
+    ledger: &'a crate::contracts::Ledger,
+    sums: [u64; 3],
+}
+
+impl<'a> Hashed<'a> {
+    /// The hashes of `ledger`.
+    pub fn of(ledger: &'a crate::contracts::Ledger) -> Self {
+        Hashed {
+            ledger,
+            sums: ledger_sums(ledger),
+        }
+    }
+}
+
+/// Every function of `ledger`, hashed ([`function_hashes`]) and summed.
+fn ledger_sums(ledger: &crate::contracts::Ledger) -> [u64; 3] {
+    let mut sums = [0; 3];
+    for (key, c) in ledger.functions.iter() {
+        added(&mut sums, function_hashes(key, c), false);
+    }
+    sums
+}
+
+/// `more` added to (or taken from) `sums`, each wrapping.
+fn added(sums: &mut [u64; 3], more: [u64; 3], taken: bool) {
+    for (sum, more) in sums.iter_mut().zip(more) {
+        *sum = if taken {
+            sum.wrapping_sub(more)
+        } else {
+            sum.wrapping_add(more)
+        };
+    }
+}
+
+/// What the walk reads of one function of a ledger (its signature,
+/// `ensures`, `ensures_each`, `requires`, `from`), by its key
+/// ([`hashed_thrice`]).
+fn function_hashes(key: &str, c: &crate::contracts::FnContract) -> [u64; 3] {
+    hashed_thrice(|out| {
+        use std::fmt::Write as _;
+        let _ = write!(
+            out,
+            "{key:?}{:?}",
+            (
+                &c.signature,
+                &c.ensures,
+                &c.ensures_each,
+                &c.requires,
+                &c.from
+            )
+        );
+    })
 }
 
 /// A hasher written to as text, so a `Debug` form is hashed without being
