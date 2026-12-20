@@ -106,8 +106,28 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 		14,
 		15,
 	])
-	let zero: simd::Fixed[u8, 16] = simd::splat(0 as u8)
-	let one: simd::Fixed[u8, 16] = simd::splat(1 as u8)
+	// The counts are `i8` lanes, compared signed: one `pcmpgtb` where an
+	// unsigned `<` is three instructions (ADR-377 D7).
+	let rank: simd::Fixed[i8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	let zero: simd::Fixed[i8, 16] = simd::splat(0)
+	let one: simd::Fixed[i8, 16] = simd::splat(1)
 	let mut perm = ramp
 	for _ in 0..<b {
 		perm = perm.lookup(TURN_ONCE[n - 1])
@@ -145,10 +165,10 @@ fn fannkuch(n: i64, b: i64) -> Counts sync {
 			let checksum = if b * size % 2 == 0 { from_first } else { -from_first }
 			return Counts { checksum: checksum, flips: most }
 		}
-		let i = digits.lt(ramp).first() ?? 0
-		let level: simd::Fixed[u8, 16] = simd::splat(i as u8)
-		digits = simd::select(ramp.lt(level), zero, digits)
-			.wrapping_add(simd::select(ramp.eq(level), one, zero))
+		let i = digits.lt(rank).first() ?? 0
+		let level: simd::Fixed[i8, 16] = simd::splat(i)
+		digits = simd::select(rank.lt(level), zero, digits)
+			.wrapping_add(simd::select(rank.eq(level), one, zero))
 		perm = perm.lookup(TURN[i])
 	}
 }
