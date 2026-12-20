@@ -1,0 +1,28 @@
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+error[E0425]: cannot find type `CxWasmJs` in this scope
+  --> crates/nikaia-compiler/src/lowered/cexport.rs:39:18
+   |
+39 |     pub wasm_js: CxWasmJs,
+   |                  ^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `CxWasmJs` in this scope
+  --> crates/nikaia-compiler/src/lowered/cexport.rs:39:18
+   |
+39 |     pub wasm_js: CxWasmJs,
+   |                  ^^^^^^^^ not found in this scope
+   |
+help: you might be missing a type parameter
+   |
+30 | pub struct CxBuild<CxWasmJs> {
+   |                   ++++++++++
+
+error[E0433]: cannot find type `CxWasmJs` in this scope
+   --> crates/nikaia-compiler/src/lowered/cexport.rs:194:188
+    |
+194 | ...::empty(), java: CxJava::empty(), wasm_js: CxWasmJs::empty() };
+    |                                               ^^^^^^^^ use of undeclared type `CxWasmJs`
+
+Some errors have detailed explanations: E0425, E0433.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors

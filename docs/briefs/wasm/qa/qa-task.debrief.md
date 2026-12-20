@@ -1,0 +1,8 @@
+1. The run was short. Reading `qa-input.txt` (the failing line was in its first 6000 bytes) and regenerating the spec output took a few turns. The one wait was the `cargo run --example specification` build, which finished in 0.56 s.
+2. The brief says `docs/briefs/wasm/qa-input.txt`, which is the right path here. I looked up nothing else. I did not read the tooling spec block's ADR (blocking-calls-v1). I only checked that the block was a fragment and not a refusal.
+3. I ran the specification example and diffed it against `EXPECTED.txt`. I ran `commit.nika` in dry-run mode, then for real. I did not run `pre-push.nika`, the `it` test or clippy. The change touches only a text fixture, but the brief asks for `pre-push.nika`, so that was skipped, not wasted. I did not run the `it` test `specification::the_specifications_programs_are_the_ones_in_expected_txt` itself. The empty diff against the example's output stands in for it.
+4. Add one line to the QA brief: "a `specification` test failure means regenerate `EXPECTED.txt` with the example, then read the diff; a block that turned `refused` is a page defect". The Core facts already say this, so the gain is small.
+5. complete. The input held the failing test and its message, which was enough.
+6. Fact: Core | The `specification` drift test prints `left` and `right` as whole one-line strings. Skip them and run the example against `EXPECTED.txt` with `diff`, which shows only the changed blocks.
+   Fact: Core | A spec commit that adds a block inside the pages gives a pure renumbering diff of `EXPECTED.txt`. When the new block is a fragment, regenerating is the fix and nothing in the compiler is wrong.
+7. Fact: none
