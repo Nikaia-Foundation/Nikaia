@@ -4398,12 +4398,15 @@ impl EmitState {
 					out.push(".map(|held| held.get())")
 				}
 			}
-		// **A sequence's position is an `i64`**, as its count is.
-		if name == "position" && receiver != null {
-			let on = receiver ?? return
-			if self.facts.counted.contains(node_key(on)) {
-				out.push(".map(|at| at as i64)")
-			}
+		// **A sequence's position is an `i64`**, as its count is, reached
+		// through `?.` as well (#4183), where the receiver is the `match`'s
+		// bound `__nikaia_it` and `on_node` names the walk it binds.
+		let counted_walk = match receiver {
+			null => self.facts.counted.contains(on_node),
+			on => self.facts.counted.contains(node_key(on)),
+		}
+		if name == "position" && counted_walk {
+			out.push(".map(|at| at as i64)")
 		}
 		// **A list's search by halving answers a position or `null`** (Part I
 		// 4.5): Rust's `Result` with its insertion point is not exposed.
@@ -4411,11 +4414,8 @@ impl EmitState {
 		if callee == "Vec::binary_search" || callee == "Vec::binary_search_by_key" {
 			out.push(".ok().map(|at| at as i64)")
 		}
-		if name == "enumerate" && receiver != null {
-			let on = receiver ?? return
-			if self.facts.counted.contains(node_key(on)) {
-				out.push(".map(|(at, item)| (at as i64, item))")
-			}
+		if name == "enumerate" && counted_walk {
+			out.push(".map(|(at, item)| (at as i64, item))")
 		}
 		// **A walk of failing elements counted or zipped** (#2743): the
 		// position or the partner goes inside each element's `Result`.

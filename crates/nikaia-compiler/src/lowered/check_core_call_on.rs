@@ -2027,7 +2027,8 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         let widened: Option<Ty> = state.wide_method(world, expr, &inner, &name, span);
         if widened.is_some() { reached = nikaia_std::index::or(widened, || Ty::Unknown); }
     }
-    if is_seq && name == "count" && given.is_empty() { state.facts.counted.insert(id_of(receiver) as i64); }
+    let counts = name == "count" && given.is_empty() || name == "position" && given.len() == 1 || name == "enumerate" && given.is_empty();
+    if is_seq && counts { state.facts.counted.insert(id_of(receiver) as i64); }
     let mut a_view = reached.is_a_view();
     let mut flattened = false;
     let mut unknown = false;

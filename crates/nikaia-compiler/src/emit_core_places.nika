@@ -288,7 +288,15 @@ impl EmitState {
 		let inner = "    ".repeat(depth + 1)
 		let outer = "    ".repeat(depth)
 		out.push(f" {{\n{inner}")
-		out.push("Some(__nikaia_it) => ")
+		// **A walk searched for a position is stepped** (#4183): Rust's
+		// `position` takes the iterator `&mut`, so the bound walk is `mut`.
+		let stepped = self.facts.counted.contains(node_key(receiver))
+			&& world.words.resolve(method) == "position"
+		if stepped {
+			out.push("Some(mut __nikaia_it) => ")
+		} else {
+			out.push("Some(__nikaia_it) => ")
+		}
 		if !flattens {
 			out.push("Some(")
 		}

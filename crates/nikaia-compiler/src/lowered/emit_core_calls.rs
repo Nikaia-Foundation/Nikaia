@@ -2161,16 +2161,14 @@ impl EmitState {
             let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             if self.reads_through_handle(world, &walk, &scope.function, on) { out.push(".map(|held| held.get())"); }
         }
-        if name == "position" && receiver.is_some() {
-            let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            if self.facts.counted.contains(&node_key(on)) { out.push(".map(|at| at as i64)"); }
-        }
+        let counted_walk = match receiver {
+            None => self.facts.counted.contains(&on_node),
+            Some(on) => self.facts.counted.contains(&node_key(on)),
+        };
+        if name == "position" && counted_walk { out.push(".map(|at| at as i64)"); }
         let callee = nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "");
         if callee == "Vec::binary_search" || callee == "Vec::binary_search_by_key" { out.push(".ok().map(|at| at as i64)"); }
-        if name == "enumerate" && receiver.is_some() {
-            let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-            if self.facts.counted.contains(&node_key(on)) { out.push(".map(|(at, item)| (at as i64, item))"); }
-        }
+        if name == "enumerate" && counted_walk { out.push(".map(|(at, item)| (at as i64, item))"); }
         let failing_walk = kind == 0 && self.facts.failing_item_receivers.contains_key(&on_node) && nikaia_std::index::or(self.facts.failing_through_calls.get(&on_node), || 0) == 0;
         if failing_walk && name == "enumerate" { out.push(".map(|(__nikaia_at, __nikaia_item)| __nikaia_item.map(|__nikaia_kept| (__nikaia_at, __nikaia_kept)))"); } else if failing_walk && name == "zip" { out.push(".map(|(__nikaia_item, __nikaia_partner)| __nikaia_item.map(|__nikaia_kept| (__nikaia_kept, __nikaia_partner)))"); }
         if shunt {
@@ -3878,8 +3876,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple288501| {
-        let (i, word) = __nikaia_tuple288501;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple288605| {
+        let (i, word) = __nikaia_tuple288605;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

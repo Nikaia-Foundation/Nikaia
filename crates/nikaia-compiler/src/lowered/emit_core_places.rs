@@ -156,7 +156,8 @@ impl EmitState {
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let outer = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         out.push(&format!(" {{\n{}", inner));
-        out.push("Some(__nikaia_it) => ");
+        let stepped = self.facts.counted.contains(&node_key(receiver)) && world.words.resolve(method) == "position";
+        if stepped { out.push("Some(mut __nikaia_it) => "); } else { out.push("Some(__nikaia_it) => "); }
         if !flattens { out.push("Some("); }
         let copy = self.facts.owned_copies.contains(&node_key(receiver));
         let held_copy = walk.reached_copy;
