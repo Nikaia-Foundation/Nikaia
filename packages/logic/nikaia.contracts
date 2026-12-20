@@ -1908,9 +1908,74 @@ signature = "(ref mut self, sexp: ref LgSexp, fun: ref SvFun, args: ref Vec[SvVa
 [fn."SvSmtReader::atom"]
 sync = "inferred"
 panics = true
+places = true
 touches = []
 views = ["a: borrowed"]
 signature = "(ref mut self, a: String) -> SvGot"
+
+[fn."SvSmtReader::bv_and"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["parts: borrowed"]
+signature = "(ref mut self, parts: ref Vec[i64]) -> i64"
+
+[fn."SvSmtReader::bv_equal"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(ref mut self, a: ref Vec[i64], b: ref Vec[i64]) -> i64"
+
+[fn."SvSmtReader::bv_iff"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: i64, b: i64) -> i64"
+
+[fn."SvSmtReader::bv_indexed"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed", "items: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot"
+
+[fn."SvSmtReader::bv_ite"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed", "a: borrowed", "b: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, c: i64, a: ref Vec[i64], b: ref Vec[i64]) -> SvGot"
+
+[fn."SvSmtReader::bv_literal"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["a: borrowed"]
+signature = "(ref mut self, a: String) -> SvGot"
+
+[fn."SvSmtReader::bv_not"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: i64) -> i64"
+
+[fn."SvSmtReader::bv_operation"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["sexp: borrowed", "op: borrowed", "args: borrowed"]
+signature = "(ref mut self, sexp: ref LgSexp, op: String, args: ref Vec[SvVal]) -> SvGot"
+
+[fn."SvSmtReader::bv_spend"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, n: i64) -> SvReadWhy?"
 
 [fn."SvSmtReader::choice"]
 sync = "inferred"
@@ -1951,6 +2016,22 @@ panics = true
 touches = []
 views = ["name: borrowed", "sort: borrowed"]
 signature = "(ref mut self, name: String, sort: String) -> SvReadWhy?"
+
+[fn."SvSmtReader::declare_bv"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["name: borrowed", "sort: borrowed"]
+signature = "(ref mut self, name: String, sort: ref LgSexp) -> SvReadWhy?"
+
+[fn."SvSmtReader::declare_sorted"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["name: borrowed", "sort: borrowed"]
+signature = "(ref mut self, name: String, sort: ref LgSexp) -> SvReadWhy?"
 
 [fn."SvSmtReader::define"]
 sync = "inferred"
@@ -2358,6 +2439,13 @@ keeps = ["row"]
 panics = true
 touches = []
 signature = "(ref mut self, keep row: SvRow, strict: bool) -> i64?"
+
+[fn."SvTseitin::bit"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["row: borrowed"]
+signature = "(ref self, row: ref SvRow) -> bool"
 
 [fn."SvTseitin::difference"]
 sync = "inferred"
@@ -3969,6 +4057,28 @@ panics = true
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref SvCnf) -> SvBoundedFeatures"
+
+[fn."sv_bv_gate_limit"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1000000"]
+inferred = ["result == 1000000"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."sv_bv_kept_none"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvBvKept"
+
+[fn."sv_bv_width"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["digits: borrowed"]
+signature = "(digits: String) -> i64?"
 
 [fn."sv_cancelling"]
 sync = "inferred"
@@ -6481,6 +6591,13 @@ panics = true
 reaches = ["readiness", "tasks", "timers"]
 signature = "[T: SvTh](mut s: SvSmt[T]) -> SvChecked"
 
+[fn."sv_smt_bits"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed", "sat: borrowed"]
+signature = "(cnf: ref SvCnf, sat: ref SvSat) -> collections::BTreeMap[String, i64]"
+
 [fn."sv_smt_check"]
 sync = "inferred"
 locks = "?"
@@ -7972,6 +8089,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvBvKept"]
+pub = true
+fields = ["widths: collections::BTreeMap[String, i64]", "bools: collections::BTreeSet[String]", "defs: Vec[LgSexp]", "assertions: Vec[LgSexp]"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvCandidate"]
 pub = true
 fields = ["values: Vec[i64]", "phases: Vec[bool]", "score: i64"]
@@ -8483,7 +8607,7 @@ equates = true
 hashes = true
 
 [type."SvSmtReader"]
-fields = ["arena: TermArena", "ints: collections::BTreeSet[String]", "reals: collections::BTreeSet[String]", "bools: collections::BTreeSet[String]", "bound_names: Vec[String]", "bound_values: Vec[SvVal]", "defined: collections::BTreeMap[String, SvVal]", "funs: collections::BTreeMap[String, SvFun]", "side: Vec[i64]", "fresh: i64", "ites: collections::BTreeMap[String, SvIte]", "folds: collections::BTreeMap[String, i64]", "made: collections::BTreeMap[String, i64]", "nl: Vec[SvNl]", "nl_names: collections::BTreeMap[String, String]", "depth: i64"]
+fields = ["arena: TermArena", "ints: collections::BTreeSet[String]", "reals: collections::BTreeSet[String]", "bools: collections::BTreeSet[String]", "bound_names: Vec[String]", "bound_values: Vec[SvVal]", "defined: collections::BTreeMap[String, SvVal]", "funs: collections::BTreeMap[String, SvFun]", "side: Vec[i64]", "fresh: i64", "ites: collections::BTreeMap[String, SvIte]", "folds: collections::BTreeMap[String, i64]", "made: collections::BTreeMap[String, i64]", "nl: Vec[SvNl]", "nl_names: collections::BTreeMap[String, String]", "depth: i64", "bvs: collections::BTreeMap[String, Vec[i64]]", "bv_gates: i64", "bv_read: bool", "bv_defs: Vec[LgSexp]"]
 compares = true
 equates = true
 hashes = true
@@ -8505,7 +8629,7 @@ hashes = true
 
 [type."SvSorts"]
 pub = true
-fields = ["reals: collections::BTreeSet[String]", "nl: Vec[SvNl]"]
+fields = ["reals: collections::BTreeSet[String]", "nl: Vec[SvNl]", "bv: SvBvKept"]
 compares = true
 equates = true
 hashes = true
@@ -8608,7 +8732,7 @@ hashes = true
 copies = true
 
 [type."SvVal"]
-variants = ["Formula(i64)", "Lin(SvLin)"]
+variants = ["Formula(i64)", "Lin(SvLin)", "Bv(Vec[i64])"]
 compares = true
 equates = true
 hashes = true

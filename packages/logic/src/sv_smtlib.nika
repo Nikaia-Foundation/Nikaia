@@ -44,6 +44,10 @@
 //   variables the facts still read, after the script is read, are added.
 // * **Fresh names** start with `|sv!|`: a declared name is read unquoted and
 //   cannot hold a `|`, so the two never collide.
+// * **Bit-vectors** (ADR-solver-bv-v1): the sort `(_ BitVec w)`, its
+//   literals and operations are blasted by `sv_bv.nika` into one formula
+//   per bit (`SvVal::Bv`); the assertions that read one are kept beside the
+//   script (`SvSorts.bv`) for the word-level check of a model.
 // * **Commands**: `push`, `pop` and `reset-assertions` keep an assertion
 //   stack; reading stops at `check-sat` or `exit`; a script with more than one
 //   `check-sat` is refused (D3: a query is self-contained). `set-logic`,
@@ -59,10 +63,13 @@ struct SvLin {
 	c: SvRat,
 }
 
-/// The value of a term read: a formula of the arena, or a linear form.
+/// The value of a term read: a formula of the arena, a linear form, or a
+/// bit-vector, one formula per bit, least significant first
+/// (ADR-solver-bv-v1 D1, `sv_bv.nika`).
 enum SvVal {
 	Formula(i64),
 	Lin(SvLin),
+	Bv(Vec[i64]),
 }
 
 /// Why a script could not be read.
@@ -152,6 +159,15 @@ struct SvSmtReader {
 	/// How many `term`s and `fold`s are under way, one inside the other:
 	/// the depth of the reader's recursion (#1959).
 	depth: i64,
+	/// The bit-vector constants, each its bits (ADR-solver-bv-v1 D2).
+	bvs: collections::BTreeMap[String, Vec[i64]],
+	/// The bits declared and built so far, against the bound of D7.
+	bv_gates: i64,
+	/// Whether a bit-vector was read since the flag was last cleared: the
+	/// assertion that read one is kept for the word-level check (D6).
+	bv_read: bool,
+	/// The `define-fun` commands, for the word-level check (D6).
+	bv_defs: Vec[LgSexp],
 }
 
 /// How deep the reader recurses, through terms nested in terms and folds
@@ -394,6 +410,12 @@ impl SvSmtReader {
 			let one = self.arena.int(1)
 			return SvGot::Val(SvVal::Formula(self.arena.ge(v, one)))
 		}
+		match self.bvs.get(name) {
+			null => {},
+			bits => {
+				return SvGot::Val(SvVal::Bv(bits.clone()))
+			},
+		}
 		return SvGot::Failed(SvReadWhy::Undeclared(name.clone()))
 	}
 
@@ -403,6 +425,9 @@ impl SvSmtReader {
 		}
 		if a == "false" {
 			return SvGot::Val(SvVal::Formula(self.arena.boolean(false)))
+		}
+		if a.starts_with("#") {
+			return self.bv_literal(a)
 		}
 		if sv_is_numeral(a) {
 			let n = text::parse_i64(a)
@@ -456,6 +481,12 @@ impl SvSmtReader {
 			LgSexp::List(items) => self.application(sexp, items),
 		}
 		self.depth -= 1
+		match got {
+			SvGot::Val(SvVal::Bv(_)) => {
+				self.bv_read = true
+			},
+			else => {},
+		}
 		return got
 	}
 
@@ -464,6 +495,7 @@ impl SvSmtReader {
 		let got = self.term(sexp)
 		return match got {
 			SvGot::Val(SvVal::Lin(_)) => SvGot::Failed(SvReadWhy::Unsupported(f"a number where a formula is meant: {lg_show(sexp)}")),
+			SvGot::Val(SvVal::Bv(_)) => SvGot::Failed(SvReadWhy::Unsupported(f"a bit-vector where a formula is meant: {lg_show(sexp)}")),
 			else => got,
 		}
 	}
@@ -889,6 +921,7 @@ impl SvSmtReader {
 				self.ites.insert(name.clone(), SvIte { c: c, a: a.clone(), b: b.clone() })
 				SvGot::Val(SvVal::Lin(sv_lin_var(name)))
 			},
+			(SvVal::Bv(a), SvVal::Bv(b)) => self.bv_ite(sexp, c, a, b),
 			else => SvGot::Failed(SvReadWhy::Unsupported(f"an ite mixing a formula and a number: {lg_show(sexp)}")),
 		}
 	}
@@ -1029,6 +1062,9 @@ impl SvSmtReader {
 		if op == "ite" {
 			return self.ite(sexp, items)
 		}
+		if op == "_" {
+			return self.bv_indexed(sexp, items)
+		}
 		let mut args: Vec[SvVal] = []
 		match self.values(items, 1, args) {
 			null => {},
@@ -1054,11 +1090,16 @@ impl SvSmtReader {
 		}
 		let mut formulas: Vec[i64] = []
 		let mut lins: Vec[SvLin] = []
+		let mut bvs = 0
 		for a in args {
 			match a {
 				SvVal::Formula(id) => formulas.push(id),
 				SvVal::Lin(l) => lins.push(l.clone()),
+				SvVal::Bv(_) => bvs += 1,
 			}
+		}
+		if bvs > 0 {
+			return self.bv_operation(sexp, op, args)
 		}
 		let n = args.len()
 		let all_formulas = formulas.len() == n
@@ -1276,6 +1317,15 @@ impl SvSmtReader {
 		return SvReadWhy::Unsupported(f"the sort {sort} of {name}")
 	}
 
+	/// A declaration whose sort is `sort`, an atom or an indexed sort
+	/// (`(_ BitVec w)`, `sv_bv.nika`).
+	fn declare_sorted(ref mut self, name: String, sort: ref LgSexp) -> SvReadWhy? {
+		return match sort {
+			LgSexp::Atom(a) => self.declare(name, a),
+			LgSexp::List(_) => self.declare_bv(name, sort),
+		}
+	}
+
 	/// `define-fun name ((p S) ...) S body`: without parameters the body read
 	/// now, with them kept for each application.
 	fn define(ref mut self, command: ref LgSexp, items: ref Vec[LgSexp]) -> SvReadWhy? {
@@ -1358,6 +1408,8 @@ pub struct SvSorts {
 	/// The non-linear terms the reader abstracted, an argument's before
 	/// the term that reads it (ADR-270 D28.1).
 	nl: Vec[SvNl],
+	/// What the word-level check of a model needs (ADR-solver-bv-v1 D6).
+	bv: SvBvKept,
 }
 
 /// A script, or why not: its assertions in a fresh arena, the reader's
@@ -1410,8 +1462,14 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 		nl: [],
 		nl_names: collections::BTreeMap(),
 		depth: 0,
+		bvs: collections::BTreeMap(),
+		bv_gates: 0,
+		bv_read: false,
+		bv_defs: [],
 	}
 	let mut stack: Vec[Vec[i64]] = [[]]
+	// The assertions that read a bit-vector, level by level (D6).
+	let mut kept: Vec[Vec[LgSexp]] = [[]]
 	let mut asserted = 0
 	for command in commands {
 		let items = match command.clone() {
@@ -1428,8 +1486,8 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 		if sv_smtlib_skipped(head) {
 			continue
 		}
-		if n == 3 && head == "declare-const" && lg_is_atom(items, 1) && lg_is_atom(items, 2) {
-			match reader.declare(lg_unquoted(lg_atom_at(items, 1)), lg_atom_at(items, 2)) {
+		if n == 3 && head == "declare-const" && lg_is_atom(items, 1) {
+			match reader.declare_sorted(lg_unquoted(lg_atom_at(items, 1)), items[2]) {
 				null => {},
 				why => {
 					return SvSmtRead::Failed(why.clone())
@@ -1440,9 +1498,8 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 		if n == 4
 			&& head == "declare-fun"
 			&& lg_is_atom(items, 1)
-			&& lg_is_empty_list(items, 2)
-			&& lg_is_atom(items, 3) {
-				match reader.declare(lg_unquoted(lg_atom_at(items, 1)), lg_atom_at(items, 3)) {
+			&& lg_is_empty_list(items, 2) {
+				match reader.declare_sorted(lg_unquoted(lg_atom_at(items, 1)), items[3]) {
 					null => {},
 					why => {
 						return SvSmtRead::Failed(why.clone())
@@ -1451,6 +1508,7 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 				continue
 			}
 		if head == "define-fun" {
+			reader.bv_defs.push(command.clone())
 			match reader.define(command, items) {
 				null => {},
 				why => {
@@ -1461,10 +1519,14 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 		}
 		if n == 2 && head == "assert" {
 			asserted += 1
+			reader.bv_read = false
 			match reader.formula(items[1]) {
 				SvGot::Val(SvVal::Formula(id)) => {
 					let last = stack.len() - 1
 					stack[last].push(id)
+					if reader.bv_read {
+						kept[last].push(items[1].clone())
+					}
 				},
 				SvGot::Val(_) => {},
 				SvGot::Failed(SvReadWhy::Malformed(s)) => {
@@ -1481,6 +1543,7 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 				?? return SvSmtRead::Failed(SvReadWhy::Unsupported(lg_show(command)))
 			for _ in 0..<levels {
 				stack.push([])
+				kept.push([])
 			}
 			continue
 		}
@@ -1492,11 +1555,13 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 			}
 			for _ in 0..<levels {
 				stack.pop()
+				kept.pop()
 			}
 			continue
 		}
 		if n == 1 && head == "reset-assertions" {
 			stack = [[]]
+			kept = [[]]
 			continue
 		}
 		return SvSmtRead::Failed(SvReadWhy::Unsupported(lg_show(command)))
@@ -1520,9 +1585,22 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 	for id in reader.side {
 		assertions.push(id)
 	}
+	let mut bv = sv_bv_kept_none()
+	for (name, bits) in reader.bvs {
+		bv.widths.insert(name.clone(), bits.len())
+	}
+	if bv.widths.len() > 0 {
+		bv.bools = reader.bools.clone()
+		bv.defs = reader.bv_defs.clone()
+		for level in kept {
+			for a in level {
+				bv.assertions.push(a.clone())
+			}
+		}
+	}
 	return SvSmtRead::Script(
 		LgScript { arena: reader.arena, assertions: assertions },
-		SvSorts { reals: reader.reals, nl: reader.nl },
+		SvSorts { reals: reader.reals, nl: reader.nl, bv: bv },
 	)
 }
 
