@@ -18209,18 +18209,21 @@ fn bounding_returns_settle(
 
 /// **What one body's walk in a round of [`bounds_returns`] found**
 /// (#2464), before what was assumed of it is held against it, with what it
-/// read that a round may change: the part of the bounds asked that the walk
-/// reads (`bounding_returns_asked`), the found returns of the callees it
+/// read that a round may change: the goals the bounds asked set the walk
+/// (`bounding_returns_goals`, #4332), the found returns of the callees it
 /// names (`rules_returns_read`) and the rules held at its start. `returned`
 /// is what `bounds_rounds` found every return below, `sized` those of them
-/// whose length is known, `range` the interval it found, and `related`
-/// whether D31's relations `at_least`, `within` and `under` hold. `reads`
+/// whose length is known, `range_each` and `range_plain` the interval it
+/// found of a list's values and of a whole number, and `related` whether
+/// D31's relations `at_least`, `within` and `under` hold where a whole
+/// number is asked: what the round takes of these by the bounds asked, so
+/// a narrower ask with the same goals takes them too (#4332). `reads`
 /// holds only the found returns the walk read, as it read them
 /// (`rules_reads_kept` of `looked` and `entries_asked`), and `returning`
 /// the answers of `Around.returning` its shape took (#4306, as
 /// `RulesChecked`).
 struct ReturnsWalked {
-	asked: BoundsReturns,
+	goals: ReturnsGoals,
 	reads: collections::BTreeMap[String, BoundsReturns],
 	looked: collections::BTreeSet[String],
 	entries_asked: collections::BTreeSet[String],
@@ -18228,13 +18231,31 @@ struct ReturnsWalked {
 	rules: Vec[BoundsRule],
 	returned: collections::BTreeSet[i64]?,
 	sized: collections::BTreeSet[i64],
-	range: Range?,
+	range_each: Range?,
+	range_plain: Range?,
 	related: bool,
 	at_least: collections::BTreeSet[i64],
 	within: collections::BTreeSet[i64],
 	under: collections::BTreeSet[i64],
 	scaled: collections::BTreeSet[i64],
 	at_most: collections::BTreeSet[i64],
+}
+
+/// **The goals a body's walk in a round of [`bounds_returns`] is set**
+/// (#4332): what the round makes of the bounds asked before the walk, and
+/// all of them the walk sees. A position the body drops (a `below` argument
+/// that is no list of the walk, a `within` list whose length does not
+/// stay, an `at_least` parameter bound again) reaches none of them.
+struct ReturnsGoals {
+	params: Vec[String],
+	scalars: Vec[String],
+	lens: Vec[String],
+	scaled_lens: Vec[String],
+	tops: Vec[String],
+	each: bool,
+	ranging: bool,
+	field: String,
+	scale: i64,
 }
 
 /// **What the walk that measures a body's lengths found** (#1756, #2464),
@@ -18273,24 +18294,20 @@ fn bounding_returning_holds(
 	return true
 }
 
-/// **The part of `wanted` a body's walk reads** (#2464): all but what is
-/// held against its findings after it (`pending`, `range`, `under`) and
-/// what the measuring walk alone reads or hands on.
-fn bounding_returns_asked(wanted: ref BoundsReturns) -> BoundsReturns {
-	let mut asked = wanted.clone()
-	asked.pending = false
-	asked.range = null
-	asked.under = collections::BTreeSet()
-	asked.sized = collections::BTreeSet()
-	asked.measures = []
-	asked.lengths = collections::BTreeMap()
-	asked.reaches = collections::BTreeMap()
-	asked.listed = collections::BTreeSet()
-	asked.alike = collections::BTreeSet()
-	asked.filled = collections::BTreeSet()
-	asked.fixed = collections::BTreeMap()
-	asked.guards = collections::BTreeSet()
-	return asked
+/// **The goals a body's walk was set** (#2464, #4332): what of the bounds
+/// asked reaches the walk, and so all of them its findings depend on.
+fn bounding_returns_goals(walk: ref BoundsWalk) -> ReturnsGoals {
+	return ReturnsGoals {
+		params: walk.return_params.clone(),
+		scalars: walk.return_scalars.clone(),
+		lens: walk.return_lens.clone(),
+		scaled_lens: walk.return_scaled_lens.clone(),
+		tops: walk.return_tops.clone(),
+		each: walk.return_each,
+		ranging: walk.return_ranging,
+		field: walk.return_field.clone(),
+		scale: walk.return_scale,
+	}
 }
 
 /// **One round of [`bounds_returns`]**: each body walked for the bounds
@@ -18299,7 +18316,8 @@ fn bounding_returns_asked(wanted: ref BoundsReturns) -> BoundsReturns {
 /// on the values of every list returned, held within the assumed one where
 /// one was assumed. A body whose bounds asked, callees' returns it read,
 /// answers of `Around.returning` and rules held are those of its last walk
-/// (`walked`, `measured` for the walk that measures its lengths) is not
+/// (`walked`, by the walk's goals; `measured` for the walk that measures
+/// its lengths) is not
 /// walked again: that walk's findings are taken (#2464, #4306). Not under `--bounds-trace`, whose lines come from the
 /// walks (#1495).
 fn bounding_returns_round(
@@ -18431,12 +18449,13 @@ fn bounding_returns_round(
 				let fresh = context.trace.is_empty()
 				// **The walk's own findings** (#2464), before what was assumed
 				// (`pending`, `range`, `under`) is held against them: taken
-				// from its last walk where what it read is the same.
-				let asked = bounding_returns_asked(wanted)
+				// from its last walk where its goals and what it read are
+				// the same (#4332).
+				let goals = bounding_returns_goals(walk)
 				let mut seen: ReturnsWalked? = null
 				if fresh && walked.contains_key(key) {
 					let got = walked.get(key) ?? continue
-					if got.asked == asked
+					if got.goals == goals
 						&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
 						&& got.rules == rules
 						&& bounding_returning_holds(got.returning, context) {
@@ -18458,27 +18477,28 @@ fn bounding_returns_round(
 					)
 					context.questions.extend(proven.questions.clone())
 					let returned = proven.returned != null
+					// Of every position: the round keeps those asked below.
 					let mut sized_seen: collections::BTreeSet[i64] = collections::BTreeSet()
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {
-						if wanted.below.contains(k)
+						if k < walk.return_params.len()
 							&& walk.axioms.contains_key(length_of(walk.return_params[k])) {
 							sized_seen.insert(k)
 						}
 					}
-					let mut range_seen: Range? = null
-					if wanted.each && returned {
-						range_seen = bounding_returned_range(walk)
+					let mut range_each: Range? = null
+					if returned {
+						range_each = bounding_returned_range(walk)
 					}
 					// **A whole number's interval** (D32): every value handed
 					// back, the body's last one among them, had one.
-					if !wanted.each && !walk.return_unranged && !walk.return_lost
-						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words) {
-						range_seen = walk.return_range?.clone()
-					}
-					let related = !wanted.each && !walk.return_lost
+					let related = !walk.return_lost
 						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words)
+					let mut range_plain: Range? = null
+					if related && !walk.return_unranged {
+						range_plain = walk.return_range?.clone()
+					}
 					let made = ReturnsWalked {
-						asked: asked,
+						goals: goals,
 						reads: rules_reads_kept(reads, walk.found_read, walk.found_asked),
 						looked: walk.found_read.clone(),
 						entries_asked: walk.found_asked.clone(),
@@ -18486,7 +18506,8 @@ fn bounding_returns_round(
 						rules: rules.clone(),
 						returned: proven.returned?.clone(),
 						sized: sized_seen,
-						range: range_seen,
+						range_each: range_each,
+						range_plain: range_plain,
 						related: related,
 						at_least: walk.return_at_least?.clone() ?? collections::BTreeSet(),
 						within: walk.return_within?.clone() ?? collections::BTreeSet(),
@@ -18510,13 +18531,15 @@ fn bounding_returns_round(
 						}
 					}
 				}
-				let mut range = last.range?.clone()
+				let mut range = if wanted.each { last.range_each?.clone() } else {
+					last.range_plain?.clone()
+				}
 				let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
-				if last.related {
+				if !wanted.each && last.related {
 					at_least = last.at_least.clone()
 					at_most = last.at_most.clone()
 					within = last.within.clone()
