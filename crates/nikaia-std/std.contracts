@@ -8849,6 +8849,47 @@ throws = ["io::IoError"]
 keeps = ["handler"]
 signature = "(self: ref Listener, handler: fn(net::Connection) throws; connections: i64 = 0)"
 
+# --- `lock::Once`: a value set once, read by view (ADR-once-field-v1) -------
+#
+# A record field computed on its first read and handed out by view afterwards
+# (Rust's `OnceLock`, D5). Unlike `Locked`, nothing ever changes the value once
+# it is set (D4), so what `get` and `peek` hand back is a plain view tied to
+# the `Once`, as a view of a field is. It crosses a thread when `T` does (D1):
+# the line below is that promise about the Rust type, whose `Send`/`Sync` are
+# `T`'s.
+[type."lock::Once"]
+pub = true
+crosses = true
+
+# An empty `Once`, written `lock::Once()`; the value comes with the first `get`.
+[fn."lock::Once::new"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> lock::Once[?]"
+
+# The kept value: the first call runs `init` and keeps what it gives, every
+# call hands back a view of it (D2). Two tasks calling at once run `init`
+# once, and the other waits for it.
+#
+# Whether this pauses is the lambda's answer and not its own.
+[fn."lock::Once::get"]
+pub = true
+panics = false
+sync = "sync(init)"
+returns = "from self"
+signature = "[T](self: ref lock::Once[T], init: fn() -> T) -> ref(self) T"
+
+# The kept value where one is set, or nothing; it never sets it (D3).
+[fn."lock::Once::peek"]
+pub = true
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "[T](self: ref lock::Once[T]) -> ref(self) T?"
+
 # --- `supervisor`: tasks restarted when they end (ADR-328, Part II 12.8) -------
 #
 # **`policy:` takes a value of `supervisor::Restart`**, a trait a program

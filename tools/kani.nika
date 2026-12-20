@@ -27,6 +27,9 @@
 // * `NAME: no crate`, the test passed and left no Rust (a program the test
 //   expects the checker to refuse).
 //
+// Last, once, the line `not checked: thread-end clean-up (ADR-proof-kani-v1
+// D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor.
+//
 // Exit 1 when any program is `refused` or `failed`. A failed program is run
 // once more alone, so that what Kani said is read from its run only: the
 // programs of one `nikaia test` run build at once and their output mixes.
@@ -323,6 +326,12 @@ fn main() throws {
 			}
 		}
 	}
+	// **What no harness checks, once per run** (ADR-proof-kani-v1 D4
+	// amendment, #4210): under `cfg(kani)` the runtime's thread-locals carry
+	// no destructor, since a harness never ends its thread.
+	let limit = "not checked: thread-end clean-up (ADR-proof-kani-v1 D4)"
+	println(limit)
+	lines.push(limit.clone())
 	if !out.is_empty() {
 		let mut text = String()
 		for line in lines {

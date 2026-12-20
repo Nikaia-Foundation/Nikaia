@@ -712,12 +712,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	host.settle()
 	host.report(messages)
 	// **`nikaia test --kani` verifies each test program's crate** (#3671,
-	// ADR-proof-kani-v1 D7): the crate's sources are `.nika` files only
-	// this compiler, as Cargo's wrapper, turns into Rust, so `cargo kani`
-	// on it builds only with the wrapper and the environment of the build
-	// above, and the test runner cannot hand it those: the build runs it.
+	// ADR-proof-kani-v1 D7): the build just lowered it for Kani, so the
+	// build runs `cargo kani`, on the Rust it lowered (#4208).
 	if code == 0 && subcommand == "build" && project_drive_kani_verify_asked(cargo) {
-		code = project_drive_cargo_kani(host, cargo, manifest)
+		code = project_drive_cargo_kani(host, cargo, manifest, members, rust)
 	}
 	// **A batch keeps what rustc said** (#1582), untranslated: the
 	// translation reads the carrier's map, not the batch's modules, and
@@ -1456,23 +1454,31 @@ fn project_drive_kani_verify_asked(cargo: ref ProjectDriveCargo) -> bool sync {
 
 /// **`cargo kani -Z function-contracts -Z loop-contracts -Z stubbing`** on
 /// the crate just built (ADR-proof-kani-v1 D7; `stubbing` for the
-/// harnesses that take a callee by its contract, #2725), with this compiler as the wrapper and
-/// the build's environment, in a `kani-target` beside `manifest`: never the
-/// shared tree, where Kani's `kani/` holds one `program_test` for every
-/// test program, which two places checked at once overwrite: its exit code, and
-/// on a failure what it said, on stderr. Each harness the lowering wrote is
-/// checked; a crate with none passes, as `cargo kani` says.
+/// harnesses that take a callee by its contract, #2725), as plain Rust
+/// (`project_drive_kani_crate`) and with no wrapper: Kani after 0.68.0 sets
+/// `RUSTC_WORKSPACE_WRAPPER` empty for its own build, so a crate whose
+/// sources are `.nika` reached `rustc` as they are (#4208), and Kani checks
+/// exactly the Rust this build emitted however it starts `rustc`. In a
+/// `kani-target` beside `manifest`: never the shared tree, where Kani's
+/// `kani/` holds one `program_test` for every test program, which two
+/// places checked at once overwrite. Its exit code, and on a failure what it
+/// said, on stderr. Each harness the lowering wrote is checked; a crate with
+/// none passes, as `cargo kani` says.
 fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
 	manifest: ref fs::Path,
+	members: ref Vec[ProjectMembersMember],
+	rust: ref Vec[String],
 ) -> i32 throws {
 	let here: fs::Path = "."
-	let target = (manifest.parent() ?? here).join("kani-target")
+	let build = manifest.parent() ?? here
+	let target = build.join("kani-target")
+	let crate_manifest = project_drive_kani_crate(host, build, members, rust)
 	let args: Vec[String] = [
 		"kani",
 		"--manifest-path",
-		cargo.manifest.to_text(),
+		crate_manifest.to_text(),
 		"--target-dir",
 		target.to_text(),
 		"--output-format",
@@ -1484,12 +1490,15 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		"-Z",
 		"stubbing",
 	]
-	let more: Vec[(String, String)] = []
+	// No wrapper and none of its variables: the crate is Rust already.
+	let mut unset = cargo.unset.clone()
+	for name in ["RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "NIKAIA_RUSTC_WRAPPER"] {
+		unset.push(name.clone())
+	}
 	let ran = process::run(
 		project_drive_cargo_program(),
 		args; dir: host.where_tools_start().display(),
-		env: project_drive_cargo_vars(cargo, more),
-		env_remove: cargo.unset.clone(),
+		env_remove: unset,
 	) catch {
 		throw ProjectDriveRefusal::Failed(f"running `cargo kani`: {error}")
 	}
@@ -1497,6 +1506,74 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		host.eprint(f"{ran.stderr}{ran.stdout}`cargo kani` failed on the crate of {cargo.manifest.display()}\n")
 	}
 	return project_drive_exit_code(ran.code)
+}
+
+/// **The build's workspace as a plain Rust crate** (#4208, ADR-proof-kani-v1
+/// D1, D7), in `kani-crate` beside the generated workspace in `build`: its
+/// root manifest and `Cargo.lock` as the build wrote them, and each member's
+/// manifest with its target's `path` turned from the `.nika` file to
+/// `src/<crate>.rs`, which holds the member's lowered `rust`. A member's
+/// directory is its name, as in the workspace, so a dependency's relative
+/// path reaches the same member here. Files are written only where they
+/// differ, so Cargo builds again exactly a crate whose Rust changed (#4122).
+/// Its root manifest's path.
+fn project_drive_kani_crate[H: ProjectDriveHost](
+	host: ref H,
+	build: ref fs::Path,
+	members: ref Vec[ProjectMembersMember],
+	rust: ref Vec[String],
+) -> fs::Path throws {
+	let root = build.join("kani-crate")
+	for file in ["Cargo.toml", "Cargo.lock"] {
+		let from = build.join(file)
+		if !(fs::exists(from, fs::Root::Anywhere) catch { false }) {
+			continue
+		}
+		let text = fs::read_to_string(from, fs::Root::Anywhere) catch {
+			throw ProjectDriveRefusal::Failed(f"reading {from.display()}: {error}")
+		}
+		project_drive_make_dir(root)
+		host.write_if_changed(root.join(file), text)
+	}
+	for (member, lowered) in members.iter().zip(rust.iter()) {
+		let from = build.join(member.name).join("Cargo.toml")
+		let text = fs::read_to_string(from, fs::Root::Anywhere) catch {
+			throw ProjectDriveRefusal::Failed(f"reading {from.display()}: {error}")
+		}
+		let crate_name = member.name.replace("-", "_")
+		let source = f"src/{crate_name}.rs"
+		let rewritten = project_drive_kani_manifest(text, source)
+			?? throw ProjectDriveRefusal::Failed(f"{from.display()} names no crate root to give Kani as Rust")
+		let dir = root.join(member.name)
+		project_drive_make_dir(dir.join("src"))
+		host.write_if_changed(dir.join("Cargo.toml"), rewritten)
+		host.write_if_changed(dir.join(source), lowered)
+	}
+	return root.join("Cargo.toml")
+}
+
+/// **A member's manifest with its target's crate root at `source`**: the
+/// `path` of its `[lib]` or `[[bin]]` table, the one the build names a
+/// `.nika` file by. Null where it has none.
+fn project_drive_kani_manifest(text: ref String, source: ref String) -> String? {
+	let mut out = ""
+	let mut in_target = false
+	let mut replaced = false
+	for line in text.lines() {
+		if line.starts_with("[") {
+			in_target = line == "[lib]" || line == "[[bin]]"
+		}
+		if in_target && !replaced && line.starts_with("path = ") {
+			out.push_str(f"path = \"{source}\"\n")
+			replaced = true
+		} else {
+			out.push_str(f"{line}\n")
+		}
+	}
+	if !replaced {
+		return null
+	}
+	return out
 }
 
 /// **`cargo run`** with `args` and the program's own arguments, every stream
@@ -1625,7 +1702,13 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	let made = host.own_dir().join("c-library")
 	project_drive_make_dir(made)
 	let package = host.package_name() ?? "program"
-	host.write_if_changed(made.join(f"{package}.h"), header)
+	// **A WebAssembly module has no header** (ADR-284 D22): its `.js` is the
+	// header for a host without headers, and a host links no `.h` against a
+	// `.wasm`.
+	let module = host.target_triple() == Target::Wasm32Unknown.triple()
+	if !module {
+		host.write_if_changed(made.join(f"{package}.h"), header)
+	}
 	let bind = host.bind() ?? ""
 	// **`<package>/__init__.py`** beside the library it loads (D26).
 	if bind == "python" {
@@ -1672,6 +1755,11 @@ fn project_drive_c_library[H: ProjectDriveHost](
 		fs::copy(built, made.join(name), fs::Root::Anywhere) catch {
 			throw ProjectDriveRefusal::Failed(f"copying {built.display()}: {error}")
 		}
+	}
+	// The module is one file, and the line names it.
+	if module {
+		println(f"library: {made.join(f"{package.replace("-", "_")}.wasm").display()}")
+		return
 	}
 	println(f"library: {made.display()}")
 }
