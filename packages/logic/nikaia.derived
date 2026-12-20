@@ -20,6 +20,7 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "sv_check.nika" = "1ed92cf6a7d3613021a69bb1bcb40a0c3b8a1e543fca46fcfe7fa65a8fe55057"
 "sv_cnf.nika" = "0ce071e143e17ba463c41e3babee13456da6bdb5028125b08fb5346be7da508a"
 "sv_dimacs.nika" = "acd492c273ca300851f33bce9bb1ba123912c336b1a23199efc21e7658ef9004"
+"sv_egraph.nika" = "e965323ba415383760cf7a35becd304125ad0c29c24f89ebcc1cff4072db7721"
 "sv_elim.nika" = "49b42aa338d00a6df4f5f32c2cfa3e81ec50b66d096bb9c15e153a730b9d7f4a"
 "sv_encode.nika" = "33a312b0ab6f6d3c260e7a122f048ec518d949b0d8b21d1e41797f86ee411126"
 "sv_fast.nika" = "bf59b60e82d00e5c3f0ad4abe9f152ad222140ea401691424c75962ef890aa98"
