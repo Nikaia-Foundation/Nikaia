@@ -8,6 +8,12 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1797] — 2026-12-20
+
+**Builders' changes (#4280, #4361)**
+- Fixed: a loop over a `@stream` grammar entry reading an `io::Stream` can compare its number, byte or `bool` items (`v < 2`) instead of stopping at an internal compiler error.
+- `nikaia run scripts/warnings.nika -- PATHS` counts the Nikaia warnings of the trees PATHS belong to against `docs/warnings.baseline`. It is red where a file and code has more warnings than the census and names each warning; fewer is green, and `--update` lowers the census. pre-push (`warnings`) and every driver's short checks run it, so no commit brings in a new warning.
+
 ## [0.0.1796] — 2026-12-19
 
 **Builders' changes (#4009, #4040, #2537, #3933, #4025, #4026, #4027, #4031)**

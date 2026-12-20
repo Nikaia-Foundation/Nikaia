@@ -1,0 +1,380 @@
+// No new Nikaia warning (#4361, owner, 2026-12-20): the checker's warnings
+// counted per file and code, against the census docs/warnings.baseline, a
+// ratchet until the sweep (#4360) brings it to zero and `--deny-warnings`
+// (#4269) replaces it.
+//
+//     nikaia run scripts/warnings.nika -- [--update] [--census FILE] [--report FILE] PATH...
+//     nikaia run scripts/warnings.nika -- --all [--write | --update] [--census FILE]
+//
+// Each PATH (a `.nika` file below the working directory; anything else is
+// passed over, so a list of staged paths may be given whole) is counted with
+// the tree it belongs to, the way the gate checks it:
+// * a file of the compiler's package (`crates/nikaia-compiler/src/`): every
+//   file of it, by `lower-std --sysroot crates --findings` (its warnings as
+//   `lower-std` checks each file, the package beside it; a few minutes).
+//   `--report FILE` reads that command's saved output instead;
+// * a file of a package (the `src/` of a directory with a `nikaia.toml`, or
+//   that directory where it has no `src/`): every file of the package, by one
+//   `nikaia check` of the file, which reports the package;
+// * any other file (a script, a test program, an example's program): that
+//   file alone, by `nikaia check`. A program whose standard error a `.stderr`
+//   or `.stops` beside it pins is not counted (it keeps its warnings on
+//   purpose, as `--deny-warnings` leaves it, `project_tests_pinned`).
+// Left out: `target/`, `lowered/`, the error fixtures of `tests/errors/`,
+// `tests/samples/` and `tests/accepted/` (Rust tests pin their output), and
+// `crates/nikaia/src/` (`nikaia check` cannot read its package yet).
+//
+// The census holds one line per file and code with its count,
+// `crates/nikaia-compiler/src/fix.nika NK1261 12`, sorted; `#` starts a
+// comment line. A file and code counted above its census line (none is 0)
+// is red: each of its warnings is named, `PATH:LINE  NKnnnn  headline`, and
+// the exit code is 1. A count below its line is green and named; `--update`
+// writes the lower counts back (a file of a tree counted with none left
+// loses its lines), so the census only goes down. Never raise it: a new
+// warning is fixed, not added.
+//
+// `--all` counts every tree of the repository (`git ls-files '*.nika'`;
+// about 25 minutes, most of it the test programs of tests/compiler);
+// `--write` with it writes the census afresh, which was done once, when the
+// ratchet came in (2026-12-20).
+
+use std::cli
+use std::collections
+use std::env
+use std::fs
+use std::path
+use std::process
+use std::text
+
+// What one tree's count hands back: every warning as its key `PATH CODE` and
+// its site `PATH:LINE  CODE  headline`, and the files the count covers, a
+// file of them with no warning left among them.
+struct Counted {
+	sites: Vec[(String, String)],
+	covers: Vec[String],
+}
+
+// Whether `rel` lies where the census looks: a `.nika` file below the working
+// directory, in none of the trees left out.
+fn warnings_counted(rel: String) -> bool {
+	if !rel.ends_with(".nika") || !path::is_below(rel) || !process::is_operand(rel) { return false }
+	if rel.contains("/target/") || rel.starts_with("target/") || rel.contains("/lowered/") {
+		return false
+	}
+	for out in ["tests/errors/", "tests/samples/", "tests/accepted/", "crates/nikaia/src/"] {
+		if rel.starts_with(out) { return false }
+	}
+	return true
+}
+
+// The directory part of `rel`, "" at the top.
+fn warnings_dir(rel: String) -> String {
+	return match rel.rsplit_once("/") {
+		null => "",
+		(dir, _) => dir.clone(),
+	}
+}
+
+// The nearest directory above `rel` (the file's own first) holding a
+// `nikaia.toml`, "" where none is below the working directory.
+fn warnings_project(rel: String) -> String throws {
+	let here = fs::Root::Dir(".")
+	let mut dir = warnings_dir(rel)
+	while dir != "" {
+		if fs::exists(f"{dir}/nikaia.toml", here) { return dir }
+		dir = warnings_dir(dir)
+	}
+	return ""
+}
+
+// The package directory of the project at `dir`: its `src/`, or `dir` itself
+// where it has none.
+fn warnings_package(dir: String) -> String throws {
+	if fs::exists(f"{dir}/src", fs::Root::Dir(".")) { return f"{dir}/src" }
+	return dir
+}
+
+// Whether the program `rel` pins its standard error (a `.stderr` or `.stops`
+// beside it).
+fn warnings_pinned(rel: String) -> bool throws {
+	let stem = rel.strip_suffix(".nika") ?? rel
+	let here = fs::Root::Dir(".")
+	return fs::exists(f"{stem}.stderr", here) || fs::exists(f"{stem}.stops", here)
+}
+
+// The tree `rel` is counted with: `lower-std`, `package DIR` or `file REL`;
+// "" where it is not counted.
+fn warnings_tree(rel: String) -> String throws {
+	if !warnings_counted(rel) { return "" }
+	if rel.starts_with("crates/nikaia-compiler/src/") { return "lower-std" }
+	let project = warnings_project(rel)
+	if project != "" {
+		let package = warnings_package(project)
+		if rel.starts_with(f"{package}/") && warnings_project(rel) == project {
+			return f"package {package}"
+		}
+	}
+	if warnings_pinned(rel) { return "" }
+	return f"file {rel}"
+}
+
+// `path` as the census writes it: below the working directory `cwd`.
+fn warnings_relative(path: String, cwd: String) -> String {
+	return path.strip_prefix(f"{cwd}/") ?? path
+}
+
+// The warnings of a `nikaia check` output: each `warning[NKnnnn]: headline`
+// with the `--> PATH:LINE:COL` after it, kept where `keep` holds its path.
+fn warnings_of_check(out: String, cwd: String, keep: ref Vec[String]) -> Vec[(String, String)] {
+	let mut sites: Vec[(String, String)] = []
+	let mut code: String = ""
+	let mut headline: String = ""
+	for line in out.lines() {
+		if line.starts_with("warning[NK") {
+			let (head, said) = line.split_once("]: ") ?? (line, "")
+			code = head.strip_prefix("warning[") ?? ""
+			headline = said.clone()
+			continue
+		}
+		if code == "" { continue }
+		let at = line.trim().strip_prefix("--> ") ?? continue
+		let parts: Vec[String] = at.split(":").collect()
+		let place = warnings_relative(parts[0], cwd)
+		let row = match parts.len() > 1 {
+			true => parts[1].clone(),
+			false => "",
+		}
+		if keep.contains(place) {
+			sites.push((f"{place} {code}", f"{place}:{row}  {code}  {headline}"))
+		}
+		code = ""
+	}
+	return sites
+}
+
+// The warnings of `lower-std --findings` output (findings.nika's
+// `findings_report`): a `findings in PATH: N` line per file, each warning
+// `  PATH:LINE  NKnnnn  headline`. A refused file is covered by nothing.
+fn warnings_of_findings(out: String, cwd: String) -> Counted {
+	let mut counted = Counted { sites: [], covers: [] }
+	for line in out.lines() {
+		if line.starts_with("findings in ") {
+			let (head, _) = line.rsplit_once(": ") ?? continue
+			let full = head.strip_prefix("findings in ") ?? continue
+			counted.covers.push(warnings_relative(full, cwd).clone())
+			continue
+		}
+		let body = line.strip_prefix("  ") ?? continue
+		let (full, rest) = body.split_once("  ") ?? continue
+		let (code, headline) = rest.split_once("  ") ?? (rest, "")
+		if !code.starts_with("NK") { continue }
+		let site = warnings_relative(full, cwd)
+		let (place, row) = site.rsplit_once(":") ?? (site, "")
+		counted.sites.push((f"{place} {code}", f"{place}:{row}  {code}  {headline}"))
+	}
+	return counted
+}
+
+// Every `.nika` file of the package at `package` (of the project at
+// `project`), not of a project nested in it.
+fn warnings_package_files(package: String, project: String) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for p in fs::walk(".", fs::Root::Dir(".").join(package)) {
+		let rel = f"{package}/{p.to_text()}"
+		if warnings_counted(rel) && warnings_project(rel) == project { out.push(rel) }
+	}
+	out.sort()
+	return out
+}
+
+// Counts the tree `tree` (warnings_tree) with the compiler `exe`; `report`
+// is a saved `lower-std --findings` output, "" to run it.
+fn warnings_count(
+	exe: String,
+	tree: String,
+	given: String,
+	report: String,
+	cwd: String,
+) -> Counted throws {
+	// Below the working directory and no option (warnings_counted): checked
+	// again where the path is used (ADR-raw-sinks-1 D14).
+	if !path::is_below(given) || !process::is_operand(given) {
+		return Counted { sites: [], covers: [] }
+	}
+	if tree == "lower-std" {
+		let mut out = report.clone()
+		if out == "" {
+			let ran = process::command(exe, ["lower-std", "--sysroot", "crates", "--findings"]).run()
+			if ran.code != 0 {
+				eprintln(ran.stderr.trim_end())
+				eprintln(f"lower-std --findings: exit {ran.code}")
+				process::exit(2)
+			}
+			out = ran.stdout.clone()
+		}
+		return warnings_of_findings(out, cwd)
+	}
+	if tree.starts_with("package ") {
+		let package = tree.strip_prefix("package ") ?? ""
+		if !path::is_below(package) { return Counted { sites: [], covers: [] } }
+		let covers = warnings_package_files(package, warnings_project(given))
+		let ran = process::command(exe, ["check", given.clone()]).run()
+		return Counted {
+			sites: warnings_of_check(ran.stdout + "\n" + ran.stderr, cwd, covers),
+			covers: covers,
+		}
+	}
+	let covers: Vec[String] = [given.clone()]
+	let ran = process::command(exe, ["check", given.clone()]).run()
+	return Counted {
+		sites: warnings_of_check(ran.stdout + "\n" + ran.stderr, cwd, covers),
+		covers: covers,
+	}
+}
+
+// The census at `rel`: `PATH CODE` -> its count. A missing file is empty.
+fn warnings_census(rel: String) -> collections::BTreeMap[String, i64] throws {
+	let mut census: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let here = fs::Root::Dir(".")
+	if !fs::exists(rel, here) { return census }
+	for line in fs::read_to_string(rel, here).lines() {
+		if line.starts_with("#") || line.trim() == "" { continue }
+		let (key, count) = line.rsplit_once(" ") ?? continue
+		census.insert(key.clone(), text::parse_i64(count) ?? 0)
+	}
+	return census
+}
+
+// Writes `census` to `rel`, with the header that says what it is.
+fn warnings_write(rel: String, census: ref collections::BTreeMap[String, i64]) throws {
+	let mut out = "# The Nikaia warnings of the repository, per file and code (#4361):\n"
+	out.push_str("# `nikaia run scripts/warnings.nika` is red where a count rises above its line.\n")
+	out.push_str("# Fix a new warning; never add it here. `--update` writes lower counts back.\n")
+	for (key, count) in census {
+		if count > 0 { out.push_str(f"{key} {count}\n") }
+	}
+	fs::write(rel, fs::Root::Dir("."), out)
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let mut census_path: String = "docs/warnings.baseline"
+	let mut report_path: String = ""
+	let mut update = false
+	let mut write = false
+	let mut all = false
+	let mut paths: Vec[String] = []
+	let mut k = 1
+	while k < args.len() {
+		let word = args[k].clone()
+		if (word == "--census" || word == "--report") && k + 1 < args.len() {
+			let named = args[k + 1].clone()
+			if !path::is_below(named) {
+				eprintln(f"refused: {named} is not a relative path below the working directory")
+				process::exit(2)
+			}
+			if word == "--census" { census_path = named } else { report_path = named }
+			k += 2
+			continue
+		}
+		if word == "--update" {
+			update = true
+		} else if word == "--write" {
+			write = true
+		} else if word == "--all" {
+			all = true
+		} else if word.starts_with("-") {
+			eprintln("usage: nikaia run scripts/warnings.nika -- [--update] [--census FILE] [--report FILE] (PATH... | --all [--write])")
+			process::exit(2)
+		} else {
+			paths.push(word)
+		}
+		k += 1
+	}
+	if write && !all {
+		eprintln("--write counts every tree: give --all with it")
+		process::exit(2)
+	}
+	if all {
+		for line in process::command("git", ["ls-files", "*.nika"]).run().stdout.lines() {
+			paths.push(line.clone())
+		}
+	}
+	let here = fs::Root::Dir(".")
+	let cwd = fs::canonical(".", here).display()
+	let exe = env::current_exe()?.display() ?? "nikaia"
+	let report = match report_path == "" {
+		true => "",
+		false => fs::read_to_string(report_path, here),
+	}
+	// Each tree once, counted with the first of its paths given.
+	let mut trees: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for rel in paths {
+		let tree = warnings_tree(rel)
+		if tree != "" && trees.get(tree) == null { trees.insert(tree, rel.clone()) }
+	}
+	let mut now: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut covered: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut total = 0
+	for (tree, given) in trees {
+		let counted = warnings_count(exe, tree, given, report, cwd)
+		for file in counted.covers { covered.insert(file.clone()) }
+		for (key, site) in counted.sites {
+			let mut these = now.remove(key) ?? []
+			these.push(site.clone())
+			now.insert(key.clone(), these)
+			total += 1
+		}
+	}
+	let mut census = warnings_census(census_path)
+	if write {
+		let mut fresh: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for (key, these) in now { fresh.insert(key.clone(), these.len()) }
+		warnings_write(census_path, fresh)
+		println(f"warnings census written: {total} warnings in {covered.len()} files counted, to {census_path}")
+		return
+	}
+	let mut risen = 0
+	let mut said: Vec[String] = []
+	for (key, these) in now {
+		let was = census.get(key) ?? 0
+		if these.len() <= was { continue }
+		risen += these.len() - was
+		said.push(f"  {key}: {these.len()}, the census says {was}")
+		for site in these { said.push(f"    {site}") }
+	}
+	// Each census line of a covered file whose count fell.
+	let mut fell: Vec[(String, i64, i64)] = []
+	for (key, was) in census {
+		let (file, _) = key.rsplit_once(" ") ?? continue
+		if !covered.contains(file) { continue }
+		let is = match now.get(key) {
+			null => 0,
+			these => these.len(),
+		}
+		if is < was { fell.push((key.clone(), was, is)) }
+	}
+	let files = match covered.len() == 1 {
+		true => "1 file",
+		false => f"{covered.len()} files",
+	}
+	if risen > 0 {
+		println(f"warnings red: {risen} more than the census in {files} counted")
+		for line in said { println(line) }
+		println("fix each new warning; never add it to the census")
+		process::exit(1)
+	}
+	println(f"warnings green: {total} in {files} counted, none above the census")
+	if fell.len() == 0 { return }
+	for (key, was, is) in fell {
+		println(f"  {key}: {is}, the census says {was}")
+		census.insert(key, is)
+	}
+	if update {
+		warnings_write(census_path, census)
+		println(f"census lowered: {census_path}")
+	} else {
+		println(f"lower the census with --update (the same paths) and commit {census_path}")
+	}
+}
