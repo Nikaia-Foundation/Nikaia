@@ -1,0 +1,10 @@
+1. The run was short and cheap. The only real cost was finding the files. The brief's path `docs/briefs/solver/qa-input.txt` differs from the path it prints, and `solver_regress` isn't under `packages/logic/tests`. I ran a `ls` and a `find` before I located `tests/compiler/tests/solver_regress.*`.
+2. The brief could have named `tests/compiler/tests/solver_regress.stdout` and said the test is blessed from `tests/compiler`. I also had to find out that `qa-input.txt` sits in the lane directory (`solver/`), not in `priority/`.
+3. I ran one blessing of `solver_regress` and the commit dry run followed by the commit. I did not run `pre-push.nika`, because only a `.stdout` changed. I did not rebuild the binary: `git log --since` on `crates/` showed nothing newer. None of the checks was wasted.
+4. In `qa-task.md`, when the input shows a `-`/`+` stdout diff of a solver test, say "bless it from `tests/compiler` and judge the diff: a count that moved while the verdict stays proved is a re-record". That would save the searching.
+5. `complete`. The input already held the exact diff and the unpushed commits.
+   - I did not verify that the bofill change was an improvement. I only checked that the verdict stayed `proved` and that PAR-2 fell from 799.7 to 797.3.
+   - The commit that moved the step count (`b72583e08`) did not re-record its own expectation. This is a driver-level `rules-gap`: a solver commit that changes the walk or presolve should bless `solver_regress`.
+6. Fact: Core | A solver-package test's expectation lives in `tests/compiler/tests/NAME.stdout`, not under `packages/logic`; bless it with `nikaia test --filter NAME --bless` run from `tests/compiler`.
+   Fact: Core | The report path in the QA brief is `docs/briefs/<lane>/qa/qa-task.md.report.md`, and the input is `docs/briefs/<lane>/qa-input.txt`.
+7. Fact: solver | `solver_regress.stdout` records per-file step counts and the presolve figure (`pre:lNfM`). Any change to elimination or presolve moves them, so run `nikaia test --filter solver_regress` (about 1 minute) after such a change. On 2026-12-20, after b72583e08, bofill went 2215 to 2191 steps and PAR-2 went 799.7 to 797.3.
