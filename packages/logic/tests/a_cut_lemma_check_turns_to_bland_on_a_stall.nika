@@ -4,8 +4,10 @@
 // again, and the check spent 64 pivots before Bland's rule took over,
 // 60 pivots per branch-and-bound case on this file (245578 work, #4287).
 // On a conjunction with large coefficients (the lattice's pick) the
-// second move of a variable in one check now hands it to Bland's rule at
-// once; the work pins that, and the first word that the answer holds.
+// second move of a variable in one check handed it to Bland's rule at
+// once (40008 work), and now Bland's rule runs from the first pivot
+// (22406 work, #4373); the work pins that, and the first word that the
+// answer holds.
 use logic
 use std::fs
 

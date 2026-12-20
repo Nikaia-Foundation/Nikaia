@@ -100,6 +100,8 @@ pub struct SvSmtStats {
 	/// the search's theory checks, and across a strategy's searches those
 	/// of every search with the preprocessing's (#4286).
 	eliminations: i64,
+	/// The simplex pivots of the search's theory checks (#4373).
+	pivots: i64,
 }
 
 fn sv_smt_stats_none() -> SvSmtStats {
@@ -125,6 +127,7 @@ fn sv_smt_stats_none() -> SvSmtStats {
 		too_large: 0,
 		hints: 0,
 		eliminations: 0,
+		pivots: 0,
 	}
 }
 
@@ -145,6 +148,9 @@ fn sv_smt_stats_text(st: ref SvSmtStats) -> String {
 	}
 	if st.eliminations > 0 {
 		text = f"{text}, eliminations {st.eliminations}"
+	}
+	if st.pivots > 0 {
+		text = f"{text}, pivots {st.pivots}"
 	}
 	return text
 }
@@ -1246,6 +1252,7 @@ fn sv_smt_ended[T: SvTh](
 		too_large: s.sat.pb.stats.too_large,
 		hints: s.hinted,
 		eliminations: s.sat.book.eliminations,
+		pivots: s.th.pivots(),
 	}
 	return match end {
 		SvSmtEnd::Unsat => SvEngineRun {
@@ -1515,9 +1522,9 @@ test "two-way disjunctions are searched with learned clauses over each theory" {
 	let out = sv_smt_test_lines(files)
 	let expected = [
 		"bits-20.smt2: simplex proved 384; fm proved 402; both proved 384",
-		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18",
+		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18, pivots 20",
 		"bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69",
-		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3",
+		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3, pivots 11",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1537,7 +1544,7 @@ test "a congruence, a deep equality and contradicting bounds are answered before
 	let out = sv_smt_test_lines(files)
 	let expected = [
 		"threes-10.smt2: simplex proved 23; fm proved 1; both proved 23",
-		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1",
+		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1, pivots 11",
 		"branch-depth.smt2: simplex refuted 2/lineality+pre:l2f4; fm refuted 2/lineality+pre:l2f4; both refuted 2/lineality+pre:l2f4",
 		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1",
 		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",

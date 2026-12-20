@@ -1,2 +1,2 @@
 unknown (cases) 39162/pre:l4f0
-stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, 1131 overflows, resumed in BigInt, eliminations 1
+stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, 1131 overflows, resumed in BigInt, eliminations 1, pivots 19580

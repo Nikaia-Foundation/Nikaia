@@ -4,7 +4,8 @@
 // pivots were spent again: 61594 cases on this `cut_lemma` file. Now a
 // family's search pauses where its limit stopped it (the simplex keeps its
 // open branches, the SAT core its trail) and goes on at its next turn:
-// 40008 cases. The test pins the count and that the answer holds.
+// 40008 cases, and 22406 with Bland's rule from a check's first pivot
+// (#4373). The test pins the count and that the answer holds.
 use logic
 use std::fs
 

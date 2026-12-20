@@ -573,11 +573,14 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	// columns halve little. The stage itself skips a query without an
 	// equality.
 	// There the rule by coefficients stalls (Griggio's `cut_lemma` files:
-	// 60 pivots a case, 64 to Bland's rule in most checks), so a variable
-	// that moves again hands the check to Bland's rule (#4287).
+	// 60 pivots a case, 64 to Bland's rule in most checks, #4287), and
+	// Bland's rule from the first pivot takes the fewest (#4373: the
+	// search of `cut_lemma_01_002` 10528 pivots against 17280 when a
+	// variable that moves again hands over; fewer on 37 of the 46 seeds,
+	// a few more on 8 small ones).
 	if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient {
 		p.lattice = true
-		p.bland_repeat = 2
+		p.bland_after = 0
 	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
@@ -1578,9 +1581,29 @@ fn sv_strategy_turns(
 				let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit }
 				share.cases = turn.min(budget.cases - spent)
 				let mut run = if i == 0 {
-					sv_smt_search_live(arena, facts, goal, share, cnf, families[i], hints, memo, gomory)
+					sv_smt_search_live(
+						arena,
+						facts,
+						goal,
+						share,
+						cnf,
+						families[i],
+						hints,
+						memo,
+						gomory,
+					)
 				} else {
-					sv_smt_search_live(arena, facts, goal, share, cnf, families[i], hints, memo, hermite)
+					sv_smt_search_live(
+						arena,
+						facts,
+						goal,
+						share,
+						cnf,
+						families[i],
+						hints,
+						memo,
+						hermite,
+					)
 				}
 				spent += run.work
 				let more = match run.driven {
@@ -1967,8 +1990,10 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 	// table (`sv_strategy_table`), whose pipeline walks first too. The
 	// dense file's search needs past the 1024 cases (2152 while a check
 	// could spend past its share), so it ends unknown within them (#4089);
-	// after the cube and Gomory's cuts its checks turn to Bland's rule on a
-	// stall and find the model in 94 (#4287).
+	// after the cube and Gomory's cuts its checks turned to Bland's rule on
+	// a stall and found the model in 94 (#4287), and with Bland's rule from
+	// a check's first pivot, which the lattice's pick now takes for the
+	// unsatisfiable `cut_lemma` files (#4373), they run past 1024 again.
 	let expected = [
 		"dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024",
 		"choice: refuted 1/walk; refuted 1/walk; refuted 5",
@@ -1977,7 +2002,7 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 		"search: unknown (cases) 1024; proved 0/pre",
 		"walk@500>search: refuted 2/walk; proved 512/walk+pre",
 		"search@1>walk: refuted 5/walk; proved 0/pre",
-		"cube>gomory>search: refuted 94; proved 0/pre",
+		"cube>gomory>search: unknown (cases) 1024; proved 0/pre",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
