@@ -1,0 +1,16 @@
+issue-1608: Found: the code reserved for #1608, NK1394, is taken: bebe05e18 (2026-12-15, "Warn with NK1394 where a value made for a call is lent to a parameter the callee copies whole", #3823) uses it in crates/nikaia-compiler/src/check_takes.nika:2779-2792, check_core_call.nika:1158, ty.nika:2008 and keeps.nika:3875, so step 1's warning (and step 5's error) has no free code
+issue-1608: filed #4063
+issue-1608: comment #1608
+issue-1608: comment #3823
+issue-4060: comment #4060
+issue-4059: comment #4059
+issue-4090: comment #1608
+issue-4136: Found: `use std::net` / `fn main() throws { let listener = net::listen("127.0.0.1:0"); let (_, port) = listener.address().rsplit_once(":") ?? ("", ""); println(f"{port != ""}") }` is refused at build: NK1343 internal compiler error, "Rustc output: temporary value dropped while borrowed". It should print `true`, since the checker accepted it. Run with HEAD's binary and std (12390caa5, NIKAIA_SYSROOT on a git archive of HEAD). The same shape over a user fn's String result (`name().rsplit_once(":") ?? ("", "")`) works. Cause unknown; suspected in the lowering of a `??` over a view of a temporary returned by a std method.
+issue-4136: filed #4166
+issue-4269: comment #4269
+issue-4361: Found: `nikaia check crates/nikaia/src/cache.nika` (built from HEAD 25a04a8b1) refuses at once with "`compiler` is a dependency by path, but /home/user/Nikaia/crates/nikaia-compiler/src/src doesn't exist. A package is a directory with a `src/` folder in it.". The manifest crates/nikaia/src/nikaia.toml says `compiler = { path = "../../nikaia-compiler/src", crate = "nikaia_compiler" }`, and lower-std reads it, so check should read it too. The check adds `/src` to a path dependency whose manifest lies inside `src/`. Cause unknown, suspected in the resolution of path dependencies (file not traced); settle it by running `nikaia check` on a two-package tree where the dependency's nikaia.toml sits in its src/.
+issue-4361: Found: the checker accepts a push into a `Vec[String]` whose items must be owned, but rustc then refuses the lowered code with NK1343: `fn rel(path: String, cwd: String) -> String {\n\treturn path.strip_prefix(f"{cwd}/") ?? path\n}\n\nfn check(out: String, keep: ref Vec[String]) -> i64 {\n\tlet mut n = 0\n\tfor line in out.lines() {\n\t\tlet parts: Vec[String] = line.split(":").collect()\n\t\tlet place = rel(parts[0].clone(), "a")\n\t\tif keep.contains(place) { n += 1 }\n\t}\n\treturn n\n}\n\nfn main() throws {\n\tlet mut v: Vec[String] = []\n\tfor line in "a/b\nc".lines() {\n\t\tv.push(rel(line, "a"))\n\t}\n\tprintln(f"{v.len()} {check("a/b:1", v)}")\n}` run with `nikaia run` gives `error[NK1343]` at `v.push(rel(line, "a"))`: rustc says to call `Into::into` to convert `EitherText<'_>` into `nikaia_std::block::Text`. Without the `parts[0].clone()` call the checker asks for `.clone()` (NK1102), which is right, so the program should either get NK1102 or run and print `2 1`. Suspected: the call with an owned argument makes `rel` return EitherText, and the push into a Vec<Text> gets no conversion. Suspected file: the own-place test for a call returning both kinds (`either_into_owned`, crates/nikaia-compiler/src/emit_below.nika) does not cover a push argument.
+issue-4361: filed #4368
+issue-4361: filed #4369
+issue-4361: comment #4360
+issue-4361: comment #4269
