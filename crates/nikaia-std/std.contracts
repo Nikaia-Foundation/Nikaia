@@ -7828,6 +7828,78 @@ copies = true
 # An instant moves by a span; two instants give the span between (#2122).
 operators = ["+ time::Duration", "- time::Duration", "- time::Instant -> time::Duration"]
 
+# **`time.nika`'s reading of the host's clock** (#4291): `time::Instant` on
+# `wasm32-unknown`, unused elsewhere. Not `std`'s surface.
+[type."time::HostInstant"]
+pub = true
+compares = true
+orders = true
+copies = true
+
+[fn."time::host_span"]
+panics = false
+sync = true
+touches = []
+signature = "(millis: f64) -> time::Duration"
+
+[fn."time::host_since_epoch"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::Duration"
+
+[fn."time::HostInstant::now"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::HostInstant"
+
+[fn."time::HostInstant::elapsed"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "(ref self) -> time::Duration"
+
+[fn."time::HostInstant::span_from"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, earlier: time::HostInstant) -> time::Duration"
+
+[fn."time::HostInstant::plus"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, span: time::Duration) -> time::HostInstant"
+
+[fn."time::HostInstant::minus"]
+pub = true
+panics = true
+sync = true
+locks = "?"
+signature = "(ref self, span: time::Duration) -> time::HostInstant"
+
+[fn."time::HostInstant::eq"]
+panics = false
+sync = "inferred"
+touches = []
+signature = "(ref self, other: time::HostInstant) -> bool"
+
+[fn."time::HostInstant::compare"]
+panics = false
+sync = "inferred"
+touches = []
+signature = "(ref self, other: time::HostInstant) -> Ordering"
+
+[impl."Eq for time::HostInstant"]
+
+[impl."Ord for time::HostInstant"]
+
 # **No `touches`**, the fail-closed answer: what a clock read orders against is
 # everything, because the point of it is to be read between two other things.
 # Read the monotonic clock.
