@@ -1,0 +1,57 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/solver/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 18 tests
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... FAILED
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+
+failures:
+
+--- program "solver_regress" (tests/solver_regress.nika)
+standard output (- expected, + printed):
+  …
+  regress/20220307-SMPT-SharedMemory-PT-000020-RF-00.smt2 proved 102/walk+pre:l1743f244
+  regress/20231117-c_inference-30_30_86_7_sat.smt2 refuted 76/walk
++ regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 2191/walk+pre:l1114f128
+- regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 2215/walk+pre:l1007f128
+  regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1038/pre:l36f0
+  regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
+  regress/spider_benchmarks-current_frame.base.smt2 proved 959
++ regress: 10 files, solved 9 (proved 6, refuted 3), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 797.3, certificates checked 6, models evaluated 3
+- regress: 10 files, solved 9 (proved 6, refuted 3), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 799.7, certificates checked 6, models evaluated 3
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
+  regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+
+test result: FAILED. 17 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+720e1c962 ledgers: regenerate for the tree under test
+b72583e08 logic: the elimination pivots on the unit column fewest rows hold, and the presolve propagates bounds through the rows, so SMPT's Referendum nets are answered without the memory blow-up
+a7d74c781 logic: project the lineality space out by unimodular column operations, so the sage seeds find their model
+
+Briefs and reports of this batch (docs/briefs/solver/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/solver/issue-4234.md
+/home/user/Nikaia/docs/briefs/solver/issue-4234.md.report.md
+/home/user/Nikaia/docs/briefs/solver/issue-4235.md
+/home/user/Nikaia/docs/briefs/solver/issue-4235.md.report.md
