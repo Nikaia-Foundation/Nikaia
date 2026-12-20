@@ -6,7 +6,8 @@
 //
 //     nikaia run tools/kani.nika -- [--project DIR] [--shard K/N] [--chunk C] [--out FILE] [NAME...]
 //
-// DIR defaults to `tests/compiler`. The programs are the NAMEs given, else
+// DIR defaults to `tests/compiler`, relative to the working directory or
+// absolute (#4416). The programs are the NAMEs given, else
 // every `DIR/tests/*.nika`, sorted; `--shard K/N` keeps the ones whose place
 // in that order, counted from 0, is K modulo N. They are handed to `nikaia
 // test --kani` C at a time (default 32), one `--filter` each, so a log line
@@ -107,7 +108,7 @@ fn program_rust(root: String, name: String) -> String throws {
 /// The place of program `name` of the package at `root` of the first
 /// setting, below the user cache.
 fn program_place(root: String, name: String) -> String throws {
-	let canonical = fs::canonical(root, here()).display()
+	let canonical = fs::canonical(".", fs::Root::Dir(root.clone())).display()
 	let tag: String = hash::sha256_hex(canonical.bytes().collect()).scalars.take(16).collect()
 	return f"test-places/{tag}/0-{name}"
 }
@@ -254,7 +255,9 @@ comptime MEMORY_CAP_KIB: i64 = 7812500
 
 /// `nikaia test --kani` on the programs `names` of `project`, under
 /// `MEMORY_CAP_KIB` (`ulimit -v`, which its `cargo kani` and CBMC inherit):
-/// what it printed, standard output then standard error.
+/// what it printed, standard output then standard error. It runs in
+/// `project` as `--project .`, so that a project named by an absolute path
+/// is no argument starting with `/` (ADR-raw-sinks-1 D18, #4416).
 fn run_tests(nikaia: String, project: String, names: ref Vec[String]) -> String throws {
 	let mut args: Vec[String] = [
 		"-c",
@@ -265,13 +268,13 @@ fn run_tests(nikaia: String, project: String, names: ref Vec[String]) -> String 
 		"test",
 		"--kani",
 		"--project",
-		project.clone(),
+		".",
 	]
 	for name in names {
 		args.push("--filter")
 		args.push(name.clone())
 	}
-	let ran = process::run("sh", args)
+	let ran = process::run("sh", args; dir: project)
 	return f"{ran.stdout}\n{ran.stderr}"
 }
 
@@ -316,9 +319,9 @@ fn main() throws {
 		usage()
 		return
 	}
-	if !path::is_below(project) || !process::is_operand(project) {
-		eprintln(f"refused: {project} is not a relative path below the working directory")
-		process::exit(2)
+	if project.is_empty() {
+		usage()
+		return
 	}
 	if !out.is_empty() && !path::is_below(out) {
 		eprintln(f"refused: {out} is not a relative path below the working directory")
@@ -326,7 +329,7 @@ fn main() throws {
 	}
 	let mut all: Vec[String] = asked
 	if all.is_empty() {
-		for entry in fs::read_dir(f"{project}/tests", here()) {
+		for entry in fs::read_dir("tests", fs::Root::Dir(project.clone())) {
 			let file = entry.display()
 			match file.strip_suffix(".nika") {
 				null => {},

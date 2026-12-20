@@ -1,0 +1,5 @@
+# Allowances of tools/kani.nika (ADR-raw-sinks-1 D20).
+[allow]
+# The tool reads the tests/ of the project its --project names, relative or
+# absolute (#4416): reading the directory the command line names is its job.
+untrusted-paths-read = ["args"]

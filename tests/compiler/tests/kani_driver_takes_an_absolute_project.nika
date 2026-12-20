@@ -1,0 +1,62 @@
+// **The Kani driver takes an absolute `--project`** (#4416): before, it
+// refused a project named by an absolute path ("not a relative path below
+// the working directory"), and the same project named by a relative path
+// ran. It now runs `nikaia test --kani` in the project as `--project .`, so
+// no argument starts with `/` (ADR-raw-sinks-1 D18), and reads its
+// `tests/` under the project as root. Here one program, `kept`, is run
+// once by the relative name and once by the absolute one: both print the
+// same lines.
+//
+// Where `cargo-kani` is not installed (the runners of `develop`'s suite),
+// `cargo kani` is a stand-in reached through `CARGO`, as in
+// `kani_driver_names_a_refusal`: it passes every crate; Cargo's other
+// commands go to `cargo`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn kani(dir: String, project: String) -> process::Output throws {
+	return process::run(
+		toolchain(),
+		["run", f"{root()}/tools/kani.nika", "--", "--project", project]; dir: dir,
+		env: [("CARGO", f"{dir}/cargo.sh")],
+	)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir("p/tests", tmp; recursive: true)
+	fs::create_dir("p/src", tmp)
+	fs::write("p/nikaia.toml", tmp, "[package]\nname = \"kani_absolute\"\nversion = \"0.1.0\"\n")
+	fs::write("p/src/lib.nika", tmp, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	fs::write(
+		"p/tests/kept.nika",
+		tmp,
+		"fn kept(xs: Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor k in 0..<xs.len() {\n\t\tif xs[k] > 0 {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\treturn n\n}\n\nfn main() throws {\n\tprintln(f\"{kept([3, -4, 5])}\")\n}\n",
+	)
+	fs::write("p/tests/kept.stdout", tmp, "2\n")
+	fs::write(
+		"cargo.sh",
+		tmp,
+		"#!/bin/sh\nif [ \"$1\" != kani ] || command -v cargo-kani >/dev/null; then exec cargo \"$@\"; fi\ngen=\"$(dirname \"$3\")/program_test/src/program_test.rs\"\nharness=$(grep -o 'fn __nikaia_kani_[a-z_]*' \"$gen\" | head -1 | cut -c4-)\necho \"Checking harness $harness...\"\necho 'VERIFICATION:- SUCCESSFUL'\n",
+	)
+	process::run("chmod", ["+x", f"{dir}/cargo.sh"])
+	let relative = kani(dir.clone(), "p")
+	let absolute = kani(dir.clone(), f"{dir}/p")
+	println(f"exit {absolute.code}")
+	print(absolute.stdout)
+	println(f"the same as by the relative name: {absolute.stdout == relative.stdout && absolute.code == relative.code}")
+}
