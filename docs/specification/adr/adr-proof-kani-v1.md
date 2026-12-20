@@ -149,6 +149,23 @@ test` (and the lowering it drives). Without the switch the emitted Rust is
 byte for byte what it is without this decision, which a test holds. No build,
 no test run and no setting other than the switch writes anything for Kani.
 
+**Amendment 1 (supervisor, 2026-12-20, from #4414 and #4424).** Every Nikaia
+`async fn` lowers to Rust async closures (`async || -> T { B }`): a group body
+for `nikaia_std::task::group_paused_plain` and each task body for
+`nikaia_std::joined::erase`. Kani 0.68.0 cannot compile them: kani-compiler
+stops at `FIXME(async_closures)`, since its `rustc_public` does not lower
+`CoroutineClosure`. In Kani mode the emitter therefore writes each one as a
+closure that returns an async block, `|| async move { B }`, with the type
+annotations that `?` inside `B` then needs (a turbofish on the `Ok`). This is
+the same closure for every caller here, since std asks only for
+`impl FnOnce() -> F` with `F: Future`. It is a spelling Kani can read, not a
+narrowing, so the run names no limit for it. Without the switch the Rust stays
+the same, as above. The other options are refused. A `not harnessed` line for
+every `async fn` would leave the code in task blocks unchecked, which D6
+amendment 2 exists to check. And 0.68.0 is the newest Kani release, so there
+is no newer pin. Once a Kani release lowers async closures, this rewrite is
+dropped with the pin raised.
+
 ### D2 — loop facts become `loop_invariant` on the unchanged `for`
 
 In the mode, each invariant the prover used for a loop (ADR-prover-loops-v1 D4, read from
