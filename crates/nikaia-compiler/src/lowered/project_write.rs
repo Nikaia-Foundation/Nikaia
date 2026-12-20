@@ -35,6 +35,11 @@ pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: 
     Ok(())
 }
 
+pub async fn project_write_settled(book: &ProofsBook, root: &std::path::Path, dependency: bool) -> bool {
+    if dependency { return book.searched == 0 && proofs_book_covered(book, root).await; }
+    proofs_book_as_recorded(book, root).await
+}
+
 pub async fn project_write_proofs(root: &std::path::Path, book: &ProofsBook, locked: bool, dependency: bool, whole: &mut impl FnMut(&std::path::Path, &str) -> Option<String>) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
     if dependency {
         if book.searched > 0 || !proofs_book_covered(book, root).await {
