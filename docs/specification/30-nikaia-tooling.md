@@ -1004,6 +1004,29 @@ see is refused a lock and a `Shared` here too.
 generated `.js` and `.d.ts` stand where the header would, the host obtains its
 buffers from `<package>_alloc`, and a function that may pause is a Promise
 driven from the host's event loop. There is no `extern "wasm"`.
+
+`nikaia build` writes `<package>.wasm`, `<package>.js` and `<package>.d.ts`
+into `target/nikaia/c-library/`. A page or a Node program imports the `.js`,
+hands `load` the module (a `Response`, a promise of one, an `ArrayBuffer` or a
+compiled `WebAssembly.Module`), and then calls the entry points by their names:
+
+```js
+import * as vcfcheck from './vcfcheck.js';
+
+await vcfcheck.load(fetch('vcfcheck.wasm'));  // instantiates, then calls init()
+vcfcheck.greet('Ren');                        // 'Hello, Ren'
+vcfcheck.count_lines(bytes);                  // a Uint8Array in, a number out
+const counter = new vcfcheck.Counter();       // a handle is a class
+counter.bump(2);
+counter.close();                              // or left to the FinalizationRegistry
+```
+
+Text crosses as a `string`, bytes as a `Uint8Array`, an `i64` as a `number`
+where it is exact and a `bigint` where it is not, an absent value as `null`, an
+`extern` struct or `extern enum` as a plain object. A status other than `OK`
+is thrown as an `Error` whose `code` is the header's name, such as
+`VCFCHECK_E_NEGATIVE`, and whose message is the library's last error.
+
 A panic in an entry point traps the module, since this target's `std` aborts
 and cannot unwind; the `.js` turns the trap into an `Error` with the code
 `<PREFIX>_E_PANICKED` and the message and `.nika` site the panic hook wrote

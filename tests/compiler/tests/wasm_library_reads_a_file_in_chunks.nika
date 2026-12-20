@@ -1,0 +1,256 @@
+/// A line checker in a WebAssembly library reads a file of any size, fed in
+/// chunks from JavaScript: its handle counts each line a chunk ends and keeps
+/// the unended rest (ADR-284 D5, D21; ADR-375 D2-D3, #4152). Fed whole, in
+/// chunks of 7 bytes and in chunks that cut every line, it says what the
+/// same checker says built natively as a program over `io::byte_lines()`.
+/// Where node or the target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+/// The counting both builds share, one line at a time.
+fn checker() -> String {
+	let lines: Vec[String] = [
+		"use std::bytes",
+		"",
+		"/// What the checker counts.",
+		"pub struct Counts {",
+		"\theaders: i64,",
+		"\trecords: i64,",
+		"\tshort: i64,",
+		"\tcrlf: i64,",
+		"}",
+		"",
+		"pub fn no_counts() -> Counts sync {",
+		"\treturn Counts { headers: 0, records: 0, short: 0, crlf: 0 }",
+		"}",
+		"",
+		"impl Counts {",
+		"\t/// Counts one line, given without its newline.",
+		"\tpub fn line(ref mut self, line: Bytes) sync {",
+		"\t\tif line.len() == 0 {",
+		"\t\t\treturn",
+		"\t\t}",
+		"\t\tif line[0] == '#' {",
+		"\t\t\tself.headers += 1",
+		"\t\t\treturn",
+		"\t\t}",
+		"\t\tself.records += 1",
+		"\t\tif line[line.len() - 1] == '\\r' {",
+		"\t\t\tself.crlf += 1",
+		"\t\t}",
+		"\t\tif line.find_all(bytes::ByteSet(['\\t'])).count() < 4 {",
+		"\t\t\tself.short += 1",
+		"\t\t}",
+		"\t}",
+		"",
+		"\tpub fn text(ref self) -> String sync {",
+		"\t\treturn f\"headers {self.headers}, records {self.records}, short {self.short}, crlf {self.crlf}\"",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+/// The library's entry file: the handle a page holds.
+fn handle() -> String {
+	let lines: Vec[String] = [
+		"use std::bytes",
+		"",
+		"pub struct Stats {",
+		"\ttail: Vec[u8],",
+		"\tcounts: Counts,",
+		"}",
+		"",
+		"impl Stats {",
+		"\tpub extern fn new() -> Stats sync {",
+		"\t\treturn Stats { tail: [], counts: no_counts() }",
+		"\t}",
+		"",
+		"\t/// Counts each line the chunk ends and keeps the rest for the next one.",
+		"\tpub extern fn feed(ref mut self, chunk: Bytes) sync {",
+		"\t\tlet mut start = 0",
+		"\t\tfor end in chunk.find_all(bytes::ByteSet(['\\n']); scan: bytes::Scan::AfterHit) {",
+		"\t\t\tif self.tail.is_empty() {",
+		"\t\t\t\tself.counts.line(chunk[start..<end])",
+		"\t\t\t} else {",
+		"\t\t\t\tself.tail.extend(chunk[start..<end])",
+		"\t\t\t\tlet line = Bytes(self.tail)",
+		"\t\t\t\tself.tail = []",
+		"\t\t\t\tself.counts.line(line)",
+		"\t\t\t}",
+		"\t\t\tstart = end + 1",
+		"\t\t}",
+		"\t\tself.tail.extend(chunk[start..<chunk.len()])",
+		"\t}",
+		"",
+		"\t/// Counts the last line, where no newline ended it, and says what was counted.",
+		"\tpub extern fn report(ref mut self) -> String sync {",
+		"\t\tif !self.tail.is_empty() {",
+		"\t\t\tlet line = Bytes(self.tail)",
+		"\t\t\tself.tail = []",
+		"\t\t\tself.counts.line(line)",
+		"\t\t}",
+		"\t\treturn self.counts.text()",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+/// The native program's entry file: the same counting over standard input.
+fn program() -> String {
+	let lines: Vec[String] = [
+		"use std::io",
+		"",
+		"fn main() throws {",
+		"\tlet mut counts = no_counts()",
+		"\tfor line in io::byte_lines() {",
+		"\t\tcounts.line(line.bytes)",
+		"\t}",
+		"\tprintln(counts.text())",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+/// The page's side, in Node: the file fed whole, in chunks of 7 bytes, and
+/// in chunks cut in the middle of every line.
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as linecheck from './target/nikaia/c-library/linecheck.js';",
+		"await linecheck.load(readFile('target/nikaia/c-library/linecheck.wasm'));",
+		"const data = new Uint8Array(await readFile('data.vcf'));",
+		"function fed(cuts) {",
+		"  const stats = new linecheck.Stats();",
+		"  let at = 0;",
+		"  for (const cut of [...cuts, data.length]) {",
+		"    stats.feed(data.subarray(at, cut));",
+		"    at = cut;",
+		"  }",
+		"  const said = stats.report();",
+		"  stats.close();",
+		"  return said;",
+		"}",
+		"const sevens = [];",
+		"for (let at = 7; at < data.length; at += 7) sevens.push(at);",
+		"const halves = [];",
+		"let start = 0;",
+		"for (let at = 0; at <= data.length; at++) {",
+		"  if (at == data.length || data[at] == 10) {",
+		"    if (at - start >= 2) halves.push(start + Math.floor((at - start) / 2));",
+		"    start = at + 1;",
+		"  }",
+		"}",
+		"console.log('whole: ' + fed([]));",
+		"console.log('in chunks of 7: ' + fed(sevens));",
+		"console.log('every line cut: ' + fed(halves));",
+		"linecheck.shutdown();",
+	]
+	return lines.join("\n")
+}
+
+/// A few hundred lines of a VCF: headers, records of eight columns, every
+/// seventh one short, every eleventh ended by `\r\n`, the last one with no
+/// newline at all.
+fn data() -> String {
+	let mut out = "##fileformat=VCFv4.3\n##source=wasm_library_reads_a_file_in_chunks\n"
+	out = out + "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+	for i in 1..300 {
+		let mut line = if i % 7 == 0 {
+			f"chr1\t{i}\t."
+		} else {
+			f"chr1\t{i}\trs{i}\tA\tG\t50\tPASS\tDP={i}"
+		}
+		if i % 11 == 0 {
+			line = line + "\r"
+		}
+		out = out + line
+		if i < 300 {
+			out = out + "\n"
+		}
+	}
+	return out
+}
+
+fn package(name: String, build: String) -> String {
+	return f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{build}"
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let web = fs::scratch()
+	let web_dir = web.path().to_text()
+	process::run("mkdir", ["-p", f"{web_dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		web,
+		package("linecheck", "\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n"),
+	)
+	fs::write("src/main.nika", web, handle())
+	fs::write("src/checker.nika", web, checker())
+	fs::write("host.mjs", web, host())
+	fs::write("data.vcf", web, data())
+	let built = process::run(toolchain(), ["build"]; dir: web_dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"wasm build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: web_dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+
+	let native = fs::scratch()
+	let native_dir = native.path().to_text()
+	process::run("mkdir", ["-p", f"{native_dir}/src"])
+	fs::write("nikaia.toml", native, package("linecount", ""))
+	fs::write("src/main.nika", native, program())
+	fs::write("src/checker.nika", native, checker())
+	let native_built = process::run(toolchain(), ["build"]; dir: native_dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"native build: exit {native_built.code}")
+	if native_built.code != 0 {
+		println(native_built.stderr)
+		return
+	}
+	let counted = process::run(
+		f"{native_dir}/target/nikaia/bin/linecount",
+		[];
+		dir: native_dir,
+		stdin: process::Input::Text(data()),
+	)
+	print(f"native: {counted.stdout}")
+	if counted.code != 0 {
+		println(counted.stderr)
+	}
+}

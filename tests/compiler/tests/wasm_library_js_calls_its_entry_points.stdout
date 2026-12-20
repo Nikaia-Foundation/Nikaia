@@ -1,0 +1,7 @@
+build: exit 0
+greet: Hello, Ren
+count_lines: 3
+counter: 5
+thrown: VCFCHECK_E_NEGATIVE, negative
+half of 3: null
+half of 4: 2

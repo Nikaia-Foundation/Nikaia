@@ -1,0 +1,12 @@
+build: exit 0
+export interface NikaiaError extends Error {
+export function load(
+export function init(): void;
+export function shutdown(): void;
+export class Counter {
+export declare const Oops: { readonly Negative: 0 };
+export type Oops = (typeof Oops)[keyof typeof Oops];
+export function count_lines(data: Uint8Array | ArrayLike<number>): number | bigint;
+export function greet(name: string): string;
+export function checked(n: number | bigint): number | bigint;
+export function half(n: number | bigint): number | bigint | null;

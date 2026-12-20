@@ -1,0 +1,89 @@
+/// A panic in a WebAssembly library traps, and the `.js` turns the trap into
+/// an `Error` with the code `<PREFIX>_E_PANICKED` and the message and `.nika`
+/// site the library wrote to `last_error` before it trapped. The instance is
+/// poisoned: the next call answers the same code without running, until
+/// `shutdown()` and `init()` start it again (ADR-284 D35, #4150). Where node
+/// or the target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub extern fn greet(name: ref String) -> String sync {",
+		"\treturn f\"Hello, {name}\"",
+		"}",
+		"",
+		"pub extern fn past(at: i64) -> i64 sync {",
+		"\tlet xs: Vec[i64] = [1, 2, 3]",
+		"\treturn xs[at]",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as vcfcheck from './target/nikaia/c-library/vcfcheck.js';",
+		"await vcfcheck.load(readFile('target/nikaia/c-library/vcfcheck.wasm'));",
+		"console.log('before: ' + vcfcheck.past(1));",
+		"try { vcfcheck.past(5); } catch (e) { console.log('trap: ' + e.code); console.log('site: ' + e.message.slice(e.message.indexOf('src/'))); }",
+		"try { vcfcheck.greet('Ren'); } catch (e) { console.log('next call: ' + e.code); }",
+		"vcfcheck.shutdown();",
+		"vcfcheck.init();",
+		"console.log('after init: ' + vcfcheck.greet('Ren'));",
+		"vcfcheck.shutdown();",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"vcfcheck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}
