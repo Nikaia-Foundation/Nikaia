@@ -584,6 +584,36 @@ panics = true
 touches = []
 signature = "(ref mut self, atom: i64, x: i64, y: i64)"
 
+[fn."SvEufClasses::find"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, c: i64) -> i64"
+
+[fn."SvEufClasses::merge"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, x: i64, y: i64) -> Vec[i64]"
+
+[fn."SvEufIndex::find"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, c: i64) -> i64"
+
+[fn."SvEufIndex::merge"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, x: i64, y: i64) -> Vec[i64]"
+
+[fn."SvEufIndex::reset"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
+
 [fn."SvLllState::gram"]
 sync = "inferred"
 panics = true
@@ -4682,7 +4712,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["atoms: borrowed", "apps: borrowed", "lits: borrowed"]
-signature = "(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], columns: u32, lits: ref Vec[u32]) -> String"
+signature = "(atoms: ref Vec[SvAtom], apps: ref Vec[SvApp], mut index: SvEufIndex, columns: u32, lits: ref Vec[u32]) -> String"
 
 [fn."sv_check_from"]
 sync = "inferred"
@@ -5344,6 +5374,12 @@ panics = false
 touches = []
 signature = "(keep why: LgUnknown, work: i64) -> SvEngineRun"
 
+[fn."sv_euf_classes"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> SvEufClasses"
+
 [fn."sv_euf_engine"]
 sync = "inferred"
 locks = "?"
@@ -5362,10 +5398,23 @@ signature = "(mut arena: TermArena, facts: ref Vec[i64], pairs: ref Vec[SvPair])
 
 [fn."sv_euf_find"]
 sync = "inferred"
+panics = false
+touches = []
+signature = "(up: collections::BTreeMap[i64, i64], c: i64) -> i64"
+
+[fn."sv_euf_index"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["apps: borrowed"]
+signature = "(apps: ref Vec[SvApp], columns: u32) -> SvEufIndex"
+
+[fn."sv_euf_join"]
+sync = "inferred"
 panics = true
 touches = []
-views = ["up: borrowed"]
-signature = "(up: ref Vec[i64], c: i64) -> i64"
+signature = "(mut index: SvEufIndex, mut queue: Vec[i64], x: i64, y: i64)"
 
 [fn."sv_euf_line"]
 sync = "inferred"
@@ -8979,6 +9028,18 @@ compares = true
 equates = true
 hashes = true
 
+[type."SvEufClasses"]
+fields = ["up: collections::BTreeMap[i64, i64]", "ring: collections::BTreeMap[i64, i64]", "size: collections::BTreeMap[i64, i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SvEufIndex"]
+fields = ["root: Vec[i64]", "uses: Vec[Vec[i64]]", "keys: collections::BTreeMap[Vec[i64], i64]", "top_col: i64", "top_arg: i64", "up: Vec[i64]", "ring: Vec[i64]", "size: Vec[i64]", "undo: Vec[i64]"]
+compares = true
+equates = true
+hashes = true
+
 [type."SvEufRun"]
 fields = ["run: SvEngineRun", "pairs: Vec[SvPair]", "lemmas: Vec[SvArrLemma]", "why: ref String"]
 compares = true
@@ -9317,7 +9378,7 @@ hashes = true
 copies = true
 
 [type."SvReplay"]
-fields = ["atoms: Vec[SvAtom]", "entries: Vec[SvEntry]", "columns: u32", "reals: Vec[u32]", "refuted: bool", "value: Vec[i64]", "walk: SvAssumes", "odd_in: Vec[bool]"]
+fields = ["atoms: Vec[SvAtom]", "entries: Vec[SvEntry]", "columns: u32", "reals: Vec[u32]", "refuted: bool", "value: Vec[i64]", "walk: SvAssumes", "odd_in: Vec[bool]", "euf: SvEufIndex"]
 compares = true
 equates = true
 hashes = true

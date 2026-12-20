@@ -179,9 +179,9 @@ impl SvEgraph {
             prev_r = up_r;
             x = up;
         }
-        { let __nikaia_stored = b0; unsafe { nikaia_std::proven::write(&mut self.pf_parent, (a0) as usize, __nikaia_stored) }; }
-        { let __nikaia_stored = r; unsafe { nikaia_std::proven::write(&mut self.pf_reason, (a0) as usize, __nikaia_stored) }; }
-        let mut ra = *unsafe { nikaia_std::proven::read(&self.rep, (a0) as usize) };
+        { let __nikaia_stored = b0; (self.pf_parent)[nikaia_std::index::at(a0)] = __nikaia_stored; }
+        { let __nikaia_stored = r; (self.pf_reason)[nikaia_std::index::at(a0)] = __nikaia_stored; }
+        let mut ra = *(&self.rep[nikaia_std::index::at(a0)]);
         let mut rb = *(&self.rep[nikaia_std::index::at(b0)]);
         if *unsafe { nikaia_std::proven::read(&self.size, (ra) as usize) } > *unsafe { nikaia_std::proven::read(&self.size, (rb) as usize) } {
             let t = ra;
