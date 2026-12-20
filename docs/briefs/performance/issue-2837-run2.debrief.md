@@ -1,0 +1,14 @@
+1. **What cost the most:** finding out where the mark would have to live, about 12 turns. I found that the ledger code is now Nikaia (`ty.nika` `FnContract`, `ledger_items.nika`, `ledger_text.nika`), not Rust. Then I found that attributes are the only way to mark a declaration, and that each attribute the compiler reads itself took its own ADR.
+2. **What I looked up:** ADR-331 D6 and §6 (reading an attribute on a function is undecided) and ADR-text-representation-v2 D42. The issue cites D42 as "ADR-text-reuse-1 D6", a file that does not exist. I also looked up `check_attributes.nika` (`@inline` ADR-370, `@text`), where the ledger test lives (`it/contracts.rs:696`, `Ledger::infer`) and the emitter's name list (`emit_call_consuming_twin`).
+3. **Checks run:** the binary freshness check, the probe (exit 0, so the gap is real), the earlier run's report, and greps. None were wasted; I built nothing.
+4. **Change that would save the most:** the supervisor could settle the source form of any "mark" an issue orders before marking it `ready`. A rule could say: a new mark that the compiler reads is a language-own attribute and needs an ADR line first.
+5. **What the issue lacked:**
+   - `wrong I3`: it cites "ADR-text-reuse-1 D6", but the decision is ADR-text-representation-v2 D42.
+   - `rules-gap`: To build item 1 orders "a mark" and gives only the ledger key's form. The source spelling is a language decision (ADR-370 and ADR-grammar-input-v1 D14 set the precedent), and no rule asks an issue to name the decision behind a new source form.
+   - `knowledge: Core | The ledger types and their inference, text and parsing are Nikaia (ty.nika FnContract, ledger_items.nika, ledger_text.nika, ledger.nika); crates/nikaia/src/contracts/mod.rs only forwards to them.`
+6. Facts:
+   - `Fact: Core | An attribute the compiler reads itself (@inline, @text in check_attributes.nika) each took its own ADR, so an issue that orders a new compiler-read mark in source is blocked without one (ADR-331 reserves only meta::Attribute for std).`
+   - `Fact: Core | ADR-text-representation-v2 D42 is the decision on std's consuming twins; there is no file adr-text-reuse-1.md.`
+7. Ledger and bounds proofs:
+   - `Fact: Ledger and bounds proofs | the_shipped_std_ledger_agrees_with_its_nikaia_sources (crates/nikaia/tests/it/contracts.rs:696) compares Ledger::infer of each crates/nikaia-std/src/*.nika with crates/nikaia-std/std.contracts; a new FnContract field must be carried by ledger_items.nika and by both ledger_text.nika and ledger.nika (2026-12-05, develop c45f9940f).`
+   - `Fact: Ledger and bounds proofs | On develop c45f9940f (2026-12-05), bigint::BigInt::add_own/sub_own/neg_own/abs_own are pub in std.contracts and a program may call them; emit_core_args.nika emit_call_consuming_twin picks them by a name list.`
