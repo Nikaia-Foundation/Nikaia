@@ -223,7 +223,7 @@ pub(crate) fn sv_strategy_pick(f: &SvFeatures, base: &SvParams) -> SvParams {
     if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient { p.lattice = true; }
     let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width;
     if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share { p.pipeline = String::from("walk-first"); }
-    if !base.table || base.stages != "" { return p; }
+    if !base.table || base.stages != "" || base.steps == 0 { return p; }
     let found = sv_strategy_table_row(&sv_strategy_table(), &sv_features_class(f, base));
     if found != "" && sv_pipeline_read(&found).is_some() { p.stages = found; }
     p
@@ -831,7 +831,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         let name = *name;
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_strategy_test_each(&format!("{}.smt2", name), text)));
     }
-    let expected = vec!["problem__003.smt2: columns 10 reals 0 atoms 20 clauses 20 disjunctions 0 nonzeros 134 interval 0‰ difference 0‰ coefficient 66 constant 39 boolean 20 two-valued 0 zero-one 0 rows 20 pseudo-Boolean 0 widest 0", "  picks walk-first, search/both+walk; refuted 2/walk", "choice.smt2: columns 2 reals 0 atoms 3 clauses 2 disjunctions 1 nonzeros 4 interval 666‰ difference 333‰ coefficient 1 constant 10 boolean 3 two-valued 0 zero-one 0 rows 1 pseudo-Boolean 0 widest 0", "  picks search/both+walk; refuted 1/walk", "real.smt2: columns 2 reals 2 atoms 4 clauses 4 disjunctions 0 nonzeros 6 interval 500‰ difference 0‰ coefficient 1 constant 2 boolean 4 two-valued 0 zero-one 0 rows 2 pseudo-Boolean 0 widest 0", "  picks search/simplex; refuted 6"];
+    let expected = vec!["problem__003.smt2: columns 10 reals 0 atoms 20 clauses 20 disjunctions 0 nonzeros 134 interval 0‰ difference 0‰ coefficient 66 constant 39 boolean 20 two-valued 0 zero-one 0 rows 20 pseudo-Boolean 0 widest 0", "  picks walk-first, search/both+walk; refuted 2/walk", "choice.smt2: columns 2 reals 0 atoms 3 clauses 2 disjunctions 1 nonzeros 4 interval 666‰ difference 333‰ coefficient 1 constant 10 boolean 3 two-valued 0 zero-one 0 rows 1 pseudo-Boolean 0 widest 0", "  picks search/both+walk; refuted 5", "real.smt2: columns 2 reals 2 atoms 4 clauses 4 disjunctions 0 nonzeros 6 interval 500‰ difference 0‰ coefficient 1 constant 2 boolean 4 two-valued 0 zero-one 0 rows 2 pseudo-Boolean 0 widest 0", "  picks search/simplex; refuted 6"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -875,6 +875,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let choice = sv_walk_test_smt("sat", "Int", &vec!["x", "y"], "(assert (or (< x 0) (> x 10)))\n(assert (<= (- x y) 2))\n");
     let unsat = sv_walk_test_smt("unsat", "Int", &vec!["x", "y"], "(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n");
     let mut out: String = String::from("");
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("choice under steps: {}\n", sv_line(&nikaia_std::block::Text::from(choice.to_string()), "new:steps=300000"))));
     for (name, text) in [("dense", nikaia_std::block::Text::from(dense.to_string())), ("choice", choice), ("unsat", nikaia_std::block::Text::from(unsat.to_string()))] {
         let picked = sv_line(&text, "new");
         let staged = sv_line(&text, "new:stages=walk@250>lineality>search>walk");
@@ -886,7 +887,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
         let b = sv_line(&unsat, &format!("new:stages={}", stages));
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}; {}\n", stages, a, b)));
     }
-    let expected = vec!["dense: refuted 2/walk; refuted 2/walk; refuted 2152", "choice: refuted 1/walk; refuted 1/walk; refuted 5", "unsat: proved 0/pre; proved 256/walk+pre; proved 0/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: refuted 2152; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 165/walk; proved 0/pre", "cube>gomory>search: refuted 2252; proved 0/pre"];
+    let expected = vec!["choice under steps: refuted 1/walk", "dense: refuted 2/walk; refuted 2/walk; refuted 2152", "choice: refuted 5; refuted 1/walk; refuted 5", "unsat: proved 0/pre; proved 256/walk+pre; proved 0/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: refuted 2152; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 165/walk; proved 0/pre", "cube>gomory>search: refuted 2252; proved 0/pre"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
