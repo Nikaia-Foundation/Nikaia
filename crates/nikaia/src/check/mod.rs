@@ -445,7 +445,9 @@ fn walked<'a>(
     let mut s = core::hollow();
     s.flow = CheckFlow::start(computes, harvesting);
     s.modules = modules.clone();
+    let keys = crate::comptime_run::ProgramKeys::default();
     let mut checker = Checker {
+        keys: &keys,
         parsed,
         beside,
         reads,
@@ -659,6 +661,9 @@ struct Checker<'a> {
     here: Option<usize>,
     /// The package's facts made once for all its files (#2685), if given.
     package: Option<&'a PackageFacts>,
+    /// The program's digests, worked out once for all the file's `comptime`s
+    /// (#4211): the files do not change while the file is checked.
+    keys: &'a crate::comptime_run::ProgramKeys,
 }
 
 impl<'a> Checker<'a> {
@@ -674,6 +679,7 @@ impl<'a> Checker<'a> {
             own: self.world.own,
             library: self.world.library,
             package: self.package,
+            keys: self.keys,
         }
     }
 

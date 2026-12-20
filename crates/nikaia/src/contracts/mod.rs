@@ -728,6 +728,7 @@ fn computed_literal(
         &build_time_dir,
         build_time_dir.bounds(),
         None,
+        &crate::comptime_run::ProgramKeys::default(),
     ) {
         crate::comptime_run::Computed::Value(value) => literal_of(&value),
         _ => None,
