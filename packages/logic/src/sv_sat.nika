@@ -588,12 +588,48 @@ impl SvSat {
 			resolving = true
 		}
 		lits[0] = p ^ 1
-		// The hints: the level-zero units, the reasons in trail order, the
-		// conflict.
+		// Minimization (MiniSat's recursive form, #4075 r4): a literal whose
+		// reason clause has only literals of the clause, of level zero or
+		// themselves so implied leaves the clause; each such variable's
+		// reason joins the hints before the chain, in trail order, which
+		// makes its literal false there as the trail did.
+		let mut levels_seen: i64 = 0
+		let mut i = 1
+		while i < lits.len() {
+			levels_seen = levels_seen | (1 << (self.level[sv_sat_var(lits[i])] % 63))
+			i += 1
+		}
+		let mut removed: Vec[i64] = []
+		let mut kept: Vec[u32] = [lits[0]]
+		i = 1
+		while i < lits.len() {
+			let q = lits[i]
+			i += 1
+			if self.reason[sv_sat_var(q)] < 0
+				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed) {
+				kept.push(q)
+			} else {
+				removed.push(sv_sat_var(q))
+			}
+		}
+		if kept.len() < lits.len() {
+			lits = kept
+		}
+		// The hints: the level-zero units, the removed variables' reasons
+		// in trail order, the chain's reasons in trail order, the conflict.
 		let mut hints: Vec[u32] = []
 		for v in zero {
 			hints.push(self.unit[v] as u32)
 			self.seen[v] = false
+		}
+		let mut keys: Vec[i64] = []
+		for v in removed {
+			keys.push(self.pb.pos[v] * 4294967296 + v)
+			self.seen[v] = false
+		}
+		keys.sort()
+		for key in keys {
+			hints.push(self.clause_id(self.reason[key % 4294967296]))
 		}
 		let mut r = chain.len() - 1
 		while r >= 0 {
@@ -603,7 +639,7 @@ impl SvSat {
 		// The backjump level and the glue; a literal of that level second.
 		let mut back: i64 = 0
 		let mut levels: Vec[i64] = [current]
-		let mut i = 1
+		i = 1
 		while i < lits.len() {
 			let v = sv_sat_var(lits[i])
 			self.seen[v] = false
@@ -620,6 +656,57 @@ impl SvSat {
 			i += 1
 		}
 		return SvLearned { lits: lits, hints: hints, level: back, glue: levels.len() }
+	}
+
+	/// Whether the clause's literal of variable `v`, implied by a clause, is
+	/// implied by the clause's other literals (marked `seen`) and level
+	/// zero alone: a walk of its reasons that meets only marked variables,
+	/// level-zero ones (into `zero`, marked) and variables implied by a
+	/// clause at a level the clause has (`levels`, one bit per level modulo
+	/// 63) below the current one. Each variable the walk passes joins `removed`, marked, once it
+	/// succeeds; where it fails, its marks are taken back.
+	fn redundant(
+		ref mut self,
+		v: i64,
+		levels: i64,
+		mut zero: Vec[i64],
+		mut removed: Vec[i64],
+	) -> bool {
+		let current = self.decision_level()
+		let mut stack: Vec[i64] = [v]
+		let mut added: Vec[i64] = []
+		while stack.len() > 0 {
+			let u = stack[stack.len() - 1]
+			stack.truncate(stack.len() - 1)
+			let c = self.reason[u]
+			let size = self.arena[c] as i64
+			let mut k = 0
+			while k < size {
+				let w = sv_sat_var(self.arena[c + 3 + k])
+				k += 1
+				if w == u || self.seen[w] {
+					continue
+				}
+				if self.level[w] == 0 {
+					self.seen[w] = true
+					zero.push(w)
+					continue
+				}
+				if self.reason[w] < 0
+					|| self.level[w] >= current
+					|| (levels & (1 << (self.level[w] % 63))) == 0 {
+					for a in added {
+						self.seen[a] = false
+					}
+					return false
+				}
+				self.seen[w] = true
+				stack.push(w)
+				added.push(w)
+			}
+		}
+		removed.extend(added)
+		return true
 	}
 
 	/// Undoes every level above `target`, saving the phases.
@@ -1341,7 +1428,7 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", random, s, 100000)
 	let expected = [
 		"random 3-SAT, 150 variables, 600 clauses: sat",
-		"  work: decisions 990, propagations 24221, conflicts 785, learned 785, deleted 0, restarts 5, reductions 0, compactions 0",
+		"  work: decisions 280, propagations 5968, conflicts 199, learned 199, deleted 0, restarts 1, reductions 0, compactions 0",
 		"  model: 600 of 600 clauses true",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -1352,15 +1439,15 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let made = sv_sat_of(six)
 	assert(made != null)
 	let mut small = made ?? return
-	small.reduce_first = 60
-	small.reduce_step = 20
+	small.reduce_first = 40
+	small.reduce_step = 10
 	small.restart_unit = 20
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 291, propagations 2345, conflicts 203, learned 226, deleted 85, restarts 6, reductions 2, compactions 1",
-		"  log: 392 steps, longest hint chain 21",
-		"  sv_check: accepted (392 steps)",
+		"  work: decisions 280, propagations 2506, conflicts 207, learned 233, deleted 102, restarts 6, reductions 3, compactions 1",
+		"  log: 416 steps, longest hint chain 24",
+		"  sv_check: accepted (416 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1403,7 +1490,7 @@ test "a search stopped by its budget answers unknown" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
-		"  work: decisions 84, propagations 598, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0",
+		"  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

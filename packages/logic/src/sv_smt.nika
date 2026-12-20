@@ -984,7 +984,15 @@ fn sv_smt_search_live(
 	// in the SAT core leaves the directions no split (the market-split
 	// files at 10 s: 8 proved with the encoding, 12 without it, #4019).
 	let encoded = if p.encode && lattice.columns.len() == 0 {
-		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total, p.pb != "off")
+		sv_encode(
+			book,
+			cnf,
+			p.encode_width,
+			p.encode_per_row,
+			p.encode_total,
+			p.pb != "off",
+			p.pb == "clauses",
+		)
 			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	} else {
 		sv_encoded_none()
@@ -1528,8 +1536,8 @@ test "two-way disjunctions are searched with learned clauses over each theory" {
 	let expected = [
 		"bits-20.smt2: simplex proved 384; fm proved 402; both proved 384",
 		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18, pivots 20",
-		"bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69",
-		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3, pivots 11",
+		"bits-sat.smt2: simplex refuted 78; fm refuted 79; both refuted 78",
+		"  stats: conflicts 10, theory conflicts 3, lemmas 38 (repeated 0), decisions 30, restarts 0, eliminations 4, pivots 13",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

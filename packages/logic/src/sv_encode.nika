@@ -241,7 +241,11 @@ pub struct SvEncoded {
 	/// covers, with its side (`-1` only for an equality's `>=`).
 	pb_lits: Vec[u32],
 	pb_signs: Vec[i64],
-	/// Whether every row over two columns or more went to `pb_lits`: the
+	/// With `clausal` (#4075 r4): the rows that went in as their whole cover
+	/// set instead of to `pb_lits`.
+	pb_covered: i64,
+	/// Whether every row over two columns or more went to `pb_lits` or in as
+	/// its whole cover set (`pb_covered`): the
 	/// SAT core then propagates the whole query, and the search leaves out
 	/// its partial theory checks (`sv_smt_search`).
 	pb_all: bool,
@@ -259,6 +263,7 @@ fn sv_encoded_none() -> SvEncoded {
 		covers: 0,
 		pb_lits: [],
 		pb_signs: [],
+		pb_covered: 0,
 		pb_all: false,
 		order: [],
 		domains: [],
@@ -283,7 +288,8 @@ fn sv_encoded_shown(e: ref SvEncoded) -> String {
 /// a pseudo-Boolean row, at most `per_row` per literal and `total` in all.
 /// With `pb` (#4075), a unit literal whose row is over two-valued columns
 /// only gets no covers: it goes to `pb_lits`, for the SAT core's own
-/// constraints. `null` where a step leaves `i64`.
+/// constraints; with `clausal` too, one whose covers are no more than its
+/// columns goes in as them. `null` where a step leaves `i64`.
 fn sv_encode(
 	mut book: SvBook,
 	cnf: ref SvCnf,
@@ -291,6 +297,7 @@ fn sv_encode(
 	per_row: i64,
 	total: i64,
 	pb: bool,
+	clausal: bool,
 ) -> SvEncoded? {
 	let domains = sv_domains(cnf)
 	let mut out = sv_encoded_none()
@@ -392,6 +399,32 @@ fn sv_encode(
 			SvRel::Lt => [],
 		}
 		if pb && (l as i64) < unit.len() && unit[l as i64] && sv_encode_two_valued(b.row, order) {
+			// Where conflicts learn clauses (#4075 r4), a row that is no more
+			// clauses than it has columns (at most or at least one of three,
+			// a binary at most one: every row of the colouring files) goes in
+			// as those clauses, its whole cover set, which says what it says:
+			// the watched clauses propagate it at a third of the cost of a
+			// constraint and its reason clauses (`almost3reg-l040`).
+			if clausal {
+				let mut made: Vec[SvClause] = []
+				let mut whole = true
+				for s in signs {
+					let got = sv_encode_row(book, b.row, l, s, domains, order, b.row.cols.len())
+					if got == null {
+						whole = false
+						break
+					}
+					for clause in got ?? [] {
+						made.push(clause)
+					}
+				}
+				if whole {
+					out.covers += made.len()
+					out.pb_covered += 1
+					out.clauses.extend(made)
+					continue
+				}
+			}
 			for s in signs {
 				out.pb_lits.push(l)
 				out.pb_signs.push(s)
@@ -412,7 +445,7 @@ fn sv_encode(
 			}
 		}
 	}
-	out.pb_all = pb_all && out.pb_lits.len() > 0
+	out.pb_all = pb_all && (out.pb_lits.len() > 0 || out.pb_covered > 0)
 	out.order = order
 	out.domains = domains
 	return out

@@ -1,16 +1,19 @@
 // The Grötzsch graph has no three-colouring, and every row of its file
 // (a vertex's colours summing to one, an edge's ends never both of one
-// colour) says that at most one or at least one of its 0/1 columns is set:
-// the pick learns clauses from the constraints' conflicts there, not cuts
-// (#4408). A literal a constraint implies keeps the constraint as its
-// reason (`sv_pb_reason`), and the reason clause, a Farkas sum the checker
-// replays, is built only where conflict analysis reaches the literal: the
-// counters show those reason clauses beside the conflicts. Clause learning
-// resolves through each such literal, the cuts here through none of a
-// clause (no fallback). On the 3COL files most cuts fall back to a clause
-// instead (`almost3reg-l030`: 9,424 fallbacks in 15,608 conflicts, 528,861
-// reason clauses, 32.2 G instructions with cuts against 9.1 G with
-// clauses).
+// colour) says that at most one or at least one of its 0/1 columns is set.
+// The pick learns clauses there (#4408), and each such row, no wider in
+// clauses than in columns, goes in as its cover clauses (`enc:...c104`,
+// #4075 r4): the SAT core propagates them as clauses, no constraint at all,
+// which took the 3COL files from 16 of 19 within 10 s to 17 (with clause
+// minimization). With cuts the rows stay constraints: a literal a
+// constraint implies keeps the constraint as its reason (`sv_pb_reason`),
+// and the reason clause, a Farkas sum the checker replays, is built only
+// where conflict analysis reaches the literal: the counters show those
+// reason clauses beside the conflicts, and the cuts here resolve through
+// none of a clause (no fallback). On the 3COL files most cuts fall back to
+// a clause instead (`almost3reg-l030`: 9,424 fallbacks in 15,608
+// conflicts, 528,861 reason clauses, 32.2 G instructions with cuts against
+// 9.1 G with clauses).
 use logic
 
 // The SMT-LIB file of three colours for the `n` vertices and `edges`,

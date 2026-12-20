@@ -1125,6 +1125,13 @@ places = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::redundant"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, v: i64, levels: i64, mut zero: Vec[i64], mut removed: Vec[i64]) -> bool"
+
 [fn."SvSat::refute"]
 sync = "inferred"
 panics = true
@@ -4850,7 +4857,7 @@ sync = "inferred"
 panics = true
 places = true
 views = ["cnf: borrowed"]
-signature = "(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: i64, pb: bool) -> SvEncoded?"
+signature = "(mut book: SvBook, cnf: ref SvCnf, width: i64, per_row: i64, total: i64, pb: bool, clausal: bool) -> SvEncoded?"
 
 [fn."sv_encode_covers"]
 sync = "inferred"
@@ -8608,7 +8615,7 @@ copies = true
 
 [type."SvEncoded"]
 pub = true
-fields = ["clauses: Vec[SvClause]", "literals: i64", "axioms: i64", "covers: i64", "pb_lits: Vec[u32]", "pb_signs: Vec[i64]", "pb_all: bool", "order: Vec[Vec[u32]]", "domains: Vec[SvDomain]"]
+fields = ["clauses: Vec[SvClause]", "literals: i64", "axioms: i64", "covers: i64", "pb_lits: Vec[u32]", "pb_signs: Vec[i64]", "pb_covered: i64", "pb_all: bool", "order: Vec[Vec[u32]]", "domains: Vec[SvDomain]"]
 compares = true
 equates = true
 hashes = true

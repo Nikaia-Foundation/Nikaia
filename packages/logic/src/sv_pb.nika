@@ -252,6 +252,9 @@ impl SvSat {
 	/// Takes the rows `encoded.pb_lits` leaves to the core as constraints;
 	/// `cuts` makes conflicts learn cuts. Called once every clause is in.
 	fn pb_setup(ref mut self, encoded: ref SvEncoded, cuts: bool) {
+		// Rows that all went in as clauses (`pb_covered`) still leave the
+		// core the whole query.
+		self.pb.whole = encoded.pb_all
 		if encoded.pb_lits.len() == 0 {
 			return
 		}

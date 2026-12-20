@@ -7,13 +7,13 @@ stats: decisions 1, propagations 201, conflicts 0, restarts 0, reductions 0; xor
 chain of 200, odd closing, no elimination: sat
 stats: decisions 1, propagations 200, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 200, pivots 0, row additions 0, implied 199, conflicts 0; log steps 200
 planted 120 variables, 100 XORs of 4, 200 clauses: sat
-stats: decisions 1427, propagations 29749, conflicts 1317, restarts 8, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 3097, row additions 152046, implied 45790, conflicts 507; log steps 7923
+stats: decisions 594, propagations 12460, conflicts 538, restarts 4, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 1399, row additions 69110, implied 19306, conflicts 236; log steps 3730
 the same, no elimination: sat
-stats: decisions 4259, propagations 110677, conflicts 3827, restarts 20, reductions 1; xor: gathered 0, eliminated 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 5594, conflicts 110; log steps 9999
+stats: decisions 948, propagations 24070, conflicts 814, restarts 6, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 2019, conflicts 40; log steps 2424
 the same, at most 30 XORs a matrix (randomly coupled, whole from the first restart): sat
-stats: decisions 1279, propagations 32263, conflicts 1179, restarts 6, reductions 0; xor: gathered 0, eliminated 0, dense rows 200, plain rows 0, pivots 16326, row additions 170556, implied 20237, conflicts 175; log steps 11194
+stats: decisions 825, propagations 20897, conflicts 750, restarts 5, reductions 0; xor: gathered 0, eliminated 0, dense rows 200, plain rows 0, pivots 11332, row additions 115981, implied 14093, conflicts 150; log steps 8346
 planted, 3000 clauses, at most 30 XORs a matrix (decided on the blocks): sat
-stats: decisions 25, propagations 329, conflicts 21, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 17, row additions 498, implied 0, conflicts 0; log steps 3152
+stats: decisions 24, propagations 310, conflicts 20, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 17, row additions 498, implied 0, conflicts 0; log steps 3148
 planted, a contradicting triangle added: unsat
 stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
 the same, no elimination: unsat
