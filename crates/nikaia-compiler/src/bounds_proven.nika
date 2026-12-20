@@ -47,7 +47,27 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.2"
+pub comptime WALK_VERSION: ref String = "10.3"
+
+/// **A kept walk's record, marked with the walker that asked it** (#4401,
+/// D19): the line `v x.y` before what the book was asked. A kept walk is
+/// keyed by `x` alone, and a walker of another `y` asks other questions: a
+/// build that writes the book reads the record only where this walker made
+/// it ([`bounds_walk_record_ours`]).
+pub fn bounds_walk_recorded(recorded: ref String) -> String {
+	return f"v {WALK_VERSION}\n{recorded}"
+}
+
+/// **The questions a kept walk asked, where this walker asked them**
+/// (#4401): its record ([`bounds_walk_recorded`]) without the walker's
+/// line, or `null` where another `x.y`, or none, is named. Marking a
+/// record of another walker asked would leave unmarked the entries this
+/// walker asks, and the book written would drop them, so a `--locked`
+/// build that walks afresh finds no entry for them.
+pub fn bounds_walk_record_ours(recorded: ref String) -> String? {
+	let rest = recorded.strip_prefix(f"v {WALK_VERSION}\n") ?? return null
+	return rest.clone()
+}
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
