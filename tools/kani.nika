@@ -31,7 +31,10 @@
 // D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor;
 // then `allocator: one object per allocation (ADR-proof-kani-v1 D4
 // amendment 3)`: task-block hands out each allocation as an object of its
-// own, so a harness does not check the segment carving; then `contracts checked from: runtime state: thread start
+// own, so a harness does not check the segment carving; then `par:
+// sequential (ADR-proof-kani-v1 D6 amendment 3)`: a `par_iter()` or
+// `par_pieces` walk is written as the list's own walk, since kani-compiler
+// cannot compile rayon; then `contracts checked from: runtime state: thread start
 // (ADR-proof-kani-v1 D4)`: a contract's harness sets them to a thread's
 // start values first (D4 amendment 2); then `field sensitivity: N elements
 // (ADR-proof-kani-v1 D4 amendment 4)`: CBMC tracked the bytes of a heap
@@ -417,6 +420,12 @@ fn main() throws {
 	let allocator = "allocator: one object per allocation (ADR-proof-kani-v1 D4 amendment 3)"
 	println(allocator)
 	lines.push(allocator.clone())
+	// **How a `par_iter()` walk runs under Kani** (D6 amendment 3, #4415):
+	// kani-compiler cannot compile rayon, so the Kani mode writes the walk
+	// as the list's own `iter()`, one element after another.
+	let par = "par: sequential (ADR-proof-kani-v1 D6 amendment 3)"
+	println(par)
+	lines.push(par.clone())
 	// **What a contract's check starts from** (D4 amendment 2, #4293): its
 	// harness sets the runtime's thread-locals to a thread's start values,
 	// where Kani's contract mode would start them arbitrary.

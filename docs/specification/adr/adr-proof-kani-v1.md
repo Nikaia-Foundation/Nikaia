@@ -302,6 +302,21 @@ runtime's `block_on`: its I/O thread, park and clock are outside what Kani
 models, and a harness that needs them is reported the same way. D7's run
 takes these harnesses with the sync ones.
 
+**Amendment 3 (from #4415, 2026-12-20).** kani-compiler 0.68 cannot
+compile rayon: `std::panic::catch_unwind`, which rayon's `join` calls,
+stops it at its own assertion (`intrinsics.rs:243`, the intrinsic's result
+type), and every step that ends a rayon walk starts the global pool's
+threads, which Kani does not model either. So the Kani mode writes a
+`par_iter()` or `par_pieces` walk as the list's own walk, the lowering of a
+target without threads (ADR-235 D1, ADR-372 D7): the same elements, in
+order, one after another. An element that places in a block still runs in
+its piece's block through `par::in_block`, the way a task runs; under
+`cfg(kani)` its panic is Kani's failed check (`rt::caught`, D4). A walk
+means the same at both settings (ADR-235), so this narrows what is checked,
+the interleaving of the elements, not what the walk computes. The run names
+it once, as it names the allocator (D4 amendment 3): `par: sequential
+(ADR-proof-kani-v1 D6 amendment 3)`.
+
 ### D7 — one run on `main`, once a day: the suite at `off`, then Kani
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each

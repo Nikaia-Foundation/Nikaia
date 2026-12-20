@@ -1082,6 +1082,16 @@ impl EmitWalk {
 }
 
 impl EmitState {
+	/// **Whether a `par_iter()` or `par_pieces` walk runs on every core**:
+	/// where tasks run on threads, except in the Kani mode (ADR-proof-kani-v1
+	/// D6 amendment 3, #4415). kani-compiler cannot compile rayon, whose
+	/// `join` catches a panic (`catch_unwind`), so the crate `cargo kani`
+	/// checks walks the list's own `iter()`, as a target without threads
+	/// does (ADR-235 D1, ADR-372 D7), and the run names "par: sequential".
+	fn par_on_cores[H: EmitHost](ref self, host: ref H) -> bool sync {
+		return host.overlaps_user_code() && self.kani == null
+	}
+
 	/// A call. `Stats(temp)` is the anonymous constructor of Kap 4.2 - Rust has
 	/// no such thing, so the declaration decides: a name that is a struct is a
 	/// call to the `new` its `impl` provides.
@@ -3761,7 +3771,7 @@ impl EmitState {
 				let within = emit_call_option_named(world, config, "within")
 				let admission = emit_call_option_named(world, config, "admission")
 				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 {
-					if host.overlaps_user_code() {
+					if self.par_on_cores(host) {
 						out.push("nikaia_std::par::gated(&")
 						self.emit_core_receiver(
 							world,
@@ -3811,7 +3821,7 @@ impl EmitState {
 					}
 					return
 				}
-				if host.overlaps_user_code() {
+				if self.par_on_cores(host) {
 					if piece.len() > 0 {
 						out.push("nikaia_std::par::iter_in_pieces(&")
 					} else {
@@ -3849,7 +3859,7 @@ impl EmitState {
 					out.push(", ")
 					self.emit_expr(world, walk, out, host, piece[0], depth, flow, scope)
 				}
-				if host.overlaps_user_code() || piece.len() > 0 {
+				if self.par_on_cores(host) || piece.len() > 0 {
 					out.push(")")
 				}
 				if boxed {
@@ -3867,7 +3877,7 @@ impl EmitState {
 			&& args.len() == 1
 			&& emit_candidates(self.own_contracts, "par_pieces").len() == 0 {
 				let piece = emit_call_option_named(world, config, "piece")
-				if host.overlaps_user_code() {
+				if self.par_on_cores(host) {
 					out.push("nikaia_std::par::pieces(&")
 				} else {
 					out.push("nikaia_std::par::pieces_in_order(&")
