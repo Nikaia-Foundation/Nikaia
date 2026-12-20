@@ -3,6 +3,7 @@
 //
 //   nikaia run scripts/solver.nika -- run [--engine new|fm|new-fm|new-simplex] [--summary] [--stats] [--timeout S] [--budget N] [--cases N] DIR|FILE...
 //   nikaia run scripts/solver.nika -- gen [DIR]
+//   nikaia run scripts/solver.nika -- market [DIR]
 //   nikaia run scripts/solver.nika -- oracle [--write] [--rlimit R] DIR|FILE...
 //   nikaia run scripts/solver.nika -- fuzz N SEED [--size S] [--rlimit R]
 //   nikaia run scripts/solver.nika -- fuzz --self-test
@@ -997,6 +998,61 @@ fn solver_gen(args: Vec[String]) throws {
 		}
 	}
 	let note = if oracle != "" { "status from z3" } else { "no z3 on the path: no status written" }
+	println(f"{written} files in {dir}, {note}")
+}
+
+// --- market split (#4019, ADR-solver-reformulation-v1 D3 step 4) ---
+// Cornuéjols and Dawande's equality knapsacks ("A class of hard small 0-1
+// programs", IPCO 1998): `m` rows over `n = 10·(m - 1)` 0/1 variables, each
+// coefficient uniform in [0, 99], each right-hand side half its row's sum,
+// rounded down. Branch-and-bound over `x` is exponential on them; Aardal,
+// Hurkens and Lenstra's lattice reformulation is not.
+fn solver_market(m: i64, seed: i64) -> String {
+	let n = 10 * (m - 1)
+	let mut r = SolverRandom { state: seed * 7919 + m }
+	let names = solver_names("x", 1, n)
+	let mut asserts: Vec[String] = []
+	for name in names { asserts.push(f"(<= 0 {name} 1)") }
+	for _ in 0..<m {
+		let mut terms: Vec[String] = []
+		let mut sum = 0
+		for name in names {
+			let a = r.below(100)
+			sum += a
+			terms.push(f"(* {a} {name})")
+		}
+		asserts.push(f"(= (+ {terms.join(" ")}) {sum / 2})")
+	}
+	return solver_script(names, asserts)
+}
+
+// `market [DIR]`: four instances per `m` in 2..4 into DIR (default
+// `tests/solver/market`), each with z3's status where z3 answers within
+// `solver_rlimit`.
+fn solver_gen_market(args: Vec[String]) throws {
+	let dir = if args.len() > 0 { args[0].clone() } else { "tests/solver/market" }
+	solver_below(dir)
+	if !process::is_operand(dir) { process::exit(2) }
+	let oracle = solver_z3_exe()
+	process::run("mkdir", ["-p", dir.clone()])
+	let mut written = 0
+	for m in 2..4 {
+		for seed in 1..4 {
+			let source = solver_market(m, seed)
+			let path = f"{dir}/market-{m}x{10 * (m - 1)}-{seed}.smt2"
+			fs::write(path, fs::Root::Dir("."), source.clone())
+			if oracle != "" {
+				let z3 = solver_z3(oracle, path.clone(), solver_rlimit())
+				if z3 == "sat" || z3 == "unsat" {
+					fs::write(path, fs::Root::Dir("."), solver_with_status(source, z3))
+				}
+			}
+			written += 1
+		}
+	}
+	let note = if oracle != "" { "status from z3 where it answers" } else {
+		"no z3 on the path: no status written"
+	}
 	println(f"{written} files in {dir}, {note}")
 }
 
@@ -2553,6 +2609,8 @@ fn main() throws {
 		solver_run(repo, nikaia, rest)
 	} else if command == "gen" {
 		solver_gen(rest)
+	} else if command == "market" {
+		solver_gen_market(rest)
 	} else if command == "oracle" {
 		solver_oracle(repo, nikaia, rest)
 	} else if command == "fuzz" {
@@ -2574,7 +2632,7 @@ fn main() throws {
 		if bin == "" { process::exit(1) }
 		println(bin)
 	} else {
-		println("usage: solver.nika run|gen|oracle|fuzz|tune|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
+		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
 		process::exit(2)
 	}
 }

@@ -141,12 +141,16 @@ pub(crate) fn check_core_comptime_items(evaluated: Option<&BuildValue>) -> Vec<B
     }
 }
 
-pub(crate) fn check_core_comptime_unsized_array(want: &Ty) -> Option<String> {
-    match want {
-        Ty::Named { name, args, .. } => { if name == "Array" && args.len() == 1 { return Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).text()); } },
-        _ => { },
+pub(crate) fn check_core_comptime_viewed(declared: &Ty) -> Ty {
+    match declared {
+        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { Ty::Pointed { item: nikaia_std::block::Boxed::new(check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) })), slice: true, mutable: false } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
+        Ty::Tuple(parts) => {
+            let mut viewed: Vec<Ty> = vec![];
+            viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
+            Ty::Tuple(viewed)
+        },
+        _ => declared.clone(),
     }
-    None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -164,16 +168,6 @@ pub(crate) fn check_core_comptime_other(state: &mut CheckState, world: &CheckWor
         let computed = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return };
         state.a_constant_that_owns_memory(bound, want, computed, "a `comptime`", span);
         return;
-    }
-    if shape == 4 && !is_growable(want) {
-        let r#unsized = check_core_comptime_unsized_array(want);
-        if r#unsized.is_some() {
-            let element = match r#unsized { Some(__nikaia_value) => __nikaia_value, None => return };
-            let items = check_core_comptime_items(evaluated);
-            let notes: Vec<String> = vec![String::from("An `Array` built into the program carries its length in its type.")];
-            state.findings.push(check_refusal("NK1166", span, format!("`{}` is an `Array[{}]` with no length, which a `comptime` needs.", bound, element), notes, Some(format!("Declare it as `Array[{}, {}]`: the build computed {}.", element, items.len() as i64, counted(items.len() as i64, "element")))));
-            return;
-        }
     }
     if check_core_comptime_nullable(want) && narrowed.fits(&check_core_comptime_arrives(want)) { return; }
     state.expect_type(world, narrowed, want, span, "const", &mut |found_text, wanted_text| { format!("This value is `{}`, but the `comptime` declares `{}`.", found_text, wanted_text) });
@@ -281,7 +275,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     let mut want: Option<Ty> = None;
     if ty.is_some() {
         let written = match ty { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        want = Some(check_walked_declared(state, world, written, span));
+        want = Some(check_core_comptime_viewed(&check_walked_declared(state, world, written, span)));
     }
     let turn: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

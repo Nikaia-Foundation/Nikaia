@@ -1511,7 +1511,7 @@ pub(crate) fn bounding_shape(arena: &logic::TermArena, id: i64, fresh: &mut Vec<
         },
         logic::SolverTerm::Bool(v) => { let v = *v; out.push(if v { 12 } else { 11 }); },
         logic::SolverTerm::Var(name) => {
-            let n = nikaia_std::index::or(arena.variable_id(name), || -1);
+            let n = arena.var_number(id);
             if name.contains('#') || name.contains('@') {
                 let at = match fresh.iter().copied().position(|seen| { seen == n }).map(|at| at as i64) {
                     None => {
@@ -2741,13 +2741,24 @@ pub(crate) fn bounding_reads_other<__S0: nikaia_std::hash::Seed>(walk: &BoundsWa
 }
 
 pub(crate) fn bounding_touches<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, term: i64, name: &str) -> bool {
+    if walk.arena.counted(term) {
+        for n in walk.arena.variable_ids(term) {
+            let n = *n;
+            let v = walk.arena.variable_name(n);
+            if path_within(v, name) || bounding_in_elements(v, name) { return true; }
+        }
+        return false;
+    }
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     walk.arena.variables(term, &mut read);
     for v in read.iter() { if path_within(v, name) || bounding_in_elements(v, name) { return true; } }
     false
 }
 
-pub(crate) fn bounding_in_elements(path: &str, name: &str) -> bool { ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("[") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "[".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("]")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) }
+pub(crate) fn bounding_in_elements(path: &str, name: &str) -> bool {
+    if !path.contains('[') { return false; }
+    ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(path)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("[") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "[".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("]")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })
+}
 
 pub(crate) fn bounding_forget_parts<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, facts: &mut BoundsFacts, name: &str) {
     let length = length_of(name);

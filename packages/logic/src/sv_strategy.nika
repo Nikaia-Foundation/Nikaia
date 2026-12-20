@@ -127,12 +127,18 @@ pub struct SvParams {
 	/// `0`, every one, which on the colouring files cost the fewest
 	/// instructions (#4155, `docs/solver-research.md` §3.3).
 	pb_watch: i64,
+	/// Whether the search splits on the equalities' LLL-reduced directions
+	/// first (`sv_lattice.nika`, #4019, ADR-solver-reformulation-v1 D3
+	/// step 4): the pick sets it on a conjunction whose largest coefficient
+	/// is at least `lattice_coefficient`.
+	lattice: bool,
+	lattice_coefficient: i64,
 }
 
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-8",
+		version: "sv-params-9",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -162,6 +168,8 @@ fn sv_params() -> SvParams {
 		cases: 0,
 		reduce_first: 0,
 		pb_watch: 0,
+		lattice: false,
+		lattice_coefficient: 10,
 	}
 }
 
@@ -215,7 +223,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		|| name == "walk_after"
 		|| name == "gcd_test"
 		|| name == "cube"
-		|| name == "encode" {
+		|| name == "encode"
+		|| name == "lattice" {
 		if value != "true" && value != "false" {
 			return false
 		}
@@ -230,6 +239,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 			p.cube = on
 		} else if name == "encode" {
 			p.encode = on
+		} else if name == "lattice" {
+			p.lattice = on
 		} else {
 			p.gcd_test = on
 		}
@@ -281,6 +292,8 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		p.reduce_first = n
 	} else if name == "pb_watch" {
 		p.pb_watch = n
+	} else if name == "lattice_coefficient" {
+		p.lattice_coefficient = n
 	} else {
 		return false
 	}
@@ -409,6 +422,9 @@ fn sv_features_shown(f: ref SvFeatures) -> String {
 /// * Every row (an atom over two or more columns) over columns of at most
 ///   two values: the order encoding into the SAT core first (`encode`,
 ///   #4018), so the search decides the columns' values.
+/// * A conjunction with a coefficient of at least `lattice_coefficient`:
+///   the search splits on the equalities' reduced directions first
+///   (`lattice`, #4019).
 /// * Else the search, and the walk after it where it ends unknown.
 fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	let mut p = base.clone()
@@ -433,6 +449,13 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 		if f.bounded.mixed == 0 {
 			p.pb = "cuts"
 		}
+	}
+	// The equalities' reduced directions on a conjunction with large
+	// coefficients (#4019): the market-split shape, where splits on the
+	// columns halve little. The stage itself skips a query without an
+	// equality.
+	if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient {
+		p.lattice = true
 	}
 	let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
@@ -1198,7 +1221,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-8",
+		"parameters sv-params-9",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",

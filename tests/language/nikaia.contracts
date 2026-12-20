@@ -2448,8 +2448,10 @@ touches = []
 signature = "(host: ref String) -> SharedConn"
 
 [fn."shared_connect_returned"]
+sync = "inferred"
 locks = "?"
-reaches = ["readiness", "tasks", "timers"]
+panics = false
+touches = []
 sharing = ["<result>: plain"]
 signature = "(host: ref String) -> Shared[SharedConnection]"
 

@@ -78,6 +78,20 @@ impl TermArena {
     pub fn variable_id(&self, name: &str) -> Option<i64> { self.var_ids.get(nikaia_std::index::as_text(&name)).copied() }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub fn counted(&self, id: i64) -> bool { id < self.reads.len() as i64 }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn var_number(&self, id: i64) -> i64 {
+        match (&self.nodes[nikaia_std::index::at(id)]) {
+            SolverTerm::Var(name) => {
+                if id < self.reads.len() as i64 { return *(&unsafe { nikaia_std::proven::read(&self.reads, (id) as usize) }[0]); }
+                return nikaia_std::index::or(self.var_ids.get(nikaia_std::index::as_text(&name)), || -1);
+            },
+            _ => -1,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub fn variable_count(&self) -> i64 { self.var_nodes.len() as i64 }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
