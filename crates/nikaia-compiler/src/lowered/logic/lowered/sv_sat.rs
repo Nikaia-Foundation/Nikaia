@@ -609,7 +609,7 @@ impl SvSat {
         }
         out
     }
-    pub(crate) fn set_phase(&mut self, v: i64, phase: bool) { if v >= 0 && ((v) as usize) < self.phase.len() { { let __nikaia_stored = phase; unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } } }
+    pub(crate) fn set_phase(&mut self, v: i64, phase: bool) { if v >= 0 && v < self.phase.len() as i64 { { let __nikaia_stored = phase; unsafe { nikaia_std::proven::write(&mut self.phase, (v) as usize, __nikaia_stored) }; } } }
     #[inline(always)]
     pub(crate) fn pick(&mut self) -> Option<u32> {
         while !self.heap.is_empty() {

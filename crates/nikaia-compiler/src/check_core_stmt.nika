@@ -1883,6 +1883,16 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& state.a_text_bytes_view(world, value)
+	// **A name bound to a cut of a lent `Bytes`, only read, is a view of
+	// the run** (ADR-views-v5 D23, D35, #4144), as the cut passed directly
+	// is: nothing is handed over, so nothing is copied. Kept, it is a view
+	// (`NK1102`, `NK1104`), as the cut is.
+	let lent_cut = !mutable
+		&& !bytes_view
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& state.a_cut_of_a_lent_bytes(world, value)
 	let mut moved_out = false
 	let mut handing_refused = false
 	// **A `let mut` over a struct field of a `mut` place is a view of it**
@@ -1941,7 +1951,7 @@ fn check_core_stmt_let[H: CheckHost](
 		if !moved_out && !handing_refused {
 			check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 		}
-	} else if any_named && !bytes_view && !viewed_struct_field && !(ty == null
+	} else if any_named && !bytes_view && !lent_cut && !viewed_struct_field && !(ty == null
 			&& !mutable
 			&& names.len() == 1
 			&& shape.len() == 0
@@ -2552,6 +2562,9 @@ fn check_core_stmt_let[H: CheckHost](
 				check_span_at(world, value, span),
 			)
 		}
+	}
+	if lent_cut {
+		state.facts.lent_cut_names.insert(id)
 	}
 	if bytes_view {
 		state.text_bytes_lets.insert(id)

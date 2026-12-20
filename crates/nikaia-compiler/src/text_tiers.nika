@@ -13655,7 +13655,7 @@ fn hb_whole_name(
 /// where `way` is no such tuple.
 fn hb_tuple_item(way: ref Expr, at: i64, width: i64) -> ref Expr? {
 	return match way {
-		Expr::Tuple(items, _) => if items.len() == width && at < width { items[at] } else { null },
+		Expr::Tuple(items, _) => if items.len() == width && at >= 0 && at < width { items[at] } else { null },
 		else => null,
 	}
 }

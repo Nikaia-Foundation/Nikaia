@@ -593,6 +593,9 @@ pub trait ProjectCheckHost {
 	/// The findings at the boundary of the build (`foreign::check`): it needs
 	/// the manifest rather than a ledger.
 	fn foreign_check(ref self) -> Vec[CheckFinding] sync
+	/// **The entry points a library for `triple` cannot build yet**
+	/// (`check_extern`'s `ext_memory_only`, ADR-284 D36): it needs the ledgers.
+	fn memory_only(ref self, triple: ref String) -> Vec[CheckFinding] sync
 	/// **Each index, overflow and division the walk does not prove**, as
 	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
 	/// `check_against` kept, where `refuses` (`unproved-checks = "error"`); and
@@ -656,6 +659,7 @@ pub fn project_check_check[H: ProjectCheckHost](
 	allow: ref Vec[String],
 	package: String,
 	building_a_library: bool,
+	memory_only: String?,
 ) -> ProjectCheckSaid {
 	let walked = host.check_against()
 	let mut all = host.adjusted(walked)
@@ -674,6 +678,12 @@ pub fn project_check_check[H: ProjectCheckHost](
 	// separate: it asks about the **boundary** of the build rather than about a
 	// type, and it needs the manifest rather than a ledger.
 	all.extend(host.foreign_check())
+	// **A target whose rows are not built** (ADR-284 D36): `wasm32-unknown`'s
+	// library exports only what touches the program's memory.
+	match memory_only?.clone() {
+		triple => all.extend(host.memory_only(triple)),
+		null => {},
+	}
 	all.extend(project_check_pointers_admitted(host.pointer_operations(), allow, package))
 	if level == "error" || level == "warn" {
 		all.extend(host.unproved_checks(source, level == "error"))

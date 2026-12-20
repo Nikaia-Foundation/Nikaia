@@ -1207,6 +1207,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if element_view == 0 && state.lend_choice_beside_null(world, value, &want) { element_view = 3; }
     }
     let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && state.a_text_bytes_view(world, value);
+    let lent_cut = !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value);
     let mut moved_out = false;
     let mut handing_refused = false;
     let viewed_struct_field = mutable && ty.is_none() && check_core_stmt_a_mut_view_of_a_struct_field(&state, world, names, shape, value, &found);
@@ -1219,7 +1220,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         moved_out = state.facts.taken_parts.contains_key(&node_key(value));
         handing_refused = (state.findings.len() as i64) > before;
         if !moved_out && !handing_refused { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
-    } else if any_named && !bytes_view && !viewed_struct_field && !(ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && (state.a_lent_text_place(world, value, &found) || found == a_string_type() && state.a_place_of_a_lent_let(world, value))) {
+    } else if any_named && !bytes_view && !lent_cut && !viewed_struct_field && !(ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && (state.a_lent_text_place(world, value, &found) || found == a_string_type() && state.a_place_of_a_lent_let(world, value))) {
         let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));
         let before = state.findings.len() as i64;
         state.hands_over(world, value, &found, &to, span);
@@ -1533,6 +1534,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let changed: Option<String> = state.flow.lambda_outer_changes.remove(&(id_of(value) as i64));
         if changed.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(changed.as_deref(), || ""), &check_span_at(world, value, span)); }
     }
+    if lent_cut { state.facts.lent_cut_names.insert(id); }
     if bytes_view {
         state.text_bytes_lets.insert(id);
         if ty.is_some() { state.facts.text_bytes_typed_lets.insert(span.start as i64); }

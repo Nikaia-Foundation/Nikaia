@@ -391,3 +391,120 @@ impl CheckState {
 		return f"Declare `{name}` in the package as a `pub struct`, which C holds as a handle."
 	}
 }
+
+/// **What an entry point may reach on a target whose rows are not built**
+/// (ADR-284 D36): the resources of Part III 17.2 outside the program's
+/// memory. `lock`, `handle(p)` and `channel(p)` are memory and stay allowed.
+fn ext_outside_memory(kind: ref String) -> bool {
+	return kind == "file"
+		|| kind == "stdin"
+		|| kind == "stdout"
+		|| kind == "stderr"
+		|| kind == "args"
+		|| kind == "socket"
+		|| kind == "clock"
+		|| kind == "env"
+		|| kind == "process"
+}
+
+/// **The entry points a `wasm32-unknown` library cannot build yet**
+/// (ADR-284 D36): one whose ledger entry pauses, which needs D24's bridge,
+/// and one whose `touches` name a resource outside the program's memory,
+/// each `NK1404` at its declaration, naming the call that reaches it.
+pub fn ext_memory_only(
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	triple: String,
+) -> Vec[CheckFinding] {
+	let mut found: Vec[CheckFinding] = []
+	for item in view.items {
+		match item.node {
+			Item::Fn { name, body, is_extern, .. } => {
+				if !is_extern {
+					continue
+				}
+				let key = key_of_function(name, "", view.words)
+				let contract = own.functions[key] ?? continue
+				let seen = seen_in(body, view.words, fn(n) { view.unaliased(n) }, holes_of, no_root, false)
+				if !contract.sync_claim.is_sync() {
+					found.push(check_refusal(
+						"NK1404",
+						item.span,
+						f"`{key}` is an entry point that can pause, and a library for `{triple}` cannot export one yet.",
+						["A pausing entry point is a Promise in the `.js`, driven by the module's executor from the host's event loop, and that bridge (ADR-284 D24) is not built for this target yet (ADR-284 D36)."],
+						f"Export a `sync` function, one that does not reach {ext_reaching_pause(seen, view, own, library)}.",
+					))
+					continue
+				}
+				for touch in contract.touches {
+					if !ext_outside_memory(touch.kind) {
+						continue
+					}
+					let call = ext_reaching(seen, view, own, library, touch.kind)
+					found.push(check_refusal(
+						"NK1404",
+						item.span,
+						f"`{key}` reaches `{touch.kind}` through {call}, and a library for `{triple}` has no `{touch.kind}` yet.",
+						[f"Part III 17.2's rows for `{touch.kind}` are not built for `{triple}`: an entry point there builds when it touches only the program's memory (ADR-284 D36)."],
+						f"Hand what `{key}` needs in as an argument and its result back, and leave `{touch.kind}` to the host.",
+					))
+					break
+				}
+			}
+			else => {},
+		}
+	}
+	return found
+}
+
+/// The first call in `seen` whose ledger entry touches `kind`, as the
+/// refusal names it.
+fn ext_reaching(
+	seen: ref Vec[Seen],
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	kind: ref String,
+) -> String {
+	for one in seen {
+		match one {
+			Seen::Call { name, .. } => {
+				let callee = callee_named(view.words, name.clone(), own, library, view.items) ?? continue
+				let contract = match callee {
+					Callee::Own(key) => own.functions[key] ?? continue,
+					Callee::Library { key, .. } => library.functions[key] ?? continue,
+					else => continue,
+				}
+				if contract.touches.iter().any(fn(t) { t.kind == kind }) {
+					return f"the call to `{name}`"
+				}
+			}
+			else => {},
+		}
+	}
+	return "a call this check cannot name"
+}
+
+/// The first call in `seen` whose ledger entry pauses, as the refusal names
+/// it.
+fn ext_reaching_pause(seen: ref Vec[Seen], view: ref ParsedView, own: ref Ledger, library: ref Ledger) -> String {
+	for one in seen {
+		match one {
+			Seen::Call { name, .. } => {
+				let callee = callee_named(view.words, name.clone(), own, library, view.items) ?? continue
+				let pauses = match callee {
+					Callee::Own(key) => !((own.functions[key] ?? continue).sync_claim.is_sync()),
+					Callee::Library { never_pauses, .. } => !never_pauses,
+					else => false,
+				}
+				if pauses {
+					return f"`{name}`"
+				}
+			}
+			else => {},
+		}
+	}
+	return "a call that pauses"
+}

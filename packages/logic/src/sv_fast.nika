@@ -494,7 +494,7 @@ test "interval and difference queries take their fast paths" {
 	]
 	let mut out: String = ""
 	for (name, text) in files {
-		out = out + f"{name}.smt2: {sv_line(text, "new")}\n"
+		out = out + f"{name}.smt2: {sv_line(text, "new:table=false")}\n"
 	}
 	let expected = [
 		"interval-unsat.smt2: proved 1/interval",

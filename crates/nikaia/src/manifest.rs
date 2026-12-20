@@ -246,6 +246,12 @@ impl Manifest {
         &self.dependencies
     }
 
+    /// **The Cargo crate dependency `name` is already lowered into**, where
+    /// its entry says `crate = "…"` (ADR-toolchain-package-reach-v1 D1).
+    pub fn dependency_crate(&self, name: &str) -> Option<String> {
+        self.file.dependencies.get(name)?.lowered.clone()
+    }
+
     /// **The Rust crates this build declares**, under the name a program writes
     /// (`manifest_foreign_crates`, ADR-rust-boundary-1 D1).
     pub fn foreign_crates(&self) -> std::collections::BTreeSet<String> {

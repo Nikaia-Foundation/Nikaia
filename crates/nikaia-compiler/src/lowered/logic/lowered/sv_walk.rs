@@ -318,7 +318,7 @@ pub(crate) fn sv_walk_test_each(name: &str, source: &str) -> String {
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
     let mut why = lg_why();
-    let line = sv_line(source, "new");
+    let line = sv_line(source, "new:table=false");
     let read = sv_cnf_sorted(&arena, &script.assertions, goal, &reals, &mut why);
     if read.is_none() { return format!("{}: no query; {}\n", name, line); }
     let cnf = match read { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
