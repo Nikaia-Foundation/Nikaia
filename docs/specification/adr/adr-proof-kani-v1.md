@@ -285,6 +285,23 @@ harnesses run its body. That costs time, not obligations: every fact is still
 proved where it was before. A function with a frame keeps
 `proof_for_contract`, which is what checks the frame.
 
+**Amendment 2 (supervisor, 2026-12-20, from #4328).** D4 amendment 3 hands
+out one object per allocation inside a task block, but no harness so far
+entered a block, so the code it covers was not checked. A harness of a
+function that runs inside a block therefore enters one, the way a task does:
+under `cfg(kani)` it makes a fresh block and enters it through task-block's
+own entry (`task_block::enter`) before it calls the function, and leaves it
+after the `ensures` are asserted. Entering a block is an assignment of the
+runtime's state, not a `kani::assume`, so it adds no obligation (D4). An
+`async fn` gets the same harness; it polls the future inside the block with a
+waker that does nothing, at most the run's bound times (D5 amendment 1). A
+future that is ready by then is checked like a sync function: its `ensures`
+are asserted on the value. One that is still pending is reported by file and
+line as checked to a bound, as a loop is in D5. The harness does not call the
+runtime's `block_on`: its I/O thread, park and clock are outside what Kani
+models, and a harness that needs them is reported the same way. D7's run
+takes these harnesses with the sync ones.
+
 ### D7 — one run on `main`, once a day: the suite at `off`, then Kani
 
 *Changed by the owner (2026-12-11): once a day when `main` moved, not on each
