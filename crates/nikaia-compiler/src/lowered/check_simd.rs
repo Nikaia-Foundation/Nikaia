@@ -402,12 +402,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn lanes_at_most(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
-        let mut resting: Vec<i64> = vec![];
-        self.lanes_at_most_resting(world, value, &mut resting)
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn lanes_at_most_resting(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
         match value {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); self.lanes_at_most_made(world, func, args, resting) },
@@ -504,21 +498,42 @@ impl CheckState {
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
+        let id = (&unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }[nikaia_std::index::at(slot)]).id;
         let mut most = first;
         let mut round = 0;
         while round < 8 {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             (*unsafe { nikaia_std::proven::slot(&mut self.scope, (frame) as usize) })[nikaia_std::index::at(slot)].lanes_at_most = Some(most);
             let mut grown = most;
+            let mut others: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for value in assigned.iter() {
                 let value = *value;
-                let one: Option<i64> = self.lanes_at_most(world, value);
+                let mut resting: Vec<i64> = vec![];
+                let one: Option<i64> = self.lanes_at_most_resting(world, value, &mut resting);
                 if one.is_none() {
                     (*unsafe { nikaia_std::proven::slot(&mut self.scope, (frame) as usize) })[nikaia_std::index::at(slot)].lanes_at_most = None;
                     return;
                 }
                 if nikaia_std::index::or(one, || 0) > grown { grown = nikaia_std::index::or(one, || 0); }
+                for other in resting.iter() {
+                    let other = *other;
+                    if other != id && !others.contains(&other) { others.push_in(other, nikaia_std::block::place::Block); }
+                }
             }
-            if grown == most { return; }
+            if grown == most {
+                if !others.is_empty() {
+                    let mut rests: Vec<i64> = nikaia_std::index::or(match self.flow.lanes_rests.get(&id) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    for other in others.iter() {
+                        let other = *other;
+                        if !rests.contains(&other) { rests.push(other); }
+                    }
+                    self.flow.lanes_rests.insert(id, rests);
+                }
+                return;
+            }
             most = grown;
             round += 1;
         }

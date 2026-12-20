@@ -606,14 +606,8 @@ impl CheckState {
 	/// constants, `x & simd::splat(c)` and `x.min(simd::splat(c))` (at most
 	/// `c`), a `simd::select` of two such, a lookup from such a table, an
 	/// element of a list of such, and a name a `let` bound to one. Nothing
-	/// where it says none of these.
-	fn lanes_at_most(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
-		let mut resting: Vec[i64] = []
-		return self.lanes_at_most_resting(world, value, resting)
-	}
-
-	/// `lanes_at_most`, with the `let mut` bindings whose assumed bound
-	/// (`lanes_of_a_mut`, #4299) the answer rests on pushed to `resting`:
+	/// where it says none of these. The `let mut` bindings whose assumed bound
+	/// (`lanes_of_a_mut`, #4299) the answer rests on are pushed to `resting`:
 	/// only those of the operands it took.
 	fn lanes_at_most_resting(
 		ref self,
@@ -737,7 +731,9 @@ impl CheckState {
 	/// **A `let mut` byte vector's bound** (D10, #4299): the most of its
 	/// first value and of every value the rest of `block` assigns to it,
 	/// each read with the binding's own bound assumed, so a vector permuted
-	/// by a lookup of itself keeps it through a loop. Nothing where one of
+	/// by a lookup of itself keeps it through a loop; the other `let mut`
+	/// vectors an assigned value rests on are what the binding rests on too
+	/// (`first = flip.lookup(first)`, #4417). Nothing where one of
 	/// them is not proved or a change is no plain assignment. What this finds
 	/// is the bound assumed; each change is held to it again where the walk
 	/// meets it (`lanes_assigned`), and `lanes_settled` takes it back where
@@ -773,13 +769,19 @@ impl CheckState {
 			}
 			next += 1
 		}
+		let id = self.scope[frame][slot].id
 		let mut most = first
 		let mut round = 0
 		while round < 8 {
 			self.scope[frame][slot].lanes_at_most = most
 			let mut grown = most
+			// The other `let mut` vectors an assigned value's bound rests on
+			// (`first = flip.lookup(first)`): the binding rests on them too,
+			// so a lookup by it is refused where one of them loses its bound.
+			let mut others: Vec[i64] = []
 			for value in assigned {
-				let one: i64? = self.lanes_at_most(world, value)
+				let mut resting: Vec[i64] = []
+				let one: i64? = self.lanes_at_most_resting(world, value, resting)
 				if one == null {
 					self.scope[frame][slot].lanes_at_most = null
 					return
@@ -787,8 +789,22 @@ impl CheckState {
 				if (one ?? 0) > grown {
 					grown = one ?? 0
 				}
+				for other in resting {
+					if other != id && !others.contains(other) {
+						others.push(other)
+					}
+				}
 			}
 			if grown == most {
+				if others.len() > 0 {
+					let mut rests: Vec[i64] = self.flow.lanes_rests.get(id)?.clone() ?? []
+					for other in others {
+						if !rests.contains(other) {
+							rests.push(other)
+						}
+					}
+					self.flow.lanes_rests.insert(id, rests)
+				}
 				return
 			}
 			most = grown
