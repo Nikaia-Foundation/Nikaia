@@ -594,10 +594,61 @@ pub fn select16(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
     core::array::from_fn(|i| (a[i] & mask[i]) | (b[i] & !mask[i]))
 }
 
-/// [`compare16`] and [`select16`] in one SSE2 register, x86-64's baseline.
+/// **What [`lanes16`] does to two bytes beside each other.**
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Op {
+    /// The sum, wrapping.
+    Add,
+    /// The difference, wrapping.
+    Sub,
+    /// The sum, held at the type's least and greatest value.
+    AddSaturating,
+    /// The difference, held at the type's least and greatest value.
+    SubSaturating,
+    And,
+    Or,
+    Xor,
+}
+
+/// **Each byte of `a` with the byte of `b` beside it** by `op`, the bytes
+/// read as `i8` where `signed` holds and as `u8` where not (only the
+/// saturating ops tell them apart): 16 bytes in one register, as
+/// [`compare16`]. Written over the lanes of an array, LLVM sorts a
+/// loop-carried vector's lanes into groups it computes apart and blends back
+/// together at every turn (#4418).
+#[inline(always)]
+pub fn lanes16(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: SSE2 is x86-64's baseline.
+    return unsafe { sse2_bytes::lanes(a, b, op, signed) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::lanes(a, b, op, signed) };
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    core::array::from_fn(|i| {
+        let (x, y) = (a[i], b[i]);
+        match op {
+            Op::Add => x.wrapping_add(y),
+            Op::Sub => x.wrapping_sub(y),
+            Op::AddSaturating if signed => (x as i8).saturating_add(y as i8) as u8,
+            Op::AddSaturating => x.saturating_add(y),
+            Op::SubSaturating if signed => (x as i8).saturating_sub(y as i8) as u8,
+            Op::SubSaturating => x.saturating_sub(y),
+            Op::And => x & y,
+            Op::Or => x | y,
+            Op::Xor => x ^ y,
+        }
+    })
+}
+
+/// [`compare16`], [`select16`] and [`lanes16`] in one SSE2 register,
+/// x86-64's baseline.
 #[cfg(target_arch = "x86_64")]
 mod sse2_bytes {
-    use super::Order;
+    use super::{Op, Order};
     use core::arch::x86_64::*;
 
     // Byte by byte, not one `_mm_loadu_si128`: a `simd::splat` is a
@@ -675,12 +726,30 @@ mod sse2_bytes {
             _mm_andnot_si128(m, load(b)),
         ))
     }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub(super) fn lanes(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
+        let (x, y) = (load(a), load(b));
+        stored(match op {
+            Op::Add => _mm_add_epi8(x, y),
+            Op::Sub => _mm_sub_epi8(x, y),
+            Op::AddSaturating if signed => _mm_adds_epi8(x, y),
+            Op::AddSaturating => _mm_adds_epu8(x, y),
+            Op::SubSaturating if signed => _mm_subs_epi8(x, y),
+            Op::SubSaturating => _mm_subs_epu8(x, y),
+            Op::And => _mm_and_si128(x, y),
+            Op::Or => _mm_or_si128(x, y),
+            Op::Xor => _mm_xor_si128(x, y),
+        })
+    }
 }
 
-/// [`compare16`], [`select16`] and [`nibbles16`] in one NEON register.
+/// [`compare16`], [`select16`], [`lanes16`] and [`nibbles16`] in one NEON
+/// register.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
 mod neon_bytes {
-    use super::Order;
+    use super::{Op, Order};
     use core::arch::aarch64::*;
 
     #[inline]
@@ -730,6 +799,24 @@ mod neon_bytes {
     #[target_feature(enable = "neon")]
     pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
         stored(vbslq_u8(load(mask), load(a), load(b)))
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn lanes(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
+        let (x, y) = (load(a), load(b));
+        let (sx, sy) = (vreinterpretq_s8_u8(x), vreinterpretq_s8_u8(y));
+        stored(match op {
+            Op::Add => vaddq_u8(x, y),
+            Op::Sub => vsubq_u8(x, y),
+            Op::AddSaturating if signed => vreinterpretq_u8_s8(vqaddq_s8(sx, sy)),
+            Op::AddSaturating => vqaddq_u8(x, y),
+            Op::SubSaturating if signed => vreinterpretq_u8_s8(vqsubq_s8(sx, sy)),
+            Op::SubSaturating => vqsubq_u8(x, y),
+            Op::And => vandq_u8(x, y),
+            Op::Or => vorrq_u8(x, y),
+            Op::Xor => veorq_u8(x, y),
+        })
     }
 
     #[inline]

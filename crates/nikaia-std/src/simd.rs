@@ -440,11 +440,35 @@ fn lanes_of<T: Lane, const N: usize>(bytes: [u8; 16]) -> [T; N] {
     std::array::from_fn(|i| T::from_le(&bytes[i..i + 1]))
 }
 
+/// Each lane of `a` with the lane of `b` beside it by `op`, in one
+/// register (`byte_blocks::lanes16`) where `one_register` admits the vector:
+/// LLVM sorts the lanes of one it reads from an array into groups it
+/// computes apart and blends back together at every turn (#4418).
+#[inline(always)]
+fn by_register<T: Lane, const N: usize>(
+    a: &[T; N],
+    b: &[T; N],
+    op: byte_blocks::Op,
+) -> Option<[T; N]> {
+    let signed = one_register::<T, N>()?;
+    Some(lanes_of(byte_blocks::lanes16(
+        &bytes_of(a),
+        &bytes_of(b),
+        op,
+        signed,
+    )))
+}
+
 macro_rules! lanewise {
-    ($($name:ident),*) => {
+    ($($name:ident $(= $op:ident)?),*) => {
         $(
             #[inline(always)]
             pub fn $name(self, other: Self) -> Self {
+                $(
+                    if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::$op) {
+                        return Fixed(lanes);
+                    }
+                )?
                 Fixed(std::array::from_fn(|i| self.0[i].$name(other.0[i])))
             }
         )*
@@ -595,12 +619,13 @@ impl<const N: usize> Fixed<u8, N> {
 }
 
 impl<T: IntLane, const N: usize> Fixed<T, N> {
+    // `wrapping_mul` stays lane by lane: SSE2 has no byte multiply.
     lanewise!(
-        wrapping_add,
-        wrapping_sub,
+        wrapping_add = Add,
+        wrapping_sub = Sub,
         wrapping_mul,
-        saturating_add,
-        saturating_sub
+        saturating_add = AddSaturating,
+        saturating_sub = SubSaturating
     );
 
     /// The lanes added, wrapping.
@@ -702,6 +727,9 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn bitand(self, other: Self) -> Self {
+                if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::And) {
+                    return $ty(lanes);
+                }
                 $ty(std::array::from_fn(|i| self.0[i].and(other.0[i])))
             }
         }
@@ -709,6 +737,9 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn bitor(self, other: Self) -> Self {
+                if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Or) {
+                    return $ty(lanes);
+                }
                 $ty(std::array::from_fn(|i| self.0[i].or(other.0[i])))
             }
         }
@@ -716,6 +747,9 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn bitxor(self, other: Self) -> Self {
+                if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Xor) {
+                    return $ty(lanes);
+                }
                 $ty(std::array::from_fn(|i| self.0[i].xor(other.0[i])))
             }
         }
@@ -723,6 +757,9 @@ macro_rules! bits {
             type Output = Self;
             #[inline(always)]
             fn not(self) -> Self {
+                if let Some(lanes) = by_register(&self.0, &[T::ONES; N], byte_blocks::Op::Xor) {
+                    return $ty(lanes);
+                }
                 $ty(std::array::from_fn(|i| self.0[i].not()))
             }
         }
