@@ -126,6 +126,9 @@ pub struct SvPb {
 	watched: Vec[bool],
 	watch_k: Vec[Vec[u32]],
 	watch_at: Vec[Vec[i64]],
+	/// Per watch: the watched literal's coefficient, read beside the
+	/// watch rather than at its place.
+	watch_c: Vec[Vec[i64]],
 	/// Per literal `ℓ` of an order atom: the literal whose bound times
 	/// `nn_k` is `ℓ >= 0` (a domain bound of the column).
 	nn_lit: Vec[u32],
@@ -190,6 +193,7 @@ fn sv_pb() -> SvPb {
 		watched: [],
 		watch_k: [],
 		watch_at: [],
+		watch_c: [],
 		nn_lit: [],
 		nn_k: [],
 		col_var: [],
@@ -253,6 +257,7 @@ impl SvSat {
 			self.pb.occ_k.push([])
 			self.pb.watch_k.push([])
 			self.pb.watch_at.push([])
+			self.pb.watch_c.push([])
 			self.pb.nn_lit.push(0)
 			self.pb.nn_k.push(0)
 		}
@@ -370,6 +375,7 @@ impl SvSat {
 				if watch {
 					self.pb.watch_k[l as i64].push(k as u32)
 					self.pb.watch_at[l as i64].push(at)
+					self.pb.watch_c[l as i64].push(a)
 					slack += a
 				}
 				continue
@@ -439,21 +445,22 @@ impl SvSat {
 			i = 0
 			while i < self.pb.watch_k[f].len() {
 				let k = self.pb.watch_k[f][i] as i64
-				let at = self.pb.watch_at[f][i]
 				self.pb.stats.visits += 1
-				self.pb.slack[k] -= self.pb.coefs[at]
+				self.pb.slack[k] -= self.pb.watch_c[f][i]
 				if found >= 0 || self.pb.slack[k] >= self.pb.most[k] {
 					i += 1
 					continue
 				}
 				self.pb_watch_more(k)
 				if self.pb.slack[k] >= self.pb.most[k] {
-					self.pb.watched[at] = false
+					self.pb.watched[self.pb.watch_at[f][i]] = false
 					let last = self.pb.watch_k[f].len() - 1
 					self.pb.watch_k[f][i] = self.pb.watch_k[f][last]
 					self.pb.watch_at[f][i] = self.pb.watch_at[f][last]
+					self.pb.watch_c[f][i] = self.pb.watch_c[f][last]
 					self.pb.watch_k[f].truncate(last)
 					self.pb.watch_at[f].truncate(last)
+					self.pb.watch_c[f].truncate(last)
 					continue
 				}
 				i += 1
@@ -492,6 +499,7 @@ impl SvSat {
 				self.pb.watched[p] = true
 				self.pb.watch_k[l as i64].push(k as u32)
 				self.pb.watch_at[l as i64].push(p)
+				self.pb.watch_c[l as i64].push(self.pb.coefs[p])
 				self.pb.slack[k] += self.pb.coefs[p]
 			}
 		}
@@ -598,7 +606,7 @@ impl SvSat {
 			i = 0
 			while i < w {
 				let k = self.pb.watch_k[f][i] as i64
-				self.pb.slack[k] += self.pb.coefs[self.pb.watch_at[f][i]]
+				self.pb.slack[k] += self.pb.watch_c[f][i]
 				i += 1
 			}
 			at -= 1
@@ -729,6 +737,7 @@ impl SvSat {
 			self.pb.occ_k[l].truncate(0)
 			self.pb.watch_k[l].truncate(0)
 			self.pb.watch_at[l].truncate(0)
+			self.pb.watch_c[l].truncate(0)
 		}
 		// The slacks stay: a wide constraint keeps the literals it watches.
 		for k in 0..<self.pb.start.len() {
@@ -741,6 +750,7 @@ impl SvSat {
 				} else if self.pb.watched[from + j] {
 					self.pb.watch_k[l].push(k as u32)
 					self.pb.watch_at[l].push(from + j)
+					self.pb.watch_c[l].push(self.pb.coefs[from + j])
 				}
 			}
 		}
