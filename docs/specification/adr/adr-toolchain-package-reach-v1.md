@@ -35,13 +35,17 @@ crate `nikaia_compiler`, which the dependent's Cargo build already links.
 ### D2 — Its names are read from its ledger
 
 The checker reads that package's ledger (as for any dependency) and resolves
-`compiler.ast.Program`, or `ast.Program` where `use compiler.ast` brings it
-in, with the ledger's contracts.
+its names with the ledger's contracts. The package's namespace is flat, as
+for every package (ADR-286 D1, D11): `use compiler`, then
+`compiler::Program`; `use compiler::ast` stays `NK1337`. A file of the
+dependency is no segment of its names (amended 2026-12-20, after #4199 run 1).
 
 ### D3 — Lowered as a path into that crate
 
-A use lowers to `nikaia_compiler::ast::Program`; the dependency's sources are
-not lowered again. `lower-std` lowers the dependency first (it does already,
+The dependent's lowered index says `pub use nikaia_compiler as compiler;`, and
+`compiler::Program` lowers to that path, which the crate root's re-export of
+its lowered modules resolves; the dependency's sources are not lowered
+again. `lower-std` lowers the dependency first (it does already,
 toolchain order), so its ledger is current.
 
 ### D4 — Without `crate`, a dependency is lowered into the dependent as today
