@@ -563,7 +563,11 @@ fn check_walks_values_operations(
 		let typed = check_walks_typed(state, value, words, walking)
 		let found = accounted_beside(Stmt::Expr(value), words, walking, typed)
 		match found {
-			Accounted::Operation(operation) => out.push(operation.clone()),
+			Accounted::Operation(operation) => {
+				let mut marked = operation.clone()
+				check_walks_mark_any_order(state, marked.reaches)
+				out.push(marked)
+			},
 			Accounted::NotAnOperation => {},
 			else => return null,
 		}
@@ -977,12 +981,34 @@ fn check_walks_resource_door(
 			reaches.extend(operation.reaches.clone())
 		}
 	}
+	check_walks_mark_any_order(state, reaches)
 	return CheckWalksDoor::Door(Operation {
 		binds: null,
 		mentions: mentions,
 		reaches: reaches,
 		callee: key,
 	})
+}
+
+/// **A write of a `SharedMut::any_order` value is in any order wherever it
+/// is written** (ADR-races-v1 D4): a door a callee opens on the lock it is
+/// handed, named by the caller's binding (ADR-288 D23), and a door with
+/// options (`set(v; after: seen)`) write that binding as a door on it does,
+/// so each such write is marked `any_order` as `check_walks_door_on` marks it.
+fn check_walks_mark_any_order(state: ref CheckState, mut reaches: Vec[Reached]) {
+	for mut reached in reaches {
+		if reached.kind != "lock" || !reached.write {
+			continue
+		}
+		let name = reached.named?.clone() ?? continue
+		let marked = match state.binding(name) {
+			bound => state.flow.any_order_locks.contains(bound.id),
+			null => false,
+		}
+		if marked {
+			reached.how = "any_order"
+		}
+	}
 }
 
 // The door `door` on `receiver`, where it is a lock's.
