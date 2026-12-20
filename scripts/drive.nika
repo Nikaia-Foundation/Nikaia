@@ -5293,6 +5293,9 @@ fn drive_backup(dir: String) throws {
 // first parent) is fast-forwarded to, or merged as origin/develop is
 // (drive_merge_fetched with LOWER, BUILD, BADGES; LOWER empty:
 // drive_merge_lower), unless HEAD has it.
+// A report the supervisor renamed `NAME.run<k>.report.md` to re-queue its
+// brief stays renamed (#4041 was held again after each restart: the backup
+// brought its `NAME.report.md` back, drive_resume_renamed).
 // Prints `RESUME SHA from BRANCH: N commits, M lane files`; nothing without
 // a backup branch.
 fn drive_resume(dir: String, lower: String, build: String, badges: String) throws {
@@ -5306,15 +5309,21 @@ fn drive_resume(dir: String, lower: String, build: String, badges: String) throw
 	let code = process::run("git", ["rev-parse", f"{drive_operand(tip.clone())}^1"]).stdout.trim().clone()
 	if code == "" { return }
 	let mut missing: i64 = 0
+	let mut renamed = ""
 	let listed = process::run("git", ["ls-tree", "-r", "--name-only", drive_operand(tip.clone()), "--", dir.clone()]).stdout
 	for line in listed.split("\n") {
 		let p = line.trim().clone()
-		if p != "" && !p.ends_with("/ESCALATE") && !fs::exists(p, drive_here()) { missing += 1 }
+		if p == "" || p.ends_with("/ESCALATE") || fs::exists(p, drive_here()) { continue }
+		if drive_resume_renamed(tip.clone(), p) {
+			renamed = renamed + f" --exclude='{p}'"
+			continue
+		}
+		missing += 1
 	}
 	if missing > 0 {
 		let restored = process::run(
 			"sh",
-			["-c", f"git archive --format=tar '{drive_operand(tip)}' -- '{dir}' | tar -x --skip-old-files --exclude=ESCALATE"],
+			["-c", f"git archive --format=tar '{drive_operand(tip)}' -- '{dir}' | tar -x --skip-old-files --exclude=ESCALATE{renamed}"],
 		)
 		if !restored.ok { drive_log(f"RESUME the lane files of {branch} did not come back: {drive_git_said(restored.stderr)}") }
 	}
@@ -5340,6 +5349,21 @@ fn drive_resume(dir: String, lower: String, build: String, badges: String) throw
 		drive_merge_fetched(cause, low, build, badges)
 	}
 	drive_log(f"RESUME {drive_short(code)} from {branch}: {count} commits, {missing} lane files")
+}
+
+// Whether the lane file PATH of the backup TIP is a report `NAME.report.md`
+// the supervisor renamed here: a `NAME.run<k>.report.md` holds its text.
+fn drive_resume_renamed(tip: String, path: String) -> bool throws {
+	if !path.ends_with(".report.md") { return false }
+	let stem = (path.strip_suffix(".report.md") ?? "").clone()
+	let got = process::run("git", ["show", f"{drive_operand(tip)}:{path}"])
+	if !got.ok { return false }
+	let mut k = 1
+	while fs::exists(f"{stem}.run{k}.report.md", drive_here()) {
+		if drive_read(f"{stem}.run{k}.report.md") == got.stdout { return true }
+		k += 1
+	}
+	return false
 }
 
 // At a start (#1885): a builder run the time limit cut off after its report
