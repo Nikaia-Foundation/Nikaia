@@ -77,8 +77,11 @@ pub struct SvParams {
 	/// empty leaves the simplex at another vertex and the cuts after it differ.
 	cube: bool,
 	/// The lineality reduction run before the pipeline (#4016,
-	/// `sv_lineality_query`): `"none"`, `"bound"`, `"equality"` or
-	/// `"both"` (the equality and the bound by turns). Only its model is taken.
+	/// `sv_lineality_query`): `"none"`, `"bound"`, `"equality"`, `"both"`
+	/// (the bound and the equality by turns), `"project"` (the query over
+	/// the columns across the lineality space, #4234, `sv_lineality_project`)
+	/// or `"all"` (the projection, the bound and the equality by turns).
+	/// Only its model is taken.
 	lineality: String,
 	/// The most cases the lineality pre-pass spends, under half the budget.
 	lineality_cases: i64,
@@ -153,7 +156,7 @@ pub struct SvParams {
 /// The set's defaults.
 fn sv_params() -> SvParams {
 	return SvParams {
-		version: "sv-params-10",
+		version: "sv-params-11",
 		pipeline: "search",
 		theory: "both",
 		fast: true,
@@ -170,7 +173,7 @@ fn sv_params() -> SvParams {
 		cut_family: "turns",
 		hermite_period: 1,
 		cube: false,
-		lineality: "both",
+		lineality: "all",
 		lineality_cases: 1048576,
 		encode: false,
 		pb: "off",
@@ -231,7 +234,9 @@ fn sv_params_set(mut p: SvParams, name: String, value: String) -> bool {
 		return true
 	}
 	if name == "lineality" {
-		if value != "none" && value != "bound" && value != "equality" && value != "both" {
+		if value != "none" && value != "bound" && value != "equality" && value != "both"
+			&& value != "project" && value != "all"
+		{
 			return false
 		}
 		p.lineality = value.clone()
@@ -1138,13 +1143,231 @@ fn sv_lineality_query(cnf: ref SvCnf, kind: String) -> SvCnf? {
 
 /// The cuts the parameter `lineality` names, in the order they are tried.
 fn sv_lineality_kinds(setting: String) -> Vec[String] {
+	if setting == "all" {
+		return ["project", "bound", "equality"]
+	}
 	if setting == "both" {
 		return ["bound", "equality"]
 	}
-	if setting == "bound" || setting == "equality" {
+	if setting == "bound" || setting == "equality" || setting == "project" {
 		return [setting]
 	}
 	return []
+}
+
+// --- The projection along the lineality space (#4234) ---
+//
+// A cut leaves the query in its own columns, and the cut polytope is long
+// and thin along `l`: on sage14 `0 <= x_2 <= 17` leaves the other columns
+// some hundreds wide, and branch-and-bound needs 1.2 million cases. The
+// projection changes the columns instead: unimodular column operations
+// (`x = U·y`) bring the atoms' rows to a column echelon form, and the
+// columns past its rank are the lineality space, which no row reads. The
+// query over the rank's columns is the polytope across `l`, small; its
+// models `y` are the query's models `U·y` with the dropped coordinates
+// zero, since `U` maps the integer points one to one (ADR-solver-
+// reformulation-v1 D1: a change that only finds models, the lifted model
+// checked against the query).
+
+/// A query projected along its lineality space: the query over the
+/// columns of the rank, and per column of the original its value as a row
+/// over them (`x = U·y`).
+struct SvProjected {
+	cnf: SvCnf,
+	lift: Vec[SvRow],
+}
+
+/// The most entries of the dense matrix the projection works on.
+fn sv_project_cells() -> i64 {
+	return 1048576
+}
+
+/// Column `i` of `a` and of `u` less `q` times column `j`; `false` where a
+/// step leaves `i64`.
+fn sv_project_sub(mut a: Vec[Vec[i64]], mut u: Vec[Vec[i64]], i: i64, j: i64, q: i64) -> bool {
+	let mut r = 0
+	while r < a.len() {
+		if a[r][j] != 0 {
+			let d = a[r][j].checked_mul(q) ?? return false
+			a[r][i] = a[r][i].checked_sub(d) ?? return false
+		}
+		r += 1
+	}
+	r = 0
+	while r < u.len() {
+		if u[r][j] != 0 {
+			let d = u[r][j].checked_mul(q) ?? return false
+			u[r][i] = u[r][i].checked_sub(d) ?? return false
+		}
+		r += 1
+	}
+	return true
+}
+
+/// Columns `i` and `j` of every row of `a` swapped.
+fn sv_project_swap(mut a: Vec[Vec[i64]], i: i64, j: i64) {
+	let mut r = 0
+	while r < a.len() {
+		let t = a[r][i]
+		a[r][i] = a[r][j]
+		a[r][j] = t
+		r += 1
+	}
+}
+
+/// **The query `cnf` projected along its lineality space**: `null` where
+/// it has none (its rows have full column rank), a real column, more than
+/// `sv_project_cells()` entries, or a step leaves `i64`. Each row in turn
+/// has its entries past the pivots so far brought to one by Euclid's
+/// algorithm on the columns, which goes to the next pivot; the same
+/// operations on the identity give `U`.
+fn sv_lineality_project(cnf: ref SvCnf) -> SvProjected? {
+	if cnf.query.reals.len() > 0 {
+		return null
+	}
+	let n = cnf.query.columns as i64
+	let m = cnf.query.atoms.len()
+	if n == 0 || (n.checked_mul(m.max(n)) ?? return null) > sv_project_cells() {
+		return null
+	}
+	let mut a: Vec[Vec[i64]] = Vec(capacity: m)
+	for atom in cnf.query.atoms {
+		let mut v: Vec[i64] = Vec(capacity: n)
+		for _ in 0..<n {
+			v.push(0)
+		}
+		let mut i = 0
+		while i < atom.row.cols.len() {
+			let col = atom.row.cols[i] as i64
+			if col < n {
+				v[col] = atom.row.ks[i]
+			}
+			i += 1
+		}
+		a.push(v)
+	}
+	let mut u: Vec[Vec[i64]] = Vec(capacity: n)
+	for i in 0..<n {
+		let mut v: Vec[i64] = Vec(capacity: n)
+		for j in 0..<n {
+			v.push(if i == j { 1 } else { 0 })
+		}
+		u.push(v)
+	}
+	let mut piv = 0
+	let mut r = 0
+	while r < m && piv < n {
+		let mut least: i64 = -1
+		while true {
+			least = -1
+			let mut size: i64 = 0
+			let mut count = 0
+			let mut c = piv
+			while c < n {
+				if a[r][c] != 0 {
+					count += 1
+					let s = a[r][c].checked_abs() ?? return null
+					if least < 0 || s < size {
+						least = c
+						size = s
+					}
+				}
+				c += 1
+			}
+			if count <= 1 {
+				break
+			}
+			c = piv
+			while c < n {
+				if c != least && a[r][c] != 0 {
+					let q = a[r][c] / a[r][least]
+					if !sv_project_sub(a, u, c, least, q) {
+						return null
+					}
+				}
+				c += 1
+			}
+		}
+		if least >= 0 {
+			if least != piv {
+				sv_project_swap(a, piv, least)
+				sv_project_swap(u, piv, least)
+			}
+			piv += 1
+		}
+		r += 1
+	}
+	if piv == n {
+		return null
+	}
+	let rank = piv.checked_u32() ?? return null
+	let mut out = cnf.clone()
+	out.query.columns = rank
+	out.names = []
+	for j in 0..<piv {
+		out.names.push(f"lineality.{j}")
+	}
+	r = 0
+	while r < m {
+		let mut row = SvRow { cols: [], ks: [], constant: cnf.query.atoms[r].row.constant }
+		for j in 0..<piv {
+			if a[r][j] != 0 {
+				row.cols.push(j.checked_u32() ?? return null)
+				row.ks.push(a[r][j])
+			}
+		}
+		out.query.atoms[r].row = row
+		r += 1
+	}
+	let mut lift: Vec[SvRow] = Vec(capacity: n)
+	for i in 0..<n {
+		let mut row = SvRow { cols: [], ks: [], constant: 0 }
+		for j in 0..<piv {
+			if u[i][j] != 0 {
+				row.cols.push(j.checked_u32() ?? return null)
+				row.ks.push(u[i][j])
+			}
+		}
+		lift.push(row)
+	}
+	return SvProjected { cnf: out, lift: lift }
+}
+
+/// Whether a turn's query is a projection.
+fn sv_lineality_lifted(lift: ref SvProjected?) -> bool {
+	return match lift {
+		null => false,
+		else => true,
+	}
+}
+
+/// The values of the query's columns, by `names`, from a model of the
+/// projected query `projected`: `x = U·y`; `null` where a value leaves
+/// `i64`.
+fn sv_lineality_lift(
+	projected: ref SvProjected,
+	names: ref Vec[String],
+	model: ref LgModel,
+) -> collections::BTreeMap[String, i64]? {
+	let mut ys: Vec[i64] = []
+	for name in projected.cnf.names {
+		ys.push(model.values.get(name) ?? 0)
+	}
+	let mut named: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut i = 0
+	while i < projected.lift.len() && i < names.len() {
+		let row = projected.lift[i]
+		let mut x: i64 = 0
+		let mut k = 0
+		while k < row.cols.len() {
+			let d = row.ks[k].checked_mul(ys[row.cols[k] as i64]) ?? return null
+			x = x.checked_add(d) ?? return null
+			k += 1
+		}
+		named.insert(names[i].clone(), x)
+		i += 1
+	}
+	return named
 }
 
 /// **The lineality pre-pass** of `p` on `cnf` (#4016): the query itself and
@@ -1170,13 +1393,40 @@ fn sv_strategy_lineality(
 	if p.fast && sv_fast_applies(cnf) {
 		return null
 	}
+	let kinds = sv_lineality_kinds(p.lineality)
+	if kinds.len() == 0 {
+		return null
+	}
+	// The feature probe, once: a query without a lineality direction takes
+	// no turn of the pass.
+	let mut rows: Vec[SvRow] = []
+	for atom in cnf.query.atoms {
+		rows.push(atom.row.clone())
+	}
+	if cnf.query.reals.len() > 0 || sv_lineality(rows, cnf.query.columns as i64) == null {
+		return null
+	}
 	let mut cuts: Vec[SvCnf] = []
-	for kind in sv_lineality_kinds(p.lineality) {
-		cuts.push(sv_lineality_query(cnf, kind) ?? break)
+	// Per turn, the projection whose model is lifted (#4234), else `null`.
+	let mut lifts: Vec[SvProjected?] = []
+	for kind in kinds {
+		if kind == "project" {
+			// A projection that leaves `i64` or the matrix's size leaves
+			// the turn to the cuts after it.
+			let projected = sv_lineality_project(cnf) ?? continue
+			cuts.push(projected.cnf.clone())
+			lifts.push(projected)
+		} else {
+			cuts.push(sv_lineality_query(cnf, kind) ?? break)
+			lifts.push(null)
+		}
 	}
 	if cuts.len() == 0 {
 		return null
 	}
+	let mut blank = TermArena::empty()
+	let falsity = blank.boolean(false)
+	let unstated: Vec[i64] = []
 	let cap = (budget.cases / 2).min(p.lineality_cases)
 	// Turn `i` is the cut query `i`, the last turn the query itself.
 	let mut open: Vec[bool] = []
@@ -1196,10 +1446,40 @@ fn sv_strategy_lineality(
 				searched = true
 				let mut share = budget
 				share.cases = limit.min(cap - spent)
-				let run = if i == own {
+				let mut run = if i == own {
 					sv_smt_search_cnf(arena, facts, goal, share, cnf, p, hints)
+				} else if sv_lineality_lifted(lifts[i]) {
+					// The projected query's model is in its own columns: it
+					// is checked there against nothing, then lifted and
+					// checked against the query.
+					sv_smt_search_cnf(blank, unstated, falsity, share, cuts[i], p, none)
 				} else {
 					sv_smt_search_cnf(arena, facts, goal, share, cuts[i], p, none)
+				}
+				if i != own {
+					match lifts[i] {
+						null => {},
+						projected => {
+							match run.driven {
+								SvDriven::Answer(LgAnswer::Refuted { model }) => {
+									let lifted = sv_lineality_lift(projected, cnf.names, model)
+									run.driven = SvDriven::Answer(match lifted {
+										null => LgAnswer::Unknown {
+											why: LgUnknown::NoContradiction
+										},
+										values => lg_consistent_answer(
+											arena,
+											facts,
+											goal,
+											true,
+											values,
+										),
+									})
+								},
+								else => {},
+							}
+						},
+					}
 				}
 				spent += run.work
 				let more = match run.driven {
@@ -1559,7 +1839,7 @@ test "a parameter set takes a setting by name and refuses one out of range or un
 		out = out + f"  {setting}: {took}, noise {p.walk.noise}, walk_first {p.walk_first}\n"
 	}
 	let expected = [
-		"parameters sv-params-10",
+		"parameters sv-params-11",
 		"  noise=50,walk_first=500: true, noise 50, walk_first 500",
 		"  noise=2000: false, noise 50, walk_first 500",
 		"  speed=3: false, noise 50, walk_first 500",
@@ -1648,7 +1928,7 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 	let expected = [
 		"dense: refuted 2/walk; refuted 2/walk; refuted 2152",
 		"choice: refuted 1/walk; refuted 1/walk; refuted 5",
-		"unsat: proved 0/pre; proved 256/walk+pre; proved 0/pre",
+		"unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre",
 		"walk: refuted 2/walk; unknown (cases) 1024/walk",
 		"search: refuted 2152; proved 0/pre",
 		"walk@500>search: refuted 2/walk; proved 512/walk+pre",
@@ -1694,9 +1974,9 @@ test "a walk first walks no further under a budget above the build-time one" {
 	let at = sv_line(text.clone(), "new:pipeline=walk-first,table=false")
 	let above = sv_line(text.clone(), "new:pipeline=walk-first,cases=1048576,table=false")
 	let below = sv_line(text, "new:pipeline=walk-first,cases=512,table=false")
-	assert(at == "proved 256/walk+pre")
+	assert(at == "proved 257/walk+pre")
 	assert(above == at)
-	assert(below == "proved 128/walk+pre")
+	assert(below == "proved 129/walk+pre")
 }
 
 test "a run replays from its hint log without sampling, to the same search" {

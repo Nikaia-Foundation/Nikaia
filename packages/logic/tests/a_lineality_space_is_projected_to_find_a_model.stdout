@@ -1,0 +1,4 @@
+project: refuted true
+all: refuted true
+both: unknown true
+none: unknown false

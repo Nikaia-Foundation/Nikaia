@@ -5181,6 +5181,28 @@ touches = []
 views = ["v: borrowed"]
 signature = "(v: ref Vec[i64]) -> i64"
 
+[fn."sv_lineality_lift"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["projected: borrowed", "names: borrowed", "model: borrowed"]
+signature = "(projected: ref SvProjected, names: ref Vec[String], model: ref LgModel) -> collections::BTreeMap[String, i64]?"
+
+[fn."sv_lineality_lifted"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["lift: borrowed"]
+signature = "(lift: ref SvProjected?) -> bool"
+
+[fn."sv_lineality_project"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed"]
+signature = "(cnf: ref SvCnf) -> SvProjected?"
+
 [fn."sv_lineality_query"]
 sync = "inferred"
 panics = true
@@ -5767,6 +5789,27 @@ panics = true
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref SvCnf, a: i64) -> bool"
+
+[fn."sv_project_cells"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1048576"]
+inferred = ["result == 1048576"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."sv_project_sub"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut a: Vec[Vec[i64]], mut u: Vec[Vec[i64]], i: i64, j: i64, q: i64) -> bool"
+
+[fn."sv_project_swap"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut a: Vec[Vec[i64]], i: i64, j: i64)"
 
 [fn."sv_random"]
 sync = "inferred"
@@ -8336,6 +8379,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."SvProjected"]
+fields = ["cnf: SvCnf", "lift: Vec[SvRow]"]
+compares = true
+equates = true
+hashes = true
 
 [type."SvQuery"]
 pub = true

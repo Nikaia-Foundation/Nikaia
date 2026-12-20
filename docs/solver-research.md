@@ -75,6 +75,24 @@ lemma leaves i64: carry them in BigInt", #3894): 38 overflows then, 0 now.
   together 9. The query's own turn keeps sage13 (search alone 0.4 s) at 2.0 s;
   without it the pre-pass lost sage13. QF_LIA at 10 s: ours 562/578 (from
   554), no file lost, z3 568 (`target/research/issue-4016-qflia-lineality2.txt`).
+  Continued under #4234 (2026-12-20, from 011d800b, `lineality: "all"`,
+  `sv-params-11`). Probe first, rod default budget: sage14/24/8/13/10 stop at
+  `unknown (cases)` after 45-79k work with no conflict and no decision, the
+  whole budget spent in the simplex's branch and bound on the cut query
+  (sage14 15 overflows resumed in `BigInt`); with 10⁸ cases sage14 needs
+  1,226,756 work (9.0 s), sage24 566,814, sage8 702,354, sage10 times out.
+  The cut keeps the long thin polytope (extents 200-580 per coordinate after
+  the bound). The remedy (`sv_lineality_project`) projects the lineality
+  space out exactly: unimodular column operations bring the integer rows to
+  column echelon form, `x = U·y`, the kernel's columns are dropped, the
+  projected query (rank columns) is searched and its model lifted through U
+  and checked against the original (D1). Projection, then `bound`, then
+  `equality` take turns. sage14 is sat in 478 work; `compare --timeout 10`
+  on seeds: all 21 sage files sat in 8-32 ms, z3 15-109 ms (sage14 9/16,
+  sage24 9/15, sage8 15/28, sage2 32/33, sage13 19/20, sage10 9/20, sage11
+  31/18, sage16 28/15), each within 2.1× of z3. QF_LIA at 10 s: ours
+  575/581 (from 571 under #4155; seeds 164, SMPT 368), 0 wrong, no family
+  lost a file, z3 573 (`target/research/issue-4234-qflia.txt`).
 * **6 × `cut_lemma`** (`seeds/unsat-cut_lemma_*` and `cut_lemmas/20-vars-*`):
   unsatisfiable, crafted by Alberto Griggio for "cuts from proofs" with
   coefficients up to about 1.5 million. z3 answers in 26 ms to 8.6 s with

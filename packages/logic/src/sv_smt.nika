@@ -1391,7 +1391,7 @@ test "a congruence, a deep equality and contradicting bounds are answered before
 	let expected = [
 		"threes-10.smt2: simplex proved 23; fm proved 1; both proved 23",
 		"  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0",
-		"branch-depth.smt2: simplex refuted 10/lineality+pre:l2f0+lattice:1; fm refuted 2/lineality+pre:l2f0+lattice:1; both refuted 10/lineality+pre:l2f0+lattice:1",
+		"branch-depth.smt2: simplex refuted 2/lineality+pre:l2f4; fm refuted 2/lineality+pre:l2f4; both refuted 2/lineality+pre:l2f4",
 		"  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
 		"bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0",
 		"  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0",
