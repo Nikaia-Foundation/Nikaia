@@ -9031,7 +9031,7 @@ hashes = true
 
 [type."SvSat"]
 pub = true
-fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "seen: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb"]
+fields = ["book: SvBook", "stats: SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "minimize: bool", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "seen: Vec[bool]", "next_reduce: i64", "pub gauss: SvGauss", "pub pb: SvPb"]
 compares = true
 equates = true
 hashes = true

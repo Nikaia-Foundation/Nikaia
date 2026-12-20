@@ -2,9 +2,8 @@
 // the rows it lies in, the size breaking ties (#2401): 40_40_11_5_unsat
 // takes 93218 cases with it (129697 by the rows first), 40_40_78_15_sat
 // 79331 (100283) and 50_50_45_6_sat 20989 (37851), and each is answered
-// within 10 s. This file, the family's smallest, takes 6806 since clause
-// minimization (#4075 r4; 8039 before it, 6615 by the rows first); the
-// count pins the rule, the first word that the answer
+// within 10 s. This file, the family's smallest, takes 8039 (6615 by the
+// rows first); the count pins the rule, the first word that the answer
 // holds (`sv_new_line` prints `wrong` for a model the script refutes).
 use logic
 use std::fs

@@ -78,6 +78,12 @@ pub struct SvSat {
 	reduce_step: i64,
 	/// The conflicts of one Luby unit between restarts.
 	restart_unit: i64,
+	/// Whether analysis minimizes the learned clause (#4075 r4). On in the
+	/// core's own `solve` and where the pseudo-Boolean rows are the whole
+	/// query; off in the CDCL(T) search with partial theory checks, where
+	/// it cost the `c_inference` family two files at 10 s (`40_40_78_15_sat`
+	/// 5.2 s to past 15 s, 1243 to 2124 conflicts at 20 s).
+	minimize: bool,
 	arena: Vec[u32],
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
@@ -180,6 +186,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		reduce_first: 2000,
 		reduce_step: 300,
 		restart_unit: 100,
+		minimize: true,
 		arena: [],
 		wasted: 0,
 		learnts: [],
@@ -605,7 +612,8 @@ impl SvSat {
 		while i < lits.len() {
 			let q = lits[i]
 			i += 1
-			if self.reason[sv_sat_var(q)] < 0
+			if !self.minimize
+				|| self.reason[sv_sat_var(q)] < 0
 				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed) {
 				kept.push(q)
 			} else {

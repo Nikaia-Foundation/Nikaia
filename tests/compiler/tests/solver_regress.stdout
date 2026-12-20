@@ -7,9 +7,9 @@ regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 360/walk+pre:
 regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
 regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1024/pre:l36f0
 regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
-regress/spider_benchmarks-current_frame.base.smt2 proved 977
-regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 600.0, certificates checked 6, models evaluated 2
-regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 11096/pre:l36f0
-regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 11096.0, certificates checked 1, models evaluated 0
+regress/spider_benchmarks-current_frame.base.smt2 proved 959
+regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 598.2, certificates checked 6, models evaluated 2
+regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
+regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
 regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 refuted 3234/pre:l1954f840
 regress: 1 files, solved 1 (proved 0, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 3234.0, certificates checked 0, models evaluated 1

@@ -1023,6 +1023,9 @@ fn sv_smt_search_live(
 	}
 	sat.pb.watch_from = p.pb_watch
 	sat.pb_setup(encoded, p.pb == "cuts" || p.pb == "through")
+	// Learned clauses minimized only where the core searches the whole
+	// query (#4075 r4): with partial theory checks the search lost files.
+	sat.minimize = sat.pb.whole
 	if p.reduce_first > 0 {
 		sat.reduce_first = p.reduce_first
 		sat.next_reduce = p.reduce_first
@@ -1536,8 +1539,8 @@ test "two-way disjunctions are searched with learned clauses over each theory" {
 	let expected = [
 		"bits-20.smt2: simplex proved 384; fm proved 402; both proved 384",
 		"  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18, pivots 20",
-		"bits-sat.smt2: simplex refuted 78; fm refuted 79; both refuted 78",
-		"  stats: conflicts 10, theory conflicts 3, lemmas 38 (repeated 0), decisions 30, restarts 0, eliminations 4, pivots 13",
+		"bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69",
+		"  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3, pivots 11",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
