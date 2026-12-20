@@ -416,13 +416,17 @@ fn walked<'a>(
     let mut built = (None, None);
     let (own_methods, library_methods) =
         method_indexes(package, own_methods, own, library, &mut built);
+    let here = parsed_view_of(parsed);
+    // Each callee's declaration, indexed once for the file (#4452).
+    let callees = nikaia_compiler::check_calls::check_callees(&here, &views);
     let world = CheckWorld {
         words: &parsed.interner,
         own,
         library,
         own_methods,
         library_methods,
-        here: parsed_view_of(parsed),
+        here,
+        callees,
         parts_beside: nikaia_compiler::check_copies::check_parts_beside(&views, here_at),
         beside: views,
         here_at,
