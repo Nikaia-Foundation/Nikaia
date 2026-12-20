@@ -3020,6 +3020,14 @@ touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[LgFormula]?"
 
+[fn."lg_congruence_shown"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, a: i64, b: i64, mut ex: LgExporting) -> LgLemma?"
+
 [fn."lg_consistent"]
 sync = "inferred"
 panics = true
@@ -3255,6 +3263,20 @@ touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(mut ex: LgExporting, lits: Vec[String], args: Vec[i64], a: ref LgFlat, b: ref LgFlat, sign: i64) -> String"
 
+[fn."lg_lists"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, id: i64, mut lists: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64])"
+
+[fn."lg_lists_both"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, a: i64, b: i64, mut lists: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64])"
+
 [fn."lg_lits_add"]
 sync = "inferred"
 panics = false
@@ -3428,6 +3450,14 @@ panics = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64, a: i64, k: i64, mut why: LgWhy) -> LgFormula?"
+
+[fn."lg_quotient_shown"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, id: i64, mut ex: LgExporting) -> LgLemma?"
 
 [fn."lg_refuse"]
 sync = "inferred"

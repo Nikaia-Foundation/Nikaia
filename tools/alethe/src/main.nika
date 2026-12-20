@@ -59,12 +59,25 @@ fn key_of(source: String) -> String? {
 	return null
 }
 
+/// What a script that does not read stops at: the operator or command it
+/// does not take, by its head alone, so that one form counts once.
+fn unread(why: ref logic::LgReadError) -> String {
+	return match why {
+		logic::LgReadError::Syntax(_) => "syntax",
+		logic::LgReadError::Undeclared(_) => "an undeclared name",
+		logic::LgReadError::Unsupported(text) => {
+			let words: Vec[String] = text.split(" ").collect()
+			f"{words[0]}"
+		},
+	}
+}
+
 /// The script's certificate as Alethe, or why not ("" where it is written
 /// to `proof`).
 fn exported(source: String, certificate_text: String, mut proof: String) -> String {
 	let script = match logic::lg_smtlib_read(source) {
 		logic::LgRead::Script(script) => script,
-		logic::LgRead::Failed(_) => return "a script that does not read",
+		logic::LgRead::Failed(why) => return f"a script that does not read ({unread(why)})",
 	}
 	// The script asserts the facts, then the goal negated.
 	if script.assertions.len() == 0 {

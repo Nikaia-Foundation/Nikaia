@@ -742,6 +742,189 @@ fn lg_refutation_closed(w: ref LgWalked, held: ref collections::BTreeSet[i64], r
     return LgProved { step: step, lits: lits }
 }
 
+/// **The congruence of the reads at `a` and `b`** as `lg_congruence` adds
+/// it (ADR-prover-array-terms-v1 D1), proved: `la_disequality` splits the
+/// indexes `t1`, `t2` into equal or apart, apart is the first or the second
+/// bound, and equal makes the reads equal by `eq_congruent` - the step
+/// proving `(cl F)`, `F` the formula's term. Nothing where the two read two
+/// lists, as `lg_congruence` adds nothing there.
+fn lg_congruence_shown(arena: ref TermArena, a: i64, b: i64, mut ex: LgExporting) -> LgLemma? {
+    let mut why = lg_why()
+    let made = lg_congruence(arena, a, b, why) ?? {
+        lg_refuse(ex, "a list read outside the theory")
+        return null
+    }
+    if made.len() == 0 {
+        return null
+    }
+    let (list, ia, ib) = match arena.at(a) {
+        SolverTerm::Read(l, i) => match arena.at(b) {
+            SolverTerm::Read(_, j) => (l, i, j),
+            else => return null,
+        },
+        else => return null,
+    }
+    let parts = match made[0] {
+        LgFormula::Or(parts) => parts.clone(),
+        else => return null,
+    }
+    let equal = match parts[2] {
+        LgFormula::And(both) => both.clone(),
+        else => return null,
+    }
+    let below = lg_bound_of(parts[0]) ?? return null
+    let above = lg_bound_of(parts[1]) ?? return null
+    let first_equal = lg_bound_of(equal[0]) ?? return null
+    let second_equal = lg_bound_of(equal[1]) ?? return null
+    let below_atom = lg_atom(below)
+    let above_atom = lg_atom(above)
+    let first_atom = lg_atom(first_equal)
+    let second_atom = lg_atom(second_equal)
+    let t1 = lg_term(arena, ia)
+    let t2 = lg_term(arena, ib)
+    let l = lg_term(arena, list)
+    let indexes_equal = f"(= {t1} {t2})"
+    let reads_equal = f"(= {lg_term(arena, a)} {lg_term(arena, b)})"
+    let a_le_b = f"(<= {t1} {t2})"
+    let b_le_a = f"(<= {t2} {t1})"
+    let a_flat = lg_flat(arena, ia, ex)
+    let b_flat = lg_flat(arena, ib, ex)
+    let total = ex.proof.step(f"(cl (or {indexes_equal} (not {a_le_b}) (not {b_le_a}))) :rule la_disequality")
+    let split = ex.proof.step(f"(cl {indexes_equal} (not {a_le_b}) (not {b_le_a})) :rule or :premises ({total})")
+    let apart_below = lg_linear_lemma(ex, [b_le_a, below_atom.clone()], [1, 1], a_flat, b_flat, -1)
+    let apart_above = lg_linear_lemma(ex, [a_le_b, above_atom.clone()], [1, 1], a_flat, b_flat, 1)
+    let same_list = ex.proof.step(f"(cl (= {l} {l})) :rule eq_reflexive")
+    let congruent = ex.proof.step(f"(cl (not (= {l} {l})) (not {indexes_equal}) {reads_equal}) :rule eq_congruent")
+    let first = ex.proof.step(f"(cl (not {reads_equal}) {first_atom}) :rule la_generic :args ((- 1) 1)")
+    let second = ex.proof.step(f"(cl (not {reads_equal}) {second_atom}) :rule la_generic :args (1 1)")
+    let both = f"(and {first_atom} {second_atom})"
+    let joined = ex.proof.step(f"(cl {both} (not {first_atom}) (not {second_atom})) :rule and_neg")
+    let term = f"(or {below_atom} {above_atom} {both})"
+    let left = ex.proof.step(f"(cl {term} (not {below_atom})) :rule or_neg :args (0)")
+    let right = ex.proof.step(f"(cl {term} (not {above_atom})) :rule or_neg :args (1)")
+    let middle = ex.proof.step(f"(cl {term} (not {both})) :rule or_neg :args (2)")
+    let step = ex.proof.step(f"(cl {term}) :rule resolution :premises ({split} {apart_below} {apart_above} {same_list} {congruent} {first} {second} {joined} {left} {right} {middle})")
+    let equal_shown = LgShown { term: both, shaped: LgShaped::And([LgShown { term: first_atom, shaped: LgShaped::Le(first_equal) }, LgShown { term: second_atom, shaped: LgShaped::Le(second_equal) }]) }
+    let shown = LgShown { term: term, shaped: LgShaped::Or([LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }, equal_shown]) }
+    return LgLemma { shown: shown, step: step }
+}
+
+/// **The definition of the quotient at `id`** as `lg_quotient` adds it
+/// (ADR-359 D5), proved from the script's term for it, `(ite (>= e 0) (div
+/// e k) (- (div (- e) k)))`: `div_intro` bounds both `div`s, `ite_intro`
+/// says which of them the quotient is where, and each bound of the
+/// definition is an `la_generic` lemma of its case - the step proving `(cl
+/// F)`, `F` the formula's term.
+fn lg_quotient_shown(arena: ref TermArena, id: i64, mut ex: LgExporting) -> LgLemma? {
+    let (a, k) = match arena.at(id) {
+        SolverTerm::Quot(a, k) => (a, k),
+        else => return null,
+    }
+    // Carcara reads a product of two names as one opaque term, which the
+    // `div` and the bounds would read apart.
+    if lg_opaque(arena, a) {
+        lg_refuse(ex, "a quotient of a product")
+        return null
+    }
+    let mut why = lg_why()
+    let made = lg_quotient(arena, id, why) ?? {
+        lg_refuse(ex, "a quotient outside the theory")
+        return null
+    }
+    let halves = match made {
+        LgFormula::And(halves) => halves.clone(),
+        else => return null,
+    }
+    let up = match halves[0] {
+        LgFormula::Or(parts) => parts.clone(),
+        else => return null,
+    }
+    let down = match halves[1] {
+        LgFormula::Or(parts) => parts.clone(),
+        else => return null,
+    }
+    let up_both = match up[1] {
+        LgFormula::And(both) => both.clone(),
+        else => return null,
+    }
+    let down_both = match down[1] {
+        LgFormula::And(both) => both.clone(),
+        else => return null,
+    }
+    let negative = lg_bound_of(up[0]) ?? return null
+    let up_first = lg_bound_of(up_both[0]) ?? return null
+    let up_second = lg_bound_of(up_both[1]) ?? return null
+    let not_negative = lg_bound_of(down[0]) ?? return null
+    let down_first = lg_bound_of(down_both[0]) ?? return null
+    let down_second = lg_bound_of(down_both[1]) ?? return null
+    let negative_atom = lg_atom(negative)
+    let up_first_atom = lg_atom(up_first)
+    let up_second_atom = lg_atom(up_second)
+    let not_negative_atom = lg_atom(not_negative)
+    let down_first_atom = lg_atom(down_first)
+    let down_second_atom = lg_atom(down_second)
+    let e = lg_term(arena, a)
+    let q = lg_term(arena, id)
+    let plus = lg_alethe_number(k)
+    let minus = lg_alethe_number(-k)
+    let floor = f"(div {e} {k})"
+    let flipped = f"(div (- {e}) {k})"
+    let sign = f"(>= {e} 0)"
+    let floor_low = f"(<= (* {k} {floor}) {e})"
+    let floor_high = f"(< {e} (* {k} (+ {floor} 1)))"
+    let flipped_low = f"(<= (* {k} {flipped}) (- {e}))"
+    let flipped_high = f"(< (- {e}) (* {k} (+ {flipped} 1)))"
+    let is_floor = f"(= {floor} {q})"
+    let is_flipped = f"(= (- {flipped}) {q})"
+    let first = ex.proof.step(f"(cl (and {floor_low} {floor_high})) :rule div_intro")
+    let first_low = ex.proof.step(f"(cl {floor_low}) :rule and :premises ({first}) :args (0)")
+    let first_high = ex.proof.step(f"(cl {floor_high}) :rule and :premises ({first}) :args (1)")
+    let second = ex.proof.step(f"(cl (and {flipped_low} {flipped_high})) :rule div_intro")
+    let second_low = ex.proof.step(f"(cl {flipped_low}) :rule and :premises ({second}) :args (0)")
+    let second_high = ex.proof.step(f"(cl {flipped_high}) :rule and :premises ({second}) :args (1)")
+    // `ite_intro` names the `ite` inside a formula that holds it: `q <= q`.
+    let same = f"(<= {q} {q})"
+    let choice = f"(ite {sign} {is_floor} {is_flipped})"
+    let both = f"(and {same} {choice})"
+    let intro = ex.proof.step(f"(cl (= {same} {both})) :rule ite_intro")
+    let forward = ex.proof.step(f"(cl (not {same}) {both}) :rule equiv1 :premises ({intro})")
+    let reflexive = ex.proof.step(f"(cl {same}) :rule la_generic :args (1)")
+    let held = ex.proof.step(f"(cl {both}) :rule resolution :premises ({forward} {reflexive})")
+    let chosen = ex.proof.step(f"(cl {choice}) :rule and :premises ({held}) :args (1)")
+    let floor_case = ex.proof.step(f"(cl (not {sign}) {is_floor}) :rule ite2 :premises ({chosen})")
+    let flipped_case = ex.proof.step(f"(cl {sign} {is_flipped}) :rule ite1 :premises ({chosen})")
+    // Each bound in its case.
+    let below_zero = ex.proof.step(f"(cl {sign} {negative_atom}) :rule la_generic :args (1 1)")
+    let up_low = ex.proof.step(f"(cl (not {is_floor}) (not {floor_low}) {up_first_atom}) :rule la_generic :args ({plus} 1 1)")
+    let up_high = ex.proof.step(f"(cl (not {is_floor}) (not {floor_high}) {up_second_atom}) :rule la_generic :args ({minus} 1 1)")
+    let at_zero = ex.proof.step(f"(cl (not {sign}) {not_negative_atom}) :rule la_generic :args (1 1)")
+    let down_low = ex.proof.step(f"(cl (not {is_flipped}) (not {flipped_low}) {down_first_atom}) :rule la_generic :args ({minus} 1 1)")
+    let down_high = ex.proof.step(f"(cl (not {is_flipped}) (not {flipped_high}) {down_second_atom}) :rule la_generic :args ({plus} 1 1)")
+    // The two disjunctions, each from its two cases, and their conjunction.
+    let up_and = f"(and {up_first_atom} {up_second_atom})"
+    let up_term = f"(or {negative_atom} {up_and})"
+    let up_joined = ex.proof.step(f"(cl {up_and} (not {up_first_atom}) (not {up_second_atom})) :rule and_neg")
+    let up_left = ex.proof.step(f"(cl {up_term} (not {negative_atom})) :rule or_neg :args (0)")
+    let up_right = ex.proof.step(f"(cl {up_term} (not {up_and})) :rule or_neg :args (1)")
+    let up_floor = ex.proof.step(f"(cl (not {sign}) {up_term}) :rule resolution :premises ({floor_case} {up_low} {first_low} {up_high} {first_high} {up_joined} {up_right})")
+    let up_flipped = ex.proof.step(f"(cl {sign} {up_term}) :rule resolution :premises ({below_zero} {up_left})")
+    let up_step = ex.proof.step(f"(cl {up_term}) :rule resolution :premises ({up_floor} {up_flipped})")
+    let down_and = f"(and {down_first_atom} {down_second_atom})"
+    let down_term = f"(or {not_negative_atom} {down_and})"
+    let down_joined = ex.proof.step(f"(cl {down_and} (not {down_first_atom}) (not {down_second_atom})) :rule and_neg")
+    let down_left = ex.proof.step(f"(cl {down_term} (not {not_negative_atom})) :rule or_neg :args (0)")
+    let down_right = ex.proof.step(f"(cl {down_term} (not {down_and})) :rule or_neg :args (1)")
+    let down_floor = ex.proof.step(f"(cl (not {sign}) {down_term}) :rule resolution :premises ({at_zero} {down_left})")
+    let down_flipped = ex.proof.step(f"(cl {sign} {down_term}) :rule resolution :premises ({flipped_case} {down_low} {second_low} {down_high} {second_high} {down_joined} {down_right})")
+    let down_step = ex.proof.step(f"(cl {down_term}) :rule resolution :premises ({down_floor} {down_flipped})")
+    let term = f"(and {up_term} {down_term})"
+    let joined = ex.proof.step(f"(cl {term} (not {up_term}) (not {down_term})) :rule and_neg")
+    let step = ex.proof.step(f"(cl {term}) :rule resolution :premises ({up_step} {down_step} {joined})")
+    let up_shown = LgShown { term: up_term, shaped: LgShaped::Or([LgShown { term: negative_atom, shaped: LgShaped::Le(negative) }, LgShown { term: up_and, shaped: LgShaped::And([LgShown { term: up_first_atom, shaped: LgShaped::Le(up_first) }, LgShown { term: up_second_atom, shaped: LgShaped::Le(up_second) }]) }]) }
+    let down_shown = LgShown { term: down_term, shaped: LgShaped::Or([LgShown { term: not_negative_atom, shaped: LgShaped::Le(not_negative) }, LgShown { term: down_and, shaped: LgShaped::And([LgShown { term: down_first_atom, shaped: LgShaped::Le(down_first) }, LgShown { term: down_second_atom, shaped: LgShaped::Le(down_second) }]) }]) }
+    return LgLemma { shown: LgShown { term: term, shaped: LgShaped::And([up_shown, down_shown]) }, step: step }
+}
+
 /// The export, and why it stops where it does.
 fn lg_exported(source: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> LgExporting {
     let mut ex = LgExporting { proof: LgProof { text: "", count: 0 }, refused: "" }
@@ -752,17 +935,6 @@ fn lg_exported(source: ref TermArena, facts: ref Vec[i64], goal: i64, certificat
         return ex
     }
     let reference = read ?? return ex
-    // A quotient or a list read is a fresh name of the solver's, which the
-    // script writes as `div` or `select`: their definitions are not written
-    // here.
-    if why.quotients.len() > 0 {
-        lg_refuse(ex, "a quotient")
-        return ex
-    }
-    if why.reads.len() > 0 {
-        lg_refuse(ex, "a list read")
-        return ex
-    }
     let arena = source.clone()
     let mut w = LgWalked { indexed: LgIndexed { atoms: [], ors: [], top: [] }, held: [], or_held: [], or_term: [], or_parts: [] }
     let mut top: Vec[LgItem] = []
@@ -792,6 +964,43 @@ fn lg_exported(source: ref TermArena, facts: ref Vec[i64], goal: i64, certificat
             return ex
         }
     }
+    // Then each quotient defined and each pair of reads of one list
+    // congruent, in `lg_definitions`' order.
+    let mut q = 0
+    let mut r = 0
+    while q < why.quotients.len() || r < why.reads.len() {
+        if q < why.quotients.len() {
+            let made = lg_quotient_shown(arena, why.quotients[q], ex)
+            if made == null && ex.refused == "" {
+                lg_refuse(ex, "a quotient of another form")
+            }
+            let lemma = made ?? return ex
+            let none: Vec[String] = []
+            top.extend(lg_walk(lemma.shown, LgHolding { step: lemma.step.clone(), lits: none }, w, ex))
+            if ex.refused != "" {
+                return ex
+            }
+            q += 1
+            continue
+        }
+        let mut earlier = 0
+        while earlier < r {
+            let made = lg_congruence_shown(arena, why.reads[earlier], why.reads[r], ex)
+            if ex.refused != "" {
+                return ex
+            }
+            if made != null {
+                let lemma = made ?? return ex
+                let none: Vec[String] = []
+                top.extend(lg_walk(lemma.shown, LgHolding { step: lemma.step.clone(), lits: none }, w, ex))
+                if ex.refused != "" {
+                    return ex
+                }
+            }
+            earlier += 1
+        }
+        r += 1
+    }
     // The numbering is `lg_indexed`'s, or the certificate names other atoms.
     let mut same = w.indexed.atoms.len() == reference.atoms.len() && w.indexed.ors.len() == reference.ors.len() && top.len() == reference.top.len()
     let mut i = 0
@@ -815,6 +1024,15 @@ fn lg_exported(source: ref TermArena, facts: ref Vec[i64], goal: i64, certificat
     let closed = lg_closed(w, held, open, certificate, ex) ?? return ex
     if closed.lits.len() > 0 {
         lg_refuse(ex, "a proof that does not close")
+        return ex
+    }
+    // A read's or a quotient's fresh name, `|read#ID|` or `|quot#ID|` in the
+    // steps written from the indexed form, is its term in the script.
+    for id in why.reads {
+        ex.proof.text = ex.proof.text.replace(f"|read#{id}|", lg_term(arena, id))
+    }
+    for id in why.quotients {
+        ex.proof.text = ex.proof.text.replace(f"|quot#{id}|", lg_term(arena, id))
     }
     return ex
 }

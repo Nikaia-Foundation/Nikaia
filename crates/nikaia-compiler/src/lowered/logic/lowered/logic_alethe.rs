@@ -565,6 +565,170 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
     Some(LgProved { step, lits })
 }
 
+pub(crate) fn lg_congruence_shown(arena: &TermArena, a: i64, b: i64, ex: &mut LgExporting) -> Option<LgLemma> {
+    let mut why = lg_why();
+    let made = match lg_congruence(arena, a, b, &mut why) { Some(__nikaia_value) => __nikaia_value, None => {
+        lg_refuse(ex, "a list read outside the theory");
+        return None;
+    } };
+    if made.is_empty() { return None; }
+    let (list, ia, ib) = match arena.at(a) {
+        SolverTerm::Read(l, i) => match arena.at(b) {
+            SolverTerm::Read(_, j) => (l, i, j),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let parts = match unsafe { nikaia_std::proven::read(&made, (0) as usize) } {
+        LgFormula::Or(parts) => parts.copy_owned(),
+        _ => return None,
+    };
+    let equal = match (&parts[2]) {
+        LgFormula::And(both) => both.copy_owned(),
+        _ => return None,
+    };
+    let below = match lg_bound_of((&parts[0])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let above = match lg_bound_of((&parts[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let first_equal = match lg_bound_of((&equal[0])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let second_equal = match lg_bound_of((&equal[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let below_atom = lg_atom(&below);
+    let above_atom = lg_atom(&above);
+    let first_atom = lg_atom(&first_equal);
+    let second_atom = lg_atom(&second_equal);
+    let t1 = lg_term(arena, ia);
+    let t2 = lg_term(arena, ib);
+    let l = lg_term(arena, list);
+    let indexes_equal = format!("(= {} {})", t1, t2);
+    let reads_equal = format!("(= {} {})", lg_term(arena, a), lg_term(arena, b));
+    let a_le_b = format!("(<= {} {})", t1, t2);
+    let b_le_a = format!("(<= {} {})", t2, t1);
+    let a_flat = lg_flat(arena, ia, ex);
+    let b_flat = lg_flat(arena, ib, ex);
+    let total = ex.proof.step(&format!("(cl (or {} (not {}) (not {}))) :rule la_disequality", indexes_equal, a_le_b, b_le_a));
+    let split = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule or :premises ({})", indexes_equal, a_le_b, b_le_a, total));
+    let apart_below = lg_linear_lemma(ex, &vec![b_le_a, nikaia_std::block::Text::from(below_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, -1);
+    let apart_above = lg_linear_lemma(ex, &vec![a_le_b, nikaia_std::block::Text::from(above_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, 1);
+    let same_list = ex.proof.step(&format!("(cl (= {} {})) :rule eq_reflexive", l, l));
+    let congruent = ex.proof.step(&format!("(cl (not (= {} {})) (not {}) {}) :rule eq_congruent", l, l, indexes_equal, reads_equal));
+    let first = ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args ((- 1) 1)", reads_equal, first_atom));
+    let second = ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 1)", reads_equal, second_atom));
+    let both = format!("(and {} {})", first_atom, second_atom);
+    let joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", both, first_atom, second_atom));
+    let term = format!("(or {} {} {})", below_atom, above_atom, both);
+    let left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", term, below_atom));
+    let right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", term, above_atom));
+    let middle = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (2)", term, both));
+    let step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {} {} {} {} {} {} {} {} {} {})", term, split, apart_below, apart_above, same_list, congruent, first, second, joined, left, right, middle));
+    let equal_shown = LgShown { term: both, shaped: LgShaped::And(vec![LgShown { term: first_atom, shaped: LgShaped::Le(first_equal) }, LgShown { term: second_atom, shaped: LgShaped::Le(second_equal) }]) };
+    let shown = LgShown { term, shaped: LgShaped::Or(vec![LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }, equal_shown]) };
+    Some(LgLemma { shown, step })
+}
+
+pub(crate) fn lg_quotient_shown(arena: &TermArena, id: i64, ex: &mut LgExporting) -> Option<LgLemma> {
+    let (a, k) = match arena.at(id) {
+        SolverTerm::Quot(a, k) => (a, k),
+        _ => return None,
+    };
+    if lg_opaque(arena, a) {
+        lg_refuse(ex, "a quotient of a product");
+        return None;
+    }
+    let mut why = lg_why();
+    let made = match lg_quotient(arena, id, &mut why) { Some(__nikaia_value) => __nikaia_value, None => {
+        lg_refuse(ex, "a quotient outside the theory");
+        return None;
+    } };
+    let halves = match made {
+        LgFormula::And(ref halves) => halves.copy_owned(),
+        _ => return None,
+    };
+    let up = match (&halves[0]) {
+        LgFormula::Or(parts) => parts.copy_owned(),
+        _ => return None,
+    };
+    let down = match (&halves[1]) {
+        LgFormula::Or(parts) => parts.copy_owned(),
+        _ => return None,
+    };
+    let up_both = match (&up[1]) {
+        LgFormula::And(both) => both.copy_owned(),
+        _ => return None,
+    };
+    let down_both = match (&down[1]) {
+        LgFormula::And(both) => both.copy_owned(),
+        _ => return None,
+    };
+    let negative = match lg_bound_of(unsafe { nikaia_std::proven::read(&up, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let up_first = match lg_bound_of((&up_both[0])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let up_second = match lg_bound_of((&up_both[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let not_negative = match lg_bound_of(unsafe { nikaia_std::proven::read(&down, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let down_first = match lg_bound_of((&down_both[0])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let down_second = match lg_bound_of((&down_both[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let negative_atom = lg_atom(&negative);
+    let up_first_atom = lg_atom(&up_first);
+    let up_second_atom = lg_atom(&up_second);
+    let not_negative_atom = lg_atom(&not_negative);
+    let down_first_atom = lg_atom(&down_first);
+    let down_second_atom = lg_atom(&down_second);
+    let e = lg_term(arena, a);
+    let q = lg_term(arena, id);
+    let plus = lg_alethe_number(k);
+    let minus = lg_alethe_number(-k);
+    let floor = format!("(div {} {})", e, k);
+    let flipped = format!("(div (- {}) {})", e, k);
+    let sign = format!("(>= {} 0)", e);
+    let floor_low = format!("(<= (* {} {}) {})", k, floor, e);
+    let floor_high = format!("(< {} (* {} (+ {} 1)))", e, k, floor);
+    let flipped_low = format!("(<= (* {} {}) (- {}))", k, flipped, e);
+    let flipped_high = format!("(< (- {}) (* {} (+ {} 1)))", e, k, flipped);
+    let is_floor = format!("(= {} {})", floor, q);
+    let is_flipped = format!("(= (- {}) {})", flipped, q);
+    let first = ex.proof.step(&format!("(cl (and {} {})) :rule div_intro", floor_low, floor_high));
+    let first_low = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (0)", floor_low, first));
+    let first_high = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (1)", floor_high, first));
+    let second = ex.proof.step(&format!("(cl (and {} {})) :rule div_intro", flipped_low, flipped_high));
+    let second_low = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (0)", flipped_low, second));
+    let second_high = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (1)", flipped_high, second));
+    let same = format!("(<= {} {})", q, q);
+    let choice = format!("(ite {} {} {})", sign, is_floor, is_flipped);
+    let both = format!("(and {} {})", same, choice);
+    let intro = ex.proof.step(&format!("(cl (= {} {})) :rule ite_intro", same, both));
+    let forward = ex.proof.step(&format!("(cl (not {}) {}) :rule equiv1 :premises ({})", same, both, intro));
+    let reflexive = ex.proof.step(&format!("(cl {}) :rule la_generic :args (1)", same));
+    let held = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", both, forward, reflexive));
+    let chosen = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (1)", choice, held));
+    let floor_case = ex.proof.step(&format!("(cl (not {}) {}) :rule ite2 :premises ({})", sign, is_floor, chosen));
+    let flipped_case = ex.proof.step(&format!("(cl {} {}) :rule ite1 :premises ({})", sign, is_flipped, chosen));
+    let below_zero = ex.proof.step(&format!("(cl {} {}) :rule la_generic :args (1 1)", sign, negative_atom));
+    let up_low = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_floor, floor_low, up_first_atom, plus));
+    let up_high = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_floor, floor_high, up_second_atom, minus));
+    let at_zero = ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 1)", sign, not_negative_atom));
+    let down_low = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_flipped, flipped_low, down_first_atom, minus));
+    let down_high = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_flipped, flipped_high, down_second_atom, plus));
+    let up_and = format!("(and {} {})", up_first_atom, up_second_atom);
+    let up_term = format!("(or {} {})", negative_atom, up_and);
+    let up_joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", up_and, up_first_atom, up_second_atom));
+    let up_left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", up_term, negative_atom));
+    let up_right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", up_term, up_and));
+    let up_floor = ex.proof.step(&format!("(cl (not {}) {}) :rule resolution :premises ({} {} {} {} {} {} {})", sign, up_term, floor_case, up_low, first_low, up_high, first_high, up_joined, up_right));
+    let up_flipped = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {})", sign, up_term, below_zero, up_left));
+    let up_step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", up_term, up_floor, up_flipped));
+    let down_and = format!("(and {} {})", down_first_atom, down_second_atom);
+    let down_term = format!("(or {} {})", not_negative_atom, down_and);
+    let down_joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", down_and, down_first_atom, down_second_atom));
+    let down_left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", down_term, not_negative_atom));
+    let down_right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", down_term, down_and));
+    let down_floor = ex.proof.step(&format!("(cl (not {}) {}) :rule resolution :premises ({} {})", sign, down_term, at_zero, down_left));
+    let down_flipped = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {} {} {} {} {} {})", sign, down_term, flipped_case, down_low, second_low, down_high, second_high, down_joined, down_right));
+    let down_step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", down_term, down_floor, down_flipped));
+    let term = format!("(and {} {})", up_term, down_term);
+    let joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", term, up_term, down_term));
+    let step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {} {})", term, up_step, down_step, joined));
+    let up_shown = LgShown { term: up_term, shaped: LgShaped::Or(vec![LgShown { term: negative_atom, shaped: LgShaped::Le(negative) }, LgShown { term: up_and, shaped: LgShaped::And(vec![LgShown { term: up_first_atom, shaped: LgShaped::Le(up_first) }, LgShown { term: up_second_atom, shaped: LgShaped::Le(up_second) }]) }]) };
+    let down_shown = LgShown { term: down_term, shaped: LgShaped::Or(vec![LgShown { term: not_negative_atom, shaped: LgShaped::Le(not_negative) }, LgShown { term: down_and, shaped: LgShaped::And(vec![LgShown { term: down_first_atom, shaped: LgShaped::Le(down_first) }, LgShown { term: down_second_atom, shaped: LgShaped::Le(down_second) }]) }]) };
+    Some(LgLemma { shown: LgShown { term, shaped: LgShaped::And(vec![up_shown, down_shown]) }, step })
+}
+
 pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certificate: &LgCertificate) -> LgExporting {
     let mut ex = LgExporting { proof: LgProof { text: String::from(""), count: 0 }, refused: String::from("") };
     let mut why = lg_why();
@@ -574,14 +738,6 @@ pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certific
         return ex;
     }
     let reference = match read { Some(__nikaia_value) => __nikaia_value, None => return ex };
-    if !why.quotients.is_empty() {
-        lg_refuse(&mut ex, "a quotient");
-        return ex;
-    }
-    if !why.reads.is_empty() {
-        lg_refuse(&mut ex, "a list read");
-        return ex;
-    }
     let arena = source.clone();
     #[allow(unused_mut)] let mut w = LgWalked { indexed: LgIndexed { atoms: vec![], ors: vec![], top: vec![] }, held: vec![], or_held: vec![], or_term: vec![], or_parts: vec![] };
     let mut top: Vec<LgItem> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -608,6 +764,33 @@ pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certific
         top.extend_in(lg_walk(&lemma.shown, &LgHolding { step, lits: none }, &mut w, &mut ex), nikaia_std::block::place::Block);
         if ex.refused != "" { return ex; }
     }
+    let mut q: i64 = 0;
+    let mut r: i64 = 0;
+    while ((q) as usize) < why.quotients.len() || ((r) as usize) < why.reads.len() {
+        if ((q) as usize) < why.quotients.len() {
+            let made = lg_quotient_shown(&arena, *unsafe { nikaia_std::proven::read(&why.quotients, (q) as usize) }, &mut ex);
+            if made.is_none() && ex.refused == "" { lg_refuse(&mut ex, "a quotient of another form"); }
+            let lemma = match made { Some(__nikaia_value) => __nikaia_value, None => return ex };
+            let none: Vec<String> = vec![];
+            top.extend_in(lg_walk(&lemma.shown, &LgHolding { step: nikaia_std::block::Text::from(lemma.step.to_string()), lits: none }, &mut w, &mut ex), nikaia_std::block::place::Block);
+            if ex.refused != "" { return ex; }
+            q = unsafe { nikaia_std::proven::add::<i64>(q, 1) };
+            continue;
+        }
+        let mut earlier: i64 = 0;
+        while earlier < r {
+            let made = lg_congruence_shown(&arena, *unsafe { nikaia_std::proven::read(&why.reads, (earlier) as usize) }, *unsafe { nikaia_std::proven::read(&why.reads, (r) as usize) }, &mut ex);
+            if ex.refused != "" { return ex; }
+            if made.is_some() {
+                let lemma = match made { Some(__nikaia_value) => __nikaia_value, None => return ex };
+                let none: Vec<String> = vec![];
+                top.extend_in(lg_walk(&lemma.shown, &LgHolding { step: nikaia_std::block::Text::from(lemma.step.to_string()), lits: none }, &mut w, &mut ex), nikaia_std::block::place::Block);
+                if ex.refused != "" { return ex; }
+            }
+            earlier = unsafe { nikaia_std::proven::add::<i64>(earlier, 1) };
+        }
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
     let mut same = (w.indexed.atoms.len() as i64) == reference.atoms.len() as i64 && (w.indexed.ors.len() as i64) == reference.ors.len() as i64 && (top.len() as i64) == reference.top.len() as i64;
     let mut i: i64 = 0;
     while same && ((i) as usize) < reference.atoms.len() {
@@ -625,7 +808,18 @@ pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certific
         if item.atom { held.insert(item.n); } else { open.insert(item.n); }
     }
     let closed = match lg_closed(&w, &held, &open, certificate, &mut ex) { Some(__nikaia_value) => __nikaia_value, None => return ex };
-    if !closed.lits.is_empty() { lg_refuse(&mut ex, "a proof that does not close"); }
+    if !closed.lits.is_empty() {
+        lg_refuse(&mut ex, "a proof that does not close");
+        return ex;
+    }
+    for id in why.reads.iter() {
+        let id = *id;
+        ex.proof.text = nikaia_std::block::Text::from(ex.proof.text.replace(&*format!("|read#{}|", id), &*lg_term(&arena, id)));
+    }
+    for id in why.quotients.iter() {
+        let id = *id;
+        ex.proof.text = nikaia_std::block::Text::from(ex.proof.text.replace(&*format!("|quot#{}|", id), &*lg_term(&arena, id)));
+    }
     ex
 }
 
