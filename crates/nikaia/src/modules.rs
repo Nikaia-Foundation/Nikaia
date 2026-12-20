@@ -491,6 +491,11 @@ impl Gathered {
         self.units.iter().map(|unit| unit.path.clone()).collect()
     }
 
+    /// The files as parsed.
+    pub fn parsed(&self) -> impl Iterator<Item = &Parsed> {
+        self.units.iter().map(|unit| &unit.parsed)
+    }
+
     /// [`Program::sources`], of the files as read.
     pub fn sources(&self) -> Vec<&str> {
         self.units.iter().map(|u| u.source.as_str()).collect()

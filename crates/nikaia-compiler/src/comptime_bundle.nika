@@ -379,6 +379,38 @@ pub fn comptime_bundle_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBun
 	return comptime_bundle_recorded(ComptimeBundleFlavour::BuildTime, host)
 }
 
+/// **Whether a file's `comptime`s need the bundle, so that a build starts it
+/// ahead** (#4407): an item `comptime` whose value calls a function or a
+/// method is code, which ADR-321 D1 compiles against the bundle. A build whose
+/// files hold one starts the bundle on its own worker as soon as it has read
+/// them, and the check that runs the `comptime` takes it finished, instead of
+/// waiting alone for Cargo while every other worker idles (logic's
+/// `SV_ZERO`, 14 s of a cold `lower-std`). A value of literals alone
+/// (`comptime HEX = "0123456789abcdef"`) is folded and starts nothing; an
+/// enum's variant built (`Colour::Red(1)`, a path) is a value written down.
+pub fn comptime_bundle_wanted(items: ref Vec[Spanned[Item]]) -> bool {
+	return items.iter().any(fn(item) {
+		match item.node {
+			Item::Comptime { value, .. } => check_visit_preorder(value).iter().any(fn(part) {
+				comptime_bundle_calls_code(part)
+			}),
+			else => false,
+		}
+	})
+}
+
+/// A call of a function by its name, or of a method: code a `comptime` runs.
+fn comptime_bundle_calls_code(value: ref Expr) -> bool {
+	return match value {
+		Expr::MethodCall { .. } => true,
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(_, _) => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// **The bundle `nikaia run` links a program against.**
 pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](host: ref H) -> ComptimeBundle throws {
 	return comptime_bundle_recorded(ComptimeBundleFlavour::Run, host)
