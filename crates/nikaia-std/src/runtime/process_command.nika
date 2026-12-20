@@ -1,0 +1,205 @@
+// crates/nikaia-std/src/runtime/process_command.nika
+//
+// `std::process`'s command value, written in Nikaia (ADR-process-command-v1
+// D1-D3): `process::command(program, args)` builds a `process::Command`, each
+// link returns a new one, and only an ending (`run`, `text`, `spawn`) starts
+// a process. Starting it and opening its streams are the platform's
+// (`process.rs`, ADR-platform-layer-v1); `process.rs` re-exports what is
+// here.
+
+use std::io
+use std::process
+use std::time
+
+/// **A program to run, its arguments and every setting of its links**
+/// (ADR-process-command-v1 D1). Building one runs nothing; a link changes
+/// nothing in place but returns a new `Command`, so a half-built one is kept,
+/// passed and reused.
+pub struct Command {
+	program: String,
+	args: Vec[String],
+	dir: String,
+	env: Vec[(String, String)],
+	env_remove: Vec[String],
+	env_clear: bool,
+	within: time::Duration?,
+	stdin: process::Input,
+	stdout: process::Stream,
+	stderr: process::Stream,
+	group: bool,
+}
+
+/// **`process::command(program, args)`** (D1): `program` with `args`, started
+/// in `.`, with the caller's environment, its input closed and both output
+/// streams captured, no deadline (ADR-243's defaults).
+pub fn command(program: String, args: Vec[String]) -> Command sync {
+	return Command {
+		program: program.clone(),
+		args: args,
+		dir: ".",
+		env: [],
+		env_remove: [],
+		env_clear: false,
+		within: null,
+		stdin: process::Input::Closed,
+		stdout: process::Stream::Captured,
+		stderr: process::Stream::Captured,
+		group: false,
+	}
+}
+
+/// **What `text` throws where the program did not succeed** (D3): the
+/// program, its exit code (`-1` where a signal or the deadline ended it, or
+/// it did not start) and what it wrote to its captured standard error (where
+/// it did not start, or wrote what is not UTF-8, why).
+pub struct ProcessError {
+	pub program: String,
+	pub code: i64,
+	pub stderr: String,
+}
+
+impl Error for ProcessError {
+	fn message(self) -> String {
+		if self.stderr.is_empty() {
+			return f"{self.program} ended with exit code {self.code}"
+		}
+		return f"{self.program} ended with exit code {self.code}: {self.stderr.trim_end()}"
+	}
+}
+
+impl Command {
+	/// `.dir(path)`: the directory it starts in (ADR-243 D4).
+	pub fn dir(self, path: String) -> Command sync {
+		let mut next = self.clone()
+		next.dir = path.clone()
+		return next
+	}
+
+	/// `.env(name, value)`: the variable set in its environment, a later one
+	/// of the same name replacing an earlier (ADR-243 D5).
+	pub fn env(self, name: String, value: String) -> Command sync {
+		let mut next = self.clone()
+		next.env.push((name.clone(), value.clone()))
+		return next
+	}
+
+	/// `.env_remove(name)`: the variable taken out of its environment, before
+	/// every `env` is set (ADR-243 D5).
+	pub fn env_remove(self, name: String) -> Command sync {
+		let mut next = self.clone()
+		next.env_remove.push(name.clone())
+		return next
+	}
+
+	/// `.env_clear()`: its environment starts empty, before `env_remove` and
+	/// `env` (ADR-243 D5). Not a sandbox: the child has the caller's rights.
+	pub fn env_clear(self) -> Command sync {
+		let mut next = self.clone()
+		next.env_clear = true
+		return next
+	}
+
+	/// `.stdin(input)`: what it reads on its standard input (D2).
+	pub fn stdin(self, input: process::Input) -> Command sync {
+		let mut next = self.clone()
+		next.stdin = input.clone()
+		return next
+	}
+
+	/// `.stdout(stream)`: where its standard output goes (D2). Into itself,
+	/// `Stream::IntoStdout`, starts nothing; one written so is refused while
+	/// building (`NK2730`).
+	pub fn stdout(self, stream: process::Stream) -> Command sync {
+		let mut next = self.clone()
+		next.stdout = stream.clone()
+		return next
+	}
+
+	/// `.stderr(stream)`: where its standard error goes (D2). Into itself,
+	/// `Stream::IntoStderr`, starts nothing; one written so is refused while
+	/// building (`NK2730`).
+	pub fn stderr(self, stream: process::Stream) -> Command sync {
+		let mut next = self.clone()
+		next.stderr = stream.clone()
+		return next
+	}
+
+	/// `.within(span)`: the deadline of ADR-243 D9 for everything it runs;
+	/// at the deadline each process still running is killed as a group, and
+	/// `Output::timed_out` says so. Not for `spawn` (`NK2731`).
+	pub fn within(self, span: time::Duration) -> Command sync {
+		let mut next = self.clone()
+		next.within = span
+		return next
+	}
+
+	/// `.group(on)`: whether it starts in a process group of its own
+	/// (ADR-host-primitives-v1), which a spawned child's `kill` ends whole.
+	pub fn group(self, on: bool) -> Command sync {
+		let mut next = self.clone()
+		next.group = on
+		return next
+	}
+}
+
+// **The three endings** (D3), as functions: `process.rs` makes each the
+// method of its name and hands back the bare error as every `std` call does
+// (`fs::size`'s pattern, ADR-platform-layer-v1).
+
+/// **`.run()`** (D3): start it, wait for its end and hand back its code,
+/// `ok` and its captured streams. A non-zero exit is an answer, not a
+/// failure (ADR-243 D2); it fails where the program cannot be started, a
+/// stream cannot be opened or what it wrote is not UTF-8.
+pub fn command_ran(c: ref Command) -> process::Output throws {
+	return process::command_run(
+		c.program,
+		c.args.clone(),
+		c.dir,
+		c.env.clone(),
+		c.env_remove.clone(),
+		c.env_clear,
+		c.within,
+		c.stdin.clone(),
+		c.stdout.clone(),
+		c.stderr.clone(),
+		c.group,
+	)
+}
+
+/// **`.text()`** (D3): `run`, and its standard output where it exited with
+/// `0`; any other end throws `ProcessError` naming the program, its code and
+/// its captured standard error, and so does a run that could not start, with
+/// code `-1` and the reason as its standard error.
+pub fn command_text(c: ref Command) -> String throws {
+	let ran = command_ran(c) catch {
+		throw ProcessError { program: c.program.clone(), code: -1, stderr: error.message() }
+	}
+	if !ran.ok {
+		throw ProcessError { program: c.program.clone(), code: ran.code, stderr: ran.stderr }
+	}
+	return ran.stdout
+}
+
+/// **`.spawn()`** (D3): start it and hand it back running, as a
+/// `process::Child` (`id`, `wait`, `kill`). A spawned child is ended with
+/// `kill`, so one with a deadline starts nothing (`NK2731` refuses one
+/// written so).
+pub fn command_spawned(c: ref Command) -> process::Child sync throws {
+	if c.within != null {
+		throw io::IoError::Other(
+			f"{c.program}: a spawned program has no deadline; end it with `kill`",
+		)
+	}
+	return process::command_spawn(
+		c.program,
+		c.args.clone(),
+		c.dir,
+		c.env.clone(),
+		c.env_remove.clone(),
+		c.env_clear,
+		c.stdin.clone(),
+		c.stdout.clone(),
+		c.stderr.clone(),
+		c.group,
+	)
+}
