@@ -1293,11 +1293,11 @@ fn sv_smt_test_family(n: i64, k: i64, total: i64, status: String, extra: String)
 fn sv_smt_test_lines(files: Vec[(String, String)]) -> String {
 	let mut out: String = ""
 	for (name, source) in files {
-		let simplex = sv_line(source.clone(), "new-simplex")
-		let fm = sv_line(source.clone(), "new-fm")
-		let both = sv_line(source.clone(), "new")
+		let simplex = sv_line(source.clone(), "new-simplex:table=false")
+		let fm = sv_line(source.clone(), "new-fm:table=false")
+		let both = sv_line(source.clone(), "new:table=false")
 		out = out + f"{name}.smt2: simplex {simplex}; fm {fm}; both {both}\n"
-		for line in sv_line_stats(source, "new", true).lines() {
+		for line in sv_line_stats(source, "new:table=false", true).lines() {
 			if line.starts_with("stats:") {
 				out = out + f"  {line}\n"
 			}

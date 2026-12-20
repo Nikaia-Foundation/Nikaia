@@ -554,7 +554,7 @@ fn sv_walk_test_each(name: String, source: String) -> String {
 	let mut arena = script.arena.clone()
 	let goal = arena.boolean(false)
 	let mut why = lg_why()
-	let line = sv_line(source, "new")
+	let line = sv_line(source, "new:table=false")
 	let read = sv_cnf_sorted(arena, script.assertions, goal, reals, why)
 	if read == null {
 		return f"{name}: no query; {line}\n"

@@ -8,6 +8,7 @@
 //   nikaia run scripts/solver.nika -- fuzz N SEED [--size S] [--rlimit R]
 //   nikaia run scripts/solver.nika -- fuzz --self-test
 //   nikaia run scripts/solver.nika -- tune [--timeout S] [DIR]
+//   nikaia run scripts/solver.nika -- search [--rounds N] [--seed S] [--jobs J] [--timeout S] [--write] [DIR]
 //   nikaia run scripts/solver.nika -- fetch [DIR]
 //   nikaia run scripts/solver.nika -- sample DIR OUT [N]
 //   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] [--tsv] [--runs FILE] [--record FILE] --files DIR|FILE...
@@ -78,6 +79,14 @@
 // a file holds instead of running them (the daily job keeps z3's and cvc5's
 // so, keyed by their versions), and ours is built only where a file lacks
 // its run.
+//
+// `search` (ADR-solver-reformulation-v1 D3 step 5, #4021) builds the rod
+// and runs `tools/strategy-search.nika` on DIR (default
+// `target/smtlib/qflia`): a Monte Carlo tree search over pipelines per
+// query class on the half of the files a hash of their names picks, scored
+// in work units, then the hand pick, the best single pipeline and the table
+// on the other half. `--write` writes the table into
+// `packages/logic/src/sv_strategy_table.nika`.
 //
 // `tune` (ADR-270 D14, #1284 item 5) splits the `.smt2` files of DIR
 // (default `tests/solver/qflia`), sorted by name, into two fixed halves: the
@@ -1502,6 +1511,56 @@ fn solver_tune(repo: String, nikaia: String, args: Vec[String]) throws {
 	))
 }
 
+// --- search: the strategy table (#4021) ---
+
+fn solver_search(repo: String, nikaia: String, args: Vec[String]) throws {
+	let mut dir: String = "target/smtlib/qflia"
+	let mut passed: Vec[String] = []
+	let mut i = 0
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--write" {
+			passed.push("--write")
+			i += 1
+			continue
+		}
+		let named = match a {
+			"--rounds" => "--rounds",
+			"--seed" => "--seed",
+			"--jobs" => "--jobs",
+			"--timeout" => "--timeout",
+			else => "",
+		}
+		if named != "" {
+			let n = if i + 1 < args.len() { text::parse_i64(args[i + 1]) ?? 0 } else { 0 }
+			if n <= 0 {
+				println(f"{a} takes a positive number")
+				process::exit(2)
+			}
+			passed.push(named)
+			passed.push(f"{n}")
+			i += 2
+			continue
+		}
+		dir = a
+		i += 1
+	}
+	solver_below(dir)
+	if !process::is_operand(dir) {
+		println(f"not a directory the search reads: {dir}")
+		process::exit(2)
+	}
+	let bin = solver_build(repo, nikaia)
+	if bin == "" { process::exit(1) }
+	// The tool finds the rod by its key, `target/solver-rod/KEY/solver_rod`.
+	let key = solver_key(repo.clone(), nikaia.clone())
+	if !process::is_operand(key) || !path::is_component(key) { process::exit(1) }
+	let mut run_args: Vec[String] = ["run", f"{repo}/tools/strategy-search.nika", "--", key, dir]
+	for p in passed { run_args.push(p.clone()) }
+	let done = process::run(nikaia, run_args; stdout: process::Stream::Inherited)
+	if !done.ok { process::exit(1) }
+}
+
 // --- fetch: the SMT-LIB set of #1338, by commit ---
 
 // One Git repository the set is taken from: its URL, the commit it is read
@@ -2617,6 +2676,8 @@ fn main() throws {
 		solver_fuzz(repo, nikaia, rest)
 	} else if command == "tune" {
 		solver_tune(repo, nikaia, rest)
+	} else if command == "search" {
+		solver_search(repo, nikaia, rest)
 	} else if command == "fetch" {
 		solver_fetch(rest)
 	} else if command == "sample" {
@@ -2632,7 +2693,7 @@ fn main() throws {
 		if bin == "" { process::exit(1) }
 		println(bin)
 	} else {
-		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
+		println("usage: solver.nika run|gen|market|oracle|fuzz|tune|search|fetch|fetch-sat|sample|compare|build ... (see the head of scripts/solver.nika)")
 		process::exit(2)
 	}
 }
