@@ -93,6 +93,26 @@ The normal form, the key and the shape of every question (31 G of the 203 G)
 are computed once, when the fact program is built, not each time a fact
 arrives.
 
+### D1a — What the walk computes, not asks, stays the walk; what is compiled is what it read (supervisor, December 19, 2026, #4212).
+
+A body's results are not only answers of the solver: the kinds of
+ADR-prover-found-facts-v1's found returns (the bounds below a length, the
+relations to arguments, the lengths, the interval of a whole number) and
+the fields' ranges are interval and end-list arithmetic the walk does on
+its path, and a port's value enters it as a fact the walk goes on from: a
+callee's narrower range closes a branch and changes what is asked after
+it. A symbolic form of that arithmetic, with the ports as its leaves,
+would have to carry the paths, and would be the walk again. So for these
+outputs the **walk itself is the fact program**, and what D1 compiles once
+is its **reads**: each walk records the places it read, each at the
+grain it read it (one kind of a callee's found return, one field's place,
+one rule), and its outputs are kept under that record. A body is walked
+again only when a place in its record narrowed (D3's wake); the questions
+of the walk again hit the kept answers (#4140), so a walk again costs its
+own arithmetic, not the solver's. A symbolic form for one kind is decided
+only if, once this is built, the walks again of bodies whose reads did
+change still carry most of the cost (the measure of #4013).
+
 ### D2 — The package is one graph of places, joined by the ports.
 
 A **place** is a thing a fact can be about across functions: a parameter of a

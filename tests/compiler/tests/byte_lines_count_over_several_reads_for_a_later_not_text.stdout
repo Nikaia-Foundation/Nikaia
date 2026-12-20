@@ -1,0 +1,4 @@
+read L1000xxxxx
+rest of line 1001: 95 bytes
+skipped: not valid UTF-8: standard input:1451 (byte 224670)
+498 lines of text besides it

@@ -1,0 +1,45 @@
+// Lines of `io::byte_lines()` are views of the buffer they were read into
+// (#4143): over input of several reads, each line is whole, a line kept past
+// later reads still holds its bytes, a line cut by a read's end comes out
+// whole, and a line over its cap after them says its line.
+use std::io
+
+fn expected(i: i64) -> i64 {
+	let digits = f"{i}".bytes.len()
+	return 1 + digits + (i * 37) % 300
+}
+
+struct Kept {
+	n: i64,
+	bytes: Bytes,
+}
+
+fn main() throws {
+	let mut i = 0
+	let mut wrong = 0
+	let mut kept = []
+	for line in io::byte_lines(line_cap: 400) {
+		let b = line.bytes
+		if b.len() != expected(i) || !b.text().starts_with(f"L{i}") {
+			wrong += 1
+		}
+		if i % 100 == 7 {
+			kept.push(Kept { n: i, bytes: b.clone() })
+		}
+		i += 1
+	} catch {
+		io::LineTooLong(t) => {
+			println(f"line {t.line}: {t.length} bytes")
+			i += 1
+		}
+		else => throw error
+	}
+	println(f"{i} lines, {wrong} wrong")
+	let mut changed = 0
+	for k in kept {
+		if k.bytes.len() != expected(k.n) || !k.bytes.text().starts_with(f"L{k.n}x") {
+			changed += 1
+		}
+	}
+	println(f"{kept.len()} kept, {changed} changed")
+}
