@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "9.3";
+pub const WALK_VERSION: &str = "9.4";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsAllProven {
@@ -404,10 +404,15 @@ pub(crate) fn bp_context(program: &Program, words: &winnow_grammar::InternerCont
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
+            FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple32534| {
-        let (at, _) = __nikaia_tuple32534; let at = nikaia_std::num::value(at);
-        at
+    }).map(|__nikaia_tuple32576| {
+        let (at, kind) = __nikaia_tuple32576; let at = nikaia_std::num::value(at);
+        let lanes = match kind {
+            FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
+            _ => String::from(""),
+        };
+        (at, lanes)
     }).collect(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), around, whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), array_lengths: facts.array_lengths.copy_owned(), through_loops, kani, trace: trace.copy_owned(), decided: bp_decided(program, words, &facts.comptime_values), computed: bp_computed(program, words, &facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), returns: collections::BTreeMap::new(), owner: String::from(""), questions: vec![] };
     bp_summed(&mut context, &facts.summaries);
     context

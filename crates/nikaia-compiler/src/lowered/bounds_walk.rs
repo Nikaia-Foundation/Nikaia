@@ -24,7 +24,7 @@ pub struct BoundsContext {
     pub divisions: collections::BTreeMap<i64, String>,
     pub given: collections::BTreeMap<String, Range>,
     pub negations: collections::BTreeMap<i64, String>,
-    pub conversions: collections::BTreeSet<i64>,
+    pub conversions: collections::BTreeMap<i64, String>,
     pub classes: collections::BTreeMap<String, Range>,
     pub text_lengths: collections::BTreeMap<String, Range>,
     pub text_classes: collections::BTreeMap<String, Range>,
@@ -3729,13 +3729,30 @@ pub(crate) fn bounding_negation<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
 
 pub(crate) fn bounding_conversion<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, expr: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     if walk.collecting || context.conversions.is_empty() { return; }
-    let (operand, ty) = match expr {
-        Expr::Cast { expr: inner, ty, .. } => { let inner = nikaia_std::boxed::open(inner); (inner, ty) },
-        _ => return,
-    };
+    match expr {
+        Expr::Cast { expr: inner, ty, .. } => {
+            let inner = nikaia_std::boxed::open(inner);
+            if ty.generics.is_empty() && context.conversions.contains_key(&node_key(inner)) {
+                let into = nikaia_std::block::Text::from(words.resolve(ty.name).to_string());
+                bounding_conversion_into(walk, inner, &into, facts, context, program, words, &mut *ask);
+            }
+        },
+        Expr::Call { args, .. } => {
+            if args.len() == 1 {
+                let lane = match context.conversions.get(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) { Some(__nikaia_value) => __nikaia_value, None => return };
+                if !lane.is_empty() {
+                    let into = nikaia_std::block::Text::from(lane.to_string());
+                    bounding_conversion_into(walk, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &into, facts, context, program, words, &mut *ask);
+                }
+            }
+        },
+        _ => { },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bounding_conversion_into<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, operand: &Expr, into: &str, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> bool) {
     let node = node_key(operand);
-    if !context.conversions.contains(&node) || !ty.generics.is_empty() { return; }
-    let into = words.resolve(ty.name);
     let range = match Range::of_type(into) { Some(__nikaia_value) => __nikaia_value, None => return };
     let term = match bounding_lin(walk, operand, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return }.max(unsafe { nikaia_std::proven::sub::<i64>(0, solvable()) });

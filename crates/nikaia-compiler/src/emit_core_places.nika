@@ -1134,6 +1134,7 @@ impl EmitState {
 		return match found {
 			FactNarrowing::Integer => 1,
 			FactNarrowing::FromFloat => 2,
+			FactNarrowing::IntoLanes(_) => 1,
 		}
 	}
 
@@ -1161,6 +1162,24 @@ impl EmitState {
 			ty,
 			EmitLifetimes::Elided,
 		)
+		self.emit_core_cast_into(world, walk, out, host, operand, into, depth, flow, scope)
+	}
+
+	/// `value as into`, `into` written in Rust: a cast's, or the lane type an
+	/// `i64` splatted into `i8`, `u16` or `i16` lanes converts to (ADR-377 D7,
+	/// #4372).
+	fn emit_core_cast_into[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		operand: ref Expr,
+		into: ref String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
 		let mut viewed = false
 		match operand {
 			Expr::Variable(name, _) => {

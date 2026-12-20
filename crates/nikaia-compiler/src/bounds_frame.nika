@@ -196,7 +196,7 @@ fn frame_context(
 		divisions: collections::BTreeMap(),
 		given: collections::BTreeMap(),
 		negations: collections::BTreeMap(),
-		conversions: collections::BTreeSet(),
+		conversions: collections::BTreeMap(),
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),

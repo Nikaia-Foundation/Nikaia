@@ -77,8 +77,10 @@ pub struct BoundsContext {
 	pub negations: collections::BTreeMap[i64, String],
 	/// **Every narrowing conversion between two whole numbers**, by its
 	/// operand's node (ADR-285 D12, #3638): each converts without its check
-	/// where the operand is proved inside the destination's range.
-	pub conversions: collections::BTreeSet[i64],
+	/// where the operand is proved inside the destination's range. The lane
+	/// type of an `i64` splatted into `i8`, `u16` or `i16` lanes (ADR-377 D7,
+	/// #4372), empty for a cast.
+	pub conversions: collections::BTreeMap[i64, String],
 	pub classes: collections::BTreeMap[String, Range],
 	/// A text binding's length by name (`x:digit{1,2}` is `1..=2`), and the
 	/// code of each of its characters (`48..=57`).
@@ -6485,15 +6487,50 @@ fn bounding_conversion(
 	if walk.collecting || context.conversions.is_empty() {
 		return
 	}
-	let (operand, ty) = match expr {
-		Expr::Cast { expr: inner, ty, .. } => (inner, ty),
-		else => return,
+	// **An `i64` splatted into lanes of a type only lanes have** (ADR-377
+	// D7, #4372) is converted as a cast to the lane type is.
+	match expr {
+		Expr::Cast { expr: inner, ty, .. } => {
+			if ty.generics.is_empty() && context.conversions.contains_key(node_key(inner)) {
+				let into = words.resolve(ty.name).clone()
+				bounding_conversion_into(walk, inner, into, facts, context, program, words, ask)
+			}
+		},
+		Expr::Call { args, .. } => {
+			if args.len() == 1 {
+				let lane = context.conversions.get(node_key(args[0])) ?? return
+				if !lane.is_empty() {
+					let into = lane.clone()
+					bounding_conversion_into(
+						walk,
+						args[0],
+						into,
+						facts,
+						context,
+						program,
+						words,
+						ask,
+					)
+				}
+			}
+		},
+		else => {},
 	}
+}
+
+/// Whether `operand` is proved inside the range of the whole number type
+/// `into`, for [`bounding_conversion`].
+fn bounding_conversion_into(
+	mut walk: BoundsWalk,
+	operand: ref Expr,
+	into: String,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	let node = node_key(operand)
-	if !context.conversions.contains(node) || !ty.generics.is_empty() {
-		return
-	}
-	let into = words.resolve(ty.name)
 	let range = Range::of_type(into) ?? return
 	let term = bounding_lin(walk, operand, facts, context, program, words) ?? return
 	let lo = (range.lo ?? return).max(0 - solvable())

@@ -564,6 +564,7 @@ impl EmitState {
         match found {
             FactNarrowing::Integer => 1,
             FactNarrowing::FromFloat => 2,
+            FactNarrowing::IntoLanes(_) => 1,
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -571,6 +572,13 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_cast<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, operand: &Expr, ty: &Type, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let into = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), ty, &EmitLifetimes::Elided);
+        self.emit_core_cast_into(world, walk, out, host, operand, &into, depth, flow, scope)?;
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_cast_into<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, operand: &Expr, into: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut viewed = false;
         match operand {
             Expr::Variable(name, _) => {
@@ -585,7 +593,7 @@ impl EmitState {
             out.push(&format!("{}::try_from(", into));
             self.emit_core_operand(world, walk, out, host, operand, viewed, depth, flow, scope)?;
             out.push(").unwrap_or_else(|_| panic!(\"the value does not fit in an `");
-            out.push(&into);
+            out.push(into);
             out.push("`\"))");
         } else if kind == 2 {
             out.push(&format!("nikaia_std::num::to_{}(", into));

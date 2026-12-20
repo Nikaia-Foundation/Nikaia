@@ -28,10 +28,11 @@ pub enum FactViewed {
     Plain,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FactNarrowing {
     Integer,
     FromFloat,
+    IntoLanes(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

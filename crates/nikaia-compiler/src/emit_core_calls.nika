@@ -1271,6 +1271,21 @@ impl EmitState {
 			},
 			else => {},
 		}
+		// **An `i64` splatted into `i8`, `u16` or `i16` lanes is converted to
+		// the lane type** (ADR-377 D7, #4372), as a cast to it is: checked,
+		// or not where the prover keeps it in range.
+		if args.len() == 1 {
+			let narrowed = self.narrows(args[0]) ?? FactNarrowing::Integer
+			match narrowed {
+				FactNarrowing::IntoLanes(lane) => {
+					out.push("simd::splat(")
+					self.emit_core_cast_into(world, walk, out, host, args[0], lane, depth, flow, scope)
+					out.push(")")
+					return
+				},
+				else => {},
+			}
+		}
 		// **A vector's load proved inside is read without its check** (ADR-377
 		// D3, ADR-prover-checks-v2 D4), as a word read is: `proven::lanes` hands over the
 		// bytes, as many as the type reads (`simd::WIDTH` for a `Lanes`); a pointer
