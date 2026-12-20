@@ -715,23 +715,28 @@ D6 says. No wrong answer, no `unknown`, no disagreement.
 | family | files | ours | overflow | z3 | cvc5 | ours is | why |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
 | QF_AX storecomm | 46 | 46 (0.0 s) | 0 | 46 (0.0 s) | | level | |
-| QF_AX storeinv | 38 | 32 (3.6 s) | 0 | 38 (0.0 s) | | behind | rounds |
-| QF_AX swap | 261 | 206 (5.0 s) | 0 | 261 (0.0 s) | | behind | rounds |
+| QF_AX storeinv | 38 | 38 (0.2 s) | 0 | 38 (0.0 s) | | level | |
+| QF_AX swap | 261 | 253 (1.1 s) | 0 | 261 (0.0 s) | | behind | proof check |
 | QF_AX read5 | 1 | 1 (0.0 s) | 0 | 1 (0.0 s) | | level | |
 | QF_ALIA ios | 24 | 24 (0.0 s) | 0 | 24 (0.0 s) | | level | |
 | QF_ALIA piVC | 5 | 5 (0.0 s) | 0 | 5 (0.0 s) | | level | |
 | QF_ALIA read2, stack | 2 | 2 (0.1 s) | 0 | 2 (0.0 s) | | level | |
-| **QF_AX** | 346 | 285 (4.1 s) | 0 | 346 (0.0 s) | | behind | rounds |
+| **QF_AX** | 346 | 338 (0.8 s) | 0 | 346 (0.0 s) | | behind | proof check |
 | **QF_ALIA** | 31 | 31 (0.0 s) | 0 | 31 (0.0 s) | | level | |
 
-Behind on the two families whose answer needs many lemmas: 60 of the 61
-files past the limit are `unsat` (swap and storeinv, the arrays proved equal
-after a chain of swaps or stores), one is a `sat` swap file. Each run of the
-lemma loop is a new search over everything found so far, as D4's rounds for
-EUF, and the run is answered only after the last round: `unsat-storeinv_t3_np_nf_ai_00009_001`
-is proved alone in 22 s with 19 625 cases, z3 takes 0.02 s. Ours is right on
-every file it answers; a search that keeps its state between rounds is the
-open step. The peak is ours 153 MiB (a swap file), z3 35 MiB.
+The QF_AX rows are of the run after #4334's "the solver keeps its search
+between array lemma rounds, so QF_AX swap and storeinv files finish"
+(the same command, ours only, z3's column from the run before). Behind
+only on swap: the 8 files past the limit are `unsat` swap files (the arrays
+proved equal after a chain of swaps), and their time is in the check of the
+certificate, which replays each congruence clause against the closure of the
+query (ADR-solver-euf-v1 D7), not in the search. The lemma rounds are still
+each a new search; what was slow was the check, which now builds the query's
+closure once and undoes each clause's merges in a hashed table, and the
+making of the lemmas, which now finds a `select` by a map instead of a walk
+over every application: `unsat-swap_t1_np_nf_ai_00005_005` went from 50 s to
+1.0 s, `sat-swap_invalid_t1_np_sf_ai_00008_005` from past the limit to 6.2 s. Ours is right on every file it answers. The peak is
+ours 158 MiB (a swap file), z3 35 MiB.
 
 ## 10. What this does not measure
 
