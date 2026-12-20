@@ -188,6 +188,13 @@ impl Settings {
         self.words.artifact == "c-library"
     }
 
+    /// The target whose library exports only the entry points that touch
+    /// memory (ADR-284 D36), where this build makes one.
+    pub fn memory_only(&self) -> Option<String> {
+        (self.library() && self.build.target.exports_only_memory())
+            .then(|| self.build.target.triple().to_text())
+    }
+
     /// Resolve every switch before anything is read, so a mistyped one fails on
     /// its own account rather than after a compile (ADR-037 D5).
     pub fn resolve(manifest: &Manifest, target: Option<&str>) -> Result<Settings> {
@@ -1604,6 +1611,7 @@ fn check_unit_of(
             &settings.words.allow,
             unit.package.as_deref().unwrap_or(""),
             settings.library(),
+            settings.memory_only(),
             facts,
             before,
         )
@@ -2783,6 +2791,8 @@ pub fn check(
     allow: &[String],
     package: &str,
     building_a_library: bool,
+    // The target whose library exports only what touches memory (ADR-284 D36).
+    memory_only: Option<String>,
     // Where the walk's facts go, for an emitter that would ask the same.
     facts_out: Option<&mut Option<check::CheckFacts>>,
     // The unit's check, where it was asked already (#727).
@@ -2825,6 +2835,7 @@ pub fn check(
         allow,
         package,
         building_a_library,
+        memory_only.as_deref(),
     );
     if let (Some(out), Some(facts)) = (facts_out, host.facts.into_inner()) {
         *out = Some(facts);
@@ -2933,6 +2944,16 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
             &self.foreign.descriptions,
         ));
         found
+    }
+
+    fn memory_only(&self, triple: &str) -> Vec<check::Finding> {
+        nikaia_compiler::ext_memory_only(
+            &crate::check::parsed_view_of(self.parsed),
+            self.own,
+            &self.library,
+            &mut |expr: &crate::ast::Expr| crate::emit::literal_expressions(self.parsed, expr),
+            triple,
+        )
     }
 
     fn sync_violations(&self) -> i64 {
@@ -3534,7 +3555,7 @@ impl Project {
             say(&format!("note: {note}\n"));
         }
         let settings = Settings::resolve(&manifest, target)?;
-        if let Some(missing) = settings.build.target.unbuildable() {
+        if let Some(missing) = settings.build.target.unbuildable(settings.library()) {
             refuse!(
                 "{}",
                 project_settings::project_settings_unbuildable(
@@ -3718,7 +3739,9 @@ impl Project {
             // other's. [`Self::own_copy`] gives it its own name back.
             bin_name: match kind {
                 CrateKind::Bin => self.program_name(&member.name).into(),
-                CrateKind::Lib | CrateKind::CLibrary => member.name.replace('-', "_"),
+                CrateKind::Lib | CrateKind::CLibrary | CrateKind::WasmLibrary => {
+                    member.name.replace('-', "_")
+                }
             },
             bin_path: member.entry.clone(),
             features: runtime_features(&dependencies),
@@ -3767,6 +3790,7 @@ impl Project {
             // The entry package is the program; everything it reaches is a
             // library beside it.
             let kind = match (at, self.settings.library()) {
+                (0, true) if self.settings.build.target.is_webassembly() => CrateKind::WasmLibrary,
                 (0, true) => CrateKind::CLibrary,
                 (0, false) => CrateKind::Bin,
                 _ => CrateKind::Lib,
@@ -5703,7 +5727,14 @@ fn runtime_dependencies(
         // The rest of the default stays on: a program's `std` is whole, sockets
         // and the file ring with it (`async-io`, #2152).
         let mut features = std::vec::Vec::new();
-        if !build.reentrancy_check.is_on() {
+        // **WebAssembly has no sockets and no file ring** (ADR-284 D36): its
+        // `std` is built without `async-io`, the reentrancy check as chosen.
+        if build.target.is_webassembly() {
+            table.insert("default-features".to_string(), toml::Value::Boolean(false));
+            if build.reentrancy_check.is_on() {
+                features.push(toml::Value::String("reentrancy-check".to_string()));
+            }
+        } else if !build.reentrancy_check.is_on() {
             table.insert("default-features".to_string(), toml::Value::Boolean(false));
             features.push(toml::Value::String("async-io".to_string()));
         }
