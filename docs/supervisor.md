@@ -51,6 +51,11 @@ reports under *Briefs and reports*.
   named by what it is ("the JSON reader for the tools", "the language
   server"), with its issue number only in brackets after the name, never the
   number alone.
+* **No internal labels in a message to the owner** (owner, 2026-12-20): a
+  message says what a thing is, never by a label that points elsewhere, such
+  as a decision number (`D30`), a name like "Way A", an ADR name, a question
+  number of another issue or a date of an earlier ruling. Where an earlier
+  ruling matters, the message says what it ruled, in a sentence of its own.
 * **Left out**: the machinery of getting there, such as a suite that went red
   and then green, a QA round, a merge conflict, a badge regenerated or a fix
   of our own slip. These belong in the drive log and the reports. A report
