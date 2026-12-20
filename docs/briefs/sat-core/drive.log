@@ -1,0 +1,25 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 13918
+BACKUP ac7a3a5a and docs/briefs/sat-core pushed to drive-backup/sat-core
+SKIPPED #4442 waits for #4441
+SKIPPED #4443 waits for #4442
+QUEUED #4441 sat-core
+QUEUED-FLAG +#4441
+PIN 96d83623 kept before the next issue
+BINS ac7a3a5a9050 made
+builder done 5b8bd2e6 report /home/user/nikaia/docs/briefs/sat-core/issue-4441.md.report.md cost 3.573780400000001 turns 82
+FOUND issue-4441: Found: Peak memory: the proof log keeps every learned clause's literals for the whole run, 678.5 MiB = 50.2 % of bitvector's 1350.8 MiB peak...
+FOUND issue-4441: Found: Peak memory: the proof log keeps every learned clause's LRAT hints for the whole run, 580.0 MiB = 42.9 % of bitvector's peak, 286.4 M...
+FOUND issue-4441: Found: Learned clauses are long: SvSat::analyze (packages/logic/src/sv_sat.nika) learns the first-UIP clause with no minimization; at 30k co...
+FOUND issue-4441: Found: Instructions: SvSat::propagate_clauses (sv_sat.nika, with the assign it calls) takes 57.8/57.5/60.8 % of the search's instructions ov...
+FOUND issue-4441: Found: Instructions: SvSat::xor_propagate (sv_xor.nika) takes 12.8 % (inclusive) of the search's 8.74 G instructions on termination-analysis...
+FOUND issue-4441: Found: Instructions: sv_xor_gather (packages/logic/src/sv_xor.nika) takes 2.31 G = 13.9 % of the rod's run to 30k conflicts on hardware-veri...
+FOUND issue-4441: Found: Vec has no capacity() reader, no decision yet: `fn main() throws { let v: Vec[u32] = [1, 2, 3]; println(f"{v.capacity()}") }` gives `...
+FILED #4453 issue-4441
+FILED #4454 issue-4441
+FILED #4455 issue-4441
+FILED #4456 issue-4441
+FILED #4457 issue-4441
+FILED #4458 issue-4441
+FILED #4459 issue-4441
+COMMENT #4432 issue-4441
