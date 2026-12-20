@@ -1478,7 +1478,8 @@ fn project_drive_kani_verify_asked(cargo: ref ProjectDriveCargo) -> bool sync {
 /// places checked at once overwrite. Its exit code, and on a failure what it
 /// said, on stderr. Each harness the lowering wrote is checked; a crate with
 /// none passes, as `cargo kani` says. CBMC tracks the bytes of a heap object
-/// up to `project_drive_kani_field_limit` elements.
+/// up to `project_drive_kani_field_limit` elements; the arguments CBMC gets
+/// are written to `kani-crate/cbmc-args`, one a line.
 fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
@@ -1490,7 +1491,15 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	let build = manifest.parent() ?? here
 	let target = build.join("kani-target")
 	let crate_manifest = project_drive_kani_crate(host, build, members, rust)
-	let args: Vec[String] = [
+	let cbmc: Vec[String] = ["--max-field-sensitivity-array-size", project_drive_kani_field_limit()]
+	// What CBMC is handed, one argument a line, beside the crate: the Kani
+	// run (`tools/kani.nika`) names the limit from it (#4339).
+	let mut said = ""
+	for arg in cbmc {
+		said.push_str(f"{arg}\n")
+	}
+	host.write_if_changed(build.join("kani-crate").join("cbmc-args"), said)
+	let mut args: Vec[String] = [
 		"kani",
 		"--manifest-path",
 		crate_manifest.to_text(),
@@ -1508,9 +1517,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		"unstable-options",
 		// Last: `--cbmc-args` takes every argument after it.
 		"--cbmc-args",
-		"--max-field-sensitivity-array-size",
-		project_drive_kani_field_limit(),
 	]
+	args.extend(cbmc)
 	// No wrapper and none of its variables: the crate is Rust already.
 	let mut unset = cargo.unset.clone()
 	for name in ["RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "NIKAIA_RUSTC_WRAPPER"] {

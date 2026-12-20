@@ -3,8 +3,10 @@ kept: proved: 1 harness
 positives: refused: __nikaia_kani_positives: Failed Checks: Check invariant after step for loop positives::{closure#0}.0 (and 1 more)
 not checked: thread-end clean-up (ADR-proof-kani-v1 D4)
 contracts checked from: runtime state: thread start (ADR-proof-kani-v1 D4)
+field sensitivity: 1024 elements (ADR-proof-kani-v1 D4 amendment 4)
 the file:
 kept: proved: 1 harness
 positives: refused: __nikaia_kani_positives: Failed Checks: Check invariant after step for loop positives::{closure#0}.0 (and 1 more)
 not checked: thread-end clean-up (ADR-proof-kani-v1 D4)
 contracts checked from: runtime state: thread start (ADR-proof-kani-v1 D4)
+field sensitivity: 1024 elements (ADR-proof-kani-v1 D4 amendment 4)

@@ -31,7 +31,9 @@
 // D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor;
 // then `contracts checked from: runtime state: thread start
 // (ADR-proof-kani-v1 D4)`: a contract's harness sets them to a thread's
-// start values first (D4 amendment 2).
+// start values first (D4 amendment 2); then `field sensitivity: N elements
+// (ADR-proof-kani-v1 D4 amendment 4)`: CBMC tracked the bytes of a heap
+// object one by one up to N, the figure the builds passed it.
 //
 // Exit 1 when any program is `refused` or `failed`. A failed program is run
 // once more alone, so that what Kani said is read from its run only: the
@@ -88,9 +90,38 @@ fn user_cache() -> String {
 /// `test-places/<the first 16 hex digits of sha256 of root's canonical
 /// name>/0-<name>`.
 fn program_rust(root: String, name: String) -> String throws {
+	return f"{program_place(root, name)}/project/target/nikaia/gen/program_test/program_test.rs"
+}
+
+/// The place of program `name` of the package at `root` of the first
+/// setting, below the user cache.
+fn program_place(root: String, name: String) -> String throws {
 	let canonical = fs::canonical(root, here()).display()
 	let tag: String = hash::sha256_hex(canonical.bytes().collect()).scalars.take(16).collect()
-	return f"test-places/{tag}/0-{name}/project/target/nikaia/gen/program_test/program_test.rs"
+	return f"test-places/{tag}/0-{name}"
+}
+
+/// **How many elements of a heap object CBMC tracked one by one**
+/// (ADR-proof-kani-v1 D4 amendment 4): the value after
+/// `--max-field-sensitivity-array-size` in the `cbmc-args` the build of the
+/// first of `names` to reach `cargo kani` wrote beside its Kani crate (one
+/// argument a line, `project_drive_cargo_kani`). Null where none did.
+fn field_limit(root: String, names: ref Vec[String]) -> String? throws {
+	for name in names {
+		let args = f"{program_place(root, name)}/project/target/nikaia/build/kani-crate/cbmc-args"
+		if !path::is_below(args) {
+			continue
+		}
+		let text = fs::read_to_string(args, fs::Root::Dir(user_cache())) catch { continue }
+		let mut named = false
+		for line in text.lines() {
+			if named {
+				return line.clone()
+			}
+			named = line == "--max-field-sensitivity-array-size"
+		}
+	}
+	return null
 }
 
 /// The program's name in a line `program "NAME" (DIR/NAME.nika) ... VERDICT`,
@@ -341,6 +372,14 @@ fn main() throws {
 	let start = "contracts checked from: runtime state: thread start (ADR-proof-kani-v1 D4)"
 	println(start)
 	lines.push(start.clone())
+	// **How precisely CBMC tracked a heap object** (D4 amendment 4, #4339):
+	// a cost setting, not an assumption, read from what the build passed.
+	let field = match field_limit(project, names) {
+		null => "field sensitivity: not read, no program reached `cargo kani` (ADR-proof-kani-v1 D4 amendment 4)",
+		limit => f"field sensitivity: {limit} elements (ADR-proof-kani-v1 D4 amendment 4)",
+	}
+	println(field)
+	lines.push(field.clone())
 	if out.len() > 0 {
 		let mut text = String()
 		for line in lines {
