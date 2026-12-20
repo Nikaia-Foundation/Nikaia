@@ -903,13 +903,25 @@ fn lowered_elsewhere_ledger(
     }
     let manifest = dependency.manifest()?;
     let (_, ledger) = lower_package(&sources, &manifest, build, threads, cache, &mut 0, false)?;
+    keep_lowered_elsewhere_ledger(cache, key.as_deref(), &ledger);
+    Ok(ledger)
+}
+
+/// **The ledger [`lowered_elsewhere_ledger`] reads back, kept under `key`**:
+/// by it on a miss, and by `lower_std` for each toolchain package it lowered
+/// (#4261), so a later package of the same run that reads one as lowered
+/// elsewhere does not infer it a second time.
+fn keep_lowered_elsewhere_ledger(
+    cache: &LoweredBefore,
+    key: Option<&str>,
+    ledger: &crate::contracts::Ledger,
+) {
     // Only the ledger is read back: the trust the text says is not this
     // entry's.
     let trust = nikaia_compiler::ty::Provenance::Trusted;
-    if let Some(text) = sysroot_cache::sysroot_ledger_text(&ledger, &trust, &[]) {
-        cache.put(key.as_deref(), &text);
+    if let Some(text) = sysroot_cache::sysroot_ledger_text(ledger, &trust, &[]) {
+        cache.put(key, &text);
     }
-    Ok(ledger)
 }
 
 /// **The ledger of a package lowered elsewhere, for a dependent's check**
@@ -1632,7 +1644,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
             }
             None => {
                 let mut reused = 0;
-                let (rust, _) = lower_package(
+                let (rust, ledger) = lower_package(
                     &paths,
                     &ToolsManifest::of(&package)?,
                     tools_build(),
@@ -1652,8 +1664,16 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                 );
                 // Under the key of the book as written, which the next run
                 // reads.
-                let whole = cache.key("tools-modules", &tools_inputs(&package, &paths)?);
+                let inputs = tools_inputs(&package, &paths)?;
+                let whole = cache.key("tools-modules", &inputs);
                 cache.put(whole.as_deref(), &rust.pack());
+                // **Its ledger, for a later package that reads it as lowered
+                // elsewhere** (#4261, ADR-toolchain-package-reach-v1 D2): the
+                // same manifest, sources, book (as written) and build that
+                // `lowered_elsewhere_ledger` infers it from, under the key it
+                // reads, so the package is not inferred again as a dependency.
+                let elsewhere = cache.key("lowered-elsewhere-ledger-v1", &inputs);
+                keep_lowered_elsewhere_ledger(&cache, elsewhere.as_deref(), &ledger);
                 rust
             }
         };
