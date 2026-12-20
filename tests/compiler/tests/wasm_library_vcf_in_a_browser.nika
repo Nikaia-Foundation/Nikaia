@@ -1,0 +1,233 @@
+/// The VCF checker of `guide/web-library.md` runs in a real browser page
+/// (ADR-284, #4461): the test builds the library and the page as the guide
+/// prints them, serves them from a small static server, opens the page in
+/// headless Chromium through Playwright and drops a file of a few thousand
+/// lines onto it. The page reads the file with `File.stream()`; a second
+/// reader of the same file asks for at most 7 bytes at a time, so every line
+/// is cut. Both say what the native build of the same counting says over
+/// standard input. Where Playwright, its Chromium, node or the target is
+/// missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	if process::run("node", ["-e", "require('playwright')"]).code != 0 {
+		return "Playwright is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+/// The first block of `lang` in `page`, without its fences.
+fn block(page: String, lang: String) -> String {
+	let opening = f"```{lang}\n"
+	let at = page.find(opening) ?? return ""
+	let rest = page.after(at.end)
+	let close = rest.find("```") ?? return ""
+	return rest.before(close.start)
+}
+
+/// The native program: the guide's `Counts`, which has no `extern`, counting
+/// standard input and saying it as the guide's `report` does.
+fn program(library: String) -> String {
+	let cut = library.find("/// The reader a page holds") ?? return ""
+	let lines: Vec[String] = [
+		"use std::io",
+		library.before(cut.start),
+		"fn main() throws {",
+		"\tlet mut counts = Counts { headers: 0, records: 0, short: 0 }",
+		"\tfor line in io::byte_lines() {",
+		"\t\tcounts.line(line.bytes)",
+		"\t}",
+		"\tprintln(f\"{counts.headers} header lines, {counts.records} records, {counts.short} short\")",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+/// The page: the guide's drop target, a file input the driver fills, and
+/// the test's own module, which waits for the guide's to load.
+fn html() -> String {
+	let lines: Vec[String] = [
+		"<!doctype html>",
+		"<meta charset=\"utf-8\">",
+		"<div id=\"drop\">drop a file</div>",
+		"<input type=\"file\" id=\"pick\">",
+		"<script type=\"module\" src=\"test.js\"></script>",
+	]
+	return lines.join("\n")
+}
+
+/// The test's module: it imports the guide's (the same instance the page
+/// runs), then offers a reader that asks for at most 7 bytes a read.
+fn test_module() -> String {
+	let lines: Vec[String] = [
+		"import * as vcfcheck from './vcfcheck.js';",
+		"await import('./page.js');",
+		"window.small = async (file) => {",
+		"  const stats = new vcfcheck.Stats();",
+		"  let largest = 0;",
+		"  let cut = 0;",
+		"  try {",
+		"    const reader = file.stream().getReader({ mode: 'byob' });",
+		"    for (;;) {",
+		"      const { done, value } = await reader.read(new Uint8Array(7));",
+		"      if (done) break;",
+		"      largest = Math.max(largest, value.length);",
+		"      if (value.length > 0 && value[value.length - 1] !== 10) cut += 1;",
+		"      stats.feed(value);",
+		"    }",
+		"    return 'largest read ' + largest + ', ' + (cut > 0 ? 'reads end inside lines' : 'no read ends inside a line') + ': ' + stats.report();",
+		"  } finally {",
+		"    stats.close();",
+		"  }",
+		"};",
+		"window.ready = true;",
+	]
+	return lines.join("\n")
+}
+
+/// The driver: a static server over the library's directory, headless
+/// Chromium through Playwright, the file dropped onto the guide's target.
+fn driver() -> String {
+	let lines: Vec[String] = [
+		"const http = require('node:http');",
+		"const fs = require('node:fs');",
+		"const path = require('node:path');",
+		"const { chromium } = require('playwright');",
+		"const [served, data] = process.argv.slice(2);",
+		"const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };",
+		"const server = http.createServer((request, response) => {",
+		"  const name = path.join(served, decodeURIComponent(new URL(request.url, 'http://x').pathname));",
+		"  fs.readFile(name, (error, body) => {",
+		"    if (error) { response.writeHead(404); response.end(); return; }",
+		"    response.writeHead(200, { 'content-type': types[path.extname(name)] ?? 'application/octet-stream' });",
+		"    response.end(body);",
+		"  });",
+		"});",
+		"(async () => {",
+		"  let browser;",
+		"  try {",
+		"    browser = await chromium.launch();",
+		"  } catch (error) {",
+		"    console.log('skipped: Chromium does not start');",
+		"    return;",
+		"  }",
+		"  await new Promise((done) => server.listen(0, '127.0.0.1', done));",
+		"  try {",
+		"    const page = await browser.newPage();",
+		"    page.on('console', (message) => { if (message.type() === 'error') console.log('page: ' + message.text()); });",
+		"    page.on('pageerror', (error) => console.log('page threw: ' + error.message));",
+		"    await page.goto('http://127.0.0.1:' + server.address().port + '/page.html');",
+		"    await page.waitForFunction(() => window.ready === true, null, { timeout: 30000 });",
+		"    console.log('loaded: ' + await page.evaluate(() => document.querySelector('#drop').textContent));",
+		"    await page.setInputFiles('#pick', data);",
+		"    const dropped = await page.evaluateHandle(() => {",
+		"      const moved = new DataTransfer();",
+		"      moved.items.add(document.querySelector('#pick').files[0]);",
+		"      return moved;",
+		"    });",
+		"    await page.dispatchEvent('#drop', 'dragover', { dataTransfer: dropped });",
+		"    await page.dispatchEvent('#drop', 'drop', { dataTransfer: dropped });",
+		"    await page.waitForFunction(() => document.querySelector('#drop').textContent !== 'drop a file', null, { timeout: 30000 });",
+		"    console.log('browser, as the guide reads it: ' + await page.evaluate(() => document.querySelector('#drop').textContent));",
+		"    console.log('browser, 7 bytes a read, ' + await page.evaluate(() => window.small(document.querySelector('#pick').files[0])));",
+		"  } catch (error) {",
+		"    console.log('driver: ' + error.message.split('\\n')[0]);",
+		"  } finally {",
+		"    await browser.close();",
+		"    server.close();",
+		"  }",
+		"})();",
+	]
+	return lines.join("\n")
+}
+
+/// Two header lines and 3,000 records, every ninth short, the last one with
+/// no newline: more than one chunk of the browser's own reads.
+fn data() -> String {
+	let mut lines: Vec[String] = ["##fileformat=VCFv4.3", "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"]
+	for i in 1..3000 {
+		if i % 9 == 0 {
+			lines.push(f"chr1\t{i}\t.")
+		} else {
+			lines.push(f"chr1\t{i}\trs{i}\tA\tG\t50\tPASS\tDP={i}")
+		}
+	}
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let guide = fs::read_to_string(f"{root()}/guide/web-library.md", fs::Root::Anywhere)
+	let library = block(guide, "nika")
+	let web = fs::scratch()
+	let web_dir = web.path().to_text()
+	process::run("mkdir", ["-p", f"{web_dir}/src"])
+	fs::write("nikaia.toml", web, block(guide, "toml"))
+	fs::write("src/main.nika", web, library)
+	fs::write("data.vcf", web, data())
+	fs::write("browser.cjs", web, driver())
+	let built = process::run(toolchain(), ["build"]; dir: web_dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"wasm build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let served = f"{web_dir}/target/nikaia/c-library"
+	fs::write("target/nikaia/c-library/page.html", web, html())
+	fs::write("target/nikaia/c-library/page.js", web, block(guide, "js"))
+	fs::write("target/nikaia/c-library/test.js", web, test_module())
+	let ran = process::run("node", ["browser.cjs", served, f"{web_dir}/data.vcf"]; dir: web_dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+
+	let native = fs::scratch()
+	let native_dir = native.path().to_text()
+	process::run("mkdir", ["-p", f"{native_dir}/src"])
+	fs::write("nikaia.toml", native, "[package]\nname = \"vcfcount\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", native, program(library))
+	let native_built = process::run(toolchain(), ["build"]; dir: native_dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"native build: exit {native_built.code}")
+	if native_built.code != 0 {
+		println(native_built.stderr)
+		return
+	}
+	let counted = process::run(
+		f"{native_dir}/target/nikaia/bin/vcfcount",
+		[];
+		dir: native_dir,
+		stdin: process::Input::Text(data()),
+	)
+	print(f"native: {counted.stdout}")
+	if counted.code != 0 {
+		println(counted.stderr)
+	}
+}

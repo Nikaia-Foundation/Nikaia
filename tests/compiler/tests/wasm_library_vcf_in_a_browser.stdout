@@ -1,0 +1,6 @@
+wasm build: exit 0
+loaded: drop a file
+browser, as the guide reads it: 2 header lines, 3000 records, 333 short
+browser, 7 bytes a read, largest read 7, reads end inside lines: 2 header lines, 3000 records, 333 short
+native build: exit 0
+native: 2 header lines, 3000 records, 333 short
