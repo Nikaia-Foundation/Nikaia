@@ -669,8 +669,13 @@ impl EmitState {
                 }
                 out.push(": ");
                 out.push(&before);
-                if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if opened != "" { out.push("("); } else if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                if opened != "" { out.push(&format!("){}", opened)); }
                 if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);

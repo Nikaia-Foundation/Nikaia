@@ -528,6 +528,13 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         if state.facts.lent_fields.contains(&(id_of(v) as i64)) && check_core_places_a_local_lent(&state, world, v) && check_core_places_viewed_as(&found, &want) { found = want.clone(); }
         let plain = !matches!(want, Ty::Nullable(_));
         if plain && state.facts.lent_fields.contains(&(id_of(v) as i64)) && check_core_stmt_element_view(&state, world, v, &found, &want) == 1 { found = want.clone(); }
+        let opening = check_core_places_opening(&found, &want);
+        let placed = check_core_places_a_local_lent(&state, world, v) || check_core_stmt_a_place(&state, v);
+        if !opening.is_empty() && placed {
+            state.facts.lent_fields.insert(id_of(v) as i64);
+            state.facts.opened_fields.insert(id_of(v) as i64, opening);
+            found = want.clone();
+        }
     }
     if state.lends_where_a_function_type_reads(world, value, &found, &want) { found = want.clone(); }
     let keeper = format!("`{}` keeps its `{}` after this line", name, field);
@@ -769,6 +776,31 @@ pub(crate) fn check_core_places_a_local_lent(state: &CheckState, world: &CheckWo
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); check_core_places_a_range(index) && check_core_places_a_local_lent(state, world, base) },
         _ => false,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_opening(found: &Ty, want: &Ty) -> String {
+    let held: &Ty = match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => return String::from(""),
+    };
+    let wanted: &Ty = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => return String::from(""),
+    };
+    let name: String = match held {
+        Ty::Named { name, view, .. } => { let view = *view; if view { return String::from(""); } else { nikaia_std::block::Text::from(name.to_string()) } },
+        _ => return String::from(""),
+    };
+    let text = match wanted {
+        Ty::Named { name: viewed, args, view } => { let view = *view; view && args.is_empty() && type_last_segment(&name) == "String" && (viewed == TEXT_VIEW || type_last_segment(viewed) == "String") },
+        _ => false,
+    };
+    if text { return String::from(".as_deref()"); }
+    if !check_core_places_viewed_as(held, wanted) { return String::from(""); }
+    if type_last_segment(&name) == "Bytes" || name == "fs::Path" { return String::from(".as_deref()"); }
+    String::from(".as_ref()")
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

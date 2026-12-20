@@ -1150,6 +1150,10 @@ pub struct CheckFacts {
 	/// **A value lent into a `ref` field of a struct literal** (D37), by the
 	/// value: the counterpart of `lent_args` for a call.
 	pub lent_fields: collections::BTreeSet[i64],
+	/// **Of those, a `T?` of its own lent inside its option** (Part I 2.3,
+	/// #4290), by the value, with how it is opened below: `.as_deref()` or
+	/// `.as_ref()`, written in place of the `&`.
+	pub opened_fields: collections::BTreeMap[i64, String],
 	pub lookup_keys: collections::BTreeSet[i64],
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
 	pub boxed_reads: collections::BTreeSet[i64],
@@ -1886,6 +1890,7 @@ impl CheckFacts {
 			emitting_entries: collections::BTreeSet(),
 			emitting_rules: collections::BTreeSet(),
 			lent_fields: collections::BTreeSet(),
+			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),
 			boxed_reads: collections::BTreeSet(),
