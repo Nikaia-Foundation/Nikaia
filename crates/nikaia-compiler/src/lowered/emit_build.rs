@@ -127,9 +127,16 @@ impl Target {
     pub fn has_runtime(&self) -> bool { self.has_threads() }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn unbuildable(&self) -> Option<String> {
+    pub fn is_webassembly(&self) -> bool { matches!(self, Target::Wasm32Unknown) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn exports_only_memory(&self) -> bool { matches!(self, Target::Wasm32Unknown) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn unbuildable(&self, library: bool) -> Option<String> {
         match self {
-            Target::Wasm32Unknown => Some(String::from("`std` reaches for a memory mapping and a thread pool, and neither exists on wasm32-unknown-unknown; what `std::fs` offers there is undecided")),
+            Target::Wasm32Unknown if library => None,
+            Target::Wasm32Unknown => Some(String::from("a program for this target has no entry: nothing starts a `main` on wasm32-unknown-unknown, a host calls into a module. Set `artifact = \"c-library\"` in `[build]` to build the package's `pub extern fn`s as a WebAssembly module (ADR-284 D22)")),
             Target::Rust(_) if self.is_bare_metal() => Some(String::from("there is no operating system under a program here, so no `std` to build on; how such a program starts and waits (a loop, interrupts) is a build profile's, which does not exist yet (ADR-037 D9)")),
             Target::X86_64Linux | Target::Aarch64Linux | Target::Rust(_) => None,
         }

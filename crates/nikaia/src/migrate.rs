@@ -19,8 +19,8 @@ use crate::project::EXTENSION;
 
 /// `nikaia migrate views-3 PATH...`: the exit code. Each file named, and each
 /// `.nika` and `.md` file under a directory named, is rewritten in place where
-/// it changes, and named. A file of a package with dependencies is refused:
-/// the keep inference would need the dependencies' ledgers.
+/// it changes, and named. A file of a package with Nikaia dependencies is
+/// refused: the keep inference would need the dependencies' ledgers.
 pub fn run(named: &[PathBuf]) -> Result<i32> {
     let mut files = Vec::new();
     for path in named {
@@ -49,7 +49,7 @@ pub fn run(named: &[PathBuf]) -> Result<i32> {
                 }
                 Package::Refused(root) => {
                     eprintln!(
-                        "{}: not migrated: its package {} has dependencies, whose ledgers \
+                        "{}: not migrated: its package {} has Nikaia dependencies, whose ledgers \
                          the keep inference would need",
                         file.display(),
                         root.display()
@@ -169,7 +169,13 @@ fn keeps_in_package(file: &Path) -> Result<Package> {
         return Ok(Package::None);
     }
     let manifest = crate::manifest::Manifest::read(&layout.root.join("nikaia.toml"))?;
-    if !manifest.dependencies().is_empty() {
+    // Only a Nikaia dependency has a ledger the inference would need; a Rust
+    // crate (`type = "rust"`, ADR-002 D1) has none to wait for (#3721).
+    if manifest
+        .dependencies()
+        .values()
+        .any(|dependency| !matches!(dependency, crate::manifest::Dependency::Rust(_)))
+    {
         return Ok(Package::Refused(layout.root.clone()));
     }
     let paths = nikaia_compiler::fmt::fmt_sources_under(&src).map_err(crate::fmt::refusal)?;

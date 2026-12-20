@@ -760,11 +760,13 @@ pub fn comptime_value_fn_names(
 /// names that reach the item (empty for one always kept), `owner` the type an
 /// `impl` adds to (kept with that type, or always where no item declares it),
 /// and `reads` every name the item reads, as words, over-approximately: a
-/// word shared by accident keeps an item more, never one less.
+/// word shared by accident keeps an item more, never one less. `import` marks
+/// a `use` line: it carries nothing a unit without another kept item needs.
 pub struct ComptimePiece {
 	pub names: Vec[String],
 	pub owner: String,
 	pub reads: collections::BTreeSet[String],
+	pub import: bool,
 }
 
 /// The items of one unit as the reach counts them, in order.
@@ -852,6 +854,7 @@ fn comptime_piece(
 	let mut names: Vec[String] = []
 	let mut owner: String = ""
 	let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut import = false
 	comptime_reach_attributes(words, item.attributes, reads)
 	match item.node {
 		Item::Fn { name, .. } => {
@@ -945,6 +948,7 @@ fn comptime_piece(
 		// always, its `use std::text` would keep every item called `text`
 		// (#3600).
 		Item::Import { path, alias } => {
+			import = true
 			let from_std = match path.first() {
 				null => false,
 				head => comptime_reach_std(words.resolve(head)),
@@ -957,7 +961,21 @@ fn comptime_piece(
 			}
 		},
 	}
-	return ComptimePiece { names: names, owner: owner, reads: reads }
+	return ComptimePiece { names: names, owner: owner, reads: reads, import: import }
+}
+
+/// **Whether a unit is part of a run** (#4202): it keeps a piece that is not
+/// a `use` line. A unit whose kept pieces are only `use` lines declares
+/// nothing the run reaches, and the files that read an import name it
+/// themselves; an `extern` block keeps its unit, since its declarations are
+/// the package's entries.
+pub fn comptime_unit_carries(pieces: ref Vec[ComptimePiece], kept: ref Vec[bool]) -> bool sync {
+	for at in 0..<pieces.len() {
+		if at < kept.len() && kept[at] && !pieces[at].import {
+			return true
+		}
+	}
+	return false
 }
 
 // A name's text into `out`: itself, and each segment of a path. A path into
@@ -2567,7 +2585,22 @@ fn comptime_computed[H: ComptimeComputeHost](
 	for at in 0..<units.len() {
 		host.keep_items(units[at], kept[at])
 	}
-	let unit_refs: Vec[i64] = units.iter().filter(fn(u) { host.unit_package(u) == home }).collect()
+	// **The run holds only the units it reaches, and its own** (#4202): a
+	// unit that keeps nothing but `use` lines is neither derived nor lowered,
+	// so a value that reaches one other file pays for two, not the package.
+	let mut reached: Vec[i64] = []
+	let mut entry = 0
+	for at in 0..<units.len() {
+		if at == here {
+			entry = reached.len()
+			reached.push(units[at])
+		} else if at < pieces.len() && comptime_unit_carries(pieces[at], kept[at]) {
+			reached.push(units[at])
+		}
+	}
+	let unit_refs: Vec[i64] = reached.iter().filter(fn(u) {
+		host.unit_package(u) == home
+	}).collect()
 	let derived = host.derived(unit_refs, packages)
 	match comptime_forbidden_because(derived) {
 		null => {},
@@ -2576,7 +2609,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 			return CheckComputed::Forbidden { callee: callee, because: because }
 		},
 	}
-	let program = match comptime_driven(host, units, here, derived, packages, ty) {
+	let program = match comptime_driven(host, reached, entry, derived, packages, ty) {
 		ComptimeDriven::Program(program) => program,
 		ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),
 		ComptimeDriven::Refused { message, at } => return CheckComputed::Refused {

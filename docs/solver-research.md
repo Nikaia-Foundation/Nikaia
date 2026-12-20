@@ -469,6 +469,42 @@ SIRISMT (IJCAI 2025). ADR-270 §6 already names an offline search for
 heuristics as safe, because every answer is checked. That holds even more for
 a search over strategies.
 
+**Ours, first table** (2026-12-20, on 9e96193c5 with the search of "The
+strategy layer runs pipelines of stages as values and learns the table that
+picks them by an offline search" (#4021); `nikaia run scripts/solver.nika --
+search --write`, 32 rounds, seed 4021, case budget 1024, proof-log budget
+300000 steps). `target/smtlib/qflia`, 581 files, is split by the SHA-256 of
+each file's name: 292 train, 289 are held out. A Monte Carlo tree search per
+query class (`sv_features_class`) over pipelines (`SvPipeline`) keeps a row
+where it solves more training files than the hand pick or saves a twentieth
+of its PAR-2:
+
+| class | training files | solved, hand pick → row | PAR-2, hand pick → row | row |
+| :--- | ---: | ---: | ---: | :--- |
+| c-lin-big-sparse | 10 | 6 → 10 | 15727.0 → 37142.4 | `search[cut_kind=cg]>walk>search[cut_kind=cg]` |
+| c-lin-small-dense | 8 | 8 → 8 | 326.2 → 65.5 | `search>search[cut_kind=cg]` |
+| d-lin-small-sparse | 107 | 97 → 99 | 260.4 → 206.8 | `hermite>walk@100>search@250>search[theory=fm]` |
+
+Two more classes found a pipeline less than a twentieth better
+(c-lin-small-sparse 178.2 → 177.5, d-lin-big-sparse 537.2 → 526.2), left to
+the hand pick; c-lin-big-dense and d-lin-small-dense found none better.
+Without the step budget the search had taken them, and their
+Fourier-Motzkin first stages ran past the 300000 steps of the regression set
+(`tests/compiler/tests/solver_regress.nika`) on two of its files.
+
+On the held-out half (PAR-2 in work units, twice the budget for an
+unsolved file):
+
+| strategy | solved of 289 | PAR-2 |
+| :--- | ---: | ---: |
+| hand pick (`new`) | 259 | 2058.2 |
+| best single pipeline (`search[cut_kind=cg]>walk>search[cut_kind=cg]`) | 255 | 1204.3 |
+| table (3 rows) | 262 | 2249.2 |
+
+The table solves seven files more than the best single pipeline and three
+more than the hand pick, at a higher PAR-2: a solved file may cost more
+than an unsolved one, so the rank puts the unsolved count first.
+
 ## 4. Quantum
 
 The survey checked the claims against Kissat, CaDiCaL and z3, not against

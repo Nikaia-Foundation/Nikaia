@@ -344,6 +344,12 @@ pub struct ManifestDependency {
 	/// For a package by `git`, where it is (`manifest_git`); `project_git`
 	/// fetches it.
 	pub git: ManifestGit?,
+	/// `crate = "…"` on a package by `path`: the Cargo crate its Nikaia is
+	/// already lowered into, which the dependent names through the
+	/// package's ledger and does not lower again
+	/// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
+	/// D1, D3).
+	pub lowered: String?,
 }
 
 /// Where a `nikaia.toml` was found, and what it said.
@@ -875,6 +881,10 @@ fn manifest_dependencies(items: ref Vec[ManifestItem]) -> collections::BTreeMap[
 		let has_git = value.table
 			&& manifest_text_at(items, "dependencies", value.name.clone(), "git") != null
 		let shape = dependency(value.name, typed, kind ?? "", has_path, has_git)
+		let lowered = manifest_word_at(items, "dependencies", value.name.clone(), "crate")
+		if lowered != null && !has_path {
+			throw Refused::Because(f"Dependency `{value.name}` says `crate`, which only a Nikaia package named by `path` can: it names the Cargo crate that package's Nikaia is already lowered into. Add its `path`, or remove `crate`.")
+		}
 		let cargo: String? = match shape {
 			DependencyShape::Nikaia => manifest_by_version(items, value),
 			else => null,
@@ -891,6 +901,7 @@ fn manifest_dependencies(items: ref Vec[ManifestItem]) -> collections::BTreeMap[
 				path: path,
 				cargo: cargo,
 				git: git,
+				lowered: lowered,
 			},
 		)
 	}
@@ -1235,6 +1246,36 @@ test "a path dependency is a path and a crate key is underscored" {
 	let http = manifest.dependencies["http"]
 	assert((http?.path ?? "") == "../http")
 	assert(manifest_foreign_crates(manifest).contains("hyper_shim"))
+}
+
+/// A package by path may name the crate it is already lowered into
+/// (ADR-toolchain-package-reach-v1 D1); one without `crate` names none (D4).
+test "a path dependency may name the crate it is lowered into" {
+	let items = [
+		manifest_test_table("dependencies", "compiler", false),
+		manifest_test_word("dependencies", "compiler", "path", "../compiler"),
+		manifest_test_word("dependencies", "compiler", "crate", "nikaia_compiler"),
+		manifest_test_table("dependencies", "json", false),
+		manifest_test_word("dependencies", "json", "path", "../json"),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	let compiler = manifest.dependencies["compiler"]
+	assert((compiler?.lowered ?? "") == "nikaia_compiler")
+	let json = manifest.dependencies["json"]
+	assert(json?.lowered == null)
+}
+
+/// Only a package by path is lowered somewhere a path finds it.
+test "a crate without a path is refused" {
+	let items = [
+		manifest_test_table("dependencies", "compiler", false),
+		manifest_test_word("dependencies", "compiler", "version", "1"),
+		manifest_test_word("dependencies", "compiler", "crate", "nikaia_compiler"),
+	]
+	assert(manifest_test_refusal(items).contains("says `crate`"))
 }
 
 /// ADR-303 D5 moved it to the runtime configuration file. It is still

@@ -400,6 +400,23 @@ pub(crate) fn vc_first_use(stmt: &Stmt, name: &str, ask: &VcAsk<'_, '_, '_, '_, 
 }
 
 #[inline(always)]
+pub(crate) fn vc_methods_all_take_self(method: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &VcWalk) -> bool {
+    let known = match *nikaia_std::index::get(&walk.methods, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut found = false;
+    for entry in known.iter() {
+        let contract = if entry.0 { match *nikaia_std::index::get(&ask.own.functions, &entry.1) { Some(__nikaia_value) => __nikaia_value, None => continue } } else { match *nikaia_std::index::get(&ask.library.functions, &entry.1) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        if !vc_takes_self(&contract) { return false; }
+        found = true;
+    }
+    found
+}
+
+pub(crate) fn vc_takes_self(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !signature.params.is_empty() && unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "self" && !unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &"self")
+}
+
+#[inline(always)]
 pub(crate) fn vc_methods_all(method: &str, mutates: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &VcWalk) -> bool {
     let known = match *nikaia_std::index::get(&walk.methods, method) { Some(__nikaia_value) => __nikaia_value, None => return false };
     for entry in known.iter() {
@@ -650,23 +667,28 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
             if held >= 0 && vc_first_viewing(views, root) < 0 { vc_refuse_by(root, at, views, held, walk); }
         }
     }
-    let mut handed: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut handed: Vec<(String, String, bool)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for call in calls.iter() {
         let callee = match call.callee.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if call.method {
             for index in 0..call.names.len() as i64 {
                 let name = match unsafe { nikaia_std::proven::read(&call.names, (index) as usize) }.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if vc_method_keeps(callee, index, ask, &walk) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string())), nikaia_std::block::place::Block); }
+                if vc_method_keeps(callee, index, ask, &walk) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string()), false), nikaia_std::block::place::Block); }
             }
+            let root = match call.root.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if call.path == root && vc_methods_all_take_self(callee, ask, &walk) { handed.push_in((nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(callee.to_string()), true), nikaia_std::block::place::Block); }
             continue;
         }
         let contract = match *nikaia_std::index::get(&ask.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => continue } };
         for index in 0..call.names.len() as i64 {
             let name = match unsafe { nikaia_std::proven::read(&call.names, (index) as usize) }.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if vc_owns(contract, index) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string())), nikaia_std::block::place::Block); }
+            if vc_owns(contract, index) { handed.push_in((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(callee.to_string()), false), nikaia_std::block::place::Block); }
         }
     }
-    for (root, callee) in handed.iter() { if vc_first_viewing(views, root) >= 0 { vc_refuse_hand_over(root, callee, at, views, walk); } }
+    for (root, callee, subject) in handed.iter() {
+        let subject = *subject;
+        if vc_first_viewing(views, root) >= 0 { vc_refuse_hand_over(root, callee, subject, at, views, walk); }
+    }
 }
 
 pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
@@ -1435,7 +1457,7 @@ pub(crate) fn vc_part_of(head: &str) -> &str {
 
 pub(crate) fn vc_label(span: Span, word: &str, text: String, main: bool) -> CheckLabel { CheckLabel { span, word: nikaia_std::block::Text::from(word.to_string()), text, main } }
 
-pub(crate) fn vc_refuse_hand_over(root: &str, callee: &str, at: &Span, views: &[VcView], walk: &mut VcWalk) {
+pub(crate) fn vc_refuse_hand_over(root: &str, callee: &str, subject: bool, at: &Span, views: &[VcView], walk: &mut VcWalk) {
     let held = vc_last_viewing(views, root);
     if held < 0 { return; }
     let view = unsafe { nikaia_std::proven::read(&views, (held) as usize) };
@@ -1454,7 +1476,8 @@ pub(crate) fn vc_refuse_hand_over(root: &str, callee: &str, at: &Span, views: &[
         None => { },
         Some(way) => { notes.push(nikaia_std::block::Text::from(way.to_string())); },
     }
-    let mut help = format!("Use `{}` first, or hand `{}` a copy: `{}({}.clone())`.", name, callee, callee, root); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    let copied = if subject { format!("{}.clone().{}()", root, callee) } else { format!("{}({}.clone())", callee, root) };
+    let mut help = format!("Use `{}` first, or hand `{}` a copy: `{}`.", name, callee, copied); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     match &view.call {
         None => { },
         Some(call) => { { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(" Or copy `{}` itself: `let {} = {}.clone()`.", name, name, call)); }; },
