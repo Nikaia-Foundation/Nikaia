@@ -31,6 +31,11 @@ fn main() throws {
 	let printed = process::command(toolchain(), ["run", tool.clone(), "--", "--print", "before.nika"]).dir(dir).run()
 	print(printed.stdout)
 	print(printed.stderr)
+	let children = "use std::process\n\nfn main() throws {\n\tlet src = \"fn main() throws {\\n\\tRUN(\\\"ls\\\", [\\\"-l\\\"]; dir: \\\"/tmp\\\")\\n}\\n\"\n\tlet formatted = f\"RUN(\\\"x\\\", [])\"\n}\n"
+	fs::write("children.nika", tmp, children.replace("RUN(", run))
+	let inside = process::command(toolchain(), ["run", tool.clone(), "--", "--print", "--strings", "children.nika"]).dir(dir).run()
+	print(inside.stdout)
+	print(inside.stderr)
 	let written = process::command(toolchain(), ["run", tool, "--", "before.nika"]).dir(dir).run()
 	println(f"rewritten in place: {fs::read_to_string("before.nika", tmp) == printed.stdout}, {written.stderr.trim_end()}")
 }

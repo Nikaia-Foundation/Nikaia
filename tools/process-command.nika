@@ -10,10 +10,12 @@
 //
 //     nikaia run tools/process-command.nika -- FILE...           rewrites each file
 //     nikaia run tools/process-command.nika -- --print FILE...   prints the result
+//     nikaia run tools/process-command.nika -- --strings FILE... also in child programs
 //
 // The program and its arguments keep their text and their lines; the
 // options' lines go, and their links follow the call's `)`. A call inside a
-// string literal, a comment, or one whose option has no link
+// string literal (with `--strings`, one that is not a plain literal written
+// back with the escapes it had), a comment, or one whose option has no link
 // (`env_clear: flag`) is left as it is and counted on standard error, as
 // `left`, with its line.
 
@@ -267,14 +269,14 @@ fn call_moved(s: String, open: i64, ending: String) -> (String, i64)? throws {
 	let to = close - 1
 	let (_, semi) = separators(s, open + 1, to)
 	if semi < 0 {
-		let inner = moved(piece(s, open + 1, to)).text
+		let inner = moved(piece(s, open + 1, to), false).text
 		return (f"process::command({inner}){ending}", close)
 	}
 	let mut links = String()
 	for option in items(s, semi + 1, to) {
 		let at = option.find(":") ?? return null
 		let name = option.before(at.start).trim().clone()
-		let value = moved(option.after(at.end).trim().clone()).text
+		let value = moved(option.after(at.end).trim().clone(), false).text
 		links.push_str(linked(name, value) ?? return null)
 	}
 	// The options' text goes; a trailing comma with the line break after it
@@ -286,13 +288,73 @@ fn call_moved(s: String, open: i64, ending: String) -> (String, i64)? throws {
 		let gap = piece(s, semi + 1 + trimmed.bytes.len(), to)
 		tail = f",{gap}"
 	}
-	let positional = moved(piece(s, open + 1, semi).trim_end().clone()).text
+	let positional = moved(piece(s, open + 1, semi).trim_end().clone(), false).text
 	return (f"process::command({positional}{tail}){links}{ending}", close)
 }
 
+/// The plain string literal `lit` (its quotes with it) whose text is a child
+/// program's source, with that source's calls moved and written back with
+/// the same escapes; `null` where none moved, or where it holds a line break
+/// or an escape other than `\\`, `\"`, `\n`, `\t`, `\r` and `\0`, which would
+/// not be written back as they were.
+fn string_moved(lit: String) -> Moved? throws {
+	let b = lit.bytes
+	if b.len() < 2 || b[0] != 34 {
+		return null
+	}
+	let mut source = String()
+	let mut copied = 1
+	let mut i = 1
+	let end = b.len() - 1
+	while i < end {
+		let c = b[i]
+		if c == 10 {
+			return null
+		}
+		if c != 92 || i + 1 >= end {
+			i += 1
+			continue
+		}
+		let e = b[i + 1]
+		let decoded = if e == 92 {
+			"\\"
+		} else if e == 34 {
+			"\""
+		} else if e == 110 {
+			"\n"
+		} else if e == 116 {
+			"\t"
+		} else if e == 114 {
+			"\r"
+		} else if e == 48 {
+			"\0"
+		} else {
+			return null
+		}
+		source.push_str(piece(lit, copied, i))
+		source.push_str(decoded)
+		i += 2
+		copied = i
+	}
+	source.push_str(piece(lit, copied, end))
+	let inner = moved(source, true)
+	if inner.moved == 0 {
+		return null
+	}
+	let back = inner.text
+		.replace("\\", "\\\\")
+		.replace("\"", "\\\"")
+		.replace("\n", "\\n")
+		.replace("\t", "\\t")
+		.replace("\r", "\\r")
+		.replace("\0", "\\0")
+	return Moved { text: f"\"{back}\"", moved: inner.moved, left: inner.left }
+}
+
 /// `s` with every call of `process::run` and `process::spawn` in its code
-/// moved.
-fn moved(s: String) -> Moved throws {
+/// moved; with `strings`, also those in a plain string literal that holds a
+/// child program's source (`string_moved`).
+fn moved(s: String, strings: bool) -> Moved throws {
 	let b = s.bytes
 	let mut out = String()
 	let mut count = 0
@@ -308,7 +370,19 @@ fn moved(s: String) -> Moved throws {
 		if past != i {
 			let skipped_text = piece(s, i, past)
 			if skipped_text.contains(run) || skipped_text.contains(spawn) {
-				left.push(line_of(s, i))
+				let inside = if strings { string_moved(skipped_text) } else { null }
+				match inside {
+					m => {
+						out.push_str(piece(s, copied, i))
+						out.push_str(m.text)
+						count += m.moved
+						for _ in m.left {
+							left.push(line_of(s, i))
+						}
+						copied = past
+					},
+					null => left.push(line_of(s, i)),
+				}
 			}
 			i = past
 			continue
@@ -348,18 +422,21 @@ fn moved(s: String) -> Moved throws {
 
 fn main() throws {
 	let mut print_only = false
+	let mut strings = false
 	let mut args: Vec[String] = []
 	for arg in cli::args() {
 		args.push(arg)
 	}
 	if args.len() < 2 {
-		eprintln("usage: nikaia run tools/process-command.nika -- [--print] FILE...")
+		eprintln("usage: nikaia run tools/process-command.nika -- [--print] [--strings] FILE...")
 		return
 	}
 	let mut files: Vec[String] = []
 	for arg in args[1..] {
 		if arg == "--print" {
 			print_only = true
+		} else if arg == "--strings" {
+			strings = true
 		} else if !path::is_below(arg) {
 			eprintln(f"refused: {arg} is not a relative path below the working directory")
 			return
@@ -369,7 +446,7 @@ fn main() throws {
 	}
 	for file in files {
 		let text = fs::read_to_string(file, fs::Root::Dir("."))
-		let done = moved(text)
+		let done = moved(text, strings)
 		if print_only {
 			print(done.text)
 		} else if done.text != text {
