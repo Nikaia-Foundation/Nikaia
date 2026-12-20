@@ -1783,7 +1783,8 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
     }
     let call = nikaia_std::block::Text::from(handed.join(", "));
     let proof = if contracted { format!("kani::proof_for_contract({})", name) } else { String::from("kani::proof") };
-    format!("#[cfg(kani)]\n#[{}]\n{}{}\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}    let _ = {}({});\n{}}}\n", proof, EMIT_KANI_STUBS, name, name, lets, name, call, kept)
+    let start = if contracted { "    nikaia_std::block::kani_thread_start();\n" } else { "" };
+    format!("#[cfg(kani)]\n#[{}]\n{}{}\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}{}    let _ = {}({});\n{}}}\n", proof, EMIT_KANI_STUBS, name, name, start, lets, name, call, kept)
 }
 
 pub const EMIT_KANI_STUBS: &str = "// nikaia-kani-stubs: ";

@@ -28,7 +28,10 @@
 //   expects the checker to refuse).
 //
 // Last, once, the line `not checked: thread-end clean-up (ADR-proof-kani-v1
-// D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor.
+// D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor;
+// then `contracts checked from: runtime state: thread start
+// (ADR-proof-kani-v1 D4)`: a contract's harness sets them to a thread's
+// start values first (D4 amendment 2).
 //
 // Exit 1 when any program is `refused` or `failed`. A failed program is run
 // once more alone, so that what Kani said is read from its run only: the
@@ -332,6 +335,12 @@ fn main() throws {
 	let limit = "not checked: thread-end clean-up (ADR-proof-kani-v1 D4)"
 	println(limit)
 	lines.push(limit.clone())
+	// **What a contract's check starts from** (D4 amendment 2, #4293): its
+	// harness sets the runtime's thread-locals to a thread's start values,
+	// where Kani's contract mode would start them arbitrary.
+	let start = "contracts checked from: runtime state: thread start (ADR-proof-kani-v1 D4)"
+	println(start)
+	lines.push(start.clone())
 	if out.len() > 0 {
 		let mut text = String()
 		for line in lines {

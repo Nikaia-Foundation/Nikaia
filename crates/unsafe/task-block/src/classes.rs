@@ -196,6 +196,12 @@ fn left() -> *mut Heap {
     ptr::dangling_mut()
 }
 
+/// This thread's heap as a thread starts, none yet ([`crate::kani_thread_start`]).
+#[cfg(kani)]
+pub(crate) fn thread_start() {
+    HEAP.with(|cell| cell.set(ptr::null_mut()));
+}
+
 struct Owner;
 
 /// Under `cfg(kani)` the owner has no destructor (ADR-proof-kani-v1 D4):

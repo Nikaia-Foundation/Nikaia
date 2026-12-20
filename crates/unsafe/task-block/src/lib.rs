@@ -512,6 +512,26 @@ fn quick() -> (usize, u64) {
     QUICK.with(|quick| (quick.turn_from.get(), quick.filter.get()))
 }
 
+/// **A thread's start, set under `cfg(kani)`** (ADR-proof-kani-v1 D4
+/// amendment 2, ADR-platform-layer-v1): Kani's contract mode starts every
+/// static at an arbitrary value, these thread-locals included, and a free
+/// then reads a block in place that no thread has. Each contract harness
+/// the emitter writes calls this first: it puts the runtime's thread-locals
+/// back to the values a thread starts with (no block in place, no turn
+/// space, no spares, nothing tallied, no heap). An assignment, not an
+/// assumption.
+#[cfg(kani)]
+pub fn kani_thread_start() {
+    CURRENT.with(|current| current.set(std::ptr::null()));
+    quick_of(std::ptr::null());
+    SPARE.with(|spare| spare.0.set([std::ptr::null_mut(); SPARES]));
+    TALLY.with(|tally| {
+        tally.allocations.set(0);
+        tally.usage.set(0);
+    });
+    classes::thread_start();
+}
+
 /// A thread's two counts of [`TALLY`].
 struct Tally {
     allocations: Cell<i64>,

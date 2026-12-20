@@ -3517,7 +3517,13 @@ fn emit_kani_harness(
 	}
 	let call = handed.join(", ")
 	let proof = if contracted { f"kani::proof_for_contract({name})" } else { "kani::proof" }
-	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{lets}    let _ = {name}({call});\n{kept}}}\n"
+	// **A contract's harness starts the runtime at a thread's start**
+	// (ADR-proof-kani-v1 D4 amendment 2, #4293): Kani's contract mode
+	// starts every static at an arbitrary value, task-block's thread-locals
+	// included, and a free then never finishes. A plain `kani::proof`
+	// already starts there.
+	let start = if contracted { "    nikaia_std::block::kani_thread_start();\n" } else { "" }
+	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{start}{lets}    let _ = {name}({call});\n{kept}}}\n"
 }
 
 /// **Where a harness takes the unit's contracted functions by their

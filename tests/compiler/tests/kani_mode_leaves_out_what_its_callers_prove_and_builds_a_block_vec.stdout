@@ -3,6 +3,7 @@
 #[kani::stub_verified(inc)]
 #[kani::unwind(9)]
 fn __nikaia_kani_pairs() {
+    nikaia_std::block::kani_thread_start();
     let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&kani::vec::any_vec::<u8, 8>()); v });
     let a1 = kani::any::<i64>();
     let _ = pairs(&mut a0, a1);
@@ -13,6 +14,7 @@ fn __nikaia_kani_pairs() {
 #[kani::stub_verified(pairs)]
 #[kani::unwind(9)]
 fn __nikaia_kani_inc() {
+    nikaia_std::block::kani_thread_start();
     let a0 = kani::any::<i64>();
     let _ = inc(a0);
 }
