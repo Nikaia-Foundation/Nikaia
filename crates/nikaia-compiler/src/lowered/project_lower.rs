@@ -84,7 +84,8 @@ pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) ->
         host.explain()?;
     }
     let sources = host.source_paths();
-    let cached = host.cached();
+    let mut cached = host.cached();
+    if project_check_denying() && nikaia_std::index::or(cached.as_ref().map(|__nikaia_it| __nikaia_it.warnings.as_str()), || "") != "" { cached = None; }
     let reused = cached.is_some();
     let made = match cached {
         None => {
