@@ -1,0 +1,266 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/priority/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+program "the_compiler_dumps_its_questions_as_smtlib" (tests/the_compiler_dumps_its_questions_as_smtlib.nika) ... ok
+program "the_language_package_is_a_book_fixpoint_after_one_build" (tests/the_language_package_is_a_book_fixpoint_after_one_build.nika) ... ok
+program "the_log_escapes_untrusted_text" (tests/the_log_escapes_untrusted_text.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_scratch_root_tool_rewrites_a_temporary_directory" (tests/the_scratch_root_tool_rewrites_a_temporary_directory.nika) ... ok
+program "the_unproved_claims_flag_wins_over_the_manifest" (tests/the_unproved_claims_flag_wins_over_the_manifest.nika) ... ok
+program "throws_dependency_error_question" (tests/throws_dependency_error_question.nika) ... ok
+program "to_string_of_a_lent_parameter_stored" (tests/to_string_of_a_lent_parameter_stored.nika) ... ok
+program "tokenspeed_row_formatting" (tests/tokenspeed_row_formatting.nika) ... ok
+program "trust_comes_from_the_programs_manifest" (tests/trust_comes_from_the_programs_manifest.nika) ... ok
+program "trusted_reads_are_recorded_in_the_ledger" (tests/trusted_reads_are_recorded_in_the_ledger.nika) ... ok
+program "turn_region_exits" (tests/turn_region_exits.nika) ... ok
+program "turn_region_reset" (tests/turn_region_reset.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "two_chains_over_lines_joined_by_if_are_an_enum" (tests/two_chains_over_lines_joined_by_if_are_an_enum.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "unproved_checks_warn_names_the_pub_field_another_package_may_write" (tests/unproved_checks_warn_names_the_pub_field_another_package_may_write.nika) ... ok
+program "unproved_ratchet_fails_when_a_count_grows" (tests/unproved_ratchet_fails_when_a_count_grows.nika) ... ok
+program "use_official_package_taken_in" (tests/use_official_package_taken_in.nika) ... ok
+program "use_refused_alone_nk1339" (tests/use_refused_alone_nk1339.nika) ... ok
+program "use_refused_beside_nk1340" (tests/use_refused_beside_nk1340.nika) ... ok
+program "use_refused_no_dependency_nk1341" (tests/use_refused_no_dependency_nk1341.nika) ... ok
+program "use_refused_path_nk1337" (tests/use_refused_path_nk1337.nika) ... ok
+program "use_refused_twice_nk1338" (tests/use_refused_twice_nk1338.nika) ... ok
+program "view_of_a_call_result" (tests/view_of_a_call_result.nika) ... ok
+program "view_of_a_mixed_field_in_a_result" (tests/view_of_a_mixed_field_in_a_result.nika) ... ok
+program "views_a_bare_self_is_lent" (tests/views_a_bare_self_is_lent.nika) ... ok
+program "views_a_mixed_field_of_a_lent_struct_handed_back" (tests/views_a_mixed_field_of_a_lent_struct_handed_back.nika) ... ok
+program "views_call_slice_result_to_slice_param" (tests/views_call_slice_result_to_slice_param.nika) ... ok
+program "views_result_source_accepted" (tests/views_result_source_accepted.nika) ... ok
+program "views_view_result_as_argument" (tests/views_view_result_as_argument.nika) ... ok
+program "wasm_entry_point_that_prints_is_refused" (tests/wasm_entry_point_that_prints_is_refused.nika) ... ok
+program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika) ... FAILED
+program "wasm_program_is_refused_naming_the_library_artifact" (tests/wasm_program_is_refused_naming_the_library_artifact.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "a_book_that_lost_a_long_certificate_searches_its_walks_again" (tests/a_book_that_lost_a_long_certificate_searches_its_walks_again.nika)
+standard output (- expected, + printed):
+- fresh: proved
+- a line points to a side file: yes
+- the side file gone: proved
+- written again: each
+timed out after 300 s
+
+--- program "a_cached_lowering_is_lowered_again_once_the_book_proves_its_check" (tests/a_cached_lowering_is_lowered_again_once_the_book_proves_its_check.nika)
+standard output (- expected, + printed):
+- fresh: proved
+- a book without one entry, a trace that adopts the walk: checked
+- the whole book again, the warm cache: proved
+- the whole book again, a cold cache: proved
+timed out after 300 s
+
+--- program "a_types_found_rules_are_kept_in_the_book" (tests/a_types_found_rules_are_kept_in_the_book.nika)
+standard output (- expected, + printed):
+  built from no book: 0
+  src/main.nika:Loader/rules/found -
++ src/main.nika:Loader/rules/opened-found -
++ src/main.nika:Loader/rules/opened-proven -
+  src/main.nika:Loader/rules/proven -
+  src/main.nika:Writer/rules/found floor|column||1|0;floor|open_ended||1|0
++ src/main.nika:Writer/rules/opened-found floor|column||1|0;floor|open_ended||1|0
++ src/main.nika:Writer/rules/opened-proven floor|column||1|0;floor|open_ended||1|0
+  src/main.nika:Writer/rules/proven floor|column||1|0;floor|open_ended||1|0
+  --locked from the book: 0
+
+--- program "drive_cleanup" (tests/drive_cleanup.nika)
+standard output (- expected, + printed):
+  …
+  would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+  ESCALATE drive: less than 3 GB free after the cleanup (2000 MB) (drive.nika SHA)
+- CLEANUP removed 1 briefs, 1 MB
+- bins of HEAD~0: true
+- bins of HEAD~1: true
+- bins of HEAD~2: true
+- bins of HEAD~3: false
+- bins of HEAD~4: true
+- bins of another commit: false
+- issue-1.md: false
+- issue-1.md.posted: false
+- issue-1.md.run.json: false
+- issue-1.md.report.md: false
+- issue-1.md.run2.report.md: false
+- issue-1.debrief.md: false
+- issue-2.md: true
+- issue-2.md.posted: true
+- issue-3.md: true
+- issue-4.md: true
+- issue-4.md.posted: true
+- issue-4.debrief.md: true
+- cost.txt: true
+- session of issue 1: false, another: true
+- 4 old deps variants
+- nikaia-0000000000000001: false
+- nikaia-0000000000000001.d: false
+- nikaia-0000000000000002: false
+- nikaia-00000000000000a3: true
+- libfoo-00000000000000b1.rlib: false
+- libfoo-00000000000000b2.rlib: true
+- libfoo-00000000000000b2.rmeta: true
+- libbar-00000000000000c1.rlib: true
+- plain: true
+timed out after 300 s
+
+--- program "target_has_answers_each_named_level_at_build_time" (tests/target_has_answers_each_named_level_at_build_time.nika)
+standard output (- expected, + printed):
+  …
+  x86-64-v2: crc32c true, bmi2 false, avx2 false, byte lookup true
+  x86-64-v3: crc32c true, bmi2 true, avx2 true, byte lookup true
+- x86-64-v4: crc32c true, bmi2 true, avx2 true, byte lookup true
+timed out after 300 s
+
+--- program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika)
+standard output (- expected, + printed):
++ build: exit 101
++    Compiling nikaia-std v0.1.0 (/home/user/Nikaia/crates/nikaia-std)
++ error: could not compile `nikaia-std` (lib) due to 15 previous errors
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:18 (no Nikaia source maps to this)
++    = note: rustc output: unresolved import `sockets::Socket`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:56 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `socket` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:62 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `bind` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:68 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `listen` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:74 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `connect` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:80 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `accept` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:86 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `read` in crate `sockets`
++    = note: consider importing one of these functions
++    = note: if you import `read`, refer to it directly
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:93 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `read` in crate `sockets`
++    = note: consider importing one of these functions
++    = note: if you import `read`, refer to it directly
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:107 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `write` in crate `sockets`
++    = note: consider importing one of these functions
++    = note: if you import `write`, refer to it directly
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:119 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `shutdown` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:124 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `close` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:129 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `local_address` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:136 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `peer_address` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:144 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `pending_error` in crate `sockets`
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ error[NK1343]: internal compiler error
++   --> /root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_exports_its_entry_points/nikaia-scratch-15179-0-468862103/target/nikaia/gen:149 (no Nikaia source maps to this)
++    = note: rustc output: cannot find function `resolve` in crate `sockets`
++    = note: function `crate::fs::resolve` exists but is inaccessible
++    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
++ 
+- build: exit 0
+- library: DIR/target/nikaia/c-library/vcfcheck.wasm
+- imports: 0
+- exports: memory vcfcheck_alloc vcfcheck_count_lines vcfcheck_free vcfcheck_greet vcfcheck_init vcfcheck_last_error vcfcheck_shutdown
+- init: 0
+- count_lines: status 0, value 3
+- greet: status 0, value Hello, Ren
+- alloc of 0 bytes is a pointer: true
+- shutdown: 0
+- header written: false
+
+test result: FAILED. 835 passed; 6 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+a3bb8372c tests: six programs written from develop's side still had len() on text (NK1383); write !exe.is_empty() and !absent.is_empty()
+32ebb6ad0 Merge origin/develop into the priority lane: tools/kani.nika takes develop's once-per-run limit line with !out.is_empty() (NK1383), lowered files re-lowered
+366dc647a tests: a first build starts Cargo twice, the `cargo tree` of std's dependencies (ADR-002 D7) and the build; re-record the two Cargo counts
+be4443255 Fix kani_mode_runs_a_contracted_loop_in_a_closure: text length through its unit (NK1383)
+15a37dd81 Merge origin/develop into the priority lane: emit_stmt.nika takes develop's Kani loop closure with written.bytes.len() (NK1383), lowered files re-lowered
+4403fcebb ledgers: regenerate for the tree under test
+d24d618fa tests: two programs develop added write !exe.is_empty() for text, as the NK1383 error asks
+2d9535a06 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2a362ce71 tools/kani.nika: the len() on text the NK1383 sweep missed is written is_empty(), so the Kani driver builds again
+6a7aa2b86 tests: the programs that test current_exe's path write !exe.is_empty() and self.s.bytes.len() as the NK1383 error asks
+d541412b3 ledgers: regenerate for the tree under test
+5c878c4cb Merge origin/develop into the priority lane: the small-copy self tests take develop's merged form with the NK1383 sweep applied, lowered files re-lowered
+97cc9606f Merge origin/develop into the priority lane: emit_out.nika takes develop's guarded stub splice, lowered files re-lowered
+2b95b5ac9 tests: the rejected-loop-guess test's second build walks afresh, so it asks the book (ADR-prover-loops-v1 D19 keeps walks outside CI)
+12e179848 tests: three programs the NK1383 sweep left red write x.bytes.len() for text in the programs they write into a scratch project
+41a08fdef tests: six more programs write x.bytes.len() for the length of text, as the NK1383 error asks
+b64d445e0 tests: the programs fifteen tests write into a scratch project name x.bytes.len() for text, as the NK1383 error asks
+7e4794f54 tests: the bounds expectation of the recursion-cycle callee test names first.bytes.len() as the NK1383 sweep wrote it
+fb9727479 tests: nine bounds expectations name x.bytes.len() as the NK1383 sweep wrote it
+436eacd64 tests: the bounds expectation of the tuple-part test names name.bytes.len() as the NK1383 sweep wrote it
+534820d70 ledgers: regenerate for the tree under test
+84033f7d3 Merge origin/develop into the priority lane: lowered files re-lowered, the len() on text develop added in traits.nika written as is_empty() (NK1383)
+b4831e6a8 std::net over net::raw, one system call per primitive with the sockaddr built from net::IpAddr; listen and connect resolve and connect in Nikaia, and connect gives the thread up (ADR-net-syscalls-v1, ADR-platform-layer-v1)
+57e7118da compiler: a throw that ends a function returning T? takes no Some, so it builds (was Some(return Err(…)), NK1343)
+12390caa5 compiler: a for over a plain Array[T] parameter binds T, read out of the view where it copies
+a66f6929a Make NK1383 an error: len() on text is refused, and sweep the len() on text left in the repository
+0fb09b092 website: the home page thanks Ren, Ace and Lumen of Silicon Scaffolding, sammytse86, the project's financial supporters and the people who are there for the owner, from a list a later carousel reads
+955d04a65 ADR-byte-lines-v1: a call with only options has no ';' (io::byte_lines(line_cap: n)); the declaration keeps it. Reported by Ace of Silicon Scaffolding
+1ed77144a ADR-net-syscalls-v1: std::net is Nikaia over one system call per primitive, the sockaddr built inside the primitive from net::IpAddr (owner, 2026-12-19, option B); build filed as #4136
+
+Briefs and reports of this batch (docs/briefs/priority/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md
+/home/user/Nikaia/docs/briefs/priority/issue-4136.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
+docs/briefs/priority/qa/qa-task.md
+docs/briefs/priority/qa/qa-task.md.report.md
