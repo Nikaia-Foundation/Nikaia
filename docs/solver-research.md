@@ -731,3 +731,22 @@ is what a conflict learns, not what it costs. On termination-analysis
 of that run to 30,000 conflicts; the whole read and setup takes 0.3 s
 natively) and gathers no XOR: it keys each clause by text in two
 `BTreeMap[String, u32]`.
+
+**One watch list per literal, binary clauses first (#4442).** Measured
+2026-12-20 on a49feede3 the same way (the rod rebuilt by `solver.nika --
+build` with the pinned compiler, `--stats xor:budget=30000`, callgrind
+`--branch-sim=yes`): `watch_clause` and `watch_blocker` became one list of
+`SvWatch { clause, blocker }` per literal (one load per entry, no clone in
+the lowered `propagate_clauses`), and binary clauses a list of their own,
+walked first with no arena read. The search order changes with it, so the
+propagations to 30,000 conflicts differ from the table above.
+
+| file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 11.71 G | 22,460,327 | 522 (575) | 51.9 % | 271 (332) | 41.6 % |
+| hardware-verification | 12.93 G | 22,415,415 | 577 (649) | 51.2 % | 295 (373) | 40.2 % |
+| termination-analysis | 7.45 G | 10,955,664 | 680 (772) | 55.2 % | 375 (469) | 27.3 % |
+
+Clause propagation per propagated literal falls by 18 %, 21 % and 20 %,
+and is now below kissat's on bitvector (302) and termination-analysis
+(483); on hardware-verification it is still 1.6 times kissat's 180.
