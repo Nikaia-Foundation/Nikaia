@@ -1,0 +1,23 @@
+// **A harness through a crossing lock's door finishes in Kani** (#4284,
+// ADR-proof-kani-v1 D4 amendment 4): `made` is public, so its result stays
+// atomic (ADR-037 D7's floor), an `Arc<lock::Crossing<_>>`, and its index
+// reads are proved, so `nikaia test --kani` writes it a harness, which
+// stores through `set`. Kani makes the `Crossing` one heap object of 512
+// bytes, its block among them. Under CBMC's default of 64 tracked elements
+// the fields of that object read back as anything, the mutex looked
+// contended, and the harness did not end in 420 s. The Kani run passes a
+// limit of 1024, and `nikaia run tools/kani.nika --
+// a_crossing_shared_value_is_verified_by_kani` proves it.
+pub fn made(xs: Vec[i64]) -> SharedMut[(i64, i64)] sync {
+	let s = SharedMut((0, 0))
+	if xs.len() > 1 {
+		s.set((xs[0], xs[1]))
+	}
+	return s
+}
+
+fn main() throws {
+	let some = made([4, 5])
+	let none = made([])
+	println(f"{some.get().0} {some.get().1} {none.get().0}")
+}
