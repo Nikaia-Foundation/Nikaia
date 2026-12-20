@@ -40,6 +40,6 @@ fn main() throws {
     println(fs::exists(f"{k}/x", fs::Root::Anywhere))
     println(fs::exists(k + "/x", fs::Root::Anywhere))
     if cli::args().nth(5) != null {
-        process::run(kept, [])
+        process::command(kept, []).run()
     }
 }

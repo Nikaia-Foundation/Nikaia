@@ -75,7 +75,7 @@ fn main() throws {
 		tmp,
 		"fn main() throws {\n\tprintln(G::run(\"ab\"))\n}\n\ngrammar G {\n\tentry rule run -> String = w:Run -> { w }\n\trule Run -> String = w:text((x:any if(x != ';'))+) -> { w.clone() }\n}\n",
 	)
-	let lowered = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+	let lowered = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
 	if !lowered.stdout.contains("Lowered p.nika") {
 		println(lowered.stderr)
 	}

@@ -39,6 +39,6 @@ fn main() throws {
     grown(other)
     println(other)
     if cli::args().nth(5) != null {
-        process::run("ls", ["--", dir, other])
+        process::command("ls", ["--", dir, other]).run()
     }
 }

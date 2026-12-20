@@ -38,41 +38,37 @@ fn ring() -> String {
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"ring\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, ring())
-	let refused = process::run(
+	let refused = process::command(
 		nikaia,
-		["build"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["build"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"build: exit {refused.code}")
 	println(said(refused.stderr))
-	let bounds = process::run(
+	let bounds = process::command(
 		nikaia,
-		["check", "--bounds", "src/main.nika"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "--bounds", "src/main.nika"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	for line in bounds.stdout.lines() {
 		if line.contains("self.slots[3]") {
 			println(line.trim())
 		}
 	}
-	let asserts = process::run(
+	let asserts = process::command(
 		nikaia,
-		["check", "--asserts", "src/main.nika"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "--asserts", "src/main.nika"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	for line in asserts.stdout.lines() {
 		if line.contains("method that changes it") {
 			println(line.trim())
 		}
 	}
-	let warned = process::run(
+	let warned = process::command(
 		nikaia,
-		["run", "--unproved-claims=warn"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["run", "--unproved-claims=warn"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	println(f"warn: exit {warned.code}")
 	print(warned.stdout)
 	println(said(warned.stderr))

@@ -17,6 +17,6 @@ fn first() -> String {
 fn main() throws {
 	let b = e()
 	let v = [b]
-	print(process::run("echo", v).stdout)
+	print(process::command("echo", v).run().stdout)
 	println(first())
 }

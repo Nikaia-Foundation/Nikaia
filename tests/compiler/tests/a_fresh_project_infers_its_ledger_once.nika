@@ -21,25 +21,19 @@ fn toolchain() -> String throws {
 
 // The ledgers inferred since the last call, and the trace emptied.
 fn inferred(trace: ref fs::Root) -> String throws {
-	let said = process::run(
+	let said = process::command(
 		"sh",
 		["-c", f"grep ' ledger inferred' {trace.path().to_text()} | sort; rm -f {trace.path().to_text()}"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	if said.is_empty() { return "none inferred" }
 	return said.replace("\n", ", ")
 }
 
 fn build(nikaia: String, p: String, cache: ref fs::Root, trace: ref fs::Root) -> i64 throws {
-	let built = process::run(
+	let built = process::command(
 		nikaia,
-		["build"]; dir: p.clone(),
-		env: [
-			("RUST_BACKTRACE", "0"),
-			("CARGO_TERM_COLOR", "never"),
-			("NIKAIA_CACHE_DIR", cache.path().to_text()),
-			("NIKAIA_WRAPPER_TRACE", trace.path().to_text()),
-		],
-	)
+		["build"],
+	).dir(p).env("RUST_BACKTRACE", "0").env("CARGO_TERM_COLOR", "never").env("NIKAIA_CACHE_DIR", cache.path().to_text()).env("NIKAIA_WRAPPER_TRACE", trace.path().to_text()).run()
 	if built.code != 0 {
 		eprintln(built.stderr)
 	}
@@ -51,7 +45,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	let cache = tmp.join("cache")
 	let trace = tmp.join("trace")
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
 	fs::write(
 		"app/nikaia.toml",
 		tmp,
@@ -68,7 +62,7 @@ fn main() throws {
 	println(f"fresh: built {first}, nikaia.proofs written {proofs}: {inferred(trace)}")
 	// Cargo's record of a fresh crate dropped: the wrapper lowers the crate
 	// again, and the cache answers.
-	process::run("sh", ["-c", "find target -name cargo-fresh -delete"]; dir: app.path().to_text())
+	process::command("sh", ["-c", "find target -name cargo-fresh -delete"]).dir(app.path().to_text()).run()
 	let again = build(nikaia, app.path().to_text(), cache, trace)
 	println(f"wrapper again: built {again}: {inferred(trace)}")
 }

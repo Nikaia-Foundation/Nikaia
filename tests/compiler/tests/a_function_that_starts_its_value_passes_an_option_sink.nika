@@ -21,7 +21,7 @@ fn said(nikaia: String, label: String, manifest: String, body: String, rest: Str
     fs::write("src/main.nika", root, f"use std::fs\nuse std::io\nuse std::process\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n{rest}")
     let mut args = verb.clone()
     args.push("src/main.nika")
-    let out = process::run(nikaia, args; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, args).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"-- {label}")
     println(f"exit {out.code}")
     let mut listing = false
@@ -43,11 +43,11 @@ fn main() throws {
     let abs = "\nfn abs(given: String) -> String throws {\n    let cwd = fs::canonical(\".\", fs::Root::Dir(\".\")).display()\n    return fs::Root::Dir(cwd).join(given).path().to_text()\n}\n\nfn waiter(sha: String, kind: String) -> String throws {\n    return abs(\"target/x\") + f\"/wait-{sha}.{kind}\"\n}\n"
     let tag = "\nfn tag(s: String) -> String {\n    return \"./\" + s\n}\n"
     let ext = "\nfn ext(s: String) -> String {\n    return s + \".txt\"\n}\n"
-    said(nikaia, "a root path under a clean directory", "", "    process::run(\"rm\", [\"-f\", waiter(name, \"pid\")])\n", abs, check)
-    said(nikaia, "a literal piece first", "", "    process::run(\"rm\", [tag(name)])\n", tag, check)
-    said(nikaia, "bound to a name first", "", "    let file = tag(name)\n    process::run(\"rm\", [file])\n", tag, check)
-    said(nikaia, "the parameter first", "", "    process::run(\"rm\", [ext(name)])\n", ext, check)
-    said(nikaia, "the parameter first, given a literal piece first", "", "    process::run(\"rm\", [ext(\"./\" + name)])\n", ext, check)
-    said(nikaia, "a value from outside first", "", "    process::run(\"rm\", [line() + \".txt\"])\n", "\nfn line() -> String throws {\n    return io::read_line() ?? \"\"\n}\n", check)
-    said(nikaia, "the parameter first in one value", "", "    process::run(\"rm\", [pick(name, true)])\n", "\nfn pick(s: String, plain: bool) -> String {\n    if plain {\n        return \"./x\"\n    }\n    return s\n}\n", check)
+    said(nikaia, "a root path under a clean directory", "", "    process::command(\"rm\", [\"-f\", waiter(name, \"pid\")]).run()\n", abs, check)
+    said(nikaia, "a literal piece first", "", "    process::command(\"rm\", [tag(name)]).run()\n", tag, check)
+    said(nikaia, "bound to a name first", "", "    let file = tag(name)\n    process::command(\"rm\", [file]).run()\n", tag, check)
+    said(nikaia, "the parameter first", "", "    process::command(\"rm\", [ext(name)]).run()\n", ext, check)
+    said(nikaia, "the parameter first, given a literal piece first", "", "    process::command(\"rm\", [ext(\"./\" + name)]).run()\n", ext, check)
+    said(nikaia, "a value from outside first", "", "    process::command(\"rm\", [line() + \".txt\"]).run()\n", "\nfn line() -> String throws {\n    return io::read_line() ?? \"\"\n}\n", check)
+    said(nikaia, "the parameter first in one value", "", "    process::command(\"rm\", [pick(name, true)]).run()\n", "\nfn pick(s: String, plain: bool) -> String {\n    if plain {\n        return \"./x\"\n    }\n    return s\n}\n", check)
 }

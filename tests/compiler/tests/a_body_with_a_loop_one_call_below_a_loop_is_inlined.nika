@@ -17,17 +17,17 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let dir = f"{tmp.path().to_text()}/p"
-    process::run("mkdir", ["-p", f"{dir}/src"])
+    process::command("mkdir", ["-p", f"{dir}/src"]).run()
     fs::write("p/nikaia.toml", tmp, "[package]\nname = \"map\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = 3\ncodegen-units = 1\nincremental = false\n")
     fs::write("p/src/main.nika", tmp, "struct Table {\n	slots: Vec[i64],\n}\n\nimpl Table {\n	fn probe(ref self, key: i64) -> i64 {\n		let mut at = key & 63\n		while true {\n			for k in 0..<2 {\n				if self.slots[(at + k) & 63] == key {\n					return (at + k) & 63\n				}\n			}\n			if self.slots[at & 63] == 0 {\n				return self.settle(at)\n			}\n			at = (at + 1) & 63\n		}\n	}\n\n	fn settle(ref self, at: i64) -> i64 {\n		return at & 63\n	}\n\n	fn scan(ref self, key: i64) -> i64 {\n		let mut n = 0\n		for s in self.slots {\n			if s == key {\n				n += 1\n			}\n		}\n		return n\n	}\n\n	fn add(ref mut self, key: i64) {\n		let at = self.probe(key)\n		if self.scan(key) + self.scan(key) > 2 {\n			return\n		}\n		self.slots[at & 63] = key\n	}\n}\n\nfn main() throws {\n	let mut t = Table { slots: [] }\n	for _ in 0..<64 {\n		t.slots.push(0)\n	}\n	for i in 0..<1000 {\n		t.add(i % 7 + 1)\n	}\n	let mut total = 0\n	for s in t.slots {\n		total += s\n	}\n	println(total)\n}\n")
-    let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: dir)
+    let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
     if built.code != 0 {
         println(built.stdout)
     }
-    let ran = process::run(f"{dir}/target/nikaia/bin/map", [])
+    let ran = process::command(f"{dir}/target/nikaia/bin/map", []).run()
     print(ran.stdout)
     for name in ["probe", "settle", "scan", "add"] {
-        let line = process::run("sh", ["-c", f"grep -B1 'fn {name}(' {dir}/target/nikaia/gen/map/map.rs | grep -c 'inline(always)'"])
+        let line = process::command("sh", ["-c", f"grep -B1 'fn {name}(' {dir}/target/nikaia/gen/map/map.rs | grep -c 'inline(always)'"]).run()
         println(f"{name} written inline(always): {line.stdout.trim()}")
     }
 }

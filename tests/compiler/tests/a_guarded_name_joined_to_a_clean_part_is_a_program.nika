@@ -12,13 +12,13 @@ use std::process
 fn main() throws {
     let raw = cli::args().nth(1) ?? "abc"
     if cli::args().nth(5) != null {
-        process::run(f"/r/{raw}/x", [])
+        process::command(f"/r/{raw}/x", []).run()
     }
     let k = raw.clone()
     return if !path::is_component(k)
     if cli::args().nth(5) != null {
-        process::run(f"/r/{k}/x", [])
-        process::run(k, [])
+        process::command(f"/r/{k}/x", []).run()
+        process::command(k, []).run()
     }
     println(f"guarded {k}")
 }

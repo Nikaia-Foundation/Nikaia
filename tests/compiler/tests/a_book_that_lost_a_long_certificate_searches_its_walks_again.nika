@@ -27,7 +27,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let dir = tmp.join("crates/nikaia-compiler/src")
-	process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
+	process::command("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"]).run()
 	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
 	fs::write(
 		"lsp.nika",
@@ -42,6 +42,6 @@ fn main() throws {
 		"N=$1; T=$2; D=$T/crates/nikaia-compiler/src\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh one)\"\nP=$(grep -c ' proved @$' $D/nikaia.proofs)\nif [ $P -gt 0 ]; then echo \"a line points to a side file: yes\"; else echo \"a line points to a side file: no\"; fi\nrm -rf $D/nikaia.proofs.d\necho \"the side file gone: $(low lost two)\"\nif [ $(ls $D/nikaia.proofs.d | wc -l) -eq $P ]; then echo \"written again: each\"; else echo \"written again: not each\"; fi\n",
 	)
 	let root = tmp.path().to_text()
-	let out = process::run("sh", [f"{root}/lost.sh", nikaia, root.clone()]; dir: root)
+	let out = process::command("sh", [f"{root}/lost.sh", nikaia, root.clone()]).dir(root).run()
 	print(out.stdout)
 }
