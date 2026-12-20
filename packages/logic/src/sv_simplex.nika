@@ -4684,7 +4684,7 @@ test "real scripts are answered with rational models and checked proofs" {
 }
 
 test "a split and a rounding are accepted on an integer row and refused on a real one" {
-	// The report is `sv_check_test_report` of `sv_check.nika`'s tests.
+	// The report is `sv_check_test_report` of `sv_check_tests.nika`.
 	let mut out: String = ""
 	out = out
 		+ sv_check_test_report(
