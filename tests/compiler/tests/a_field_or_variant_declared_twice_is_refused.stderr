@@ -1,0 +1,25 @@
+error[NK1315]: `P.a` is declared twice.
+  --> tests/a_field_or_variant_declared_twice_is_refused.nika:3:2
+   |
+ 3 | 	a: String,
+   |  ^^^^^^^^^
+   |
+   = note: Each field is declared once; a literal or a read could not tell which of the two is meant.
+   = help: Remove one of the two `a`, or give one another name.
+error[NK1315]: `Shape::Move.x` is declared twice.
+  --> tests/a_field_or_variant_declared_twice_is_refused.nika:8:17
+   |
+ 8 | 	Move { x: i64, x: i64 },
+   |                 ^^^^^^
+   |
+   = note: Each field is declared once; a literal or a read could not tell which of the two is meant.
+   = help: Remove one of the two `x`, or give one another name.
+error[NK1317]: `Shape::Dot` is declared twice.
+  --> tests/a_field_or_variant_declared_twice_is_refused.nika:9:2
+   |
+ 9 | 	Dot,
+   |  ^^^
+   |
+   = note: Each variant of an enum is declared once; a value or a `match` arm could not tell which of the two is meant.
+   = help: Remove one of the two `Dot`, or give one another name.
+3 type errors
