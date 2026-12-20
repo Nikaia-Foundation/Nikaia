@@ -105,14 +105,18 @@ by the grammar, as `words:` is (ADR-grammar-input-v1 D10), and it changes how
 the grammar is compiled, not what the rules match. The compiler builds one copy
 of the grammar for every combination of build options and input kind
 (ADR-grammar-input-v1 D1) that some call uses; a combination no call uses is
-not built. The ledger names the copies each call reaches.
+not built. Copies whose parsers are the same are one: where a build option
+changes only how the input is read or how an error is told, as `positions:`
+does (D3), the copies share the parser and differ in that setting alone. The
+ledger names the copies each call reaches.
 
 ### D2 — A build option given a run-time value builds every copy it can name and chooses once per call.
 
 A value known while building (a literal, a `comptime` value, a constant)
 builds that copy only. A value known only at run time builds the copy of each
 value the option can take and enters the one the value names: one branch at
-the call, none inside the parse. A program that wants exact lines in its
+the call, none inside the parse; where the copies share their parser (D1),
+that branch is the setting handed to it, and no second parser is built. A program that wants exact lines in its
 editor and speed in its batch run writes one call.
 
 ### D3 — `positions:` chooses what an error's position says.
@@ -123,8 +127,8 @@ the byte offset of the error from the start of the input, the column within
 the line and the line's text, as much of it as the stream still holds, and no
 line number; the copy keeps no count of newlines. The two copies match the
 same input the same way, yield the same items and fail on the same input; only
-the message of a `ParseError` differs. `Positions` is an enum of `std`'s grammar
-module, beside `InternerContext`.
+the message of a `ParseError` differs. `Positions` is
+`winnow_grammar::Positions`, beside `winnow_grammar::InternerContext`.
 
 ### D4 — The option means the same over every input.
 
@@ -136,7 +140,7 @@ handed.
 ### D5 — A grammar may not declare an option named as a build option.
 
 An entry or rule option named `positions` or `words` is refused where it is
-declared, with an `NK` code taken when this is built: the call could not tell
+declared (`NK1410`): the call could not tell
 which one it sets. Build options added later are refused the same way, and
 adding one renames no option a grammar already has: the compiler checks the
 packages it builds before taking a name.
@@ -145,13 +149,14 @@ packages it builds before taking a name.
 
 * A grammar's author writes no switch and decides nothing about the caller's
   trade; a caller who wants speed names it at the call.
-* A program that uses both values of an option has two copies of the
-  grammar's parser in its binary: code size for the choice, the cost this
-  record accepts.
-* The engine gets a build switch for the line count (winnow-grammar's
-  `Reading`, a field per build option, read where the generated parser is
-  built); a Rust user of a `rust-library` grammar sets the same field.
-* Part II 10.8 gains the build options beside `words:`.
+* A program that uses both values of an option whose copies differ in their
+  parser has both parsers in its binary: code size for the choice, the cost
+  this record accepts. `positions:` costs none (D1).
+* The engine gets a switch for the line count (winnow-grammar's
+  `ParseContext::positions`, a field per build option, read only where a
+  stream drops bytes, so a stream that drops none pays no instruction for
+  it); a Rust user of a `rust-library` grammar sets the same field.
+* Part II 10.6 gains the build options beside `words:`.
 
 ## 6. What this does not decide
 
