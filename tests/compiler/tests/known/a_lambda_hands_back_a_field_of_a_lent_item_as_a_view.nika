@@ -1,0 +1,41 @@
+// Known defect: a `map` closure that projects a field of a lent element into `Vec[ref P]` is refused (#4365)
+//
+// A closure's result may be a view of what its parameter views, as a named
+// function's `-> ref P` from a `ref` parameter (supervisor decision on #4365,
+// 2026-12-20; Part II: a field of a view is a view). Where the `let` asks for
+// views, `fn(u) { return u.p }` over a lent `u` hands back `ref P`.
+
+struct P {
+	name: String
+}
+
+struct U {
+	p: P,
+	k: i64
+}
+
+fn make(s: String) -> U {
+	let mut n = String()
+	n.push_str(s)
+	return U { p: P { name: n }, k: 1 }
+}
+
+fn main() throws {
+	let mut us: Vec[U] = []
+	us.push(make("a"))
+	us.push(make("b"))
+	let all: Vec[ref U] = us.iter().collect()
+	// A `return` of the field, over a list of views.
+	let ps: Vec[ref P] = all.iter().map(fn(u) { return u.p }).collect()
+	for p in ps {
+		println(p.name)
+	}
+	// The field as the last value, over the owned list's items.
+	let qs: Vec[ref P] = us.iter().map(fn(u) { u.p }).collect()
+	for q in qs {
+		println(q.name)
+	}
+	// A filter in the chain is asked nothing of its own.
+	let rs: Vec[ref P] = us.iter().filter(fn(u) { u.k > 0 }).map(fn(u) { u.p }).collect()
+	println(rs.len())
+}
