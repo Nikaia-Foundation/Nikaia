@@ -178,7 +178,8 @@ pub fn verdict(earlier: ref Operation, later: ref Operation) -> Verdict {
 
 /// **Whether two tasks may run at the same time** (ADR-async-v7 D7), and why
 /// not: [`verdict`], but a pair of writes that may come in any order is no
-/// meeting (ADR-races-v1 D1-D4, `Reached::in_any_order`).
+/// meeting (ADR-races-v1 D1-D4, `Reached::in_any_order`), nor a write beside
+/// a `wait_until` (ADR-281 D39, `Reached::waits_beside`).
 pub fn verdict_beside(
 	earlier: ref Operation,
 	later: ref Operation,
@@ -193,7 +194,7 @@ pub fn verdict_beside(
 	}
 	for a in earlier.reaches {
 		for b in later.reaches {
-			if a.conflicts_with(b) && !open_order(a, b, levels) {
+			if a.conflicts_with(b) && !a.waits_beside(b) && !open_order(a, b, levels) {
 				return conflict(a, b)
 			}
 		}
@@ -204,11 +205,15 @@ pub fn verdict_beside(
 /// **What was decided for two reached resources beside each other**
 /// (ADR-races-v1 D6): `null` where they do not meet, `refused` where they
 /// meet and the order matters, else the reason the order is open -
-/// `allowed: whole lines`, `allowed: commuting` or `allowed: marked`
-/// (`SharedMut::any_order`). `nikaia build --races` lists each.
+/// `allowed: whole lines`, `allowed: commuting`, `allowed: marked`
+/// (`SharedMut::any_order`) or `allowed: waits` (a `wait_until`, ADR-281
+/// D39). `nikaia build --races` lists each.
 pub fn meeting_status(a: ref Reached, b: ref Reached, levels: ref Vec[String]) -> String? {
 	if !a.conflicts_with(b) {
 		return null
+	}
+	if a.waits_beside(b) {
+		return "allowed: waits"
 	}
 	if !open_order(a, b, levels) {
 		return "refused"

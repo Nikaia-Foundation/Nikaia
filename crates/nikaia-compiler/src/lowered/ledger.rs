@@ -623,8 +623,8 @@ pub fn touch_of(written: &str) -> Result<Touch, nikaia_std::error::Thrown<Refuse
     let said = slice(&c, unsafe { nikaia_std::proven::add::<i64>(space, 1) }, c.len() as i64);
     let access = said.trim();
     let mut write = false;
-    let how: String = if access == "line" || access == "add" || access == "max" || access == "min" || access == "insert" { nikaia_std::block::Text::from(access.to_string()) } else { String::from("") };
-    if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
+    let mut how: String = if access == "line" || access == "add" || access == "max" || access == "min" || access == "insert" { nikaia_std::block::Text::from(access.to_string()) } else { String::from("") };
+    if access == "wait" { how = String::from("wait"); } else if access == "write" || !how.is_empty() { write = true; } else if access != "read" { return Err(nikaia_std::error::throwing(Refused::Because(format!("a touch is `read`, `wait`, `write`, `line`, `add`, `max`, `min` or `insert`, not `{}` (in `{}`)", access, whole)), &"touch_of")); }
     let before = slice(&c, 0, space);
     let resource = before.trim();
     let r: Vec<scalar> = nikaia_std::list::scalars(resource.chars());

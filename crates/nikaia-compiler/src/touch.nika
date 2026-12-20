@@ -34,7 +34,8 @@ pub struct Reached {
 	/// **How it writes, where two such writes may run in any order**
 	/// (ADR-races-v1 D1-D4): `line` for whole lines, `add`, `max`, `min` or
 	/// `insert` for an update of one commuting family, `any_order` for a
-	/// door on a `SharedMut::any_order` value; empty for any other access.
+	/// door on a `SharedMut::any_order` value; `wait` for the read of a
+	/// `wait_until` (ADR-281 D39); empty for any other access.
 	pub how: String,
 }
 
@@ -74,6 +75,15 @@ impl Reached {
 			&& !self.how.is_empty()
 			&& self.how == other.how
 			&& self.kind == other.kind
+	}
+
+	/// **Whether one of the two is a `wait_until` on a lock** (ADR-281 D39):
+	/// it holds no lock while it waits and returns once its test holds, so a
+	/// task that writes the lock beside it is what it waits for, not a race.
+	/// Only tasks ask it, as [`in_any_order`]: in one line the order stays.
+	pub fn waits_beside(ref self, other: ref Reached) -> bool {
+		return (self.kind == "lock" && !self.write && self.how == "wait")
+			|| (other.kind == "lock" && !other.write && other.how == "wait")
 	}
 }
 
@@ -1172,6 +1182,9 @@ fn door_at(
 					let held = doors.held[on]?.clone() ?? ""
 					let how: String = if door == "update" && args.len() == 1 && !held.is_empty() {
 						check_walks_update_family(args[0], held, names)
+					} else if door == "wait_until" {
+						// A wait, not a plain read (ADR-281 D39).
+						"wait"
 					} else {
 						""
 					}
