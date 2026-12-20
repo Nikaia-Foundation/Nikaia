@@ -30,6 +30,11 @@
 // congruence on a real column; Fourier-Motzkin answers it *unknown*
 // (theory). Its model is rationals, checked by `sv_real_model_holds`, as
 // `lg_verify_model` reads only integers.
+//
+// Bits (ADR-solver-bv-v1 D2): an atom over a column `|sv!|p:...` is a
+// definition of `sv_cnf.nika`, which no theory sees; on `sat` each such
+// column's value, 0 or 1, is the one its atom's SAT value gives
+// (`sv_smt_bits`), written into the model the facts are checked on.
 
 use std::collections
 
@@ -785,12 +790,32 @@ fn sv_smt_engine_set(
 	reals: ref collections::BTreeSet[String],
 	settings: String,
 ) -> SvEngineRun? {
+	let none: Vec[SvUfTerm] = []
+	let unames: collections::BTreeSet[String] = collections::BTreeSet()
+	return sv_smt_engine_euf(arena, facts, goal, budget, theory, reals, settings, none, unames)
+}
+
+/// `sv_smt_engine_set` with the applications `apps` of uninterpreted
+/// functions and the columns `unames` of declared sorts the reader wrote
+/// (`SvSorts`): with any, the search alone runs, the e-graph theory around
+/// the arithmetic (ADR-solver-euf-v1 D3).
+fn sv_smt_engine_euf(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+	theory: String,
+	reals: ref collections::BTreeSet[String],
+	settings: String,
+	apps: ref Vec[SvUfTerm],
+	unames: ref collections::BTreeSet[String],
+) -> SvEngineRun? {
 	let mut base = sv_params()
 	if !sv_params_set_all(base, settings.clone()) {
 		return null
 	}
 	let mut why = lg_why()
-	let read = sv_cnf_sorted(arena, facts, goal, reals, why)
+	let read = sv_cnf_euf(arena, facts, goal, reals, apps, unames, why)
 	if read == null {
 		return sv_engine_unknown(why.unknown.clone(), 0)
 	}
@@ -799,6 +824,10 @@ fn sv_smt_engine_set(
 	sv_params_set_all(p, settings)
 	if theory != "both" {
 		p.theory = theory
+	}
+	if cnf.query.apps.len() > 0 {
+		p.stages = "search"
+		p.walk_after = false
 	}
 	return sv_strategy_run(arena, facts, goal, budget, cnf, p)
 }
@@ -822,6 +851,13 @@ fn sv_smt_search_cnf(
 	if real && theory == "fm" {
 		return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
 	}
+	// Uninterpreted functions go to the e-graph theory `SvUf` around the
+	// arithmetic (ADR-solver-euf-v1 D3); the fast paths and the
+	// preprocessing, which know no function, stay off.
+	let apps = cnf.query.apps.len() > 0
+	if apps && real {
+		return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+	}
 	let mut book = sv_book(cnf.query) ?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	book.log.limit = p.steps
 	let mut ids: Vec[u32] = []
@@ -830,7 +866,7 @@ fn sv_smt_search_cnf(
 		ids.push(book.input(c))
 		c += 1
 	}
-	let fast = if p.fast { sv_fast(book, cnf, ids) } else { sv_fast_skip() }
+	let fast = if p.fast && !apps { sv_fast(book, cnf, ids) } else { sv_fast_skip() }
 	match fast.end {
 		SvFastEnd::Unsat => return SvEngineRun {
 			driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
@@ -850,7 +886,7 @@ fn sv_smt_search_cnf(
 		},
 		SvFastEnd::Skip => {},
 	}
-	let pre = if p.pre { sv_pre(book, cnf, ids) } else { sv_pre_none() }
+	let pre = if p.pre && !apps { sv_pre(book, cnf, ids) } else { sv_pre_none() }
 	// An elimination stopped by the step budget leaves the rest unproved:
 	// the search would only stop at its first check (#2107).
 	if book.log.over() {
@@ -875,7 +911,9 @@ fn sv_smt_search_cnf(
 	}
 	// The equalities' reduced directions (#4019): their extensions hold
 	// throughout, the simplex splits on their columns first.
-	let lattice = if p.lattice && !real { sv_lattice(book, cnf.query) } else { sv_lattice_none() }
+	let lattice = if p.lattice && !real && !apps { sv_lattice(book, cnf.query) } else {
+		sv_lattice_none()
+	}
 	for f in lattice.facts {
 		known.push(f)
 	}
@@ -884,7 +922,7 @@ fn sv_smt_search_cnf(
 	// Not where the lattice found directions: deciding the columns' values
 	// in the SAT core leaves the directions no split (the market-split
 	// files at 10 s: 8 proved with the encoding, 12 without it, #4019).
-	let encoded = if p.encode && lattice.columns.len() == 0 {
+	let encoded = if p.encode && !apps && lattice.columns.len() == 0 {
 		sv_encode(book, cnf, p.encode_width, p.encode_per_row, p.encode_total, p.pb != "off")
 			?? return sv_engine_unknown(LgUnknown::Overflow, 0)
 	} else {
@@ -962,6 +1000,19 @@ fn sv_smt_search_cnf(
 			goal,
 			budget,
 		)
+	} else if theory == "fm" && apps {
+		sv_smt_run(sv_uf(sv_theory(cnf.names.clone()), cnf.query, cnf.names), sat,
+			theory_atom,
+			hints,
+			hint_at,
+			hinted,
+			known,
+			cnf,
+			arena,
+			facts,
+			goal,
+			budget,
+		)
 	} else if theory == "fm" {
 		sv_smt_run(sv_theory(cnf.names.clone()), sat,
 			theory_atom,
@@ -978,34 +1029,64 @@ fn sv_smt_search_cnf(
 	} else if theory == "simplex" {
 		let mut sx = sv_strategy_simplex(cnf.names.clone(), p)
 		sx.lattice = lattice.columns.clone()
-		sv_smt_run(sx, sat,
-			theory_atom,
-			hints,
-			hint_at,
-			hinted,
-			known,
-			cnf,
-			arena,
-			facts,
-			goal,
-			budget,
-		)
+		if apps {
+			sv_smt_run(sv_uf(sx, cnf.query, cnf.names), sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		} else {
+			sv_smt_run(sx, sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		}
 	} else {
 		let mut both = sv_both(cnf.names.clone())
 		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
 		both.simplex.lattice = lattice.columns.clone()
-		sv_smt_run(both, sat,
-			theory_atom,
-			hints,
-			hint_at,
-			hinted,
-			known,
-			cnf,
-			arena,
-			facts,
-			goal,
-			budget,
-		)
+		if apps {
+			sv_smt_run(sv_uf(both, cnf.query, cnf.names), sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		} else {
+			sv_smt_run(both, sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		}
 	}
 	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
 	if lattice.columns.len() > 0 {
@@ -1033,6 +1114,28 @@ fn sv_smt_pre_shown(pre: ref SvPre) -> String {
 		return ""
 	}
 	return f"pre:l{pre.lemmas.len()}f{pre.fixed}"
+}
+
+/// **The bits of a model** (ADR-solver-bv-v1 D2): the value, 0 or 1, of
+/// each column `|sv!|p:...` whose atom `k·p + c <= 0` the SAT core decided
+/// under `sat`, the one that gives the atom its truth.
+fn sv_smt_bits(cnf: ref SvCnf, sat: ref SvSat) -> collections::BTreeMap[String, i64] {
+	let mut bits: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut a = 0
+	while a < cnf.query.atoms.len() && a < cnf.definition.len() {
+		let row = cnf.query.atoms[a].row
+		if cnf.definition[a] && row.cols.len() == 1 {
+			let name = cnf.names[row.cols[0] as i64]
+			if name.starts_with("|sv!|p:") {
+				let holds = sat.holds(sv_lit(a as u32, false))
+				// Zero where `c <= 0` is the atom's truth, else one.
+				let v = if (row.constant <= 0) == holds { 0 } else { 1 }
+				bits.insert(name.clone(), v)
+			}
+		}
+		a += 1
+	}
+	return bits
 }
 
 /// The search over theory `th`, its answer as the runner reads it: a log
@@ -1115,14 +1218,20 @@ fn sv_smt_run[T: SvTh](
 			hints: log.clone(),
 		},
 		SvSmtEnd::Sat => {
+			// The bits the SAT core decided alone (ADR-solver-bv-v1 D2).
+			let bits = sv_smt_bits(cnf, s.sat)
 			if cnf.query.reals.len() == 0 {
+				let mut model = s.th.model()
+				for (name, v) in bits {
+					model.insert(name.clone(), v)
+				}
 				return SvEngineRun {
 					driven: SvDriven::Answer(lg_consistent_answer(
 						arena,
 						facts,
 						goal,
 						true,
-						s.th.model(),
+						model,
 					)),
 					work: s.spent,
 					path: "",
@@ -1131,7 +1240,10 @@ fn sv_smt_run[T: SvTh](
 					hints: log.clone(),
 				}
 			}
-			let values = s.th.real_values()
+			let mut values = s.th.real_values()
+			for (name, v) in bits {
+				values.insert(name.clone(), sv_int(v))
+			}
 			if !sv_real_model_holds(arena, facts, goal, values) {
 				let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent)
 				none.stats = stats.clone()

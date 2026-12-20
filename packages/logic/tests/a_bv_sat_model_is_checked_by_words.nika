@@ -1,0 +1,23 @@
+// Every `sat` of a bit-vector script is checked at word level
+// (ADR-solver-bv-v1 D6): the model's bits are read back into words and each
+// assertion that reads a bit-vector is evaluated on them by `sv_bv_eval`,
+// apart from the circuits. A model it refuses would be
+// `wrong (word model rejected)`, never `refuted`; an operation it does not
+// know leaves the model unchecked, `unknown (word model unchecked)`. Here
+// each model holds, through `ite`, `distinct`, `let`, `define-fun` with
+// parameters, and assertions popped.
+use logic
+
+fn line(body: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status sat)\n(declare-const x (_ BitVec 3))\n(declare-const y (_ BitVec 3))\n(declare-const b Bool)\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"ite: {line("(assert (= x (ite b #b101 #b010)))\n(assert (distinct x #b010))\n")}")
+	println(f"distinct of four: {line("(assert (distinct x y #b000 #b111))\n(assert (= y (ite b #b001 #b110)))\n")}")
+	println(f"let: {line("(assert (let ((z (ite b x y))) (and (= z #b011) (distinct x y))))\n")}")
+	println(f"define-fun: {line("(define-fun pick ((c Bool) (u (_ BitVec 3)) (v (_ BitVec 3))) (_ BitVec 3) (ite c u v))\n(assert (= (pick b x y) #b110))\n(assert (= (pick (not b) x y) #b001))\n")}")
+	println(f"popped: {line("(push 1)\n(assert (distinct x x))\n(pop 1)\n(assert (= x #b100))\n")}")
+	println(f"fm engine: {logic::sv_line_stats("(declare-const x (_ BitVec 2))\n(assert (distinct x #b00))\n(check-sat)\n", "fm", false)}")
+}

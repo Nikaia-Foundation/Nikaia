@@ -1136,7 +1136,7 @@ fn sv_sat_test_query(vars: u32, clauses: Vec[Vec[u32]]) -> SvQuery {
 		atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
 		v += 1
 	}
-	return SvQuery { atoms: atoms, clauses: clauses, columns: 0, reals: [], xors: [] }
+	return SvQuery { atoms: atoms, clauses: clauses, columns: 0, reals: [], xors: [], apps: [] }
 }
 
 fn sv_sat_test_pos(v: u32) -> u32 {
