@@ -60,7 +60,7 @@ fn a_panic_names_the_file_that_was_run() {
     let input = dir.join("stops.nika");
     std::fs::write(
         &input,
-        "use std::env\nfn main() throws {\n    let xs = [1, 2, 3]\n    let i = 7 - (env::var(\"NIKAIA_NO_SUCH_WORDS\") ?? \"\").len()\n    println(f\"{xs[i]}\")\n}\n",
+        "use std::env\nfn main() throws {\n    let xs = [1, 2, 3]\n    let i = 7 - (env::var(\"NIKAIA_NO_SUCH_WORDS\") ?? \"\").bytes.len()\n    println(f\"{xs[i]}\")\n}\n",
     )
     .expect("write the source");
     let ran = Command::new(env!("CARGO_BIN_EXE_nikaia"))
