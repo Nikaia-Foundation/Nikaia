@@ -2736,7 +2736,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let mut_view = mut_view && (!value_only || name_mut);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable;
-        let copied = (lent || lent_by_a_call || parts_of_a_lent_item) && !mut_view && name != "_" && a_copy_by_value(&element);
+        let copied = (lent || read || lent_by_a_call || parts_of_a_lent_item) && !mut_view && name != "_" && a_copy_by_value(&element);
         if copied { state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let parts_copy = match element {
             Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copy_by_value(part) || !part.is_a_view() && check_core_stmt_a_view_copies(&state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),

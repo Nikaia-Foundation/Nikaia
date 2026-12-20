@@ -759,7 +759,12 @@ fn sv_smt_engine(
 	return sv_smt_engine_sorted(arena, facts, goal, budget, theory, none)
 }
 
-/// `sv_smt_engine` where the names in `reals` are real (ADR-270 D27).
+/// `sv_smt_engine` where the names in `reals` are real (ADR-270 D27). The
+/// compiler's own questions take the pick's rules, not the strategy table
+/// (`table=false`): the table is learned on SMT-LIB QF_LIA files, and its
+/// `d-lin-small-sparse` row ran `lsp_uri_path`'s questions (a few facts
+/// with four-way disjunctions over one list's elements) past 300 s where the
+/// rules answer in 2 s.
 fn sv_smt_engine_sorted(
 	arena: ref TermArena,
 	facts: ref Vec[i64],
@@ -768,7 +773,7 @@ fn sv_smt_engine_sorted(
 	theory: String,
 	reals: ref collections::BTreeSet[String],
 ) -> SvEngineRun {
-	return sv_smt_engine_set(arena, facts, goal, budget, theory, reals, "")
+	return sv_smt_engine_set(arena, facts, goal, budget, theory, reals, "table=false")
 		?? sv_engine_unknown(LgUnknown::NoContradiction, 0)
 }
 
