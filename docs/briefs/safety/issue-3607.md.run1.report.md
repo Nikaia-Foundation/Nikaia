@@ -1,0 +1,22 @@
+Result: partial
+Files: crates/nikaia-std/src/compiler/check_grammar.nika crates/nikaia-std/src/compiler/check_state.nika crates/nikaia-std/src/compiler/comptime_driver.nika crates/nikaia-std/src/compiler/comptime_tree.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/check_grammar.rs crates/nikaia-std/src/compiler/lowered/check_state.rs crates/nikaia-std/src/compiler/lowered/comptime_driver.rs crates/nikaia-std/src/compiler/lowered/comptime_tree.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia/src/check/core.rs tests/compiler/tests/grammar_members_names_several.nika tests/compiler/tests/grammar_members_names_several.stdout
+Commit: One build-time run answers every members[..](..; name: f) of a package
+Body: grammar_member_batch gathers each distinct S::f of the package's grammars and computes them as one Vec[Vec[String?]] in one sub-program, with one turn function per element (comptime_sub_program); if the batch fails, each call falls back to its own run. Two defects met on the way are fixed here too: comptime_keeps drops test/bench items (lower-std checks std with its tests, ADR-269 D1, and the emitter refused Test), and the __NIKAIA_SITES table is now found with rfind (comptime_driver, comptime_tree gr lookup), because the compiler's own source holds that text in a literal and the table was spliced into it. Rust added: one line in check/core.rs (member_batch: None).
+Part: #3607
+Tests: grammar_members filter 12 passed and comptime filter 27 passed, --both-settings. The new grammar_members_names_several also passes on the unfixed binary (it checks the output); gdb on comptime_run::run counts 4 runs on HEAD and 1 with the fix. lower-std (toml.nika at HEAD) is clean, fixpoint verified, cargo fmt and clippy clean. The sites fix has no tests/compiler test: a single file cannot put a literal after the emitted main.
+Gate: green
+Deviation: To build (3) is not committed. With the five `; name: toml_name` calls, lower-std makes 1 batched run (1 comptime_run::run hit, about 300 s of derived inference), but rustc refuses the 9.3 MB bundle, so the calls fall back and fail too.
+Found: the compiler package built as a build-time bundle does not compile: probe = toml.nika plus `@meta::Attribute(field) pub struct TomlKey { pub value: String, }` and `fn toml_name(f: meta::Field) -> String? { return f.attribute(TomlKey)?.value ?? f.name.replace("_", "-") }`, with `; name: toml_name` added to its five members[...] calls; `nikaia lower-std` sends rustc a main.rs that it refuses with 414 errors: E0433 for unresolved `logic::` (302), `node_id::` (65) and `json::` (35) paths, E0425 for `hash::base85n_hex` and `hash::sha256_base85n` (configured out in nikaia-std/src/hash.rs:262), and E0277 `str` unsized at `let list = match version.strip_suffix("[]")`. It should compile (ADR-321 build-time values over the package). Suspected: comptime_bundle/comptime_driver write the lowered units without the module `use` lines and the std features the lowered compiler needs; cause unknown for the strip_suffix case
+Needs: #3607 To build (3) waits for the build-time bundle of the compiler package to compile (the Found above)
+Changelog: Build-time member names: one build-time run now answers every `members[..](..; name: f)` of a package, not one run per call.
+Issue: #3607 meets I1-I13; its Done when assumed the derived program of the compiler package compiles, which no run had checked
+Comment: #3607 Batching is in: one run per package and check (gdb: 4 runs down to 1 in a four-call program). toml.nika's five calls wait for the compiler package's build-time bundle to compile, because rustc refuses it with 414 errors (logic/node_id/json paths, hash functions configured out).
+Friction: each attempt at the five-call lower-std costs about 300 s of infer_package plus about 750 s cold, so the rustc failure only showed after three 20-minute runs
+Disk freed: scratch copies deleted; target/nikaia-project-tests 815M, / 10G free of 252G; no new cache entry over 100 MB
+Reviewed: 8bae95463a46fb4693fc1ce4790a3772b6fe5e9138c8274e5136afeb51bd01a8
+Pushed: local baa36ffb51f723c3dc7d336dccce8c18e0c2d80a
+Supervisor: 2026-12-13: accepted; batching is in, To build (3) waits for the compiler package's build-time bundle to compile, filed as #3689.
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDvbkNUUMs8HdjJ8ixV
+Needs: #3689
