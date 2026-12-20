@@ -4245,6 +4245,40 @@ fn check_core_stmt_text_elements(over: ref Ty) -> bool sync {
 	}
 }
 
+/// **Whether a name filled from the walked list before the `for` and read
+/// after it may view the list** (ADR-views-v5 D34, #4364): one whose type is
+/// a number, a `bool`, a `char` or a tuple, nullable or array of them holds
+/// no view, so its later read leaves the list free to be taken.
+fn check_core_stmt_viewed_after(state: ref CheckState, last: ref CheckLastWalk) -> bool sync {
+	if !last.viewed {
+		return false
+	}
+	return last.viewers.iter().any(fn(name) {
+		match state.binding(name) {
+			null => true,
+			found => !check_core_stmt_holds_no_view(found.ty),
+		}
+	})
+}
+
+/// A type made only of scalars a copy carries: no part of it can view.
+fn check_core_stmt_holds_no_view(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			if view {
+				return false
+			}
+			if name == "Array" && args.len() == 2 {
+				return check_core_stmt_holds_no_view(args[0])
+			}
+			args.is_empty() && copies_scalar_bytes(name) > 0
+		},
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { check_core_stmt_holds_no_view(part) }),
+		Ty::Nullable(inner) => check_core_stmt_holds_no_view(inner),
+		else => false,
+	}
+}
+
 /// Whether `name` is bound as the walk before the body found it: by a `let`,
 /// the head of a `for` around, or as a parameter.
 fn check_core_stmt_bound_as_walked(
@@ -4776,11 +4810,13 @@ fn check_core_stmt_for[H: CheckHost](
 					body,
 					last,
 				) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
-			} else if !last.viewed && check_core_stmt_a_name_handed_whole(world, bindings, body) {
-				// A name filled from the list before and read after keeps
-				// it lent (`es` holding `n.raw` of an earlier walk, #3811).
-				takes = check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
-			},
+			} else if !check_core_stmt_viewed_after(state, last)
+				&& check_core_stmt_a_name_handed_whole(world, bindings, body) {
+					// A name filled from the list before and read after keeps
+					// it lent (`es` holding `n.raw` of an earlier walk, #3811),
+					// unless its type holds no view (#4364).
+					takes = check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
+				},
 		}
 	}
 	if takes {

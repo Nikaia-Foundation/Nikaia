@@ -1502,6 +1502,7 @@ pub struct CheckLastWalk {
     pub node: i64,
     pub made: bool,
     pub viewed: bool,
+    pub viewers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1533,7 +1534,8 @@ pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, b
                         None => { },
                         Some(ref last) => { if !last.read {
                             let mut marked = last.clone();
-                            marked.viewed = a_list_viewed_after(words, body, at, words.resolve(word));
+                            marked.viewers = a_list_viewed_after(words, body, at, words.resolve(word));
+                            marked.viewed = !marked.viewers.is_empty();
                             out.insert(at, marked);
                         } },
                     }
@@ -1546,25 +1548,29 @@ pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, b
     }
 }
 
-pub(crate) fn a_list_viewed_after(words: &winnow_grammar::InternerContext, body: &Block, at: i64, list: &str) -> bool {
+#[inline(always)]
+pub(crate) fn a_list_viewed_after(words: &winnow_grammar::InternerContext, body: &Block, at: i64, list: &str) -> Vec<String> {
     let mut filled: collections::BTreeSet<String> = collections::BTreeSet::new();
-    nikaia_std::index::or(a_list_viewed_in(words, body, at, list, &mut filled), || false)
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    a_list_viewed_in(words, body, at, list, &mut filled, &mut read);
+    let mut out: Vec<String> = vec![];
+    out.reserve(read.iter().size_hint().0); for name in read.iter() { out.push(nikaia_std::block::Text::from(name.to_string())); }
+    out
 }
 
-pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, filled: &mut collections::BTreeSet<String>) -> Option<bool> {
+pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, filled: &mut collections::BTreeSet<String>, read: &mut collections::BTreeSet<String>) -> bool {
     let mut found = false;
     for stmt in block.stmts.iter() {
         if found {
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(&stmt.node, words, &mut named);
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { filled.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(true); }
+            for name in named.iter() { if filled.contains(nikaia_std::index::as_text(&name)) { read.insert(nikaia_std::block::Text::from(name.to_string())); } }
         } else if (stmt.span.start as i64) <= at && at < stmt.span.end as i64 {
             found = true;
-            if (stmt.span.start as i64) != at { for inner in check_visit_stmt_blocks(&stmt.node) { if nikaia_std::index::or(a_list_viewed_in(words, inner, at, list, filled), || false) { return Some(true); } } }
+            if (stmt.span.start as i64) != at { for inner in check_visit_stmt_blocks(&stmt.node) { a_list_viewed_in(words, inner, at, list, filled, read); } }
         } else { a_list_filled_by(words, &stmt.node, list, filled); }
     }
-    if found { return Some(false); }
-    None
+    found
 }
 
 #[inline(always)]
@@ -1613,7 +1619,7 @@ pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stm
     pushed > 0 && mentions == pushed
 }
 
-pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false } }
+pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false, viewers: vec![] } }
 
 pub(crate) fn check_last_walks_block(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     let mut open: Vec<CheckWalkOpen> = vec![];
@@ -1638,7 +1644,7 @@ pub(crate) fn check_last_walks_read_after(words: &winnow_grammar::InternerContex
         if (at as i64) >= from {
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(&stmt.node, words, &mut named);
-            if named.contains(nikaia_std::index::as_text(&name)) { return Some(CheckLastWalk { bound: String::from(""), read: true, round: false, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false }); }
+            if named.contains(nikaia_std::index::as_text(&name)) { return Some(CheckLastWalk { bound: String::from(""), read: true, round: false, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] }); }
         }
     } } } }
     None
@@ -1722,7 +1728,7 @@ pub(crate) fn check_last_walks_stmt(words: &winnow_grammar::InternerContext, stm
     }
 }
 
-pub(crate) fn check_last_walks_round(words: &winnow_grammar::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false } }
+pub(crate) fn check_last_walks_round(words: &winnow_grammar::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] } }
 
 pub(crate) fn check_last_walks_expr(words: &winnow_grammar::InternerContext, value: &Expr, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     match value {

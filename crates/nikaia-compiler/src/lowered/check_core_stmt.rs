@@ -2396,6 +2396,34 @@ pub(crate) fn check_core_stmt_text_elements(over: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_viewed_after(state: &CheckState, last: &CheckLastWalk) -> bool {
+    if !last.viewed { return false; }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match last.viewers.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| {
+        match state.binding(name) {
+            None => true,
+            Some(ref found) => !check_core_stmt_holds_no_view(&found.ty),
+        }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_holds_no_view(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if view { return false; }
+            if name == "Array" && args.len() == 2 { return check_core_stmt_holds_no_view(unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+            args.is_empty() && copies_scalar_bytes(name) > 0
+        },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { check_core_stmt_holds_no_view(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_core_stmt_holds_no_view(inner) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_bound_as_walked(state: &CheckState, name: &str, bound: &str) -> bool {
     let found = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let kind: CheckKind = match found.without_mut {
@@ -2676,7 +2704,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         }
         match state.flow.last_walks.get(&(span.start as i64)) {
             None => { },
-            Some(last) => { if last.read { later = Some(last.clone()); } else if check_core_stmt_text_elements(&over) { takes = a_taking_text_walk(world.words, &state.keeps_written, &state.params_kept, nikaia_std::index::or(state.current.as_deref(), || ""), nikaia_std::index::or(whole.as_deref(), || ""), bindings, body, last) && check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } else if !last.viewed && check_core_stmt_a_name_handed_whole(world, bindings, body) { takes = check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } },
+            Some(last) => { if last.read { later = Some(last.clone()); } else if check_core_stmt_text_elements(&over) { takes = a_taking_text_walk(world.words, &state.keeps_written, &state.params_kept, nikaia_std::index::or(state.current.as_deref(), || ""), nikaia_std::index::or(whole.as_deref(), || ""), bindings, body, last) && check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } else if !check_core_stmt_viewed_after(&state, last) && check_core_stmt_a_name_handed_whole(world, bindings, body) { takes = check_core_stmt_bound_as_walked(&state, nikaia_std::index::or(whole.as_deref(), || ""), &last.bound); } },
         }
     }
     if takes { state.hands_over_name(world, nikaia_std::index::or(whole.as_deref(), || ""), "taken by the `for` at its last use", span); }
