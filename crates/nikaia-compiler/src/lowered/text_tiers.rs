@@ -8433,7 +8433,7 @@ pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::I
 
 pub(crate) fn hb_tuple_item(way: &Expr, at: i64, width: i64) -> Option<&Expr> {
     match way {
-        Expr::Tuple(items, _) => if (items.len() as i64) == width && at < width { Some((&items[nikaia_std::index::at(at)])) } else { None },
+        Expr::Tuple(items, _) => if (items.len() as i64) == width && at >= 0 && at < width { Some(unsafe { nikaia_std::proven::read(&items, (at) as usize) }) } else { None },
         _ => None,
     }
 }

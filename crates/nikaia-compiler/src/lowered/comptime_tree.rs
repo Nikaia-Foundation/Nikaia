@@ -518,7 +518,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn comptime_unit_carries(pieces: &[ComptimePiece], kept: &[bool]) -> bool {
-    for at in 0..pieces.len() as i64 { if *(&kept[(at) as usize]) && !unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }.import { return true; } }
+    for at in 0..pieces.len() as i64 { if ((at) as usize) < kept.len() && *unsafe { nikaia_std::proven::read(&kept, (at) as usize) } && !unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }.import { return true; } }
     false
 }
 
@@ -1503,7 +1503,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         if at == here {
             entry = reached.len() as i64;
             reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) });
-        } else if comptime_unit_carries((&pieces[nikaia_std::index::at(at)]), unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
+        } else if at < pieces.len() as i64 && comptime_unit_carries(unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }, unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
     }
     let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);
