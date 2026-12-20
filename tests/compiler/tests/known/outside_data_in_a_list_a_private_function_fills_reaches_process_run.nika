@@ -1,0 +1,46 @@
+// Known defect: NK1308 is missed when outside data reaches `process::run` through a list a private function fills (#3612)
+// Outside data handed to a private function and put there into a list
+// that fills the arguments of `process::run` draws NK1308 at the call, as
+// the same code inline does (ADR-raw-sinks-1 D18 item 3): `each` pushes
+// every element of its list parameter (the whole list is checked at the
+// call, item by item where the call writes a list literal), `picked`
+// pushes `words[i]` (that element is checked where it runs, D18 item 1).
+// Under `raw-sinks = "warn"` a word that starts an option is refused at run
+// time; the program's own literals (`"--"` in the list, `"-n"` handed to
+// `each`) are never checked, and a word that is no option runs.
+use std::io
+use std::process
+
+fn each(words: Vec[String]) throws {
+	let mut again: Vec[String] = ["x", "--"]
+	for a in words {
+		again.push(a.clone())
+	}
+	print(process::run("echo", again).stdout)
+}
+
+fn picked(words: Vec[String]) throws {
+	let mut again: Vec[String] = ["y", "--"]
+	let mut i = 0
+	while i < words.len() {
+		again.push(words[i].clone())
+		i += 1
+	}
+	print(process::run("echo", again).stdout)
+}
+
+fn main() throws {
+	while true {
+		let line = io::read_line() ?? break
+		let words: Vec[String] = line.split(" ").map(fn(s) { s.clone() }).collect()
+		each(words) catch {
+			println(f"each refused: {error}")
+		}
+		each(["-n", line]) catch {
+			println(f"each of a literal refused: {error}")
+		}
+		picked(words) catch {
+			println(f"picked refused: {error}")
+		}
+	}
+}
