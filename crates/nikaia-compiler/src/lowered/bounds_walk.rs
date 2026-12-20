@@ -417,7 +417,11 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
             _ => { },
         }
     }
-    for _round in 0..2 { context.around.field_bounds = fields_round(context, &bodies, program, words, &mut *ask); }
+    for _round in 0..2 {
+        let found = fields_round(context, &bodies, program, words, &mut *ask);
+        if found == context.around.field_bounds { return; }
+        context.around.field_bounds = found;
+    }
     for _round in 0..4 {
         let found = fields_round(context, &bodies, program, words, &mut *ask);
         let before = context.around.field_bounds.len() as i64;

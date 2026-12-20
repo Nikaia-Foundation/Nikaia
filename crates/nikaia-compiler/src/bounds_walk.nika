@@ -1062,8 +1062,14 @@ fn bounds_fields(
 			else => {},
 		}
 	}
+	// A round depends on `field_bounds` alone (#4346): one that finds what
+	// it assumed is a fixpoint, and every round after it finds the same.
 	for _round in 0..<2 {
-		context.around.field_bounds = fields_round(context, bodies, program, words, ask)
+		let found = fields_round(context, bodies, program, words, ask)
+		if found == context.around.field_bounds {
+			return
+		}
+		context.around.field_bounds = found
 	}
 	for _round in 0..<4 {
 		let found = fields_round(context, bodies, program, words, ask)
