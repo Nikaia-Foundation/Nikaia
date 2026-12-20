@@ -99,6 +99,10 @@ ending of D3 starts a process.
 * **`.dir(path)`, `.env(name, value)`, `.env_remove(name)`, `.env_clear()`**:
   ADR-243 D5-D8 unchanged (the order `env_clear`, `env_remove`, `env`; `PATH`
   is the caller's; every entry is checked before anything starts).
+* **`.envs(pairs)`, `.env_removes(names)`**: the list forms, for an
+  environment the program computes (`Vec[(String, String)]`, `Vec[String]`);
+  each is the same as its link once per entry in the list's order, so the
+  chain stays one expression where a list is handed through (#4314).
 * **`.stdin(Input)`**: `Input::Closed` (the default), `Inherited`, `Text(s)`
   (ADR-243 D10), and `File(path)`, which opens the file for reading before the
   start (a shell's `<`).
