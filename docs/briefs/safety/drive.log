@@ -1,0 +1,290 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 6998
+RESUME 1cbad7dd from drive-backup/safety: 0 commits, 452 lane files
+BACKUP 36fd21ef and docs/briefs/safety pushed to drive-backup/safety
+DROPPED #3869 closed
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 57082 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1309 MB, 53503 MB free: target/ledger-target/fast/incremental 1458 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE c2ddcb87 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+KNOWN timing 4 s
+BLAME develop red at 4d56137e run 50580567043 by (no commit of develop missing here)
+SUITE c2ddcb87 short checks green, develop red at 4d56137e: pushed
+QUEUED c2ddcb87 on queue/safety, 0 reports
+RELEASE ROWS none
+SUITE c2ddcb87 queued for the integration
+ESCALATE CUT issue-3868.md: Result: partial: item 2 left (NK2306 for a pointer used after a move the compiler inserted into the anchor, D23) -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/safety/issue-3868.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-3868.md: Result: partial: item 2 left (NK2306 for a pointer used after a move the compiler inserted into the anchor, D23) -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 6998 has ended: started again
+STARTED 25729
+RESUME 36fd21ef from drive-backup/safety: 0 commits, 0 lane files
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52447 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 25729 has ended: started again
+STARTED 26632
+RESUME c2ddcb87 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED #4274 safety
+QUEUED #4282 safety
+QUEUED-FLAG +#4274
+QUEUED-FLAG +#4282
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS c2ddcb876186 made
+builder done c2ddcb87 report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 0.3940712 turns 8
+FOUND issue-4274: Found: #4274 asks for at least two new build-time refusals with no reserved NK code: a stream into itself (`process::command("p", []).stdout...
+FILED #4283 issue-4274
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+BACKUP c2ddcb87 and docs/briefs/safety pushed to drive-backup/safety
+DROPPED #4274 waits for #4283
+MERGE skipped before the next issue: develop red at 4d56137e
+builder done 09845a42 report /home/user/Nikaia/docs/briefs/safety/issue-4282.md.report.md cost 4.967876399999998 turns 110
+COMMENT #3868 issue-4282
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51682 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1174 MB, 51510 MB free: target/ledger-target/fast/incremental 1315 MB, 0 stale sandboxes
+MERGE 09845a42 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_write_through_a_pointer_moves_the_keep_after_it
+KNOWN timing 3 s
+SUITE 09845a42 short checks green, develop red at 4d56137e: pushed
+QUEUED 09845a42 on queue/safety, 2 reports
+RELEASE ROWS none
+SUITE 09845a42 queued for the integration
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51459 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 26632 has ended: started again
+STARTED 11192
+RESUME 09845a42 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 51415 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 11192 has ended: started again
+STARTED 11661
+RESUME 09845a42 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP 09845a42 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED #4274 safety
+QUEUED-FLAG +#4274
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 09845a42c207 made
+builder done 3f5f46f6 report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 9.027087000000003 turns 174
+FOUND issue-4274: Found: a std function written in Nikaia whose throws set holds two types (in runtime/process_command.nika, `pub fn text(self) -> String thro...
+FOUND issue-4274: Found: no decision yet: ADR-process-command-v1 D2 has only `.env(name, value)` and `.env_remove(name)`. About 45 call sites hand run a compu...
+FILED #4313 issue-4274
+FILED #4314 issue-4274
+BACKUP 3f5f46f6 and docs/briefs/safety pushed to drive-backup/safety
+BACKUP 3f5f46f6 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 723 MB, 50949 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 386 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1273 MB, 50939 MB free: target/ledger-target/fast/incremental 1422 MB, 0 stale sandboxes
+MERGE 3f5f46f6 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1317 MB, 49677 MB free: target/release/incremental 1467 MB, 1 stale sandboxes
+LOCAL tests a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_endings process_command_into_itself_is_refused process_command_links
+KNOWN timing 3 s
+SUITE 3f5f46f6 short checks green, develop red at 4d56137e: pushed
+QUEUED 3f5f46f6 on queue/safety, 4 reports
+RELEASE ROWS none
+SUITE 3f5f46f6 queued for the integration
+ESCALATE CUT issue-4274.md: Result: partial (built: To build 1 and 2; left: 3 pipe/and/or, 4 raw-sink checks at process::command, 5 the migration tool, 6 the moved cal...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+WAKE CUT read=docs/briefs/safety/issue-4274.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-4274.md: Result: partial (built: To build 1 and 2; left: 3 pipe/and/or, 4 raw-sink checks at process::command, 5 the migration tool, 6 the moved cal...: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika c0ae427b8)
+CLEAR with a line `Supervisor: YYYY-MM-DD: accepted ...` in the report (batch.nika); the builder's lines stay
+WATCH the driver 11661 has ended: started again
+STARTED 851
+RESUME 3f5f46f6 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP 635f5157 and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 50048 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 388 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 0 MB, 50040 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE 635f5157 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 0 MB, 49546 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL tests a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_endings process_command_into_itself_is_refused process_command_links
+KNOWN timing 1 s
+SUITE 635f5157 short checks green, develop red at 4d56137e: pushed
+QUEUED 635f5157 on queue/safety, 4 reports
+RELEASE ROWS none
+SUITE 635f5157 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika c0ae427b8)
+WATCH the driver 851 has ended: started again
+STARTED 29878
+RESUME 635f5157 from drive-backup/safety: 0 commits, 1 lane files
+BACKUP 635f5157 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED-FLAG +#4274
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS 635f51575b0d made
+WATCH the driver 29878 ended with the container (uptime 93 s, its pid file 1255 s old): started again
+STARTED 959
+RESUME 635f5157 from drive-backup/safety: 0 commits, 0 lane files
+BACKUP f2f91653 and docs/briefs/safety pushed to drive-backup/safety
+MERGE skipped before the next issue: develop red at 4d56137e
+BINS f2f916536d4b made
+builder done c975446f report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 9.291483599999998 turns 15
+COMMENT #4274 issue-4274
+BACKUP c975446f and docs/briefs/safety pushed to drive-backup/safety
+BACKUP c975446f and docs/briefs/safety pushed to drive-backup/safety
+RESTART drive: scripts/drive.nika changed
+WATCH the driver 959 runs: watched
+RESUME c975446f from drive-backup/safety: 0 commits, 0 lane files
+BACKUP c975446f and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 47021 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 388 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 4d56137e
+CLEANUP after the ledgers freed 1274 MB, 48287 MB free: target/ledger-target/fast/incremental 1423 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/yaml/nikaia.proofs
+MERGE 8893b27b short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+SUITE 8893b27b red in the short checks, not pushed
+SUITE 8893b27b red short-checks
+BINS 8893b27ba983 made
+no issue for qa-task
+qa done 415aba00 report /home/user/Nikaia/docs/briefs/safety/qa/qa-task.md.report.md cost 1.1061722999999999 turns 64
+WATCH the driver 959 runs: watched
+CLEANUP after the ledgers freed 1174 MB, 48244 MB free: target/ledger-target/fast/incremental 1316 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.lock
+MERGE 4752ffb9 short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+SUITE 4752ffb9 red in the short checks, not pushed
+SUITE 4752ffb9 red short-checks
+BINS 4752ffb9f466 made
+no issue for qa-task
+qa done 8f59ad56 report /home/user/Nikaia/docs/briefs/safety/qa/qa-task.md.report.md cost 1.5775609000000002 turns 9
+CLEANUP after the ledgers freed 1174 MB, 48764 MB free: target/ledger-target/fast/incremental 1316 MB, 1 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/rod/nikaia.lock
+MERGE 5f7273c8 short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1274 MB, 47998 MB free: target/release/incremental 1423 MB, 1 stale sandboxes
+LOCAL tests a_list_moved_into_a_receiver_of_a_call_is_not_dropped_again a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_a_list_filled_from_outside_is_outside process_command_a_parameter_pushed_into_a_list_carries_the_sink process_command_a_pub_parameter_at_a_raw_sink_is_from_outside process_command_a_stream_file_from_outside_is_a_raw_sink process_command_endings process_command_into_itself_is_refused process_command_join process_command_links process_command_tool
+KNOWN timing 4 s
+BLAME develop red at a99e17b5 run 50639739872 by Claude https://claude.ai/code/session_01EPffhdCsp1maSMKNW9keNZ https://claude.ai/code/session_01EPffhdZmgAcHsfeR6A3PQJ https://claude.ai/code/session_01EPffhegiAdeTrG2dL94YxY https://claude.ai/code/session_01EPffhf7BpkQqdgexnBTF1S
+ESCALATE drive: merging origin/develop before the push, merge conflicted in docs/specification/adr/README.md scripts/drive.nika (lowered files re-lowered after), merge aborted (drive.nika c26f74320)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the push, merge conflicted in docs/specification/adr/README.md scripts/drive.nika (lowered files re-lowered after), merge aborted (drive.nika c26f74320)
+WATCH the driver 959 has ended: started again
+STARTED 13921
+RESUME c975446f from drive-backup/safety: 0 commits, 0 lane files
+BLOCK 3 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46212 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 391 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at a99e17b5
+CLEANUP after the ledgers freed 1285 MB, 45572 MB free: target/ledger-target/fast/incremental 1435 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/rod/nikaia.lock
+MERGE 47036f4d short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+SUITE 47036f4d red in the short checks, not pushed
+BACKUP 47036f4d and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 46129 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 586 MiB in entries, limit 2.0 GiB, 0 removed
+SUITE 47036f4d red short-checks
+BINS 47036f4d4d90 made
+no issue for qa-task
+qa done e0684189 report /home/user/Nikaia/docs/briefs/safety/qa/qa-task.md.report.md cost 0.18115970000000003 turns 7
+CLEANUP after the ledgers freed 0 MB, 45868 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE e0684189 short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1284 MB, 44394 MB free: target/release/incremental 1434 MB, 1 stale sandboxes
+LOCAL tests a_list_moved_into_a_receiver_of_a_call_is_not_dropped_again a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_std_struct_keeps_a_duration_parameter_whole a_write_through_a_pointer_moves_the_keep_after_it process_command_a_list_filled_from_outside_is_outside process_command_a_parameter_pushed_into_a_list_carries_the_sink process_command_a_pub_parameter_at_a_raw_sink_is_from_outside process_command_a_stream_file_from_outside_is_a_raw_sink process_command_endings process_command_into_itself_is_refused process_command_join process_command_links process_command_tool
+KNOWN timing 2 s
+SUITE e0684189 short checks green, develop red at a99e17b5: pushed
+QUEUED e0684189 on queue/safety, 12 reports
+RELEASE ROWS none
+SUITE e0684189 queued for the integration
+MERGE skipped before the suite: develop red at a99e17b5
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika fbc2a12d2)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika fbc2a12d2)
+WATCH the driver 13921 has ended: started again
+STARTED 17810
+RESUME 47036f4d from drive-backup/safety: 0 commits, 1 lane files
+BACKUP e0684189 and docs/briefs/safety pushed to drive-backup/safety
+QUEUED-FLAG +#4274
+MERGE skipped before the next issue: develop red at a99e17b5
+BINS e06841898249 made
+builder done a503404f report /home/user/Nikaia/docs/briefs/safety/issue-4274.md.report.md cost 9.017149400000001 turns 189
+BACKUP a503404f and docs/briefs/safety pushed to drive-backup/safety
+BACKUP a503404f and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 923 MB, 44845 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 172 removed
+ESCALATE drive: merging origin/develop before the suite, merge conflicted in tests/compiler/tests/a_proof_only_the_new_engine_finds_is_kept_as_its_log.nika tests/compiler/tests/parser_grammar_trivia.stdout tests/compiler/tests/parser_grammar_words.stdout, merge aborted (drive.nika fbc2a12d2)
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: merging origin/develop before the suite, merge conflicted in tests/compiler/tests/a_proof_only_the_new_engine_finds_is_kept_as_its_log.nika tests/compiler/tests/parser_grammar_trivia.stdout tests/compiler/tests/parser_grammar_words.stdout, merge aborted (drive.nika fbc2a12d2)
+WATCH the driver 17810 has ended: started again
+STARTED 4675
+RESUME a503404f from drive-backup/safety: 0 commits, 0 lane files
+BACKUP ea04317d and docs/briefs/safety pushed to drive-backup/safety
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 44275 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1293 MB, 41800 MB free: target/ledger-target/fast/incremental 1444 MB, 0 stale sandboxes
+MERGE ea04317d short checks
+LOCAL tests agent analysis_cost analysis analysis_scale batch check commit cycle drive fixed gate issue_check issue ledgers lower native perfgate pre_push probe prover_fuzz prover raw_sink_variants release scratch_root scratch slot solver status tokenspeed unproved kani process_command process spec_coverage strategy solver_ prover_ bounds_ std_contracts_hand_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (302)
+LOCAL page examples
+LOCAL perfgate brc.nikaia
+CLEANUP after the perf gate freed 1293 MB, 40042 MB free: target/release/incremental 1444 MB, 1 stale sandboxes
+LOCAL tests a_batched_test_program_keeps_a_rustc_warning a_batched_test_program_keeps_its_warnings a_binding_carries_the_core_and_the_features_chosen a_body_with_a_loop_one_call_below_a_loop_is_inlined a_body_with_nested_loops_called_in_a_loop_is_left_to_rustc a_book_that_lost_a_long_certificate_searches_its_walks_again a_bool_or_a_fieldless_enum_part_proves_db_raw a_bound_by_a_rust_trait a_bounded_i64_add_asks_no_constant_goal a_branch_value_is_outside_by_its_branch a_branch_weight_reaches_the_rust a_build_key_under_package_is_refused a_c_export_lends_a_callback_run_one_call_at_a_time_as_fnmut a_cache_hit_does_not_hide_a_missing_proof a_cached_comptime_asks_no_toolchain a_cached_crate_infers_no_ledger a_cached_lowering_is_lowered_again_once_the_book_proves_its_check a_call_in_a_loop_from_two_places_is_inlined a_call_into_a_file_after_main_is_held_to_its_precondition a_call_into_another_file_proves_the_precondition a_call_of_a_function_handing_back_the_proof_proves_the_start a_call_that_fails_with_self_s_rule_broken_stops_at_the_claim_before_it a_called_literal_text_in_a_list_reaches_process_run a_caught_error_field_is_proved_once a_caught_error_with_a_computed_default_is_proved_once a_child_wait_gives_up_and_the_child_can_be_killed a_clean_local_leads_a_guarded_join_a_function_hands_back a_closed_reader_throws_at_the_next_write a_comptime_folds_a_variant_and_a_constant_of_another_file a_comptime_is_not_rebuilt_for_an_edit_it_does_not_reach a_comptime_maybe_parameter_is_handed_on_inside_its_copy a_comptime_maybe_self_makes_a_copy_per_receiver a_comptime_program_is_lowered_from_the_ledger_once a_comptime_program_of_two_files_is_lowered_from_the_ledger_once a_comptime_run_leaves_out_a_file_of_only_imports a_comptime_table_reaches_described_rust a_comptime_value_follows_its_dependency a_comptime_value_is_found_before_its_program_is_written a_comptime_with_an_unwritable_build_time_dir_is_refused a_copied_literal_list_goes_into_owned_text a_crate_under_the_prefix_that_is_no_package_is_refused a_cut_of_text_bytes_is_read_at_its_ends a_cut_pushed_into_the_callers_list_owns_its_buffer a_cycle_of_files_is_cut_where_it_loses_fewest_bounds a_default_computed_or_cached_writes_one_book a_dependency_default_beside_a_type_error_is_not_refused_again a_dependency_error_is_taken_out_of_the_box a_dependency_error_message_is_public a_dependency_function_failing_in_two_errors_is_caught a_dependency_is_built_at_allow_under_unproved_checks_error a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name a_dependency_types_rule_is_kept_by_its_consumer_and_a_fact_in_its_package a_dependency_whose_shipped_ledger_lies_runs_nothing_at_build_time a_dependency_without_src_is_refused a_described_rust_trait_has_an_associated_type a_described_rust_trait_is_read a_failed_test_program_shows_its_output_against_its_stdout a_failing_call_in_a_named_argument_breaks_out_to_its_catch a_failing_call_that_succeeds_touches_no_stack a_feature_list_naming_an_undeclared_feature_is_refused a_feature_root_that_names_no_pub_item_is_refused a_feature_set_rustc_refuses_is_refused_at_the_manifest a_field_of_a_lent_struct_into_a_mut_parameter_lowers_to_a_shared_lifetime a_field_overwritten_in_a_list_frees_the_buffer_it_replaced a_field_overwritten_keeps_the_other_fields_handles a_field_rule_proved_by_the_ledger_drops_the_check_in_the_lowering a_file_or_stdin_read_is_untrusted_unless_the_manifest_trusts_it a_file_stream_path_is_a_raw_sink a_float_part_proves_db_raw a_foreign_impl_keeping_beyond_the_column_is_refused a_found_floor_keeps_a_field_a_parameter_of_a_generic_type_writes a_found_rule_drops_a_field_written_beside a_found_rule_keeps_a_field_a_let_clone_of_a_type_declared_in_a_third_file_writes a_found_rule_keeps_a_field_a_list_item_or_a_clone_of_another_type_writes a_found_rule_keeps_a_field_a_local_of_another_type_writes a_found_rule_keeps_a_field_an_if_of_another_type_hands_on a_found_rule_over_pub_fields_library a_fresh_project_infers_its_ledger_once a_function_handing_back_a_guarded_join_is_not_outside a_function_handing_back_a_root_path_hands_back_the_proof a_function_handing_back_an_unguarded_part_is_outside a_function_handing_back_the_empty_text_proves_no_start a_function_that_starts_its_value_passes_an_option_sink a_function_with_a_precondition_is_emitted_once a_generic_rust_trait_impl a_given_cut_is_shrunk_where_it_leaves a_growing_call_is_told_the_place_of_its_collection a_guard_holds_past_a_call_that_only_lends_the_name a_guard_on_a_package_predicate_proves_it_after a_guarded_character_run_is_one_scan a_guarded_join_carries_its_proof_to_a_binding a_guarded_name_joined_to_a_clean_part_is_a_program a_host_called_function_returns_its_failure a_keep_a_par_iter_lambda_uses_counts_atomically a_keep_a_task_borrows_counts_atomically a_keep_in_a_public_function_with_a_view_counts_atomically a_keep_of_a_file_read_into_its_spare_counts_plainly a_keep_whose_views_stay_on_one_thread_counts_plainly a_keeper_is_named_with_its_file_and_line a_kept_text_parameter_is_proved_once a_lent_fixed_array_is_lowered_as_a_reference a_let_handed_to_a_call_in_a_loop_keeps_its_guard a_let_list_of_text_goes_whole_into_std a_let_of_a_cut_of_a_lent_bytes_only_read_is_a_view a_library_lends_a_generic_parameter_it_only_reads a_library_pointer_code_builds_only_where_the_application_admits_it a_library_raw_sink_builds_only_where_the_application_allows_it a_library_trait_with_no_impl_runs a_line_reaches_the_reader_before_the_program_waits_on_stdin a_list_filled_from_outside_is_outside a_list_made_with_room_that_stays_is_placed_in_the_block a_list_moved_into_a_receiver_of_a_call_is_not_dropped_again a_list_of_handles_is_one_class a_list_of_open_numbers_is_placed_in_the_block a_list_of_zeros_is_taken_zeroed a_list_pushed_once_a_turn_is_sized_before_the_loop a_list_read_is_rusts_own_index a_list_write_is_rusts_own_index a_lists_first_or_last_with_a_literal_fallback_is_a_view a_literal_list_extended_by_a_parameter_goes_into_owned_text a_literal_name_into_a_kept_string_option_beside_is_refused a_literal_that_breaks_a_dependency_types_rule_is_refused a_locked_build_with_missing_entries_searches_nothing a_lookup_key_is_not_kept_for_the_result a_loose_file_without_main_is_refused a_manifest_allows_untrusted_paths_per_operation_and_source a_manifest_naming_user_parallelism_is_refused a_map_field_no_untrusted_key_reaches_keeps_the_fast_hash a_map_of_made_keys_is_trusted_beside_cli_args a_map_of_trusted_text_keys_answers_its_lookups a_method_comptime_parameter_is_bound_by_its_copy a_method_of_a_file_beside_changes_only_what_it_takes_mut a_method_of_another_file_changes_only_what_it_takes_mut a_mixed_published_field_is_written_and_kept_from_another_package a_mixed_published_parameter_takes_either_kind_from_another_package a_mut_list_parameter_handed_lists_outside_grows_outside a_name_built_into_a_list_a_keeper_takes_is_moved a_name_function_build_holds_only_what_it_reaches a_named_property_goes_where_any_argument_changes a_named_property_in_method_form_is_proved_by_name a_named_property_is_known_after_a_guard_that_leaves_when_it_is_false a_named_property_is_known_from_a_postcondition_and_a_rule a_named_property_is_proved_by_name_until_its_list_changes a_named_property_of_two_arguments_is_proved_by_name a_named_property_over_a_ref_list_is_a_precondition_checked_at_the_call a_named_property_precondition_is_checked_once_at_the_first_caller a_new_source_beside_the_others_is_built a_nikaia_type_implements_a_rust_trait a_nullable_view_parameter_of_another_package_lends_a_plain_value a_number_field_written_in_a_list_sheds_nothing a_package_built_as_a_rust_library_is_used_by_a_rust_crate a_package_by_git_is_fetched_once_and_pinned a_package_by_git_is_pinned_to_a_whole_commit a_package_by_version_is_found_through_cargo a_package_calls_its_own_rust a_package_of_three_files_is_proved_in_its_planned_order a_package_tests_its_own_rust a_parameter_built_into_a_list_a_keeper_takes_is_moved a_parameter_every_caller_keeps_never_negative_divides_unsigned a_parameter_handed_to_a_process_option_is_kept a_parameter_named_like_a_function_of_another_file_is_compared a_parameter_pushed_into_a_list_for_process_run_carries_the_sink a_parameter_read_back_through_a_loop_carries_the_option_sink a_path_guard_ending_in_exit_proves_the_name a_path_made_under_a_root_and_bound_is_no_option a_postcondition_holds_after_a_loop_no_break_leaves a_private_callee_s_key_adds_reach_the_pub_ledger a_private_function_takes_the_bounds_its_callers_in_another_file_prove a_privileged_start_ends_before_main_unless_untrusted a_program_checking_text_binds_no_thread_start a_program_with_no_task_links_no_thread_start a_proof_only_the_new_engine_finds_is_kept_as_its_log a_proved_check_at_off_is_the_language_check a_proved_check_is_dropped_by_default a_proved_operation_inside_unsafe_opens_no_second_unsafe a_proved_read_in_a_proved_index_is_one_unsafe a_pub_field_handed_to_a_mut_parameter_keeps_a_dependency_types_rule a_pub_function_failing_in_two_errors_draws_no_rustc_warning a_pub_keeps_or_source_change_warns a_pub_list_field_shrunk_by_a_mut_parameter_keeps_a_dependency_types_rule a_pub_mixed_column_change_warns a_pub_parameter_at_a_raw_sink_is_from_outside a_pub_type_rule_is_published_and_a_change_warns a_published_position_parameter_carries_its_text_in_the_ledger a_range_over_a_changed_for_element_is_refused_on_outside_data a_range_over_a_for_elements_field_proves_its_index_on_outside_data a_raw_pointer_read_after_its_list_moved_into_the_keep_is_refused a_read_of_standard_input_gives_up_after_its_deadline a_received_text_is_printed_as_its_bytes a_recorded_rust_impl_meets_a_bound a_refuted_entry_keeps_its_model_as_bits a_refuted_index_or_divisor_builds_under_warn a_rejected_guess_keeps_its_proved_answers a_rejected_loop_guess_leaves_no_entry a_result_view_path_is_written_from_its_sources a_returned_local_or_a_mut_name_keeps_its_operand_proof a_root_for_a_walked_directory_keeps_its_names_inside a_root_gives_its_directory_as_text_for_an_argument a_rule_stays_a_fact_where_another_file_hands_on_a_field_of_a_name_it_does_not_read a_run_time_table_to_described_rust_is_refused a_rust_library_offers_features_chosen_by_roots a_rust_library_reads_a_stream_entry a_rust_library_splice_is_refused_without_a_root_file a_rust_library_splices_a_hand_written_root a_rust_trait_impl_for_a_foreign_type_is_refused a_rust_trait_impl_leaves_out_an_associated_type a_rust_trait_impl_misses_a_method a_rustc_refusal_is_an_internal_compiler_error a_set_built_in_a_task_counts_against_its_budget_under_run a_single_file_run_takes_the_command_line_claim_words a_sink_in_a_called_function_is_asked_at_the_call a_small_copy_of_views_takes_self_by_value a_small_copys_self_is_lowered_by_value a_stale_trace_is_searched_again_under_search_unproved a_std_struct_keeps_a_duration_parameter_whole a_stream_entry_of_another_package_is_walked a_stream_entry_with_values_of_another_package a_stream_reader_of_a_non_send_item_is_refused a_stream_walk_hands_an_item_over_before_the_input_waits a_stream_walk_over_a_string_reads_it_as_text a_string_function_of_static_text_goes_into_a_std_list a_struct_default_is_written_whole_in_the_ledger a_sync_tool_that_calls_a_pausing_read_is_refused a_task_calling_a_small_function_stays_in_place a_test_place_keeps_only_its_project a_test_program_reaches_its_package_dependencies a_test_program_reaches_its_package_rust_crates a_test_program_with_an_unpromised_pub_fn_says_no_note a_text_counted_through_its_view_stays_in_the_task_s_block a_text_field_moved_out_of_a_struct_a_call_made_is_no_view_of_it a_tools_impl_hash_finds_its_hasher a_tools_raw_to_address_finds_its_trait a_traced_walk_is_adopted_and_loses_no_proof a_trait_column_change_warns a_trait_column_does_not_depend_on_item_order a_types_found_rules_are_kept_in_the_book a_value_loop_left_by_return_is_not_wrapped_in_ok a_view_of_a_field_of_a_call_is_held a_view_of_a_text_field_of_a_calls_struct_is_handed_back a_view_pushed_from_a_nested_literal_list_is_refused a_view_pushed_into_a_list_for_std_is_refused a_walk_of_numbers_is_lent_and_read_through_a_deref_for_kani a_walk_of_standard_input_resumes_after_a_step_times_out a_warned_claim_over_a_call_argument_runs a_write_that_breaks_a_dependency_types_rule_is_refused a_write_that_keeps_a_dependency_types_rule_passes a_write_through_a_pointer_moves_the_keep_after_it a_wrong_proof_at_off_stops_naming_the_compiler abort_a_failed_claim_names_its_line_and_its_operands abort_an_operand_of_a_type_parameter_is_left_out adr_refs adr_rename agent_commits agent_effort agent_facts agent_facts_by_paths agent_named_numbers agent_script an_argument_of_process_run_is_a_raw_sink an_argument_of_process_run_is_checked_where_it_runs an_argument_that_starts_with_a_slash_is_a_raw_sink an_assert_in_a_test_fallback_is_checked_by_the_test an_assert_on_a_setting_bounds_the_arithmetic_after_it an_element_of_a_list_parameter_is_checked_where_it_reaches_process_run an_element_of_a_list_parameter_is_not_checked_at_the_call_as_the_whole_list an_empty_text_or_a_match_binding_proves_no_start an_environment_variable_is_the_operators_unless_a_host_fills_it an_exported_function_with_a_precondition_is_refused an_index_reached_by_outside_data_builds_at_warn_and_is_checked an_index_resting_on_a_pub_field_another_package_may_write_names_it an_item_that_ends_where_the_input_read_so_far_ends_reaches_the_body_before_the_next_read an_option_that_keeps_moves_its_value an_sql_part_from_outside_through_a_parameter_is_checked_at_the_site an_sql_part_from_outside_throws_not_identifier_under_warn an_uncalled_pub_own_entry_is_refused an_unchanged_build_starts_no_cargo an_undescribed_rust_trait_is_refused an_unknown_artifact_is_refused an_unmet_rust_trait_bound_is_refused analysis_cost_names_every_analysis analysis_cost_per_file_names_every_analysis analysis_scale_sums_a_two_file_report async_a_task_waiting_for_a_later_sibling_ends_at_one_worker async_fail_crossing_trace async_fail_crossing_uncaught async_group_a_crash_is_thrown_at_its_end_at_each_setting async_group_a_moved_crash_leads_at_each_setting async_limit_a_task_joining_its_own_child async_limit_holds_in_a_moved_tasks_callee async_parse_fmt_formats_every_form async_two_reads_of_one_child_run async_two_tasks_reaping_children_meet batch_auto_accept batch_dependency_refused batch_frontmatter batch_lines batch_supervisor bench_brc_tsv bench_brc_tsv_disagrees bench_game_time_rows bench_game_tsv bench_history_append bench_history_marks bench_history_page bench_history_progress bench_history_time bench_history_vcf bench_vcf_tsv bench_yaml_tsv bind_features_naming_an_undeclared_feature_or_a_program_is_refused bind_java_writes_a_class_per_handle_and_a_record_per_struct bounds_census bounds_expectation_guards_a_proof bounds_goal_among_facts bounds_loops_in_a_row_walk_once bounds_sum_chain bounds_trace_all bounds_trace_lists_the_asks bounds_trace_shows_a_lost_rule bounds_trace_shows_an_operations_goal bounds_trace_shows_the_facts bounds_trace_shows_why_a_goal_is_open bytes_a_word_outside_the_buffer_stops c_library_method_takes_bytes cache_prune_counts_a_rust_library_cargo_directory catch_dropped_unit_call check_constructs check_of_a_test_program_reports_that_program check_rustc_without_main cli_article cli_words_are_sorted_into_the_parameters commit_already_committed commit_dry_run commit_dry_run_bytes commit_index_locked commit_inside_a_merge commit_local commit_lowered_digest commit_others_staged commit_partial commit_reviewed commit_reviewed_before_attribution commit_rules_note corpus_crossings_and_counters_are_the_toolchains corpus_shares_one_undecided_value_and_needs_no_tether declared_twice_in_a_package_nk1148 dependency_error_beside_io_error_in_a_sum dependency_ledger_of_another_inference dependency_struct_in_a_hole dependency_type_compares describe_drafts_a_rust_trait describe_drafts_an_associated_type describe_drafts_an_opaque_trait_method describe_reads_a_slice_parameter describe_reads_a_tuple_parameter drive_actions drive_backup drive_badges_head drive_blocked_on drive_changed drive_cleanup drive_close_fixed drive_docs drive_improve_plan drive_integrate drive_issue drive_issue_check drive_known drive_ledgers_tree drive_local_tests drive_merge_one_side drive_merge_shared_checkout drive_named_filters drive_perf_lines drive_pickup drive_pin drive_post_body drive_proved drive_pull drive_push_rounds drive_queue_add drive_queue_fixed drive_queue_trust drive_queue_waits drive_queued drive_rejected_push drive_relower drive_run_body drive_scripts_only drive_slow_lines drive_time_up drive_waiter_state drive_wake drive_watch drive_wip each_run_bundle_names_a_library_of_its_own either_call_returned_owned env_current_main_and_exe_per_launch_mode env_current_main_and_exe_under_the_toolchain env_var env_vars_lists_by_prefix_sorted_and_untrusted error_secondary_indent error_sum_leaving_main error_with_the_trace_switch_the_note_is_gone facts_collect_knowledge features_in_a_program_are_refused fix_deletes_an_inner_clone fix_keeps_the_clones_a_library_needs fix_only_nk2126_breaks_arms_on_one_line fix_only_nk2126_writes_async_race fix_only_one_code fix_text_len fix_walks_the_sequence_for_a_list_walked_once fix_writes_a_file_that_checks_with_its_sibling fix_writes_needless_clones fix_writes_needless_collects fix_writes_room_ahead fix_writes_scalars fix_writes_scalars_in_a_test_and_after_parentheses fmt_breaks_a_block_before_a_condition fmt_keeps_a_block_statement_on_its_own_line fmt_keeps_a_broken_heads_block_at_its_level fmt_picks_the_package_files focus_rotation for_element_struct_fields_have_lengths found_collected found_returns_cross_the_files_of_a_package fs_a_name_is_checked_against_its_root fs_a_name_that_is_not_text_keeps_its_bytes fs_a_walk_stays_inside_its_root fs_copy_between gate_full_dry_run grammar_move_reproduces_the_moved_rules grammar_words_handed_to_another_package grammar_words_handed_to_another_package_refused guide_prover_shapes_example_matches_the_compiler http_listen_answers_a_second_client_while_a_first_is_silent http_listen_counts_a_body_from_its_first_byte http_listen_keeps_a_connection_open http_listen_times_out_a_slow_head_and_body index_an_index_is_converted_and_a_negative_one_is_named io_standard_input_arrives_in_pieces ioerror_text_payload json_cut_copies_text_without_checking_it_again kani_compiler_runs_past_the_rustc_store kani_driver_names_a_refusal kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec kani_mode_off_writes_the_same_rust kani_mode_runs_a_contracted_loop_in_a_closure kani_mode_spells_a_scaled_loop_by_its_turns kani_mode_writes_a_harness_for_each_proved_function kani_mode_writes_requires_and_ensures kani_mode_writes_the_frame kani_mode_writes_the_loop_invariant kind_test_is_written_once kind_test_taking_ref_is_unsized ledgers_lists_and_checks libraries_flags list_push_keeps_its_growth_out_of_line loop_assert_is_invariant_proved lower_std_cache_count_leaves_dependencies_out lower_std_doc_edit_relowers_one_file lower_std_signature_change_relowers_namers lower_std_test_block_grown_literal lower_std_tested_file_proved_once lowered_digest_names_its_set lsp_definition lsp_diagnostics lsp_diagnostics_unopened lsp_diagnostics_unsaved lsp_inlay_hints lsp_lifecycle main_is_written_only_from_the_entry_file memory_nobody_checks_touches_everything_and_may_lock migrate_print_throws migrate_views3_a_copy_parameter_keeps_nothing migrate_views3_a_package_with_only_rust_dependencies_is_migrated migrate_views3_a_ref_parameter_is_never_kept migrate_views3_bytes_comptime migrate_views3_lends_to_a_from_function_type migrate_views3_markdown_names_an_unwritten_result migrate_views3_reads_package_tests_with_the_package migrate_views3_reads_through_an_option_keep_nothing migrate_views3_rewrites_each_form migrate_views3_slices migrate_views3_trait_ref_result migrate_views3_type_forms migrate_views3_vec_of_views migrate_views3_writes_keep_from_the_ledger migrate_views3_writes_keep_self net_tls_round_trip nikaia_lock_changes_only_with_its_inputs nikaia_lock_pins_the_crates nikaia_run_without_cargo_says_what_is_missing nikaia_test_bless_refused nikaia_test_build_time_limit nikaia_test_compares_order_free_lines_as_a_multiset nikaia_test_filter_and_bless nikaia_test_filter_runs_the_test_it_names nikaia_test_hands_on_its_seed nikaia_test_known_moves_the_fixed_defects nikaia_test_process_limit nikaia_test_proves_as_the_build nikaia_test_std nikaia_test_time_limit nikaia_test_warms_the_program_std num_a_float_that_does_not_fit_stops one_function_two_representations one_std_build_for_programs_with_and_without_tasks opened_walk_once_per_file_and_seeded outside_data_of_a_dependency_is_untrusted_at_the_call overlaps_lists_every_async_task overlaps_names_each_par_iter_execution packages_yaml_reaches_its_book_fixpoint_in_one_build par_iter_lambda_that_starts_to_pause_warns parser_grammar_fn_head parser_grammar_literals parser_grammar_numbers parser_grammar_trivia parser_grammar_words perfgate_baseline perfgate_trust pre_push_area_tests pre_push_expectations pre_push_generated pre_push_staged_only pre_push_walk_version print_throws_closed_pipe private_names_only_for_own_tests probe_names_a_stale_binary process_a_childs_environment_is_cleared_removed_then_set process_a_spawned_child_outlives_the_program process_command_a_list_filled_from_outside_is_outside process_command_a_list_of_literals_goes_to_envs process_command_a_parameter_pushed_into_a_list_carries_the_sink process_command_a_pub_parameter_at_a_raw_sink_is_from_outside process_command_a_stream_file_from_outside_is_a_raw_sink process_command_a_view_of_run_s_output_is_held process_command_an_invalid_environment_entry_is_refused process_command_endings process_command_into_itself_is_refused process_command_join process_command_links process_command_tool process_exit_ends_the_program_with_its_code process_id_find_program_and_utc_text process_inherit process_stream_discarded_and_file process_within project_fresh_roots project_target_dir_choice project_target_dir_env prove_element_bound_pub_field_library prove_through_loops_in_the_manifest_is_refused proved_reasons prover_fuzz_names pub_callers races_level_deny_shared_any_order races_level_dependency_ignored races_level_warn_stdout races_report_all races_report_filter_kind races_report_filter_status races_report_json raw_sink_variants_one_test raw_sinks_manifest_keys refusal_in_a_callee_file_is_said release_heading release_released_list release_rows_added release_rows_commit release_sha release_stages_own_version_lines rt_a_body_on_the_pool_is_waited_for_at_one_user_thread rt_a_c_library_call_keeps_its_thread_and_can_be_cancelled rt_a_detached_task_still_runs_after_main_ends rt_a_fifo_read_in_a_task_lets_main_go_on rt_a_moved_sleeping_task_runs_once_per_wake rt_a_pair_of_reads_answers_the_same_on_either_mechanism rt_a_pausing_task_moves_also_where_it_fails rt_a_pausing_task_moves_only_where_it_shares_nothing rt_a_pool_task_shares_a_lock rt_a_pool_task_shares_a_lock_made_of_a_literal rt_a_pool_task_takes_an_owned_value_at_its_last_use rt_a_read_fed_from_a_worker_ends_on_either_mechanism rt_a_sleeping_task_runs_once_per_sleep rt_a_task_that_never_pauses_runs_on_the_pool rt_an_expired_drain_ends_with_70 rt_one_worker_runs_on_the_programs_thread rt_pool_tasks_borrow_for_a_stretch rt_pool_tasks_share_for_their_run rt_pool_tasks_that_fail_hold_or_wait rt_pool_tasks_wait_in_a_par_iter_group rt_pool_tasks_wait_in_written_order rt_the_blocking_path_reads_what_the_completion_path_reads rt_the_pool_runs_tasks_and_wakes_them rt_the_runtime_config_is_read_and_its_mistakes_named run_a_test_program_names_nikaia_test run_after_a_toolchain_left run_again_ignores_variables_the_compiler_reads_not run_again_says_its_warning_once_and_reads_nothing run_builds_a_loose_file_once_under_each_spelling run_by_relative_and_absolute_path_compiles_once run_rebuilds_after_a_std_path_dependency_changed run_same_script_at_once run_takes_no_empty_manifest_above_as_the_project runtime_parts_a_program_reaches rust_lends_a_list_without_a_copy rust_owner_followed_through_the_package_is_nk2506 rust_owner_method_of_a_known_receiver rust_owner_of_a_pub_parameter_is_nk2506 rust_owner_rebound_to_a_copy_is_followed rust_owns_a_list_where_it_was_built rust_owns_lists_in_options_tuples_and_texts rustc_runs_once_on_the_same_rust rustc_store_reads_only_below_the_generated_sources rustc_store_records_a_c_library self_hosting_share seq_a_pausing_or_failing_walk_is_walked_and_chained settings_disagree_shows_each_setting shards_dealt_by_duration simd_f64_lanes_answer_their_scalars_at_every_level slot_fixed_dir solver_compare_reasons solver_compare_tsv solver_fuzz solver_reads_deep_nesting solver_regress solver_run solver_sample solver_targets spec_coverage_table std_compiled_once std_is_compiled_optimized_in_every_build std_option_kept_literal_text std_process_spawn_polls_and_kills_a_child std_process_spawn_takes_run_options std_read_from_a_seed_being_written std_read_from_the_seed_cache std_s_dependency_tree_is_compiled_optimized std_sources_need_no_tether stdout_a_task_text_goes_out_before_its_end stdout_and_stderr_into_one_file_keep_their_order stdout_buffering_line_and_flush_write_at_once stdout_held_is_written_when_the_program_fails_or_exits stdout_per_thread_buffers_keep_each_call_whole stdout_text_and_bytes_fill_the_buffer_in_order sysroot_ledger_text_round_trip target_has_answers_each_named_level_at_build_time target_has_answers_the_baseline_of_the_targets_architecture task_view_dumps_each_wait_on_sigquit task_view_no_builds_the_program_without_the_key task_view_on_is_refused_naming_yes_and_no test_variants_built_once tethers_name_a_stream_loop_inside_a_task tethers_name_a_streams_pool tethers_name_each_counting_step tethers_narrate_consuming_twins tethers_narrate_gives_and_reuses text_bytes_collected_to_be_lent_are_the_texts_own text_cut_pushed_reuses_buffer text_pos_cut_at_proven_positions_has_no_boundary_check text_push_is_inlined_into_a_loop text_push_is_inlined_into_the_json_package the_build_writes_the_crate_cargo_publish_takes the_command_line_is_untrusted_unless_the_manifest_trusts_it the_committed_lsp_uri_path_writes_its_proved_addition the_compiler_dumps_its_questions_as_smtlib the_language_package_is_a_book_fixpoint_after_one_build the_log_escapes_untrusted_text the_markup_of_html_raw_is_a_raw_sink the_old_check_words_are_refused_naming_checks the_program_of_process_run_is_a_raw_sink the_scratch_root_tool_rewrites_a_temporary_directory the_text_of_db_raw_is_a_raw_sink the_unproved_claims_flag_wins_over_the_manifest throws_dependency_error_question trust_comes_from_the_programs_manifest trusted_reads_are_recorded_in_the_ledger twins_counts_the_checked_entries unproved_checks_error_refuses_what_is_not_proved unproved_checks_warn_names_the_pub_field_another_package_may_write unproved_ratchet_fails_when_a_count_grows use_official_package_taken_in use_refused_alone_nk1339 use_refused_beside_nk1340 use_refused_no_dependency_nk1341 use_refused_path_nk1337 use_refused_twice_nk1338 wasm_entry_point_that_prints_is_refused wasm_library_exports_its_entry_points wasm_program_is_refused_naming_the_library_artifact where_outline workgate_baseline yaml_and_lowering_from_no_book_give_the_committed_contracts
+SUITE ea04317d timed out in the batch, once more alone: target_has_answers_each_named_level_at_build_time
+KNOWN timing 2 s
+BLAME develop red at 0c6b2b34 run 50662847929 by (no commit of develop missing here)
+SUITE ea04317d short checks green, develop red at 0c6b2b34: pushed
+QUEUED ea04317d on queue/safety, 25 reports
+RELEASE ROWS none
+SUITE ea04317d queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika fbc2a12d2)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika fbc2a12d2)
+WATCH the driver 4675 has ended: started again
+STARTED 11200
+RESUME ea04317d from drive-backup/safety: 0 commits, 3 lane files
