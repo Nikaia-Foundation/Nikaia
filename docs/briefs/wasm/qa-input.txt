@@ -1,0 +1,76 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/wasm/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 6 tests
+program "wasm_entry_point_that_prints_is_refused" (tests/wasm_entry_point_that_prints_is_refused.nika) ... ok
+program "wasm_library_dts_declares_its_entry_points" (tests/wasm_library_dts_declares_its_entry_points.nika) ... ok
+program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika) ... FAILED
+program "wasm_library_js_calls_its_entry_points" (tests/wasm_library_js_calls_its_entry_points.nika) ... ok
+program "wasm_library_js_poisons_after_a_trap" (tests/wasm_library_js_poisons_after_a_trap.nika) ... FAILED
+program "wasm_program_is_refused_naming_the_library_artifact" (tests/wasm_program_is_refused_naming_the_library_artifact.nika) ... ok
+
+failures:
+
+--- program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika)
+standard output (- expected, + printed):
+  …
+  library: DIR/target/nikaia/c-library/vcfcheck.wasm
+  imports: 0
++ exports: memory vcfcheck_Counter_bump vcfcheck_Counter_count vcfcheck_Counter_free vcfcheck_Counter_new vcfcheck_alloc vcfcheck_checked vcfcheck_count_lines vcfcheck_free vcfcheck_greet vcfcheck_half vcfcheck_init vcfcheck_last_error vcfcheck_shutdown
+- exports: memory vcfcheck_alloc vcfcheck_count_lines vcfcheck_free vcfcheck_greet vcfcheck_init vcfcheck_last_error vcfcheck_shutdown
+  init: 0
+  count_lines: status 0, value 3
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/wasm_library_exports_its_entry_points.nika:13:5
+    |
+ 13 | \tif exe.len() > 0 { return exe }
+    |     ^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+warning[NK1383]: `len()` on text does not say what it counts.
+   --> tests/wasm_library_exports_its_entry_points.nika:61:5
+    |
+ 61 | \tif absent.len() > 0 {
+    |     ^^^^^^^^^^^^
+    |
+    = note: Text is read through a view that names its unit (ADR-320): `s.bytes.len()` counts its bytes, `s.scalars.count()` its scalars, and `s.is_empty()` says whether it has none.
+    = help: Write `s.bytes.len()`, `s.scalars.count()` or `s.is_empty()`; `nikaia fix` writes `.bytes.len()`, or `.is_empty()` where the length is compared with 0.
+
+--- program "wasm_library_js_poisons_after_a_trap" (tests/wasm_library_js_poisons_after_a_trap.nika)
+standard output (- expected, + printed):
+  build: exit 0
++ file:///root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_js_poisons_after_a_trap/nikaia-scratch-11051-0-517509936/target/nikaia/c-library/vcfcheck.js:471
++     $check($wasm.vcfcheck_past($IN.i64(p0, 'at'), out));
++                  ^
++ 
++ TypeError: $wasm.vcfcheck_past is not a function
++     at file:///root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_js_poisons_after_a_trap/nikaia-scratch-11051-0-517509936/target/nikaia/c-library/vcfcheck.js:471:18
++     at $call (file:///root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_js_poisons_after_a_trap/nikaia-scratch-11051-0-517509936/target/nikaia/c-library/vcfcheck.js:304:12)
++     at Module.nk_vcfcheck_past (file:///root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_js_poisons_after_a_trap/nikaia-scratch-11051-0-517509936/target/nikaia/c-library/vcfcheck.js:469:10)
++     at file:///root/.cache/nikaia/test-places/7dc92ecbc6408721/0-wasm_library_js_poisons_after_a_trap/nikaia-scratch-11051-0-517509936/host.mjs:4:35
++ 
++ Node.js v22.23.5
++ 
+- before: 2
+- trap: VCFCHECK_E_PANICKED
+- site: src/main.nika:7: the library stopped: index out of bounds: the len is 3 but the index is 5
+- next call: VCFCHECK_E_PANICKED
+- after init: Hello, Ren
+
+test result: FAILED. 4 passed; 2 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+ba4800348 ledgers: regenerate for the tree under test
+e4032d51a A WebAssembly library comes with <package>.js and <package>.d.ts
+becb7f5ac Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0e3086d9c A c-library for wasm32-unknown builds <package>.wasm with _alloc and _free (ADR-284 D22, D23, D36)
+4bbba0584 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+
+Briefs and reports of this batch (docs/briefs/wasm/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/wasm/issue-4150.md
+/home/user/Nikaia/docs/briefs/wasm/issue-4150.md.report.md
