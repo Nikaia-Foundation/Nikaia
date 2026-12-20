@@ -1,0 +1,84 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/kani/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 8 tests
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... FAILED
+program "solver_run" (tests/solver_run.nika) ... FAILED
+program "solver_sample" (tests/solver_sample.nika) ... FAILED
+program "solver_targets" (tests/solver_targets.nika) ... ok
+
+failures:
+
+--- program "solver_regress" (tests/solver_regress.nika)
+standard output (- expected, + printed):
+  …
+  regress/20231117-c_inference-30_30_86_7_sat.smt2 unknown (cases) 1024/pre:l126f52
+  regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 2113/pre:l1007f128
++ regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 158
+- regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1086/pre:l36f0
++ regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 273
++ regress/spider_benchmarks-current_frame.base.smt2 proved 782
++ regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 975.4, certificates checked 6, models evaluated 2
+- regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 209
+- regress/spider_benchmarks-current_frame.base.smt2 proved 714
+- regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 954.3, certificates checked 6, models evaluated 2
+  regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 22421/pre:l36f0
+  regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 22421.0, certificates checked 1, models evaluated 0
+
+--- program "solver_run" (tests/solver_run.nika)
+standard output (- expected, + printed):
+  …
+  malformed/regress0-parser-issue10813-1.smt2 refused (the literal 5/0 has a zero denominator, in assertion 3) 0
+  malformed: 2 files, solved 2 (proved 0, refuted 0, refused 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 0.0, certificates checked 0, models evaluated 0
++ exact/sat-seeds-unbd-sage2.smt2 unknown (cases) 217246/walk+lineality
+- exact/sat-seeds-unbd-sage2.smt2 refuted 9780/walk
+  exact/sat-sum-of-fractions.smt2 refuted 2
+  exact/unsat-seeds-cut_lemma_03_011.smt2 proved 2724/walk
+  exact/unsat-sum-of-fractions.smt2 proved 0
++ exact: 4 files, solved 3 (proved 2, refuted 1), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1193.5, certificates checked 2, models evaluated 1
+- exact: 4 files, solved 4 (proved 2, refuted 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 3126.5, certificates checked 2, models evaluated 2
+
+--- program "solver_sample" (tests/solver_sample.nika)
+standard output (- expected, + printed):
+  sample/qflia/20180326-Bromberger: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 419.0, certificates checked 1, models evaluated 0
+  sample/qflia/20220307-SMPT: 16 files, solved 16 (proved 3, refuted 13), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 26.7, certificates checked 3, models evaluated 13
++ sample/qflia/seeds: 8 files, solved 8 (proved 5, refuted 3), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 602.6, certificates checked 5, models evaluated 3
+- sample/qflia/seeds: 8 files, solved 8 (proved 5, refuted 3), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 985.8, certificates checked 5, models evaluated 3
+  sample/qflra/clock_synchro: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 39.0, certificates checked 1, models evaluated 0
++ sample/qflra/seeds: 24 files, solved 24 (proved 8, refuted 16), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 10.2, certificates checked 8, models evaluated 16
++ all: 50 files, solved 50 (proved 18, refuted 32), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 119.0, certificates checked 18, models evaluated 32
+- sample/qflra/seeds: 24 files, solved 24 (proved 8, refuted 16), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 7.0, certificates checked 8, models evaluated 16
+- all: 50 files, solved 50 (proved 18, refuted 32), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 178.8, certificates checked 18, models evaluated 32
+
+test result: FAILED. 5 passed; 3 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+eac309026 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5f38e0f65 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5f8ed9490 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0d9d908e3 Kani mode: a scaled loop's bound spelled with its power of the turns, not the closed constant
+faf5e6142 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0221012f2 Kani mode: no harness for what its callers prove, a block Vec built through its own From
+f288b3c9d Known defect: Kani harness of a function with a Vec[u8] parameter does not build and is not sound
+e6a5119af Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+df00f2b98 Merge remote-tracking branch 'origin/develop' into develop
+aa0d078d1 checked-text, text-key: Kani's proofs that the check is from_utf8's and the bytes read back are the input's
+95c2dceb0 ref-or-box: Kani's proofs of both sides; low-bits: the bzhi equality fuzzed, which Kani cannot model
+16f4055cf proven-index: Kani's bounded proofs of every operation, and the CI job unsafe_kani
+03b35155e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+953eefad6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e9ed2fe9d nikaia test --kani runs cargo kani on each test program's crate
+9e2f49178 A failing call in a named argument breaks out to the catch around the call
+bdd78f9a7 Kani mode: each proved loop gets the prover's invariant as loop_invariant, the others are unwound and reported
+75789faf1 supervisor.md: the Kani lane (docs/briefs/kani/, label kani)
+
+Briefs and reports of this batch (docs/briefs/kani/unpushed.txt, untracked working files):
