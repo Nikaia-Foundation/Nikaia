@@ -19,6 +19,23 @@ pub(crate) fn check_core_stmt_expects_a_lambda(value: &Expr) -> bool { matches!(
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_items_viewed(written: &Ty, value: &Expr) -> Option<Ty> {
+    let a_chain = matches!(value, Expr::MethodCall { .. });
+    if !a_chain { return None; }
+    match written {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            let list = a_type_base(name);
+            if view || args.len() != 1 || list != "Vec" && list != "Array" && list != "Seq" { return None; }
+            if (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_a_view() { return Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()); }
+        },
+        _ => { },
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_fn_type(ty: &Ty) -> bool { matches!(ty, Ty::Fn { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1119,10 +1136,20 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let code_place = names.len() == 1 && state.current.is_some() && check_core_stmt_code_given(value);
     if code_place { state.stored_frames.push(CheckStoredCode::empty()); }
     let findings_before = state.findings.len() as i64;
+    let outer_views: Option<Ty> = match state.flow.views_wanted.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    state.flow.views_wanted = None;
+    if ty.is_some() {
+        let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        state.flow.views_wanted = check_core_stmt_items_viewed(&written_ty(world.words, world.here.aliases, t), value);
+    }
     state.flow.lending_let = !mutable;
     let found = check_core_expr(state, world, host, value, span);
     state.flow.lending_let = false;
     state.flow.lambda_expected = None;
+    state.flow.views_wanted = outer_views;
     if ty.is_none() && names.len() == 1 && check_core_args_named(&state, world, value) {
         match found {
             Ty::Fn { .. } => { state.facts.named_fn_values.insert(id_of(value) as i64, vec![]); },

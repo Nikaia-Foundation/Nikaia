@@ -44,6 +44,32 @@ fn check_core_stmt_expects_a_lambda(value: ref Expr) -> bool sync {
 	}
 }
 
+/// **The view a written list type asks of its items** (#4365): `ref P` of
+/// `Vec[ref P]`, `Array[ref P]` or `Seq[ref P]`, where the value is a method
+/// chain whose lambdas may hand such views back; else nothing.
+fn check_core_stmt_items_viewed(written: ref Ty, value: ref Expr) -> Ty? sync {
+	let a_chain = match value {
+		Expr::MethodCall { .. } => true,
+		else => false,
+	}
+	if !a_chain {
+		return null
+	}
+	match written {
+		Ty::Named { name, args, view } => {
+			let list = a_type_base(name)
+			if view || args.len() != 1 || (list != "Vec" && list != "Array" && list != "Seq") {
+				return null
+			}
+			if args[0].is_a_view() {
+				return args[0].clone()
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
 /// A function type, the one a lambda assigned to it is checked against.
 fn check_core_stmt_a_fn_type(ty: ref Ty) -> bool sync {
 	return match ty {
@@ -1724,10 +1750,23 @@ fn check_core_stmt_let[H: CheckHost](
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
 	let findings_before = state.findings.len() as i64
+	// **Items asked as views reach the chain's lambdas** (#4365): a lambda
+	// of `let ps: Vec[ref P] = all.iter().map(fn(u) { u.p }).collect()`
+	// hands back a view of what its parameter views.
+	let outer_views: Ty? = state.flow.views_wanted?.clone()
+	state.flow.views_wanted = null
+	if ty != null {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		state.flow.views_wanted = check_core_stmt_items_viewed(
+			written_ty(world.words, world.here.aliases, t),
+			value,
+		)
+	}
 	state.flow.lending_let = !mutable
 	let found = check_core_expr(state, world, host, value, span)
 	state.flow.lending_let = false
 	state.flow.lambda_expected = null
+	state.flow.views_wanted = outer_views
 	// **A declared function bound without a type** (#582): called through
 	// the name with its parameters by value, as a parameter of function type
 	// is (#757).

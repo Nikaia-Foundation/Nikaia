@@ -11,7 +11,7 @@ struct P {
 
 struct U {
 	p: P,
-	k: i64
+	k: i64,
 }
 
 fn make(s: String) -> U {

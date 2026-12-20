@@ -289,6 +289,18 @@ pub struct CheckFlow {
 	pub lambda_returns: Vec[Vec[CheckLambdaReturn]],
 	/// The `return`s of the lambda walked last.
 	pub last_lambda_returns: Vec[CheckLambdaReturn],
+	/// **The view a `let`'s written type asks of its items** (#4365): `ref P`
+	/// of `let ps: Vec[ref P] = ...`, while its value is checked, for the
+	/// lambdas of the chain. A lambda takes it on entry and clears it.
+	pub views_wanted: Ty?,
+	/// What each lambda being walked was asked for its result, innermost
+	/// last (#4365): the `views_wanted` it entered under, else unknown.
+	pub lambda_views: Vec[Ty],
+	/// The scope frame of each such lambda's parameters, beside `lambda_views`.
+	pub lambda_frames: Vec[i64],
+	/// Set where a lambda's last value is lent as the view it was asked for
+	/// (#4365): its result is that view.
+	pub lambda_lent_tail: bool,
 	/// The next number to give a choice: one per `if` and per `match`.
 	pub next_choice: i64,
 	/// **The choices one of whose branches every run takes**, by number:
@@ -803,6 +815,10 @@ impl CheckFlow {
 			lambda_tails: collections::BTreeMap(),
 			lambda_returns: Vec(),
 			last_lambda_returns: Vec(),
+			views_wanted: null,
+			lambda_views: Vec(),
+			lambda_frames: Vec(),
+			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
 			read_index: collections::BTreeMap(),
