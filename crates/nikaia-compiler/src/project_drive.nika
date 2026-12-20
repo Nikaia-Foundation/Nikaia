@@ -123,8 +123,13 @@ pub trait ProjectDriveHost {
 	fn host_triple(ref self) -> String? sync
 	/// Whether the toolchain has a `std` for `triple`, or cannot tell.
 	fn toolchain_can_build_for(ref self, triple: ref String) -> bool sync
-	/// Writes the generated workspace of the members as lowered: its manifest.
-	fn write_workspace(ref self, rust: ref Vec[String]) -> fs::Path sync throws
+	/// Writes the generated workspace of the members as lowered, its root
+	/// manifest ending in `std_tree` (`cr_std_tree_profile`): its manifest.
+	fn write_workspace(
+		ref self,
+		rust: ref Vec[String],
+		std_tree: ref String,
+	) -> fs::Path sync throws
 	/// **Member `at`'s manifest as a library** of the generated workspace,
 	/// over its lowered `rust`: the dependency tables a build writes for it.
 	fn member_manifest(ref self, at: i64, rust: ref String) -> String sync throws
@@ -532,7 +537,11 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	}
 	let mut build_args: Vec[String] = ["--target", triple]
 
-	let manifest = host.write_workspace(rust)
+	// Written with the tree of `std` the last build found
+	// (`project_drive_std_tree`), which is the one it finds again unless the
+	// lock or a manifest changed.
+	let held_tree = cr_std_tree_held(host.own_dir().join("build"))
+	let manifest = host.write_workspace(rust, cr_std_tree_profile(held_tree))
 
 	// **The crates `nikaia.lock` records are the crates built** (ADR-021 §5
 	// as amended 2026-11-29, #2948): written as Cargo's lock before Cargo
@@ -606,6 +615,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		},
 	}
 	let cargo = project_drive_make_cargo(host, manifest, env, unset, shared)
+	project_drive_std_tree(host, cargo, host.target_triple(), held_to, held_tree)
 
 	// **`build` first, always, and its diagnostics read rather than
 	// relayed** (ADR-005 D7, Part III C.1). Cargo's stderr is Rust about a
@@ -1181,6 +1191,37 @@ fn project_drive_make_cargo[H: ProjectDriveHost](
 		env: env.clone(),
 		config: host.cargo_config(),
 		unset: unset.clone(),
+	}
+}
+
+/// **`std`'s dependency tree optimized as `std` is** (ADR-002 D7, #3489):
+/// the root manifest ends in an entry for each crate Cargo resolves under
+/// `nikaia-std` (`cr_std_tree`), asked as the build itself asks Cargo, and is
+/// written again only where that differs from `held` (the tree it was written
+/// with).
+fn project_drive_std_tree[H: ProjectDriveHost](
+	host: ref H,
+	cargo: ref ProjectDriveCargo,
+	triple: ref String,
+	locked: bool,
+	held: ref Vec[String],
+) throws {
+	let text = fs::read_to_string(cargo.manifest, fs::Root::Anywhere) catch { return }
+	let base = cr_std_tree_base(text)
+	let more: Vec[(String, String)] = []
+	let names = cr_std_tree(
+		cargo.manifest,
+		base,
+		triple,
+		project_drive_cargo_program(),
+		cargo.config,
+		locked,
+		host.where_tools_start().display(),
+		project_drive_cargo_vars(cargo, more),
+		cargo.unset,
+	)
+	if names != held {
+		host.write_if_changed(cargo.manifest, f"{base}{cr_std_tree_profile(names)}")
 	}
 }
 

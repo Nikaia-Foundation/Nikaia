@@ -1716,12 +1716,19 @@ pub mod io {
     ///
     /// The same shape as [`stdin_whole`] with a size on it: a stream a program
     /// walks a line at a time is read a buffer at a time, and the line endings
-    /// are found by the caller.
-    pub fn stdin_chunk(want: usize) -> Replied<Vec<u8>> {
+    /// are found by the caller. The read goes into `into` at `at`, a buffer
+    /// the caller reuses: it comes back with the answer, its length as it was
+    /// or grown to `at + want`, and only what it grew by was zeroed (#4143).
+    pub fn stdin_at(into: Vec<u8>, at: usize, want: usize) -> Replied<(Vec<u8>, usize)> {
         off_the_io_thread();
         let runtime = handle();
         let (reply, answer) = std::sync::mpsc::channel();
-        let queued = runtime.workers.send(worker::Op::StdinChunk { want, reply });
+        let queued = runtime.workers.send(worker::Op::StdinAt {
+            into,
+            at,
+            want,
+            reply,
+        });
         Replied {
             answer: match queued {
                 true => Ok(answer),
@@ -1731,7 +1738,7 @@ pub mod io {
     }
 
     /// **The next chunk of standard input, read into `into`**, as something
-    /// that can be awaited (ADR-stream-buffers-v1 D1, D5): [`stdin_chunk`]
+    /// that can be awaited (ADR-stream-buffers-v1 D1, D5): [`stdin_at`]
     /// with the buffer the caller reuses and a reply channel it keeps, so a
     /// read allocates neither. The answer is the buffer, grown by what came,
     /// and how many bytes that was; zero is the end of the stream.

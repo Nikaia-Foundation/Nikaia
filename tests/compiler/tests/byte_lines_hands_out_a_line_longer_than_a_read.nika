@@ -1,0 +1,20 @@
+// A line longer than one read of standard input comes out whole from
+// `io::byte_lines()` and from `io::read_line()` after it, and the reader
+// goes on with the line after it (#4143).
+use std::io
+
+fn main() throws {
+	let mut n = 0
+	for line in io::byte_lines(line_cap: 200000) {
+		println(f"{line.bytes.len()} bytes, ended: {line.ended}")
+		n += 1
+		if n == 3 {
+			break
+		}
+	}
+	let long = io::read_line() ?? ""
+	println(f"read_line: {long.bytes.len()} bytes")
+	for line in io::byte_lines() {
+		println(f"{line.bytes.text()}, ended: {line.ended}")
+	}
+}
