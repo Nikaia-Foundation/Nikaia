@@ -1,10 +1,10 @@
 #[cfg(kani)]
 #[kani::proof_for_contract(pairs)]
 #[kani::stub_verified(inc)]
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_pairs() {
     nikaia_std::block::kani_thread_start();
-    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&kani::vec::any_vec::<u8, 8>()); v });
+    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(32); v.extend_from_slice(&kani::vec::any_vec::<u8, 16>()); v });
     let a1 = kani::any::<i64>();
     let _ = pairs(&mut a0, a1);
     ::core::mem::forget(a0);
@@ -12,7 +12,7 @@ fn __nikaia_kani_pairs() {
 #[cfg(kani)]
 #[kani::proof_for_contract(inc)]
 #[kani::stub_verified(pairs)]
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_inc() {
     nikaia_std::block::kani_thread_start();
     let a0 = kani::any::<i64>();
@@ -22,8 +22,8 @@ fn __nikaia_kani_inc() {
 #[kani::proof]
 #[kani::stub_verified(inc)]
 #[kani::stub_verified(pairs)]
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_bump() {
-    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&kani::vec::any_vec::<u8, 8>()); v });
+    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(32); v.extend_from_slice(&kani::vec::any_vec::<u8, 16>()); v });
     let _ = bump(&mut a0);
 }

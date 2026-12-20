@@ -3523,13 +3523,21 @@ fn emit_kani_harness(
 	// included, and a free then never finishes. A plain `kani::proof`
 	// already starts there.
 	let start = if contracted { "    nikaia_std::block::kani_thread_start();\n" } else { "" }
-	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind(9)]\nfn __nikaia_kani_{name}() {{\n{start}{lets}    let _ = {name}({call});\n{kept}}}\n"
+	return f"#[cfg(kani)]\n#[{proof}]\n{EMIT_KANI_STUBS}{name}\n#[kani::unwind({EMIT_KANI_UNWIND})]\nfn __nikaia_kani_{name}() {{\n{start}{lets}    let _ = {name}({call});\n{kept}}}\n"
 }
 
 /// **Where a harness takes the unit's contracted functions by their
 /// contract** (#2725): the line `EmitOut::kani_stubs` writes them in, after
 /// it the harness's own function, which it does not take so.
 pub comptime EMIT_KANI_STUBS: ref String = "// nikaia-kani-stubs: "
+
+/// **The run's bound** (ADR-proof-kani-v1 D5 amendment 1, #4358): how far
+/// Kani unwinds a loop no contract covers, written into every harness as
+/// `kani::unwind`. 17: `std`'s group load runs lane loops of 16 turns, and
+/// Kani needs one turn past a loop's end to show that it ended. A `Vec`
+/// argument Kani chooses is at most one shorter (D6), so a loop over it
+/// ends within the bound.
+pub comptime EMIT_KANI_UNWIND: i64 = 17
 
 /// **Whether Kani's `kani::Arbitrary` value is a whole number**, by the
 /// type's Rust spelling: what a contract's arithmetic reads (#2725).
@@ -3686,7 +3694,8 @@ fn emit_kani_scalar_lists(
 
 /// **Kani's value of one argument and how it is handed**, by the type's
 /// Rust spelling (#2721): a scalar is `kani::any`, a list of scalars at
-/// most eight long `kani::vec::any_vec`, made the program's `Vec` where the
+/// most one shorter than the run's bound (`EMIT_KANI_UNWIND`, D6)
+/// `kani::vec::any_vec`, made the program's `Vec` where the
 /// parameter is one (#4038), with room to push where it is lent `mut`
 /// (#4121), lent as the parameter takes it.
 /// `null` where Kani has no `Arbitrary` for it.
@@ -3707,15 +3716,17 @@ fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
 		if !emit_kani_scalar(element) {
 			continue
 		}
-		let any = f"kani::vec::any_vec::<{element}, 8>()"
+		let longest = EMIT_KANI_UNWIND - 1
+		let any = f"kani::vec::any_vec::<{element}, {longest}>()"
 		// A list the parameter spells `Vec` is the program's own `Vec`, the
 		// block's list where the crate names it so (#4038): built from
 		// Kani's `std` `Vec` through its `From`, which takes it over as it is.
-		// One lent to be written is given room for eight more (#4121):
+		// One lent to be written is given room for as many more (#4121):
 		// `any_vec`'s room is its length, and a contract's check of a
 		// push would then reach none.
 		if form.0 == "&mut Vec<" {
-			let roomy = f"{{ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&{any}); v }}"
+			let room = 2 * longest
+			let roomy = f"{{ let mut v = ::std::vec::Vec::with_capacity({room}); v.extend_from_slice(&{any}); v }}"
 			return (f"Vec::<{element}>::from({roomy})", form.2.clone())
 		}
 		if form.0.ends_with("Vec<") {

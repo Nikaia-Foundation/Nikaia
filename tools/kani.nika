@@ -33,7 +33,9 @@
 // (ADR-proof-kani-v1 D4)`: a contract's harness sets them to a thread's
 // start values first (D4 amendment 2); then `field sensitivity: N elements
 // (ADR-proof-kani-v1 D4 amendment 4)`: CBMC tracked the bytes of a heap
-// object one by one up to N, the figure the builds passed it.
+// object one by one up to N, the figure the builds passed it; then `loop
+// bound: N turns (ADR-proof-kani-v1 D5 amendment 1)`: how far Kani unwound
+// a loop no contract covers, read from the harnesses the emitter wrote.
 //
 // Exit 1 when any program is `refused` or `failed`. A failed program is run
 // once more alone, so that what Kani said is read from its run only: the
@@ -119,6 +121,26 @@ fn field_limit(root: String, names: ref Vec[String]) -> String? throws {
 				return line.clone()
 			}
 			named = line == "--max-field-sensitivity-array-size"
+		}
+	}
+	return null
+}
+
+/// **How far Kani unwound a loop no contract covers** (ADR-proof-kani-v1 D5
+/// amendment 1): N of the first `#[kani::unwind(N)]` in the Rust the Kani
+/// mode wrote for the first of `names` that holds a harness, the bound the
+/// emitter wrote, not a second copy of it. Null where none holds one.
+fn loop_bound(root: String, names: ref Vec[String]) -> String? throws {
+	for name in names {
+		let rust = program_rust(root, name)
+		if !path::is_below(rust) {
+			continue
+		}
+		let text = fs::read_to_string(rust, fs::Root::Dir(user_cache())) catch { continue }
+		for line in text.lines() {
+			let rest = line.trim().strip_prefix("#[kani::unwind(") ?? continue
+			let bound = rest.strip_suffix(")]") ?? continue
+			return bound.clone()
 		}
 	}
 	return null
@@ -380,6 +402,14 @@ fn main() throws {
 	}
 	println(field)
 	lines.push(field.clone())
+	// **How far a loop no contract covers was unwound** (D5 amendment 1,
+	// #4358): read from the harnesses the emitter wrote.
+	let bound = match loop_bound(project, names) {
+		null => "loop bound: not read, no program wrote a harness (ADR-proof-kani-v1 D5 amendment 1)",
+		turns => f"loop bound: {turns} turns (ADR-proof-kani-v1 D5 amendment 1)",
+	}
+	println(bound)
+	lines.push(bound.clone())
 	if !out.is_empty() {
 		let mut text = String()
 		for line in lines {

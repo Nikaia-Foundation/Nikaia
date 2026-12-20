@@ -1784,10 +1784,12 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
     let call = nikaia_std::block::Text::from(handed.join(", "));
     let proof = if contracted { format!("kani::proof_for_contract({})", name) } else { String::from("kani::proof") };
     let start = if contracted { "    nikaia_std::block::kani_thread_start();\n" } else { "" };
-    format!("#[cfg(kani)]\n#[{}]\n{}{}\n#[kani::unwind(9)]\nfn __nikaia_kani_{}() {{\n{}{}    let _ = {}({});\n{}}}\n", proof, EMIT_KANI_STUBS, name, name, start, lets, name, call, kept)
+    format!("#[cfg(kani)]\n#[{}]\n{}{}\n#[kani::unwind({})]\nfn __nikaia_kani_{}() {{\n{}{}    let _ = {}({});\n{}}}\n", proof, EMIT_KANI_STUBS, name, EMIT_KANI_UNWIND, name, start, lets, name, call, kept)
 }
 
 pub const EMIT_KANI_STUBS: &str = "// nikaia-kani-stubs: ";
+
+pub const EMIT_KANI_UNWIND: i64 = 17;
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1885,9 +1887,11 @@ pub(crate) fn emit_kani_argument(spelled: &str) -> Option<(String, String)> {
         let rest = match spelled.strip_prefix(AsRef::<str>::as_ref(form.0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let element = match rest.strip_suffix(AsRef::<str>::as_ref(form.1)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !emit_kani_scalar(element) { continue; }
-        let any = format!("kani::vec::any_vec::<{}, 8>()", element);
+        let longest = unsafe { nikaia_std::proven::sub::<i64>(EMIT_KANI_UNWIND, 1) };
+        let any = format!("kani::vec::any_vec::<{}, {}>()", element, longest);
         if AsRef::<str>::as_ref(&(form.0)) == AsRef::<str>::as_ref(&("&mut Vec<")) {
-            let roomy = format!("{{ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&{}); v }}", any);
+            let room = unsafe { nikaia_std::proven::mul::<i64>(2, longest) };
+            let roomy = format!("{{ let mut v = ::std::vec::Vec::with_capacity({}); v.extend_from_slice(&{}); v }}", room, any);
             return Some((format!("Vec::<{}>::from({})", element, roomy), nikaia_std::block::Text::from(form.2.to_string())));
         }
         if form.0.ends_with("Vec<") { return Some((format!("Vec::<{}>::from({})", element, any), nikaia_std::block::Text::from(form.2.to_string()))); }
