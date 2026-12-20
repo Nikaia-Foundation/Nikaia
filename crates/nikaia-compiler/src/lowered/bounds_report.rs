@@ -169,7 +169,7 @@ pub(crate) fn bounds_report_outside(facts: &BoundsReportFacts, source: &str) -> 
         if found.operation && !found.proved && found.site >= 0 && facts.proven_arithmetic.contains(&found.site) { verdict = String::from("proved by the bounds walk's ranges"); } else if found.operation && !found.proved {
             verdict = String::from("checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)");
             if found.within != "" { verdict = format!("checked: not proved within {}, an NK1303 site (ADR-prover-refusals-v1 D13)", found.within); } else if !found.stated { verdict = String::from("checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"); }
-        } else if found.proved {
+        } else if found.proved && found.by_ranges { verdict = String::from("proved by the bounds walk's ranges"); } else if found.proved {
             verdict = String::from("proved");
             if found.guard_at >= 0 { verdict = format!("proved by the guard on line {} (`{}`)", bounds_report_line(source, found.guard_at), found.guard); }
         } else if facts.unproved_warn { verdict = String::from("checked (unproved-claims = warn)"); }
