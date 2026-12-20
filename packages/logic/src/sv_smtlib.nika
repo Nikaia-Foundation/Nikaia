@@ -115,6 +115,23 @@ pub struct SvNl {
 	partner: String,
 }
 
+/// An uninterpreted function a script declares (ADR-solver-euf-v1 D1): the
+/// sorts of its arguments and of its value, each `Int`, `Bool` or a
+/// declared sort.
+struct SvUfun {
+	args: Vec[String],
+	result: String,
+}
+
+/// An application the reader made a column of (ADR-solver-euf-v1 D1): the
+/// column `name` stands for `func` applied to the columns `args`; equal
+/// applications share one.
+pub struct SvUfTerm {
+	pub name: String,
+	pub func: String,
+	pub args: Vec[String],
+}
+
 struct SvSmtReader {
 	arena: TermArena,
 	/// The constants declared `Int`.
@@ -152,6 +169,15 @@ struct SvSmtReader {
 	/// How many `term`s and `fold`s are under way, one inside the other:
 	/// the depth of the reader's recursion (#1959).
 	depth: i64,
+	/// The sorts `declare-sort` declared, without parameters.
+	sorts: collections::BTreeSet[String],
+	/// The functions `declare-fun` declared with arguments.
+	ufuns: collections::BTreeMap[String, SvUfun],
+	/// The columns of a declared sort: its constants, applications and
+	/// `ite`s.
+	unames: collections::BTreeSet[String],
+	/// The applications read, an argument's before the one that reads it.
+	apps: Vec[SvUfTerm],
 }
 
 /// How deep the reader recurses, through terms nested in terms and folds
@@ -430,6 +456,14 @@ impl SvSmtReader {
 		return self.symbol(lg_unquoted(a))
 	}
 
+	/// Whether the linear form `a` is one column of a declared sort.
+	fn is_uninterpreted(ref self, a: ref SvLin) -> bool {
+		for (name, _) in a.terms {
+			return a.terms.len() == 1 && self.unames.contains(name)
+		}
+		return false
+	}
+
 	/// Whether the linear form `a` is real-valued: a real variable, or a
 	/// coefficient or constant that is not an integer.
 	fn is_real(ref self, a: ref SvLin) -> bool {
@@ -602,7 +636,8 @@ impl SvSmtReader {
 			}
 			return SvGot::Val(SvVal::Formula(self.truth_node(holds)))
 		}
-		let made = sv_lin_atom(self.arena, rel, cleared) ?? return sv_overflow(f"the atom ({rel} ...)")
+		let made = sv_lin_atom(self.arena, rel, cleared)
+			?? return sv_overflow(f"the atom ({rel} ...)")
 		return SvGot::Val(SvVal::Formula(made))
 	}
 
@@ -694,7 +729,14 @@ impl SvSmtReader {
 	/// bound.
 	/// The variable of the non-linear term `a op b` (ADR-270 D28.1): equal
 	/// terms share one; a new one is real where `real` says so.
-	fn nl_term(ref mut self, op: String, a: String, b: String, partner: String, real: bool) -> String {
+	fn nl_term(
+		ref mut self,
+		op: String,
+		a: String,
+		b: String,
+		partner: String,
+		real: bool,
+	) -> String {
 		let key = f"{op} {a} {b}"
 		match self.nl_names.get(key) {
 			null => {},
@@ -886,6 +928,9 @@ impl SvSmtReader {
 				} else {
 					self.ints.insert(name.clone())
 				}
+				if self.is_uninterpreted(a) || self.is_uninterpreted(b) {
+					self.unames.insert(name.clone())
+				}
 				self.ites.insert(name.clone(), SvIte { c: c, a: a.clone(), b: b.clone() })
 				SvGot::Val(SvVal::Lin(sv_lin_var(name)))
 			},
@@ -895,7 +940,12 @@ impl SvSmtReader {
 
 	/// The variables `id` reads, added to `names`; `seen` holds the nodes
 	/// walked, as the folded formulas share their parts.
-	fn reads(ref self, id: i64, mut seen: collections::BTreeSet[i64], mut names: collections::BTreeSet[String]) {
+	fn reads(
+		ref self,
+		id: i64,
+		mut seen: collections::BTreeSet[i64],
+		mut names: collections::BTreeSet[String],
+	) {
 		if seen.contains(id) {
 			return
 		}
@@ -930,7 +980,13 @@ impl SvSmtReader {
 		}
 	}
 
-	fn reads_both(ref self, a: i64, b: i64, mut seen: collections::BTreeSet[i64], mut names: collections::BTreeSet[String]) {
+	fn reads_both(
+		ref self,
+		a: i64,
+		b: i64,
+		mut seen: collections::BTreeSet[i64],
+		mut names: collections::BTreeSet[String],
+	) {
 		self.reads(a, seen, names)
 		self.reads(b, seen, names)
 	}
@@ -961,7 +1017,8 @@ impl SvSmtReader {
 				found => found.clone(),
 			}
 			let v = sv_lin_var(name)
-			let then_lin = sv_lin_sub(v, ite.a) ?? return SvReadWhy::Overflow("the definition of an ite")
+			let then_lin = sv_lin_sub(v, ite.a)
+				?? return SvReadWhy::Overflow("the definition of an ite")
 			let then = match self.compare_atom("=", then_lin) {
 				SvGot::Val(SvVal::Formula(id)) => id,
 				SvGot::Val(_) => -1,
@@ -969,7 +1026,8 @@ impl SvSmtReader {
 					return why.clone()
 				},
 			}
-			let else_lin = sv_lin_sub(v, ite.b) ?? return SvReadWhy::Overflow("the definition of an ite")
+			let else_lin = sv_lin_sub(v, ite.b)
+				?? return SvReadWhy::Overflow("the definition of an ite")
 			let otherwise = match self.compare_atom("=", else_lin) {
 				SvGot::Val(SvVal::Formula(id)) => id,
 				SvGot::Val(_) => -1,
@@ -1015,6 +1073,97 @@ impl SvSmtReader {
 		return body
 	}
 
+	/// An uninterpreted function applied (ADR-solver-euf-v1 D1): the column
+	/// of `name` over the arguments' columns, one per text. A Bool value is a
+	/// 0/1 column read as `c >= 1`.
+	fn apply_uf(
+		ref mut self,
+		sexp: ref LgSexp,
+		name: String,
+		fun: ref SvUfun,
+		args: ref Vec[SvVal],
+	) -> SvGot {
+		if args.len() != fun.args.len() || fun.result == "Real" {
+			return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+		}
+		let mut columns: Vec[String] = []
+		for (i, a) in args.iter().enumerate() {
+			let boolean = fun.args[i] == "Bool"
+			let column = match (boolean, a.clone()) {
+				(true, SvVal::Formula(id)) => self.bool_column(id),
+				(false, SvVal::Lin(l)) => {
+					if self.is_real(l) {
+						return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
+					}
+					self.nl_arg(l) ?? return SvGot::Failed(SvReadWhy::Overflow(lg_show(sexp)))
+				},
+				else => {
+					return SvGot::Failed(SvReadWhy::Malformed(f"an argument of the wrong sort: {lg_show(sexp)}"))
+				},
+			}
+			columns.push(column)
+		}
+		let key = f"uf {name} {columns.join(" ")}"
+		let column = match self.nl_names.get(key) {
+			null => {
+				let fresh = self.fresh_name("uf")
+				self.ints.insert(fresh.clone())
+				if self.sorts.contains(fun.result) {
+					self.unames.insert(fresh.clone())
+				}
+				if fun.result == "Bool" {
+					let v = self.arena.var(fresh)
+					let zero = self.arena.int(0)
+					let one = self.arena.int(1)
+					let low = self.arena.le(zero, v)
+					let high = self.arena.le(v, one)
+					self.side.push(low)
+					self.side.push(high)
+				}
+				self.nl_names.insert(key, fresh.clone())
+				self.apps.push(SvUfTerm { name: fresh.clone(), func: name, args: columns })
+				fresh
+			},
+			found => found.clone(),
+		}
+		if fun.result == "Bool" {
+			let v = self.arena.var(column)
+			let one = self.arena.int(1)
+			return SvGot::Val(SvVal::Formula(self.arena.ge(v, one)))
+		}
+		return SvGot::Val(SvVal::Lin(sv_lin_var(column)))
+	}
+
+	/// The 0/1 column of the formula `id` as an argument: a fresh one, 1
+	/// exactly where `id` holds.
+	fn bool_column(ref mut self, id: i64) -> String {
+		let key = f"bool {id}"
+		match self.nl_names.get(key) {
+			null => {},
+			name => {
+				return name.clone()
+			},
+		}
+		let name = self.fresh_name("arg")
+		self.ints.insert(name.clone())
+		self.nl_names.insert(key, name.clone())
+		let v = self.arena.var(name)
+		let zero = self.arena.int(0)
+		let one = self.arena.int(1)
+		let low = self.arena.le(zero, v)
+		let high = self.arena.le(v, one)
+		let set = self.arena.ge(v, one)
+		let not_id = self.arena.not(id)
+		let not_set = self.arena.not(set)
+		let forward = self.arena.or([not_id, set])
+		let back = self.arena.or([id, not_set])
+		self.side.push(low)
+		self.side.push(high)
+		self.side.push(forward)
+		self.side.push(back)
+		return name
+	}
+
 	fn application(ref mut self, sexp: ref LgSexp, items: ref Vec[LgSexp]) -> SvGot {
 		if items.len() == 0 || !lg_is_atom(items, 0) {
 			return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
@@ -1045,6 +1194,12 @@ impl SvSmtReader {
 	@inline(never)
 	fn operation(ref mut self, sexp: ref LgSexp, op: String, args: Vec[SvVal]) -> SvGot {
 		let fun_name = lg_unquoted(op)
+		match self.ufuns.get(fun_name) {
+			null => {},
+			fun => {
+				return self.apply_uf(sexp, fun_name.clone(), fun.clone(), args)
+			},
+		}
 		match self.funs.get(fun_name) {
 			null => {},
 			fun => {
@@ -1262,6 +1417,11 @@ impl SvSmtReader {
 			self.reals.insert(name.clone())
 			return null
 		}
+		if self.sorts.contains(sort) {
+			self.ints.insert(name.clone())
+			self.unames.insert(name.clone())
+			return null
+		}
 		if sort == "Bool" {
 			self.bools.insert(name.clone())
 			let v = self.arena.var(f"|sv!|b:{name}")
@@ -1274,6 +1434,38 @@ impl SvSmtReader {
 			return null
 		}
 		return SvReadWhy::Unsupported(f"the sort {sort} of {name}")
+	}
+
+	/// `declare-fun name (S ...) S` with arguments (ADR-solver-euf-v1 D1),
+	/// or why not: each sort `Int`, `Bool` or a declared one, the value's
+	/// also `Real`, which an application refuses.
+	fn declare_fun(ref mut self, command: ref LgSexp, items: ref Vec[LgSexp]) -> SvReadWhy? {
+		let params = match items[2].clone() {
+			LgSexp::List(inside) => inside,
+			LgSexp::Atom(_) => {
+				return SvReadWhy::Unsupported(lg_show(command))
+			},
+		}
+		let mut args: Vec[String] = []
+		for (i, _) in params.iter().enumerate() {
+			if !lg_is_atom(params, i) {
+				return SvReadWhy::Unsupported(f"a sort with parameters: {lg_show(command)}")
+			}
+			let sort = lg_atom_at(params, i)
+			if sort != "Int" && sort != "Bool" && !self.sorts.contains(sort) {
+				return SvReadWhy::Unsupported(f"the sort {sort} of an argument: {lg_show(command)}")
+			}
+			args.push(sort)
+		}
+		if !lg_is_atom(items, 3) {
+			return SvReadWhy::Unsupported(f"a sort with parameters: {lg_show(command)}")
+		}
+		let result = lg_atom_at(items, 3)
+		if result != "Int" && result != "Bool" && result != "Real" && !self.sorts.contains(result) {
+			return SvReadWhy::Unsupported(f"the sort {result} of {lg_show(command)}")
+		}
+		self.ufuns.insert(lg_unquoted(lg_atom_at(items, 1)), SvUfun { args: args, result: result })
+		return null
 	}
 
 	/// `define-fun name ((p S) ...) S body`: without parameters the body read
@@ -1358,6 +1550,11 @@ pub struct SvSorts {
 	/// The non-linear terms the reader abstracted, an argument's before
 	/// the term that reads it (ADR-270 D28.1).
 	nl: Vec[SvNl],
+	/// The applications of uninterpreted functions, an argument's before
+	/// the one that reads it (ADR-solver-euf-v1 D1).
+	apps: Vec[SvUfTerm],
+	/// The columns of a declared sort.
+	unames: collections::BTreeSet[String],
 }
 
 /// A script, or why not: its assertions in a fresh arena, the reader's
@@ -1367,8 +1564,25 @@ pub enum SvSmtRead {
 	Failed(SvReadWhy),
 }
 
-/// Read a script with its variables' sorts.
+/// Read a script with its variables' sorts, refusing one that applies an
+/// uninterpreted function: only an engine with the e-graph theory
+/// (`sv_smtlib_script_euf`, ADR-solver-euf-v1 D3) answers it right.
 fn sv_smtlib_script(source: String) -> SvSmtRead {
+	let read = sv_smtlib_script_euf(source)
+	match read {
+		SvSmtRead::Script(_, sorts) => {
+			if sorts.apps.len() > 0 {
+				return SvSmtRead::Failed(SvReadWhy::Unsupported(f"uninterpreted function {sorts.apps[0].func}: answered by the e-graph engines only"))
+			}
+		},
+		else => {},
+	}
+	return read
+}
+
+/// Read a script with its variables' sorts and its applications of
+/// uninterpreted functions (`SvSorts.apps`).
+fn sv_smtlib_script_euf(source: String) -> SvSmtRead {
 	let commands = match lg_parse(source) {
 		LgParsedSexps::Done(read) => read.clone(),
 		LgParsedSexps::Failed(why) => {
@@ -1410,6 +1624,10 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 		nl: [],
 		nl_names: collections::BTreeMap(),
 		depth: 0,
+		sorts: collections::BTreeSet(),
+		ufuns: collections::BTreeMap(),
+		unames: collections::BTreeSet(),
+		apps: [],
 	}
 	let mut stack: Vec[Vec[i64]] = [[]]
 	let mut asserted = 0
@@ -1437,19 +1655,35 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 			}
 			continue
 		}
+		if n == 3 && head == "declare-sort" && lg_is_atom(items, 1) && lg_is_atom(items, 2) {
+			if lg_atom_at(items, 2) != "0" {
+				return SvSmtRead::Failed(SvReadWhy::Unsupported(f"a sort with parameters: {lg_show(command)}"))
+			}
+			reader.sorts.insert(lg_unquoted(lg_atom_at(items, 1)))
+			continue
+		}
+		if n == 4 && head == "declare-fun" && lg_is_atom(items, 1) && !lg_is_empty_list(items, 2) {
+			match reader.declare_fun(command, items) {
+				null => {},
+				why => {
+					return SvSmtRead::Failed(why.clone())
+				},
+			}
+			continue
+		}
 		if n == 4
 			&& head == "declare-fun"
 			&& lg_is_atom(items, 1)
 			&& lg_is_empty_list(items, 2)
 			&& lg_is_atom(items, 3) {
-				match reader.declare(lg_unquoted(lg_atom_at(items, 1)), lg_atom_at(items, 3)) {
-					null => {},
-					why => {
-						return SvSmtRead::Failed(why.clone())
-					},
-				}
-				continue
+			match reader.declare(lg_unquoted(lg_atom_at(items, 1)), lg_atom_at(items, 3)) {
+				null => {},
+				why => {
+					return SvSmtRead::Failed(why.clone())
+				},
 			}
+			continue
+		}
 		if head == "define-fun" {
 			match reader.define(command, items) {
 				null => {},
@@ -1522,7 +1756,7 @@ fn sv_smtlib_script(source: String) -> SvSmtRead {
 	}
 	return SvSmtRead::Script(
 		LgScript { arena: reader.arena, assertions: assertions },
-		SvSorts { reals: reader.reals, nl: reader.nl },
+		SvSorts { reals: reader.reals, nl: reader.nl, apps: reader.apps, unames: reader.unames },
 	)
 }
 
@@ -1559,7 +1793,7 @@ pub fn sv_smtlib_read(source: String) -> LgRead sync {
 
 // One row: the form `name`, then what `sv_smtlib_script` makes of `source`.
 fn sv_smtlib_test_row(name: String, source: String) -> String {
-	return match sv_smtlib_script(source) {
+	return match sv_smtlib_script_euf(source) {
 		SvSmtRead::Script(s, sorts) => {
 			let mut shown: Vec[String] = []
 			for id in s.assertions {
@@ -1684,6 +1918,15 @@ test "the integer forms are read or refused with their reasons" {
 			"(set-logic QF_LIA)\n(declare-fun f (Int) Int)\n(assert (= (f 1) 2))\n(check-sat)\n",
 		),
 		(
+			"declared sort",
+			"(set-logic QF_UF)\n(declare-sort U 0)\n(declare-fun f (U U) U)\n(declare-const a U)\n(declare-fun b () U)\n(assert (distinct (f a b) (f a a) a))\n(check-sat)\n",
+		),
+		(
+			"Boolean function",
+			"(set-logic QF_UFLIA)\n(declare-fun p (Int Bool) Bool)\n(declare-const x Int)\n(assert (p (+ x 1) (> x 0)))\n(check-sat)\n",
+		),
+		("sort with parameters", "(set-logic QF_UF)\n(declare-sort L 1)\n(check-sat)\n"),
+		(
 			"non-standard symbol",
 			"(set-logic QF_LIA)\n(declare-const x Int)\n(assert (= (int.pow2 x) 2))\n(check-sat)\n",
 		),
@@ -1718,7 +1961,10 @@ test "the integer forms are read or refused with their reasons" {
 		"reset-assertions: yes, 1: x > 0",
 		"two check-sat: no, unsupported: 2 check-sat commands: a query is self-contained (ADR-270 D3)",
 		"non-linear product: yes, 1: |sv!|nl:1 == 1",
-		"uninterpreted function: no, unsupported: (declare-fun f (Int) Int)",
+		"uninterpreted function: yes, 2: |sv!|uf:2 == 2 ; |sv!|arg:1 == 1",
+		"declared sort: yes, 1: |sv!|uf:1 - |sv!|uf:2 != 0 && -a + |sv!|uf:1 != 0 && -a + |sv!|uf:2 != 0",
+		"Boolean function: yes, 8: |sv!|uf:3 >= 1 ; -x + |sv!|arg:1 == 1 ; 0 <= |sv!|arg:2 ; |sv!|arg:2 <= 1 ; x > 0 → |sv!|arg:2 >= 1 ; x > 0 || !(|sv!|arg:2 >= 1) ; 0 <= |sv!|uf:3 ; |sv!|uf:3 <= 1",
+		"sort with parameters: no, unsupported: a sort with parameters: (declare-sort L 1)",
 		"non-standard symbol: yes, 1: |sv!|nl:1 == 2",
 		"undeclared name: no, undeclared: y",
 		"numeral out of i64: no, overflow: the numeral 9223372036854775808",

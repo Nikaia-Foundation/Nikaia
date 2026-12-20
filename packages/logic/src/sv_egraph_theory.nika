@@ -1,0 +1,427 @@
+// The uninterpreted functions in the CDCL(T) search (ADR-solver-euf-v1 D3,
+// D5): `SvUf` wraps an arithmetic theory and an e-graph (`sv_egraph.nika`).
+//
+// An atom `x - y = 0` over two e-graph columns (`sv_cnf_euf`) goes to the
+// e-graph alone; every other literal to the arithmetic. An integer
+// equality reaches the arithmetic too, through the clauses that tie its
+// atom to its two bounds. A disequality whose sides meet is a conflict,
+// an equality atom whose sides meet is propagated, each explained by the
+// asserted equalities that made the class, logged as an `EufClause` the
+// checker replays by congruence closure (D2).
+//
+// The final check takes the arithmetic's values and gives each class one:
+// the value of its arithmetic members where they agree, else a fresh one
+// above every value used. A model passes only where every function table
+// is consistent and every asserted disequality holds; else the answer is
+// unknown, never sat (D5).
+
+use std::collections
+
+/// The theory `inner` with the e-graph over the query's applications.
+pub struct SvUf[T: SvTh] {
+	inner: T,
+	eg: SvEgraph,
+	/// The e-graph node of each column, `-1` where it has none.
+	node: Vec[i64],
+	/// The column of each node.
+	col_of: Vec[u32],
+	/// The columns' names.
+	names: Vec[String],
+	/// Whether a column is read by an atom of the arithmetic.
+	arith: Vec[bool],
+	/// The applications, by column.
+	apps: Vec[SvApp],
+	/// The e-graph's trail mark at each level.
+	marks: Vec[i64],
+	/// The values of the last consistent final check.
+	values: collections::BTreeMap[String, i64],
+}
+
+/// `inner` with the e-graph of `query`: a node per column an application
+/// or an equality atom reads, each equality atom watched.
+fn sv_uf[T: SvTh](inner: T, query: ref SvQuery, names: ref Vec[String]) -> SvUf[T] {
+	let mut uf = SvUf {
+		inner: inner,
+		eg: sv_egraph(),
+		node: [],
+		col_of: [],
+		names: names.clone(),
+		arith: [],
+		apps: query.apps.clone(),
+		marks: [],
+		values: collections::BTreeMap(),
+	}
+	let mut c: u32 = 0
+	while c < query.columns {
+		uf.node.push(-1)
+		uf.arith.push(false)
+		c += 1
+	}
+	for (a, atom) in query.atoms.iter().enumerate() {
+		if sv_euf_sides(query.atoms, a) == null {
+			for col in atom.row.cols {
+				uf.arith[col as i64] = true
+			}
+		}
+	}
+	let mut is_app: Vec[bool] = []
+	for _ in uf.node {
+		is_app.push(false)
+	}
+	for app in query.apps {
+		is_app[app.col as i64] = true
+	}
+	// The leaves first, then the applications in the reader's order, an
+	// argument's before the one that reads it.
+	for app in query.apps {
+		for arg in app.args {
+			if !is_app[arg as i64] {
+				uf.leaf(arg)
+			}
+		}
+	}
+	for (a, _) in query.atoms.iter().enumerate() {
+		let (x, y) = sv_euf_sides(query.atoms, a) ?? continue
+		for col in [x, y] {
+			if !is_app[col as i64] {
+				uf.leaf(col)
+			}
+		}
+	}
+	for app in query.apps {
+		let mut args: Vec[i64] = []
+		for arg in app.args {
+			args.push(uf.node[arg as i64])
+		}
+		let n = uf.eg.add_node(app.func as i64, args)
+		uf.node[app.col as i64] = n
+		uf.col_of.push(app.col)
+	}
+	uf.eg.close()
+	for (a, _) in query.atoms.iter().enumerate() {
+		let (x, y) = sv_euf_sides(query.atoms, a) ?? continue
+		let nx = uf.node[x as i64]
+		let ny = uf.node[y as i64]
+		uf.eg.watch_eq(a, nx, ny)
+	}
+	uf.eg.implied.clear()
+	return uf
+}
+
+impl[T: SvTh] SvUf[T] {
+	/// The leaf node of column `col`, made where it is new.
+	fn leaf(ref mut self, col: u32) {
+		if self.node[col as i64] >= 0 {
+			return
+		}
+		let none: Vec[i64] = []
+		self.node[col as i64] = self.eg.add_node(-1, none)
+		self.col_of.push(col)
+	}
+
+	/// The clause `lit ∨ ¬r1 ∨ ...` where the asserted equalities `r` put
+	/// the sides `x`, `y` in one class, logged as an `EufClause`.
+	fn clause(ref mut self, lit: u32, x: i64, y: i64, mut book: SvBook) -> SvClause {
+		let mut lits: Vec[u32] = [lit]
+		for r in self.eg.explain(x, y) {
+			let negated = (r as u32) ^ 1
+			if !lits.contains(negated) {
+				lits.push(negated)
+			}
+		}
+		lits.sort()
+		let id = book.log.euf_clause(lits.clone())
+		return SvClause { id: id, lits: lits }
+	}
+
+	/// The conflict of the disequality the e-graph names.
+	fn conflict(ref mut self, mut book: SvBook) -> SvChecked {
+		let (lit, x, y) = self.eg.neq_of(self.eg.conflict)
+		return SvChecked::Conflict(self.clause((lit as u32) ^ 1, x, y, book))
+	}
+
+	/// The value of each node's class over the arithmetic's `values`, or
+	/// `null` where two arithmetic members of a class disagree.
+	fn class_values(ref self, values: ref collections::BTreeMap[String, i64]) -> Vec[i64]? {
+		let n = self.eg.nodes()
+		let mut top: i64 = 0
+		for (_, v) in values {
+			let m = if v < 0 { -v } else { v }
+			if m > top {
+				top = m
+			}
+		}
+		let mut of_rep: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+		for i in 0..<n {
+			let col = self.col_of[i]
+			if !self.arith[col as i64] {
+				continue
+			}
+			let v = values.get(self.names[col as i64]) ?? 0
+			let r = self.eg.find(i)
+			match of_rep.get(r) {
+				null => {
+					of_rep.insert(r, v)
+				},
+				w => {
+					if w != v {
+						return null
+					}
+				},
+			}
+		}
+		let mut out: Vec[i64] = []
+		for i in 0..<n {
+			let r = self.eg.find(i)
+			let v = match of_rep.get(r) {
+				null => {
+					top += 1
+					of_rep.insert(r, top)
+					top
+				},
+				w => w,
+			}
+			out.push(v)
+		}
+		return out
+	}
+
+	/// The final check's values: the arithmetic's with each class's value,
+	/// or `null` where a function table or a disequality fails on them.
+	fn merged(ref self) -> collections::BTreeMap[String, i64]? {
+		let mut values = self.inner.model()
+		let by_node = self.class_values(values) ?? return null
+		for (i, v) in by_node.iter().enumerate() {
+			values.insert(self.names[self.col_of[i] as i64].clone(), v)
+		}
+		if !sv_uf_tables_hold(self.apps, self.names, values) {
+			return null
+		}
+		return values
+	}
+}
+
+/// Whether every function in `apps` is a function under `values`: two
+/// applications of one function to equal arguments have equal values.
+fn sv_uf_tables_hold(
+	apps: ref Vec[SvApp],
+	names: ref Vec[String],
+	values: ref collections::BTreeMap[String, i64],
+) -> bool {
+	let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for app in apps {
+		let mut key = f"{app.func}"
+		for arg in app.args {
+			key = key + f",{values.get(names[arg as i64]) ?? 0}"
+		}
+		let v = values.get(names[app.col as i64]) ?? 0
+		match seen.get(key) {
+			null => {
+				seen.insert(key, v)
+			},
+			w => {
+				if w != v {
+					return false
+				}
+			},
+		}
+	}
+	return true
+}
+
+impl[T: SvTh] SvTh for SvUf[T] {
+	fn push_level(ref mut self) {
+		self.marks.push(self.eg.mark())
+		self.inner.push_level()
+	}
+
+	fn level(ref self) -> i64 {
+		return self.marks.len()
+	}
+
+	fn fact(ref mut self, id: u32, mut book: SvBook) -> SvChecked {
+		return self.inner.fact(id, book)
+	}
+
+	/// An equality atom of the e-graph merges or separates its sides; any
+	/// other literal is the arithmetic's.
+	fn assert(ref mut self, lit: u32, mut book: SvBook) -> SvChecked {
+		let a = (lit / 2) as i64
+		let (x, y) = sv_euf_sides(book.atoms, a) ?? return self.inner.assert(lit, book)
+		let nx = self.node[x as i64]
+		let ny = self.node[y as i64]
+		let held = if lit % 2 == 0 {
+			self.eg.assert_eq(nx, ny, lit as i64)
+		} else {
+			self.eg.assert_neq(nx, ny, lit as i64)
+		}
+		if !held {
+			return self.conflict(book)
+		}
+		return SvChecked::Consistent
+	}
+
+	/// The arithmetic's literals, and each equality atom whose sides met.
+	fn propagate(ref mut self, book: ref SvBook) -> Vec[u32] {
+		let mut out = self.inner.propagate(book)
+		for a in self.eg.implied {
+			out.push(sv_lit(a as u32, false))
+		}
+		self.eg.implied.clear()
+		return out
+	}
+
+	/// An e-graph literal by the equalities of its class, now; any other
+	/// the arithmetic's.
+	fn explain(ref mut self, lit: u32, mut book: SvBook) -> SvClause? {
+		let a = (lit / 2) as i64
+		let (x, y) = sv_euf_sides(book.atoms, a) ?? return self.inner.explain(lit, book)
+		let nx = self.node[x as i64]
+		let ny = self.node[y as i64]
+		if lit % 2 != 0 || self.eg.find(nx) != self.eg.find(ny) {
+			return null
+		}
+		return self.clause(lit, nx, ny, book)
+	}
+
+	fn backtrack(ref mut self, level: i64) {
+		if level < self.marks.len() {
+			self.eg.undo_to(self.marks[level])
+			self.marks.truncate(level)
+		}
+		self.inner.backtrack(level)
+	}
+
+	/// The arithmetic's check; a final one passes only where the merged
+	/// values make every function a function (D5).
+	fn check(ref mut self, final: bool, limit: ref LgBudget, mut book: SvBook) -> SvChecked {
+		let got = self.inner.check(final, limit, book)
+		if !final {
+			return got
+		}
+		match got {
+			SvChecked::Consistent => {},
+			else => {
+				return got
+			},
+		}
+		self.values = self.merged() ?? return SvChecked::Unknown(LgUnknown::OutsideTheTheory)
+		return SvChecked::Consistent
+	}
+
+	fn model(ref self) -> collections::BTreeMap[String, i64] {
+		return self.values.clone()
+	}
+
+	fn real_values(ref self) -> collections::BTreeMap[String, SvRat] {
+		return sv_rat_values(self.values)
+	}
+
+	fn shared(ref self) -> Vec[u32] {
+		return self.inner.shared()
+	}
+
+	fn pivots(ref self) -> i64 {
+		return self.inner.pivots()
+	}
+
+	fn overflows(ref self) -> i64 {
+		return self.inner.overflows()
+	}
+
+	fn resumed(ref self) -> i64 {
+		return self.inner.resumed()
+	}
+}
+
+/// Whether every function of `apps` is a function under `model`: the
+/// line's check of a refuted answer beside the assertions (D5).
+fn sv_uf_terms_hold(apps: ref Vec[SvUfTerm], model: ref LgModel) -> bool {
+	let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for app in apps {
+		let mut key = app.func.clone()
+		for arg in app.args {
+			key = key + f",{model.values.get(arg) ?? 0}"
+		}
+		let v = model.values.get(app.name) ?? 0
+		match seen.get(key) {
+			null => {
+				seen.insert(key, v)
+			},
+			w => {
+				if w != v {
+					return false
+				}
+			},
+		}
+	}
+	return true
+}
+
+// --- Tests: queries with uninterpreted functions answered by the new
+// engines, each answer checked (a log replayed by congruence, a model on
+// its function tables) ---
+
+fn sv_uf_test_lines(files: Vec[(String, String)]) -> String {
+	let mut out: String = ""
+	for (name, text) in files {
+		for engine in ["new", "new-fm", "new-simplex"] {
+			out = out + f"{name} {engine}: {sv_line(text.clone(), engine)}\n"
+		}
+	}
+	return out
+}
+
+test "uninterpreted functions are answered with checked answers" {
+	let head = "(set-logic QF_UF)(declare-sort U 0)(declare-fun f (U) U)(declare-const a U)(declare-const b U)(declare-const c U)"
+	let out = sv_uf_test_lines([
+		(
+			"congruence",
+			f"(set-info :status unsat){head}(assert (= a b))(assert (not (= (f a) (f b))))(check-sat)",
+		),
+		(
+			"chain",
+			f"(set-info :status unsat){head}(assert (= a b))(assert (= b c))(assert (not (= (f (f a)) (f (f c)))))(check-sat)",
+		),
+		(
+			"twice",
+			f"(set-info :status unsat){head}(assert (= (f (f (f a))) a))(assert (= (f (f (f (f (f a))))) a))(assert (not (= (f a) a)))(check-sat)",
+		),
+		(
+			"satisfiable",
+			f"(set-info :status sat){head}(assert (not (= (f a) (f b))))(assert (= (f c) a))(check-sat)",
+		),
+		(
+			"case",
+			f"(set-info :status unsat){head}(assert (or (= a b) (= a c)))(assert (not (= (f a) (f b))))(assert (not (= (f a) (f c))))(check-sat)",
+		),
+		(
+			"integer",
+			"(set-info :status unsat)(set-logic QF_UFLIA)(declare-fun g (Int) Int)(declare-const x Int)(declare-const y Int)(assert (= x y))(assert (> (g x) (g y)))(check-sat)",
+		),
+	])
+	// `integer` needs `g(x) = g(y)` in the arithmetic, which the e-graph
+	// knows by congruence: the combination of D4, not built yet, so it is
+	// unknown, never wrong.
+	let expected = [
+		"congruence new: proved 0",
+		"congruence new-fm: proved 0",
+		"congruence new-simplex: proved 0",
+		"chain new: proved 0",
+		"chain new-fm: proved 0",
+		"chain new-simplex: proved 0",
+		"twice new: proved 0",
+		"twice new-fm: proved 0",
+		"twice new-simplex: proved 0",
+		"satisfiable new: refuted 2",
+		"satisfiable new-fm: refuted 2",
+		"satisfiable new-simplex: refuted 2",
+		"case new: proved 1",
+		"case new-fm: proved 1",
+		"case new-simplex: proved 1",
+		"integer new: unknown (theory) 4",
+		"integer new-fm: unknown (no contradiction) 2",
+		"integer new-simplex: unknown (theory) 4",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
