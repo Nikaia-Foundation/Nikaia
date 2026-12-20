@@ -2,7 +2,7 @@ use std::process
 
 fn main() throws {
 	let a = process::command("ls", [dir]).run()
-	let b = process::command("git", ["status"]).dir(root).env("A", "1").env("B", f"{x}").stderr(process::Stream::Discarded).run()
+	let b = process::command("git", ["status"]).dir(root).env("A", a).env("B", f"{x}").stderr(process::Stream::Discarded).run()
 	let c = process::command(
 		nikaia,
 		[

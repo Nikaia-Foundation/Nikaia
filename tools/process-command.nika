@@ -176,6 +176,12 @@ fn items(s: String, from: i64, to: i64) -> Vec[String] throws {
 	return all
 }
 
+/// `value` without a last `.clone()`: a link lends what it is given, where
+/// `process::run` kept its `env`, so the copy is no longer needed (NK1350).
+fn lent(value: String) -> String {
+	return value.strip_suffix(".clone()") ?? value
+}
+
 /// The links of a list option written as a list literal, one call of
 /// `link` per item (`env`'s items `(name, value)` pairs); `null` where it
 /// is not a literal of that shape.
@@ -188,7 +194,7 @@ fn listed(value: String, link: String, pairs: bool) -> String? throws {
 	let mut out = String()
 	for item in items(text, 0, text.bytes.len()) {
 		if !pairs {
-			out.push_str(f".{link}({item})")
+			out.push_str(f".{link}({lent(item)})")
 			continue
 		}
 		if !item.starts_with("(") || !item.ends_with(")") {
@@ -200,15 +206,17 @@ fn listed(value: String, link: String, pairs: bool) -> String? throws {
 		if parts.len() != 2 {
 			return null
 		}
-		out.push_str(f".{link}({parts[0]}, {parts[1]})")
+		out.push_str(f".{link}({lent(parts[0])}, {lent(parts[1])})")
 	}
 	return out
 }
 
 /// The link an option becomes, `null` where it has none.
 fn linked(name: String, value: String) -> String? throws {
-	if name == "dir"
-		|| name == "stdin"
+	if name == "dir" {
+		return f".dir({lent(value)})"
+	}
+	if name == "stdin"
 		|| name == "stdout"
 		|| name == "stderr"
 		|| name == "within" {

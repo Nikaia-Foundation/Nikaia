@@ -25,7 +25,7 @@ fn main() throws {
 	// file of the tree once they are moved (#4274's done-when).
 	let run = "process::" + "run("
 	let spawn = "process::" + "spawn("
-	let before = f"use std::process\n\nfn main() throws {{\n\tlet a = RUN(\"ls\", [dir])\n\tlet b = RUN(\"git\", [\"status\"]; dir: root, env: [(\"A\", \"1\"), (\"B\", f\"{{x}}\")], stderr: process::Stream::Discarded)\n\tlet c = RUN(\n\t\tnikaia,\n\t\t[\n\t\t\t\"run\",\n\t\t\t\"x\",\n\t\t]; dir: dir,\n\t)\n\tlet d = SPAWN(\"sleep\", [\"5\"]; env_remove: [\"X\"], env_clear: true, stdin: process::Input::Text(\"hi; (x)\"))\n\tlet e = RUN(\"env\", []; env: pairs, env_remove: names, within: 30.seconds())\n\t// RUN(\"in a comment\", [])\n\tlet f = \"RUN(\\\"in text\\\", [])\"\n\tlet g = RUN(\"x\", []; env_clear: flag)\n\tlet h = std::RUN(p, [f\"{{a}}(\"]; dir: f\"{{d}}/x\")\n}}\n"
+	let before = f"use std::process\n\nfn main() throws {{\n\tlet a = RUN(\"ls\", [dir])\n\tlet b = RUN(\"git\", [\"status\"]; dir: root.clone(), env: [(\"A\", a.clone()), (\"B\", f\"{{x}}\")], stderr: process::Stream::Discarded)\n\tlet c = RUN(\n\t\tnikaia,\n\t\t[\n\t\t\t\"run\",\n\t\t\t\"x\",\n\t\t]; dir: dir,\n\t)\n\tlet d = SPAWN(\"sleep\", [\"5\"]; env_remove: [\"X\"], env_clear: true, stdin: process::Input::Text(\"hi; (x)\"))\n\tlet e = RUN(\"env\", []; env: pairs, env_remove: names, within: 30.seconds())\n\t// RUN(\"in a comment\", [])\n\tlet f = \"RUN(\\\"in text\\\", [])\"\n\tlet g = RUN(\"x\", []; env_clear: flag)\n\tlet h = std::RUN(p, [f\"{{a}}(\"]; dir: f\"{{d}}/x\")\n}}\n"
 	fs::write("before.nika", tmp, before.replace("SPAWN(", spawn).replace("RUN(", run))
 	let tool = f"{root()}/tools/process-command.nika"
 	let printed = process::command(toolchain(), ["run", tool.clone(), "--", "--print", "before.nika"]).dir(dir).run()
