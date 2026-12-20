@@ -1694,7 +1694,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if ty.is_none() && names.len() == 1 && shape.is_empty() && local.ty.is_open() && check_core_stmt_a_lambda(value) { state.flow.untyped_lambdas.insert(local.id); }
     local.constant = constant;
     let lent_option = !mutable && names.len() == 1 && shape.is_empty() && check_reference_nullable(&local.ty) && state.leaves_hand_on_lent_names(world, value, -1);
-    local.lent = read_through_a_jump || lent_option;
+    let lent_sequence = (got || got_by_a_match) && !mutable && names.len() == 1 && shape.is_empty() && a_sequence_that_is_used_up(&local.ty);
+    local.lent = read_through_a_jump || lent_option || lent_sequence;
     local.empty_list = pending;
     if ty.is_none() && names.len() == 1 && shape.is_empty() {
         let texts = check_core_stmt_listed_texts(value);
@@ -2843,10 +2844,11 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         state.declared_binding(id, span, &name);
         let lent_by_the_walk = !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && check_core_stmt_a_tuple(&element) && !parts_copy;
         if !lent && !mutable && name != "_" && (lent_parts.len() as i64) > unsafe { nikaia_std::proven::sub::<i64>(at, 1) } && *unsafe { nikaia_std::proven::read(&lent_parts, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } && parts_copy { state.facts.copied_view_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
+        let sequence_lent = !mutable && name != "_" && a_sequence_that_is_used_up(&element) && (lent_by_a_call || parts_of_a_lent_item || walk_lent || check_core_stmt_a_lending_walk(&state, iter));
         let mut local = CheckLocal::free(name, bound, id);
         local.written_mut = name_mut;
         if mut_view { local.view_of = nikaia_std::index::or(dotted_path(world, iter), || "".into()); }
-        local.lent = lent && !mut_view && !copied && !a_view || option_lent;
+        local.lent = lent && !mut_view && !copied && !a_view || option_lent || sequence_lent;
         if lent_by_the_walk { state.flow.walk_lent_tuples.insert(id); }
         if !name_mut { local.without_mut = Some(CheckImmutable { at: Span { start: span.start, end: span.end }, kind: CheckKind::Loop, over: nikaia_std::block::Text::from(walked_list.to_string()) }); }
         if walked_empty.0 >= 0 {
