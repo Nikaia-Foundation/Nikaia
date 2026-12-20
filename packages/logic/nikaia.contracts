@@ -2549,6 +2549,12 @@ panics = false
 touches = []
 signature = "(ref self, id: i64) -> bool"
 
+[fn."TermArena::counted_len"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."TermArena::empty"]
 pub = true
 sync = true
@@ -2678,7 +2684,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["parts: borrowed"]
-signature = "(ref self, parts: ref Vec[i64]) -> Vec[i64]"
+signature = "(ref mut self, parts: ref Vec[i64])"
 
 [fn."TermArena::parts_size"]
 sync = "inferred"
@@ -2726,7 +2732,13 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["node: borrowed"]
-signature = "(ref mut self, node: ref SolverTerm, at: i64) -> Vec[i64]"
+signature = "(ref mut self, node: ref SolverTerm, at: i64)"
+
+[fn."TermArena::read_merged"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: i64, b: i64)"
 
 [fn."TermArena::size"]
 pub = true
@@ -2802,7 +2814,7 @@ sync = true
 panics = true
 touches = []
 views = ["<result>: borrowed"]
-signature = "(ref self, id: i64) -> Vec[i64] from self"
+signature = "(ref self, id: i64) -> Array[i64] from self"
 
 [fn."TermArena::variable_name"]
 pub = true
@@ -3652,13 +3664,6 @@ panics = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64, shape: bool, turn: bool) -> String"
-
-[fn."merged_ids"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64]"
 
 [fn."moved_by"]
 sync = "inferred"
@@ -8679,7 +8684,7 @@ hashes = true
 
 [type."TermArena"]
 pub = true
-fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "var_names: Vec[String]", "reads: Vec[Vec[i64]]"]
+fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "var_names: Vec[String]", "read_ids: Vec[i64]", "read_at: Vec[i64]"]
 compares = true
 equates = true
 hashes = true

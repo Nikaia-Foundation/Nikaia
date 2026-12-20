@@ -3524,7 +3524,7 @@ fn bounding_open_pop(mut open: Vec[i64]) -> i64 {
 
 /// The numbers of `a` and of `b`, both sorted, in one sorted list without
 /// repeats.
-fn bounding_merged_ids(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
+fn bounding_merged_ids(a: ref Vec[i64], b: ref Array[i64]) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	let mut i = 0
 	let mut j = 0
@@ -3665,7 +3665,7 @@ fn bounding_linked(walk: ref BoundsWalk, asked: i64, mut all: Vec[i64]) {
 /// **Whether `v` is an element whose read the goal makes**: a name tied to
 /// its read `xs[][j]` (`element_links`) whose list and index the goal's
 /// names `goal_names` hold.
-fn bounding_element_asked(walk: ref BoundsWalk, v: i64, goal_names: ref Vec[i64]) -> bool {
+fn bounding_element_asked(walk: ref BoundsWalk, v: i64, goal_names: ref Array[i64]) -> bool {
 	let (_, link) = walk.element_links.get(v) ?? return false
 	return walk.arena.variable_ids(link).iter().all(fn(w) { w == v || goal_names.contains(w) })
 }
