@@ -1051,9 +1051,9 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         own: &crate::contracts::Ledger,
     ) -> Vec<nikaia_compiler::buffers::BufferPlan> {
-        crate::contracts::keep::buffer_plans(
+        crate::ledger_columns::keep_buffer_plans(
             self.parsed,
-            Some(&crate::contracts::keep::beside(self.units)),
+            Some(&crate::ledger_columns::keep_beside(self.units)),
             own,
             self.library,
         )

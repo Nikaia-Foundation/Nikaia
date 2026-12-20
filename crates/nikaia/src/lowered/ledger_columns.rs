@@ -200,7 +200,84 @@ pub fn sharing_report(parsed: &Parsed, own: &compiler::Ledger, library: &compile
 pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     compiler::tether_infer(ledger, &views, library);
-    contracts::keep::infer(ledger, units, library);
+    keep_infer(ledger, units, library);
+}
+
+pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
+    let package: Option<compiler::KeepContext> = Some(keep_beside(units));
+    for _ in 0..32 {
+        let mut changed = false;
+        for parsed in units.iter() {
+            let parsed = *parsed;
+            let found = keep_buffer_plans(parsed, (package).as_ref(), &ledger, library);
+            for plan in found.iter() {
+                let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&plan.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                for position in keeping_positions(plan) {
+                    let mut seen = false;
+                    for held in contract.views.iter_mut() {
+                        if (*held).position == position {
+                            seen = true;
+                            if (*held).state != compiler::State::Tethered {
+                                (*held).state = compiler::State::Tethered;
+                                changed = true;
+                            }
+                            break;
+                        }
+                    }
+                    if !seen {
+                        contract.views.push(compiler::Held { position, state: compiler::State::Tethered });
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed { break; }
+    }
+}
+
+pub const KEEP_RESULT: &str = "<result>";
+
+pub(crate) fn keeping_positions(plan: &compiler::BufferPlan) -> collections::BTreeSet<String> {
+    plan.escapes.iter().filter_map(move |pair| {
+        match &pair.1 {
+            compiler::Escape::Returned => Some(nikaia_std::block::Text::from(KEEP_RESULT.to_string())),
+            compiler::Escape::Param(name) => Some(nikaia_std::block::Text::from(name.to_string())),
+            _ => None,
+        }
+    }).collect()
+}
+
+pub fn keep_beside(units: &[&Parsed]) -> compiler::KeepContext {
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut all = compiler::KeepContext { borrowing: compiler::emit_tables_package_borrowing(&views), structs: collections::BTreeMap::new(), variants: collections::BTreeSet::new() };
+    for unit in units.iter() {
+        let unit = *unit;
+        let theirs = compiler::KeepContext::of(&unit.interner, &unit.program.items);
+        for (name, declared) in theirs.structs.iter() { all.structs.entry(nikaia_std::block::Text::from(name.to_string())).or_insert(declared.clone()); }
+        all.variants.extend(theirs.variants);
+    }
+    all
+}
+
+pub fn keep_buffer_plans(parsed: &Parsed, beside: Option<&compiler::KeepContext>, ledger: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::BufferPlan> {
+    let own_methods = compiler::method_index(ledger);
+    let library_methods = compiler::method_index(library);
+    keep_buffer_plans_indexed(parsed, beside, ledger, library, &own_methods, &library_methods)
+}
+
+pub fn keep_buffer_plans_indexed(parsed: &Parsed, beside: Option<&compiler::KeepContext>, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<compiler::BufferPlan> {
+    let mut context = compiler::KeepContext::of(&parsed.interner, &parsed.program.items);
+    if beside.is_some() {
+        context.borrowing.extend(beside.unwrap().borrowing.iter().cloned());
+        context.variants.extend(beside.unwrap().variants.iter().cloned());
+        for (name, declared) in beside.unwrap().structs.iter() { context.structs.entry(nikaia_std::block::Text::from(name.to_string())).or_insert_with(|| { declared.clone() }); }
+    }
+    let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
+    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none };
+    let given_up = compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept;
+    let ask = compiler::BufferAsk { names: &parsed.interner, own: ledger, own_methods, library, library_methods, items: &parsed.program.items, context: &context, given_up: &given_up, viewed: &parsed.viewed_arms, given: &parsed.given_pushes, grown: &parsed.grown_lets };
+    compiler::buffer_plans(&parsed.program, &ask, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |path| { parsed.unaliased(path) })
 }
 
 pub fn tether_makes_a_buffer(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Buffer {
@@ -211,11 +288,11 @@ pub fn tether_makes_a_buffer(parsed: &Parsed, expr: &compiler::Expr, own: &compi
 pub fn tether_report(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger) -> String {
     let mut none = ledger_empty();
     let here = compiler::ledger_declared_functions(&vec![parsed.view()], &mut none);
-    let plans = nikaia_std::block::List::from(contracts::keep::buffer_plans(parsed, None, ledger, library));
+    let plans = keep_buffer_plans(parsed, None, ledger, library);
     compiler::tethers_report(&parsed.text_tiers, ledger, &here, &plans, library)
 }
 
-pub fn tether_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::CheckFinding> { tether_refusals_of(&mut nikaia_std::block::List::from(contracts::keep::buffer_plans(parsed, None, own, library))) }
+pub fn tether_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::CheckFinding> { tether_refusals_of(&mut keep_buffer_plans(parsed, None, own, library)) }
 
 pub fn tether_refusals_of(plans: &mut Vec<compiler::BufferPlan>) -> Vec<compiler::CheckFinding> { plans.drain(..).flat_map(|plan| { plan.refusals }).map(|found| { finding_of(found) }).collect::<Vec<_>>() }
 

@@ -385,7 +385,7 @@ pub fn sharing_report(
 /// **Give every function of this package its `views`** (ADR-tether-v1):
 /// `tether.nika`'s `tether_infer` over the units' views, then what the
 /// buffer plans show really leaves, over the whole package, to a fixpoint
-/// (`keep::infer`).
+/// (`keep_infer`).
 pub fn tether_infer(
 	mut ledger: compiler::Ledger,
 	units: ref Vec[ref Parsed],
@@ -393,7 +393,164 @@ pub fn tether_infer(
 ) {
 	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
 	compiler::tether_infer(ledger, views, library)
-	contracts::keep::infer(ledger, units, library)
+	keep_infer(ledger, units, library)
+}
+
+/// **Every function of a package planned, with the `views` column of each
+/// function that takes a keep set to `tethered`** (ADR-tether-v1 D6).
+///
+/// A fixpoint, because a function takes a keep exactly when one of its
+/// sources leaves through its result or a parameter, and a source may be a
+/// call to another function that takes one. Monotone - a function never
+/// stops taking a keep once it does - so it ends.
+fn keep_infer(
+	mut ledger: compiler::Ledger,
+	units: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+) {
+	let package: compiler::KeepContext? = keep_beside(units)
+	for _ in 0..<32 {
+		let mut changed = false
+		for parsed in units {
+			let found = keep_buffer_plans(parsed, package, ledger, library)
+			for plan in found {
+				let mut contract = ledger.functions.get(plan.key) ?? continue
+				for position in keeping_positions(plan) {
+					let mut seen = false
+					for mut held in contract.views {
+						if held.position == position {
+							seen = true
+							if held.state != compiler::State::Tethered {
+								held.state = compiler::State::Tethered
+								changed = true
+							}
+							break
+						}
+					}
+					if !seen {
+						contract.views.push(compiler::Held {
+							position: position,
+							state: compiler::State::Tethered,
+						})
+						changed = true
+					}
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+}
+
+/// The position a function's result holds in its `views` column
+/// (`tether.nika`'s `RESULT_POSITION`).
+pub comptime KEEP_RESULT: ref String = "<result>"
+
+/// The positions through which a plan's views leave.
+fn keeping_positions(plan: ref compiler::BufferPlan) -> collections::BTreeSet[String] {
+	return plan.escapes.iter().filter_map(fn(pair) {
+		return match pair.1 {
+			compiler::Escape::Returned => KEEP_RESULT.clone(),
+			compiler::Escape::Param(name) => name.clone(),
+			else => null,
+		}
+	}).collect()
+}
+
+/// **What the units of a package declare about views, together**: the
+/// structs and enums that hold one, every struct and every variant.
+pub fn keep_beside(units: ref Vec[ref Parsed]) -> compiler::KeepContext {
+	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let mut all = compiler::KeepContext {
+		borrowing: compiler::emit_tables_package_borrowing(views),
+		structs: collections::BTreeMap(),
+		variants: collections::BTreeSet(),
+	}
+	for unit in units {
+		let theirs = compiler::KeepContext::of(unit.interner, unit.program.items)
+		for (name, declared) in theirs.structs {
+			all.structs.entry(name.clone()).or_insert(declared.clone())
+		}
+		all.variants.extend(theirs.variants)
+	}
+	return all
+}
+
+/// **One unit's buffer plans** against the ledger as it stands: the walk
+/// and the plan are `buffers.nika`'s. `beside` is what the package's other
+/// units declare: a struct of views declared in another file is one here as
+/// well, so a view pushed into a field of one is seen leaving.
+pub fn keep_buffer_plans(
+	parsed: ref Parsed,
+	beside: ref compiler::KeepContext?,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::BufferPlan] {
+	let own_methods = compiler::method_index(ledger)
+	let library_methods = compiler::method_index(library)
+	return keep_buffer_plans_indexed(parsed, beside, ledger, library, own_methods, library_methods)
+}
+
+/// `keep_buffer_plans` handed the two ledgers' method indexes, which a
+/// caller that plans every file of a package against the same ledgers makes
+/// once (#2685).
+pub fn keep_buffer_plans_indexed(
+	parsed: ref Parsed,
+	beside: ref compiler::KeepContext?,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+) -> Vec[compiler::BufferPlan] {
+	let mut context = compiler::KeepContext::of(parsed.interner, parsed.program.items)
+	if beside != null {
+		context.borrowing.extend(beside.borrowing.iter().cloned())
+		context.variants.extend(beside.variants.iter().cloned())
+		for (name, declared) in beside.structs {
+			context.structs.entry(name.clone()).or_insert_with(fn() { return declared.clone() })
+		}
+	}
+	// The buffers given a new value in a nested block while a view of them
+	// is used afterwards (ADR-views-v5 D9): they live in the frame's keep.
+	let none: collections::BTreeSet[i64] = collections::BTreeSet()
+	let no_positions: collections::BTreeMap[i64, Vec[(String, compiler::Expr)]] = collections::BTreeMap()
+	let asked = compiler::VcAsk {
+		names: parsed.interner,
+		items: parsed.program.items,
+		own: ledger,
+		library: library,
+		lent: none,
+		coalesced: none,
+		refused: parsed.refused_moves,
+		viewed: parsed.viewed_arms,
+		mut_viewed: none,
+		receiver_views: none,
+		cut_gives: none,
+		positions: no_positions,
+		lent_fields: none,
+	}
+	let given_up = compiler::vc_analyse(asked, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}).give_ups.kept
+	let ask = compiler::BufferAsk {
+		names: parsed.interner,
+		own: ledger,
+		own_methods: own_methods,
+		library: library,
+		library_methods: library_methods,
+		items: parsed.program.items,
+		context: context,
+		given_up: given_up,
+		viewed: parsed.viewed_arms,
+		given: parsed.given_pushes,
+		grown: parsed.grown_lets,
+	}
+	return compiler::buffer_plans(parsed.program, ask, fn(expr) {
+		return emit::literal_expressions(parsed, expr)
+	}, fn(path) {
+		return parsed.unaliased(path)
+	})
 }
 
 /// What one expression makes a buffer of, where it makes one.
@@ -418,7 +575,7 @@ pub fn tether_report(
 ) -> String {
 	let mut none = ledger_empty()
 	let here = compiler::ledger_declared_functions([parsed.view()], none)
-	let plans = contracts::keep::buffer_plans(parsed, null, ledger, library)
+	let plans = keep_buffer_plans(parsed, null, ledger, library)
 	return compiler::tethers_report(parsed.text_tiers, ledger, here, plans, library)
 }
 
@@ -429,7 +586,7 @@ pub fn tether_check(
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 ) -> Vec[compiler::CheckFinding] {
-	return tether_refusals_of(contracts::keep::buffer_plans(parsed, null, own, library))
+	return tether_refusals_of(keep_buffer_plans(parsed, null, own, library))
 }
 
 /// The refusals of a unit's buffer plans, as the checker's findings.

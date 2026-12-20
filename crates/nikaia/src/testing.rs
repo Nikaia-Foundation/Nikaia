@@ -71,7 +71,7 @@ pub mod contracts {
     }
 
     pub mod tether {
-        pub use crate::contracts::keep::RESULT;
+        pub use crate::ledger_columns::KEEP_RESULT as RESULT;
         pub use crate::ledger_columns::tether_check as check;
         pub use nikaia_compiler::ty::{Held, State};
 

@@ -247,7 +247,7 @@ impl PackageFacts {
             // From the ledgers alone: the names it is asked under are not read.
             results: crate::views::result_package(first, own, library),
             check: nikaia_compiler::check_program::check_program_package(&views),
-            keep: crate::contracts::keep::beside(units),
+            keep: crate::ledger_columns::keep_beside(units),
             own_methods: nikaia_compiler::ty::method_index(own),
             library_methods: nikaia_compiler::ty::method_index(library),
         })

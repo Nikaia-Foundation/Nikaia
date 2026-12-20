@@ -213,26 +213,6 @@ touches = []
 throws = []
 signature = "() -> bool"
 
-# **What the buffer plans show really leaves** (`contracts/keep.rs`): the
-# views each function hands back, over the whole package, to a fixpoint.
-[fn."contracts::keep::infer"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "(mut ledger: compiler::Ledger, units: ref Vec[ref Parsed], library: ref compiler::Ledger)"
-
-# One unit's buffer plans (`contracts/keep.rs`), with the package's
-# declarations beside it where they are at hand.
-[fn."contracts::keep::buffer_plans"]
-pub = false
-panics = false
-sync = true
-touches = []
-throws = []
-signature = "(parsed: ref Parsed, beside: ref compiler::KeepContext?, ledger: ref compiler::Ledger, library: ref compiler::Ledger) -> Vec[compiler::BufferPlan]"
-
 # This compiler's name and version, as a ledger's header records it: the
 # Cargo package's version, which only the Rust host knows
 # (ADR-platform-layer-v1).

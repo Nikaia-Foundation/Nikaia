@@ -478,7 +478,7 @@ impl CheckWalkedPasses for Host<'_> {
         let mut plans = match self.package {
             // The views the package declares and the ledgers' method
             // indexes, made once for all its files (#2685).
-            Some(package) => crate::contracts::keep::buffer_plans_indexed(
+            Some(package) => crate::ledger_columns::keep_buffer_plans_indexed(
                 self.parsed,
                 Some(&package.keep),
                 self.own,
@@ -486,9 +486,9 @@ impl CheckWalkedPasses for Host<'_> {
                 &package.own_methods,
                 &package.library_methods,
             ),
-            None => crate::contracts::keep::buffer_plans(
+            None => crate::ledger_columns::keep_buffer_plans(
                 self.parsed,
-                Some(&crate::contracts::keep::beside(self.beside)),
+                Some(&crate::ledger_columns::keep_beside(self.beside)),
                 self.own,
                 self.library,
             ),
