@@ -255,7 +255,7 @@ unsafe impl GlobalAlloc for Classes {
             // SAFETY: a layout of no class came from `System`.
             None => unsafe { System.dealloc(ptr, layout) },
             // SAFETY: a layout of a class came from a page.
-            Some(_) => unsafe { give(ptr) },
+            Some(_) => unsafe { give(ptr, layout.size()) },
         }
     }
 
@@ -549,6 +549,14 @@ fn empty_page() -> *mut Page {
             if chunk.is_null() {
                 return ptr::null_mut();
             }
+            // **A page's header is reached from any of its blocks** (`give`):
+            // a block handed out carries the provenance of its own bytes only
+            // once a `Box` or a `Vec` holds it, so the chunk's is exposed
+            // here, once, and `give` takes it back by the header's address.
+            // Under Miri a header read through the block's own tag is
+            // Undefined Behaviour in both aliasing models (ADR-pointers-v1
+            // D11 found it); in the machine code nothing changes.
+            chunk.expose_provenance();
             for i in (0..CHUNK).rev() {
                 // SAFETY: the chunk holds `CHUNK` pages, zeroed or written
                 // here before they are read.
@@ -577,21 +585,24 @@ fn empty_page() -> *mut Page {
 }
 
 /// **Frees a block of a class**: onto its page's list where this thread owns
-/// the page, else onto the page's list of frees by others.
+/// the page, else onto the page's list of frees by others. `size` is the
+/// size the block was asked for.
 #[inline(always)]
-unsafe fn give(block: *mut u8) {
-    let page = block.map_addr(|at| at & !(PAGE - 1)).cast::<Page>();
+unsafe fn give(block: *mut u8, size: usize) {
+    // The page's header by the chunk's provenance, exposed in `empty_page`:
+    // the header lies outside the block, which `block`'s own provenance
+    // covers alone (ADR-pointers-v1 D11: Miri refuses the read through it).
+    let page = ptr::with_exposed_provenance_mut::<Page>(block.addr() & !(PAGE - 1));
     let heap = HEAP.with(Cell::get);
     // SAFETY: a block of a class lies in a page, and the page's header is
     // written before its first block was handed out.
     unsafe {
         let owner = (*page).heap.load(Ordering::Relaxed);
         if owner != heap {
-            return given_by_other(page, owner, block);
+            return given_by_other(page, owner, block, size);
         }
-        let block = block.cast::<Free>();
-        (*block).next = (*page).free.get();
-        (*page).free.set(block);
+        let link = linked(block, size, (*page).free.get());
+        (*page).free.set(link);
         let used = (*page).used.get() - 1;
         (*page).used.set(used);
         if used == 0 || (*page).full.get() {
@@ -600,19 +611,52 @@ unsafe fn give(block: *mut u8) {
     }
 }
 
+/// **Writes the free list's link `next` into `block`** and answers the
+/// block as the list holds it, by the chunk's provenance: what takes it
+/// again reads and hands it out long after the caller's pointer ended.
+///
+/// The link is written through `block` itself, the caller's pointer: the
+/// value freed may still be held by a function running (a `Box` handed in
+/// and dropped there), and a write through another pointer would be a
+/// foreign write to it, which Miri refuses in both aliasing models. A block
+/// asked for with fewer bytes than the link takes (a one-byte `Box`) has
+/// `block`'s provenance on those bytes only; under Miri the rest of the link
+/// goes in by the chunk's. In the machine code both are the one store.
+///
+/// # Safety
+///
+/// `block` is a block of a class, of at least the link's size, that nothing
+/// reads any more; `size` is what it was asked for.
+#[inline(always)]
+unsafe fn linked(block: *mut u8, size: usize, next: *mut Free) -> *mut Free {
+    let link = ptr::with_exposed_provenance_mut::<Free>(block.addr());
+    const WORD: usize = std::mem::size_of::<*mut Free>();
+    // SAFETY: the block holds a whole link (the smallest class is a word),
+    // and the first `own` bytes lie inside what `block` was handed out for.
+    unsafe {
+        if cfg!(miri) && size < WORD {
+            let bytes = (&raw const next).cast::<u8>();
+            ptr::copy_nonoverlapping(bytes, block, size);
+            ptr::copy_nonoverlapping(bytes.add(size), link.cast::<u8>().add(size), WORD - size);
+        } else {
+            block.cast::<Free>().write(Free { next });
+        }
+    }
+    link
+}
+
 /// A block freed by a thread that does not own its page.
 #[cold]
 #[inline(never)]
-unsafe fn given_by_other(page: *mut Page, owner: *mut Heap, block: *mut u8) {
-    let block = block.cast::<Free>();
+unsafe fn given_by_other(page: *mut Page, owner: *mut Heap, block: *mut u8, size: usize) {
     // SAFETY: the page and its owner heap are never freed; the remote list
     // and the count of frees are atomic, the rest of the page untouched.
     unsafe {
         let remote = &(*page).remote;
         let mut head = remote.load(Ordering::Relaxed);
         loop {
-            (*block).next = head;
-            match remote.compare_exchange_weak(head, block, Ordering::Release, Ordering::Relaxed) {
+            let link = linked(block, size, head);
+            match remote.compare_exchange_weak(head, link, Ordering::Release, Ordering::Relaxed) {
                 Ok(_) => break,
                 Err(now) => head = now,
             }
