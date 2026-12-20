@@ -58,6 +58,7 @@
 10-nikaia-light.md #127 compiles
 10-nikaia-light.md #128 compiles
 10-nikaia-light.md #131 compiles
+20-nikaia-advance.md #4 compiles
 20-nikaia-advance.md #5 compiles
 20-nikaia-advance.md #7 compiles
 20-nikaia-advance.md #11 refused

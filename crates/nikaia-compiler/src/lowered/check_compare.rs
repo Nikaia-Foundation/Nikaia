@@ -142,7 +142,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         if (*how == CompareStrength::Orders || *how == CompareStrength::Ranks || *how == CompareStrength::Hashes) && nikaia_std::list::contains(&COMPARE_UNORDERED, &name) { return false; }
         if name == "f32" || name == "f64" { return *how == CompareStrength::Compares || *how == CompareStrength::Ranks; }
         if nikaia_std::list::contains(&COMPARE_PLAIN, &name) { return true; }
-        if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) && !self.structs.contains_key(nikaia_std::index::as_text(&name)) && !self.enums.contains_key(nikaia_std::index::as_text(&name)) { return self.all_of(args, &how, seen); }
+        if self.container(name, args) { return self.all_of(args, &how, seen); }
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if !args.is_empty() {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -235,10 +235,21 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => vec![],
         }
     }
+    pub(crate) fn container(&self, name: &str, args: &[Ty]) -> bool {
+        if !nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) { return false; }
+        if !self.structs.contains_key(nikaia_std::index::as_text(&name)) && !self.enums.contains_key(nikaia_std::index::as_text(&name)) { return true; }
+        let mut declared: i64 = 0;
+        let params = self.parameters.get(nikaia_std::index::as_text(&name));
+        if params.is_some() {
+            let names = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
+            declared = names.len() as i64;
+        }
+        declared != args.len() as i64
+    }
     #[inline(always)]
     pub(crate) fn hash_parts_named(&self, name: &str, args: &[Ty]) -> Vec<Ty> {
         if nikaia_std::list::contains(&COMPARE_UNORDERED, &name) || name == "f32" || name == "f64" { return vec![]; }
-        if nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) { return args.copy_owned(); }
+        if self.container(name, args) { return args.copy_owned(); }
         if self.implements("Hash", name) || self.implements("Eq", name) { return vec![]; }
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) {
             let fields = match self.structs.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
