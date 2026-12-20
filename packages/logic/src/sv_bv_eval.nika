@@ -512,7 +512,7 @@ test "the circuits of =, distinct and ite agree with the words on every assignme
 		"(assert (distinct x y (_ bv1 @W)))\n",
 		"(assert (= (ite b x y) #b@ONES))\n",
 	]
-	for w in 1..4 {
+	for w in 1..<5 {
 		let mut ones = ""
 		for _ in 0..<w {
 			ones = ones + "1"
