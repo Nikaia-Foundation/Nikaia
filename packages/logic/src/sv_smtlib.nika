@@ -194,6 +194,8 @@ struct SvSmtReader {
 	unames: collections::BTreeSet[String],
 	/// The applications read, an argument's before the one that reads it.
 	apps: Vec[SvUfTerm],
+	/// The array columns by their sort (ADR-solver-euf-v1 D6, `sv_array.nika`).
+	arrays: collections::BTreeMap[String, SvArraySort],
 }
 
 /// How deep the reader recurses, through terms nested in terms and folds
@@ -963,6 +965,12 @@ impl SvSmtReader {
 				if self.is_uninterpreted(a) || self.is_uninterpreted(b) {
 					self.unames.insert(name.clone())
 				}
+				match self.ite_array(a, b) {
+					null => {},
+					sort => {
+						self.arrays.insert(name.clone(), sort.clone())
+					},
+				}
 				self.ites.insert(name.clone(), SvIte { c: c, a: a.clone(), b: b.clone() })
 				SvGot::Val(SvVal::Lin(sv_lin_var(name)))
 			},
@@ -1254,6 +1262,9 @@ impl SvSmtReader {
 				return self.apply_fun(sexp, fun.clone(), args)
 			},
 		}
+		if fun_name == "select" || fun_name == "store" {
+			return self.array_operation(sexp, fun_name, args)
+		}
 		let mut formulas: Vec[i64] = []
 		let mut lins: Vec[SvLin] = []
 		let mut bvs = 0
@@ -1493,7 +1504,12 @@ impl SvSmtReader {
 	fn declare_sorted(ref mut self, name: String, sort: ref LgSexp) -> SvReadWhy? {
 		return match sort {
 			LgSexp::Atom(a) => self.declare(name, a),
-			LgSexp::List(_) => self.declare_bv(name, sort),
+			LgSexp::List(items) => {
+				if lg_head(items) == "Array" {
+					return self.declare_array(name, sort)
+				}
+				self.declare_bv(name, sort)
+			},
 		}
 	}
 
@@ -1618,6 +1634,8 @@ pub struct SvSorts {
 	apps: Vec[SvUfTerm],
 	/// The columns of a declared sort.
 	unames: collections::BTreeSet[String],
+	/// The array columns by their sort (ADR-solver-euf-v1 D6).
+	arrays: collections::BTreeMap[String, SvArraySort],
 }
 
 /// A script, or why not: its assertions in a fresh arena, the reader's
@@ -1695,6 +1713,7 @@ fn sv_smtlib_script_euf(source: String) -> SvSmtRead {
 		ufuns: collections::BTreeMap(),
 		unames: collections::BTreeSet(),
 		apps: [],
+		arrays: collections::BTreeMap(),
 	}
 	let mut stack: Vec[Vec[i64]] = [[]]
 	// The assertions that read a bit-vector, level by level (D6).
@@ -1845,7 +1864,7 @@ fn sv_smtlib_script_euf(source: String) -> SvSmtRead {
 	}
 	return SvSmtRead::Script(
 		LgScript { arena: reader.arena, assertions: assertions },
-		SvSorts { reals: reader.reals, nl: reader.nl, bv: bv, apps: reader.apps, unames: reader.unames },
+		SvSorts { reals: reader.reals, nl: reader.nl, bv: bv, apps: reader.apps, unames: reader.unames, arrays: reader.arrays },
 	)
 }
 
