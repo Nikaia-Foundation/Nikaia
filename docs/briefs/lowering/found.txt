@@ -1,0 +1,10 @@
+issue-3091: comment #3092
+issue-3399: comment #3399
+issue-3995: comment #3995
+issue-4173: Found: `fn entry(book: ref Book, key: String) -> ref Entry? from book { return book.other.get(key) }` (Book has `pub other: collections::BTreeMap[String, Entry]`, `pub enum Entry { Proved(String), Unknown(String) }`) draws NK1104 "returning an `Entry?` whose content is its own, but the function is declared to return `Entry? from book`"; same with `-> ref Entry?`, and `-> Entry?` draws NK1131+NK1102; a map read is a view (NK1102's own text) so the view result should be accepted; cause unknown, suspected the ledger's result-provenance of `BTreeMap.get` in return position.
+issue-4173: Found: `pub struct Book { pub entries: collections::BTreeMap[String, String], pub beneath: Shared[Book]? }` with `fn under_len(book: ref Book) -> i64 { let under = book.beneath ?? return 0; return under.entries.len() }` and `main() throws` calling it on `Book{..., beneath: Shared(base)}` gives NK1343 internal compiler error (rustc: cannot move out of `book.beneath` as enum variant `Some` behind a shared reference); should print 1, a `Shared` handle is copied (ADR-type-kinds-v1 D8); suspected the emitter's `??` on an optional Shared field of a lent struct (no `.clone()`/`as_ref()`).
+issue-4173: filed #4177
+issue-4173: filed #4178
+issue-4202: Found: `check emit_sums.nika` stays the slowest file check of a cold lower-std after #4202 (6.1-6.9 s with its three `comptime`s missing the value cache, 4.2-4.4 s when they hit, next bounds_walk.nika 3.3 s, measured on a 0ff8403fe archive copy with NIKAIA_LOWER_TIMES=1), so about 2-2.6 s of the three build-time runs is left; cause unknown (1 s gdb samples were too coarse to split it); suspected: the per-binding run itself (host.run_comptime, value_key) or the three runs instead of one per file (the #3607-style batching the issue ruled out for now)
+issue-4202: filed #4211
+issue-4211: comment #4211
