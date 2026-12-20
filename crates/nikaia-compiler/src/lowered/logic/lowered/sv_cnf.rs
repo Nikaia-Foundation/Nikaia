@@ -76,11 +76,13 @@ impl SvTseitin {
         let known: u32 = nikaia_std::index::or(self.known.get(nikaia_std::index::as_text(&key)), || missing);
         if known != missing { return Some(sv_lit(known, false) as i64); }
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let bit = self.bit(&normal);
         self.atoms.push(SvAtom { row: normal, rel: SvRel::Le });
-        self.definition.push(false);
+        self.definition.push(bit);
         self.known.insert(key, a);
         Some(sv_lit(a, false) as i64)
     }
+    pub(crate) fn bit(&self, row: &SvRow) -> bool { row.cols.len() == 1 && (*(&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (0) as usize) } as i64)])).starts_with("|sv!|p:") }
     pub(crate) fn real(&self, row: &SvRow) -> bool {
         if self.real_names.is_empty() { return false; }
         for c in row.cols.iter() {
@@ -641,11 +643,44 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut t = TermArena::empty();
+    let p0 = t.var("|sv!|p:x#0");
+    let p1 = t.var("|sv!|p:x#1");
+    let one = t.int(1);
+    let b0 = t.ge(p0, one);
+    let b1 = t.ge(p1, one);
+    let either = t.or(vec![b0, b1]);
+    let not_b0 = t.not(b0);
+    let no = t.boolean(false);
+    let mut why = lg_why();
+    let cnf = match sv_cnf(&t, &vec![either, not_b0], no, &mut why) { Some(__nikaia_value) => __nikaia_value, None => {
+        if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
+        return Ok(());
+    } };
+    if !(cnf.definition == vec![true, true]) { nikaia_std::abort::assertion_failed("assert(cnf.definition == [true, true])", None, &[("cnf.definition", (&&nikaia_std::abort::Operand(&(cnf.definition))).shown()), ("[true, true]", (&&nikaia_std::abort::Operand(&(vec![true, true]))).shown()), ]) };
+    let reals: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let run = match sv_smt_engine_set(&t, &vec![either, not_b0], no, &lg_budget(), String::from("simplex"), &reals, "stages=search") { Some(__nikaia_value) => __nikaia_value, None => {
+        if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
+        return Ok(());
+    } };
+    if !(run.path == "") { nikaia_std::abort::assertion_failed("assert(run.path == \"\")", None, &[("run.path", (&&nikaia_std::abort::Operand(&(run.path))).shown()), ]) };
+    match run.driven {
+        SvDriven::Answer(LgAnswer::Refuted { ref model }) => {
+            if !(nikaia_std::index::or(model.values.get("|sv!|p:x#0"), || -1) == 0) { nikaia_std::abort::assertion_failed("assert((model.values.get(\"|sv!|p:x#0\") ?? -1) == 0)", None, &[("model.values.get(\"|sv!|p:x#0\") ?? -1", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(model.values.get("|sv!|p:x#0"), || -1)))).shown()), ]) };
+            if !(nikaia_std::index::or(model.values.get("|sv!|p:x#1"), || -1) == 1) { nikaia_std::abort::assertion_failed("assert((model.values.get(\"|sv!|p:x#1\") ?? -1) == 1)", None, &[("model.values.get(\"|sv!|p:x#1\") ?? -1", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(model.values.get("|sv!|p:x#1"), || -1)))).shown()), ]) };
+        },
+        _ => { if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) }; },
+    }
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sv_cnf_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sv_cnf::the_clauses_of_a_query_agree_with_its_formula_on_every_small_value", __nikaia_test_0),
         ("sv_cnf::a_query_refuted_by_its_clauses_alone_is_unsat_and_its_log_checks", __nikaia_test_1),
+        ("sv_cnf::a_bit_atom_is_a_definition_the_sat_core_decides_its_value_in_the_model", __nikaia_test_2),
     ]
 }

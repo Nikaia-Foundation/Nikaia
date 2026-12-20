@@ -578,6 +578,24 @@ pub(crate) fn sv_smt_pre_shown(pre: &SvPre) -> String {
     format!("pre:l{}f{}", pre.lemmas.len() as i64, pre.fixed)
 }
 
+pub(crate) fn sv_smt_bits(cnf: &SvCnf, sat: &SvSat) -> collections::BTreeMap<String, i64> {
+    let mut bits: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    let mut a: i64 = 0;
+    while ((a) as usize) < cnf.query.atoms.len() && ((a) as usize) < cnf.definition.len() {
+        let row = &unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row;
+        if *unsafe { nikaia_std::proven::read(&cnf.definition, (a) as usize) } && row.cols.len() == 1 {
+            let name = (&cnf.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (0) as usize) } as i64)]);
+            if name.starts_with("|sv!|p:") {
+                let holds = sat.holds(sv_lit(u32::try_from(a).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), false));
+                let v: i64 = if (row.constant <= 0) == holds { 0 } else { 1 };
+                bits.insert(nikaia_std::block::Text::from(name.to_string()), v);
+            }
+        }
+        a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
+    }
+    bits
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hints: &[SvHint], hint_at: i64, hinted: i64, known: &[u32], cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
     let mut s = SvSmt { sat, th, theory_atom, head: 0, budget: budget.clone(), checks: 0, spent: 0, conflicts: 0, propagated: 0, propagating: true, lemmas: 0, repeated: 0, seen: collections::BTreeSet::new(), fresh: true, since: 0, restarts: 0, hints: hints.copy_owned(), hint_at, hinted };
@@ -594,8 +612,20 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hin
     match end {
         SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) },
         SvSmtEnd::Sat => {
-            if cnf.query.reals.is_empty() { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &s.th.model())), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) }; }
-            let values = s.th.real_values();
+            let bits = sv_smt_bits(cnf, &s.sat);
+            if cnf.query.reals.is_empty() {
+                let mut model = s.th.model();
+                for (name, v) in bits.iter() {
+                    let v = *v;
+                    model.insert(nikaia_std::block::Text::from(name.to_string()), v);
+                }
+                return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &model)), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) };
+            }
+            let mut values = s.th.real_values();
+            for (name, v) in bits.iter() {
+                let v = *v;
+                values.insert(nikaia_std::block::Text::from(name.to_string()), sv_int(v));
+            }
             if !sv_real_model_holds(arena, facts, goal, &values) {
                 let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent);
                 none.stats = stats.clone();

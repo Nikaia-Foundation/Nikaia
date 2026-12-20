@@ -1,0 +1,23 @@
+// QF_BV over constants, literals, `=`, `distinct` and `ite`
+// (ADR-solver-bv-v1 D1, D3): the sort `(_ BitVec w)`, the literals `#b…`,
+// `#x…` and `(_ bvN w)` (N modulo 2^w), each operation blasted bit by bit
+// with the constants folded. Every `unsat` is its log checked by
+// `sv_check`, every `sat` its model; operands of two widths are malformed.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n(declare-const b Bool)\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"#b1010 is #xa: {line("(assert (= x #b1010))\n(assert (distinct x #xa))\n", "unsat")}")
+	println(f"(_ bv19 4) is #x3: {line("(assert (distinct (_ bv19 4) #x3))\n", "unsat")}")
+	println(f"x = y = #b0110: {line("(assert (= x y #b0110))\n(assert (distinct y #x6))\n", "unsat")}")
+	println(f"ite picks: {line("(assert (= x (ite b #x1 #x2)))\n(assert (= x #x2))\n", "sat")}")
+	println(f"ite of both: {line("(assert (= y (ite b x #xf)))\n(assert (distinct y #xf))\n(assert (= x #x0))\n(assert (not b))\n", "unsat")}")
+	println(f"distinct of three: {line("(assert (distinct x y #x0))\n(assert (= x #x1))\n", "sat")}")
+	println(f"let and define-fun: {line("(define-fun z () (_ BitVec 4) #b0001)\n(assert (let ((w x)) (and (= w z) (= y w))))\n(assert (distinct y #x1))\n", "unsat")}")
+	println(f"widths 4 and 3: {line("(assert (= x #b101))\n", "sat")}")
+	println(f"width 0: {logic::sv_line_stats("(declare-const z (_ BitVec 0))\n(check-sat)\n", "new", false)}")
+}

@@ -78,10 +78,12 @@ pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     let status = sv_status(source);
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut defs: Vec<SvNl> = vec![];
+    let mut bv = sv_bv_kept_none();
     let script = match sv_smtlib_script(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             reals = sorts.reals.copy_owned();
             defs = sorts.nl.copy_owned();
+            bv = sorts.bv.clone();
             s.clone()
         },
         SvSmtRead::Failed(SvReadWhy::Overflow(_)) => { return String::from("unknown (overflow) 0"); },
@@ -93,13 +95,17 @@ pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     let budget = lg_budget();
     let base = sv_engine_name(engine);
     let settings = sv_engine_settings(engine);
+    if !bv.assertions.is_empty() && !defs.is_empty() { return String::from("unknown (theory) 0"); }
     if (base == "new" || base == "new-fm" || base == "new-simplex") && !defs.is_empty() { return sv_nl_line(&arena, &script.assertions, goal, &budget, &status, &sv_new_theory(&base), &reals, settings, &defs); }
-    if base == "new" || base == "new-fm" || base == "new-simplex" { return sv_new_line(&arena, &script.assertions, goal, &budget, &status, sv_new_theory(&base), &reals, settings, stats); }
+    if base == "new" || base == "new-fm" || base == "new-simplex" { return sv_new_line(&arena, &script.assertions, goal, &budget, &status, sv_new_theory(&base), &reals, settings, stats, &bv); }
     if !reals.is_empty() || !defs.is_empty() { return String::from("unknown (theory) 0"); }
     let run = sv_fm_check(&arena, &script.assertions, goal, &budget);
     let answer = match run.answer {
         LgAnswer::Proved { ref certificate } => { if lg_verify(&arena, &script.assertions, goal, certificate).is_some() { String::from("wrong (certificate rejected)") } else if status == "sat" { String::from("wrong (proved, status sat)") } else { String::from("proved") } },
-        LgAnswer::Refuted { ref model } => { if !lg_verify_model(&arena, &script.assertions, goal, model) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        LgAnswer::Refuted { ref model } => {
+            let words = sv_bv_verdict(&bv, &model.values);
+            if !lg_verify_model(&arena, &script.assertions, goal, model) { String::from("wrong (model rejected)") } else if words != "" { words } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") }
+        },
         LgAnswer::Unknown { why } => sv_unknown(&why),
     };
     format!("{} {}", answer, run.work)
@@ -130,15 +136,21 @@ pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: String, reals: &collections::BTreeSet<String>, settings: &str, stats: bool) -> String {
+pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: String, reals: &collections::BTreeSet<String>, settings: &str, stats: bool, bv: &SvBvKept) -> String {
     let run = match sv_smt_engine_set(arena, facts, goal, budget, theory, reals, settings) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let answer = match run.driven {
         SvDriven::Proved(ref query, ref steps) => {
             let verdict = sv_check(query, steps);
             if !verdict.ok { format!("wrong (log rejected at {}: {})", verdict.step, verdict.reason) } else if status == "sat" { String::from("wrong (proved, status sat)") } else { String::from("proved") }
         },
-        SvDriven::Answer(LgAnswer::Refuted { ref model }) => { if !lg_verify_model(arena, facts, goal, model) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
-        SvDriven::RealModel(ref values) => { if !sv_real_model_holds(arena, facts, goal, values) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        SvDriven::Answer(LgAnswer::Refuted { ref model }) => {
+            let words = sv_bv_verdict(bv, &model.values);
+            if !lg_verify_model(arena, facts, goal, model) { String::from("wrong (model rejected)") } else if words != "" { words } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") }
+        },
+        SvDriven::RealModel(ref values) => {
+            let words = sv_bv_verdict(bv, &sv_bv_real_bits(values));
+            if !sv_real_model_holds(arena, facts, goal, values) { String::from("wrong (model rejected)") } else if words != "" { words } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") }
+        },
         SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(&why),
         SvDriven::Answer(_) => String::from("unknown"),
     };
@@ -151,8 +163,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_10766 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_10766) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_11398 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_11398) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }
