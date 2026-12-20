@@ -1,0 +1,20 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/bounds_report.nika crates/nikaia-std/src/compiler/bounds_rules.nika crates/nikaia-std/src/compiler/bounds_walk.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_rules.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia/src/bounds_report.rs tests/compiler/tests/bounds_trace_shows_a_lost_rule.nika tests/compiler/tests/bounds_trace_shows_a_lost_rule.stdout
+Commit: bounds: --bounds-trace names a found rule a check walk lost, the statement that broke it and the goals left open there
+Body: The 38 `walk.rule_failed.insert(at)` sites go through `rules_lost` (bounds_rules.nika), which under --bounds-trace writes a row: rule, method checked (`rule_method`), statement line (`@byte:N;`, turned into a line by `bounds_report_trace_rows`, which now takes the source: one argument added at its one Rust call, crates/nikaia/src/bounds_report.rs) and the goals the statement left open (`bounding_rule_open`, recorded in `bounding_proves_as` for checking walks under trace). `rules_check` keeps the rows of rules still failed at its end; they ride `RulesWhy.lost` (merged per batch, not for a batch re-checked in halves) up through `rules_holding` to `rules_settle`, which, only where the trace asks about a line of the body, finds the rules again instead of taking `context.around.held` and stores the rows in `walk.rule_lost`. `bounding_traced` shows, under an open goal, the rows of rules the type does not hold whose lists the goal reads. Nothing changes without --bounds-trace (same `rule_failed` sets, the extra work is gated on `walk.trace`). The nikaia.proofs diff is lower-std's ledger for the new functions.
+Fixes: #3491
+Tests: new tests/compiler/tests/bounds_trace_shows_a_lost_rule (pins `lost rule H: pair heap place in insert, line 10` and its goals) FAILED on $NIKAIA_OLD (5c024f291), ok on both settings after; `nikaia test --both-settings --filter trace` 7 passed; cargo clippy -D warnings clean; cargo test -p nikaia --lib bounds_report:: ok; pre-push green; lower-std fixpoint (rebuild unchanged)
+Gate: green
+Deviation: the test pins the trace in a `.stdout`, like the other `bounds_trace_*` tests, not in a `.bounds` (a `.bounds` file pins verdicts, which this change leaves unchanged); it uses a variant of the issue's probe (both lists built empty, plus a `put` writing the paired shape) because the issue's probe has no pair candidate to lose
+Found: none
+Needs: none
+Changelog: `--bounds-trace` names a found rule the type does not hold under the goal that needed it: the method whose check lost it, the line of the statement that broke it and the goals left open there (#3491).
+Issue: wrong I5: the probe's line is 13, not 9 (`--bounds-trace 9` prints `no goal`), and its expected row (the pair rule lost at line 6) cannot appear: with `place: [-1, -1]` no pair candidate is proposed (`rules_candidates` wants both lists built empty and a method writing the paired shape, ADR-prover-array-terms-v1 D3; `check --asserts` lists none), so today the probe shows `ascending heap`, `index heap heap` lost in `insert` line 7 and the `result` rules in `at` line 15 instead
+Friction: `rule_method: ""` in the walk's constructor made the field a view, so `walk.rule_method = method.clone()` drew NK1105 (`You're assigning a String of its own to something that holds a view of a String`) until it started as `String()`; that cost one lower-std round
+Disk freed: none (target/nikaia-project-tests 551M, / 19G free of 252G, no new cache entry over 100 MB)
+Reviewed: fc3a2c24dbc889cc9167004bd914e4dc8233628100128c5ec72f933ff2acc4a9
+Pushed: local e7c0e94cf55e6896ae4d768862e4cbabb5367fbe
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDwk9ubq9teP7QCErff
+Supervisor: 2026-12-07: auto-accepted (Result/Deviation as written)
