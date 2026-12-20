@@ -1,0 +1,34 @@
+issue-3091: comment #3092
+issue-3399: comment #3399
+issue-3995: comment #3995
+issue-4173: Found: `fn entry(book: ref Book, key: String) -> ref Entry? from book { return book.other.get(key) }` (Book has `pub other: collections::BTreeMap[String, Entry]`, `pub enum Entry { Proved(String), Unknown(String) }`) draws NK1104 "returning an `Entry?` whose content is its own, but the function is declared to return `Entry? from book`"; same with `-> ref Entry?`, and `-> Entry?` draws NK1131+NK1102; a map read is a view (NK1102's own text) so the view result should be accepted; cause unknown, suspected the ledger's result-provenance of `BTreeMap.get` in return position.
+issue-4173: Found: `pub struct Book { pub entries: collections::BTreeMap[String, String], pub beneath: Shared[Book]? }` with `fn under_len(book: ref Book) -> i64 { let under = book.beneath ?? return 0; return under.entries.len() }` and `main() throws` calling it on `Book{..., beneath: Shared(base)}` gives NK1343 internal compiler error (rustc: cannot move out of `book.beneath` as enum variant `Some` behind a shared reference); should print 1, a `Shared` handle is copied (ADR-type-kinds-v1 D8); suspected the emitter's `??` on an optional Shared field of a lent struct (no `.clone()`/`as_ref()`).
+issue-4173: filed #4177
+issue-4173: filed #4178
+issue-4202: Found: `check emit_sums.nika` stays the slowest file check of a cold lower-std after #4202 (6.1-6.9 s with its three `comptime`s missing the value cache, 4.2-4.4 s when they hit, next bounds_walk.nika 3.3 s, measured on a 0ff8403fe archive copy with NIKAIA_LOWER_TIMES=1), so about 2-2.6 s of the three build-time runs is left; cause unknown (1 s gdb samples were too coarse to split it); suspected: the per-binding run itself (host.run_comptime, value_key) or the three runs instead of one per file (the #3607-style batching the issue ruled out for now)
+issue-4202: filed #4211
+issue-4211: comment #4211
+issue-4231: Found: A warm lower-std keeps a stale per-file lowering after a rules invariant's parts change: proofs_keep_recorded (proofs_answers.nika:1583) checks a `u PLACE` line only by proofs_book_holds_invariant (contains_key), so after packages/logic/nikaia.proofs got `src/sv_simplex.nika:SvSimplex/rules/proven/...` back with `length|level_rows|level_vars`, `target/fast/nikaia lower-std` kept `*(&self.level_vars[nikaia_std::index::at(level)])` in lowered/logic/lowered/sv_simplex.rs while a cold one (empty NIKAIA_CACHE_DIR) wrote the proven read; should match the cold run (cache must not change output); traced: the `u` record holds no digest of the invariant's parts.
+issue-4231: filed #4238
+issue-4261: Found: cold lower-std cost (215046c17 plus this fix, 2026-12-20, NIKAIA_LOWER_TIMES=1, 4 cores): the ledger's `panics` walk takes 26.5 s of the compiler package's 72.2 s ledger and 19.9 s of the logic package's 22.3 s ledger (the issue's next measurement); cause unknown, suspected bounding_block / prove_rounds in the panics pass
+issue-4261: Found: cold lower-std cost (215046c17 plus this fix, 2026-12-20, NIKAIA_LOWER_TIMES=1, 4 cores): the compiler package's `files` phase (check and emit of 286 files, wall clock) takes 40.9 s of the 147.0 s run; cause unknown, not traced to one function
+issue-4261: filed #4265
+issue-4261: filed #4266
+issue-4276: comment #3399
+issue-4306: Found: bounds_returns walked memo: 893 re-walks (36,485 walks, the largest further hot spot after #4306) miss only because an entry of `context.returns` the walk read (`found_read`) has changed, and the re-walk then finds exactly what it found before. This was counted cold on lower-std at 282285f9a + this change, with a debug build comparing the findings. Keying on the entry's value cannot drop them; they would need a key on what the walk derived from the entry (its asked bounds). Suspected place: crates/nikaia-compiler/src/bounds_walk.nika bounding_returns_round, with the key from rules_reads_kept; whether a narrower key is sound needs a decision on what a found return's walk may depend on (no decision yet).
+issue-4306: Found: bounds_returns walked memo: 995 re-walks (about 8,300 walks) miss on `asked` alone (`bounding_returns_asked` compares the whole asked BoundsReturns) or on asked + rules, and find the same as before. This was counted cold on lower-std at 282285f9a + this change. Suspected place: crates/nikaia-compiler/src/bounds_walk.nika bounding_returns_asked, which keys on every asked return rather than on the ones the walk reached; settle it by recording the asked names the walk looked up, the same way found_asked does.
+issue-4306: filed #4331
+issue-4306: filed #4332
+issue-4332: comment #4331
+issue-4371: Found: item 2 of #4371 needs a package-wide interner for the units (each file is parsed with its own `ParseContext::default()`, crates/nikaia/src/parser/mod.rs:859, so `tier_written_type` interns `Type.name` into that unit's own `InternerContext`), or a cached form of the ledger types that holds no Symbol (e.g. names as text, converted on lookup), before package_view_fields' 4 s can move into ResultPackage
+issue-4371: filed #4374
+issue-4371: comment #4371
+issue-4384: Found: may the tested files be refined against the pre-refine beside of read_tools_package (output byte-identical today, sets differ in `lists` by private Vec[String] functions)? It would drop the remaining one call per package, about 143 ms for the compiler package.
+issue-4384: filed #4385
+issue-4384: comment #4384
+issue-4388: Found: keeps_infer (keeps.nika) still calls method_index on own and library per call from contracts/mod.rs, whose callers hold no PackageFacts: part of the 361 calls on ledgers of 5000+ functions left (1.73 s summed, cold lower-std 2026-12-20); suspected fix: hand the package indexes through contracts/mod.rs as #4388 did for infer
+issue-4388: Found: tether.rs:132 and :163 call buffer_plans(parsed, None, ...) and check/host.rs:489's None path, each building both indexes per call; traced by reading, count not split per site (the 1230 calls left of a cold lower-std 2026-12-20 include them); settle with a backtrace in the method_index logger
+issue-4388: Found: the project emit paths (emit_module_body_at and the others through with_contracts with None) build the own index once per file emitted, since they hold no PackageFacts; suspected small (own ledgers of a project), settle by counting calls on a nikaia test run
+issue-4388: filed #4389
+issue-4388: filed #4390
+issue-4388: filed #4391
