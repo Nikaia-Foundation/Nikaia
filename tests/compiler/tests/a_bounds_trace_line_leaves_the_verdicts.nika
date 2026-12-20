@@ -1,0 +1,70 @@
+// #4340, ADR-prover-graph-v1 D4: `--bounds-trace` only prints, the verdicts
+// stay what the untraced `check --bounds` says, whichever line it asks
+// about. The book of the first version holds `Pair`'s rules without
+// `len(a) == len(b)`, since `more` grew `a` alone (twice, so the lines stay
+// where they are); the second version keeps the rule, which the search from
+// the book's set does not find again (ADR-369 D4 as amended on 2026-12-16:
+// only `--search-unproved` or new candidates do). Before the fix a trace,
+// even of line 1 outside every body, walked afresh and proved `self.b[i]`,
+// and one inside `sum` searched the rules again from every candidate and
+// proved it too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn program(both: bool) -> String {
+	let more = if both { "\t\tself.a.push(x)\n\t\tself.b.push(x)\n" } else {
+		"\t\tself.a.push(x)\n\t\tself.a.push(x)\n"
+	}
+	return "pub struct Pair {\n\ta: Vec[i64],\n\tb: Vec[i64],\n}\n\nimpl Pair {\n\tpub fn add(ref mut self, x: i64) {\n\t\tself.a.push(x)\n\t\tself.b.push(x)\n\t}\n\n\tpub fn more(ref mut self, x: i64) {\n"
+		+ more
+		+ "\t}\n\n\tpub fn sum(ref self) -> i64 {\n\t\tlet mut s = 0\n\t\tfor i in 0..<self.a.len() {\n\t\t\ts = s + self.b[i]\n\t\t}\n\t\treturn s\n\t}\n}\n\nfn main() throws {\n\tlet mut p = Pair { a: [], b: [] }\n\tp.add(1)\n\tp.more(2)\n\tprintln(p.sum())\n}\n"
+}
+
+// The verdict rows of `check --bounds`, with `extra` on its command line.
+// Its own cache, since a `check` takes a walk the cache kept whatever the
+// book holds (ADR-prover-loops-v1 D19).
+fn verdicts(nikaia: String, dir: String, extra: Vec[String]) -> String throws {
+	let mut args: Vec[String] = ["check", "--bounds"]
+	args.extend(extra)
+	args.push("src/main.nika")
+	let out = process::run(nikaia, args; dir: dir, env: [("NIKAIA_CACHE_DIR", f"{dir}/cache")])
+	let mut rows: Vec[String] = []
+	for line in out.stdout.lines() {
+		if line.starts_with("bounds in") || line.starts_with("    20  ") {
+			rows.push(line.trim().clone())
+		}
+	}
+	return rows.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"pair\"\nversion = \"0.1.0\"\n")
+	process::run("mkdir", ["src"]; dir: at)
+	fs::write("src/main.nika", tmp, program(false))
+	let built = process::run(
+		nikaia,
+		["build"]; dir: at,
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{at}/cache")],
+	)
+	println(f"first version built: {built.code}")
+	fs::write("src/main.nika", tmp, program(true))
+	let plain = verdicts(nikaia, at, [])
+	let outside = verdicts(nikaia, at, ["--bounds-trace", "1"])
+	let inside = verdicts(nikaia, at, ["--bounds-trace", "20"])
+	println(plain)
+	println(f"traced outside every body, the same: {outside == plain}")
+	println(f"traced inside sum, the same: {inside == plain}")
+}

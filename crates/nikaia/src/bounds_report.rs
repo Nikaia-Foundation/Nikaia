@@ -177,28 +177,37 @@ pub fn report_checked(
         .map(|asked| bounds_report_trace(source, path, asked))
         .unwrap_or_default();
     // **The ledger's proof where it answered the same question** (#2711):
-    // through loops, no trace, the same facts and contracts; else a walk.
+    // through loops, the same facts and contracts; else a walk. **A trace
+    // only prints** (#4340, ADR-prover-graph-v1 D4): the verdicts come from
+    // that proof whatever line `--bounds-trace` asks about, and a trace walks
+    // again apart from it, only to show the goals and facts.
     let ledgers = [&published, library];
-    let kept = match through_loops && trace.is_empty() {
-        true => Some(crate::bounds::proven_kept_or_walked(
-            parsed,
-            beside,
-            &checked.facts,
-            &ledgers,
-        )),
-        false => None,
-    };
-    let proven = kept.unwrap_or_else(|| {
-        crate::bounds::proven_traced(
+    let proven = match through_loops {
+        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers),
+        false => crate::bounds::proven(
             parsed,
             beside,
             &checked.facts,
             &ledgers,
             &std::collections::BTreeSet::new(),
-            through_loops,
-            &trace,
-        )
-    });
+            false,
+        ),
+    };
+    let shown = match trace.is_empty() {
+        true => Vec::new(),
+        false => {
+            crate::bounds::proven_traced(
+                parsed,
+                beside,
+                &checked.facts,
+                &ledgers,
+                &std::collections::BTreeSet::new(),
+                through_loops,
+                &trace,
+            )
+            .trace
+        }
+    };
     // **The sites a proof would rest on another package's writes** (#4009):
     // walked again only where an index stayed checked.
     let open = checked
@@ -214,7 +223,7 @@ pub fn report_checked(
         false => std::collections::BTreeMap::new(),
     };
     let traced = match asked {
-        Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &proven.trace),
+        Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &shown),
         _ => String::new(),
     };
     // The package's graph of places around the line asked (ADR-prover-graph-v1
