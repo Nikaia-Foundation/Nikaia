@@ -461,6 +461,12 @@ impl EmitState {
             } else if each != first { agree = false; }
         }
         if seen && agree { return first; }
+        if !seen {
+            let declared = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match self.described.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") } };
+            let signature = match declared.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            let params = call_arguments(signature);
+            if ((i) as usize) < params.len() { return emit_arg_opening_of(&unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1); }
+        }
         String::from("")
     }
     pub(crate) fn emit_arg_run_async(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, statement: i64, i: i64, arg: &Expr) -> i64 {

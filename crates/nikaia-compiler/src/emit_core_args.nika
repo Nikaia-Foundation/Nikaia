@@ -822,6 +822,21 @@ impl EmitState {
 		if seen && agree {
 			return first
 		}
+		// **A declared function's written `ref T?` is the option of a view
+		// too** (ADR-views-v5 D1): a library's or a described crate's entry,
+		// the package's own Rust among them (ADR-rust-boundary-1 D24), takes
+		// `Option<&T>`, so `null` is `None` and an owned `T?` is opened,
+		// never lent whole as `&Option<T>`.
+		if !seen {
+			let declared = world.library.functions.get(key)
+				?? self.described.functions.get(key)
+				?? return ""
+			let signature = declared.signature ?? return ""
+			let params = call_arguments(signature)
+			if i < params.len() {
+				return emit_arg_opening_of(params[i].1)
+			}
+		}
 		return ""
 	}
 
