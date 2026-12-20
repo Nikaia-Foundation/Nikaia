@@ -1,6 +1,5 @@
 #[cfg(kani)]
 #[kani::proof_for_contract(pairs)]
-#[kani::stub_verified(inc)]
 #[kani::unwind(17)]
 fn __nikaia_kani_pairs() {
     nikaia_std::block::kani_thread_start();
@@ -10,17 +9,24 @@ fn __nikaia_kani_pairs() {
     ::core::mem::forget(a0);
 }
 #[cfg(kani)]
-#[kani::proof_for_contract(inc)]
+#[kani::proof]
 #[kani::stub_verified(pairs)]
 #[kani::unwind(17)]
 fn __nikaia_kani_inc() {
-    nikaia_std::block::kani_thread_start();
     let a0 = kani::any::<i64>();
-    let _ = inc(a0);
+    {
+        #[allow(unused_variables)] let x = a0;
+        kani::assume((0i128 <= (x as i128)));
+        kani::assume(((x as i128) < 1152921504606846976i128));
+    }
+    let result = &inc(a0);
+    {
+        #[allow(unused_variables)] let x = a0;
+        assert!(((*result as i128) == (x as i128) + 1i128));
+    }
 }
 #[cfg(kani)]
 #[kani::proof]
-#[kani::stub_verified(inc)]
 #[kani::stub_verified(pairs)]
 #[kani::unwind(17)]
 fn __nikaia_kani_bump() {

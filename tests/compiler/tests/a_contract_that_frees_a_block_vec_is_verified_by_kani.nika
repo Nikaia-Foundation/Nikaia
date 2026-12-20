@@ -1,11 +1,14 @@
 // **A contracted function that frees a block `Vec` in its body is verified
 // by Kani** (#4293, ADR-proof-kani-v1 D4 amendment 2): `counted` has a
-// precondition and a postcondition, so its harness is a
-// `kani::proof_for_contract`, and its body builds a list in the task's memory
-// and frees it at its end. Kani's contract mode starts every static at an
-// arbitrary value, task-block's thread-locals included, and the free then
-// never finished; the harness now sets them to a thread's start values first,
-// and `nikaia run tools/kani.nika --
+// precondition and a postcondition, and its body builds a list in the task's
+// memory and frees it at its end. Kani's contract mode starts every static at
+// an arbitrary value, task-block's thread-locals included, and the free then
+// never finished. `counted` has no frame, so its harness is now a plain
+// `kani::proof` that assumes the `requires` and asserts the `ensures`
+// (ADR-proof-kani-v1 D6 amendment 1, #4359), which starts at a thread's start
+// values; a contract's harness (`pairs` of
+// `kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec`) sets
+// them first. `nikaia run tools/kani.nika --
 // a_contract_that_frees_a_block_vec_is_verified_by_kani` proves it.
 fn counted(x: i64) -> i64 {
 	assert(x >= 0 && x < 100)
