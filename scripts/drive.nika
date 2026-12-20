@@ -2087,6 +2087,19 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 	return drive_tests_run(args)
 }
 
+// The watched tests of `it` (drive_watch_tests), also run at a pinned lane's
+// handover (drive_handover, #4278).
+fn drive_watched() -> Vec[String] {
+	return [
+		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
+		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
+		"typecheck::no_program_in_the_repository_has_a_type_error",
+		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
+		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
+		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
+	]
+}
+
 // The five tests of `it` that turned develop red most often in the 48 hours
 // to 2026-12-05 (owner, 2026-12-05): a corpus, the specification's
 // EXPECTED.txt, the repository's type errors, its naked views and the 1brc
@@ -2099,14 +2112,7 @@ fn drive_merge_check(base: String, merge: String) -> String throws {
 // runtime or a Cargo manifest or lock (drive_perf_touched, a grammar pin)
 // counts `brc.nikaia` with scripts/perfgate.nika. Red: the output, else "".
 fn drive_watch_tests(paths: Vec[String]) -> String throws {
-	let tests = [
-		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
-		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
-		"typecheck::no_program_in_the_repository_has_a_type_error",
-		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
-		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
-		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
-	]
+	let tests = drive_watched()
 	drive_log("LOCAL watched tests " + tests.join(" "))
 	let out = process::run(
 		"sh",
@@ -2334,32 +2340,35 @@ fn drive_pin_say(dry: bool, dir: String) throws {
 	let bin = drive_pin_binary(dir.clone())
 	drive_say(
 		dry,
-		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a change only in {package}/ and documentation is short-checked by nikaia test in {package} with {bin} alone (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs solver_ and prover_ before the integration",
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
 	)
 }
 
-// True when every path lies in PACKAGE or is documentation
-// (drive_docs_path), and at least one lies in PACKAGE.
-fn drive_package_only(package: String, paths: Vec[String]) -> bool {
+// True when the PATHS of a pinned lane leave the compiler alone (#4278,
+// owner, 2026-12-20): none lies in `crates/` or `std/` or is a Cargo manifest
+// or lock, and there is one. Its package has no lowered output in `crates/`.
+fn drive_pin_scope(paths: Vec[String]) -> bool {
 	let mut any = false
 	for p in paths {
 		if p == "" { continue }
-		if p.starts_with(package + "/") {
-			any = true
-		} else if !drive_docs_path(p) {
-			return false
+		if p.starts_with("crates/") || p.starts_with("std/") { return false }
+		for name in ["Cargo.toml", "Cargo.lock"] {
+			if p == name || p.ends_with("/" + name) { return false }
 		}
+		any = true
 	}
 	return any
 }
 
 // The short checks the unpushed PATHS of lane DIR need (drive_launch):
-// `docs` (documentation alone), `pinned` (a pinned lane whose change lies in
-// its package and documentation alone: the package's tests with the pin,
-// #4192), `scripts` (helper scripts alone, drive_scripts_only) or `full`.
+// `docs` (documentation alone), `pinned` (a pinned lane whose change leaves
+// the compiler alone, drive_pin_scope: the package's tests and the compiler's
+// `solver_` and `prover_` tests with the pin, #4192, #4278; the compiler-wide
+// checks run at the handover), `scripts` (helper scripts alone,
+// drive_scripts_only) or `full`.
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
-	if drive_pinned(dir.clone()) && drive_package_only(drive_pin_package(dir), paths) { return "pinned" }
+	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
 }
@@ -2391,18 +2400,30 @@ fn drive_package_tests(exe: String, package: String) -> (String, String) throws 
 	return ("", drive_passed(out))
 }
 
-// The short checks of a pinned lane DIR whose change lies in its package
-// (#4192): `nikaia test` inside the package with the pinned compiler, nothing
-// else, logged `SUITE <sha8> pinned: N passed` for SHA. Red: the output,
-// else "".
+// The short checks of a pinned lane DIR whose change leaves the compiler
+// alone (#4192, #4278): `nikaia test` inside the package and the compiler
+// tests whose name starts with `solver_` or `prover_`, both with the pinned
+// compiler, nothing else, logged `SUITE <sha8> pinned: N passed` for SHA
+// (both counts added). Red: the output, else "".
 fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let bin = drive_pin_binary(dir.clone())
 	if !process::run("test", ["-x", bin.clone()]).ok {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}
-	let (failed, passed) = drive_package_tests(drive_abs(bin), drive_pin_package(dir))
+	let exe = drive_abs(bin)
+	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
 	if failed != "" { return failed }
-	drive_log(f"SUITE {drive_short(sha)} pinned: {passed} passed")
+	let ran = process::run(exe, ["test", "--filter", "solver_", "--filter", "prover_"]; dir: "tests/compiler", env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	let out = ran.stdout + ran.stderr
+	if !ran.ok {
+		if out.trim() == "" { return f"nikaia test --filter solver_ --filter prover_ in tests/compiler exited with code {ran.code}" }
+		return out
+	}
+	let more = drive_passed(out)
+	let a = text::parse_i64(passed) ?? -1
+	let b = text::parse_i64(more) ?? -1
+	let total = if a < 0 || b < 0 { f"{passed} + {more}" } else { f"{a + b}" }
+	drive_log(f"SUITE {drive_short(sha)} pinned: {total} passed")
 	return ""
 }
 
@@ -2489,8 +2510,10 @@ fn drive_repin(dir: String) -> bool throws {
 // integration, under the merge lock, HEAD's committed tree is built in the
 // tree worktree (drive_tree_exe), std lowered there until the lowered files
 // settle (each round a build and a `lower-std`, at most three), and the
-// compiler's `solver_` and `prover_` tests run there with it: the prover
-// tests see a solver change only at integration. Logs `HANDOVER <sha8>
+// checks a pinned landing leaves out run there with it (#4278: the watched
+// tests of `it`, `nikaia test --std`, `lowered_digest_names_its_set`), with
+// the compiler's `solver_` and `prover_` tests: the prover tests see a solver
+// change only at integration. Logs `HANDOVER <sha8>
 // green` or `HANDOVER <sha8> red: <why>` with the failing tests. True when
 // green.
 fn drive_handover(dir: String) -> bool throws {
@@ -2526,10 +2549,25 @@ fn drive_handover(dir: String) -> bool throws {
 		let built = process::run("sh", ["-c", f"cd '{wt}' && {build} 2>&1"])
 		if !built.ok { why = "the build of the lowered files\n" + drive_tail(built.stdout + built.stderr, 30) }
 	}
+	// What the pinned landing leaves out (#4278): the watched tests of `it`
+	// (drive_watched), `nikaia test --std` and the lowered digest, on HEAD.
+	if why == "" {
+		let target = drive_abs(drive_tree_target())
+		let tests = drive_watched()
+		let watched = process::run(
+			"sh",
+			["-c", f"cd '{wt}' && CARGO_TARGET_DIR='{target}' cargo test -q --color never --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
+		)
+		if !watched.ok { why = "cargo test --test it (the watched tests)\n" + drive_tail(watched.stdout + watched.stderr, 30) }
+	}
+	if why == "" {
+		let std = process::run("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"])
+		if !std.ok { why = "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 30) }
+	}
 	if why == "" {
 		let ran = process::run(
 			"sh",
-			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ 2>&1"],
+			["-c", f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ --filter lowered_digest_names_its_set 2>&1"],
 		)
 		if !ran.ok {
 			let mut names: Vec[String] = []
@@ -8595,7 +8633,8 @@ fn main() throws {
 		return
 	}
 	// The pin of a lane (#4192): `--repin DIR` renews it, `--handover DIR`
-	// runs the compiler's solver_ and prover_ tests on HEAD (exit 1 when red);
+	// runs the watched tests, `test --std`, the lowered digest and the
+	// compiler's solver_ and prover_ tests on HEAD (exit 1 when red, #4278);
 	// for tests, `--pin-choice DIR` prints for the paths on standard input
 	// what the lane does before an issue (`PIN <sha8> kept` or `merge
 	// origin/develop`) and which short checks they get (drive_short_kind),

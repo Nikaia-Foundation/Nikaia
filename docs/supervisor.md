@@ -266,7 +266,15 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   commit and the pin is renewed once it is on `develop`. The compiler's own
   prover tests see a solver change only at integration, so the lane runs
   `solver_` and `prover_` before it hands its ref over. The driver mode is
-  built by #4192.
+  built by #4192. A landing checks only what the lane changes (owner,
+  2026-12-20, "A und B jetzt", #4278): a change that leaves `crates/`,
+  `std/` and the Cargo manifests and locks alone is short-checked with the
+  pin by the package's `nikaia test` and the compiler tests `solver_` and
+  `prover_` (`SUITE <sha8> pinned: N passed`); one that touches them gets
+  the full short checks. The compiler-wide checks run at the handover:
+  `--handover DIR` builds HEAD's compiler and runs the watched tests of
+  `it`, `nikaia test --std`, `lowered_digest_names_its_set` and `solver_`
+  and `prover_`; red stops the handover.
 * **A lane's own queue meets its waits; integration is collected** (owner,
   2026-12-20, "A und B jetzt", #4277). An issue counts as done for its own
   lane once its fixing commit (`Fixes #M`) is on the lane's line: on
@@ -281,7 +289,7 @@ Moved from `CLAUDE.md` (2026-11-01); there each rule has its short form.
   after each landing: the landing still moves `queue/<lane>`, but the lane
   hands the ref over for integration when it chooses, at least once a day
   and whenever another lane needs a fix from it, with `--handover DIR` run
-  before (the pinned lane's `solver_` and `prover_` tests), and tells the
+  before (the pinned lane's compiler-wide checks, above), and tells the
   red session so. The red session integrates a handed-over ref as any other.
 * **Builders commit, the driver checks and lands** (owner, 2026-10-31;
   straight to `develop` from 2026-12-01 to 2026-12-14, since then through
