@@ -171,6 +171,37 @@ change to the code's layout moves its count; nothing in the program
 branches differently. The table's mispredictions of `naive.nika` carry
 this.
 
+## The checks left on a row of `examples/1brc.nika`
+
+Each check the row of `examples/1brc.nika` still pays, read from the hot
+function's machine code (`objdump -d -l`) and callgrind's per-instruction
+counts, `--dump-instr=yes` (#3550):
+
+* `short_mix` and `hash_long` in `runtime/hash.nika`, `len as u64`: LLVM
+  removes the check, so the binary holds none.
+* `self.sum += temp as i64`: needed, since the sum has no bound. It costs an
+  add and a `jo`.
+* The `.take()` after `scan_to_bytes` that winnow-grammar emits: until
+  winnow-grammar 9562bd0 it was winnow's checked `split_at`. Its end is a
+  find hit or the input's length, so since da60154 it takes without the
+  check (`take_in_bounds`).
+* One checked `split_at` is left in the function. It comes from the `dec`
+  read of the temperature, on its path for a run of digits the branch-free
+  read does not take, and it never runs on these inputs.
+
+None of these is left for Nikaia's prover. Counted on 1,000,000 rows of
+`measurements-1000000.txt` with `benches/map/measure.nika`'s manifest (one
+codegen unit), `user-pool = 1`, `io-method = "blocking"`, built with
+`RUSTFLAGS='-C debuginfo=1 -C strip=none'` (2026-12-20, develop 77abe7f4e,
+the old pin by rewriting the program's manifest). Both outputs are equal.
+The difference also holds da60154's branch-free `dec` read (#3548), not
+only the dropped check.
+
+| winnow-grammar | Ir | Ir a row | mispredicted | split_at checks run a row |
+|---|---:|---:|---:|---:|
+| 9562bd0 | 151,533,935 | 151.5 | 1,021,502 | 1 |
+| da60154 | 142,001,688 | 142.0 | 781,653 | 0 |
+
 ## Why `fast-unsafe.nika` exists
 
 It is not there to show that Nikaia is cleverer than the people who wrote
