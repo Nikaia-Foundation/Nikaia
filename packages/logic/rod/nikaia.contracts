@@ -4540,6 +4540,12 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed"]
 signature = "(arena: ref logic::TermArena, facts: ref Vec[i64], goal: i64, keep theory: String) -> String"
 
+[fn."logic::sv_elim_test_referendum"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(n: i64) -> String"
+
 [fn."logic::sv_elim_test_sum"]
 sync = "inferred"
 panics = true
@@ -5181,6 +5187,28 @@ touches = []
 views = ["v: borrowed"]
 signature = "(v: ref Vec[i64]) -> i64"
 
+[fn."logic::sv_lineality_lift"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["projected: borrowed", "names: borrowed", "model: borrowed"]
+signature = "(projected: ref logic::SvProjected, names: ref Vec[String], model: ref logic::LgModel) -> collections::BTreeMap[String, i64]?"
+
+[fn."logic::sv_lineality_lifted"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["lift: borrowed"]
+signature = "(lift: ref logic::SvProjected?) -> bool"
+
+[fn."logic::sv_lineality_project"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["cnf: borrowed"]
+signature = "(cnf: ref logic::SvCnf) -> logic::SvProjected?"
+
 [fn."logic::sv_lineality_query"]
 sync = "inferred"
 panics = true
@@ -5755,11 +5783,45 @@ places = true
 views = ["cnf: borrowed", "ids: borrowed"]
 signature = "(mut book: logic::SvBook, cnf: ref logic::SvCnf, ids: ref Vec[u32]) -> logic::SvPre"
 
+[fn."logic::sv_pre_derived"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 65536"]
+inferred = ["result == 65536"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."logic::sv_pre_none"]
 sync = "inferred"
 panics = false
 touches = []
 signature = "() -> logic::SvPre"
+
+[fn."logic::sv_pre_propagated"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["rows: borrowed"]
+signature = "(mut book: logic::SvBook, rows: ref Vec[logic::SvHeld], mut lower: collections::BTreeMap[u32, logic::SvPreSide], mut upper: collections::BTreeMap[u32, logic::SvPreSide]) -> logic::SvClause?"
+
+[fn."logic::sv_pre_refuted"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+views = ["lemma: borrowed", "unit_lits: borrowed", "unit_ids: borrowed"]
+signature = "(mut book: logic::SvBook, lemma: ref logic::SvClause, unit_lits: ref Vec[u32], unit_ids: ref Vec[u32])"
+
+[fn."logic::sv_pre_sweeps"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 16"]
+inferred = ["result == 16"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."logic::sv_pre_theory_atom"]
 sync = "inferred"
@@ -5767,6 +5829,36 @@ panics = true
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref logic::SvCnf, a: i64) -> bool"
+
+[fn."logic::sv_pre_width"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 32"]
+inferred = ["result == 32"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_project_cells"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1048576"]
+inferred = ["result == 1048576"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_project_sub"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut a: Vec[Vec[i64]], mut u: Vec[Vec[i64]], i: i64, j: i64, q: i64) -> bool"
+
+[fn."logic::sv_project_swap"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(mut a: Vec[Vec[i64]], i: i64, j: i64)"
 
 [fn."logic::sv_random"]
 sync = "inferred"
@@ -8374,6 +8466,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."logic::SvProjected"]
+fields = ["cnf: logic::SvCnf", "lift: Vec[logic::SvRow]"]
+compares = true
+equates = true
+hashes = true
 
 [type."logic::SvQuery"]
 pub = true
