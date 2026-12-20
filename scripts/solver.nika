@@ -1046,8 +1046,8 @@ fn solver_gen_market(args: Vec[String]) throws {
 	let oracle = solver_z3_exe()
 	process::run("mkdir", ["-p", dir.clone()])
 	let mut written = 0
-	for m in 2..4 {
-		for seed in 1..4 {
+	for m in 2..<5 {
+		for seed in 1..<5 {
 			let source = solver_market(m, seed)
 			let path = f"{dir}/market-{m}x{10 * (m - 1)}-{seed}.smt2"
 			fs::write(path, fs::Root::Dir("."), source.clone())
