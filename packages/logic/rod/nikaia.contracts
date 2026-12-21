@@ -909,6 +909,12 @@ touches = []
 views = ["lits: borrowed"]
 signature = "(ref mut self, lits: ref Vec[u32], id: u32) -> i64"
 
+[fn."logic::SvSat::add_mark"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: i64, bit: i64)"
+
 [fn."logic::SvSat::analyze"]
 sync = "inferred"
 locks = "?"
@@ -982,6 +988,12 @@ panics = false
 touches = []
 signature = "(ref self) -> i64"
 
+[fn."logic::SvSat::follows"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: i64, levels: i64, depth: i64) -> bool"
+
 [fn."logic::SvSat::heap_down"]
 sync = "inferred"
 panics = true
@@ -1013,6 +1025,12 @@ panics = true
 touches = []
 signature = "(ref mut self, start: i64)"
 
+[fn."logic::SvSat::hint_reason"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: i64, mut proof: Vec[u32], mut zero: Vec[i64])"
+
 [fn."logic::SvSat::holds"]
 pub = true
 sync = true
@@ -1039,6 +1057,12 @@ panics = true
 places = true
 signature = "(ref mut self, found: i64)"
 
+[fn."logic::SvSat::level_bit"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> i64"
+
 [fn."logic::SvSat::level_of"]
 sync = "inferred"
 panics = true
@@ -1050,6 +1074,13 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(ref self, l: u32) -> i64"
+
+[fn."logic::SvSat::minimise"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, mut lits: Vec[u32], mut zero: Vec[i64]) -> Vec[u32]"
 
 [fn."logic::SvSat::mode_due"]
 sync = "inferred"
@@ -6181,12 +6212,57 @@ touches = []
 views = ["rel: borrowed", "x: borrowed", "y: borrowed"]
 signature = "(mut arena: logic::TermArena, rel: String, x: String, y: String) -> i64?"
 
+[fn."logic::sv_mark_dropped"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 4"]
+inferred = ["result == 4"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_mark_hinted"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 8"]
+inferred = ["result == 8"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_mark_poison"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 2"]
+inferred = ["result == 2"]
+from = ["return"]
+signature = "() -> i64"
+
+[fn."logic::sv_mark_removable"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1"]
+inferred = ["result == 1"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."logic::sv_max_abs"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["ks: borrowed"]
 signature = "(ks: ref Vec[i64]) -> i64?"
+
+[fn."logic::sv_minimise_depth"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 1000"]
+inferred = ["result == 1000"]
+from = ["return"]
+signature = "() -> i64"
 
 [fn."logic::sv_mod_hat"]
 sync = "inferred"
@@ -9418,7 +9494,7 @@ hashes = true
 
 [type."logic::SvSat"]
 pub = true
-fields = ["book: logic::SvBook", "stats: logic::SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "next_reduce: i64", "pub gauss: logic::SvGauss", "pub pb: logic::SvPb"]
+fields = ["book: logic::SvBook", "stats: logic::SvSatStats", "refuted: bool", "reduce_first: i64", "reduce_step: i64", "restart_unit: i64", "stable: bool", "restart_int: i64", "restart_margin: i64", "ema_fast: i64", "ema_slow: i64", "reluctant_int: i64", "reluctant_limit: i64", "mode_init: i64", "rephase_int: i64", "glue_fast: i64", "glue_slow: i64", "glue_count: i64", "mode_ticks: i64", "mode_limit: i64", "next_rephase: i64", "arena: Vec[u32]", "wasted: i64", "learnts: Vec[u32]", "watch_clause: Vec[Vec[u32]]", "watch_blocker: Vec[Vec[u32]]", "value: Vec[i64]", "level: Vec[i64]", "reason: Vec[i64]", "unit: Vec[i64]", "trail: Vec[u32]", "limits: Vec[i64]", "undone: i64", "head: i64", "activity: Vec[i64]", "bump: i64", "heap: Vec[u32]", "place: Vec[i64]", "phase: Vec[bool]", "target: Vec[bool]", "best: Vec[bool]", "target_len: i64", "best_len: i64", "seen: Vec[bool]", "mark: Vec[i64]", "marked: Vec[i64]", "next_reduce: i64", "pub gauss: logic::SvGauss", "pub pb: logic::SvPb"]
 compares = true
 equates = true
 hashes = true
@@ -9433,7 +9509,7 @@ copies = true
 
 [type."logic::SvSatStats"]
 pub = true
-fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64"]
+fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "learned_literals: i64", "minimised: i64"]
 compares = true
 equates = true
 hashes = true
