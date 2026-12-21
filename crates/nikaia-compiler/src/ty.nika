@@ -1810,6 +1810,9 @@ pub struct Signature {
 	pub params: Vec[(String, Ty)],
 	/// The parameters written `mut` (ADR-views-v5 D3).
 	pub mutable: Vec[String],
+	/// **The handle parameters written `ref`** (ADR-c-boundary-v2 D20): a C
+	/// declaration's claim that the call only reads the handle.
+	pub reads: Vec[String],
 	/// The options it takes by name (Part I 5.1).
 	pub config: Vec[ConfigContract],
 	pub result: Ty?,
@@ -1832,6 +1835,7 @@ impl Signature {
 			bounds: [],
 			params: [],
 			mutable: [],
+			reads: [],
 			config: [],
 			result: null,
 			pos_from: [],
@@ -1886,6 +1890,8 @@ impl Signature {
 				}
 				if self.mutable.contains(name) {
 					inside.push_str("mut ")
+				} else if self.reads.contains(name) {
+					inside.push_str("ref ")
 				} else if said && keeps.contains(name) && marked_keep(ty) {
 					inside.push_str("keep ")
 				}

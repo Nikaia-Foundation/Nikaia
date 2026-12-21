@@ -467,7 +467,7 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
 #[inline(always)]
 pub(crate) fn walked_params(args: &[FnArg], config: &[ConfigParam]) -> Vec<FnArg> {
     let mut out = args.copy_owned();
-    out.reserve(config.iter().size_hint().0); for setting in config.iter() { out.push(FnArg { name: setting.name, ty: setting.ty.clone(), mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: setting.default_span, attributes: vec![] }); }
+    out.reserve(config.iter().size_hint().0); for setting in config.iter() { out.push(FnArg { name: setting.name, ty: setting.ty.clone(), mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: setting.default_span, attributes: vec![] }); }
     out
 }
 

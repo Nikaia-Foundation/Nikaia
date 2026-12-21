@@ -127,6 +127,9 @@ fn check_program_program[H: CheckHost](
 	// **Attributes** (ADR-331), before the bodies: they are about the
 	// declarations.
 	check_attributes_all(state, world, host)
+	// **Each parameter's `ref` or `mut`** (ADR-c-boundary-v2 D20): a word a
+	// declaration says, so with the declarations too.
+	check_literals_parameter_words(state, world)
 	for item in world.here.items {
 		match item.node {
 			// Walked by `item_constants` above, in a frame that stays.

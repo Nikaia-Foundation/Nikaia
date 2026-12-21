@@ -3,6 +3,8 @@
 // **Refusals about a table, an index computed at build time, a thrown value
 // and a C handle** - moved from the compiler's checker (ADR-294, #125, #558).
 
+use std::collections
+
 impl CheckState {
 	/// `NK1169`: a fixed table that holds a key twice. `first` and `again` are
 	/// the places of the two pairs, counted from 0.
@@ -274,4 +276,172 @@ fn a_kind_by_name(name: ref String) -> String? sync {
 		return "a `bool`"
 	}
 	return null
+}
+
+impl CheckState {
+	/// `NK1405`: a **handle parameter** of a C declaration that says neither
+	/// `ref` nor `mut`
+	/// ([ADR-c-boundary-v2](../../docs/specification/adr/adr-c-boundary-v2.md) D20).
+	///
+	/// What a C function does to a handle is in C's code, which the compiler
+	/// does not see, so the declaration says it. **Neither reading is a
+	/// default**: without a word, a forgotten `mut` would let a view of the
+	/// handle outlive the change, and a forgotten `ref` would refuse a correct
+	/// program.
+	fn a_handle_parameter_without_its_word(
+		ref mut self,
+		declaration: ref String,
+		parameter: ref String,
+		handle: ref String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1405",
+			span,
+			f"`{declaration}` doesn't say whether it reads the handle `{parameter}` or changes it.",
+			[
+				f"`{parameter}` is a `{handle}`, a handle declared `opaque`: what the C function does to it is in C's code, which the compiler doesn't see, so the declaration says it.",
+			],
+			f"Write `ref {parameter}` if `{declaration}` only reads the handle, or `mut {parameter}` if it changes what the handle holds; the library's documentation says which.",
+		))
+	}
+
+	/// `NK1405`, the other side: the **release's** parameter with a word
+	/// (ADR-c-boundary-v2 D20). The release takes the handle and ends it, which
+	/// is neither reading it nor changing it.
+	fn a_release_parameter_with_a_word(
+		ref mut self,
+		declaration: ref String,
+		parameter: ref String,
+		handle: ref String,
+		word: ref String,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1405",
+			span,
+			f"`{declaration}` releases `{handle}`, so its parameter `{parameter}` takes no `{word}`.",
+			[
+				f"`{handle}` is declared `released by {declaration}`: the call takes the handle and ends it, so it is written without `ref` or `mut`.",
+			],
+			f"Remove `{word}` before `{parameter}`.",
+		))
+	}
+
+	/// `NK1406`: `ref` before a parameter's name anywhere but a handle
+	/// parameter of an `extern` declaration that is not the handle's release
+	/// (ADR-c-boundary-v2 D20). A parameter without `mut` is read-only already;
+	/// the word is needed only where the compiler cannot see the body.
+	fn a_ref_word_out_of_place(ref mut self, parameter: ref String, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1406",
+			span,
+			f"`ref` before `{parameter}` is a word for a C handle only.",
+			[
+				"`ref NAME: T` is written on a handle parameter of an `extern` declaration that is not the handle's release, where it says the C function only reads the handle. Anywhere else a parameter without `mut` is read-only already.",
+			],
+			f"Remove `ref` before `{parameter}`; write `mut {parameter}` if the function changes it.",
+		))
+	}
+}
+
+/// **Every parameter's word, held to where it belongs** (ADR-c-boundary-v2
+/// D20): a handle parameter of an `extern` declaration that is not the
+/// handle's release says `ref` or `mut` (`NK1405`), the release's says
+/// neither (`NK1405`), and `ref` stands nowhere else (`NK1406`).
+fn check_literals_parameter_words(mut state: CheckState, world: ref CheckWorld) sync {
+	// Each handle of the file and the function that releases it.
+	let mut releases: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in world.here.items {
+		match item.node {
+			Item::Extern { opaque, .. } => {
+				for handle in opaque {
+					releases.insert(
+						world.here.text(handle.node.name),
+						world.here.text(handle.node.released_by),
+					)
+				}
+			},
+			else => {},
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { args, .. } => check_literals_no_ref_word(state, world, args),
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, .. } => check_literals_no_ref_word(state, world, args),
+						else => {},
+					}
+				}
+			},
+			Item::Trait { methods, .. } => {
+				for method in methods {
+					check_literals_no_ref_word(state, world, method.node.args)
+				}
+			},
+			Item::Grammar(definition) => {
+				for rule in definition.rules {
+					check_literals_no_ref_word(state, world, rule.args)
+				}
+			},
+			Item::Extern { declarations, .. } => {
+				for declared in declarations {
+					check_literals_declared_words(state, world, releases, declared.node)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// `NK1406` for each parameter of `args` written `ref`.
+fn check_literals_no_ref_word(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	args: ref Vec[FnArg],
+) sync {
+	for arg in args {
+		if arg.is_ref {
+			state.a_ref_word_out_of_place(world.here.text(arg.name), arg.span)
+		}
+	}
+}
+
+/// The words of one `extern` declaration's parameters. A handle parameter is
+/// one whose type is a handle of the file, or one with `?`; a `ref mut T?`
+/// out-parameter is a slot C fills, not a handle lent, and takes no word.
+fn check_literals_declared_words(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	declared: ref TraitMethod,
+) sync {
+	let declaration = world.here.text(declared.name)
+	for arg in declared.args {
+		let parameter = world.here.text(arg.name)
+		let handle = world.here.text(arg.ty.name)
+		let release = releases.get(handle)
+		if release == null || arg.ty.is_view {
+			if arg.is_ref {
+				state.a_ref_word_out_of_place(parameter, arg.span)
+			}
+			continue
+		}
+		if (release ?? "") == declaration {
+			if arg.mutable || arg.is_ref {
+				let word = if arg.mutable { "mut" } else { "ref" }
+				state.a_release_parameter_with_a_word(
+					declaration,
+					parameter,
+					handle,
+					word,
+					arg.span,
+				)
+			}
+		} else if !arg.mutable && !arg.is_ref {
+			state.a_handle_parameter_without_its_word(declaration, parameter, handle, arg.span)
+		}
+	}
 }

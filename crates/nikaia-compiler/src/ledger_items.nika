@@ -251,6 +251,7 @@ fn declared_grammar(
 		contract.signature = Signature {
 			bounds: [],
 			mutable: [],
+			reads: [],
 			params: params,
 			config: options,
 			result: result,

@@ -75,6 +75,7 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
     check_defaults_item_constants(state, world, host);
     state.types_that_contain_themselves(world);
     check_attributes_all(state, world, host);
+    check_literals_parameter_words(state, world);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Comptime { .. } => { },

@@ -483,7 +483,7 @@ fn a_handle_is_lent_and_only_its_release_takes_it() {
          \x20   opaque type FILE released by fclose\n\
          \x20   fn fopen(path: ref Array[u8], mode: ref Array[u8]) -> FILE\n\
          \x20   fn fclose(f: FILE) -> i32\n\
-         \x20   fn fileno(f: FILE) -> i32\n\
+         \x20   fn fileno(ref f: FILE) -> i32\n\
          }\n\
          \n\
          fn main() throws {\n\
@@ -568,7 +568,7 @@ extern {
     opaque type FILE released by fclose
     fn fopen(path: ref Array[u8], mode: ref Array[u8]) -> FILE
     fn fclose(f: FILE) -> i32
-    fn fileno(f: FILE) -> i32
+    fn fileno(ref f: FILE) -> i32
 }
 
 fn main() throws {
@@ -919,7 +919,7 @@ fn sqlite3_from_end_to_end() {
         "sql: *const u8",
         // D3: a handle, its cleanup, and the lending.
         "impl Drop for sqlite3",
-        "sqlite3_step(stmt.lent())",
+        "sqlite3_step(stmt.lent_mut())",
         // ADR-c-boundary-v2 D10 and D11: the out-parameter, one pointer to one pointer.
         "out: *mut Option<sqlite3>",
         "let mut slot: Option<sqlite3> = None;",

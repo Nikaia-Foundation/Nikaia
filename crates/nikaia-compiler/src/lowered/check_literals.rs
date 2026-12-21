@@ -90,3 +90,70 @@ pub(crate) fn a_kind_by_name(name: &str) -> Option<String> {
     None
 }
 
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_handle_parameter_without_its_word(&mut self, declaration: &str, parameter: &str, handle: &str, span: &Span) { self.findings.push(check_refusal("NK1405", span, format!("`{}` doesn't say whether it reads the handle `{}` or changes it.", declaration, parameter), vec![format!("`{}` is a `{}`, a handle declared `opaque`: what the C function does to it is in C's code, which the compiler doesn't see, so the declaration says it.", parameter, handle)], Some(format!("Write `ref {}` if `{}` only reads the handle, or `mut {}` if it changes what the handle holds; the library's documentation says which.", parameter, declaration, parameter)))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_release_parameter_with_a_word(&mut self, declaration: &str, parameter: &str, handle: &str, word: &str, span: &Span) { self.findings.push(check_refusal("NK1405", span, format!("`{}` releases `{}`, so its parameter `{}` takes no `{}`.", declaration, handle, parameter, word), vec![format!("`{}` is declared `released by {}`: the call takes the handle and ends it, so it is written without `ref` or `mut`.", handle, declaration)], Some(format!("Remove `{}` before `{}`.", word, parameter)))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_ref_word_out_of_place(&mut self, parameter: &str, span: &Span) { self.findings.push(check_refusal("NK1406", span, format!("`ref` before `{}` is a word for a C handle only.", parameter), vec![String::from("`ref NAME: T` is written on a handle parameter of an `extern` declaration that is not the handle's release, where it says the C function only reads the handle. Anywhere else a parameter without `mut` is read-only already.")], Some(format!("Remove `ref` before `{}`; write `mut {}` if the function changes it.", parameter, parameter)))); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_literals_parameter_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>) {
+    let mut releases: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Extern { opaque, .. } => { for handle in opaque.iter() { releases.insert(world.here.text(handle.node.name), world.here.text(handle.node.released_by)); } },
+            _ => { },
+        }
+    }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Fn { args, .. } => { check_literals_no_ref_word(state, world, args); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { args, .. } => { check_literals_no_ref_word(state, world, args); },
+                        _ => { },
+                    }
+                }
+            },
+            Item::Trait { methods, .. } => { for method in methods.iter() { check_literals_no_ref_word(state, world, &method.node.args); } },
+            Item::Grammar(definition) => { for rule in definition.rules.iter() { check_literals_no_ref_word(state, world, &rule.args); } },
+            Item::Extern { declarations, .. } => { for declared in declarations.iter() { check_literals_declared_words(state, world, &releases, &declared.node); } },
+            _ => { },
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_literals_no_ref_word(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) { for arg in args.iter() { if arg.is_ref { state.a_ref_word_out_of_place(&world.here.text(arg.name), &arg.span); } } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_literals_declared_words(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declared: &TraitMethod) {
+    let declaration = world.here.text(declared.name);
+    for arg in declared.args.iter() {
+        let parameter = world.here.text(arg.name);
+        let handle = world.here.text(arg.ty.name);
+        let release = releases.get(nikaia_std::index::as_text(&handle));
+        if release.is_none() || arg.ty.is_view {
+            if arg.is_ref { state.a_ref_word_out_of_place(&parameter, &arg.span); }
+            continue;
+        }
+        if nikaia_std::index::or(release, || "") == declaration {
+            if arg.mutable || arg.is_ref {
+                let word = if arg.mutable { "mut" } else { "ref" };
+                state.a_release_parameter_with_a_word(&declaration, &parameter, &handle, word, &arg.span);
+            }
+        } else if !arg.mutable && !arg.is_ref { state.a_handle_parameter_without_its_word(&declaration, &parameter, &handle, &arg.span); }
+    }
+}
+

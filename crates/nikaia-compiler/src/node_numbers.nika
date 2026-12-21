@@ -358,6 +358,7 @@ fn numbers_fn_args(args: Vec[FnArg], mut st: NodeNumbersState) -> Vec[FnArg] {
 			name: a.name,
 			ty: a.ty,
 			mutable: a.mutable,
+			is_ref: a.is_ref,
 			keep: a.keep,
 			is_comptime: a.is_comptime,
 			maybe_comptime: a.maybe_comptime,

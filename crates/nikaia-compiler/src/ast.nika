@@ -1344,6 +1344,12 @@ pub struct FnArg {
 	/// A callee that wants a mutable *copy* of an owned parameter writes
 	/// `let mut v = x` inside, which is what it writes for any other value.
 	pub mutable: bool,
+	/// `ref stmt: sqlite3_stmt`: a C declaration's claim that the call only
+	/// reads the handle, where `mut` claims it changes it
+	/// ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D20).
+	/// Written anywhere else it is `NK1406`: a parameter without `mut` is
+	/// read-only already.
+	pub is_ref: bool,
 	/// `keep item: Item`: the callee keeps the argument - stores it into
 	/// something that outlives the call, gives it to a task, or hands it to a
 	/// parameter that keeps it

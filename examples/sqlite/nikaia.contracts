@@ -28,7 +28,7 @@ signature = "(db: sqlite3) -> i32"
 [fn."sqlite3_column_text"]
 sync = true
 locks = "?"
-signature = "(stmt: sqlite3_stmt, column: i32) -> foreign::CStr?"
+signature = "(mut stmt: sqlite3_stmt, column: i32) -> foreign::CStr?"
 
 [fn."sqlite3_finalize"]
 sync = true
@@ -43,12 +43,12 @@ signature = "(path: ref Array[u8], out: ref mut sqlite3?) -> i32"
 [fn."sqlite3_prepare_v2"]
 sync = true
 locks = "?"
-signature = "(db: sqlite3, sql: ref Array[u8], bytes: i32, out: ref mut sqlite3_stmt?, tail: ref mut foreign::CStr?) -> i32"
+signature = "(ref db: sqlite3, sql: ref Array[u8], bytes: i32, out: ref mut sqlite3_stmt?, tail: ref mut foreign::CStr?) -> i32"
 
 [fn."sqlite3_step"]
 sync = true
 locks = "?"
-signature = "(stmt: sqlite3_stmt) -> i32"
+signature = "(mut stmt: sqlite3_stmt) -> i32"
 
 [impl."Error for Refused"]
 

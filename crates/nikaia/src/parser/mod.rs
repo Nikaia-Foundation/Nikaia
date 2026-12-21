@@ -1963,18 +1963,25 @@ grammar! {
             // argument. `keep` is no reserved word (D13): when no name follows,
             // this arm fails and `keep: i64` is a parameter called `keep`.
             attributes:attribute* KW_KEEP name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: true, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime? n: i64`** (ADR-specialization-1 D1): a copy per
             // build-time value a call hands it, the function as written for
             // the rest.
           | attributes:attribute* KW_COMPTIME "?" name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: true, from_param: None, span: Span::from(_span), attributes }
             }
             // **`comptime n: i64`** (ADR-333 D3): the argument is a build-time
             // value and the function is emitted once per value.
           | attributes:attribute* KW_COMPTIME name:NAME ":" ty:type_ref -> {
-                FnArg { name, ty, mutable: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: false, is_ref: false, keep: false, is_comptime: true, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+            }
+            // **`ref stmt: sqlite3_stmt`** (ADR-c-boundary-v2 D20): a C
+            // declaration's claim that the call only reads the handle. Parsed
+            // wherever a parameter stands, so the checker can say where it
+            // belongs (`NK1406`) rather than the parser stopping at the `:`.
+          | attributes:attribute* KW_REF name:NAME ":" ty:type_ref -> {
+                FnArg { name, ty, mutable: false, is_ref: true, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* mutable:kw_mut? name:NAME ":" ty:type_ref from_param:param_from? -> {
                 // **`mut p: ref T` is `mut p: T`** (Part I, 6.5): a `ref` in a
@@ -1985,20 +1992,20 @@ grammar! {
                 if mutable.is_some() && ty.is_view && !ty.is_mut {
                     ty.is_view = false;
                 }
-                FnArg { name, ty, mutable: mutable.is_some(), keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
+                FnArg { name, ty, mutable: mutable.is_some(), is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param, span: Span::from(_span), attributes }
             }
           | attributes:attribute* UNDERSCORE ":" ty:type_ref -> {
-                FnArg { name: _state.intern("_"), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern("_"), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           // **A type in the parameter list** (ADR-type-kinds-v1 D1): `fn schema[T](T)`,
           // a slot the call fills with a type rather than a value. It has no
           // name, and the empty name, which no program can write, is what
           // marks the slot for the checker and the emitter.
           | attributes:attribute* ty:type_ref peek(",") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
           | attributes:attribute* ty:type_ref peek(")") -> {
-                FnArg { name: _state.intern(""), ty, mutable: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
+                FnArg { name: _state.intern(""), ty, mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::from(_span), attributes }
             }
 
         // **`p: text::Pos from a`** (ADR-text-positions-v3 D10): the text

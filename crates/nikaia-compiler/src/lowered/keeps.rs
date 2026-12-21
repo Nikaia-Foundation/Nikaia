@@ -1772,7 +1772,7 @@ pub fn keeps_infer<H: KeepsHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_
         }
         if !changed { continue; }
         for parameter in names.iter() { if !nikaia_std::list::contains(&contract.keeps, &parameter) { contract.keeps.push(nikaia_std::block::Text::from(parameter.to_string())); } }
-        contract.signature = Some(Signature { bounds: signature.bounds.copy_owned(), params, mutable: signature.mutable.copy_owned(), config: signature.config.copy_owned(), result: match signature.result.as_ref() {
+        contract.signature = Some(Signature { bounds: signature.bounds.copy_owned(), params, mutable: signature.mutable.copy_owned(), reads: signature.reads.copy_owned(), config: signature.config.copy_owned(), result: match signature.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, pos_from: signature.pos_from.copy_owned(), comptime_params: signature.comptime_params.copy_owned() });
@@ -2452,7 +2452,7 @@ pub(crate) fn keeps_test_node(graph: &mut collections::BTreeMap<String, Uses>, n
 
 pub(crate) fn keeps_test_contract(keeps: bool) -> FnContract {
     let mut contract = FnContract::empty();
-    contract.signature = Some(Signature { bounds: vec![], params: vec![(String::from("x"), Ty::Named { name: String::from("String"), args: vec![], view: false })], mutable: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] });
+    contract.signature = Some(Signature { bounds: vec![], params: vec![(String::from("x"), Ty::Named { name: String::from("String"), args: vec![], view: false })], mutable: vec![], reads: vec![], config: vec![], result: None, pos_from: vec![], comptime_params: vec![] });
     if keeps { contract.keeps = vec![String::from("x")]; }
     contract
 }

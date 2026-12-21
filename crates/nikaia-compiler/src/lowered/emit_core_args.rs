@@ -750,7 +750,7 @@ impl EmitState {
         if shared != "" && (out.buf.as_bytes().len() as i64) == arg_start && in_place == 0 && !future && !self.facts.lent_reads.contains(&node) { out.push(&emit_pending_read_caught(&shared, inside.breaks_to)); } else if future { self.emit_arg_future(world, walk, out, host, arg, i, depth, &inside, scope)?; } else { self.emit_arg_value(world, walk, out, host, arg, i, depth, inside, scope)?; }
         if in_place > 0 { out.push("); __nk_acc }"); }
         if pointer == 1 { out.push(".as_ptr()"); } else if pointer == 2 { out.push(".as_mut_ptr()"); }
-        if pointer == 6 { out.push(".lent()"); }
+        if pointer == 6 { out.push(if change { ".lent_mut()" } else { ".lent()" }); }
         if held { out.push(")"); }
         if unwalked { out.push(")"); }
         if has_how && how != "" { out.push(&how); }

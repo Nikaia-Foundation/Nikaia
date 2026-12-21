@@ -1499,9 +1499,11 @@ impl EmitState {
 		} else if pointer == 2 {
 			out.push(".as_mut_ptr()")
 		}
-		// **A handle is lent unless this call is its cleanup** (D3).
+		// **A handle is lent unless this call is its cleanup** (D3): `&mut`
+		// where the parameter says `mut` (D20), so the caller's `let mut` is
+		// the `mut` the call needs, never rustc's `unused_mut`.
 		if pointer == 6 {
-			out.push(".lent()")
+			out.push(if change { ".lent_mut()" } else { ".lent()" })
 		}
 		if held {
 			out.push(")")
