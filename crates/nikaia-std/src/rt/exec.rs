@@ -287,11 +287,34 @@ const STAND_IN_AFTER: std::time::Duration = std::time::Duration::from_micros(20)
 /// program granted no licence, on a thread with a door open, inside a
 /// stepper's tick, or on the stand-in itself.
 #[must_use]
-pub fn blocking() -> Blocking {
-    Blocking(lend())
+pub fn blocking() -> Blocking<'static> {
+    Blocking(lend(false, |relay, queue, licence| {
+        relay.lend(queue, licence)
+    }))
 }
 
-fn lend() -> Option<stand_in::Lent<Queue>> {
+/// **[`blocking`] on a group's main line** (ADR-blocking-calls-v1 D1,
+/// #4483): the emitter writes this where the call is on the line of a
+/// gated group, whose tasks the line keeps itself, not the queue. The line
+/// is lent with the queue, and the stand-in polls its due tasks, and starts
+/// its waiting ones, as the line would at a pause; the line has them back
+/// before it goes on.
+#[must_use]
+pub fn blocking_in<'a>(line: &'a crate::task::Waiting<'_>) -> Blocking<'a> {
+    Blocking(lend(
+        crate::task::Line::live(line),
+        |relay, queue, licence| relay.lend_with(queue, line, licence),
+    ))
+}
+
+fn lend<'a>(
+    live: bool,
+    with: impl FnOnce(
+        &Arc<stand_in::Relay<Queue>>,
+        Queue,
+        stand_in::Licence,
+    ) -> stand_in::Lent<'a, Queue>,
+) -> Option<stand_in::Lent<'a, Queue>> {
     let licence = *LICENSED.get()?;
     if DOORS.with(std::cell::Cell::get) > 0
         || STANDING_IN.with(std::cell::Cell::get)
@@ -301,7 +324,7 @@ fn lend() -> Option<stand_in::Lent<Queue>> {
     }
     let queue = STARTED.with(|queue| {
         let mut queue = queue.try_borrow_mut().ok()?;
-        if queue.is_empty() {
+        if queue.is_empty() && !live {
             return None;
         }
         Some(std::mem::replace(&mut *queue, Queue::new()))
@@ -310,7 +333,7 @@ fn lend() -> Option<stand_in::Lent<Queue>> {
     // stand-in (ADR-output-buffering-v1 D3.1).
     crate::io::out_point();
     let relay = RELAY.with(Arc::clone);
-    let lent = relay.lend(queue, licence);
+    let lent = with(&relay, queue, licence);
     LENT.lock().unwrap_or_else(|e| e.into_inner()).push(relay);
     LENT_BELL.notify_all();
     STAND_IN.call_once(|| {
@@ -321,10 +344,11 @@ fn lend() -> Option<stand_in::Lent<Queue>> {
     Some(lent)
 }
 
-/// The value [`blocking`] returns; the queue comes back when it is dropped.
-pub struct Blocking(Option<stand_in::Lent<Queue>>);
+/// The value [`blocking`] returns; the queue, and the line lent with it,
+/// come back when it is dropped.
+pub struct Blocking<'a>(Option<stand_in::Lent<'a, Queue>>);
 
-impl Drop for Blocking {
+impl Drop for Blocking<'_> {
     fn drop(&mut self) {
         let Some(lent) = self.0.take() else {
             return;
@@ -391,8 +415,13 @@ fn stand_in_loop() {
     }
 }
 
-/// Run a lent queue as this thread's own, until it is wanted back.
-fn stand_in_for(queue: &mut Queue, wanted: &stand_in::Wanted<'_>) {
+/// Run a lent queue as this thread's own, and pump the line lent with it,
+/// until it is wanted back or neither has anything left to run.
+fn stand_in_for(
+    queue: &mut Queue,
+    line: Option<&stand_in::Line<'_>>,
+    wanted: &stand_in::Wanted<'_>,
+) {
     if queue.panicked.is_some() {
         return;
     }
@@ -407,9 +436,16 @@ fn stand_in_for(queue: &mut Queue, wanted: &stand_in::Wanted<'_>) {
     });
     let _ = crate::rt::timer::taken();
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        while !wanted.back() && STARTED.with(|own| !own.borrow().is_empty()) {
+        let mut live = line.is_some();
+        while !wanted.back() && (live || STARTED.with(|own| !own.borrow().is_empty())) {
             let generation = crate::rt::io::generation();
             let progressed = run_round(crate::io::out_point, || wanted.back());
+            // The line's tasks, as at a pause of the line (#4483): what is
+            // due is polled, what waits for a place starts.
+            if let Some(line) = line.filter(|_| live && !wanted.back()) {
+                live = line.pump();
+                crate::io::out_point();
+            }
             if progressed || wanted.back() {
                 continue;
             }

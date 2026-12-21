@@ -1121,7 +1121,8 @@ impl EmitState {
 		// **A call into C is marked blocking** (ADR-blocking-calls-v1 D1,
 		// #4402): while it blocks, a stand-in may run the thread's other
 		// tasks. Its arguments are bound before the mark, so no code of the
-		// program runs under it.
+		// program runs under it. On a gated group's main line the line is
+		// lent too, so the stand-in runs the group's tasks (#4483).
 		let blocking = self.emit_call_blocking(world, func, args)
 		if blocking != null {
 			let bound: Vec[i64] = blocking ?? []
@@ -1134,7 +1135,12 @@ impl EmitState {
 			walk.hoisted_lets = null
 			out.push("({ ")
 			out.append(lets)
-			out.push("let __nikaia_blocking = nikaia_std::rt::exec::blocking(); ")
+			let line = emit_async_line(walk.async_gates)
+			if line == "" {
+				out.push("let __nikaia_blocking = nikaia_std::rt::exec::blocking(); ")
+			} else {
+				out.push(f"let __nikaia_blocking = nikaia_std::rt::exec::blocking_in(&{line}); ")
+			}
 			out.append(inner)
 			out.push(" })")
 			return
