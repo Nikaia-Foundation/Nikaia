@@ -20,7 +20,7 @@ use std::process::Command;
 use anyhow::{Context, Result};
 
 use crate::comptime_run::{run_bundle, rustc, unique_beside, write_if_changed};
-use nikaia_compiler::emit_program::EMIT_PROGRAM_COUNTING_HEAP;
+use nikaia_compiler::emit_program::{EMIT_PROGRAM_COUNTING_HEAP, EMIT_PROGRAM_PLAIN_HEAP};
 
 /// What compiling the program came to.
 pub(crate) struct Built {
@@ -43,7 +43,11 @@ pub(crate) fn compile(
     rust: &str,
     shown_as: &Path,
 ) -> Result<Option<Built>> {
-    let Ok(bundle) = run_bundle() else {
+    // **The bundle declares the allocator the program would** (ADR-327 D9 as
+    // amended, #2379): the plain one where the program declares plain
+    // `Classes`, the counting one otherwise.
+    let counting = !rust.contains(EMIT_PROGRAM_PLAIN_HEAP);
+    let Ok(bundle) = run_bundle(counting) else {
         return Ok(None);
     };
     let key = crate::assets::digest(
@@ -100,7 +104,11 @@ pub(crate) fn compile(
     // dynamic library allocates with its own, so the program's two lines are
     // blanked, line for line, and its allocations and the library's are
     // counted by the one allocator.
-    let rust = rust.replacen(EMIT_PROGRAM_COUNTING_HEAP, "\n", 1);
+    let rust = if counting {
+        rust.replacen(EMIT_PROGRAM_COUNTING_HEAP, "\n", 1)
+    } else {
+        rust.replacen(EMIT_PROGRAM_PLAIN_HEAP, "\n", 1)
+    };
     write_if_changed(
         &source,
         &format!("{rust}\nextern crate nikaia_bundle as _;\n"),

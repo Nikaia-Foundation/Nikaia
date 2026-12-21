@@ -844,6 +844,26 @@ fn manifest_codegen(
 	return out
 }
 
+/// **The codegen table a build of `target` uses** (Part III 13.3, #4243):
+/// the manifest's `[build.<target>]` where it has one; else, under
+/// `--release` (`release`), `opt-level = 3`, the table's own value for
+/// throughput (ADR-002 D5-D7: the rest of the profile is written whole
+/// either way); else none, and the program's own crates are compiled at
+/// Cargo's `dev` default, opt-level 0.
+pub fn manifest_codegen_for(
+	manifest: ref ManifestFile,
+	target: String,
+	release: bool,
+) -> collections::BTreeMap[String, String] {
+	let written = manifest.codegen[target]?.clone() ?? collections::BTreeMap()
+	if !written.is_empty() || !release {
+		return written
+	}
+	let mut chosen: collections::BTreeMap[String, String] = collections::BTreeMap()
+	chosen.insert("opt-level", "3")
+	return chosen
+}
+
 /// `[dependencies]`, split into the shapes 13.3 shows.
 ///
 /// `type = "rust"` is the marker: Nikaia's word about which ecosystem the name
@@ -1143,6 +1163,27 @@ test "a per-target table is not a switch" {
 	assert((codegen["debug"] ?? "") == "2")
 	// A machine the manifest says nothing about carries no codegen.
 	assert(manifest.codegen["wasm32-unknown"] == null)
+}
+
+/// `--release` takes the target's table where there is one, and else
+/// `opt-level = 3`; without it, the table or nothing (#4243).
+test "release builds with the target's table or at opt-level 3" {
+	let items = [
+		manifest_test_table("build", "x86_64-linux", true),
+		manifest_test_value("build", "x86_64-linux", "opt-level", "\"s\"", null),
+	]
+	let manifest = manifest_parse(items) catch {
+		assert(false)
+		return
+	}
+	let written = manifest_codegen_for(manifest, "x86_64-linux", true)
+	assert((written["opt-level"] ?? "") == "\"s\"")
+	assert(written.len() == 1)
+	assert((manifest_codegen_for(manifest, "x86_64-linux", false)["opt-level"] ?? "") == "\"s\"")
+	let released = manifest_codegen_for(manifest, "aarch64-linux", true)
+	assert((released["opt-level"] ?? "") == "3")
+	assert(released.len() == 1)
+	assert(manifest_codegen_for(manifest, "aarch64-linux", false).is_empty())
 }
 
 /// The same rule `[build]` has, for the same reason.

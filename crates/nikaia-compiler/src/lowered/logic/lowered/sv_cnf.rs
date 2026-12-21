@@ -134,7 +134,7 @@ impl SvTseitin {
     pub(crate) fn difference(&mut self, arena: &TermArena, a: i64, b: i64, why: &mut LgWhy) -> Option<SvRow> {
         let x = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let y = match lg_linear(arena, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let d = match lg_overflowed(lg_sub(&x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let d = match lg_overflowed(lg_sub(x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sv_cnf_overflowed_row(sv_row_of_lin(&d, &mut self.vars), why)
     }
     pub(crate) fn parts(&mut self, arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<SvParts> {

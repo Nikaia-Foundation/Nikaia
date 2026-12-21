@@ -30,39 +30,49 @@ pub struct LgNormal {
     pub names: Vec[String],
 }
 
-/// A fact as it is sorted and kept: its shape, its text, and the term.
+/// A fact as it is sorted and kept: where its shape and its text lie in the
+/// texts of all facts (`shape_at..<named_at`, `named_at..<end`), and the term.
 struct LgOrdered {
-    shape: String,
-    named: String,
+    shape_at: i64,
+    named_at: i64,
+    end: i64,
     fact: i64,
 }
 
 /// `query` in normal form.
 pub fn lg_normal_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgNormal sync {
-    // Read turned round (`lg_written` and `lg_copy` with `turn`), so that the
+    // Read turned round (`lg_write` and `lg_copy` with `turn`), so that the
     // shape a fact is sorted by is the shape it is written in; nothing of the
     // arena is copied but the terms the normal form reaches.
-    let mut ordered: Vec[LgOrdered] = []
+    // **Every fact's shape and text are written into one text** (#4256),
+    // and compared as its bytes: a text of its own per fact was two
+    // allocations a fact, and the facts of each question asked.
+    let mut texts = String(capacity: 256 * (facts.len() + 1))
+    let mut ordered: Vec[LgOrdered] = Vec(capacity: facts.len())
     for fact in facts {
-        let shape = lg_written(arena, fact, true, true)
-        let named = lg_written(arena, fact, false, true)
+        let shape_at = texts.bytes.len()
+        lg_write(arena, fact, true, true, texts)
+        let named_at = texts.bytes.len()
+        lg_write(arena, fact, false, true, texts)
+        let end = texts.bytes.len()
         let mut seen = false
         for one in ordered {
-            if one.named == named {
+            if texts.bytes[one.named_at..<one.end] == texts.bytes[named_at..<end] {
                 seen = true
             }
         }
         if !seen {
             // Sorted by shape, stably: after every fact whose shape is not greater.
             let mut at = ordered.len()
-            while at > 0 && shape < ordered[at - 1].shape {
+            while at > 0
+                && texts.bytes[shape_at..<named_at] < texts.bytes[ordered[at - 1].shape_at..<ordered[at - 1].named_at] {
                 at -= 1
             }
-            ordered.insert(at, LgOrdered { shape: shape, named: named, fact: fact })
+            ordered.insert(at, LgOrdered { shape_at: shape_at, named_at: named_at, end: end, fact: fact })
         }
     }
     let mut normal = LgNormal { arena: TermArena::empty(), facts: [], goal: 0, names: [] }
-    let mut renamed: collections::BTreeMap[String, String] = collections::BTreeMap()
+    let mut renamed = LgRenamed { numbered: collections::BTreeMap(), named: collections::BTreeMap() }
     for one in ordered {
         let copied = lg_copy(normal, arena, one.fact, renamed, true)
         normal.facts.push(copied)
@@ -71,19 +81,11 @@ pub fn lg_normal_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgN
     return normal
 }
 
-/// A term in prefix form, each variable written by its name, or as `?` where
-/// `shape` is asked for. With `turn`, `a >= b` is read as `b <= a` and `a > b`
-/// as `b < a`, down through `not`, `and` and `or`: one way of writing each
-/// comparison, so that the two spellings share a key.
-fn lg_written(arena: ref TermArena, id: i64, shape: bool, turn: bool) -> String {
-    // Room for a usual term, so the text seldom grows (#2382).
-    let mut out = String(capacity: 128)
-    lg_write(arena, id, shape, turn, out)
-    return out
-}
-
-/// `lg_written`, appended to `out`: one buffer for the whole term, not a
-/// text per node (#727).
+/// A term in prefix form, appended to `out`, each variable written by its
+/// name, or as `?` where `shape` is asked for. With `turn`, `a >= b` is read
+/// as `b <= a` and `a > b` as `b < a`, down through `not`, `and` and `or`:
+/// one way of writing each comparison, so that the two spellings share a
+/// key. One buffer for the whole term, not a text per node (#727).
 fn lg_write(arena: ref TermArena, id: i64, shape: bool, turn: bool, mut out: String) {
     let node = arena.nodes[id]
     if turn {
@@ -187,9 +189,18 @@ fn lg_write_joined(op: ref String, arena: ref TermArena, parts: ref Vec[i64], sh
     out.push_str(")")
 }
 
+/// **The variables a normal form has renamed so far, to the node made for
+/// each** (#4297): by the number `from` gave the variable, or by its name
+/// where it has none (a node a builder appended that `from` has not
+/// counted yet, `TermArena::var_number`).
+struct LgRenamed {
+    numbered: collections::BTreeMap[i64, i64],
+    named: collections::BTreeMap[String, i64],
+}
+
 /// A term of `from`, copied into the normal form with its variables renamed by
-/// first occurrence, read turned round where `turn` says so (`lg_written`).
-fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: collections::BTreeMap[String, String], turn: bool) -> i64 {
+/// first occurrence, read turned round where `turn` says so (`lg_write`).
+fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRenamed, turn: bool) -> i64 {
     let node = from.nodes[id]
     if turn {
         match node {
@@ -229,15 +240,21 @@ fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: coll
         SolverTerm::Int(n) => normal.arena.int(n),
         SolverTerm::Other => normal.arena.boolean(false),
         SolverTerm::Var(name) => {
-            // A name met before is the arena's already: no text made (#2382).
-            let known = renamed.get(name)
+            // A name met before is the arena's already: no text made (#2382),
+            // and it is found by its number, not its text (#4297).
+            let number = from.var_number(id)
+            let known = if number >= 0 { renamed.numbered.get(number) } else { renamed.named.get(name) }
             if known != null {
-                return normal.arena.var(known ?? return -1)
+                return known ?? -1
             }
-            let fresh = f"v{renamed.len()}"
+            let fresh = f"v{normal.names.len()}"
             normal.names.push(name.clone())
             let made = normal.arena.var(fresh)
-            renamed.insert(name.clone(), fresh)
+            if number >= 0 {
+                renamed.numbered.insert(number, made)
+            } else {
+                renamed.named.insert(name.clone(), made)
+            }
             made
         },
         SolverTerm::Neg(a) => {
