@@ -3089,6 +3089,8 @@ signature = "() -> Vec[(Bytes, Bytes)]"
 pub = true
 panics = false
 sync = true
+# Keeps the counting allocator on (ADR-327 D9 as amended, #4244): a program that reads no count runs on plain `Classes`.
+reaches = ["counts"]
 # No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
@@ -3097,6 +3099,8 @@ signature = "() -> i64"
 pub = true
 panics = false
 sync = true
+# Keeps the counting allocator on (ADR-327 D9 as amended, #4244): a program that reads no count runs on plain `Classes`.
+reaches = ["counts"]
 # No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 

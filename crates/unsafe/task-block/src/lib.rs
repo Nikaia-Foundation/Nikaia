@@ -52,7 +52,7 @@ use std::cell::{Cell, UnsafeCell};
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// A segment's size (D12, D15): a block is a chain of them up to the task's
 /// budget.
@@ -455,6 +455,8 @@ thread_local! {
         Tally {
             allocations: Cell::new(0),
             usage: Cell::new(0),
+            counted: Cell::new(0),
+            mark: Cell::new(0),
         }
     };
     /// **What a free asks first** (#4060): the block in place's turn space
@@ -512,10 +514,19 @@ fn quick() -> (usize, u64) {
     QUICK.with(|quick| (quick.turn_from.get(), quick.filter.get()))
 }
 
-/// A thread's two counts of [`TALLY`].
+/// A thread's two counts of [`TALLY`], and what of them [`Counting`] met.
 struct Tally {
     allocations: Cell<i64>,
     usage: Cell<i64>,
+    /// **The bytes [`Counting`] counted on this thread** (ADR-327 D9,
+    /// #2379): the global allocator's, not the blocks' own.
+    counted: Cell<i64>,
+    /// **`counted` when the block in place last took its share**: what was
+    /// counted since is that block's `outside` too, taken into it where it
+    /// leaves the thread ([`swap_current`]) or its count is read
+    /// ([`Block::outside_now`]). So an allocation updates this one
+    /// thread-local, not the block as well.
+    mark: Cell<i64>,
 }
 
 /// One request of `bytes` and a change of `bytes` in use on this thread
@@ -531,6 +542,26 @@ fn tally(requested: bool, bytes: isize) {
         tally
             .usage
             .set(tally.usage.get().wrapping_add(bytes as i64));
+    });
+}
+
+/// [`tally`] of what [`Counting`] met: the global allocator's, so held
+/// outside the block in place too, which takes its share of [`Tally::counted`]
+/// (ADR-327 D9, #2379). One thread-local, three of its cells.
+#[inline(always)]
+fn tally_counted(requested: bool, bytes: isize) {
+    TALLY.with(|tally| {
+        if requested {
+            tally
+                .allocations
+                .set(tally.allocations.get().wrapping_add(1));
+        }
+        tally
+            .usage
+            .set(tally.usage.get().wrapping_add(bytes as i64));
+        tally
+            .counted
+            .set(tally.counted.get().wrapping_add(bytes as i64));
     });
 }
 
@@ -802,7 +833,7 @@ impl Block {
         } else {
             TURN
         };
-        usize::try_from(self.outside.get()).unwrap_or(0) + space
+        usize::try_from(self.outside_now()).unwrap_or(0) + space
     }
 
     /// **Whether the block holds what it holds within its budget** (D9): its
@@ -1250,6 +1281,21 @@ impl Block {
         });
     }
 
+    /// **What the task holds outside its block now** (D9, D10): `outside`,
+    /// and where the block is in place, what [`Counting`] counted on this
+    /// thread since the block last took its share ([`Tally::mark`]).
+    #[inline]
+    fn outside_now(&self) -> isize {
+        let mut outside = self.outside.get();
+        if std::ptr::eq(CURRENT.with(Cell::get), self) {
+            TALLY.with(|tally| {
+                let since = tally.counted.get().wrapping_sub(tally.mark.get());
+                outside = outside.wrapping_add(since as isize);
+            });
+        }
+        outside
+    }
+
     /// **A turn begins** (ADR-327 D18): where the region stands now; the
     /// first turn of no open one starts the region over, taking its space
     /// first where the block has none yet.
@@ -1473,10 +1519,31 @@ pub struct Entered {
 /// Put `block` in place for this thread until the guard is dropped.
 #[inline]
 pub fn enter(block: &Block) -> Entered {
-    let previous = CURRENT.with(|current| current.replace(block));
+    let previous = swap_current(block);
     quick_of(block);
-    settle_tally_of(previous);
     Entered { previous }
+}
+
+/// **Put `block` in place and hand back what was** (D9, #2379): the block
+/// leaving takes what [`Counting`] counted while it was in place into its
+/// `outside`, and its region's counts into the thread's tally (#3859); the
+/// one coming starts counting from here.
+#[inline]
+fn swap_current(block: *const Block) -> *const Block {
+    let previous = CURRENT.with(|current| current.replace(block));
+    TALLY.with(|tally| {
+        // SAFETY: a block in place lives while its `Entered` does, and it
+        // just left its place.
+        if let Some(previous) = unsafe { previous.as_ref() } {
+            let since = tally.counted.get().wrapping_sub(tally.mark.get());
+            previous
+                .outside
+                .set(previous.outside.get().wrapping_add(since as isize));
+        }
+    });
+    settle_tally_of(previous);
+    TALLY.with(|tally| tally.mark.set(tally.counted.get()));
+    previous
 }
 
 /// **No block in place until the guard is dropped** (D9): what the runtime
@@ -1484,9 +1551,8 @@ pub fn enter(block: &Block) -> Entered {
 /// its place in a queue - counts against no task.
 #[inline]
 pub fn outside() -> Entered {
-    let previous = CURRENT.with(|current| current.replace(std::ptr::null()));
+    let previous = swap_current(std::ptr::null());
     quick_of(std::ptr::null());
-    settle_tally_of(previous);
     Entered { previous }
 }
 
@@ -1496,7 +1562,7 @@ impl Drop for Entered {
         // The block leaving its thread takes its counts to the thread's
         // tally first (#3859): it may next run on another.
         quick_of(self.previous);
-        settle_tally_of(CURRENT.with(|current| current.replace(self.previous)));
+        swap_current(self.previous);
     }
 }
 
@@ -1525,9 +1591,8 @@ pub fn budget_of_running() -> Option<usize> {
     })
 }
 
-/// **Count `bytes` held outside against the running block** (D9, D10):
-/// what [`Counting`] calls on every allocation and free; nothing where no
-/// block is in place.
+/// **Count `bytes` held outside against the running block** (D9, D10),
+/// beside what [`Counting`] counts; nothing where no block is in place.
 #[inline(always)]
 pub fn count(bytes: isize) {
     if let Some(block) = current() {
@@ -1535,12 +1600,33 @@ pub fn count(bytes: isize) {
     }
 }
 
+/// **Whether what a task holds outside its block is counted** (ADR-327 D9
+/// as amended, #4244, #4245): on until the program's entry says its
+/// allocator counts nothing ([`count_nothing_outside`]), which a program
+/// that can start no child task and reads no count does. Off, the hand-over,
+/// take-over and leftover below change nothing, so `outside` stays 0: with
+/// frees no longer counted, a take-over would only ever add.
+static OUTSIDE_COUNTED: AtomicBool = AtomicBool::new(true);
+
+/// **The program's allocator counts nothing** (ADR-327 D9 as amended,
+/// #4245): called once by the entry of a program built with plain
+/// [`Classes`], before `main`'s block is in place.
+pub fn count_nothing_outside() {
+    OUTSIDE_COUNTED.store(false, Ordering::Relaxed);
+}
+
+/// Whether [`count_nothing_outside`] has not been called.
+#[inline(always)]
+fn outside_counted() -> bool {
+    OUTSIDE_COUNTED.load(Ordering::Relaxed)
+}
+
 /// **A value of `size` bytes leaves the running task** (D9): sent, set
 /// into a shared value, or handed to a Rust owner.
 #[inline]
 pub fn hand_over(size: usize) {
     // A value of no size changes no count, and needs no block looked up.
-    if size != 0 {
+    if size != 0 && outside_counted() {
         count(-isize::try_from(size).unwrap_or(isize::MAX));
     }
 }
@@ -1552,6 +1638,9 @@ pub fn hand_over(size: usize) {
 /// and a value of no size changes no count.
 #[inline]
 pub fn take_over(size: usize) -> bool {
+    if !outside_counted() {
+        return true;
+    }
     let Some(block) = current() else {
         return true;
     };
@@ -1565,29 +1654,39 @@ pub fn take_over(size: usize) -> bool {
 /// **What the running task still holds outside** (D9) as it ends, taken
 /// off its block: its value's deep size, for whoever joins it.
 pub fn leftover() -> usize {
+    if !outside_counted() {
+        return 0;
+    }
     match current() {
-        Some(block) => usize::try_from(block.outside.replace(0)).unwrap_or(0),
+        Some(block) => {
+            let held = block.outside_now();
+            block.outside.set(0);
+            TALLY.with(|tally| tally.mark.set(tally.counted.get()));
+            usize::try_from(held).unwrap_or(0)
+        }
         None => 0,
     }
 }
 
-/// **The program's allocator** (ADR-327 D9, D10): [`Classes`] (#3298), and every
-/// allocation and free counted against the block in place, so a budget
+/// **The counting allocator** (ADR-327 D9, D10): [`Classes`] (#3298), and
+/// every allocation and free counted in the thread's tally (ADR-400), which
+/// the block in place takes its share of ([`Tally::mark`]), so a budget
 /// counts what a task holds outside its block too. A free counts against
-/// whoever runs (D9: frees go to the running account).
+/// whoever runs (D9: frees go to the running account). One thread-local
+/// per call, and a free counted before it, so it ends in `Classes`' own
+/// (#2379). A program that can start no child task and reads no count
+/// declares plain `Classes` instead (D9 as amended).
 pub struct Counting;
 
 // SAFETY: every call is `Classes`' with the caller's arguments;
-// the counts touch only a `Cell` of the block in place and the thread's
-// tally, never memory.
+// the counts touch only the thread's tally, never memory.
 unsafe impl GlobalAlloc for Counting {
     #[inline]
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // SAFETY: the caller keeps `alloc`'s contract.
         let ptr = unsafe { Classes.alloc(layout) };
         if !ptr.is_null() {
-            count(layout.size().cast_signed());
-            tally(true, layout.size().cast_signed());
+            tally_counted(true, layout.size().cast_signed());
         }
         ptr
     }
@@ -1597,18 +1696,18 @@ unsafe impl GlobalAlloc for Counting {
         // SAFETY: as in `alloc`.
         let ptr = unsafe { Classes.alloc_zeroed(layout) };
         if !ptr.is_null() {
-            count(layout.size().cast_signed());
-            tally(true, layout.size().cast_signed());
+            tally_counted(true, layout.size().cast_signed());
         }
         ptr
     }
 
     #[inline]
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // Counted first, so the free is the call's last step: a free
+        // cannot fail.
+        tally_counted(false, -layout.size().cast_signed());
         // SAFETY: the caller keeps `dealloc`'s contract.
-        unsafe { Classes.dealloc(ptr, layout) };
-        count(-layout.size().cast_signed());
-        tally(false, -layout.size().cast_signed());
+        unsafe { Classes.dealloc(ptr, layout) }
     }
 
     #[inline]
@@ -1617,12 +1716,11 @@ unsafe impl GlobalAlloc for Counting {
         let moved = unsafe { Classes.realloc(ptr, layout, size) };
         if !moved.is_null() {
             let change = size.cast_signed().wrapping_sub(layout.size().cast_signed());
-            count(change);
             // A request for memory (ADR-400 D1) where it asked for more, or
             // where the system handed back another place: either way memory
             // was requested. Only a shrink kept in place is none. Comparing
             // the two addresses reads neither.
-            tally(size > layout.size() || !std::ptr::eq(moved, ptr), change);
+            tally_counted(size > layout.size() || !std::ptr::eq(moved, ptr), change);
         }
         moved
     }

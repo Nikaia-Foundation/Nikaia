@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1797 (Draft)
-**Date:** 2026-12-20
+**Version:** 0.0.1798 (Draft)
+**Date:** 2026-12-21
 
 ---
 
@@ -28,8 +28,8 @@ Nikaia provides one command-line interface, `nikaia`. It builds and runs a proje
     * `main.nika`: the entry point.
 
 ### 13.2. Core Commands
-* `nikaia build`: compiles the project.
-* `nikaia run`: compiles and executes. `nikaia run <file>.nika` compiles and executes one file, and everything after the file is the program's arguments: `nikaia run f.nika a -v b`. A switch of `nikaia run` stands before the file. A file whose first two bytes are `#!` has its first line skipped (the line still counts); only the file that holds `main` may carry one, so `#!/usr/bin/env -S nikaia run` makes the file a command. Inside a project the file has to be that project's entry point. Outside any project it is built as a project of its own, kept in the user's cache directory and keyed on the file's path, through the same Cargo workspace `nikaia build` makes. The interpreter is not what `run` uses.
+* `nikaia build`: compiles the project. Without `--release`, the program's own crates are compiled with the target's `[build.<target>]` table (13.3) where the project has one, and otherwise unoptimised, at opt-level 0: quick to build, slow to run. `--release` compiles them with that table where there is one, and otherwise at `opt-level = 3`. `std` is compiled optimised either way ([ADR-002](adr/adr-002.md) D7). The switch changes nothing a program means; the compiled `std` and the program are kept per table, so a build with it and one without do not replace each other's.
+* `nikaia run`: compiles and executes. `nikaia run <file>.nika` compiles and executes one file, and everything after the file is the program's arguments: `nikaia run f.nika a -v b`. A switch of `nikaia run` stands before the file. A file whose first two bytes are `#!` has its first line skipped (the line still counts); only the file that holds `main` may carry one, so `#!/usr/bin/env -S nikaia run` makes the file a command. Inside a project the file has to be that project's entry point. Outside any project it is built as a project of its own, kept in the user's cache directory and keyed on the file's path, through the same Cargo workspace `nikaia build` makes. The interpreter is not what `run` uses. `nikaia run --release` builds as `nikaia build --release` does, a file outside any project included: `nikaia run --release f.nika` builds `f.nika` at `opt-level = 3`. A run without it builds as `nikaia build` does.
 * `nikaia test`: runs the package's `test` blocks, each in a process of its own, and its output tests, `tests/NAME.stdout` (14.1). `--both-settings` runs each at `user-pool = 1` and at the default `user-pool` (13.3b); `--filter TEXT` runs only the tests whose name holds `TEXT`, and given more than once, the ones that hold any of them. `--known` runs the known defects of `tests/known/` instead and moves each that passes into `tests/` (14.1).
 * `nikaia bench`: runs performance benchmarks.
 * `nikaia fmt`: formats the package's `.nika` files in place, in one style that nothing configures: one tab per level and nothing aligned, `{` at the end of the line, a line broken at 100 columns (a tab counts four) with a trailing `,` where a list is broken, at most one blank line in a row. A file indented with spaces is read like any other and written back with tabs. Every comment stays where it was, a `dsl` block's body is kept as written, and what the file lowers to does not change. `--check` writes nothing and fails where a file would change.
@@ -245,7 +245,10 @@ regex = { type = "rust", version = "1.5" }
 
 # Code generation, per target. These keys decide output size and speed and
 # change nothing a program means. The table of the chosen target becomes the
-# generated `Cargo.toml`'s profile. The panic strategy follows from `target`,
+# generated `Cargo.toml`'s profile. Without a table for the target, a build
+# compiles the program's own crates at opt-level 0, and a build with
+# `--release` (13.2) at `opt-level = 3`, the table's other keys at their
+# defaults. The panic strategy follows from `target`,
 # and a build never has debug assertions (ADR-002 D5).
 [build.wasm32-unknown]
 opt-level = "z"     # Optimize for binary size
@@ -429,7 +432,7 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `iterates` | fn | `"stream"`: the sequence it hands back is a **stream**, whose items view a buffer of a fixed pool, so a view of one lives one turn or in a place counted while building, and anything that grows is `NK2308` ([ADR-stream-buffers-v1](adr/adr-stream-buffers-v1.md) D1, D2); `io::lines` says it |
 | `ends_by_length` | fn | a sequence entry's result can be walked from the back only where every input's length is known (below) |
 | `pieces` | fn | a grammar entry whose body is a `par_fold`: a caller in another package drives it in pieces (Part II 10.7) |
-| `reaches` | fn | the runtime parts the function can reach, itself or through a callee of any package: `"tasks"` (a task, a parallel walk or fold), `"timers"`, `"readiness"` (a socket), in that order; every part where it starts a task or calls what no ledger describes, since its body or the callee is not walked (fail closed). Written only where it holds ([ADR-threads-v3](adr/adr-threads-v3.md) D9) |
+| `reaches` | fn | the runtime parts the function can reach, itself or through a callee of any package: `"tasks"` (a task, a parallel walk or fold), `"timers"`, `"readiness"` (a socket), in that order, and `"counts"` (a read of `std::mem::allocations` or `usage`, which keeps the counting allocator on, [ADR-327](adr/adr-327.md) D9 as amended); every runtime part where it starts a task or calls what no ledger describes, since its body or the callee is not walked (fail closed). Written only where it holds ([ADR-threads-v3](adr/adr-threads-v3.md) D9; `"counts"`: [ADR-327](adr/adr-327.md) D9) |
 | `threads` | fn | a described foreign call **may start threads of its own** (`true`), **may not** (`false`), or nobody said (absent); `NK2502` fires on the claim, never on its absence ([ADR-rust-boundary-1](adr/adr-rust-boundary-1.md) D6) |
 | `provenance` | fn | the function is a **source**: its result is bytes that entered the program from outside, and this names who chose them ([ADR-010](adr/adr-010.md) D2). Absent means *not a source*, which is what almost every function is |
 | `trusted` | fn | every source call in its body that the program's `[trust]` makes trusted (13.3, 17.1, [ADR-trust-v1](adr/adr-trust-v1.md) D5), each as the source, its place and the key that covers it, `trusted = ["fs::read_to_string at main.nika:7 (files: data)"]`, the file named as `[sources]` names it, sorted by place. The table makes the bytes the operator's, so a diff of the ledger shows each new one as a review item, as `--trust` names it ([ADR-010](adr/adr-010.md) D3). **Absent means it writes none** |

@@ -35,7 +35,8 @@ impl EmitState {
         let contract = match self.own_contracts.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return false };
         nikaia_std::list::contains(&contract.fails_with, &name)
     }
-    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, concurrent: bool, task_view: bool, channel: &str, types: &[String], passing: &[String]) -> String {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn entry_point(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, concurrent: bool, task_view: bool, plain: bool, channel: &str, types: &[String], passing: &[String]) -> String {
         let fails = match self.user_main(world) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let (reads, passed) = self.main_words(world, types, passing);
         let mut user_code: &'static str = "Sequential";
@@ -53,6 +54,7 @@ impl EmitState {
         let closing: &'static str = if !never { "" } else if fails { ".map(|never| -> () { never.absurd() })" } else { ".absurd()" };
         let returns: &'static str = if never && !fails { " -> ()" } else { "" };
         text = format!("{}{}{}", text, self.fatal_registrations(world), self.crossing_registrations(world));
+        if plain { text = format!("{}    nikaia_std::block::count_nothing_outside();\n", text); }
         text = format!("{}{}", text, runtime_installs(&self.own_contracts, concurrent));
         text = format!("{}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{});\n", text, user_code);
         let exits = main_exits(&self.own_contracts);
@@ -254,9 +256,19 @@ pub(crate) fn runtime_installs(own: &Ledger, concurrent: bool) -> String {
 
 pub(crate) fn main_reaches(own: &Ledger) -> (bool, bool) {
     let contract = match own.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return (true, true) };
+    let mut any = false;
     let mut tasks = false;
-    for part in contract.reaches.iter() { if part == "tasks" { tasks = true; } }
-    (!contract.reaches.is_empty(), tasks)
+    for part in contract.reaches.iter() {
+        if part == "tasks" { tasks = true; }
+        if part != "counts" { any = true; }
+    }
+    (any, tasks)
+}
+
+pub fn emit_entry_counts_outside(own: &Ledger) -> bool {
+    let contract = match own.functions.get("main") { Some(__nikaia_value) => __nikaia_value, None => return true };
+    for part in contract.reaches.iter() { if part == "tasks" || part == "counts" { return true; } }
+    false
 }
 
 pub(crate) fn main_exits(own: &Ledger) -> bool {
