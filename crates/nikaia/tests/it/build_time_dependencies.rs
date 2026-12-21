@@ -125,13 +125,23 @@ fn the_build_time_program_links_no_c_library() {
         eprintln!("skipped: needs pkg-config, cc and ar");
         return;
     }
+    // **A value the build asked for before is not computed again** (the user
+    // cache keeps it, `comptime-value/`), and then no build-time program is
+    // compiled for `ldd` to look at: the argument is new on every run.
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| {
+            d.subsec_nanos() as i64 + 1000 * std::process::id() as i64
+        });
     let root = projects(
         "build-time-no-c",
         "extern(library: \"nikaia_test_marker\") {\n    fn marker_value(n: i32) -> i32\n}\n\n\
          pub fn tripled(n: i64) -> i64 sync {\n    return n * 3\n}\n\n\
          pub fn marked(n: i32) -> i32 {\n    return unsafe { marker_value(n) }\n}\n",
-        "use lib\n\ncomptime N: i64 = lib::tripled(14)\n\n\
-         fn main() throws {\n    println(f\"{N} {lib::marked(1)}\")\n}\n",
+        &format!(
+            "use lib\n\ncomptime N: i64 = lib::tripled({seed})\n\n\
+             fn main() throws {{\n    println(f\"{{N}} {{lib::marked(1)}}\")\n}}\n"
+        ),
     );
     std::fs::write(
         root.join("lib/nikaia.toml"),
@@ -232,7 +242,10 @@ fn the_build_time_program_links_no_c_library() {
         "the build-time program loads {foreign:#?}"
     );
     assert!(ran.status.success(), "{}", said(&ran));
-    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "42 2");
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout).trim(),
+        format!("{} 2", seed * 3)
+    );
     assert!(after_the_run, "the program did not link the C library");
 }
 
