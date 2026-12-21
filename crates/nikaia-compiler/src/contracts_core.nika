@@ -44,7 +44,7 @@ pub fn contracts_arguments(signature: ref Signature) -> ref Array[(String, Ty)] 
 }
 
 /// The name a `sync` was taken from, where it was taken from one.
-pub fn contracts_sync_from(claim: ref Sync) -> ref String? sync {
+pub fn contracts_sync_from(claim: ref Sync) -> String? sync {
 	match claim {
 		Sync::From(name) => return name,
 		else => return null,
