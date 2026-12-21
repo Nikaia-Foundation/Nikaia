@@ -231,52 +231,204 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
     let limit = if max_len > 20 { 20 } else { max_len };
     if limit < 3 { return out; }
     let missing: u32 = 4294967295u32;
-    let mut group_of: collections::BTreeMap<String, u32> = collections::BTreeMap::new();
-    let mut groups: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut sorted: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut short_of: collections::BTreeMap<String, u32> = collections::BTreeMap::new();
+    let n = clauses.len() as i64;
+    let mut size: i64 = 1;
+    while size < unsafe { nikaia_std::proven::mul::<i64>(2, n) } { size = unsafe { nikaia_std::proven::mul::<i64>(2, size) }; }
+    let mut count: Vec<u8> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for _ in 0..size { count.push_in(0, nikaia_std::block::place::Block); }
+    let mut hash_of: Vec<u64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut c: i64 = 0;
-    while ((c) as usize) < clauses.len() {
-        let mut lits = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).copy_owned();
-        lits.sort();
-        let k = lits.len() as i64;
-        let mut key = String::from("");
-        let mut lit_key = String::from("");
-        let mut ok = k >= 1 && k <= limit;
-        if ok {
+    while c < n {
+        let k = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).len() as i64;
+        let mut h: u64 = 0u64;
+        if k >= 3 && k <= limit {
+            let mut ok = true;
             let mut i: i64 = 0;
             while i < k {
-                if i > 0 && *unsafe { nikaia_std::proven::read(&lits, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } / 2u32 == *unsafe { nikaia_std::proven::read(&lits, (i) as usize) } / 2u32 {
+                let a = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) } / 2u32;
+                let mut j: i64 = 0;
+                while j < i {
+                    if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (j) as usize) } / 2u32 == a {
+                        ok = false;
+                        break;
+                    }
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                }
+                if !ok { break; }
+                let v = (unsafe { nikaia_std::proven::add::<u64>(a as u64, 1u64) }).wrapping_mul(11400714819323198485u64);
+                h = h.wrapping_add(v ^ v >> 29);
+                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            }
+            if !ok { h = 0; } else if h == 0u64 { h = 1; }
+            if h != 0u64 {
+                let at = (h % count.len() as i64 as u64) as i64;
+                if *(&count[nikaia_std::index::at(at)]) < 255 { { let __nikaia_stored = 1; let __nikaia_at = (at) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::add::<u8>(*nikaia_std::proven::read(&count, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut count, __nikaia_at, __nikaia_stored) }; } }
+            }
+        }
+        hash_of.push_in(h, nikaia_std::block::place::Block);
+        c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
+    }
+    let mut group_of: collections::HashMap<u64, u32> = collections::HashMap::<_, _>::default();
+    let mut group_next: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut groups: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    c = 0;
+    while c < n {
+        let h = *(&hash_of[(c) as usize]);
+        if h != 0u64 {
+            let k = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).len() as i64;
+            let need: i64 = if k == 3 { 2 } else { 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 2) } };
+            if (*(&count[nikaia_std::index::at(i64::try_from(h % count.len() as i64 as u64).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))]) as i64) >= need {
+                let head: u32 = nikaia_std::index::or(group_of.get(&h), || missing);
+                let mut g = head;
+                while g != missing {
+                    let other = *(&(&groups[nikaia_std::index::at(g as i64)])[0]) as i64;
+                    let mut same = ((*(&clauses[nikaia_std::index::at(other)])).len() as i64) == k;
+                    if same {
+                        for l in (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).iter() {
+                            let l = *l;
+                            let mut found = false;
+                            for m in (*unsafe { nikaia_std::proven::read(&clauses, (other) as usize) }).iter() {
+                                let m = *m;
+                                if m / 2u32 == l / 2u32 {
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if !found {
+                                same = false;
+                                break;
+                            }
+                        }
+                    }
+                    if same { break; }
+                    g = *unsafe { nikaia_std::proven::read(&group_next, (g as i64) as usize) };
+                }
+                if g == missing {
+                    group_of.insert_in(h, u32::try_from(groups.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), nikaia_std::block::place::Block);
+                    group_next.push_in(head, nikaia_std::block::place::Block);
+                    groups.push_in(vec![u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))], nikaia_std::block::place::Block);
+                } else { groups[nikaia_std::index::at(g as i64)].push(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+            }
+        }
+        c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
+    }
+    let mut kept: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut atoms: i64 = 0;
+    let mut g: i64 = 0;
+    while g < groups.len() as i64 {
+        let group = unsafe { nikaia_std::proven::read(&groups, (g) as usize) };
+        g = unsafe { nikaia_std::proven::add::<i64>(g, 1) };
+        let k = (*(&clauses[nikaia_std::index::at(*(&group[0]) as i64)])).len() as i64;
+        let half: i64 = 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
+        if group.len() < 2 || (unsafe { nikaia_std::proven::mul::<i64>(2, group.len() as i64) }) < half { continue; }
+        for l in (*unsafe { nikaia_std::proven::read(&clauses, (*nikaia_std::proven::read(&group, (0) as usize) as i64) as usize) }).iter() {
+            let l = *l;
+            if ((l / 2u32) as i64) >= atoms { atoms = unsafe { nikaia_std::proven::add::<i64>((l / 2u32) as i64, 1) }; }
+        }
+        kept.push_in(u32::try_from(unsafe { nikaia_std::proven::sub::<i64>(g, 1) }).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), nikaia_std::block::place::Block);
+    }
+    if kept.is_empty() { return out; }
+    let mut in_group: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for _ in 0..atoms { in_group.push_in(false, nikaia_std::block::place::Block); }
+    for gi in kept.iter() {
+        let gi = *gi;
+        for l in (*(&clauses[nikaia_std::index::at(*(&unsafe { nikaia_std::proven::read(&groups, (gi as i64) as usize) }[0]) as i64)])).iter() {
+            let l = *l;
+            { let __nikaia_stored = true; (in_group)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
+        }
+    }
+    let mut short_of: collections::HashMap<u64, u32> = collections::HashMap::<_, _>::default();
+    let mut short_clause: Vec<u32> = vec![];
+    let mut short_next: Vec<u32> = vec![];
+    c = 0;
+    while c < n {
+        let k = (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).len() as i64;
+        if k >= 1 && k < limit {
+            let mut h: u64 = 0u64;
+            let mut ok = true;
+            let mut i: i64 = 0;
+            while i < k {
+                let l = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (i) as usize) };
+                let a = (l / 2u32) as i64;
+                if a >= atoms || !*(&in_group[nikaia_std::index::at(a)]) {
                     ok = false;
                     break;
                 }
-                key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!("{},", *unsafe { nikaia_std::proven::read(&lits, (i) as usize) } / 2u32)));
-                lit_key = nikaia_std::block::Text::from(nikaia_std::concat::plus(lit_key, format!("{},", *unsafe { nikaia_std::proven::read(&lits, (i) as usize) })));
+                let mut j: i64 = 0;
+                while j < i {
+                    if *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&clauses, (c) as usize), (j) as usize) } / 2u32 == l / 2u32 {
+                        ok = false;
+                        break;
+                    }
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                }
+                if !ok { break; }
+                let v = (unsafe { nikaia_std::proven::add::<u64>(l as u64, 1u64) }).wrapping_mul(11400714819323198485u64);
+                h = h.wrapping_add(v ^ v >> 29);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
+            if ok {
+                let head: u32 = nikaia_std::index::or(short_of.get(&h), || missing);
+                let mut e = head;
+                while e != missing {
+                    let other = *(&short_clause[nikaia_std::index::at(e as i64)]) as i64;
+                    let mut same = ((*(&clauses[nikaia_std::index::at(other)])).len() as i64) == k;
+                    if same {
+                        for l in (*unsafe { nikaia_std::proven::read(&clauses, (c) as usize) }).iter() {
+                            let l = *l;
+                            let mut found = false;
+                            for m in (*unsafe { nikaia_std::proven::read(&clauses, (other) as usize) }).iter() {
+                                let m = *m;
+                                if m == l {
+                                    found = true;
+                                    break;
+                                }
+                            }
+                            if !found {
+                                same = false;
+                                break;
+                            }
+                        }
+                    }
+                    if same { break; }
+                    e = *unsafe { nikaia_std::proven::read(&short_next, (e as i64) as usize) };
+                }
+                if e == missing {
+                    short_of.insert(h, u32::try_from(short_clause.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+                    short_clause.push(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+                    short_next.push(head);
+                }
+            }
         }
-        if ok && k < limit && !short_of.contains_key(nikaia_std::index::as_text(&lit_key)) { short_of.insert(lit_key, u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
-        if ok && k >= 3 {
-            let known: u32 = nikaia_std::index::or(group_of.get(nikaia_std::index::as_text(&key)), || missing);
-            if known == missing {
-                group_of.insert(key, u32::try_from(groups.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
-                groups.push_in(vec![u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))], nikaia_std::block::place::Block);
-            } else { groups[nikaia_std::index::at(known as i64)].push(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
-        }
-        sorted.push_in(lits, nikaia_std::block::place::Block);
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
-    for group in groups.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start();
-        let first = (&sorted[nikaia_std::index::at(*(&group[0]) as i64)]);
-        let k = first.len() as i64;
+    let mut lits: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut vars: Vec<u32> = vec![];
+    let mut slot: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut ids: Vec<u32> = vec![];
+    let mut covered: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut open: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for gi in kept.iter() {
+        let gi = *gi;
+        let group = unsafe { nikaia_std::proven::read(&groups, (gi as i64) as usize) };
+        vars.clear();
+        vars.reserve((*(&clauses[nikaia_std::index::at(*(&group[0]) as i64)])).iter().size_hint().0); for l in (*(&clauses[nikaia_std::index::at(*(&group[0]) as i64)])).iter() {
+            let l = *l;
+            vars.push(l / 2u32);
+        }
+        vars.sort();
+        let k = vars.len() as i64;
         let half: i64 = 1 << unsafe { nikaia_std::proven::sub::<i64>(k, 1) };
-        if group.len() < 2 || (unsafe { nikaia_std::proven::mul::<i64>(2, group.len() as i64) }) < half { continue; }
-        let mut slot: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        slot.clear();
         for _ in 0..2 * half { slot.push_in(missing, nikaia_std::block::place::Block); }
         for at in group.iter() {
             let at = *at;
-            let lits = (&sorted[nikaia_std::index::at(at as i64)]);
+            lits.clear();
+            lits.reserve_in((*(&clauses[nikaia_std::index::at(at as i64)])).iter().size_hint().0, nikaia_std::block::place::Block); for l in (*(&clauses[nikaia_std::index::at(at as i64)])).iter() {
+                let l = *l;
+                lits.push_in(l, nikaia_std::block::place::Block);
+            }
+            lits.sort();
             let mut mask: i64 = 0;
             let mut j: i64 = 0;
             while j < k {
@@ -285,16 +437,10 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
             }
             if *(&slot[nikaia_std::index::at(mask)]) == missing { { let __nikaia_stored = at; unsafe { nikaia_std::proven::write(&mut slot, (mask) as usize, __nikaia_stored) }; } }
         }
-        let mut vars: Vec<u32> = vec![];
-        vars.reserve(first.iter().size_hint().0); for l in first.iter() {
-            let l = *l;
-            vars.push(l / 2u32);
-        }
         for odd in [false, true] {
-            let _nikaia_turn = nikaia_std::block::Turn::start();
-            let mut ids: Vec<u32> = vec![];
-            let mut covered: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-            let mut open: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            ids.clear();
+            covered.clear();
+            open.clear();
             let mut mask: i64 = 0;
             while mask < 2 * half {
                 covered.push_in(false, nikaia_std::block::place::Block);
@@ -304,14 +450,14 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
                         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut covered, (mask) as usize, __nikaia_stored) }; }
                     }
                 }
-                mask = unsafe { nikaia_std::proven::add::<i64>(mask, 1) };
+                mask += 1;
             }
             if ids.len() < 2 || (unsafe { nikaia_std::proven::mul::<i64>(2, ids.len() as i64) }) < half { continue; }
             let mut whole = true;
             ids.reserve(open.iter().size_hint().0); for m in open.iter() {
                 let m = *m;
                 if *(&covered[nikaia_std::index::at(m)]) { continue; }
-                let found = sv_xor_subsumer(&short_of, &vars, m);
+                let found = sv_xor_subsumer(clauses, &short_of, &short_clause, &short_next, &vars, m);
                 if found.is_empty() {
                     whole = false;
                     break;
@@ -328,7 +474,7 @@ pub(crate) fn sv_xor_gather(clauses: &[Vec<u32>], max_len: i64) -> Vec<SvGathere
                     sub = sub - 1 & free;
                 }
             }
-            if whole { out.push(SvGathered { vars: vars.copy_owned(), odd, clauses: ids }); }
+            if whole { out.push(SvGathered { vars: vars.copy_owned(), odd, clauses: ids.copy_owned() }); }
         }
     }
     out
@@ -345,7 +491,8 @@ pub(crate) fn sv_xor_odd(mask: i64) -> bool {
     parity
 }
 
-pub(crate) fn sv_xor_subsumer(short_of: &collections::BTreeMap<String, u32>, vars: &[u32], mask: i64) -> Vec<i64> {
+pub(crate) fn sv_xor_subsumer<__S0: nikaia_std::hash::Seed>(clauses: &[Vec<u32>], short_of: &collections::HashMap<u64, u32, __S0>, short_clause: &[u32], short_next: &[u32], vars: &[u32], mask: i64) -> Vec<i64> {
+    let missing: u32 = 4294967295u32;
     let k = vars.len() as i64;
     let all: i64 = (1 << k) - 1;
     let mut size: i64 = 1;
@@ -353,17 +500,44 @@ pub(crate) fn sv_xor_subsumer(short_of: &collections::BTreeMap<String, u32>, var
         let mut named: i64 = 1;
         while named < all {
             if sv_xor_count(named) == size {
-                let mut key = String::from("");
+                let mut h: u64 = 0u64;
                 let mut j: i64 = 0;
                 while j < k {
                     if named & 1 << j != 0 {
                         let neg: u32 = if mask & 1 << j != 0 { 1u32 } else { 0u32 };
-                        key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!("{},", 2u32 * *unsafe { nikaia_std::proven::read(&vars, (j) as usize) } + neg)));
+                        let v = (unsafe { nikaia_std::proven::add::<u64>((2u32 * *nikaia_std::proven::read(&vars, (j) as usize) + neg) as u64, 1u64) }).wrapping_mul(11400714819323198485u64);
+                        h = h.wrapping_add(v ^ v >> 29);
                     }
                     j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 }
-                let at = nikaia_std::index::or(short_of.get(nikaia_std::index::as_text(&key)), || 4294967295u32);
-                if at != 4294967295u32 { return vec![at as i64, named]; }
+                let mut e: u32 = nikaia_std::index::or(short_of.get(&h), || missing);
+                while e != missing {
+                    let at = *(&short_clause[nikaia_std::index::at(e as i64)]);
+                    let mut same = (*(&clauses[nikaia_std::index::at(at as i64)])).len() == ((size) as usize);
+                    if same {
+                        for l in (*unsafe { nikaia_std::proven::read(&clauses, (at as i64) as usize) }).iter() {
+                            let l = *l;
+                            let mut found = false;
+                            j = 0;
+                            while j < k {
+                                if named & 1 << j != 0 {
+                                    let neg: u32 = if mask & 1 << j != 0 { 1u32 } else { 0u32 };
+                                    if l == 2u32 * *unsafe { nikaia_std::proven::read(&vars, (j) as usize) } + neg {
+                                        found = true;
+                                        break;
+                                    }
+                                }
+                                j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                            }
+                            if !found {
+                                same = false;
+                                break;
+                            }
+                        }
+                    }
+                    if same { return vec![at as i64, named]; }
+                    e = *(&short_next[nikaia_std::index::at(e as i64)]);
+                }
             }
             named += 1;
         }

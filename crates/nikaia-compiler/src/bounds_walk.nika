@@ -19350,6 +19350,20 @@ fn bounding_kept_names(
 	return kept
 }
 
+/// The field that names the class of alike lengths `field` is in
+/// (`bounding_measured`, #4482): `parent` followed up from it, each entry a
+/// field to a lesser one, to the field no entry names.
+fn bounding_alike_root(
+	parent: ref collections::BTreeMap[String, String],
+	field: ref String,
+) -> String {
+	let mut at = field.clone()
+	while parent.contains_key(at) {
+		at = parent.get(at)?.clone() ?? at.clone()
+	}
+	return at
+}
+
 /// **What a call's found lengths say of the value it builds** (ADR-prover-found-facts-v1
 /// D4, #1756): `name.len()`, or `name.f.len()` of a struct's field, equal
 /// to or at least the argument's value or a list argument's length, and two
@@ -19451,13 +19465,30 @@ fn bounding_measured(
 		let c = walk.arena.int(n)
 		out.push(walk.arena.equal(len, c))
 	}
+	// **Each class of alike lengths once, from its least field** (#4482):
+	// stated for every pair, 40 list fields of one length gave 780 facts,
+	// past the cap of `most_held()`, and evicted what the walk knew before
+	// (a builder's literal, and with it a found rule, ADR-369 D4); nor was
+	// the pair a goal named among the facts nearest it. Equality is
+	// transitive: `a == root` of each field says what every pair did.
+	let mut parent: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for pair in found.alike {
 		let parts: Vec[ref String] = pair.split("|").collect()
 		if parts.len() != 2 {
 			continue
 		}
-		let a = bounding_length_named(walk, f"{name}.{parts[0]}", false)
-		let b = bounding_length_named(walk, f"{name}.{parts[1]}", false)
+		let a = bounding_alike_root(parent, parts[0])
+		let b = bounding_alike_root(parent, parts[1])
+		if a < b {
+			parent.insert(b, a)
+		} else if b < a {
+			parent.insert(a, b)
+		}
+	}
+	for (field, _) in parent.clone() {
+		let root = bounding_alike_root(parent, field)
+		let a = bounding_length_named(walk, f"{name}.{root}", false)
+		let b = bounding_length_named(walk, f"{name}.{field}", false)
 		stated.push(walk.arena.equal(a, b))
 	}
 	for fact in stated {

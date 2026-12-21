@@ -11095,6 +11095,17 @@ pub(crate) fn bounding_kept_names(before: &collections::BTreeSet<String>, now: &
     kept
 }
 
+pub(crate) fn bounding_alike_root(parent: &collections::BTreeMap<String, String>, field: &str) -> String {
+    let mut at = nikaia_std::block::Text::from(field.to_string());
+    while parent.contains_key(nikaia_std::index::as_text(&at)) {
+        at = nikaia_std::index::or(match parent.get(nikaia_std::index::as_text(&at)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || nikaia_std::block::Text::from(at.to_string()).into());
+    }
+    at
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounding_measured<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0>, facts: &BoundsFacts, root: &str, name: &str, written: &Expr, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
@@ -11156,11 +11167,18 @@ pub(crate) fn bounding_measured<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsW
         let c = walk.arena.int(n);
         out.push(walk.arena.equal(len, c));
     }
-    stated.reserve_in(found.alike.iter().size_hint().0, nikaia_std::block::place::Block); for pair in found.alike.iter() {
+    let mut parent: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for pair in found.alike.iter() {
         let parts: Vec<&str> = pair.split('|').collect::<Vec<_>>();
         if parts.len() != 2 { continue; }
-        let a = bounding_length_named(walk, &format!("{}.{}", name, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), false);
-        let b = bounding_length_named(walk, &format!("{}.{}", name, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), false);
+        let a = bounding_alike_root(&parent, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) });
+        let b = bounding_alike_root(&parent, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
+        if AsRef::<str>::as_ref(&(a)) < AsRef::<str>::as_ref(&(b)) { parent.insert(b, a); } else if AsRef::<str>::as_ref(&(b)) < AsRef::<str>::as_ref(&(a)) { parent.insert(a, b); }
+    }
+    for (field, _) in parent.copy_owned() {
+        let root = bounding_alike_root(&parent, &field);
+        let a = bounding_length_named(walk, &format!("{}.{}", name, root), false);
+        let b = bounding_length_named(walk, &format!("{}.{}", name, field), false);
         stated.push_in(walk.arena.equal(a, b), nikaia_std::block::place::Block);
     }
     for fact in stated.iter() {
