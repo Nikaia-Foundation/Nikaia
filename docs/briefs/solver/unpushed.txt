@@ -1,0 +1,2 @@
+/home/user/Nikaia/docs/briefs/solver/issue-4470.md
+/home/user/Nikaia/docs/briefs/solver/issue-4472.md
