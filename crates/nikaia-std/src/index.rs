@@ -655,9 +655,88 @@ impl<T: ?Sized> AsKey for &T {
 
 /// **Text looked up among views of text** (#659): a key of its own, a view, or
 /// a reference to either, as the `str` every key of text borrows as.
+///
+/// Through [`AsText`], not `AsRef<str>` (#3773): `AsRef`'s impls are std's and
+/// stay calls at opt-level 0 (`<&T as AsRef>` calls `<str as AsRef>`), while
+/// each `AsText` step is `#[inline(always)]`, so a view of text costs what
+/// `&*s` costs and a `String` what `s.as_str()` costs. At opt-level 3 the
+/// forms are one function.
 #[inline(always)]
-pub fn as_text<T: AsRef<str> + ?Sized>(key: &T) -> &str {
-    key.as_ref()
+pub fn as_text<T: AsText + ?Sized>(key: &T) -> &str {
+    key.as_text()
+}
+
+/// **Text a key reads as** (#3773): every Rust type a text of the language
+/// lowers to, and references of them, each step inlined.
+pub trait AsText {
+    /// The `str` the text holds.
+    fn as_text(&self) -> &str;
+}
+
+impl AsText for str {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        self
+    }
+}
+
+impl AsText for String {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsText for crate::block::Text {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        self
+    }
+}
+
+impl AsText for std::borrow::Cow<'_, str> {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        match self {
+            std::borrow::Cow::Borrowed(text) => text,
+            std::borrow::Cow::Owned(text) => text.as_str(),
+        }
+    }
+}
+
+impl AsText for Box<str> {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        self
+    }
+}
+
+impl AsText for std::rc::Rc<str> {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        self
+    }
+}
+
+impl AsText for std::sync::Arc<str> {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        self
+    }
+}
+
+impl<T: AsText + ?Sized> AsText for &T {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        (**self).as_text()
+    }
+}
+
+impl<T: AsText + ?Sized> AsText for &mut T {
+    #[inline(always)]
+    fn as_text(&self) -> &str {
+        (**self).as_text()
+    }
 }
 
 /// The emitted spelling: `nikaia_std::index::get(&m, nikaia_std::index::at(k))`.
