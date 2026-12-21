@@ -1,0 +1,13 @@
+1. **Most cost: the test design.** Comparing ask counts failed three times before I counted `book.left` instead. A build without a book and one from a book differ by derivation rounds. The `nikaia.derived` file made the stale check confound itself. `check --bounds` repeats rounds whenever its first round writes new entries. Two re-proving `lower-std` cycles of over 10 minutes came next.
+2. **What I looked up:** what "the second walk" means. Only the #4542 decision said it was the book-alone/searching pair. I also looked up how `ask_in` passes `how` to `proofs_ask_walk`, the `NIKAIA_BOUNDS_COUNT` counters, and that `check --bounds` does not write the book while `build` writes `nikaia.proofs` and `nikaia.derived`.
+3. **Checks run:** both build cycles, the new test with both settings, three trace tests, a cold count of `packages/logic` `sv_simplex`, small probes, and pre-push twice. Wasted: the walk.ask-equality test versions. Also the first pre-push, which I could have avoided by running `check` on the changed files for warnings before the cycle.
+4. **One change:** builder.md should say that pre-push's warnings census counts NK1308 taint per call site. A new call from a `pub` function that takes `ProofsThread` adds 7 warnings. Route it through an existing private call.
+5. **What the issue lacked:**
+   - `wrong I7`: the 47 G "pair" of walks per body. In #4013's cold measure all 3,830 bodies were adopted after one walk.
+   - `broke I5`: item 1's test has no observable property. "Asked once" did not say which counter or which scenario shows it.
+   - `rules-gap`: items 3 and 4 wait for D5/D1, but the issue names no issue number for them, so `Needs:` cannot name a `#N`.
+6. Fact: Ledger and bounds proofs | A test of the stale-trace path must swap only `nikaia.proofs` between two builds of the same derived state; `check` reruns its rounds when round 1 writes entries, so raw ask counts are not comparable.
+   Fact: Core | pre-push's warnings census counts each new NK1308 call site of a `pub` compiler function; call new prover helpers from an existing private function.
+7. Fact: Ledger and bounds proofs | The `book.left`, `book.left.proved` and `book.left.lost` counters under `NIKAIA_BOUNDS_COUNT=1` show the misses searched once (`proofs_search_left`, `BP_SEARCH_LEFT` 2), 2026-12-21, b76857f2b.
+   Fact: Ledger and bounds proofs | A cold `packages/logic` `sv_simplex` build gave 2,383 proved / 2,094 checked, book.search 400, walk.ask 548,738, the same before and after b76857f2b (2026-12-21).
+   Fact: Ledger and bounds proofs | A single searching walk per body searched 20,969 questions against 400 on `sv_simplex` (2026-12-21, run before b76857f2b), so D5a searches only the misses of the book-alone walk.
