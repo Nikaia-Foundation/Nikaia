@@ -1,0 +1,201 @@
+Gate: red short-checks
+      |
+ 3082 | \t\tfor (side, f, weights) in [(s1, f0.clone(), side1), (s2, rest.clone(), side2)] {
+      |                                                            ^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1395]: `sv_int(0)` gives the same value every time this is reached.
+     --> src/sv_simplex.nika:3750:39
+      |
+ 3750 | \t\t\t\tlet value = sv_delta(sv_int(sum), sv_int(0))
+      |                                       ^^^^^^^^^
+      |
+      = note: Its arguments are known while the program is built, and `sv_int` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+      = help: Compute it once while the program is built: write `comptime SV_INT = sv_int(0)` at item level and use `SV_INT` in its place.
+warning[NK1350]: `why.unknown` is a `LgUnknown`, which copies by itself: `.clone()` makes nothing new.
+    --> src/sv_smt.nika:820:28
+     |
+ 820 | \t\treturn sv_engine_unknown(why.unknown.clone(), 0)
+     |                            ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+     = help: Delete `.clone()`.
+warning[NK1350]: `stats` is a `SvSmtStats`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_smt.nika:1217:11
+      |
+ 1217 | \t\t\tstats: stats.clone(),
+      |           ^^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: This `.clone()` is the last use of `log`: it copies `log` only to drop it.
+     --> src/sv_smt.nika:1218:11
+      |
+ 1218 | \t\t\thints: log.clone(),
+      |           ^^^^^^^^^^^
+      |
+      = note: Nothing reads `log` after it, so it can be handed over itself.
+      = help: Hand `log` itself: write `log` for `log.clone()`.
+warning[NK1350]: `stats` is a `SvSmtStats`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_smt.nika:1239:13
+      |
+ 1239 | \t\t\t\t\tstats: stats.clone(),
+      |             ^^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: `stats` is a `SvSmtStats`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_smt.nika:1249:18
+      |
+ 1249 | \t\t\t\tnone.stats = stats.clone()
+      |                  ^^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: `stats` is a `SvSmtStats`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_smt.nika:1258:12
+      |
+ 1258 | \t\t\t\tstats: stats.clone(),
+      |            ^^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: This `.clone()` is the last use of `log`: it copies `log` only to drop it.
+     --> src/sv_smt.nika:1259:12
+      |
+ 1259 | \t\t\t\thints: log.clone(),
+      |            ^^^^^^^^^^^
+      |
+      = note: Nothing reads `log` after it, so it can be handed over itself.
+      = help: Hand `log` itself: write `log` for `log.clone()`.
+warning[NK1350]: `why` is a `LgUnknown`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_smt.nika:1265:36
+      |
+ 1265 | \t\t\tlet mut run = sv_engine_unknown(why.clone(), s.spent)
+      |                                    ^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: `stats` is a `SvSmtStats`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_smt.nika:1266:16
+      |
+ 1266 | \t\t\trun.stats = stats.clone()
+      |                ^^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: This `.clone()` is the last use of `log`: it copies `log` only to drop it.
+     --> src/sv_smt.nika:1267:16
+      |
+ 1267 | \t\t\trun.hints = log.clone()
+      |                ^^^^^^^^^^^
+      |
+      = note: Nothing reads `log` after it, so it can be handed over itself.
+      = help: Hand `log` itself: write `log` for `log.clone()`.
+warning[NK1350]: `source` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> src/sv_smt.nika:1458:25
+      |
+ 1458 | \t\tlet simplex = sv_line(source.clone(), "new-simplex:table=false")
+      |                         ^^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `source` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> src/sv_smt.nika:1459:20
+      |
+ 1459 | \t\tlet fm = sv_line(source.clone(), "new-fm:table=false")
+      |                    ^^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `source` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> src/sv_smt.nika:1460:22
+      |
+ 1460 | \t\tlet both = sv_line(source.clone(), "new:table=false")
+      |                      ^^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `k` is a `SvRat`, which copies by itself: `.clone()` makes nothing new.
+    --> src/sv_smtlib.nika:226:12
+     |
+ 226 | \t\t\tnull => k.clone(),
+     |            ^^^^^^^^^
+     |
+     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+     = help: Delete `.clone()`.
+warning[NK1350]: `k` is a `SvRat`, which copies by itself: `.clone()` makes nothing new.
+    --> src/sv_smtlib.nika:389:11
+     |
+ 389 | \t\t\treturn k.clone()
+     |           ^^^^^^^^^
+     |
+     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+     = help: Delete `.clone()`.
+warning[NK1350]: `name` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> src/sv_smtlib.nika:817:33
+     |
+ 817 | \t\tlet d = sv_lin_sub(sv_lin_var(name.clone()), a) ?? return null
+     |                                 ^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1216]: `read` always has a value, so `??` has nothing to replace.
+    --> src/sv_strategy.nika:741:5
+     |
+ 741 | \t\t\t\treturn read ?? SvPipeline { stages: [] }
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `??` replaces a `null`, and a value of type `SvPipeline` is never `null`: only a type written with `?` can be.
+     = help: Remove `??` and what follows it.
+warning[NK1350]: `run.stats` is a `SvSmtStats`, which copies by itself: `.clone()` makes nothing new.
+     --> src/sv_strategy.nika:1409:14
+      |
+ 1409 | \t\t\t\t\t\tstats: run.stats.clone(),
+      |              ^^^^^^^^^^^^^^^^^
+      |
+      = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+      = help: Delete `.clone()`.
+warning[NK1350]: `source` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> src/sv_strategy.nika:1498:38
+      |
+ 1498 | \tlet script = match sv_smtlib_script(source.clone()) {
+      |                                      ^^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `why` is a `LgUnknown`, which copies by itself: `.clone()` makes nothing new.
+    --> src/sv_theory.nika:402:49
+     |
+ 402 | \t\t\tLgClosed::Unknown(why) => SvChecked::Unknown(why.clone()),
+     |                                                 ^^^^^^^^^^^
+     |
+     = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+     = help: Delete `.clone()`.
+warning[NK1350]: `source` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> src/sv_walk.nika:545:38
+     |
+ 545 | \tlet script = match sv_smtlib_script(source.clone()) {
+     |                                      ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> src/term_text.nika:53:16
+    |
+ 53 | fn term_binary(op: ref String, a: i64, b: i64, r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String {
+    |                ^^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> src/term_text.nika:57:16
+    |
+ 57 | fn term_joined(op: ref String, parts: ref Vec[i64], r: i64, arrow: bool, term_of: fn(i64) -> SolverTerm sync) -> String {
+    |                ^^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+note: `logic`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
+note: `logic`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.
