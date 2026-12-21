@@ -435,7 +435,7 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
                 if met == old { continue; }
             }
             next.insert(nikaia_std::block::Text::from(key.to_string()), met);
-            narrowed.insert(nikaia_std::block::Text::from(key.to_string()), times + 1);
+            narrowed.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::index::or(times.checked_add(1), || times));
             changed = true;
         }
         context.around.field_bounds = next;
