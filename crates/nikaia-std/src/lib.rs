@@ -33,6 +33,11 @@
 // that path to resolve here too. Rust's own idiom for it, so the lowering
 // needs no second spelling for code that lives in `std`.
 extern crate self as nikaia_std;
+// The custom backend of `getrandom` on `wasm32-unknown` (#276): nothing here
+// names it, so the crate is linked by this line, and the linker resolves
+// getrandom's `__getrandom_v03_custom` from it.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+extern crate host_random;
 
 pub mod abort;
 pub mod arm;
@@ -136,6 +141,11 @@ pub use moved_task;
 /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D4). The generated code
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;
+/// **A thread's task queue lent to a stand-in while the thread blocks**
+/// (ADR-blocking-calls-v1 D1, #4402): the generated `main` calls
+/// [`rt::exec::licensed_by_main`] once, which grants the licence here, so the
+/// emitted program writes no `unsafe` of its own (ADR-378).
+pub use stand_in;
 /// `std::time`: its platform half is Rust (`time_platform.rs`), its clocks
 /// Nikaia (`time.nika`, lowered to `time.rs`, ADR-steps-v1 D7, D9).
 #[path = "time_platform.rs"]

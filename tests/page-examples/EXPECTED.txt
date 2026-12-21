@@ -4,6 +4,7 @@ guide/command-line.md #3 lowered (as written)  fn main(greeting: String, name: S
 guide/command-line.md #4 lowered (as written)  /// Copies files into a directory (only prints what it …
 guide/command-line.md #5 lowered (as written)  fn main(x: int, scale: f64; offset: i32 = 0, level: u8 …
 guide/command-line.md #6 lowered (as written)  fn share(total: int, people: int) -> int {
+guide/command-line.md #7 lowered (as written)  /// Sums the squares below a bound, modulo a prime: eno…
 guide/contracts.md #1 refused (as written) [NK1207]  fn percent(part: int, whole: int) -> int {
 guide/contracts.md #2 refused (as written) [NK1207]  fn fib(n: int) -> int {
 guide/contracts.md #3 lowered (as written)  fn steps(n: int) -> int {
@@ -82,6 +83,8 @@ guide/syntax.md #22 refused (as written) [NK2105]  struct Person { name: String,
 guide/syntax.md #23 lowered (as written)  // file: src/stock.nika
 guide/syntax.md #24 refused (as written) [NK1135]  // file: src/main.nika
 guide/syntax.md #25 lowered (as written)  grammar Pairs {
+guide/web-library.md #1 refused (as written) [NK1238,NK1238,NK1238]  use std::bytes
+guide/web-library.md #2 refused (as written) [NK1238]  use std::io
 website/easy/async-without-colouring.html #1 lowered (as written)  struct TooLong { words: int }
 website/easy/formats-as-grammar.html #1 fragment (as written)  grammar Calc {
 website/easy/index.html #1 refused (a body) [NK1117,NK1117,NK1117,NK1117]  let a = async count_words(first)    // starts at once

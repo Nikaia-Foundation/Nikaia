@@ -1,0 +1,8 @@
+build: exit 0
+imports: env.nikaia_monotonic function env.nikaia_random function env.nikaia_timer function nikaia.__nikaia_done function
+a promise: true
+later: 42
+waited: true
+both: 2 3
+slow: CK_E_CANCELLED
+after: 10

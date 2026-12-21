@@ -18,7 +18,7 @@ use std::collections
 fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 	let mut shown: String = "None"
 	if check.message != null {
-		let text = check.message?.clone() ?? ""
+		let text = check.message ?? ""
 		shown = f"Some(&{rust_string(text)})"
 	}
 	let mut operands: String = ""
@@ -82,7 +82,7 @@ fn emit_rule_path(base: ref Expr) -> bool {
 /// `text` with each word `self` in it written `by` (#3254): a check over a
 /// method's parameters reads the receiver of the call where the body read
 /// `self`.
-fn emit_call_self_replaced(text: ref String, by: ref String) -> String {
+fn emit_call_self_replaced(text: String, by: String) -> String {
 	let chars: Vec[scalar] = text.scalars.collect()
 	let word: Vec[scalar] = "self".scalars.collect()
 	let mut out: String = ""
@@ -127,7 +127,7 @@ fn emit_call_bound_checks(
 	names: ref Vec[String],
 	hoisted: ref Vec[i64],
 	checks: ref Vec[PreconditionCheck],
-	receiver: ref String?,
+	receiver: String?,
 ) -> String {
 	let mut first = 0
 	if receiver != null {
@@ -178,7 +178,7 @@ fn emit_call_claim_held(claim: ref FactClaim) -> bool {
 }
 
 /// The owner of a method's function: everything before the last `::`.
-fn emit_call_owner(function: ref String) -> String? {
+fn emit_call_owner(function: String) -> String? {
 	let parts: Vec[ref String] = function.split("::").collect()
 	if parts.len() < 2 {
 		return null
@@ -198,7 +198,7 @@ fn emit_call_owner(function: ref String) -> String? {
 fn emit_call_option_named(
 	world: ref EmitWorld,
 	config: ref Vec[ConfigArg],
-	wanted: ref String,
+	wanted: String,
 ) -> Vec[Expr] {
 	let mut found: Vec[Expr] = []
 	for a in config {
@@ -258,7 +258,7 @@ fn emit_call_few_bytes(world: ref EmitWorld, arg: ref Expr) -> Vec[Expr] {
 /// so the call is written to the function rather than as a method. A root's
 /// `join` and `path` are `runtime/paths.nika`'s `root_join` and `root_path`
 /// (ADR-raw-sinks-1 D12, D13): `fs::Root` is the Rust enum of `fs.rs`.
-fn emit_call_span_function(callee: ref String) -> String sync {
+fn emit_call_span_function(callee: String) -> String sync {
 	if callee == "i64::nanos" || callee == "i32::nanos" {
 		let ty = callee.strip_suffix("::nanos") ?? ""
 		return f"span_nanos_{ty}"
@@ -280,7 +280,7 @@ fn emit_call_span_function(callee: ref String) -> String sync {
 
 /// Which hull constructor a name is: the three types whose hull a program
 /// writes by calling their name (ADR-281 D2).
-fn emit_call_is_a_hull(name: ref String) -> bool {
+fn emit_call_is_a_hull(name: String) -> bool {
 	return name == "Shared" || name == "SharedMut" || name == "Locked"
 }
 
@@ -302,7 +302,7 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
 	if args.len() == 0 {
 		return (0, "")
 	}
-	let last = args[args.len() - 1].clone()
+	let last = args[args.len() - 1]
 	let key = match last {
 		Expr::Closure { .. } => node_key(last),
 		else => -1,
@@ -327,7 +327,7 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
 /// entry's value is made only where the key is not there, and changed only
 /// where it is (`map::Slot`, the one `Entry[V]` over both maps'
 /// entries, ADR-collections-v4 D1).
-fn emit_call_eager_entry(entry: ref String) -> String {
+fn emit_call_eager_entry(entry: String) -> String {
 	if entry == "map_list" {
 		return "async fn __nikaia_map_list<T, U>(items: nikaia_std::block::List<T>, mut f: impl AsyncFnMut(T) -> U) -> nikaia_std::block::List<U> { let mut out = nikaia_std::block::List::with_capacity(items.len()); for item in items { out.push(f(item).await); } out }"
 	}
@@ -356,7 +356,7 @@ fn emit_call_eager_entry(entry: ref String) -> String {
 /// `par::kept_failures` sees every one. Its walks are the loops of
 /// `emit_paused_consumers` over that `next`; a `for_each` waits for every
 /// task and hands nothing back.
-fn emit_call_fan_entry(entry: ref String) -> String {
+fn emit_call_fan_entry(entry: String) -> String {
 	if entry == "fan_map" {
 		let consumers = emit_paused_consumers("U")
 		let state = "struct __NikaiaFan<W, F, U> { walk: Option<(W, nikaia_std::par::Tasks)>, f: F, done: ::std::collections::VecDeque<U> } "
@@ -398,7 +398,7 @@ fn emit_call_on_self(world: ref EmitWorld, receiver: ref Expr?) -> bool {
 }
 
 /// The receiver of the `?.` the walk of a copy is at, when it is a name.
-fn emit_call_named(world: ref EmitWorld, receiver: ref Expr, wanted: ref String) -> bool {
+fn emit_call_named(world: ref EmitWorld, receiver: ref Expr, wanted: String) -> bool {
 	return match receiver {
 		Expr::Variable(name, _) => emit_text(world, name) == wanted,
 		else => false,
@@ -408,7 +408,7 @@ fn emit_call_named(world: ref EmitWorld, receiver: ref Expr, wanted: ref String)
 /// **A call whose arguments are not the ones its method takes** (#2946):
 /// the checker settles each method's arguments, so the chain and walk
 /// loops never meet one; were one met, it is refused, never written wrong.
-fn emit_arity_refused(name: ref String, count: i64, flow: EmitFlow) -> EmitRefused {
+fn emit_arity_refused(name: String, count: i64, flow: EmitFlow) -> EmitRefused {
 	return EmitRefused {
 		message: f"The compiler met `{name}` with {count} arguments, which its checker does not let through: this is a defect of the compiler.",
 		at: flow.statement,
@@ -605,7 +605,7 @@ fn emit_chain_over_list(
 /// (ADR-chain-loop-v2 D6 rule 3, #2927): a list's or an array's `iter`,
 /// a map's `iter`, `keys` and `values`, a set's `iter` and a text's
 /// `bytes`, whose cursor the language below steps with `next` as a list's.
-fn emit_chain_producer(callee: ref String) -> bool {
+fn emit_chain_producer(callee: String) -> bool {
 	return [
 		"Vec::iter",
 		"Array::iter",
@@ -808,7 +808,7 @@ fn emit_list_loop_head(stride: bool) -> (String, String, String) {
 fn emit_stream_pushes_into(
 	world: ref EmitWorld,
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	mut chains: Vec[Expr],
 ) {
 	for expr in check_visit_stmt(stmt) {
@@ -917,7 +917,7 @@ fn emit_plain_chain(facts: ref CheckFacts, expr: ref Expr, stepped: bool) -> boo
 /// dispatch on the variant, and every walk of it is that language's own. The
 /// two traits of a stream's states are declared beside it where `traits`
 /// (a block's first list, `emit_stream_pushed`).
-fn emit_plain_enum(count: i64, name: ref String, traits: bool) -> String {
+fn emit_plain_enum(count: i64, name: String, traits: bool) -> String {
 	let mut params: Vec[String] = []
 	let mut variants: Vec[String] = []
 	let mut bounds: Vec[String] = []
@@ -952,7 +952,7 @@ fn emit_plain_enum(count: i64, name: ref String, traits: bool) -> String {
 /// D1, #2994): their states never fail, so the enum's `next` hands out the
 /// item itself and its consumers are `emit_paused_consumers`, as one such
 /// state's own are.
-fn emit_stream_enum_named(count: i64, name: ref String, traits: bool, paused: bool) -> String {
+fn emit_stream_enum_named(count: i64, name: String, traits: bool, paused: bool) -> String {
 	let mut params: Vec[String] = []
 	let mut variants: Vec[String] = []
 	let mut nexts: Vec[String] = []
@@ -993,7 +993,7 @@ fn emit_stream_enum_named(count: i64, name: ref String, traits: bool, paused: bo
 /// fails with `error`, each a loop over that `next`; the first failure ends
 /// the walk and is handed back. The rest of the walks (`fold`, `any`, `all`)
 /// are the loops `emit_kept_walk` writes where they are called.
-fn emit_stream_consumers(item: ref String, error: ref String) -> String {
+fn emit_stream_consumers(item: String, error: String) -> String {
 	let collect = f"async fn collect(mut self) -> Result<nikaia_std::block::List<{item}>, {error}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item?); }} Ok(__nikaia_out) }} "
 	let count = f"async fn count(mut self) -> Result<i64, {error}> {{ let mut __nikaia_count = 0_i64; while let Some(__nikaia_item) = self.next().await {{ __nikaia_item?; __nikaia_count += 1; }} Ok(__nikaia_count) }} "
 	let nth = f"async fn nth(mut self, at: i64) -> Result<Option<{item}>, {error}> {{ if at < 0 {{ return Ok(None); }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ let __nikaia_item = __nikaia_item?; if __nikaia_seen == at {{ return Ok(Some(__nikaia_item)); }} __nikaia_seen += 1; }} Ok(None) }} "
@@ -1008,7 +1008,7 @@ fn emit_stream_consumers(item: ref String, error: ref String) -> String {
 /// sequence** (ADR-233 D1, ADR-chain-loop-v2 D7, #2927): `collect`, `count`,
 /// `nth` and `join` of a state whose `next` hands out `item` and never
 /// fails, each a loop over that `next`.
-fn emit_paused_consumers(item: ref String) -> String {
+fn emit_paused_consumers(item: String) -> String {
 	let collect = f"async fn collect(mut self) -> nikaia_std::block::List<{item}> {{ let mut __nikaia_out = nikaia_std::block::List::new(); while let Some(__nikaia_item) = self.next().await {{ __nikaia_out.push(__nikaia_item); }} __nikaia_out }} "
 	let count = "async fn count(mut self) -> i64 { let mut __nikaia_count = 0_i64; while self.next().await.is_some() { __nikaia_count += 1; } __nikaia_count } "
 	let nth = f"async fn nth(mut self, at: i64) -> Option<{item}> {{ if at < 0 {{ return None; }} let mut __nikaia_seen = 0_i64; while let Some(__nikaia_item) = self.next().await {{ if __nikaia_seen == at {{ return Some(__nikaia_item); }} __nikaia_seen += 1; }} None }} "
@@ -1045,7 +1045,7 @@ fn emit_chain_streams(world: ref EmitWorld, func: ref Expr) -> bool {
 /// (ADR-chain-loop-v2 D6): `kind` is how it is handed the line, `line` as a
 /// `&str`, `filter` as a `&&str`, `fold` after the accumulator; `""` leaves
 /// it to its use.
-fn emit_chain_typed(mut walk: EmitWalk, arg: ref Expr, kind: ref String) {
+fn emit_chain_typed(mut walk: EmitWalk, arg: ref Expr, kind: String) {
 	let mut types: Vec[String] = []
 	if kind == "fold" {
 		types.push("_")
@@ -1118,6 +1118,33 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A call into C is marked blocking** (ADR-blocking-calls-v1 D1,
+		// #4402): while it blocks, a stand-in may run the thread's other
+		// tasks. Its arguments are bound before the mark, so no code of the
+		// program runs under it. On a gated group's main line the line is
+		// lent too, so the stand-in runs the group's tasks (#4483).
+		let blocking = self.emit_call_blocking(world, func, args)
+		if blocking != null {
+			let bound: Vec[i64] = blocking ?? []
+			let mut inner = EmitOut::empty()
+			walk.hoisted_args = bound
+			walk.hoisted_lets = null
+			self.emit_core_call_body(world, walk, inner, host, func, args, config, depth, flow, scope)
+			walk.hoisted_args = null
+			let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
+			walk.hoisted_lets = null
+			out.push("({ ")
+			out.append(lets)
+			let line = emit_async_line(walk.async_gates)
+			if line == "" {
+				out.push("let __nikaia_blocking = nikaia_std::rt::exec::blocking(); ")
+			} else {
+				out.push(f"let __nikaia_blocking = nikaia_std::rt::exec::blocking_in(&{line}); ")
+			}
+			out.append(inner)
+			out.push(" })")
+			return
+		}
 		// **An argument that uses what an earlier one lends to a `mut`
 		// parameter is bound before the call**: Rust holds that
 		// `&mut` from the first argument to the call, so `f(w, g(w))` is
@@ -1155,7 +1182,7 @@ impl EmitState {
 	fn emit_call_hoisted(
 		ref self,
 		world: ref EmitWorld,
-		function: ref String,
+		function: String,
 		func: ref Expr,
 		args: ref Vec[Expr],
 	) -> Vec[i64] {
@@ -1219,9 +1246,48 @@ impl EmitState {
 		return hoisted
 	}
 
+	/// The arguments a call into C binds before its blocking mark (every one
+	/// made in the call), or `null` where the call is not marked: its callee
+	/// is no `extern` function, or an argument made in the call is handed as
+	/// a pointer, lent or a lambda, whose code or temporary would then live
+	/// under the mark (ADR-blocking-calls-v1 D1, #4402).
+	fn emit_call_blocking(
+		ref self,
+		world: ref EmitWorld,
+		func: ref Expr,
+		args: ref Vec[Expr],
+	) -> Vec[i64]? {
+		let name: String = match func {
+			Expr::Variable(word, _) => emit_text(world, word).clone(),
+			else => "",
+		}
+		if name == "" || !self.foreign_params.contains_key(name) {
+			return null
+		}
+		let params = self.foreign_params.get(name) ?? return null
+		let mut bound: Vec[i64] = []
+		let mut at = 0
+		for arg in args {
+			if made_in_the_call(arg) {
+				let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(name, at)
+				let mut pointer = 0
+				if at < params.len() {
+					let ty = params[at]
+					pointer = emit_arg_pointer_code(self.pointer_for(world, name, ty))
+				}
+				if lent || pointer != 0 || emit_arg_is_closure(arg) {
+					return null
+				}
+				bound.push(at)
+			}
+			at += 1
+		}
+		return bound
+	}
+
 	/// Whether `name` is a parameter of code of `function`, the function
 	/// being written.
-	fn emit_call_names_code_taken(ref self, function: ref String, name: ref String) -> bool {
+	fn emit_call_names_code_taken(ref self, function: String, name: String) -> bool {
 		let contract = self.own_contracts.functions.get(function) ?? return false
 		let signature = contract.signature ?? return false
 		return signature.params.iter().any(fn(param) {
@@ -1625,7 +1691,7 @@ impl EmitState {
 			},
 			else => return false,
 		}
-		let condition = args[0].clone()
+		let condition = args[0]
 		let at = (flow.statement, node_key(condition))
 		if !self.facts.claims.contains_key(at) {
 			return false
@@ -1686,7 +1752,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		label: ref String?,
+		label: String?,
 		operand: ref Expr,
 		depth: i64,
 		flow: EmitFlow,
@@ -2770,7 +2836,7 @@ impl EmitState {
 		walk: ref EmitWalk,
 		receiver: ref Expr?,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 	) -> bool {
 		if name != "push_str" || args.len() != 1 || walk.hoisted_args != null {
@@ -2804,7 +2870,7 @@ impl EmitState {
 		if !self.on_block_types() || (!outside && !self.facts.grown_in_block.contains(on_node)) {
 			return ""
 		}
-		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+		let callee = self.facts.method_callees[on_node] ?? ""
 		if !callee.starts_with("Vec::")
 			&& !callee.starts_with("String::")
 			&& !callee.starts_with("collections::HashMap::") {
@@ -2818,7 +2884,7 @@ impl EmitState {
 
 	/// Whether `expr` hands the local `name`, or a part of it, to a `mut`
 	/// parameter or a `ref mut self` receiver anywhere in it.
-	fn emit_lends_mut(ref self, world: ref EmitWorld, expr: ref Expr, name: ref String) -> bool {
+	fn emit_lends_mut(ref self, world: ref EmitWorld, expr: ref Expr, name: String) -> bool {
 		for each in visited_in_expr(expr) {
 			let lent = self.facts.mut_args.contains(node_key(each))
 				|| self.facts.relent_args.contains(node_key(each))
@@ -2843,7 +2909,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		target: ref Expr,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -3009,7 +3075,7 @@ impl EmitState {
 			&& args.len() == 1
 			&& walk.hoisted_args == null
 			&& (name == "starts_with" || name == "ends_with" || name == "contains") {
-				let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+				let callee = self.facts.method_callees[on_node] ?? ""
 				let text = receiver ?? return
 				if (callee == f"str::{name}" || callee == f"String::{name}")
 					&& self.emit_format_compared(
@@ -4177,7 +4243,7 @@ impl EmitState {
 					self.facts.method_callees[on_node]?.clone() ?? "",
 				)
 				if twin != "" {
-					written = twin.clone()
+					written = twin
 				}
 			}
 			// **Text views read from `String` slots, collected** (#1388,
@@ -4220,7 +4286,7 @@ impl EmitState {
 			}
 			// **A `close()` that does not pause** (#1317): the value's cleanup
 			// says `sync`, and the runtime runs it without an `.await`.
-			let closes = self.facts.method_callees[on_node]?.clone() ?? ""
+			let closes = self.facts.method_callees[on_node] ?? ""
 			if closes == "cleanup::close" && !self.method_pauses(on_node) {
 				out.push("_sync")
 			}
@@ -4305,7 +4371,7 @@ impl EmitState {
 		// **A copy takes no argument it binds** (ADR-333 D3, #4115).
 		let copied: String? = self.emit_call_method_copy(walk, on_node)
 		if receiver != null && copied != null {
-			let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+			let callee = self.facts.method_callees[on_node] ?? ""
 			walk.comptime_skipped = emit_bound_slots_of(world, self.facts, callee, copied ?? "")
 		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
@@ -4466,10 +4532,10 @@ impl EmitState {
 			if callee.starts_with("task::ChildHandle::join") {
 				out.push(emit_async_child_wait(walk))
 			} else {
-				out.push(emit_async_pause_in(walk, callee.clone()))
+				out.push(emit_async_pause_in(walk, callee))
 			}
 		} else if decided && !settled {
-			out.push(emit_async_pause_in(walk, callee.clone()))
+			out.push(emit_async_pause_in(walk, callee))
 		}
 		if settled {
 			out.push(")")
@@ -4540,7 +4606,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -4649,7 +4715,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -5042,7 +5108,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -5407,9 +5473,9 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		iter: ref Expr,
-		bound: ref String,
-		allowed: ref String,
-		opening: ref String,
+		bound: String,
+		allowed: String,
+		opening: String,
 		body: ref Block,
 		depth: i64,
 		flow: EmitFlow,
@@ -5488,7 +5554,7 @@ impl EmitState {
 	/// loop** (ADR-chain-loop-v2 D6, #2927): the call on the receiver whose
 	/// node is `on` neither pauses nor fails, and its lambda, where it takes
 	/// one, is written in place.
-	fn emit_list_step_plain(ref self, on: i64, name: ref String, args: ref Vec[Expr]) -> bool {
+	fn emit_list_step_plain(ref self, on: i64, name: String, args: ref Vec[Expr]) -> bool {
 		if self.method_pauses(on)
 			|| self.method_can_fail(on)
 			|| (self.facts.failing_through_calls.get(on) ?? 0) != 0 {
@@ -5915,7 +5981,7 @@ impl EmitState {
 		host: ref H,
 		on: ref Expr,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -5946,7 +6012,7 @@ impl EmitState {
 			|| !failing && self.facts.lent_walks.contains(on_node) {
 				return false
 			}
-		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+		let callee = self.facts.method_callees[on_node] ?? ""
 		if !callee.starts_with("Seq::") {
 			return false
 		}
@@ -6129,8 +6195,8 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: ref String,
-		method_callee: ref String?,
+		name: String,
+		method_callee: String?,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -6243,10 +6309,10 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: ref String,
-		method_callee: ref String?,
+		name: String,
+		method_callee: String?,
 		args: ref Vec[Expr],
-		counting: ref String,
+		counting: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -6297,8 +6363,8 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		name: ref String,
-		method_callee: ref String?,
+		name: String,
+		method_callee: String?,
 		args: ref Vec[Expr],
 		failing: bool,
 		depth: i64,
@@ -6457,7 +6523,7 @@ impl EmitState {
 		host: ref H,
 		receiver: ref Expr?,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -6502,7 +6568,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr?,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -6573,7 +6639,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		on: ref Expr,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		mut steps: Vec[(Expr, String, Vec[Expr])],
 	) -> Expr? {
@@ -6648,7 +6714,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		values: ref Vec[Expr],
-		one_of: ref String,
+		one_of: String,
 		traits: bool,
 	) -> bool {
 		if values.len() < 2 {
@@ -6694,7 +6760,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		values: ref Vec[Expr],
-		one_of: ref String,
+		one_of: String,
 		traits: bool,
 	) -> bool {
 		for value in values {
@@ -6725,7 +6791,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		block: ref Block,
-		pad: ref String,
+		pad: String,
 	) {
 		let mut lists = 0
 		let mut at = 0
@@ -6791,7 +6857,7 @@ impl EmitState {
 		ref self,
 		world: ref EmitWorld,
 		on: ref Expr,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		mut steps: Vec[(Expr, String, Vec[Expr])],
 	) -> Expr? {
@@ -7018,7 +7084,7 @@ impl EmitState {
 		steps: ref Vec[(Expr, String, Vec[Expr])],
 		joined: bool,
 		variant: i64,
-		one_of: ref String,
+		one_of: String,
 		over: i64,
 		depth: i64,
 		flow: EmitFlow,
@@ -7378,8 +7444,8 @@ impl EmitState {
 		mut body: EmitOut,
 		host: ref H,
 		steps: ref Vec[Expr],
-		item: ref String,
-		view: ref String,
+		item: String,
+		view: String,
 		line: bool,
 		depth: i64,
 		flow: EmitFlow,
@@ -7587,7 +7653,7 @@ impl EmitState {
 	fn emit_call_failing_through(
 		ref self,
 		on_node: i64,
-		name: ref String,
+		name: String,
 		flow: EmitFlow,
 	) -> (String, String, String) sync throws {
 		let through = self.facts.failing_through_calls.get(on_node) ?? 0
@@ -7690,7 +7756,7 @@ impl EmitState {
 	/// failure (`map_while`, which keeps it aside) and hand back the value or
 	/// that failure. Not a walk whose failures are kept (a `par_iter` one) nor
 	/// one that pauses: those have their own forms.
-	fn emit_call_failing_shunt(ref self, on_node: i64, name: ref String) -> bool {
+	fn emit_call_failing_shunt(ref self, on_node: i64, name: String) -> bool {
 		if !self.facts.failing_item_receivers.contains_key(on_node)
 			|| (self.facts.failing_through_calls.get(on_node) ?? 0) != 0 {
 				return false
@@ -7710,7 +7776,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr?,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -7792,7 +7858,7 @@ impl EmitState {
 			return false
 		}
 		let symbol = match receiver {
-			Expr::Variable(name, _) => name.clone(),
+			Expr::Variable(name, _) => name,
 			else => return false,
 		}
 		let bound = emit_text(world, symbol)
@@ -7813,7 +7879,7 @@ impl EmitState {
 		// **Each view given is checked against the buffer the plan names**
 		// (ADR-tether-v1 D15, #2842): one comparison, no search among the
 		// task's buffers - which made a list of views quadratic.
-		let places = plan.places.get((flow.statement, bound.clone()))
+		let places = plan.places.get((flow.statement, bound))
 		for i in 0..<args.len() {
 			let named = places?.get(i)
 			let mut given = f"nikaia_std::tether::Rebase::rebase(__nikaia_given_{i}, &keeps)"
@@ -7859,7 +7925,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -7930,8 +7996,8 @@ impl EmitState {
 		host: ref H,
 		node: ref Expr,
 		receiver: ref Expr,
-		written: ref String,
-		name: ref String,
+		written: String,
+		name: String,
 		config: ref Vec[ConfigArg],
 		depth: i64,
 		flow: EmitFlow,
@@ -8454,8 +8520,8 @@ impl EmitState {
 	fn emit_call_attributes_of(
 		ref self,
 		world: ref EmitWorld,
-		owner: ref String,
-		field: ref String,
+		owner: String,
+		field: String,
 	) -> Vec[String] {
 		let found = self.field_contract(world, owner, field)
 		if found != null {
@@ -8497,7 +8563,7 @@ fn emit_pure_place(expr: ref Expr) -> bool {
 /// the checker chose (`tuple_copies`, ADR-collections-v4 D34, #1184): `(t.0.to_string(),
 /// t.1.clone())`. Rust's `String` a `to_string` answers is made a block's
 /// text (#490).
-fn emit_tuple_part_copy(i: i64, word: ref String) -> String {
+fn emit_tuple_part_copy(i: i64, word: String) -> String {
 	if word == "to_string" {
 		return f"{block_text_open(true)}__nikaia_tuple.{i}.to_string(){block_text_close(true)}"
 	}
@@ -8521,7 +8587,7 @@ fn emit_tuple_part_copies(parts: ref Vec[String]) -> String {
 /// where the trait has the method (#2118): `supervisor::Backoff::decide`, the
 /// entry a `std` module written in Nikaia is inferred with, is the trait's
 /// `decide` in the language below.
-fn emit_call_library_trait(world: ref EmitWorld, key: ref String) -> String {
+fn emit_call_library_trait(world: ref EmitWorld, key: String) -> String {
 	for (trait_name, types) in world.library.implementations {
 		if !trait_name.contains("::") {
 			continue

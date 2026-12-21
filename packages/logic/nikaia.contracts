@@ -40,19 +40,18 @@ signature = "(ref self, alternatives: ref Vec[Vec[LgItem]]) -> Vec[LgLin]"
 
 [fn."LgIndexed::items"]
 sync = "inferred"
+keeps = ["formula"]
 panics = true
 places = true
 touches = []
-views = ["formula: borrowed"]
-signature = "(ref mut self, formula: ref LgFormula) -> Vec[LgItem]"
+signature = "(ref mut self, keep formula: LgFormula) -> Vec[LgItem]"
 
 [fn."LgIndexed::items_of_or"]
 sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["parts: borrowed"]
-signature = "(ref mut self, parts: ref Vec[LgFormula]) -> Vec[LgItem]"
+signature = "(ref mut self, mut parts: Vec[LgFormula]) -> Vec[LgItem]"
 
 [fn."LgIndexed::strongest"]
 sync = "inferred"
@@ -3063,6 +3062,13 @@ panics = true
 touches = []
 signature = "(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
 
+[fn."TermArena::by_name"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, mut numbers: Vec[i64])"
+
 [fn."TermArena::constant"]
 pub = true
 sync = true
@@ -3082,6 +3088,12 @@ sync = true
 panics = false
 touches = []
 signature = "(ref self, id: i64) -> bool"
+
+[fn."TermArena::counted_len"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."TermArena::empty"]
 pub = true
@@ -3212,7 +3224,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["parts: borrowed"]
-signature = "(ref self, parts: ref Vec[i64]) -> Vec[i64]"
+signature = "(ref mut self, parts: ref Vec[i64])"
 
 [fn."TermArena::parts_size"]
 sync = "inferred"
@@ -3260,7 +3272,13 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["node: borrowed"]
-signature = "(ref mut self, node: ref SolverTerm, at: i64) -> Vec[i64]"
+signature = "(ref mut self, node: ref SolverTerm, at: i64)"
+
+[fn."TermArena::read_merged"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: i64, b: i64)"
 
 [fn."TermArena::size"]
 pub = true
@@ -3336,7 +3354,7 @@ sync = true
 panics = true
 touches = []
 views = ["<result>: borrowed"]
-signature = "(ref self, id: i64) -> Vec[i64] from self"
+signature = "(ref self, id: i64) -> Array[i64] from self"
 
 [fn."TermArena::variable_name"]
 pub = true
@@ -3345,6 +3363,20 @@ panics = true
 touches = []
 views = ["<result>: borrowed"]
 signature = "(ref self, n: i64) -> String from self"
+
+[fn."TermArena::variable_node"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, n: i64) -> i64"
+
+[fn."TermArena::variable_numbers"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> Vec[i64]"
 
 [fn."TermArena::variables"]
 pub = true
@@ -3561,7 +3593,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["from: borrowed"]
-signature = "(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: collections::BTreeMap[String, String], turn: bool) -> i64"
+signature = "(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRenamed, turn: bool) -> i64"
 
 [fn."lg_count_ranks"]
 sync = "inferred"
@@ -4058,10 +4090,11 @@ signature = "(mut stop: Vec[LgClosed], keep why: LgUnknown) -> Vec[i64]"
 
 [fn."lg_sub"]
 sync = "inferred"
+keeps = ["a"]
 panics = false
 touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref LgLin, b: ref LgLin) -> LgLin?"
+views = ["b: borrowed"]
+signature = "(keep a: LgLin, b: ref LgLin) -> LgLin?"
 
 [fn."lg_symbol"]
 sync = "inferred"
@@ -4180,20 +4213,6 @@ touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
 signature = "(op: ref String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
 
-[fn."lg_written"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["arena: borrowed"]
-signature = "(arena: ref TermArena, id: i64, shape: bool, turn: bool) -> String"
-
-[fn."merged_ids"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64]"
-
 [fn."moved_by"]
 sync = "inferred"
 panics = true
@@ -4260,6 +4279,16 @@ signature = "(apps: ref Vec[SvUfTerm], arrays: ref collections::BTreeMap[String,
 pub = true
 sync = true
 locks = true
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvDriven"
+
+[fn."sv_ask_cheap"]
+pub = true
+sync = true
+locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers"]
@@ -8581,10 +8610,11 @@ equates = true
 hashes = true
 
 [type."LgOrdered"]
-fields = ["shape: String", "named: String", "fact: i64"]
+fields = ["shape_at: i64", "named_at: i64", "end: i64", "fact: i64"]
 compares = true
 equates = true
 hashes = true
+copies = true
 
 [type."LgParsed"]
 fields = ["certificate: LgCertificate", "rest: String"]
@@ -8652,6 +8682,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."LgRenamed"]
+fields = ["numbered: collections::BTreeMap[i64, i64]", "named: collections::BTreeMap[String, i64]"]
+compares = true
+equates = true
+hashes = true
 
 [type."LgReplayed"]
 fields = ["lin: LgLin?", "rejected: LgRejected?"]
@@ -9640,7 +9676,7 @@ hashes = true
 
 [type."TermArena"]
 pub = true
-fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "var_names: Vec[String]", "reads: Vec[Vec[i64]]"]
+fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "read_ids: Vec[i64]", "read_at: Vec[i64]"]
 compares = true
 equates = true
 hashes = true

@@ -1,0 +1,1011 @@
+// crates/nikaia-compiler/src/cexport_wasm_js.nika
+//
+// **A WebAssembly library's `<package>.js` and `<package>.d.ts`** (ADR-284 D22,
+// D23, D35): an ES module over the `.wasm` beside it, written from the same
+// reading of the package as the header, so that a page calls
+// `vcfcheck.greet("Ren")` without reading the C ABI. `load(source)` compiles
+// and starts the module; `init()` and `shutdown()` are the library's own.
+//
+// What it makes of the boundary is Node's binding's (D28): a status other than
+// `OK` is an `Error` whose `code` is the header's name for it and whose `status`
+// is the number, with what `<prefix>_last_error` said; text is a `string`,
+// bytes a `Uint8Array` (an `ArrayBuffer` in too); an `i64` a `number` where it
+// is a safe integer and a `bigint` beyond; a handle a class with its methods,
+// a getter per `pub` field, `close()` and `free()`; an `extern` struct a plain
+// object, its methods functions of `<Struct>` taking it first; an `enum` a
+// frozen object of numbers; `null` the absent value. A trap is `E_PANICKED`
+// with what the panic hook wrote, its `.nika` site with it, and every later
+// call throws the same until `shutdown()` and `init()` (D35). A callback
+// (D20) is a JavaScript function: the module calls it through an import of
+// its shape, which `load()` supplies, and the `.js` hands the entry point that
+// import's address and a number naming the function for the call.
+
+/// One shape of callback the module calls back through: the kinds of what it
+/// lends (`text`, or a converter's name), and what it answers (`""` for none).
+pub struct CxJsBack {
+	pub key: String,
+	pub kinds: Vec[String],
+	pub result: String,
+}
+
+/// The `.js` and `.d.ts` of one library, gathered entry by entry.
+pub struct CxWasmJs {
+	/// Each entry point's `function nk_<symbol>`.
+	pub functions: Vec[String],
+	/// The functions of the module: the name it exports, the function.
+	pub exported: Vec[(String, String)],
+	/// Its declaration in the `.d.ts`, beside each exported function.
+	pub declared: Vec[String],
+	/// Per handle: a member of its class, `(class, text)`, and its declaration.
+	pub members: Vec[(String, String)],
+	pub typed: Vec[(String, String)],
+	/// Per handle, the function its constructor calls, and what it takes.
+	pub constructors: Vec[(String, String)],
+	pub constructor_types: Vec[(String, String)],
+	/// Per `extern` struct: its methods, `name: function`, and their declarations.
+	pub methods: Vec[(String, String)],
+	pub method_types: Vec[(String, String)],
+	/// The callback shapes, each the import `__nikaia_back_<place>`.
+	pub backs: Vec[CxJsBack],
+}
+
+/// Words a parameter of the `.d.ts` may not be called.
+fn cx_js_name(name: String) -> String {
+	let reserved: Array[ref String, 24] = [
+		"break",
+		"case",
+		"catch",
+		"class",
+		"const",
+		"continue",
+		"default",
+		"delete",
+		"do",
+		"else",
+		"export",
+		"extends",
+		"function",
+		"import",
+		"in",
+		"instanceof",
+		"new",
+		"return",
+		"switch",
+		"this",
+		"throw",
+		"typeof",
+		"var",
+		"with",
+	]
+	for word in reserved {
+		if name == word {
+			return f"{name}_"
+		}
+	}
+	return name.clone()
+}
+
+/// A value's size in the module's memory, by its converter.
+fn cx_js_scalar_size(kind: String) -> i64 {
+	if kind == "i64" || kind == "f64" {
+		return 8
+	}
+	if kind == "u8" || kind == "bool" {
+		return 1
+	}
+	return 4
+}
+
+/// The Rust type of a value a callback lends or answers, by its converter.
+fn cx_js_rust(kind: String) -> String {
+	if kind == "scalar" {
+		return "u32"
+	}
+	return kind.clone()
+}
+
+/// What a callback's import makes of a value the module lends it.
+fn cx_js_lent(kind: String, value: String) -> String {
+	if kind == "text" {
+		return f"$text({value}, {value}_len)"
+	}
+	if kind == "i64" {
+		return f"$number({value})"
+	}
+	if kind == "bool" {
+		return f"{value} !== 0"
+	}
+	if kind == "scalar" {
+		return f"String.fromCodePoint({value} >>> 0)"
+	}
+	return value.clone()
+}
+
+/// The TypeScript of a value crossing by value: what it takes, what it gives.
+fn cx_js_ts_value(kind: String) -> String {
+	if kind == "i64" {
+		return "number | bigint"
+	}
+	if kind == "bool" {
+		return "boolean"
+	}
+	if kind == "scalar" {
+		return "string"
+	}
+	return "number"
+}
+
+fn cx_js_round(at: i64, align: i64) -> i64 {
+	return (at + align - 1) / align * align
+}
+
+/// Where each field sits, and the struct's size and alignment, as C lays it
+/// out (ADR-284 D15).
+fn cx_js_struct_layout(fields: ref Vec[(String, CxPart)], ctx: ref CxCtx) -> (i64, i64, Vec[i64]) {
+	let mut at = 0
+	let mut align = 1
+	let mut offsets: Vec[i64] = []
+	for (_, part) in fields {
+		let (size, own) = cx_js_part_layout(part, ctx)
+		at = cx_js_round(at, own)
+		offsets.push(at)
+		at += size
+		if own > align {
+			align = own
+		}
+	}
+	return (cx_js_round(at, align), align, offsets)
+}
+
+/// A field's size and alignment.
+fn cx_js_part_layout(part: ref CxPart, ctx: ref CxCtx) -> (i64, i64) {
+	return match part {
+		CxPart::Value(shape) => {
+			let size = cx_js_scalar_size(cx_node_scalar(shape))
+			(size, size)
+		},
+		CxPart::Choice(_) => (4, 4),
+		CxPart::Record(which) => {
+			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
+			(size, align)
+		},
+		CxPart::Array(element, count) => {
+			let (size, align) = cx_js_part_layout(element, ctx)
+			(size * count, align)
+		},
+	}
+}
+
+/// A record's size and alignment, and where an enum's union starts: its
+/// `int tag`, then one struct per variant with fields (D32).
+fn cx_js_record_layout(record: ref CxRecord, ctx: ref CxCtx) -> (i64, i64, i64) {
+	if !record.is_enum() {
+		let (size, align, _) = cx_js_struct_layout(record.fields, ctx)
+		return (size, align, 0)
+	}
+	let mut size = 0
+	let mut align = 4
+	let mut any = false
+	for variant in record.variants {
+		if variant.fields.len() == 0 {
+			continue
+		}
+		any = true
+		let (own_size, own_align, _) = cx_js_struct_layout(variant.fields, ctx)
+		if own_size > size {
+			size = own_size
+		}
+		if own_align > align {
+			align = own_align
+		}
+	}
+	if !any {
+		return (4, 4, 4)
+	}
+	let union = cx_js_round(4, align)
+	return (cx_js_round(union + cx_js_round(size, align), align), align, union)
+}
+
+/// **The one value a struct is**, where it holds exactly one: the C ABI of
+/// wasm32 passes such a struct as that value, any other by its address.
+fn cx_js_single(part: ref CxPart, ctx: ref CxCtx) -> String? {
+	return match part {
+		CxPart::Value(shape) => cx_node_scalar(shape),
+		CxPart::Choice(_) => "i32",
+		CxPart::Record(which) => cx_js_record_single(ctx.records[which], ctx),
+		CxPart::Array(element, count) => {
+			if count == 1 {
+				cx_js_single(element, ctx)
+			} else {
+				null
+			}
+		},
+	}
+}
+
+fn cx_js_record_single(record: ref CxRecord, ctx: ref CxCtx) -> String? {
+	if record.is_enum() {
+		for variant in record.variants {
+			if variant.fields.len() > 0 {
+				return null
+			}
+		}
+		return "i32"
+	}
+	if record.fields.len() != 1 {
+		return null
+	}
+	let (_, part) = record.fields[0].clone()
+	return cx_js_single(part, ctx)
+}
+
+/// The statement that writes `value` into the module's memory at `at`.
+fn cx_js_put(
+	part: ref CxPart,
+	ctx: ref CxCtx,
+	at: String,
+	value: String,
+	name: String,
+) -> String {
+	return match part {
+		CxPart::Value(shape) => {
+			let kind = cx_node_scalar(shape)
+			f"$WRITE.{kind}({at}, $IN.{kind}({value}, {name}));"
+		},
+		CxPart::Choice(_) => f"$WRITE.i32({at}, $IN.i32({value}, {name}));",
+		CxPart::Record(which) => f"$rec_{ctx.records[which].name}.write({at}, {value}, {name});",
+		CxPart::Array(element, count) => {
+			let (size, _) = cx_js_part_layout(element, ctx)
+			let one = cx_js_put(
+				element,
+				ctx,
+				f"{at} + i * {size}",
+				"items[i]",
+				f"{name} + '[' + i + ']'",
+			)
+			f"{{\n      const items = $array({value}, {count}, {name});\n      for (let i = 0; i < {count}; i++) {{\n        {one}\n      }}\n    }}"
+		},
+	}
+}
+
+/// The expression that reads a value from the module's memory at `at`.
+fn cx_js_get(part: ref CxPart, ctx: ref CxCtx, at: String) -> String {
+	return match part {
+		CxPart::Value(shape) => f"$OUT.{cx_node_scalar(shape)}({at})",
+		CxPart::Choice(_) => f"$OUT.i32({at})",
+		CxPart::Record(which) => f"$rec_{ctx.records[which].name}.read({at})",
+		CxPart::Array(element, count) => {
+			let (size, _) = cx_js_part_layout(element, ctx)
+			let one = cx_js_get(element, ctx, f"{at} + i * {size}")
+			f"Array.from({{ length: {count} }}, (_, i) => {one})"
+		},
+	}
+}
+
+/// A field's type in the `.d.ts`.
+fn cx_js_ts_part(part: ref CxPart, ctx: ref CxCtx) -> String {
+	return match part {
+		CxPart::Value(shape) => cx_js_ts_value(cx_node_scalar(shape)),
+		CxPart::Choice(which) => ctx.plains[which].name.clone(),
+		CxPart::Record(which) => ctx.records[which].name.clone(),
+		CxPart::Array(element, _) => f"Array<{cx_js_ts_part(element, ctx)}>",
+	}
+}
+
+/// The fields of a struct or a variant: their writes, their reads, their types.
+fn cx_js_fields(
+	fields: ref Vec[(String, CxPart)],
+	ctx: ref CxCtx,
+	start: i64,
+) -> (Vec[String], Vec[String], Vec[String]) {
+	let (_, _, offsets) = cx_js_struct_layout(fields, ctx)
+	let mut puts: Vec[String] = []
+	let mut gets: Vec[String] = []
+	let mut types: Vec[String] = []
+	let mut place = 0
+	for (field, part) in fields {
+		let at = f"at + {start + offsets[place]}"
+		place += 1
+		puts.push(cx_js_put(part, ctx, at, f"value.{field}", f"name + '.{field}'"))
+		gets.push(f"{field}: {cx_js_get(part, ctx, at)}")
+		types.push(f"{field}: {cx_js_ts_part(part, ctx)}")
+	}
+	return (puts, gets, types)
+}
+
+/// **An `extern` struct or enum, as a plain object** (D14, D32): its writer
+/// and reader, and its type.
+fn cx_js_record(record: ref CxRecord, ctx: ref CxCtx) -> (String, String) {
+	let ty = record.name
+	let (size, align, union) = cx_js_record_layout(record, ctx)
+	let mut write: String = ""
+	let mut read: String = ""
+	let mut declared: String = ""
+	if record.is_enum() {
+		let mut cases: Vec[String] = []
+		let mut reads: Vec[String] = []
+		let mut names: Vec[String] = []
+		let mut kinds: Vec[String] = []
+		let mut tag = 0
+		for variant in record.variants {
+			let (puts, gets, types) = cx_js_fields(variant.fields, ctx, union)
+			let mut body: String = ""
+			for one in puts {
+				body.push_str(f"\n        {one}")
+			}
+			cases.push(f"      case '{variant.name}':\n        $WRITE.i32(at, {tag});{body}\n        return;")
+			let mut fields: String = ""
+			for one in gets {
+				fields.push_str(f", {one}")
+			}
+			reads.push(f"      case {tag}:\n        return {{ kind: '{variant.name}'{fields} }};")
+			let mut typed: String = ""
+			for one in types {
+				typed.push_str(f"; {one}")
+			}
+			kinds.push(f"{{ kind: '{variant.name}'{typed} }}")
+			names.push(variant.name.clone())
+			tag += 1
+		}
+		write = f"    $object(value, name, 'a {ty}');\n    $bytesAt(at, {size}).fill(0);\n    switch (value.kind) {{\n{cases.join("\n")}\n      default:\n        throw $wrong(name, 'a {ty}: {names.join(", ")}');\n    }}"
+		read = f"    const tag = $view().getInt32(at, true);\n    switch (tag) {{\n{reads.join("\n")}\n      default:\n        throw new Error('{ty}: no variant ' + tag);\n    }}"
+		declared = f"export type {ty} =\n  | {kinds.join("\n  | ")};\n"
+	} else {
+		let (puts, gets, types) = cx_js_fields(record.fields, ctx, 0)
+		write = f"    $object(value, name, 'a {ty}');\n    $bytesAt(at, {size}).fill(0);"
+		for one in puts {
+			write.push_str(f"\n    {one}")
+		}
+		read = f"    return {{ {gets.join(", ")} }};"
+		let mut typed: String = ""
+		for one in types {
+			typed.push_str(f"  {one};\n")
+		}
+		declared = f"export interface {ty} {{\n{typed}}}\n"
+	}
+	let mut raw: String = ""
+	let single = cx_js_record_single(record, ctx)
+	if single != null {
+		let kind = single ?? ""
+		raw = f"\n  raw(scope, value, name) {{\n    const at = scope.alloc({size}, {align});\n    this.write(at, value, name);\n    return $RAW.{kind}(at);\n  }},"
+	}
+	let text = f"const $rec_{ty} = {{\n  size: {size},\n  align: {align},\n  write(at, value, name) {{\n{write}\n  }},\n  read(at) {{\n{read}\n  }},{raw}\n}};\n\n"
+	return (text, declared)
+}
+
+impl CxWasmJs {
+	pub fn empty() -> CxWasmJs {
+		return CxWasmJs {
+			functions: [],
+			exported: [],
+			declared: [],
+			members: [],
+			typed: [],
+			constructors: [],
+			constructor_types: [],
+			methods: [],
+			method_types: [],
+			backs: [],
+		}
+	}
+
+	/// The import a callback of this shape is called through: its place.
+	fn back_slot(ref mut self, kinds: Vec[String], result: String) -> i64 {
+		let key = f"{kinds.join(",")}>{result}"
+		let mut at = 0
+		while at < self.backs.len() {
+			if self.backs[at].key == key {
+				return at
+			}
+			at += 1
+		}
+		self.backs.push(CxJsBack { key: key, kinds: kinds, result: result })
+		return self.backs.len() - 1
+	}
+
+	/// **The module's side of the callbacks** (D20, D22): per shape, the
+	/// import the `.js` supplies, and an export handing its address, which is
+	/// what an entry point takes as the function pointer.
+	pub fn rust(ref self) -> String {
+		let mut out: String = ""
+		let mut at = 0
+		for back in self.backs {
+			let mut params: Vec[String] = []
+			let mut number = 0
+			for kind in back.kinds {
+				if kind == "text" {
+					params.push(f"a{number}: *const u8, a{number}_len: usize")
+				} else {
+					params.push(f"a{number}: {cx_js_rust(kind)}")
+				}
+				number += 1
+			}
+			params.push("ctx: *mut std::ffi::c_void")
+			let mut answer: String = ""
+			if !back.result.is_empty() {
+				answer = f" -> {cx_js_rust(back.result)}"
+			}
+			out.push_str(f"\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A callback of one shape: the `.js` supplies it in `load()` and calls the\n    /// host's function `ctx` names through it (ADR-284 D20, D22).\n    fn __nikaia_back_{at}({params.join(", ")}){answer};\n}}\n\n/// The address of `__nikaia_back_{at}`, which the `.js` hands an entry point as\n/// its callback (ADR-284 D22).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_back_{at}_at() -> usize {{\n    __nikaia_back_{at} as *const () as usize\n}}\n")
+			at += 1
+		}
+		return out
+	}
+
+	/// The imports `load()` supplies: the module's random source
+	/// `env.nikaia_random` (#276), which every module imports, its clocks
+	/// `env.nikaia_monotonic` (`performance.now()`) and `env.nikaia_wall`
+	/// (`Date.now()`), which a module imports only where its code reads that
+	/// clock (#4291), its file reads and writes `env.nikaia_io`, which only a
+	/// module whose code reads or writes a file imports (#4338), its timer
+	/// `env.nikaia_timer` and a pausing call's
+	/// `nikaia.__nikaia_done`, which only a module with a pausing entry point
+	/// imports (#4292), its standard output and standard error
+	/// `env.nikaia_write`, which only a module whose code prints imports
+	/// (#4380), and per callback shape, the function that
+	/// decodes what the module lends, calls the host's function and hands its
+	/// answer back.
+	fn imports(ref self) -> String {
+		let mut lines: Vec[String] = []
+		let mut at = 0
+		for back in self.backs {
+			let mut params: Vec[String] = []
+			let mut handed: Vec[String] = []
+			let mut number = 0
+			for kind in back.kinds {
+				params.push(f"a{number}")
+				if kind == "text" {
+					params.push(f"a{number}_len")
+				}
+				handed.push(cx_js_lent(kind, f"a{number}"))
+				number += 1
+			}
+			params.push("ctx")
+			let called = f"fn({handed.join(", ")})"
+			let mut zero: String = "undefined"
+			let mut run = f"(fn) => {{\n      {called};\n    }}"
+			if !back.result.is_empty() {
+				zero = "0"
+				if back.result == "i64" {
+					zero = "0n"
+				}
+				run = f"(fn) => $IN.{back.result}({called}, 'the callback\\'s result')"
+			}
+			lines.push(f"  __nikaia_back_{at}: ({params.join(", ")}) => $back(ctx, {zero}, {run}),")
+			at += 1
+		}
+		return f"const $IMPORTS = {{ env: {{ nikaia_random: $random, nikaia_monotonic: () => performance.now(), nikaia_wall: () => Date.now(), nikaia_timer: $timer, nikaia_io: $io, nikaia_write: $write }}, nikaia: {{\n  __nikaia_done: $done,\n{lines.join("\n")}\n}} }};\n"
+	}
+
+	/// One entry point: a function, or a handle's constructor, method or
+	/// getter, or an `extern` struct's method.
+	pub fn entry(
+		ref mut self,
+		words: ref winnow_grammar::InternerContext,
+		ctx: ref CxCtx,
+		entry: ref CxEntry,
+		symbol: String,
+		text_out: bool,
+		pauses: bool,
+	) {
+		let by_value = entry.of_a_record(ctx.records)
+		let owner_name = entry.owner?.clone()
+		let owner_text: String = entry.owner?.clone() ?? ""
+		let constructor = owner_name != null
+			&& !by_value
+			&& entry.receiver == null
+			&& !entry.getter
+			&& entry.name == "new"
+		let written = entry.written()
+		let function = f"nk_{symbol}"
+		// The JavaScript parameters, the steps that read them, the call's arguments.
+		let mut params: Vec[String] = []
+		let mut steps: Vec[String] = []
+		let mut args: Vec[String] = []
+		// The `.d.ts` parameters.
+		let mut typed: Vec[String] = []
+		// What the module cannot take yet, which the entry names when called.
+		let mut refused: String? = null
+		if entry.receiver != null && owner_name != null {
+			params.push("self")
+			if by_value {
+				steps.push(f"const self_at = s.record(self, 'self', $rec_{owner_text});")
+				args.push("self_at")
+				typed.push(f"self: {owner_text}")
+			} else {
+				args.push(f"$held(self, {owner_text}, 'this')")
+			}
+		}
+		let mut place = 0
+		while place < entry.arg_names.len() {
+			let name = entry.arg_names[place]
+			let ty = entry.arg_types[place]
+			let at = place
+			place += 1
+			let taken = cx_taken(words, ctx.plains, ctx.handles, ctx.records, ty)
+			if taken == null {
+				continue
+			}
+			let kind_taken = taken ?? continue
+			let value = f"p{at}"
+			params.push(value.clone())
+			let said = f"'{name}'"
+			let shown = cx_js_name(name)
+			match kind_taken {
+				CxIn::Value(shape) => {
+					let kind = cx_node_scalar(shape)
+					args.push(f"$IN.{kind}({value}, {said})")
+					typed.push(f"{shown}: {cx_js_ts_value(kind)}")
+				},
+				CxIn::Run { rust, c, as_text } => {
+					if as_text {
+						steps.push(f"const [a{at}, n{at}] = s.text({value}, {said});")
+						typed.push(f"{shown}: string")
+					} else {
+						let kind = cx_node_scalar(CxByValue {
+							rust: rust.clone(),
+							c: c.clone(),
+							scalar: false,
+						})
+						steps.push(f"const [a{at}, n{at}] = s.run({value}, {said}, '{kind}');")
+						if kind == "u8" {
+							typed.push(f"{shown}: Uint8Array | ArrayLike<number>")
+						} else {
+							typed.push(f"{shown}: ArrayLike<{cx_js_ts_value(kind)}>")
+						}
+					}
+					args.push(f"a{at}")
+					args.push(f"n{at}")
+				},
+				CxIn::Bytes => {
+					steps.push(f"const [a{at}, n{at}] = s.bytes({value}, {said});")
+					args.push(f"a{at}")
+					args.push(f"n{at}")
+					typed.push(f"{shown}: Uint8Array | ArrayBuffer")
+				},
+				CxIn::Choice(which) => {
+					args.push(f"$IN.i32({value}, {said})")
+					typed.push(f"{shown}: {ctx.plains[which].name}")
+				},
+				CxIn::Handle(which) => {
+					let class = ctx.handles[which].name
+					args.push(f"$held({value}, {class}, {said})")
+					typed.push(f"{shown}: {class}")
+				},
+				CxIn::AbsentHandle(which) => {
+					let class = ctx.handles[which].name
+					args.push(f"{value} == null ? 0 : $held({value}, {class}, {said})")
+					typed.push(f"{shown}: {class} | null")
+				},
+				CxIn::AbsentText => {
+					steps.push(f"const [a{at}, n{at}] = {value} == null ? [0, 0] : s.text({value}, {said});")
+					args.push(f"a{at}")
+					args.push(f"n{at}")
+					typed.push(f"{shown}: string | null")
+				},
+				CxIn::Record(which) => {
+					let record = ctx.records[which].name
+					if cx_js_record_single(ctx.records[which], ctx) != null {
+						args.push(f"$rec_{record}.raw(s, {value}, {said})")
+					} else {
+						args.push(f"s.record({value}, {said}, $rec_{record})")
+					}
+					typed.push(f"{shown}: {record}")
+				},
+				CxIn::Records { record, .. } => {
+					let ty_name = ctx.records[record].name
+					steps.push(f"const [a{at}, n{at}] = s.records({value}, {said}, $rec_{ty_name});")
+					args.push(f"a{at}")
+					args.push(f"n{at}")
+					typed.push(f"{shown}: ArrayLike<{ty_name}>")
+				},
+				CxIn::Callback { lent, result } => {
+					// **A JavaScript function** (D20): the import of its shape is
+					// the function pointer, and its number for this call the
+					// context the module hands back.
+					let mut kinds: Vec[String] = []
+					let mut handed: Vec[String] = []
+					let mut number = 0
+					for part in lent {
+						match part {
+							CxLent::Value(shape) => {
+								let kind = cx_node_scalar(shape)
+								handed.push(f"a{number}: {cx_js_ts_value(kind)}")
+								kinds.push(kind)
+							},
+							CxLent::Choice(which) => {
+								kinds.push("i32")
+								handed.push(f"a{number}: {ctx.plains[which].name}")
+							},
+							CxLent::Text => {
+								kinds.push("text")
+								handed.push(f"a{number}: string")
+							},
+						}
+						number += 1
+					}
+					let mut answer: String = ""
+					let mut answer_type: String = "void"
+					if result != null {
+						let shape = result ?? continue
+						answer = cx_node_scalar(shape)
+						answer_type = cx_js_ts_value(answer)
+					}
+					let slot = self.back_slot(kinds, answer)
+					steps.push(f"const b{at} = s.back({value}, {said});")
+					args.push(f"$wasm.__nikaia_back_{slot}_at()")
+					args.push(f"b{at}")
+					typed.push(f"{shown}: ({handed.join(", ")}) => {answer_type}")
+				},
+			}
+		}
+		// What comes back, through the out-parameter.
+		let found = cx_result_of(entry, words, ctx.plains, ctx.handles, ctx.records)
+		let mut body: Vec[String] = []
+		let mut returned: String = "void"
+		let mut call = f"$wasm.{symbol}"
+		// **A pausing call is its `_async` form** (#4292, ADR-284 D24): the
+		// body hands `$callAsync` the start, which takes `done`, its context
+		// and the ticket's place, and the read of the result after `done`.
+		if pauses {
+			call = f"$wasm.{symbol}_async"
+		}
+		let started = "(done, ctx, op) => "
+		match found {
+			CxResult::Made(out) => {
+				match out {
+					// **Across a pause the module allocates the result** (#4337,
+					// ADR-284 D23): a call that paused cannot be asked again with
+					// more room. `done` reads it, and the scope frees it.
+					CxOut::Buffer => {
+						let mut asked = args
+						if pauses {
+							body.push("const [at, len] = s.over(1, 1);")
+							asked.push("at")
+							asked.push("len")
+							asked.push("done")
+							asked.push("ctx")
+							asked.push("op")
+							let mut read: String = "s.readOwned(at, len)"
+							returned = "Uint8Array"
+							if text_out {
+								read = "$DECODER.decode(s.readOwned(at, len))"
+								returned = "string"
+							}
+							body.push(f"return [{started}{call}({asked.join(", ")}), () => {read}];")
+						} else {
+							asked.push("o")
+							asked.push("c")
+							asked.push("w")
+							body.push(f"const data = s.buffer((o, c, w) => {call}({asked.join(", ")}));")
+							if text_out {
+								body.push("return $DECODER.decode(data);")
+								returned = "string"
+							} else {
+								body.push("return data;")
+								returned = "Uint8Array"
+							}
+						}
+					},
+					CxOut::Records(which) => {
+						let record = ctx.records[which].name
+						let mut asked = args
+						if pauses {
+							body.push(f"const [at, len] = s.over($rec_{record}.size, $rec_{record}.align);")
+							asked.push("at")
+							asked.push("len")
+							asked.push("done")
+							asked.push("ctx")
+							asked.push("op")
+							body.push(f"return [{started}{call}({asked.join(", ")}), () => s.readOwnedMany(at, len, $rec_{record})];")
+						} else {
+							asked.push("o")
+							asked.push("c")
+							asked.push("w")
+							body.push(f"return s.many((o, c, w) => {call}({asked.join(", ")}), $rec_{record});")
+						}
+						returned = f"{record}[]"
+					},
+					else => {
+						let (size, align, read, ts) = cx_js_back(out, ctx, constructor)
+						body.push(f"const out = s.slot({size}, {align});")
+						let mut asked = args
+						asked.push("out")
+						if out.flagged() {
+							body.push("const present = s.slot(1, 1);")
+							asked.push("present")
+						}
+						let mut read_out = read.clone()
+						if out.flagged() {
+							read_out = f"$view().getUint8(present) !== 0 ? {read} : null"
+						}
+						if pauses {
+							asked.push("done")
+							asked.push("ctx")
+							asked.push("op")
+							body.push(f"return [{started}{call}({asked.join(", ")}), () => {read_out}];")
+						} else {
+							body.push(f"$check({call}({asked.join(", ")}));")
+							if by_value && entry.exclusive && owner_name != null {
+								body.push(f"Object.assign(self, $rec_{owner_text}.read(self_at));")
+							}
+							if out.flagged() {
+								body.push(f"return $view().getUint8(present) !== 0 ? {read} : null;")
+							} else {
+								body.push(f"return {read};")
+							}
+						}
+						returned = ts
+					},
+				}
+			},
+			CxResult::Refused => {
+				refused = f"`{written}` gives a result a WebAssembly module does not cross"
+			},
+			CxResult::Nothing => {
+				if pauses {
+					let mut asked = args
+					asked.push("done")
+					asked.push("ctx")
+					asked.push("op")
+					body.push(f"return [{started}{call}({asked.join(", ")}), () => undefined];")
+				} else {
+					body.push(f"$check({call}({args.join(", ")}));")
+					if by_value && entry.exclusive && owner_name != null {
+						body.push(f"Object.assign(self, $rec_{owner_text}.read(self_at));")
+					}
+				}
+			},
+		}
+		if pauses && constructor {
+			refused = f"`{written}` pauses, and a constructor cannot be awaited"
+		}
+		let mut text: String = ""
+		if refused != null {
+			let why = refused ?? ""
+			text = f"// `{written}`\nfunction {function}() {{\n  throw new TypeError('{why}');\n}}\n"
+			returned = "never"
+		} else {
+			let mut lines: String = ""
+			for step in steps {
+				lines.push_str(f"\n    {step}")
+			}
+			for step in body {
+				lines.push_str(f"\n    {step}")
+			}
+			let count = params.len()
+			if pauses {
+				// The last argument, `{ signal }`, may be left out (ADR-284 D24).
+				let mut taken = params
+				taken.push("options")
+				text = f"// `{written}`\nfunction {function}({taken.join(", ")}) {{\n  if (arguments.length < {count}) {{\n    return Promise.reject(new TypeError('`{written}` takes {count} arguments'));\n  }}\n  return $callAsync(options, (s) => {{{lines}\n  }});\n}}\n"
+				typed.push("options?: { signal?: AbortSignal }")
+				returned = f"Promise<{returned}>"
+			} else {
+				text = f"// `{written}`\nfunction {function}({params.join(", ")}) {{\n  if (arguments.length < {count}) {{\n    throw new TypeError('`{written}` takes {count} arguments');\n  }}\n  return $call((s) => {{{lines}\n  }});\n}}\n"
+			}
+		}
+		self.functions.push(text)
+		let name = entry.name.clone()
+		let signature = f"({typed.join(", ")}): {returned}"
+		if owner_name == null {
+			self.exported.push((name.clone(), function))
+			self.declared.push(f"export function {name}{signature};")
+			return
+		}
+		let owner = owner_text.clone()
+		if by_value {
+			self.methods.push((owner.clone(), f"{name}: {function}"))
+			self.method_types.push((owner, f"{name}{signature};"))
+		} else if entry.getter {
+			self.members.push((
+				owner.clone(),
+				f"get {name}() {{\n    return {function}(this);\n  }}",
+			))
+			self.typed.push((owner, f"readonly {name}: {returned};"))
+		} else if entry.receiver != null {
+			self.members.push((
+				owner.clone(),
+				f"{name}(...args) {{\n    return {function}(this, ...args);\n  }}",
+			))
+			self.typed.push((owner, f"{name}{signature};"))
+		} else if constructor {
+			self.constructors.push((owner.clone(), function))
+			self.constructor_types.push((owner, f"constructor({typed.join(", ")});"))
+		} else {
+			self.members.push((
+				owner.clone(),
+				f"static {name}(...args) {{\n    return {function}(...args);\n  }}",
+			))
+			self.typed.push((owner, f"static {name}{signature};"))
+		}
+	}
+
+	/// The module: `<package>.js` and `<package>.d.ts`.
+	pub fn module(
+		ref self,
+		package: String,
+		prefix: String,
+		ctx: ref CxCtx,
+		held: ref Vec[bool],
+	) -> (String, String) {
+		let upper = prefix.to_uppercase()
+		let digest = CX_LEDGER_DIGEST
+		let stem = package.replace("-", "_")
+		let status_names: Array[ref String, 7] = [
+			"ARGUMENT",
+			"TOO_SMALL",
+			"NOT_RUNNING",
+			"PANICKED",
+			"REENTRANT",
+			"CLEANUP",
+			"CANCELLED",
+		]
+		let mut statuses: Vec[String] = []
+		let mut number = 0
+		for name in status_names {
+			number -= 1
+			statuses.push(f"[{number}, '{upper}_E_{name}']")
+		}
+		// **An `errno`'s `code` is its name** (D33), as Node's own are, and
+		// `errno` is its number.
+		let mut errnos: Vec[String] = []
+		for raising in ctx.codes {
+			for code in raising.codes {
+				let errno = code.errno?.clone()
+				if errno != null {
+					errnos.push(f"{code.number}")
+					statuses.push(f"[{code.number}, '{errno ?? ""}']")
+				} else {
+					statuses.push(f"[{code.number}, '{upper}_E_{code.constant}']")
+				}
+			}
+		}
+		let mut js = f"// GENERATED by `nikaia build` for {stem}.wasm, from the ledger {digest}. Do not edit.\n// The library as an ES module (ADR-284 D22): `await load(fetch('{stem}.wasm'))`, then call it.\n\nconst $UPPER = '{upper}';\nconst $NAMES = new Map([\n  {statuses.join(",\n  ")},\n]);\nconst $ERRNOS = new Set([{errnos.join(", ")}]);\n"
+		js.push_str(cx_wasm_js_runtime(prefix))
+		js.push_str(self.imports())
+		let mut dts = f"// GENERATED by `nikaia build` for {stem}.wasm, from the ledger {digest}. Do not edit.\n\n/** What a call throws: `code` names the status (ADR-284 D7, D33). */\nexport interface NikaiaError extends Error {{\n  readonly code: string;\n  readonly status: number;\n  readonly errno?: number;\n}}\n\nexport function load(\n  source: Response | PromiseLike<Response> | ArrayBuffer | ArrayBufferView | WebAssembly.Module,\n  options?: {{\n    /** Where the library's files are read and written: the origin private file system without it (#4338). */\n    storage?: FileSystemDirectoryHandle | PromiseLike<FileSystemDirectoryHandle>;\n    /** Takes what the library writes to standard output, as it is written: console.log, a line per call, without it (#4380). */\n    stdout?: (text: string) => void;\n    /** Takes what the library writes to standard error, as it is written: console.error, a line per call, without it (#4380). */\n    stderr?: (text: string) => void;\n  }},\n): Promise<typeof import('./{stem}.js')>;\nexport function init(): void;\nexport function shutdown(): void;\n"
+		let mut library: Vec[String] = ["load", "init", "shutdown"]
+		let mut exports: Vec[String] = []
+		// The records, each before any that holds it.
+		js.push_str("\n")
+		for place in cx_records_in_order(ctx.records) {
+			let (text, declared) = cx_js_record(ctx.records[place], ctx)
+			js.push_str(text)
+			dts.push_str(f"\n{declared}")
+		}
+		// **A handle is an object of its class** (D5, D23).
+		let mut at = 0
+		while at < ctx.handles.len() {
+			let exported = held[at]
+			let class = ctx.handles[at].name.clone()
+			at += 1
+			if !exported {
+				continue
+			}
+			let free = f"{prefix}_{class}_free"
+			let mut made = f"throw new TypeError('{class} has no constructor: the library makes it');"
+			let mut made_type: String = "private constructor();"
+			for (owner, function) in self.constructors {
+				if owner == class {
+					made = f"$adopt(this, {function}(...args), '{free}');"
+				}
+			}
+			for (owner, text) in self.constructor_types {
+				if owner == class {
+					made_type = text.clone()
+				}
+			}
+			js.push_str(f"export class {class} {{\n  constructor(...args) {{\n    if (args[0] === $NIKAIA) {{\n      $adopt(this, args[1], '{free}');\n      return;\n    }}\n    {made}\n  }}\n\n  close() {{\n    $close(this);\n  }}\n\n  free() {{\n    $close(this);\n  }}\n")
+			dts.push_str(f"\nexport class {class} {{\n  {made_type}\n  /** Frees it; a second call does nothing. */\n  close(): void;\n  free(): void;\n")
+			for (owner, text) in self.members {
+				if owner == class {
+					js.push_str(f"\n  {text}\n")
+				}
+			}
+			for (owner, text) in self.typed {
+				if owner == class {
+					dts.push_str(f"  {text}\n")
+				}
+			}
+			js.push_str("}\n\n")
+			dts.push_str("}\n")
+			library.push(class)
+		}
+		for function in self.functions {
+			js.push_str(function)
+			js.push_str("\n")
+		}
+		for plain in ctx.plains {
+			let mut values: Vec[String] = []
+			let mut typed: Vec[String] = []
+			let mut number_of = 0
+			for variant in plain.variants {
+				values.push(f"{variant}: {number_of}")
+				typed.push(f"readonly {variant}: {number_of}")
+				number_of += 1
+			}
+			js.push_str(f"export const {plain.name} = Object.freeze({{ {values.join(", ")} }});\n")
+			dts.push_str(f"\nexport declare const {plain.name}: {{ {typed.join("; ")} }};\nexport type {plain.name} = (typeof {plain.name})[keyof typeof {plain.name}];\n")
+			library.push(plain.name.clone())
+		}
+		for record in ctx.records {
+			let mut listed: Vec[String] = []
+			let mut typed: Vec[String] = []
+			for (owner, text) in self.methods {
+				if owner == record.name {
+					listed.push(text.clone())
+				}
+			}
+			for (owner, text) in self.method_types {
+				if owner == record.name {
+					typed.push(text.clone())
+				}
+			}
+			if listed.len() == 0 {
+				continue
+			}
+			js.push_str(f"export const {record.name} = Object.freeze({{ {listed.join(", ")} }});\n")
+			dts.push_str(f"\nexport declare const {record.name}: {{\n  {typed.join("\n  ")}\n}};\n")
+			library.push(record.name.clone())
+		}
+		for (name, function) in self.exported {
+			exports.push(f"{function} as {name}")
+			library.push(f"{name}: {function}")
+		}
+		for line in self.declared {
+			dts.push_str(f"{line}\n")
+		}
+		js.push_str(f"\nconst $LIBRARY = Object.freeze({{ {library.join(", ")} }});\n")
+		if exports.len() > 0 {
+			js.push_str(f"\nexport {{ {exports.join(", ")} }};\n")
+		}
+		return (js, dts)
+	}
+}
+
+/// What a result of one value is read as, from the slot it was written to:
+/// the slot's size and alignment, the reading, and its type.
+fn cx_js_back(out: ref CxOut, ctx: ref CxCtx, constructor: bool) -> (i64, i64, String, String) {
+	return match out {
+		CxOut::Value(shape) => {
+			let kind = cx_node_scalar(shape)
+			let size = cx_js_scalar_size(kind)
+			(size, size, f"$OUT.{kind}(out)", cx_js_ts_value(kind))
+		},
+		CxOut::AbsentValue(shape) => {
+			let kind = cx_node_scalar(shape)
+			let size = cx_js_scalar_size(kind)
+			(size, size, f"$OUT.{kind}(out)", f"{cx_js_ts_value(kind)} | null")
+		},
+		CxOut::Choice(which) => (4, 4, "$OUT.i32(out)", ctx.plains[which].name.clone()),
+		CxOut::Record(which) => {
+			let ty = ctx.records[which].name.clone()
+			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
+			(size, align, f"$rec_{ty}.read(out)", ty)
+		},
+		CxOut::AbsentRecord(which) => {
+			let ty = ctx.records[which].name
+			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
+			(size, align, f"$rec_{ty}.read(out)", f"{ty} | null")
+		},
+		CxOut::Handle(which) => {
+			let ty = ctx.handles[which].name.clone()
+			// A constructor hands its class the address; the class adopts it.
+			if constructor {
+				(4, 4, "$view().getUint32(out, true)", ty)
+			} else {
+				(4, 4, f"$made({ty}, $view().getUint32(out, true))", ty)
+			}
+		},
+		CxOut::AbsentHandle(which) => {
+			let ty = ctx.handles[which].name
+			(
+				4,
+				4,
+				f"((at) => at === 0 ? null : $made({ty}, at))($view().getUint32(out, true))",
+				f"{ty} | null",
+			)
+		},
+		else => (1, 1, "undefined", "void"),
+	}
+}

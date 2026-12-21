@@ -279,14 +279,14 @@ impl SvSat {
         let mut j: i64 = 0;
         while j < *(&self.pb.size[(k) as usize]) {
             let l = *(&self.pb.lits[nikaia_std::index::at(at + j)]);
-            let a = *(&self.pb.coefs[nikaia_std::index::at(at + j)]);
+            let a = *(&self.pb.coefs[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, j) })]);
             j += 1;
             if a > slack && self.lit_value(l) == 0 {
                 self.pb.stats.propagations += 1;
                 if self.decision_level() == 0 {
                     let c = self.pb_clause(k, l, self.trail.len() as i64);
                     self.assign(l, c);
-                } else { self.assign(l, sv_pb_reason() - k); }
+                } else { self.assign(l, unsafe { nikaia_std::proven::sub::<i64>(sv_pb_reason(), k) }); }
             }
         }
     }
@@ -501,10 +501,10 @@ impl SvSat {
         name as i64
     }
     pub(crate) fn pb_reason(&mut self, v: i64) -> i64 {
-        let k = sv_pb_reason() - *(&self.reason[nikaia_std::index::at(v)]);
-        let l = if *(&self.value[nikaia_std::index::at(v)]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
-        let name = self.pb_clause(k, l, *(&self.pb.pos[nikaia_std::index::at(v)]));
-        { let __nikaia_stored = name; (self.reason)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        let k = sv_pb_reason() - *unsafe { nikaia_std::proven::read(&self.reason, (v) as usize) };
+        let l = if *(&self.value[(v) as usize]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        let name = self.pb_clause(k, l, *(&self.pb.pos[(v) as usize]));
+        { let __nikaia_stored = name; (self.reason)[(v) as usize] = __nikaia_stored; }
         name
     }
     pub(crate) fn pb_clause_bound(&mut self, v: i64) -> i64 {

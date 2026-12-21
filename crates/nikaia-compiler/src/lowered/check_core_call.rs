@@ -608,7 +608,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     let given = check_core_call_from_given(&state, world, host, contract, args);
     state.may_fail_here(world, host, key, &given, span);
     check_core_call_from_newly(state, world, host, contract, args, span);
-    state.a_call_that_may_pause(name, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), span);
+    state.a_call_that_may_pause_on(name, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()), span);
     state.a_pausing_call_in_an_action(name, contract, span);
     let mut constructed: Option<Ty> = None;
     if key.ends_with("::new") && !name.ends_with("::new") {

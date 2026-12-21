@@ -1385,7 +1385,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if !sync_close { state.a_pausing_method_in_a_sync_body(key, contract, span); }
     let own = state.inside_a_door;
     if key == "SharedMut::wait_until" || key == "Locked::wait_until" { state.inside_a_door = false; }
-    state.a_call_that_may_pause(&written, pauses, contract.sync_claim.is_unpromised() && !walks_a_pausing_step, span);
+    state.a_call_that_may_pause_on(&written, pauses, contract.sync_claim.is_unpromised() && !walks_a_pausing_step, &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()), span);
     state.inside_a_door = own;
     state.a_pausing_call_in_an_action(&written, contract, span);
     if joined_set.is_some() {
@@ -1972,18 +1972,18 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
     let form_within = witness >= 0 && !join_within && name != "set" && check_core_method_within_entry(world, &inner, &name);
     let within = join_within || form_within;
     let door = witness >= 0 && locked_content_of(&inner).is_some() && name == "set";
-    if witness >= 0 && !within && !door { check_core_expr(state, world, host, &(&config[nikaia_std::index::at(witness)]).value, span); }
+    if witness >= 0 && !within && !door { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
     let timeout_at = check_core_method_on_timeout(world, &name, config, witness);
     if timeout_at >= 0 && !within { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (timeout_at) as usize) }.value, span); }
     let mut given: Vec<Expr> = args.copy_owned();
     let mut written: String = nikaia_std::block::Text::from(name.to_string());
     if door {
-        state.the_witness_takes_no_reference(&(&config[nikaia_std::index::at(witness)]).value, span);
+        state.the_witness_takes_no_reference(&unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span);
         state.facts.witnessed_sets.insert(span.start as i64);
         given.push(unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value.clone());
         written = String::from("set(after)");
     } else if within {
-        given.push((&config[nikaia_std::index::at(witness)]).value.clone());
+        given.push(unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value.clone());
         written = String::from("join(within)");
         if form_within { written = format!("{}(within)", name); } else if timeout_at >= 0 {
             given.push(unsafe { nikaia_std::proven::read(&config, (timeout_at) as usize) }.value.clone());

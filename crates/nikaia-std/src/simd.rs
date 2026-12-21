@@ -697,6 +697,20 @@ macro_rules! float_ops {
                                 return Fixed(*lanes);
                             }
                         }
+                        // Eight lanes as two such registers (mandelbrot's
+                        // `Fixed[f64, 8]`): the same splitting otherwise.
+                        let a = (&self.0 as &dyn Any).downcast_ref::<[f64; 8]>();
+                        let b = (&other.0 as &dyn Any).downcast_ref::<[f64; 8]>();
+                        if let (Some(a), Some(b)) = (a, b) {
+                            let [a0, a1, a2, a3, a4, a5, a6, a7] = *a;
+                            let [b0, b1, b2, b3, b4, b5, b6, b7] = *b;
+                            let [l0, l1, l2, l3] = float_lanes::$name([a0, a1, a2, a3], [b0, b1, b2, b3]);
+                            let [h0, h1, h2, h3] = float_lanes::$name([a4, a5, a6, a7], [b4, b5, b6, b7]);
+                            let lanes = [l0, l1, l2, l3, h0, h1, h2, h3];
+                            if let Some(lanes) = (&lanes as &dyn Any).downcast_ref::<[T; N]>() {
+                                return Fixed(*lanes);
+                            }
+                        }
                     }
                     Fixed(std::array::from_fn(|i| FloatLane::$name(self.0[i], other.0[i])))
                 }

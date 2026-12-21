@@ -58,7 +58,53 @@ pub type Fast = BuildHasherDefault<FxHasher>;
 /// gives every map. It is the default of every hidden type parameter, so Rust
 /// code that names a `pub` type holding maps gets the map that is safe for any
 /// key.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub type Keyed = std::hash::RandomState;
+
+/// **The keyed hasher on `wasm32-unknown`** (D9, ADR-010 D5, #276): Rust's
+/// `RandomState` has no entropy source there and would hash with the same
+/// keys in every instance, the HashDoS a keyed map exists to prevent. Its
+/// keys come from `random_keys` once per instance, which reaches the host's
+/// `crypto.getRandomValues` through `host-random`; SipHash keyed with them
+/// is the hash.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[derive(Clone, Debug)]
+pub struct Keyed {
+    k0: u64,
+    k1: u64,
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Default for Keyed {
+    fn default() -> Self {
+        static KEYS: std::sync::OnceLock<(u64, u64)> = std::sync::OnceLock::new();
+        let (k0, k1) = *KEYS.get_or_init(random_keys);
+        Keyed { k0, k1 }
+    }
+}
+
+// `SipHasher` is deprecated only in favour of `RandomState`, whose keys this
+// target cannot draw; it is the one keyed SipHash stable Rust exposes.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[allow(deprecated)]
+impl std::hash::BuildHasher for Keyed {
+    type Hasher = std::hash::SipHasher;
+
+    fn build_hasher(&self) -> Self::Hasher {
+        std::hash::SipHasher::new_with_keys(self.k0, self.k1)
+    }
+}
+
+/// **Two random keys** (#276): a platform primitive (ADR-platform-layer-v1
+/// D2), one `getrandom::fill` of sixteen bytes. On `wasm32-unknown` it is
+/// the host's `env.nikaia_random` (`host-random`). A platform with no
+/// random source stops the program: a keyed hash never falls back to a
+/// fixed key (ADR-010 D5).
+pub fn random_keys() -> (u64, u64) {
+    let mut words = [[0u8; 8]; 2];
+    getrandom::fill(words.as_flattened_mut()).expect("the platform has no source of random bytes");
+    (u64::from_le_bytes(words[0]), u64::from_le_bytes(words[1]))
+}
 
 /// **What a hidden type parameter of a map position is bounded by** (D9): any
 /// hasher a map can be made with. `Fast` and `Keyed` are the two the compiler

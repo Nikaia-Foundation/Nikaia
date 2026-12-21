@@ -1,0 +1,31 @@
+// #4256: `iter()` over a run, an `Array[i64]` parameter or a method's
+// `ref Array[i64]` result, hands its numbers to `all` and `any` as a list's
+// `iter()` does (ADR-231 D1, ADR-views-v5 D11); it drew NK1343 (rustc's
+// mismatched types) at `w < 3`.
+struct Held {
+	ids: Vec[i64],
+}
+
+impl Held {
+	fn first_two(ref self) -> ref Array[i64] sync {
+		return self.ids[0..<2]
+	}
+}
+
+fn small(xs: ref Array[i64]) -> bool {
+	return xs.iter().all(fn(w) { w < 3 })
+}
+
+fn front(xs: ref Vec[i64]) -> ref Array[i64] {
+	return xs[0..<2]
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 5]
+	println(f"{small(xs)} {small(xs[1..])}")
+	let v = front(xs)
+	println(f"{v.iter().all(fn(w) { w < 3 })}")
+	let held = Held { ids: [4, 1, 9] }
+	println(f"{held.first_two().iter().any(fn(w) { w > 3 })} {held.first_two().iter().all(fn(w) { w > 3 })}")
+	println(f"{front(xs).iter().map(fn(w) { w + 1 }).sum()}")
+}

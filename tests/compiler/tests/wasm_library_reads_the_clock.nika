@@ -1,0 +1,97 @@
+/// A library for `wasm32-unknown` reads the clock (#4291): `time::now`,
+/// `Instant::elapsed` and `time::since_epoch` read the host's clocks through
+/// the imports `env.nikaia_monotonic` (`performance.now()`) and
+/// `env.nikaia_wall` (`Date.now()`), which the generated `.js` supplies,
+/// instead of trapping at the language below's `Instant::now()`. Node loads
+/// the module through the `.js`: the entry point that times a loop returns
+/// its sum, and two readings of `time::now()` in a row are in order. Where
+/// node or the target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"use std::time",
+		"",
+		"pub extern fn took() -> i64 sync {",
+		"\tlet started = time::now()",
+		"\tlet mut n = 0",
+		"\tfor i in 0..1000 { n = n + i }",
+		"\tif started.elapsed().in_nanos() < 0 || time::since_epoch().in_seconds() < 1700000000 {",
+		"\t\treturn -1",
+		"\t}",
+		"\treturn n",
+		"}",
+		"",
+		"pub extern fn in_order() -> bool sync {",
+		"\tlet first = time::now()",
+		"\tlet second = time::now()",
+		"\treturn !(second < first) && second.since(first).in_nanos() >= 0",
+		"}",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as ck from './target/nikaia/c-library/ck.js';",
+		"const bytes = await readFile('target/nikaia/c-library/ck.wasm');",
+		"const m = new WebAssembly.Module(bytes);",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name + ' ' + i.kind).sort().join(' '));",
+		"await ck.load(bytes);",
+		"console.log('took: ' + ck.took());",
+		"console.log('second reading not earlier: ' + ck.in_order());",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"ck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}

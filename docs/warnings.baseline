@@ -33,7 +33,6 @@ crates/nikaia-compiler/src/bounds_derived.nika NK1350 2
 crates/nikaia-compiler/src/bounds_frame.nika NK1261 18
 crates/nikaia-compiler/src/bounds_interval.nika NK1261 3
 crates/nikaia-compiler/src/bounds_matched.nika NK1261 1
-crates/nikaia-compiler/src/bounds_proven.nika NK1261 12
 crates/nikaia-compiler/src/bounds_proven.nika NK1308 1
 crates/nikaia-compiler/src/bounds_proven.nika NK1350 2
 crates/nikaia-compiler/src/bounds_reasons.nika NK1261 48
@@ -44,8 +43,6 @@ crates/nikaia-compiler/src/bounds_rules.nika NK1350 1
 crates/nikaia-compiler/src/bounds_shape.nika NK1261 15
 crates/nikaia-compiler/src/bounds_shape.nika NK1350 1
 crates/nikaia-compiler/src/bounds_walk.nika NK1216 1
-crates/nikaia-compiler/src/bounds_walk.nika NK1261 153
-crates/nikaia-compiler/src/bounds_walk.nika NK1350 18
 crates/nikaia-compiler/src/bounds_walk.nika NK1385 1
 crates/nikaia-compiler/src/buffers.nika NK1261 79
 crates/nikaia-compiler/src/buffers.nika NK1350 38
@@ -55,8 +52,6 @@ crates/nikaia-compiler/src/calls.nika NK1261 1
 crates/nikaia-compiler/src/calls.nika NK1350 2
 crates/nikaia-compiler/src/cargo_json.nika NK1261 1
 crates/nikaia-compiler/src/cargo_json.nika NK1350 2
-crates/nikaia-compiler/src/cexport.nika NK1261 34
-crates/nikaia-compiler/src/cexport.nika NK1350 21
 crates/nikaia-compiler/src/cexport_java.nika NK1261 15
 crates/nikaia-compiler/src/cexport_java.nika NK1350 10
 crates/nikaia-compiler/src/cexport_mirror.nika NK1261 5
@@ -126,7 +121,6 @@ crates/nikaia-compiler/src/check_doors.nika NK1261 9
 crates/nikaia-compiler/src/check_expect.nika NK1261 5
 crates/nikaia-compiler/src/check_exprs.nika NK1261 9
 crates/nikaia-compiler/src/check_exprs.nika NK1350 1
-crates/nikaia-compiler/src/check_extern.nika NK1261 9
 crates/nikaia-compiler/src/check_facts.nika NK1261 15
 crates/nikaia-compiler/src/check_fallible.nika NK1261 8
 crates/nikaia-compiler/src/check_fields.nika NK1261 9
@@ -169,7 +163,6 @@ crates/nikaia-compiler/src/check_overflow.nika NK1261 1
 crates/nikaia-compiler/src/check_overflow.nika NK1350 2
 crates/nikaia-compiler/src/check_parts.nika NK1261 1
 crates/nikaia-compiler/src/check_patterns.nika NK1261 1
-crates/nikaia-compiler/src/check_pauses.nika NK1261 6
 crates/nikaia-compiler/src/check_places.nika NK1261 5
 crates/nikaia-compiler/src/check_program.nika NK1216 1
 crates/nikaia-compiler/src/check_program.nika NK1261 6
@@ -227,7 +220,6 @@ crates/nikaia-compiler/src/dsl.nika NK1350 1
 crates/nikaia-compiler/src/dump.nika NK1261 13
 crates/nikaia-compiler/src/emit_below.nika NK1261 20
 crates/nikaia-compiler/src/emit_below.nika NK1350 1
-crates/nikaia-compiler/src/emit_build.nika NK1261 4
 crates/nikaia-compiler/src/emit_calls.nika NK1261 8
 crates/nikaia-compiler/src/emit_contracts.nika NK1216 1
 crates/nikaia-compiler/src/emit_contracts.nika NK1217 1
@@ -237,8 +229,6 @@ crates/nikaia-compiler/src/emit_core_args.nika NK1350 6
 crates/nikaia-compiler/src/emit_core_below.nika NK1261 15
 crates/nikaia-compiler/src/emit_core_below.nika NK1350 1
 crates/nikaia-compiler/src/emit_core_calls.nika NK1111 1
-crates/nikaia-compiler/src/emit_core_calls.nika NK1261 61
-crates/nikaia-compiler/src/emit_core_calls.nika NK1350 13
 crates/nikaia-compiler/src/emit_core_flow.nika NK1261 8
 crates/nikaia-compiler/src/emit_core_flow.nika NK1350 3
 crates/nikaia-compiler/src/emit_core_leaves.nika NK1111 4
@@ -310,9 +300,7 @@ crates/nikaia-compiler/src/interpreter.nika NK1261 1
 crates/nikaia-compiler/src/keep.nika NK1261 9
 crates/nikaia-compiler/src/keeps.nika NK1261 61
 crates/nikaia-compiler/src/keeps.nika NK1350 9
-crates/nikaia-compiler/src/ledger.nika NK1261 58
-crates/nikaia-compiler/src/ledger.nika NK1350 4
-crates/nikaia-compiler/src/ledger.nika NK1385 1
+crates/nikaia-compiler/src/ledger.nika NK1261 1
 crates/nikaia-compiler/src/ledger_defaults.nika NK1261 6
 crates/nikaia-compiler/src/ledger_items.nika NK1261 8
 crates/nikaia-compiler/src/ledger_items.nika NK1350 1
@@ -364,7 +352,6 @@ crates/nikaia-compiler/src/project_check.nika NK1261 17
 crates/nikaia-compiler/src/project_check.nika NK1350 2
 crates/nikaia-compiler/src/project_drive.nika NK1261 51
 crates/nikaia-compiler/src/project_drive.nika NK1308 74
-crates/nikaia-compiler/src/project_drive.nika NK1350 3
 crates/nikaia-compiler/src/project_features.nika NK1261 25
 crates/nikaia-compiler/src/project_git.nika NK1308 5
 crates/nikaia-compiler/src/project_lower.nika NK1261 5
@@ -398,8 +385,7 @@ crates/nikaia-compiler/src/prover_state.nika NK1350 2
 crates/nikaia-compiler/src/prover_walk.nika NK1216 1
 crates/nikaia-compiler/src/prover_walk.nika NK1261 138
 crates/nikaia-compiler/src/prover_walk.nika NK1350 13
-crates/nikaia-compiler/src/render.nika NK1261 14
-crates/nikaia-compiler/src/render.nika NK1350 1
+crates/nikaia-compiler/src/render.nika NK1261 13
 crates/nikaia-compiler/src/rust.nika NK1261 15
 crates/nikaia-compiler/src/rustc_words.nika NK1261 15
 crates/nikaia-compiler/src/sharing.nika NK1261 67

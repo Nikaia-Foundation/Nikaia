@@ -54,6 +54,10 @@ pub struct Exported {
     pub node: String,
     /// `<package>/<Package>.java`, what `nikaia bind java` writes (D34).
     pub java: String,
+    /// `<package>.js` beside a WebAssembly module, empty for another target (D22).
+    pub js: String,
+    /// `<package>.d.ts`, its types (D22).
+    pub dts: String,
 }
 
 /// `node/binding.gyp`, which builds `nikaia bind node`'s module (D28).
@@ -119,6 +123,8 @@ pub fn export(
         python: made.python,
         node: made.node,
         java: made.java,
+        js: made.js,
+        dts: made.dts,
     }))
 }
 

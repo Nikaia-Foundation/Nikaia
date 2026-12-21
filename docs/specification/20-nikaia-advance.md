@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1797 (Draft)
-**Date:** 2026-12-20
+**Version:** 0.0.1800 (Draft)
+**Date:** 2026-12-21
 
 ---
 
@@ -549,6 +549,8 @@ A Nikaia parser never copies the source text. A grammar picks per rule between t
 
 *Identifiers and keywords are interned symbols.* The parser **interns** an identifier: each distinct spelling is stored once in a shared table, and the parser yields a small `Symbol` handle. Comparing two identifiers is an integer comparison. The table is the caller's: an entry whose grammar interns takes it after its input, `G::file(source; words: table)`, and `table.resolve(sym)` reads a symbol's text after the call; an entry whose result can hold a symbol is refused without it (`NK1330`, ADR-grammar-input-v1).
 
+*A call chooses how its grammar is built.* `words:` is one of the **build options** an entry takes after its input and its values, declared by the compiler and not by the grammar ([ADR-grammar-variants-v1](adr/adr-grammar-variants-v1.md)); a rule may not declare an option of such a name (`NK1410`). `positions:` chooses what an error's position says: `winnow_grammar::Positions::Lines`, the default, names the line and the column; `winnow_grammar::Positions::Offsets` names the byte offset from the start of the input and the column, with the line's text and no line number, and a stream read so counts no newlines. The items are the same either way. A value known only at run time chooses at the call, once: `for v in Vcf::lines(io::Stream::stdin(); positions: p) { … }`. It reaches a `@stream` entry; an entry that parses the whole input refuses it for now (`NK1411`).
+
 *Bulk text is a tethered slice.* String literals, comments, doc text and DSL bodies are not interned. The parser yields **slices** into the original buffer. Whether a slice stays a plain reference or becomes a **tether**, the source buffer moved into an anchor and the slice a plain reference, follows Part I 6.6: transient is a borrow, escaping is a tether. A token that lives and dies inside the scope holding the source text costs nothing. A token that outlives that scope is tethered automatically. An AST handed back to a caller keeps its source alive; the caller's frame keeps the buffer, and no token carries a handle.
 
 **The source text cannot be freed while any token still points into it.** User code does not manage the relationship and meets no error about it. The cost is nothing where a frame outlives the tokens, one count where a task keeps them, and nothing for a token that never escapes.
@@ -863,8 +865,16 @@ Every program may use more than one core: there is one build, and `user-pool` in
 
 ### 11.1. Implicit Pausing and the Scheduler
 The syntax is identical at every number of workers. A function definition carries no `async` keyword.
-* **At one worker:** functions yield on I/O events, cooperatively, on the program's own thread; no worker thread starts.
+* **At one worker:** functions yield on I/O events, cooperatively, on the program's own thread; no worker thread starts for the user's tasks. A stand-in thread (below) may start while a call blocks.
 * **At more than one:** the runtime runs tasks on a pool of worker threads; `user-pool` in the runtime configuration sets their number, and the pool starts at the first spawn that needs it.
+
+**A call that blocks its thread stays a direct call.** A call into the operating system or into C that waits (a file call, a call through `extern`) holds its thread until it returns; it is not a suspension point. While it blocks, the runtime may hand the thread's other ready tasks to a **stand-in thread**, which runs them until the blocked call returns and hands them back at their next suspension point. The rules:
+* At most one thread runs a thread's tasks at a time. The handover happens only at a suspension point or where a blocking call starts, never in the middle of other code.
+* A thread that has a door open (12.2) is never stood in for, and neither is a task driven by a stepper (12.7).
+* A task that called a `thread_bound` foreign function (Part III 15.1) stays on its thread; while that thread blocks, it waits.
+* When the runtime looks, how long a call must block before a stand-in takes over, and whether the stand-in thread is kept for later, belong to the runtime and are not part of the language.
+
+On a target without threads (Part III 17.2), a call that would block is a suspension point instead; the contract says which calls that are on which target (Part III 13.5).
 
 User code is written in direct style: nothing marks where it pauses. The compiler places the suspension points. `await` is not a word of the language, and `async` never marks a function: it starts a task (Part I 8.1.2).
 
@@ -921,7 +931,7 @@ fn main() {
 User code may run on several CPU cores at once, in every program (Part I 1.2). The rules of this chapter keep shared data intact.
 
 
-**A task has a memory budget** ([ADR-327](adr/adr-327.md)). What a task allocates comes from a block of its own, and what a door of a `SharedMut` or the construction of a `Shared` allocates comes from that value's block. The budget counts what the task holds: memory it frees, it can allocate again. A value that can outlive the task - sent on a channel, stored into a shared value outside its door, handed to Rust to own, the task's result - is not in the block: it is counted against the task while the task holds it, and the block is emptied whole when the task ends. From the hand-over it counts against its receiver - the task that takes it from a channel or joins the task that produced it, the shared value it is stored into - and a receiver it does not fit is a full block. A shared value whose block is full is poisoned (Part I 6.3). How large a block is, a strategy of the runtime decides; a package may provide another. Memory a Rust crate or a C library allocates and keeps for itself is in no block.
+**A task has a memory budget** ([ADR-327](adr/adr-327.md)). What a task allocates comes from a block of its own, and what a door of a `SharedMut` or the construction of a `Shared` allocates comes from that value's block. The budget counts what the task holds: memory it frees, it can allocate again. A value that can outlive the task - sent on a channel, stored into a shared value outside its door, handed to Rust to own, the task's result - is not in the block: it is counted against the task while the task holds it, and the block is emptied whole when the task ends. From the hand-over it counts against its receiver - the task that takes it from a channel or joins the task that produced it, the shared value it is stored into - and a receiver it does not fit is a full block. A shared value whose block is full is poisoned (Part I 6.3). How large a block is, a strategy of the runtime decides; a package may provide another. Memory a Rust crate or a C library allocates and keeps for itself is in no block. A program that can start no child task, passes no `admission:` strategy and reads no `std::mem` count counts nothing outside: `main`'s budget covers its block only, and the program pays nothing per allocation for counts it never reads.
 
 **Where a collection lives is known while building** ([ADR-327](adr/adr-327.md) D19): the compiler places it where it is made and tells each call that allocates for it - `push`, `insert`, a map's growth - that place, so what the call makes goes where the collection is. Nothing of the place is kept in the value or read while the program runs; where the build cannot tell, the address answers. An empty collection in the block or the turn, which has no memory of its own yet, points at a static mark of its place, so its first growth still goes there.
 

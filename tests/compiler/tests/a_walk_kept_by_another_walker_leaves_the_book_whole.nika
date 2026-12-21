@@ -1,0 +1,65 @@
+// #4401, ADR-prover-loops-v1 D19: a kept walk is keyed by the walk's
+// version `x` alone, and a walker of another `y` asks other questions. A
+// build that writes `nikaia.proofs` took such a walk and marked asked only
+// what its record named, so the book it wrote dropped the entries this
+// walker asks, and `build --locked --no-cache`, which walks afresh, found no
+// entry for them. The kept walks are made a walker's of another `x.y` here
+// (its line `v` changed, the questions of its record left out): a build that
+// writes the book walks again, and the book stays the same.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// Every kept walk's record as another walker's: its line `v` names `0.0`,
+// and the questions it asked are left out.
+fn other() -> String {
+	return "for f in cache/walks/*/lowered.rs; do awk 'seen && /^a / { next } seen && /^v / { print \"v 0.0\"; next } /^recorded$/ { seen = 1 } { print $0 }' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"; done"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let cache = tmp.join("cache")
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())]
+	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/util.nika",
+		p,
+		"pub fn clamp(x: i64) -> i64 {\n\tif x < 0 {\n\t\treturn 0\n\t}\n\tif x > 2 {\n\t\treturn 2\n\t}\n\treturn x + 0\n}\n\npub fn grow(x: i64) -> i64 {\n\tif x > 0 && x < 1000 {\n\t\treturn x * 2\n\t}\n\treturn 1\n}\n",
+	)
+	// What `util.nika` returns is found for `main.nika` (ADR-prover-found-facts-v1
+	// D4): its questions are asked by the walks the cache keeps, not the checker.
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = clamp(5)\n\tprintln(xs[i])\n\tprintln(grow(i + 1) + 1)\n}\n",
+	)
+	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	println(f"built: {first.code}")
+	process::run("cp", ["p/nikaia.proofs", "first.proofs"]; dir: tmp.path().to_text())
+	process::run("sh", ["-c", other()]; dir: tmp.path().to_text())
+	process::run("rm", ["-rf", "p/target"]; dir: tmp.path().to_text())
+	let warm = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let same = process::run(
+		"cmp",
+		["-s", "first.proofs", "p/nikaia.proofs"]; dir: tmp.path().to_text(),
+	)
+	println(f"built with the other walker's walks kept: {warm.code}, book unchanged: {same.code == 0}")
+	let locked = process::run(
+		nikaia,
+		["build", "--locked", "--no-cache"]; dir: p.path().to_text(),
+		env: env,
+	)
+	println(f"--locked --no-cache: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
+}

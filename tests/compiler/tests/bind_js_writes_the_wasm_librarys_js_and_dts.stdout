@@ -1,0 +1,20 @@
+bind js for the host: exit 1
+the refusal names the setting: true
+bind js: exit 0
+binding: TMP/target/nikaia/c-library/geo_kit.js
+binding: TMP/target/nikaia/c-library/geo_kit.d.ts
+library: TMP/target/nikaia/c-library/geo_kit.wasm
+a header beside the module: false
+geo_kit.js carries the ledger: true
+geo_kit.d.ts carries the ledger: true
+export interface NikaiaError extends Error
+export function load(
+export function init(): void;
+export function shutdown(): void;
+export class Counter
+  constructor();
+  close(): void;
+  free(): void;
+  bump(by: number | bigint): number | bigint;
+  readonly count: number | bigint;
+export function greet(name: string): string;

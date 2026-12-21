@@ -3,10 +3,20 @@ bounds trace 3:
     facts (6 asked; 4 connected of 4 held, 0 evicted by the cap of 256): xs.len() >= 0, 0 <= i, i >= 0, i < xs.len(), xs.len() >= 0, xs.len() <= 1152921504606846976
     rules: none
   read xs[…]: proved
+graph place result pick
+  port out pick: return
+  port out pick: return
+  port in main: call
+  readers: main
 bounds trace main.nika:5:
   goal 0 >= 0 && 0 < xs.len(): open
     facts (5 asked; 3 connected of 3 held, 0 evicted by the cap of 256): xs.len() >= 0, 0 <= i, i < 0 || i >= xs.len(), xs.len() >= 0, xs.len() <= 1152921504606846976
     rules: none
     open part: 0 < xs.len()
   read xs[…]: checked
+graph place result pick
+  port out pick: return
+  port out pick: return
+  port in main: call
+  readers: main
 other.nika:5: the report alone

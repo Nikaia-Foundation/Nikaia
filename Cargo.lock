@@ -331,7 +331,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -450,6 +450,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "host-clock"
+version = "0.1.0"
+
+[[package]]
+name = "host-io"
+version = "0.1.0"
+
+[[package]]
+name = "host-random"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
 ]
 
 [[package]]
@@ -633,6 +648,10 @@ dependencies = [
  "crc32c",
  "file-ring",
  "float-lanes",
+ "getrandom 0.3.4",
+ "host-clock",
+ "host-io",
+ "host-random",
  "joined-borrow",
  "libc",
  "low-bits",
@@ -651,6 +670,7 @@ dependencies = [
  "sha256-ni",
  "shared-bytes",
  "sockets",
+ "stand-in",
  "task-block",
  "tether",
  "text-key",
@@ -666,7 +686,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -892,7 +912,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1099,6 +1119,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stand-in"
+version = "0.1.0"
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1144,7 +1168,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1475,7 +1499,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e904654#e9046545e0d1b778f2503d84361a4cebbd660f2c"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
 dependencies = [
  "paste",
  "winnow-grammar-macros",
@@ -1485,7 +1509,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e904654#e9046545e0d1b778f2503d84361a4cebbd660f2c"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1496,7 +1520,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e904654#e9046545e0d1b778f2503d84361a4cebbd660f2c"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1506,7 +1530,7 @@ dependencies = [
 [[package]]
 name = "winnow-grammar-rt"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=e904654#e9046545e0d1b778f2503d84361a4cebbd660f2c"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=43ff9cd#43ff9cdcd13817af0f193a7543ab8002b4113533"
 dependencies = [
  "ahash",
  "lasso",

@@ -1086,9 +1086,10 @@ pub(crate) fn bundle(_build_time_dir: &Path) -> Result<Bundle, String> {
 
 /// **The bundle `nikaia run` links a program against**
 /// (`comptime_bundle_run_bundle`), found from its record without starting
-/// Cargo while what it was built from is unchanged.
-pub(crate) fn run_bundle() -> Result<Bundle, String> {
-    block_on(moved::comptime_bundle_run_bundle(&BundleHost))
+/// Cargo while what it was built from is unchanged: the counting one, or
+/// the plain one for a program that counts nothing (ADR-327 D9 as amended).
+pub(crate) fn run_bundle(counting: bool) -> Result<Bundle, String> {
+    block_on(moved::comptime_bundle_run_bundle(counting, &BundleHost))
         .map(Bundle::from)
         .map_err(|e| e.split().0.to_text())
 }

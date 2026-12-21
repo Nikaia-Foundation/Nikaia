@@ -1975,6 +1975,15 @@ pub struct FnContract {
 	/// What the entry claims about `sync` (Part II 12.1). `sync` is a word
 	/// this language reserves, so it cannot name the field.
 	pub sync_claim: Sync,
+	/// **The targets on which a `sync = true` does not hold**
+	/// (ADR-blocking-calls-v1 D4, D5): `pauses-on = ["wasm32-unknown"]`, a
+	/// target or a level by its name. Empty for every other entry.
+	pub pauses_on: Vec[String],
+	/// **The build's target, where it is one `pauses_on` names** (D4): the
+	/// entry was read as not `sync` for it, and a refusal says the callee
+	/// pauses on this target (D6). Set where a ledger is made for a build;
+	/// never written into a ledger. Empty everywhere else.
+	pub pauses_here: String,
 	/// What it may fail with: the error types that can leave it (Kap 7.1).
 	pub fails_with: Vec[String],
 	/// **The lambda parameters it fails through** (#2692): `throws =
@@ -2090,7 +2099,9 @@ pub struct FnContract {
 	/// (ADR-threads-v3 D9, Part III 13.5 `reaches`): `"tasks"` (a task, a
 	/// parallel walk or fold), `"timers"`, `"readiness"` (a socket), in
 	/// that order, each a callee's or its own; every part where it calls
-	/// what nobody can see into. Written only where it holds.
+	/// what nobody can see into. And `"counts"`, a read of
+	/// `std::mem::allocations` or `usage`, which keeps the counting
+	/// allocator on (ADR-327 D9 as amended). Written only where it holds.
 	pub reaches: Vec[String],
 	pub threads: Threads,
 	pub views: Vec[Held],
@@ -2165,6 +2176,8 @@ impl FnContract {
 			rust_signature: "",
 			default_body: false,
 			sync_claim: Sync::No,
+			pauses_on: [],
+			pauses_here: "",
 			fails_with: [],
 			throws_from: [],
 			touches: [],
