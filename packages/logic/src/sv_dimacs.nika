@@ -159,12 +159,28 @@ pub fn sv_dimacs_line_limited(
 	steps: i64,
 	stats: bool,
 ) -> String sync {
+	return sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, stats)
+}
+
+/// `sv_dimacs_line_limited` with learned-clause minimization on or off
+/// (`minimize`, #4436).
+pub fn sv_dimacs_line_set(
+	source: String,
+	budget: i64,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	steps: i64,
+	minimize: bool,
+	stats: bool,
+) -> String sync {
 	let query = match sv_dimacs_read(source) {
 		SvDimacsRead::Query(q) => q,
 		SvDimacsRead::Failed(why) => return f"malformed ({why})",
 	}
 	let mut s = sv_sat_xor_tuned(query, max_rows, gather, concat) ?? return "unknown (overflow)"
 	s.book.log.limit = steps
+	s.minimize = minimize
 	let answer = s.solve(budget)
 	let mut out = match answer {
 		SvSatAnswer::Sat => {
@@ -182,7 +198,7 @@ pub fn sv_dimacs_line_limited(
 		let a = s.stats
 		let g = s.gauss.stats
 		out = out
-			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}"
+			+ f"\nstats: decisions {a.decisions}, propagations {a.propagations}, conflicts {a.conflicts}, restarts {a.restarts}, reductions {a.reductions}; xor: gathered {g.gathered}, eliminated {g.eliminated}, dense rows {g.dense}, plain rows {g.plain}, pivots {g.pivots}, row additions {g.row_ops}, implied {g.propagations}, conflicts {g.conflicts}; log steps {s.book.log.steps.len()}; learned {a.learned}, learned literals {a.learned_lits}, minimized literals {a.minimized}"
 		if g.switched_off > 0 {
 			out = out
 				+ f"; xor switched off: {g.switched_off} of {s.xor_dense_components()} dense components, {g.checks} checks, {g.hits} propagated or conflicted"

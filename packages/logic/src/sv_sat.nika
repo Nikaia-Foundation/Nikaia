@@ -53,6 +53,10 @@ pub struct SvSatStats {
 	restarts: i64,
 	reductions: i64,
 	compactions: i64,
+	/// The literals of the clauses analysis learned, after minimization,
+	/// and those minimization took out (#4436).
+	learned_lits: i64,
+	minimized: i64,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -115,6 +119,9 @@ pub struct SvSat {
 	place: Vec[i64],
 	phase: Vec[bool],
 	seen: Vec[bool],
+	/// Per variable: a minimization walk found its literal not implied by
+	/// the clause being learned (#4436); cleared after each analysis.
+	poison: Vec[bool],
 	next_reduce: i64,
 	/// The XOR constraints and their Gauss-Jordan matrices
 	/// (`sv_xor.nika`, ADR-solver-xor-v1); empty without XORs.
@@ -122,6 +129,12 @@ pub struct SvSat {
 	/// The pseudo-Boolean constraints (`sv_pb.nika`, #4075); empty
 	/// without them.
 	pub pb: SvPb,
+}
+
+/// How many reasons deep a minimization walk goes before it keeps the
+/// literal (kissat's `minimizedepth`).
+fn sv_sat_minimize_depth() -> i64 {
+	return 1000
 }
 
 /// The variable of literal `l`.
@@ -181,6 +194,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			restarts: 0,
 			reductions: 0,
 			compactions: 0,
+			learned_lits: 0,
+			minimized: 0,
 		},
 		refuted: false,
 		reduce_first: 2000,
@@ -206,6 +221,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		place: [],
 		phase: [],
 		seen: [],
+		poison: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
 		pb: sv_pb(),
@@ -224,6 +240,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.place.push(-1)
 		s.phase.push(false)
 		s.seen.push(false)
+		s.poison.push(false)
 		s.pb.pos.push(0)
 		s.heap_insert(v)
 		v += 1
@@ -595,11 +612,13 @@ impl SvSat {
 			resolving = true
 		}
 		lits[0] = p ^ 1
-		// Minimization (MiniSat's recursive form, #4075 r4): a literal whose
-		// reason clause has only literals of the clause, of level zero or
-		// themselves so implied leaves the clause; each such variable's
+		// Minimization (MiniSat's recursive form, #4075 r4, #4436): a literal
+		// whose reason clause has only literals of the clause, of level zero
+		// or themselves so implied leaves the clause; each such variable's
 		// reason joins the hints before the chain, in trail order, which
-		// makes its literal false there as the trail did.
+		// makes its literal false there as the trail did. A variable a walk
+		// found implied stays marked `seen` (removable), one it found not
+		// implied is marked `poison`: later walks stop at either at once.
 		let mut levels_seen: i64 = 0
 		let mut i = 1
 		while i < lits.len() {
@@ -607,6 +626,7 @@ impl SvSat {
 			i += 1
 		}
 		let mut removed: Vec[i64] = []
+		let mut poisoned: Vec[i64] = []
 		let mut kept: Vec[u32] = [lits[0]]
 		i = 1
 		while i < lits.len() {
@@ -614,15 +634,20 @@ impl SvSat {
 			i += 1
 			if !self.minimize
 				|| self.reason[sv_sat_var(q)] < 0
-				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed) {
+				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed, poisoned) {
 				kept.push(q)
 			} else {
 				removed.push(sv_sat_var(q))
 			}
 		}
+		for v in poisoned {
+			self.poison[v] = false
+		}
+		self.stats.minimized += lits.len() - kept.len()
 		if kept.len() < lits.len() {
 			lits = kept
 		}
+		self.stats.learned_lits += lits.len()
 		// The hints: the level-zero units, the removed variables' reasons
 		// in trail order, the chain's reasons in trail order, the conflict.
 		let mut hints: Vec[u32] = []
@@ -668,27 +693,33 @@ impl SvSat {
 
 	/// Whether the clause's literal of variable `v`, implied by a clause, is
 	/// implied by the clause's other literals (marked `seen`) and level
-	/// zero alone: a walk of its reasons that meets only marked variables,
-	/// level-zero ones (into `zero`, marked) and variables implied by a
-	/// clause at a level the clause has (`levels`, one bit per level modulo
-	/// 63) below the current one. Each variable the walk passes joins `removed`, marked, once it
-	/// succeeds; where it fails, its marks are taken back.
+	/// zero alone: a depth-first walk of its reasons that meets only marked
+	/// variables, level-zero ones (into `zero`, marked) and variables
+	/// implied by a clause at a level the clause has (`levels`, one bit per
+	/// level modulo 63) below the current one, at most
+	/// `sv_sat_minimize_depth()` reasons deep. Each variable whose reasons
+	/// the walk found all implied joins `removed`, marked `seen`; where it
+	/// fails, the variables on its path are marked `poison` (into
+	/// `poisoned`), and a later walk that meets one fails at once.
 	fn redundant(
 		ref mut self,
 		v: i64,
 		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
+		mut poisoned: Vec[i64],
 	) -> bool {
 		let current = self.decision_level()
-		let mut stack: Vec[i64] = [v]
-		let mut added: Vec[i64] = []
-		while stack.len() > 0 {
-			let u = stack[stack.len() - 1]
-			stack.truncate(stack.len() - 1)
+		// The path: each variable and the next literal of its reason to look at.
+		let mut path: Vec[i64] = [v]
+		let mut next: Vec[i64] = [0]
+		while path.len() > 0 {
+			let top = path.len() - 1
+			let u = path[top]
 			let c = self.reason[u]
 			let size = self.arena[c] as i64
-			let mut k = 0
+			let mut k = next[top]
+			let mut deeper = -1
 			while k < size {
 				let w = sv_sat_var(self.arena[c + 3 + k])
 				k += 1
@@ -700,20 +731,35 @@ impl SvSat {
 					zero.push(w)
 					continue
 				}
-				if self.reason[w] < 0
+				if self.poison[w]
+					|| self.reason[w] < 0
 					|| self.level[w] >= current
-					|| (levels & (1 << (self.level[w] % 63))) == 0 {
-					for a in added {
-						self.seen[a] = false
+					|| (levels & (1 << (self.level[w] % 63))) == 0
+					|| path.len() >= sv_sat_minimize_depth() {
+					for a in path {
+						if !self.poison[a] {
+							self.poison[a] = true
+							poisoned.push(a)
+						}
 					}
 					return false
 				}
-				self.seen[w] = true
-				stack.push(w)
-				added.push(w)
+				deeper = w
+				break
+			}
+			if deeper >= 0 {
+				next[top] = k
+				path.push(deeper)
+				next.push(0)
+			} else {
+				path.truncate(top)
+				next.truncate(top)
+				if u != v {
+					self.seen[u] = true
+					removed.push(u)
+				}
 			}
 		}
-		removed.extend(added)
 		return true
 	}
 
