@@ -606,8 +606,8 @@ const OUT_WHOLE: usize = 1 << 20;
 
 thread_local! {
     /// This thread's buffer. Its memory is taken at the first print.
-    static MINE: Mine = const {
-        Mine {
+    static MINE: crate::rt::Kept<Mine> = const {
+        crate::rt::kept(Mine {
             buf: std::cell::RefCell::new(Buf {
                 bytes: Room {
                     mem: Vec::new(),
@@ -623,7 +623,7 @@ thread_local! {
             nested: std::cell::Cell::new(false),
             staged: std::cell::RefCell::new(Vec::new()),
             thrown: std::cell::Cell::new(None),
-        }
+        })
     };
 }
 

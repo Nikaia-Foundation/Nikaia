@@ -466,7 +466,8 @@ impl Crashed {
 thread_local! {
     /// **Where the last panic on this thread happened**, as the hook named it:
     /// the catch at the task's edge has the payload and not the location.
-    static SITE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static SITE: crate::rt::Kept<std::cell::RefCell<String>> =
+        const { crate::rt::kept(std::cell::RefCell::new(String::new())) };
 }
 
 /// The hook's half of [`Crashed::site`]: where a task's panic happened.
@@ -2765,6 +2766,27 @@ fn one_user_thread() -> bool {
     crate::rt::handle().cores() <= 1
 }
 
+/// **A body of [`on_pool`] or [`on_pool_lent`] handed to the pool's threads**
+/// (ADR-platform-layer-v1: the thread start is a platform primitive, no
+/// decision in it).
+#[cfg(not(kani))]
+#[inline(always)]
+fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
+    rayon::spawn(job)
+}
+
+/// **Run on the harness's thread under `cfg(kani)`** (ADR-proof-kani-v1 D4
+/// amendment 5): Kani starts no OS thread, and rayon's spawn reaches a
+/// `catch_unwind` kani-compiler 0.68 cannot compile. With no pool installed
+/// there is one user thread and [`on_pool`] runs its body in place before
+/// it gets here; the job runs here all the same, its value landed before
+/// the caller polls.
+#[cfg(kani)]
+#[inline(always)]
+fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
+    job()
+}
+
 /// How many bodies of [`on_pool`] and [`on_pool_lent`] are queued or running
 /// and have not yet handed their value over: work the executor's park must
 /// wait for on the bell, since no I/O and no task of its own stands for it.
@@ -2822,7 +2844,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
     let budget = task_block::budget_of_running();
     let theirs = landing.clone();
     let flight = InFlight::started();
-    rayon::spawn(move || {
+    spawn_on_pool(move || {
         let value = pooled(budget, body);
         let waker = {
             let mut held = locked(&theirs);
@@ -2946,7 +2968,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
     let budget = task_block::budget_of_running();
     let theirs = lent.clone();
     let flight = InFlight::started();
-    rayon::spawn(move || {
+    spawn_on_pool(move || {
         let value = pooled(budget, body);
         let waker = {
             let mut held = locked(&theirs.landing);

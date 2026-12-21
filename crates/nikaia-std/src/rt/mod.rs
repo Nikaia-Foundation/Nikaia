@@ -310,12 +310,19 @@ pub fn install_io() {
 
 /// The pool for user tasks, at a `user-pool` above 1 (ADR-threads-v3 D2).
 /// Without it every task runs on the program's own thread (D6).
+#[cfg(not(kani))]
 pub fn install_pool() {
     let _ = POOL.set(Installed {
         start: pool::Pool::start,
         may_run_on,
     });
 }
+
+/// **No pool under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 5, the
+/// platform layer's `cfg(kani)` arm): Kani starts no OS thread, so every task
+/// is polled on the harness's thread, as without the pool (ADR-threads-v3 D6).
+#[cfg(kani)]
+pub fn install_pool() {}
 
 /// The threads the process may run on (`available_parallelism` counts its
 /// CPU affinity and quota), asked only where the pool is installed.
@@ -455,6 +462,29 @@ pub fn caught<T>(body: impl FnOnce() -> T) -> std::thread::Result<T> {
 #[inline(always)]
 pub fn caught<T>(body: impl FnOnce() -> T) -> std::thread::Result<T> {
     Ok(body())
+}
+
+/// **A `thread_local!`'s value, with no destructor under `cfg(kani)`**
+/// (ADR-proof-kani-v1 D4 amendment): Kani cannot compile the registration
+/// of a thread-local's destructor (it reaches `catch_unwind`), and a harness
+/// never ends its thread. Without `cfg(kani)` it is the value itself (D1).
+#[cfg(not(kani))]
+pub(crate) type Kept<T> = T;
+/// The `cfg(kani)` arm of [`Kept`].
+#[cfg(kani)]
+pub(crate) type Kept<T> = std::mem::ManuallyDrop<T>;
+
+/// **`value` as a thread-local keeps it** ([`Kept`]).
+#[cfg(not(kani))]
+#[inline(always)]
+pub(crate) const fn kept<T>(value: T) -> Kept<T> {
+    value
+}
+/// The `cfg(kani)` arm of [`kept`].
+#[cfg(kani)]
+#[inline(always)]
+pub(crate) const fn kept<T>(value: T) -> Kept<T> {
+    std::mem::ManuallyDrop::new(value)
 }
 
 /// **`main`'s body, and standard output emptied when a panic leaves it**

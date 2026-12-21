@@ -325,7 +325,8 @@ thread_local! {
     /// the last place free; the task's [`Frame`] takes them over where it
     /// starts, and a start that ends without it gives them back
     /// ([`release_reserved`]).
-    static RESERVED: RefCell<Vec<Gate>> = const { RefCell::new(Vec::new()) };
+    static RESERVED: crate::rt::Kept<RefCell<Vec<Gate>>> =
+        const { crate::rt::kept(RefCell::new(Vec::new())) };
 }
 
 /// **A start ended**: the places reserved on this thread that its task did
@@ -715,7 +716,8 @@ pub struct Frame {
 }
 
 thread_local! {
-    static CURRENT: RefCell<Option<Arc<Frame>>> = const { RefCell::new(None) };
+    static CURRENT: crate::rt::Kept<RefCell<Option<Arc<Frame>>>> =
+        const { crate::rt::kept(RefCell::new(None)) };
 }
 
 impl Frame {

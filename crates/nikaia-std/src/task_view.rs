@@ -299,7 +299,9 @@ fn dump(view: &View) -> String {
 }
 
 /// **The thread `SIGQUIT` wakes** (D4, D5): it writes the dump to the file
-/// and names the file on standard error; the program runs on.
+/// and names the file on standard error; the program runs on. Not under
+/// `cfg(kani)`, which starts no OS thread (ADR-proof-kani-v1 D4 amendment 5).
+#[cfg(not(kani))]
 fn listen() {
     let Ok(quit) = quit_signal::Quit::install() else {
         return;
@@ -327,3 +329,7 @@ fn listen() {
             }
         });
 }
+
+/// **No `SIGQUIT` thread under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 5).
+#[cfg(kani)]
+fn listen() {}
