@@ -12,27 +12,28 @@
 use std::io
 use std::collections
 
-// The two-bit codes of the section whose header starts with `THREE`.
+// The two-bit codes of the lines after the header `>THREE`, found with one
+// search, to the end of the input.
 fn section_three(input: String) -> Vec[u64] sync {
 	let mut codes: Vec[u64] = []
-	for section in input.split(">") {
-		if section.starts_with("THREE") {
-			for line in section.lines().skip(1) {
-				for b in line.bytes {
-					codes.push(((b >> 1) & 3) as u64)
-				}
-			}
-		}
+	let header = input.find(">THREE") ?? return codes
+	let rest = input.after(header.end)
+	let end = rest.find("\n") ?? return codes
+	for line in rest.after(end.end).lines() {
+		codes.extend(line.bytes.iter().map(fn (b) { ((b >> 1) & 3) as u64 }))
 	}
 	return codes
 }
 
-// Every fragment of length `k`, by its code, and how often it occurs.
+// Every fragment of length `k`, by its code, and how often it occurs. The map
+// holds room ahead for every key it can meet, at most `4^k` codes and one per
+// position, so it never grows while it counts.
 fn count(codes: Vec[u64], k: i64) -> collections::HashMap[u64, i64] sync {
-	let mut counts: collections::HashMap[u64, i64] = collections::HashMap()
 	if k < 1 || codes.len() < k {
-		return counts
+		return collections::HashMap()
 	}
+	let room = (codes.len() - k + 1).min(1 << (2 * k))
+	let mut counts: collections::HashMap[u64, i64] = collections::HashMap(capacity: room)
 	let mask: u64 = (1 << (2 * k as u64)) - 1
 	let mut key: u64 = 0
 	for i in 0..<k - 1 {
