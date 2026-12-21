@@ -82,6 +82,10 @@ pub struct EmitState {
 	pub structs: collections::BTreeSet[String],
 	/// The structs the files beside it declare, by name.
 	pub structs_beside: collections::BTreeSet[String],
+	/// **The hidden field of each type parameter no field names** (#3723):
+	/// by struct name, the field and the parameter it holds
+	/// (`emit_tables_phantoms`).
+	pub phantoms: collections::BTreeMap[String, Vec[(String, String)]],
 	/// The prelude type names the package declares itself, `Result` or
 	/// `Option` (#1846): those are spelt by their path below.
 	pub prelude_taken: collections::BTreeSet[String],
