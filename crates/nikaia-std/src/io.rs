@@ -602,7 +602,14 @@ const KEPT: u8 = 8;
 
 /// How much a buffer holds before it is emptied (D5.1: not part of the
 /// contract).
+#[cfg(not(kani))]
 const OUT_SIZE: usize = 65536;
+
+/// The `cfg(kani)` arm of [`OUT_SIZE`] (ADR-proof-kani-v1 D4 amendment 7):
+/// CBMC's simplifier overflows its stack on the copy that grows a 64 KiB
+/// buffer, and no contract names the size.
+#[cfg(kani)]
+const OUT_SIZE: usize = 1024;
 
 /// A piece of a call this long is not copied: it goes out with the buffer in
 /// one `writev` (D5.1).
@@ -792,7 +799,7 @@ fn fd_let_go(id: usize) {
 /// pipe write of more than 4096 bytes is not atomic). `holder` is the buffer
 /// whose unit writes through (D5.2, D5.3): the others wait for its end.
 struct Fd {
-    file: Option<std::fs::File>,
+    file: Option<Descriptor>,
     holder: usize,
 }
 
@@ -815,32 +822,95 @@ fn fd(id: usize) -> std::sync::MutexGuard<'static, Fd> {
     fd
 }
 
+/// What [`Fd`] writes to: standard output's descriptor as a file of its own.
+#[cfg(not(kani))]
+type Descriptor = std::fs::File;
+
+/// The `cfg(kani)` arm of [`Descriptor`] (ADR-proof-kani-v1 D4 amendment 7,
+/// ADR-platform-layer-v1): Kani models neither `fcntl` nor `write`, so the
+/// descriptor copy and the write are one primitive whose result is
+/// arbitrary.
+#[cfg(kani)]
+type Descriptor = KaniOut;
+
+/// **Standard output's descriptor taken** (a platform call,
+/// ADR-platform-layer-v1): Rust's own buffer is emptied first, so what
+/// `std`'s Rust wrote with `print!` keeps its place, then the descriptor is
+/// copied.
+#[cfg(not(kani))]
+fn descriptor_taken() -> std::io::Result<Descriptor> {
+    let out = std::io::stdout();
+    let _ = std::io::Write::flush(&mut out.lock());
+    stdout_file(&out)
+}
+
+/// The `cfg(kani)` arm of [`descriptor_taken`] (ADR-proof-kani-v1 D4
+/// amendment 7): the copy and the write are one primitive, so the copy is
+/// taken here and whether it works shows at each write, whose result is
+/// arbitrary ([`KaniOut`]). Rust's own handle is not reached: Kani unwinds
+/// its lazy start and its lock.
+#[cfg(kani)]
+fn descriptor_taken() -> std::io::Result<Descriptor> {
+    Ok(KaniOut)
+}
+
 /// Standard output's descriptor, as a file of its own (a platform call,
 /// ADR-platform-layer-v1).
-#[cfg(unix)]
+#[cfg(all(unix, not(kani)))]
 fn stdout_file(out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
     use std::os::fd::AsFd;
     Ok(std::fs::File::from(out.as_fd().try_clone_to_owned()?))
 }
 
 /// No descriptor off Unix: the target offers none (ADR-284 D25).
-#[cfg(not(unix))]
+#[cfg(all(not(unix), not(kani)))]
 fn stdout_file(_out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// **Standard output under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 7):
+/// each write takes all of the bytes, a part of them (any count up to the
+/// length, 0 among them) or fails with an `io::Error`; the caller's handling
+/// of each is checked, none is assumed away.
+#[cfg(kani)]
+struct KaniOut;
+
+#[cfg(kani)]
+impl KaniOut {
+    /// A write's arbitrary result for `len` bytes.
+    fn written(len: usize) -> std::io::Result<usize> {
+        if kani::any() {
+            return Err(std::io::ErrorKind::Other.into());
+        }
+        let n: usize = kani::any();
+        kani::assume(n <= len);
+        Ok(n)
+    }
+}
+
+#[cfg(kani)]
+impl std::io::Write for KaniOut {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        KaniOut::written(data.len())
+    }
+
+    fn write_vectored(&mut self, pieces: &[std::io::IoSlice<'_>]) -> std::io::Result<usize> {
+        KaniOut::written(pieces.iter().map(|piece| piece.len()).sum())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl Fd {
     /// The descriptor, taken at the first write; `Auto` decided then (D1).
     /// A target without descriptors (`wasm32-unknown-unknown`) has none to
     /// take: `Unsupported`.
-    fn file(&mut self) -> std::io::Result<&mut std::fs::File> {
+    fn file(&mut self) -> std::io::Result<&mut Descriptor> {
         if self.file.is_none() {
-            let out = std::io::stdout();
             by_line();
-            // Rust's own buffer is emptied first, so what `std`'s Rust wrote
-            // with `print!` keeps its place.
-            let _ = std::io::Write::flush(&mut out.lock());
-            self.file = Some(stdout_file(&out)?);
+            self.file = Some(descriptor_taken()?);
         }
         match self.file.as_mut() {
             Some(file) => Ok(file),
@@ -895,14 +965,25 @@ fn by_line() -> bool {
 #[cold]
 #[inline(never)]
 fn by_line_decided() -> bool {
-    use std::io::IsTerminal;
-    let line = crate::runtime::line_buffered(
-        &crate::runtime::Buffering::Auto,
-        std::io::stdout().is_terminal(),
-    );
+    let line = crate::runtime::line_buffered(&crate::runtime::Buffering::Auto, stdout_terminal());
     let mode = if line { LINE } else { BLOCK };
     MODE.set_if(AUTO, mode);
     MODE.get() == LINE
+}
+
+/// Whether standard output is a terminal (a platform call,
+/// ADR-platform-layer-v1).
+#[cfg(not(kani))]
+fn stdout_terminal() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal()
+}
+
+/// The `cfg(kani)` arm of [`stdout_terminal`] (ADR-proof-kani-v1 D4
+/// amendment 7): Kani models no `isatty`, so both answers are checked.
+#[cfg(kani)]
+fn stdout_terminal() -> bool {
+    kani::any()
 }
 
 impl Buf {
