@@ -1,0 +1,11 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 4 more than the census in 304 files counted
+  crates/nikaia-compiler/src/parse_numbers.nika NK1350: 1, the census says 0
+    crates/nikaia-compiler/src/parse_numbers.nika:343  NK1350  This `.clone()` is the last use of `widest`: it copies `widest` only to drop it.
+  tests/compiler/tests/a_let_of_a_choice_between_places_lends_them.nika NK1261: 1, the census says 0
+    tests/compiler/tests/a_let_of_a_choice_between_places_lends_them.nika:36  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  tests/compiler/tests/view_field_takes_owned_nullable.nika NK1261: 2, the census says 0
+    tests/compiler/tests/view_field_takes_owned_nullable.nika:17  NK1261  `ref` is redundant here: a field written `ref String?` says what `String?` already says.
+    tests/compiler/tests/view_field_takes_owned_nullable.nika:23  NK1261  `ref` is redundant here: a field written `ref String?` says what `String?` already says.
+fix each new warning; never add it to the census
