@@ -398,6 +398,9 @@ pub fn sysroot_package_assemble(
 	// **What an `impl Hash`'s `hash` feeds** (ADR-010 D12), as the prelude
 	// has it: a tools file's `mut into: Hasher` names it bare (#2007).
 	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Hasher;\n")
+	// **How `Ord`'s `compare` answers** (ADR-traits-order-v1 D1), as the
+	// prelude has it: a package file's `-> Ordering` names it bare.
+	rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::prelude::Ordering;\n")
 	// **How a false `assert` prints its operands** (ADR-269 D2): the lowering
 	// writes `.shown()` on each, and a dependency's index (`lowered/<name>/`,
 	// #2020) has no `lib.rs` module around it that brings the traits.

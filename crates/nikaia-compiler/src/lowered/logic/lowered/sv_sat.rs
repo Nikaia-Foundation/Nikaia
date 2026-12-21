@@ -21,6 +21,9 @@ pub struct SvSatStats {
     pub(crate) learned_lits: i64,
     pub(crate) minimized: i64,
     pub(crate) breaks: i64,
+    pub(crate) defined: i64,
+    pub(crate) replaced: i64,
+    pub(crate) added: i64,
     pub(crate) mode_switches: i64,
     pub(crate) stable_restarts: i64,
     pub(crate) rephases: i64,
@@ -124,7 +127,7 @@ pub(crate) fn sv_luby(i: i64) -> i64 {
 pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![], elim: None, eliminations: 0 }) }
 
 pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
-    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, breaks: 0, mode_switches: 0, stable_restarts: 0, rephases: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, minimize: true, stable: false, restart_int: 1, restart_margin: 10, ema_fast: 33, ema_slow: 100000, reluctant_int: 1024, reluctant_limit: 1048576, mode_init: 1000, rephase_int: 1000, glue_fast: 0, glue_slow: 0, glue_count: 0, mode_ticks: 0, mode_limit: 0, next_rephase: 0, arena: vec![], wasted: 0, learnts: vec![], watches: vec![], binaries: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], target: vec![], best: vec![], target_len: 0, best_len: 0, seen: vec![], poison: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };
+    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, breaks: 0, mode_switches: 0, stable_restarts: 0, rephases: 0, defined: 0, replaced: 0, added: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, minimize: true, stable: false, restart_int: 1, restart_margin: 10, ema_fast: 33, ema_slow: 100000, reluctant_int: 1024, reluctant_limit: 1048576, mode_init: 1000, rephase_int: 1000, glue_fast: 0, glue_slow: 0, glue_count: 0, mode_ticks: 0, mode_limit: 0, next_rephase: 0, arena: vec![], wasted: 0, learnts: vec![], watches: vec![], binaries: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], target: vec![], best: vec![], target_len: 0, best_len: 0, seen: vec![], poison: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };
     let mut v: u32 = 0u32;
     while v < vars {
         s.watches.push(vec![]);
@@ -1129,7 +1132,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut s = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", &random, &mut s, 100000);
-    let expected = vec!["random 3-SAT, 150 variables, 600 clauses: sat", "  work: decisions 256, propagations 6555, conflicts 211, learned 211, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0", "  model: 600 of 600 clauses true"];
+    let expected = vec!["random 3-SAT, 150 variables, 600 clauses: sat", "  work: decisions 320, propagations 7421, conflicts 241, learned 241, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0", "  model: 600 of 600 clauses true"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -1139,10 +1142,10 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let made = sv_sat_of(&six);
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut small = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-    small.reduce_first = 40;
-    small.reduce_step = 20;
+    small.reduce_first = 20;
+    small.reduce_step = 10;
     let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", &six, &mut small, 1000000);
-    let expected = vec!["pigeonhole 6-into-5, reduced and compacted: unsat", "  work: decisions 892, propagations 3403, conflicts 215, learned 239, deleted 119, restarts 80, reductions 3, compactions 1, mode switches 0, stable restarts 0, rephases 0", "  log: 439 steps, longest hint chain 24", "  sv_check: accepted (439 steps)"];
+    let expected = vec!["pigeonhole 6-into-5, reduced and compacted: unsat", "  work: decisions 277, propagations 2405, conflicts 207, learned 230, deleted 148, restarts 5, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0", "  log: 459 steps, longest hint chain 22", "  sv_check: accepted (459 steps)"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -1180,7 +1183,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut s = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", &seven, &mut s, 50);
-    let expected = vec!["pigeonhole 7-into-6 within 50 conflicts: unknown", "  work: decisions 84, propagations 598, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0"];
+    let expected = vec!["pigeonhole 7-into-6 within 50 conflicts: unknown", "  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

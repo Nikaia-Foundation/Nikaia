@@ -12,6 +12,7 @@ pub enum SvEntry {
     Clause(Vec<u32>),
     Bound(SvBound),
     Xor(Vec<u32>, bool),
+    Poly(SvPoly, bigint::BigInt),
     Gone,
 }
 
@@ -114,7 +115,161 @@ impl SvReplay {
                 self.add_clause(lits.copy_owned())
             },
             SvStep::EufClause(lits) => self.euf_clause(query, lits),
+            SvStep::Define(atom, flat, hints) => { let atom = *atom; self.define(atom, flat, hints) },
+            SvStep::PolyClause(id) => {
+                let id = *id;
+                let at = id as i64;
+                if at >= self.entries.len() as i64 { return format!("entry {} does not exist", id); }
+                let c = match unsafe { nikaia_std::proven::read(&self.entries, (at) as usize) } {
+                    SvEntry::Clause(c) => c.copy_owned(),
+                    _ => return format!("entry {} is no clause", id),
+                };
+                self.entries.push(SvEntry::Poly(sv_poly_clause(&c), bigint::BigInt::of(0)));
+                String::from("")
+            },
+            SvStep::PolySum(ids, ks) => self.poly_sum(ids, ks),
+            SvStep::PolyMul(id, q) => {
+                let id = *id;
+                let (p, m) = match self.poly_of(id) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", id) };
+                if sv_poly_atoms(q) > self.atoms.len() as i64 { return String::from("the factor names an atom that does not exist"); }
+                self.add_poly(sv_poly_mul(&p, q), m)
+            },
+            SvStep::PolyMod(id, m) => {
+                let id = *id;
+                let (p, had) = match self.poly_of(id) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", id) };
+                if m.sign() <= 0 { return format!("modulus {} is not positive", m.to_text()); }
+                let rest = match had.rem(m) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no modulus") };
+                if rest.sign() != 0 { return format!("modulus {} does not divide {}", m.to_text(), had.to_text()); }
+                self.add_poly(p, m.clone())
+            },
+            SvStep::PolyExtend(v, q) => { let v = *v; self.poly_extend(v, q) },
+            SvStep::PolyLemma(lits, id) => { let id = *id; self.poly_lemma(lits, id) },
         }
+    }
+    pub(crate) fn poly_of(&self, id: u32) -> Option<(SvPoly, bigint::BigInt)> {
+        if (id as i64) >= self.entries.len() as i64 { return None; }
+        match unsafe { nikaia_std::proven::read(&self.entries, (id as i64) as usize) } {
+            SvEntry::Poly(p, m) => Some((p.clone(), m.clone())),
+            _ => None,
+        }
+    }
+    pub(crate) fn add_poly(&mut self, p: SvPoly, m: bigint::BigInt) -> String {
+        let kept = if m.sign() == 0 { p } else { sv_poly_mod(&p, &m) };
+        self.entries.push(SvEntry::Poly(kept, m));
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn poly_sum(&mut self, ids: &[u32], ks: &[bigint::BigInt]) -> String {
+        if (ids.len() as i64) != ks.len() as i64 || ids.is_empty() { return format!("{} multipliers for {} entries", ks.len() as i64, ids.len() as i64); }
+        let mut monos: Vec<Vec<u32>> = vec![];
+        let mut coefs: Vec<bigint::BigInt> = vec![];
+        let mut m = bigint::BigInt::of(0);
+        let mut i: i64 = 0;
+        while ((i) as usize) < ids.len() {
+            let (p, pm) = match self.poly_of(*unsafe { nikaia_std::proven::read(&ids, (i) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", *unsafe { nikaia_std::proven::read(&ids, (i) as usize) }) };
+            if (*unsafe { nikaia_std::proven::read(&ks, (i) as usize) }).sign() != 0 {
+                let mut j: i64 = 0;
+                while ((j) as usize) < p.monos.len() {
+                    monos.push((*unsafe { nikaia_std::proven::read(&p.monos, (j) as usize) }).copy_owned());
+                    coefs.push((*(&p.coefs[(j) as usize])).mul(unsafe { nikaia_std::proven::read(&ks, (i) as usize) }));
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                }
+                m = m.gcd(&pm);
+            }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        self.add_poly(sv_poly_of(&monos, &coefs), m)
+    }
+    pub(crate) fn poly_extend(&mut self, v: u32, q: &SvPoly) -> String {
+        let n = self.atoms.len() as i64;
+        if (v as i64) != n { return format!("atom {} is not fresh: the next atom is {}", v, n); }
+        if sv_poly_atoms(q) > n { return String::from("the definition names an atom that does not exist"); }
+        if !sv_poly_same(&sv_poly_mul(q, q), q) { return String::from("the definition times itself is not itself, so it is not 0/1"); }
+        self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
+        let p = sv_poly_add(&sv_poly_atom(v), &bigint::BigInt::of(-1), q);
+        self.add_poly(p, bigint::BigInt::of(0))
+    }
+    #[inline(always)]
+    pub(crate) fn poly_lemma(&mut self, lits: &[u32], id: u32) -> String {
+        let why = self.lits_known(lits);
+        if why != "" { return why; }
+        let (p, m) = match self.poly_of(id) { Some(__nikaia_value) => __nikaia_value, None => return format!("entry {} is no polynomial", id) };
+        let mut value: Vec<i64> = vec![];
+        while (value.len() as i64) < self.atoms.len() as i64 { value.push(0); }
+        for l in lits.iter() {
+            let l = *l;
+            let a = (l / 2u32) as i64;
+            let v: i64 = if l % 2u32 == 0u32 { -1 } else { 1 };
+            if *(&value[nikaia_std::index::at(a)]) == unsafe { nikaia_std::proven::neg::<i64>(v) } { return self.add_clause(lits.copy_owned()); }
+            { let __nikaia_stored = v; unsafe { nikaia_std::proven::write(&mut value, (a) as usize, __nikaia_stored) }; }
+        }
+        let rest = sv_poly_put(&p, &value);
+        let mut g = m.clone();
+        let mut c = bigint::BigInt::of(0);
+        let mut i: i64 = 0;
+        while ((i) as usize) < rest.monos.len() {
+            if (*unsafe { nikaia_std::proven::read(&rest.monos, (i) as usize) }).is_empty() { c = (*unsafe { nikaia_std::proven::read(&rest.coefs, (i) as usize) }).clone(); } else { g = g.gcd(unsafe { nikaia_std::proven::read(&rest.coefs, (i) as usize) }); }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        let left = if g.sign() == 0 { c.clone() } else { nikaia_std::index::or(c.rem(&g), || c.clone().into()) };
+        if left.sign() == 0 {
+            let text = c.to_text();
+            return format!("the constant left, {}, is a multiple of {}: no contradiction", text, g.to_text());
+        }
+        self.add_clause(lits.copy_owned())
+    }
+    #[inline(always)]
+    pub(crate) fn define(&mut self, atom: u32, flat: &[u32], hints: &[u32]) -> String {
+        let n = self.atoms.len() as i64;
+        if (atom as i64) != n { return format!("atom {} is not fresh: the next atom is {}", atom, n); }
+        let mut clauses: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut pos: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut neg: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut at: i64 = 0;
+        while at < flat.len() as i64 {
+            let end = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, 1), *nikaia_std::proven::read(&flat, (at) as usize) as i64) };
+            if end > flat.len() as i64 { return String::from("the clauses are cut short"); }
+            let clause = nikaia_std::index::get(&flat, nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) }..end)).copy_owned();
+            at = end;
+            let mut sign: u32 = 2u32;
+            let mut rest: Vec<u32> = vec![];
+            for l in clause.iter() {
+                let l = *l;
+                if l / 2u32 == atom && sign == 2u32 { sign = l % 2u32; } else if l / 2u32 == atom { return format!("clause {} names atom {} twice", clauses.len() as i64, atom); } else if ((l / 2u32) as i64) >= n { return format!("literal {} names no atom", l); } else { rest.push(l); }
+            }
+            if sign == 2u32 { return format!("clause {} does not name atom {}", clauses.len() as i64, atom); }
+            if sign == 0u32 { pos.push_in(rest, nikaia_std::block::place::Block); } else { neg.push_in(rest, nikaia_std::block::place::Block); }
+            clauses.push_in(clause, nikaia_std::block::place::Block);
+        }
+        if (hints.len() as i64) != pos.len() as i64 * neg.len() as i64 { return format!("{} hints for {} resolvents", hints.len() as i64, pos.len() as i64 * neg.len() as i64); }
+        let mut k: i64 = 0;
+        for p in pos.iter() {
+            for q in neg.iter() {
+                let why = self.resolvent_why(p, q, *(&hints[(k) as usize]));
+                if why != "" { return format!("resolvent {}: {}", k, why); }
+                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+            }
+        }
+        self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
+        for clause in clauses.iter() { self.add_clause(clause.copy_owned()); }
+        String::from("")
+    }
+    #[inline(always)]
+    pub(crate) fn resolvent_why(&self, p: &[u32], q: &[u32], hint: u32) -> String {
+        for l in p.iter() {
+            let l = *l;
+            if q.contains(&(l ^ 1u32)) { return String::from(""); }
+        }
+        if (hint as i64) >= self.entries.len() as i64 { return format!("hint {} is no earlier entry", hint); }
+        let clause = match unsafe { nikaia_std::proven::read(&self.entries, (hint as i64) as usize) } {
+            SvEntry::Clause(c) => c,
+            _ => return format!("hint {} is no clause alive", hint),
+        };
+        for l in clause.iter() {
+            let l = *l;
+            if !p.contains(&l) && !q.contains(&l) { return format!("hint {} holds literal {}, which the resolvent does not", hint, l); }
+        }
+        String::from("")
     }
     #[inline(always)]
     pub(crate) fn xor_input(&mut self, query: &SvQuery, k: u32) -> String {

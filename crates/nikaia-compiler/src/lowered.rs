@@ -23,6 +23,8 @@ use nikaia_std::text::TextPositions as _;
 #[allow(unused_imports)]
 use nikaia_std::prelude::Hasher;
 #[allow(unused_imports)]
+use nikaia_std::prelude::Ordering;
+#[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
@@ -4205,4 +4207,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4fdbafdafc638ec539faaf2f838d8e6089fcbee2e94b991a1c3f0ea852df417c";
+pub const LOWERED_DIGEST: &str = "79262b2d228806c21574df9e3666636e529fc3a408f38557011157661b40dc19";

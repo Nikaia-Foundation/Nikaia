@@ -78,17 +78,17 @@ pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i6
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, stats) }
+pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, stats) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, stats: bool) -> String {
+pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, stats: bool) -> String {
     let query = match sv_dimacs_read(source) {
         SvDimacsRead::Query(q) => q,
         SvDimacsRead::Failed(ref why) => return format!("malformed ({})", why),
     };
-    let mut s = match sv_sat_xor_sym(&query, max_rows, gather, concat, sym) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
+    let mut s = match sv_sat_xor_bva(&query, max_rows, gather, concat, sym, bva) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") };
     s.book.log.limit = steps;
     s.minimize = minimize;
     let answer = s.solve(budget);
@@ -105,6 +105,7 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
         let g = s.gauss.stats;
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64, a.learned, a.learned_lits, a.minimized)));
         if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; symmetry breaks {}", a.breaks))); }
+        if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; bva definitions {}, clauses replaced {}, clauses added {}", a.defined, a.replaced, a.added))); }
         if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", g.switched_off, s.xor_dense_components(), g.checks, g.hits))); }
     }
     out

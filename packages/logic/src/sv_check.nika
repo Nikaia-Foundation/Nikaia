@@ -30,6 +30,9 @@ pub enum SvEntry {
 	Bound(SvBound),
 	/// An XOR over atoms, ascending, and its parity (ADR-solver-xor-v1).
 	Xor(Vec[u32], bool),
+	/// A polynomial over 0/1 atoms that is 0 modulo its modulus, `0` for
+	/// exactly 0 (ADR-solver-proof-rules-v1 D4).
+	Poly(SvPoly, bigint::BigInt),
 	Gone,
 }
 
@@ -187,7 +190,238 @@ impl SvReplay {
 				self.add_clause(lits.clone())
 			},
 			SvStep::EufClause(lits) => self.euf_clause(query, lits),
+			SvStep::Define(atom, flat, hints) => self.define(atom, flat, hints),
+			SvStep::PolyClause(id) => {
+				let at = id as i64
+				if at >= self.entries.len() {
+					return f"entry {id} does not exist"
+				}
+				let c = match self.entries[at] {
+					SvEntry::Clause(c) => c.clone(),
+					else => return f"entry {id} is no clause",
+				}
+				self.entries.push(SvEntry::Poly(sv_poly_clause(c), bigint::BigInt::of(0)))
+				""
+			},
+			SvStep::PolySum(ids, ks) => self.poly_sum(ids, ks),
+			SvStep::PolyMul(id, q) => {
+				let (p, m) = self.poly_of(id) ?? return f"entry {id} is no polynomial"
+				if sv_poly_atoms(q) > self.atoms.len() {
+					return "the factor names an atom that does not exist"
+				}
+				self.add_poly(sv_poly_mul(p, q), m)
+			},
+			SvStep::PolyMod(id, m) => {
+				let (p, had) = self.poly_of(id) ?? return f"entry {id} is no polynomial"
+				if m.sign() <= 0 {
+					return f"modulus {m.to_text()} is not positive"
+				}
+				let rest = had.rem(m) ?? return "no modulus"
+				if rest.sign() != 0 {
+					return f"modulus {m.to_text()} does not divide {had.to_text()}"
+				}
+				self.add_poly(p, m.clone())
+			},
+			SvStep::PolyExtend(v, q) => self.poly_extend(v, q),
+			SvStep::PolyLemma(lits, id) => self.poly_lemma(lits, id),
 		}
+	}
+
+	/// Polynomial entry `id` and its modulus, `null` where it is none.
+	fn poly_of(ref self, id: u32) -> (SvPoly, bigint::BigInt)? {
+		if id as i64 >= self.entries.len() {
+			return null
+		}
+		return match self.entries[id as i64] {
+			SvEntry::Poly(p, m) => (p.clone(), m.clone()),
+			else => null,
+		}
+	}
+
+	/// Adds `p ≡ 0` modulo `m` (`0` exact), its coefficients reduced.
+	fn add_poly(ref mut self, p: SvPoly, m: bigint::BigInt) -> String {
+		let kept = if m.sign() == 0 { p } else { sv_poly_mod(p, m) }
+		self.entries.push(SvEntry::Poly(kept, m))
+		return ""
+	}
+
+	/// `Σ ks[i]·p_i` of the polynomial entries `ids`, modulo the greatest
+	/// common divisor of the moduli of those with a multiplier.
+	fn poly_sum(ref mut self, ids: ref Vec[u32], ks: ref Vec[bigint::BigInt]) -> String {
+		if ids.len() != ks.len() || ids.len() == 0 {
+			return f"{ks.len()} multipliers for {ids.len()} entries"
+		}
+		let mut monos: Vec[Vec[u32]] = []
+		let mut coefs: Vec[bigint::BigInt] = []
+		let mut m = bigint::BigInt::of(0)
+		let mut i = 0
+		while i < ids.len() {
+			let (p, pm) = self.poly_of(ids[i]) ?? return f"entry {ids[i]} is no polynomial"
+			if ks[i].sign() != 0 {
+				let mut j = 0
+				while j < p.monos.len() {
+					monos.push(p.monos[j].clone())
+					coefs.push(p.coefs[j].mul(ks[i]))
+					j += 1
+				}
+				m = m.gcd(pm)
+			}
+			i += 1
+		}
+		return self.add_poly(sv_poly_of(monos, coefs), m)
+	}
+
+	/// **An extension** `v - q = 0`: `v` is the next atom, `q` names earlier
+	/// ones only, and `q² = q`, so `q` is 0 or 1 wherever the atoms are and
+	/// `v` takes its value.
+	fn poly_extend(ref mut self, v: u32, q: ref SvPoly) -> String {
+		let n = self.atoms.len()
+		if v as i64 != n {
+			return f"atom {v} is not fresh: the next atom is {n}"
+		}
+		if sv_poly_atoms(q) > n {
+			return "the definition names an atom that does not exist"
+		}
+		if !sv_poly_same(sv_poly_mul(q, q), q) {
+			return "the definition times itself is not itself, so it is not 0/1"
+		}
+		self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		let p = sv_poly_add(sv_poly_atom(v), bigint::BigInt::of(-1), q)
+		return self.add_poly(p, bigint::BigInt::of(0))
+	}
+
+	/// **A clause from the ring**: the assignment that makes every literal
+	/// of `lits` false put into polynomial entry `id`, `p ≡ 0` modulo `m`,
+	/// leaves a constant that no multiple of the greatest common divisor of
+	/// `m` and the coefficients left reaches, so no assignment of the other
+	/// atoms makes `p ≡ 0` there and the clause holds. A clause with both
+	/// literals of an atom holds as it is. It searches nothing.
+	fn poly_lemma(ref mut self, lits: ref Vec[u32], id: u32) -> String {
+		let why = self.lits_known(lits)
+		if why != "" {
+			return why
+		}
+		let (p, m) = self.poly_of(id) ?? return f"entry {id} is no polynomial"
+		let mut value: Vec[i64] = []
+		while value.len() < self.atoms.len() {
+			value.push(0)
+		}
+		for l in lits {
+			let a = (l / 2) as i64
+			let v: i64 = if l % 2 == 0 { -1 } else { 1 }
+			if value[a] == -v {
+				return self.add_clause(lits.clone())
+			}
+			value[a] = v
+		}
+		let rest = sv_poly_put(p, value)
+		let mut g = m.clone()
+		let mut c = bigint::BigInt::of(0)
+		let mut i = 0
+		while i < rest.monos.len() {
+			if rest.monos[i].len() == 0 {
+				c = rest.coefs[i].clone()
+			} else {
+				g = g.gcd(rest.coefs[i])
+			}
+			i += 1
+		}
+		let left = if g.sign() == 0 { c.clone() } else { c.rem(g) ?? c.clone() }
+		if left.sign() == 0 {
+			let text = c.to_text()
+			return f"the constant left, {text}, is a multiple of {g.to_text()}: no contradiction"
+		}
+		return self.add_clause(lits.clone())
+	}
+
+	/// **A `Define` step's check** (ADR-solver-proof-rules-v1 D2): `atom` is
+	/// the next atom, so no entry names it yet; each clause of `flat` names
+	/// it once and known atoms besides; and each resolvent on it, of a
+	/// clause with its positive literal and one with its negative in that
+	/// order, is a tautology or holds every literal of the clause alive its
+	/// hint names (RAT on the fresh literal: every assignment of the other
+	/// atoms that holds the clauses alive extends to `atom`). It searches
+	/// nothing. The atom is pushed and the clauses added in their order.
+	fn define(ref mut self, atom: u32, flat: ref Vec[u32], hints: ref Vec[u32]) -> String {
+		let n = self.atoms.len()
+		if atom as i64 != n {
+			return f"atom {atom} is not fresh: the next atom is {n}"
+		}
+		let mut clauses: Vec[Vec[u32]] = []
+		let mut pos: Vec[Vec[u32]] = []
+		let mut neg: Vec[Vec[u32]] = []
+		let mut at = 0
+		while at < flat.len() {
+			let end = at + 1 + flat[at] as i64
+			if end > flat.len() {
+				return "the clauses are cut short"
+			}
+			let clause = flat[at + 1..<end].clone()
+			at = end
+			let mut sign: u32 = 2
+			let mut rest: Vec[u32] = []
+			for l in clause {
+				if l / 2 == atom && sign == 2 {
+					sign = l % 2
+				} else if l / 2 == atom {
+					return f"clause {clauses.len()} names atom {atom} twice"
+				} else if (l / 2) as i64 >= n {
+					return f"literal {l} names no atom"
+				} else {
+					rest.push(l)
+				}
+			}
+			if sign == 2 {
+				return f"clause {clauses.len()} does not name atom {atom}"
+			}
+			if sign == 0 {
+				pos.push(rest)
+			} else {
+				neg.push(rest)
+			}
+			clauses.push(clause)
+		}
+		if hints.len() != pos.len() * neg.len() {
+			return f"{hints.len()} hints for {pos.len() * neg.len()} resolvents"
+		}
+		let mut k = 0
+		for p in pos {
+			for q in neg {
+				let why = self.resolvent_why(p, q, hints[k])
+				if why != "" {
+					return f"resolvent {k}: {why}"
+				}
+				k += 1
+			}
+		}
+		self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		for clause in clauses {
+			self.add_clause(clause.clone())
+		}
+		return ""
+	}
+
+	/// `""` where `p ∪ q` is a tautology or holds every literal of the
+	/// clause alive at entry `hint`, else why not.
+	fn resolvent_why(ref self, p: ref Vec[u32], q: ref Vec[u32], hint: u32) -> String {
+		for l in p {
+			if q.contains(l ^ 1) {
+				return ""
+			}
+		}
+		if hint as i64 >= self.entries.len() {
+			return f"hint {hint} is no earlier entry"
+		}
+		let clause = match self.entries[hint as i64] {
+			SvEntry::Clause(c) => c,
+			else => return f"hint {hint} is no clause alive",
+		}
+		for l in clause {
+			if !p.contains(l) && !q.contains(l) {
+				return f"hint {hint} holds literal {l}, which the resolvent does not"
+			}
+		}
+		return ""
 	}
 
 	/// XOR `k` of the query: its atoms known, ascending, each once.

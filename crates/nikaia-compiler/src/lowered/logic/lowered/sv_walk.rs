@@ -118,7 +118,7 @@ impl SvWalk {
         let mut overflow = false;
         while ((i) as usize) < (*(&self.col_atoms[nikaia_std::index::at(m.col)])).len() {
             let a = *(&unsafe { nikaia_std::proven::read(&self.col_atoms, (m.col) as usize) }[(i) as usize]);
-            let step = (*(&(&self.col_ks[nikaia_std::index::at(m.col)])[(i) as usize])).checked_mul(m.delta);
+            let step = (*(&unsafe { nikaia_std::proven::read(&self.col_ks, (m.col) as usize) }[(i) as usize])).checked_mul(m.delta);
             let now = match step {
                 None => None,
                 _ => (*(&self.row_value[nikaia_std::index::at(a)])).checked_add(nikaia_std::index::or(step, || 0)),
@@ -161,7 +161,7 @@ impl SvWalk {
         let mut i: i64 = 0;
         while ((i) as usize) < (*(&self.col_atoms[nikaia_std::index::at(m.col)])).len() {
             let a = *(&unsafe { nikaia_std::proven::read(&self.col_atoms, (m.col) as usize) }[(i) as usize]);
-            self.row_value[nikaia_std::index::at(a)] += *(&(&self.col_ks[nikaia_std::index::at(m.col)])[(i) as usize]) * m.delta;
+            self.row_value[nikaia_std::index::at(a)] += *(&unsafe { nikaia_std::proven::read(&self.col_ks, (m.col) as usize) }[(i) as usize]) * m.delta;
             let h = sv_walk_holds(*(&self.row_value[nikaia_std::index::at(a)]), &(&self.atoms[nikaia_std::index::at(a)]).rel);
             if h != *(&self.holds[nikaia_std::index::at(a)]) {
                 { let __nikaia_stored = h; (self.holds)[nikaia_std::index::at(a)] = __nikaia_stored; }

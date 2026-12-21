@@ -120,6 +120,23 @@ pub enum SvStep {
     XorGather(Vec<u32>, bool, Vec<u32>),
     Substitute(Vec<u32>, Vec<u32>),
     EufClause(Vec<u32>),
+    Define(u32, Vec<u32>, Vec<u32>),
+    PolyClause(u32),
+    PolySum(Vec<u32>, Vec<bigint::BigInt>),
+    PolyMul(u32, SvPoly),
+    PolyMod(u32, bigint::BigInt),
+    PolyExtend(u32, SvPoly),
+    PolyLemma(Vec<u32>, u32),
+}
+
+pub(crate) fn sv_define_count(flat: &[u32]) -> i64 {
+    let mut n: i64 = 0;
+    let mut at: i64 = 0;
+    while at < flat.len() as i64 {
+        at = unsafe { nikaia_std::proven::add::<i64>(at, nikaia_std::proven::add::<i64>(1, *nikaia_std::proven::read(&flat, (at) as usize) as i64)) };
+        n += 1;
+    }
+    n
 }
 
 pub const SV_TRUE: u32 = 4294967295;
@@ -504,6 +521,16 @@ impl SvLog {
     pub(crate) fn xor_gather(&mut self, vars: Vec<u32>, odd: bool, ids: Vec<u32>) -> u32 { self.add(SvStep::XorGather(vars, odd, ids), 1u32) }
     pub(crate) fn substitute(&mut self, lits: Vec<u32>, witness: Vec<u32>) -> u32 { self.add(SvStep::Substitute(lits, witness), 1u32) }
     pub(crate) fn euf_clause(&mut self, lits: Vec<u32>) -> u32 { self.add(SvStep::EufClause(lits), 1u32) }
+    pub(crate) fn define(&mut self, atom: u32, flat: Vec<u32>, hints: Vec<u32>, made: u32) -> u32 {
+        self.atoms = atom + 1u32;
+        self.add(SvStep::Define(atom, flat, hints), made)
+    }
+    pub(crate) fn poly(&mut self, step: SvStep) -> u32 { self.add(step, 1u32) }
+    pub(crate) fn poly_extend(&mut self, q: SvPoly) -> u32 {
+        let v = self.atoms;
+        self.atoms += 1;
+        self.add(SvStep::PolyExtend(v, q), 1u32)
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }
@@ -541,6 +568,13 @@ pub(crate) fn sv_step_kind(step: &SvStep) -> String {
         SvStep::XorGather(_, _, _) => String::from("xor gather"),
         SvStep::Substitute(_, _) => String::from("substitute"),
         SvStep::EufClause(_) => String::from("euf clause"),
+        SvStep::Define(_, _, _) => String::from("define"),
+        SvStep::PolyClause(_) => String::from("poly clause"),
+        SvStep::PolySum(_, _) => String::from("poly sum"),
+        SvStep::PolyMul(_, _) => String::from("poly product"),
+        SvStep::PolyMod(_, _) => String::from("poly modulus"),
+        SvStep::PolyExtend(_, _) => String::from("poly extension"),
+        SvStep::PolyLemma(_, _) => String::from("poly lemma"),
     }
 }
 

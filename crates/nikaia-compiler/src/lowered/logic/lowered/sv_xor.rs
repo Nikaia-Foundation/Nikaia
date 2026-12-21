@@ -194,15 +194,22 @@ pub fn sv_sat_xor_tuned(query: &SvQuery, max_rows: i64, gather: i64, concat: i64
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_sat_xor_sym(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64) -> Option<SvSat> {
+pub fn sv_sat_xor_sym(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64) -> Option<SvSat> { sv_sat_xor_bva(query, max_rows, gather, concat, sym, 0) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_sat_xor_bva(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, sym: i64, bva: i64) -> Option<SvSat> {
     let log = match sv_log(query) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let mut s = sv_sat(log.atoms, log);
+    let plan = sv_bva(&query.clauses, query.atoms.len() as i64, bva);
+    let fresh = match u32::try_from(plan.defs.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let atoms = match log.atoms.checked_add(fresh) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut s = sv_sat(atoms, log);
     let mut clause_entry: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut c: u32 = 0u32;
     clause_entry.reserve_in(query.clauses.iter().size_hint().0, nikaia_std::block::place::Block); for clause in query.clauses.iter() {
         let id = s.book.log.input(c);
         clause_entry.push_in(id, nikaia_std::block::place::Block);
-        s.add_input(clause, id);
+        if fresh == 0u32 { s.add_input(clause, id); }
         c += 1;
     }
     if sym > 0 {
@@ -232,6 +239,33 @@ pub fn sv_sat_xor_sym(query: &SvQuery, max_rows: i64, gather: i64, concat: i64, 
         xors.push(SvXor { vars: g.vars, odd: g.odd });
         s.gauss.spelled.push(true);
         s.gauss.stats.gathered += 1;
+    }
+    if fresh > 0u32 {
+        for def in plan.defs.iter() {
+            let mut hints: Vec<u32> = vec![];
+            hints.reserve(def.hints.iter().size_hint().0); for h in def.hints.iter() {
+                let h = *h;
+                hints.push(*(&clause_entry[nikaia_std::index::at(h)]));
+            }
+            let first = s.book.log.define(def.atom, def.flat.copy_owned(), hints, def.made);
+            let mut k: u32 = 0u32;
+            while k < def.made {
+                clause_entry.push_in(first + k, nikaia_std::block::place::Block);
+                k = unsafe { nikaia_std::proven::add::<u32>(k, 1) };
+            }
+            s.stats.defined += 1;
+            s.stats.replaced += def.replaced.len() as i64;
+            s.stats.added += def.made as i64;
+            for r in def.replaced.iter() {
+                let r = *r;
+                s.book.log.delete(*(&clause_entry[nikaia_std::index::at(r)]));
+            }
+        }
+        let mut at: i64 = 0;
+        while at < plan.clauses.len() as i64 {
+            if *(&plan.alive[nikaia_std::index::at(at)]) { s.add_input(unsafe { nikaia_std::proven::read(&plan.clauses, (at) as usize) }, *(&clause_entry[nikaia_std::index::at(at)])); }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        }
     }
     if concat > 0 {
         s.gauss.concat = concat;
