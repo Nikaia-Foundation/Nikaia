@@ -340,7 +340,7 @@ pub fn number_at(text: String, signed: bool) -> Number {
 				} else if scale != null {
 					let mut said = product.clone()
 					if past(product, widest) {
-						said = widest.clone()
+						said = widest
 					}
 					let mut sign = ""
 					if signed {

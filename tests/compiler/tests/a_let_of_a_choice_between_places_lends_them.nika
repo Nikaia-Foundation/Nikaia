@@ -33,7 +33,7 @@ fn both_lent(all: ref Vec[Facts], i: i64) -> i64 {
 	return chosen.len()
 }
 
-fn make(text: ref String) -> String {
+fn make(text: String) -> String {
 	let mut s = String()
 	s.push_str(text)
 	return s

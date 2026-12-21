@@ -14,13 +14,13 @@ struct O {
 }
 
 struct V {
-	pub text: ref String?,
+	pub text: String?,
 	pub data: ref Bytes?,
 	pub part: ref P?,
 }
 
 struct T {
-	pub text: ref String?,
+	pub text: String?,
 }
 
 fn viewed(o: ref O) -> V sync {
@@ -28,7 +28,7 @@ fn viewed(o: ref O) -> V sync {
 }
 
 fn shown(t: ref T) -> String sync {
-	return t.text ?? "-"
+	return (t.text ?? "-").clone()
 }
 
 fn main() throws {
