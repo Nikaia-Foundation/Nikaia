@@ -95,7 +95,7 @@ pub(crate) fn graph_declare(item: &Item, owner: &str, words: &winnow_grammar::In
                 if !plain.is_empty() { declared.field_types.insert(nikaia_std::block::Text::from(key.to_string()), plain); }
                 if graph_list(&field.ty, words) && field.ty.generics.len() == 1 {
                     let items = graph_plain(unsafe { nikaia_std::proven::read(&field.ty.generics, (0) as usize) }, words);
-                    if !items.is_empty() { declared.item_types.insert(nikaia_std::block::Text::from(key.to_string()), items); }
+                    if !items.is_empty() { declared.item_types.insert(key, items); }
                 }
                 let mut types = nikaia_std::index::or(match declared.owners.get(nikaia_std::index::as_text(&named)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -171,7 +171,7 @@ pub(crate) fn graph_function(item: &Spanned<Item>, owner: &str, file: i64, words
             }
             let result = match joined.is_empty() || !declared.results.contains(nikaia_std::index::as_text(&joined)) {
                 true => String::from(""),
-                false => nikaia_std::block::Text::from(joined.to_string()),
+                false => joined,
             };
             scan.result = nikaia_std::block::Text::from(result.to_string());
             graph_block(body, &result, words, declared, library, scan);
@@ -585,7 +585,8 @@ pub(crate) fn graph_published(func: &Expr, words: &winnow_grammar::InternerConte
     if name.is_empty() { return; }
     let contract = match library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     if contract.ensures.is_empty() { return; }
-    let place = graph_place(scan, &format!("result {}", name), &nikaia_std::block::Text::from(contract.ensures.join(", ")));
+    let fixed = nikaia_std::block::Text::from(contract.ensures.join(", "));
+    let place = graph_place(scan, &format!("result {}", name), &fixed);
     scan.graph.ports.push(GraphPort { program: scan.program, place, input: true, how: String::from("call"), at: scan.at });
 }
 

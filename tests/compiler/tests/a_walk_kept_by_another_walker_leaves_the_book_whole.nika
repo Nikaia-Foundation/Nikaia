@@ -22,7 +22,7 @@ fn toolchain() -> String throws {
 // Every kept walk's record as another walker's: its line `v` names `0.0`,
 // and the questions it asked are left out.
 fn other() -> String {
-	return "for f in cache/walks/*/lowered.rs; do awk 'seen && /^a / { next } seen && /^v / { print \"v 0.0\"; next } /^recorded$/ { seen = 1 } { print }' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"; done"
+	return "for f in cache/walks/*/lowered.rs; do awk 'seen && /^a / { next } seen && /^v / { print \"v 0.0\"; next } /^recorded$/ { seen = 1 } { print $0 }' \"$f\" > \"$f.new\" && mv \"$f.new\" \"$f\"; done"
 }
 
 fn main() throws {
@@ -59,7 +59,7 @@ fn main() throws {
 	let locked = process::run(
 		nikaia,
 		["build", "--locked", "--no-cache"]; dir: p.path().to_text(),
-		env: env.clone(),
+		env: env,
 	)
 	println(f"--locked --no-cache: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
 }

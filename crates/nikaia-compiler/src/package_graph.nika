@@ -165,7 +165,7 @@ fn graph_list(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool 
 /// `impl`'s methods.
 fn graph_declare(
 	item: ref Item,
-	owner: ref String,
+	owner: String,
 	words: ref winnow_grammar::InternerContext,
 	mut declared: GraphDeclared,
 ) {
@@ -183,7 +183,7 @@ fn graph_declare(
 				if graph_list(field.ty, words) && field.ty.generics.len() == 1 {
 					let items = graph_plain(field.ty.generics[0], words)
 					if !items.is_empty() {
-						declared.item_types.insert(key.clone(), items)
+						declared.item_types.insert(key, items)
 					}
 				}
 				let mut types = declared.owners.get(named)?.clone() ?? []
@@ -223,7 +223,7 @@ fn graph_declare(
 }
 
 /// The key of a function the package declares once, or `""`.
-fn graph_resolved(declared: ref GraphDeclared, key: ref String) -> String {
+fn graph_resolved(declared: ref GraphDeclared, key: String) -> String {
 	if declared.params.contains_key(key) && !declared.twice.contains(key) {
 		return key.clone()
 	}
@@ -232,7 +232,7 @@ fn graph_resolved(declared: ref GraphDeclared, key: ref String) -> String {
 
 /// The place named `name`, made where it is new; `fixed` what another
 /// package publishes of it.
-fn graph_place(mut scan: GraphScan, name: ref String, fixed: ref String) -> i64 {
+fn graph_place(mut scan: GraphScan, name: String, fixed: String) -> i64 {
 	let known = scan.graph.index.get(name)
 	if known != null {
 		return known ?? 0
@@ -245,7 +245,7 @@ fn graph_place(mut scan: GraphScan, name: ref String, fixed: ref String) -> i64 
 }
 
 /// A port of the current program on the place `name`.
-fn graph_port(mut scan: GraphScan, name: ref String, input: bool, how: ref String) {
+fn graph_port(mut scan: GraphScan, name: String, input: bool, how: String) {
 	let place = graph_place(scan, name, "")
 	scan.graph.ports.push(
 		GraphPort {
@@ -262,7 +262,7 @@ fn graph_port(mut scan: GraphScan, name: ref String, input: bool, how: ref Strin
 /// ports, then its body.
 fn graph_function(
 	item: ref Spanned[Item],
-	owner: ref String,
+	owner: String,
 	file: i64,
 	words: ref winnow_grammar::InternerContext,
 	declared: ref GraphDeclared,
@@ -296,7 +296,7 @@ fn graph_function(
 			}
 			let result = match joined.is_empty() || !declared.results.contains(joined) {
 				true => "",
-				false => joined.clone(),
+				false => joined,
 			}
 			scan.result = result.clone()
 			graph_block(body, result, words, declared, library, scan)
@@ -310,7 +310,7 @@ fn graph_function(
 /// it joins nothing).
 fn graph_block(
 	block: ref Block,
-	result: ref String,
+	result: String,
 	words: ref winnow_grammar::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
@@ -367,7 +367,7 @@ fn graph_block(
 /// The statements of a block that may be absent (an `else`, a handler).
 fn graph_maybe(
 	block: ref Block?,
-	result: ref String,
+	result: String,
 	words: ref winnow_grammar::InternerContext,
 	declared: ref GraphDeclared,
 	library: ref Ledger,
@@ -563,7 +563,7 @@ fn graph_written(
 /// What a method called on a list field does to it: `"grows"` (length and
 /// elements written), `"shrinks"` (length written), `"reorders"` (elements
 /// written), `"length"` (length read), `"reads"` (elements read), or `""`.
-fn graph_list_method(method: ref String) -> String {
+fn graph_list_method(method: String) -> String {
 	if method == "push" || method == "insert" || method == "extend" || method == "append" {
 		return "grows"
 	}
@@ -588,7 +588,7 @@ fn graph_list_method(method: ref String) -> String {
 /// A call's ports: each argument written to the callee's parameter, and
 /// the call reading the callee's result.
 fn graph_call(
-	key: ref String,
+	key: String,
 	args: ref Vec[Expr],
 	declared: ref GraphDeclared,
 	mut scan: GraphScan,
@@ -845,7 +845,8 @@ fn graph_published(
 	if contract.ensures.is_empty() {
 		return
 	}
-	let place = graph_place(scan, f"result {name}", contract.ensures.join(", "))
+	let fixed = contract.ensures.join(", ")
+	let place = graph_place(scan, f"result {name}", fixed)
 	scan.graph.ports.push(
 		GraphPort { program: scan.program, place: place, input: true, how: "call", at: scan.at },
 	)

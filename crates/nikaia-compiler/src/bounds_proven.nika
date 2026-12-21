@@ -47,14 +47,14 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.3"
+pub comptime WALK_VERSION: ref String = "10.4"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
 /// keyed by `x` alone, and a walker of another `y` asks other questions: a
 /// build that writes the book reads the record only where this walker made
 /// it ([`bounds_walk_record_ours`]).
-pub fn bounds_walk_recorded(recorded: ref String) -> String {
+pub fn bounds_walk_recorded(recorded: String) -> String {
 	return f"v {WALK_VERSION}\n{recorded}"
 }
 
@@ -64,7 +64,7 @@ pub fn bounds_walk_recorded(recorded: ref String) -> String {
 /// record of another walker asked would leave unmarked the entries this
 /// walker asks, and the book written would drop them, so a `--locked`
 /// build that walks afresh finds no entry for them.
-pub fn bounds_walk_record_ours(recorded: ref String) -> String? {
+pub fn bounds_walk_record_ours(recorded: String) -> String? {
 	let rest = recorded.strip_prefix(f"v {WALK_VERSION}\n") ?? return null
 	return rest.clone()
 }
@@ -136,7 +136,7 @@ pub fn bounds_proven(
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
-	file: ref String,
+	file: String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
@@ -242,7 +242,7 @@ fn bp_proven_run(
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
-	file: ref String,
+	file: String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
@@ -610,7 +610,7 @@ pub fn bounds_found_text(found: ref BoundsFound) -> String {
 
 /// What [`bounds_found_text`] wrote, read back; `null` where `text` is not
 /// one.
-pub fn bounds_found_of_text(text: ref String) -> BoundsFound? {
+pub fn bounds_found_of_text(text: String) -> BoundsFound? {
 	let mut out = BoundsFound {
 		field_bounds: collections::BTreeMap(),
 		returning: collections::BTreeSet(),
@@ -751,7 +751,7 @@ fn bf_bound(bound: i64?) -> String {
 }
 
 /// A word [`bf_bound`] wrote, read back.
-fn bf_unbound(word: ref String) -> i64? {
+fn bf_unbound(word: String) -> i64? {
 	if word == "-" {
 		return null
 	}
@@ -759,7 +759,7 @@ fn bf_unbound(word: ref String) -> i64? {
 }
 
 /// One line: `tag` and the numbers of `set`.
-fn bf_numbers(mut out: String, tag: ref String, set: ref collections::BTreeSet[i64]) {
+fn bf_numbers(mut out: String, tag: String, set: ref collections::BTreeSet[i64]) {
 	out.push_str(tag)
 	for n in set {
 		out.push_str(f" {n}")
@@ -768,7 +768,7 @@ fn bf_numbers(mut out: String, tag: ref String, set: ref collections::BTreeSet[i
 }
 
 /// One line: `tag` and the words of `list`, in order.
-fn bf_list(mut out: String, tag: ref String, list: ref Vec[String]) {
+fn bf_list(mut out: String, tag: String, list: ref Vec[String]) {
 	out.push_str(tag)
 	for word in list {
 		out.push_str(f" {bf_word(word)}")
@@ -777,7 +777,7 @@ fn bf_list(mut out: String, tag: ref String, list: ref Vec[String]) {
 }
 
 /// One line: `tag` and the words of `set`.
-fn bf_set(mut out: String, tag: ref String, set: ref collections::BTreeSet[String]) {
+fn bf_set(mut out: String, tag: String, set: ref collections::BTreeSet[String]) {
 	out.push_str(tag)
 	for word in set {
 		out.push_str(f" {bf_word(word)}")
@@ -804,12 +804,12 @@ fn bf_rest(words: ref Vec[String]) -> Vec[String] {
 }
 
 /// A word of a kept text: `\`, a space and a line break escaped.
-fn bf_word(text: ref String) -> String {
+fn bf_word(text: String) -> String {
 	return text.replace("\\", "\\\\").replace(" ", "\\s").replace("\n", "\\n")
 }
 
 /// A word [`bf_word`] wrote, read back.
-fn bf_unword(word: ref String) -> String {
+fn bf_unword(word: String) -> String {
 	let mut out = ""
 	let mut escaped = false
 	for c in word.scalars {
@@ -1303,7 +1303,7 @@ fn bp_walk_adopted(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	function: ref String,
+	function: String,
 	at: i64,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
@@ -1358,7 +1358,7 @@ struct BpWork {
 }
 
 /// One body's walk, `name`, added to `work`.
-fn bp_work_add(mut work: BpWork, name: ref String, walked: ref BoundsProven) {
+fn bp_work_add(mut work: BpWork, name: String, walked: ref BoundsProven) {
 	work.walks += walked.walks
 	work.asks += walked.asks
 	if walked.walks > work.most {
@@ -1371,7 +1371,7 @@ fn bp_work_add(mut work: BpWork, name: ref String, walked: ref BoundsProven) {
 /// and the host named the file. A log that cannot be written is said once
 /// and skipped: the count is a gate's input, never the build's.
 /// A failed write to standard error is not written again (ADR-392 D2).
-fn bp_work_log(file: ref String, work: ref BpWork, opened: bool) sync {
+fn bp_work_log(file: String, work: ref BpWork, opened: bool) sync {
 	let log = env::var(WORK_LOG) ?? return
 	if log.is_empty() || file.is_empty() {
 		return
