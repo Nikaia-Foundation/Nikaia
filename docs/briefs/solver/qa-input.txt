@@ -1,0 +1,249 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/solver/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 59 tests
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... FAILED
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... FAILED
+program "solver_regress" (tests/solver_regress.nika) ... FAILED
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+
+failures:
+
+--- program "solver_fuzz" (tests/solver_fuzz.nika)
+standard output (- expected, + printed):
+- $ solver.nika fuzz --self-test
+- fuzz: 8 queries, seed 7, size 1 to 8, z3 rlimit 50000000
+- fuzz-7-0.smt2: engine refuted, z3 unsat
+- -- fuzz-7-0.smt2
+- (set-logic QF_LIA)
+- (declare-const x0 Int)
+- (assert (<= (* (- 1) x0) (- 4)))
+- (check-sat)
+- (exit)
+- fuzz-7-0-shuffle.smt2: engine refuted, the original's status unsat
+- -- fuzz-7-0-shuffle.smt2
+- (set-logic QF_LIA)
+- (declare-const x0 Int)
+- (assert (<= (* (- 1) x0) (- 4)))
+- (check-sat)
+- (exit)
+- fuzz-7-0-rename.smt2: engine refuted, the original's status unsat
+- -- fuzz-7-0-rename.smt2
+- (set-logic QF_LIA)
+- (declare-const x0 Int)
+- (assert (<= (* (- 1) x0) (- 4)))
+- (check-sat)
+- (exit)
+- fuzz-7-0-scale.smt2: engine refuted, the original's status unsat
+- -- fuzz-7-0-scale.smt2
+- (set-logic QF_LIA)
+- (declare-const x0 Int)
+- (assert (<= (* (- 3) x0) (- 12)))
+- (check-sat)
+- (exit)
+- fuzz-7-0-redundant.smt2: engine refuted, the original's status unsat
+- -- fuzz-7-0-redundant.smt2
+- (set-logic QF_LIA)
+- (declare-const x0 Int)
+- (assert (<= (* (- 1) x0) (- 4)))
+- (assert (or (<= (* (- 1) x0) (- 4)) (distinct x0 11)))
+- (check-sat)
+- (exit)
+- -- fuzz-7-0-negate.smt2
+- (set-logic QF_LIA)
+- (declare-const x0 Int)
+- (assert (> (* (- 1) x0) (- 4)))
+- (check-sat)
+- (exit)
+- fuzz-7-1-negate.smt2: engine refuted, z3 unsat
+- fuzz-7-3.smt2: engine refuted, z3 unsat
+- fuzz-7-3-shuffle.smt2: engine refuted, the original's status unsat
+- fuzz-7-3-rename.smt2: engine refuted, the original's status unsat
+- fuzz-7-3-scale.smt2: engine refuted, the original's status unsat
+- fuzz-7-3-redundant.smt2: engine refuted, the original's status unsat
+- fuzz-7-3-negate.smt2: engine proved, z3 sat
+- fuzz-7-4-negate.smt2: engine refuted, z3 unsat
+- fuzz-7-6.smt2: engine refuted, z3 unsat
+- fuzz-7-6-shuffle.smt2: engine refuted, the original's status unsat
+- fuzz-7-6-rename.smt2: engine refuted, the original's status unsat
+- fuzz-7-6-scale.smt2: engine refuted, the original's status unsat
+- fuzz-7-6-redundant.smt2: engine refuted, the original's status unsat
+- fuzz-7-7-negate.smt2: engine refuted, z3 unsat
+- 8 queries and 40 mutants (seed 7): proved 1, refuted 47, unknown 0, disagreements 19
+- size 1: z3 decided 2, undecided 0
+- size 2: z3 decided 2, undecided 0
+- size 3: z3 decided 2, undecided 0
+- size 4: z3 decided 2, undecided 0
+- size 5: z3 decided 2, undecided 0
+- size 6: z3 decided 2, undecided 0
+- size 7: z3 decided 2, undecided 0
+- size 8: z3 decided 2, undecided 0
+- reproduce: nikaia run scripts/solver.nika -- fuzz 8 7 --size 8 --rlimit 50000000
+- exit 1
+- $ solver.nika oracle --rlimit 123 tests/solver/smoke tests/solver/pre
+- tests/solver/smoke/unsat-bounds.smt2 status unsat, z3 sat
+- tests/solver/pre/unsat-fixed.smt2 z3 refuses: stub; ours: unsat
+- tests/solver/pre/unsat-repeated-unit.smt2 status unsat, z3 sat
+- tests/solver/pre/unsat-tighten.smt2 status unsat, z3 sat
+- 9 files with a status, 3 disagree with z3, 1 unknown to z3 (rlimit 123), 1 refused by z3 (ours agrees with the status 1, ours refuses too 0, ours otherwise 0)
+- exit 1
+- $ solver.nika oracle --rlimit 123 tests/solver/smoke/sat-interval.smt2
+- 1 files with a status, 0 disagree with z3, 0 unknown to z3 (rlimit 123), 0 refused by z3 (ours agrees with the status 0, ours refuses too 0, ours otherwise 0)
+- exit 0
+timed out after 300 s
+
+--- program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika)
+standard output (- expected, + printed):
+- deep/folds.smt2 proved 102/walk+pre:l2401f4
+- deep/lets.smt2 proved 0
+- deep/nots.smt2 unknown (unreadable) 0
+- deep: 3 files, solved 2 (proved 2, refuted 0), unknown 1 (overflow 0, unreadable 1), malformed 0, wrong 0, PAR-2 716.6, certificates checked 2, models evaluated 0
+timed out after 300 s
+
+--- program "solver_regress" (tests/solver_regress.nika)
+standard output (- expected, + printed):
+- regress/20220307-SMPT-Diffusion2D-PT-D50N010-RC-00.smt2 refuted 1/walk
+- regress/20220307-SMPT-Referendum-PT-0200-RF-00.smt2 proved 102/walk+pre:l1204f804
+- regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 unknown (cases) 1024/pre:l1954f840
+- regress/20220307-SMPT-SharedMemory-PT-000020-RF-00.smt2 proved 102/walk+pre:l1743f244
+- regress/20231117-c_inference-30_30_86_7_sat.smt2 refuted 76/walk
+- regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 360/walk+pre:l1114f128+pre:l1114f128
+- regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
+- regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1024/pre:l36f0
+- regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
+- regress/spider_benchmarks-current_frame.base.smt2 proved 959
+- regress: 10 files, solved 8 (proved 6, refuted 2), unknown 2 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 598.2, certificates checked 6, models evaluated 2
+- regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
+- regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+- regress/20220307-SMPT-RwMutex-PT-r0100w0010-RF-00.smt2 refuted 3234/pre:l1954f840
+- regress: 1 files, solved 1 (proved 0, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 3234.0, certificates checked 0, models evaluated 1
+timed out after 300 s
+
+test result: FAILED. 56 passed; 3 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+11bac8e1f ledgers: regenerate for the tree under test
+7f0cf0a9a logic: SvBva's method is not named replace, so the compiler's text coalesces stay lent in lower-std
+68cfc425c logic: bounded variable addition shrinks the formula with a fresh atom, proved by Define steps (bva=N)
+ef9d07d57 logic: symmetric copies are searched once, symmetry breaking proved by Substitute steps (sym=N)
+7c3d351fd ledgers: regenerate for the tree under test
+aec7c73e3 docs: solver research records learned-clause minimization against the #4071 sample
+2d1262b2b logic: learned-clause minimization caches failed walks (poison), stops 1000 reasons deep, and counts its literals
+51b9fccdc ledgers: regenerate for the tree under test
+a51be4332 logic: switch off a gathered XOR component whose rows rarely propagate
+274a70451 logic: the proof checker's tests live in sv_check_tests.nika
+4039e8dbb ledgers: regenerate for the tree under test
+ab7680eda solver-research: colouring files 19/19 within 10 s, PB 75/77, QF_LIA 578/581 (#4075 r4)
+b4a6e4dea logic: learned clauses minimized only where the core searches the whole query
+b5c71965c logic: clausal pseudo-Boolean rows as cover clauses, learned clauses minimized
+a94334f92 ADR-solver-proof-rules-v1: Define, Substitute and polynomial steps; checker limit counts code only
+eb994a815 ledgers: regenerate for the tree under test
+527adfc99 logic: clause learning on at-most-one pseudo-Boolean rows, reason clauses counted
+d5425cecf tests: re-record solver_run and solver_sample for the step counts of Bland's rule from a check's first pivot
+d00c376f7 ledgers: regenerate for the tree under test
+d016a8370 logic: Bland's rule from a check's first pivot on the lattice's pick, pivots in --stats
+3bcd1c7eb ledgers: regenerate for the tree under test
+0b78f9498 logic: a pseudo-Boolean watch keeps its coefficient beside it
+e81afe2c0 logic: a pseudo-Boolean cut step reads its literals once, and a constraint implies by coefficient
+8b9c731f4 logic: a pseudo-Boolean cut is planned over the literals and written to the book only when kept
+be70782ea ledgers: regenerate for the tree under test
+2269003a3 logic: the certificate replay tests each assumed literal against the lemma's clause during the walk, with no list sorted
+ba95fdba1 emit: an index read inside a place's index is a value, not a mut slot
+ed6eeac17 logic: Fourier-Motzkin sorts with sort_by and reads only the eliminated variable's bounds, through an index by variable
+d07a0dfef tests: solver_regress records the RwMutex file's new case count (3234)
+f9294bd9c ledgers: regenerate for the tree under test
+34d7ae5c5 logic: a cut family's turn goes on where its last turn stopped, so the early rounds' cases are not searched again
+a3481f780 ledgers: regenerate for the tree under test
+d1fd7d442 logic: pseudo-Boolean conflicts learn and check cuts with a third less work
+bc8a1a106 ledgers: regenerate for the tree under test
+18788dee9 logic: equality elimination keeps its occurrence table across rounds
+10f73d7c2 tests: re-record solver_run and solver_sample for the lower step counts of the once-per-row-set elimination and Bland's rule
+57c70bbd6 ledgers: regenerate for the tree under test
+cae95ee58 logic: a simplex check turns to Bland's rule once a leaving variable moves again, on a conjunction with large coefficients
+e9ec4b04c logic: the equality elimination runs once per row set: a query's later searches take the preprocessing's book, and the Fourier-Motzkin check the elimination it made
+a531e9edb builder: a dependency whose Fixes commit is on the lane's HEAD is met, as the driver counts it (#4277)
+660e88ea4 drive: a pinned lane's landing runs only its package and solver_/prover_; the compiler-wide checks at --handover
+dbd266b90 drive: a wait whose Fixes is on the lane's own queue is met (MET #M on queue/<lane>); integration is collected
+ad294be28 ledgers: regenerate for the tree under test
+4469be4ed ci: the certificates job writes packages/logic's R and S certificates as Alethe and checks them with Carcara on every push
+0e673be4b logic: list reads (QF_ALIA, select), truncating quotients and the least i64 are read back and written as Alethe, so every dumped R and S certificate exports
+2e8d3e438 tests: the Rust checks of the removed Alethe writer go with it; lg_alethe_of's Nikaia test covers them
+e1da614da logic: lg_alethe_write and its search by choices removed; lg_alethe_of replaces it
+3703d0401 tools/alethe: a book's R and S certificates written as Alethe beside its dumped questions, and checked by Carcara where it is installed
+d8ae77262 logic: an R or S certificate written as Alethe, step by step (lg_alethe_of); a dumped question names its book key
+f0ad055f9 solver-workload: QF_LIA against z3 and cvc5 again, and where SMPT's and seeds' instructions go (#3901)
+18ca8b448 ledgers: regenerate for the tree under test
+4ea4f6019 logic: a theory check stops at its case share and the pre-pass and cut turns are charged what they spend; seeds that need more run under recorded budgets
+f31150911 logic: Fourier-Motzkin's bounds cap is the budget or four times the case's own bounds, so the Referendum nets past 590 voters are proved
+a1dbbf240 tests: pin the 600-voter Referendum net that the fixed FM bounds cap answers unknown as a known defect
+20542be54 tests: re-record solver_regress for the bofill step count the new elimination pivot changes
+720e1c962 ledgers: regenerate for the tree under test
+b72583e08 logic: the elimination pivots on the unit column fewest rows hold, and the presolve propagates bounds through the rows, so SMPT's Referendum nets are answered without the memory blow-up
+a7d74c781 logic: project the lineality space out by unimodular column operations, so the sage seeds find their model
+
+Briefs and reports of this batch (docs/briefs/solver/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/solver/issue-4448.md
+/home/user/Nikaia/docs/briefs/solver/issue-4448.md.report.md
+/home/user/Nikaia/docs/briefs/solver/issue-4447.md
+/home/user/Nikaia/docs/briefs/solver/issue-4447.md.report.md
+docs/briefs/solver/qa/qa-task.md
+docs/briefs/solver/qa/qa-task.md.report.md
