@@ -155,3 +155,25 @@ pub fn parses(source: String) -> bool sync {
 fn parsed_or_null(source: String) -> parser::Parsed? sync {
 	return parser::parse_to_ast(source) catch { null }
 }
+
+// **A method of the compiler package lends what its package lends** (#4564):
+// `Provenance::join` is lowered `other: &Provenance` in `nikaia_compiler`, and
+// this crate's call hands the reference, directly and from a lambda.
+test "a compiler method's lent parameter is lent from this crate" {
+	let a = compiler::Provenance::Trusted
+	let b = trust_of(2)
+	let direct = a.join(b)
+	let folded = [1, 2].iter().map(fn(n) { trust_of(n) }).fold(
+		compiler::Provenance::Trusted,
+		fn(all, one) { return all.join(one) },
+	)
+	assert(folded == direct)
+	assert(direct == compiler::Provenance::Untrusted)
+}
+
+fn trust_of(n: i64) -> compiler::Provenance sync {
+	if n > 1 {
+		return compiler::Provenance::Untrusted
+	}
+	return compiler::Provenance::Trusted
+}
