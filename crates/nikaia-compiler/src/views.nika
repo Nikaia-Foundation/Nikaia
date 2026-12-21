@@ -3078,7 +3078,7 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 
 // Whether `name` is a type of the library's ledger that is copied (Rust's
 // `Copy`) and tethers no view.
-fn rsrc_library_copy(asked: ref Asked, name: ref String) -> bool {
+fn rsrc_library_copy(asked: ref Asked, name: String) -> bool {
 	let copies = asked.library.types[name]?.copies ?? false
 	let tethered = asked.library.types[name]?.tethered?.len() ?? 1
 	return copies && tethered == 0

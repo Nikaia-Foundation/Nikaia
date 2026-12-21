@@ -2658,7 +2658,7 @@ fn note_change(root: ref String, at: i64, mut walk: BufferWalk) {
 // A change through the pointer `let` at `through`, or `-1` for one by
 // another way: while a pointer is held, each is noted by the statement of
 // the local's own block that holds it (#4282).
-fn note_change_through(root: ref String, at: i64, through: i64, mut walk: BufferWalk) {
+fn note_change_through(root: String, at: i64, through: i64, mut walk: BufferWalk) {
 	let local = local_of(root, walk) ?? return
 	if local.parameter || local.at <= 0 {
 		return
@@ -2701,7 +2701,7 @@ fn note_address_mut(
 // A write through a pointer into a local: `p.write(v)`, `p.offset(1).write(v)`.
 fn note_pointer_write(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	at: i64,
 	ask: ref BufferAsk,
 	mut walk: BufferWalk,
@@ -2861,7 +2861,7 @@ fn pointer_past_put(
 	let put = walk.spans[late.after]?.clone() ?? used.clone()
 	let mut found = refusal(
 		"NK2306",
-		put.clone(),
+		put,
 		f"`{root}` moves into the keep after this statement, but the raw pointer `{name}` into it is used later.",
 		[
 			f"The compiler moves `{root}` into the keep after its last change, since {why} (ADR-tether-v1 D23), and a pointer into `{root}` holds until `{root}` is moved, changed other than through the pointer, or ends.",
@@ -2895,7 +2895,7 @@ fn pointer_past_put(
 fn put_reason(put_at: i64, plan: ref BufferPlan) -> String {
 	for (source, way) in plan.escapes {
 		let made = match source {
-			Source::Buffer { at, .. } => at.clone(),
+			Source::Buffer { at, .. } => at,
 			else => -1,
 		}
 		if made != put_at {

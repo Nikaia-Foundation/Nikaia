@@ -9259,7 +9259,7 @@ fn raw_sink_options(
 	mut walk: ProverWalk,
 	list: ref Expr,
 	through: ref String,
-	runner: ref String,
+	runner: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,
@@ -9369,7 +9369,7 @@ fn raw_sink_options(
 /// **A file a program's stream is opened on** (ADR-243 D11,
 /// ADR-process-command-v1 D2): written by `Stream::File`, `Append` and
 /// `Tee`, read by `Input::File`.
-fn raw_sink_process_file(callee: ref String) -> bool sync {
+fn raw_sink_process_file(callee: String) -> bool sync {
 	return callee == "process::Stream::File"
 		|| callee == "process::Stream::Append"
 		|| callee == "process::Stream::Tee"
@@ -9380,7 +9380,7 @@ fn raw_sink_process_file(callee: ref String) -> bool sync {
 /// (ADR-process-command-v1 D5): a sink of kind `options`, `option` or
 /// `element` keeps it in `operation`, which only a path's reads, `""` for
 /// `process::command`, so a carried sink names the call it reaches.
-fn raw_sink_runner(operation: ref String) -> String sync {
+fn raw_sink_runner(operation: String) -> String sync {
 	if operation.is_empty() {
 		return "process::command"
 	}
@@ -9395,7 +9395,7 @@ fn raw_sink_option_items(
 	mut walk: ProverWalk,
 	items: ref Vec[Expr],
 	through: ref String,
-	runner: ref String,
+	runner: String,
 	span: Span,
 	scope: ref ProverScope,
 	at: ref ProverWhere,

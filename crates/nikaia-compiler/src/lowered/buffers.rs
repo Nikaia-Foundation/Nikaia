@@ -1645,7 +1645,7 @@ pub(crate) fn pointer_past_put(at: i64, pointer: &PointerUses, late: &LatePut, u
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || used.clone());
-    let mut found = refusal("NK2306", put.clone(), format!("`{}` moves into the keep after this statement, but the raw pointer `{}` into it is used later.", root, name), vec![format!("The compiler moves `{}` into the keep after its last change, since {} (ADR-tether-v1 D23), and a pointer into `{}` holds until `{}` is moved, changed other than through the pointer, or ends.", root, why, root, root)], format!("Use `{}` before `{}` moves, in the statement of its last change or before it, or take a new pointer into `{}` after it with `raw::address`.", name, root, root));
+    let mut found = refusal("NK2306", put, format!("`{}` moves into the keep after this statement, but the raw pointer `{}` into it is used later.", root, name), vec![format!("The compiler moves `{}` into the keep after its last change, since {} (ADR-tether-v1 D23), and a pointer into `{}` holds until `{}` is moved, changed other than through the pointer, or ends.", root, why, root, root)], format!("Use `{}` before `{}` moves, in the statement of its last change or before it, or take a new pointer into `{}` after it with `raw::address`.", name, root, root));
     found.labels = vec![CheckLabel { span: put, word: nikaia_std::block::Text::from(root.to_string()), text: format!("`{}` moves into the keep after this statement, since {}", root, why), main: true }, CheckLabel { span: pointer.made.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: format!("`{}` is taken here, a pointer into `{}`", name, root), main: false }, CheckLabel { span: used.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: format!("`{}` is used here, after it", name), main: false }];
     found
 }
@@ -1654,7 +1654,7 @@ pub(crate) fn pointer_past_put(at: i64, pointer: &PointerUses, late: &LatePut, u
 pub(crate) fn put_reason(put_at: i64, plan: &BufferPlan) -> String {
     for (source, way) in plan.escapes.iter() {
         let made = match source {
-            Source::Buffer { at, .. } => { let at = *at; at.clone() },
+            Source::Buffer { at, .. } => { let at = *at; at },
             _ => -1,
         };
         if made != put_at { continue; }

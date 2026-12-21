@@ -642,7 +642,7 @@ fn vc_names_in_stmt(
 
 fn vc_names_in(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -651,7 +651,7 @@ fn vc_names_in(
 
 fn vc_mentions_stmt(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
@@ -662,7 +662,7 @@ fn vc_mentions_stmt(
 /// holes included.
 fn stmt_names_name(
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {

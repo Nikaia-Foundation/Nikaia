@@ -9357,8 +9357,8 @@ fn std_kept_arguments(
 /// `pairs` (or `pairs.clone()`) a list of text literals, as `process::command`'s
 /// `env: pairs` took it (ADR-process-command-v1 D2).
 fn std_method_lists(
-	method: ref String,
-	of: ref String?,
+	method: String,
+	of: String?,
 	args: ref Vec[Expr],
 	ask: ref TierAsk,
 	mut walk: TierWalk,

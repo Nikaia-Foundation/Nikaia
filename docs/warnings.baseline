@@ -47,7 +47,7 @@ crates/nikaia-compiler/src/bounds_walk.nika NK1216 1
 crates/nikaia-compiler/src/bounds_walk.nika NK1261 153
 crates/nikaia-compiler/src/bounds_walk.nika NK1350 18
 crates/nikaia-compiler/src/bounds_walk.nika NK1385 1
-crates/nikaia-compiler/src/buffers.nika NK1261 79
+crates/nikaia-compiler/src/buffers.nika NK1261 78
 crates/nikaia-compiler/src/buffers.nika NK1350 38
 crates/nikaia-compiler/src/build_eval.nika NK1261 19
 crates/nikaia-compiler/src/build_values.nika NK1261 2
@@ -443,7 +443,7 @@ crates/nikaia-compiler/src/type_rules.nika NK1350 1
 crates/nikaia-compiler/src/types.nika NK1261 12
 crates/nikaia-compiler/src/types.nika NK1350 2
 crates/nikaia-compiler/src/view_changes.nika NK1216 6
-crates/nikaia-compiler/src/view_changes.nika NK1261 67
+crates/nikaia-compiler/src/view_changes.nika NK1261 65
 crates/nikaia-compiler/src/view_changes.nika NK1350 18
 crates/nikaia-compiler/src/views.nika NK1261 54
 crates/nikaia-compiler/src/views.nika NK1350 11
@@ -614,7 +614,6 @@ tests/compiler/tests/drive_badges_head.nika NK1350 4
 tests/compiler/tests/drive_blocked_on.nika NK1350 12
 tests/compiler/tests/drive_changed.nika NK1350 4
 tests/compiler/tests/drive_cleanup.nika NK1308 3
-tests/compiler/tests/drive_cleanup.nika NK1350 4
 tests/compiler/tests/drive_docs.nika NK1350 12
 tests/compiler/tests/drive_improve_plan.nika NK1350 42
 tests/compiler/tests/drive_issue_check.nika NK1350 15
