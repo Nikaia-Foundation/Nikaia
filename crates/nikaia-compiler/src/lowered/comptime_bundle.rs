@@ -14,6 +14,7 @@ pub struct ComptimeBundle {
 pub enum ComptimeBundleFlavour {
     BuildTime,
     Run,
+    RunPlain,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -71,6 +72,8 @@ pub trait ComptimeBundleHost {
 }
 
 pub(crate) const COMPTIME_BUNDLE_RUN_SOURCE: &str = "// GENERATED: the library `nikaia run` links a program against.\npub extern crate nikaia_std;\npub extern crate winnow;\npub extern crate winnow_grammar;\n\n#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n";
+
+pub(crate) const COMPTIME_BUNDLE_RUN_PLAIN_SOURCE: &str = "// GENERATED: the library `nikaia run` links a program that counts nothing against.\npub extern crate nikaia_std;\npub extern crate winnow;\npub extern crate winnow_grammar;\n\n#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Classes = nikaia_std::block::Classes;\n";
 
 pub(crate) const COMPTIME_BUNDLE_NAMED: [&str; 3] = ["nikaia_std", "winnow", "winnow_grammar"];
 
@@ -236,8 +239,9 @@ pub async fn comptime_bundle_bundle<H: ComptimeBundleHost>(host: &H) -> Result<C
     Ok(comptime_bundle_recorded(&ComptimeBundleFlavour::BuildTime, host).await?)
 }
 
-pub async fn comptime_bundle_run_bundle<H: ComptimeBundleHost>(host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
-    Ok(comptime_bundle_recorded(&ComptimeBundleFlavour::Run, host).await?)
+pub async fn comptime_bundle_run_bundle<H: ComptimeBundleHost>(counting: bool, host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
+    let flavour = if counting { ComptimeBundleFlavour::Run } else { ComptimeBundleFlavour::RunPlain };
+    Ok(comptime_bundle_recorded(&flavour, host).await?)
 }
 
 pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &ComptimeBundleFlavour, host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
@@ -347,8 +351,8 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple21405| {
-        let (name, rlib) = __nikaia_tuple21405;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple22308| {
+        let (name, rlib) = __nikaia_tuple22308;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
@@ -377,6 +381,7 @@ pub(crate) async fn comptime_bundle_bundle_text<H: ComptimeBundleHost>(flavour: 
             cr_bundle_source()
         },
         ComptimeBundleFlavour::Run => nikaia_std::block::Text::from(COMPTIME_BUNDLE_RUN_SOURCE.to_string()),
+        ComptimeBundleFlavour::RunPlain => nikaia_std::block::Text::from(COMPTIME_BUNDLE_RUN_PLAIN_SOURCE.to_string()),
     };
     (manifest, source, name)
 }
@@ -441,6 +446,7 @@ pub(crate) fn comptime_bundle_library(flavour: &ComptimeBundleFlavour, dependenc
     let base = match flavour {
         ComptimeBundleFlavour::BuildTime => "nikaia_bundle",
         ComptimeBundleFlavour::Run => "nikaia_run_bundle",
+        ComptimeBundleFlavour::RunPlain => "nikaia_run_plain_bundle",
     };
     format!("{}_{}", base, short)
 }
@@ -451,6 +457,7 @@ pub(crate) fn comptime_bundle_bundle_dir<H: ComptimeBundleHost>(flavour: &Compti
     let kind = match flavour {
         ComptimeBundleFlavour::BuildTime => "build-time-bundle",
         ComptimeBundleFlavour::Run => "run-bundle",
+        ComptimeBundleFlavour::RunPlain => "run-plain-bundle",
     };
     nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(host.user_cache_dir()), std::path::Path::new(&(kind)))), std::path::Path::new(&(short)))
 }
