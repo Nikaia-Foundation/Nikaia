@@ -194,7 +194,7 @@ pub(crate) fn cx_js_fields(fields: &[(String, CxPart)], ctx: &CxCtx, start: i64)
 }
 
 pub(crate) fn cx_js_record(record: &CxRecord, ctx: &CxCtx) -> (String, String) {
-    let ty = nikaia_std::block::Text::from(record.name.to_string());
+    let ty = &record.name;
     let (size, align, union) = cx_js_record_layout(record, ctx);
     let mut write: String = String::from("");
     let mut read: String = String::from("");
@@ -330,17 +330,17 @@ impl CxWasmJs {
         let mut place: i64 = 0;
         while ((place) as usize) < entry.arg_names.len() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
-            let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (place) as usize) }).to_string());
-            let ty = (*(&entry.arg_types[(place) as usize])).clone();
+            let name = unsafe { nikaia_std::proven::read(&entry.arg_names, (place) as usize) };
+            let ty = (&entry.arg_types[(place) as usize]);
             let at: i64 = place;
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
-            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty);
+            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty);
             if taken.is_none() { continue; }
             let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
             let value = format!("p{}", at);
             params.push(nikaia_std::block::Text::from(value.to_string()));
             let said = format!("'{}'", name);
-            let shown = cx_js_name(&name);
+            let shown = cx_js_name(name);
             match kind_taken {
                 CxIn::Value(ref shape) => {
                     let kind = cx_node_scalar(shape);
@@ -370,12 +370,12 @@ impl CxWasmJs {
                     typed.push_in(format!("{}: {}", shown, (&ctx.plains[nikaia_std::index::at(which)]).name), nikaia_std::block::place::Block);
                 },
                 CxIn::Handle(which) => {
-                    let class = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+                    let class = &(&ctx.handles[nikaia_std::index::at(which)]).name;
                     args.push(format!("$held({}, {}, {})", value, class, said));
                     typed.push_in(format!("{}: {}", shown, class), nikaia_std::block::place::Block);
                 },
                 CxIn::AbsentHandle(which) => {
-                    let class = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+                    let class = &(&ctx.handles[nikaia_std::index::at(which)]).name;
                     args.push(format!("{} == null ? 0 : $held({}, {}, {})", value, value, class, said));
                     typed.push_in(format!("{}: {} | null", shown, class), nikaia_std::block::place::Block);
                 },
@@ -386,12 +386,12 @@ impl CxWasmJs {
                     typed.push_in(format!("{}: string | null", shown), nikaia_std::block::place::Block);
                 },
                 CxIn::Record(which) => {
-                    let record = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
+                    let record = &(&ctx.records[nikaia_std::index::at(which)]).name;
                     if cx_js_record_single(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx).is_some() { args.push(format!("$rec_{}.raw(s, {}, {})", record, value, said)); } else { args.push(format!("s.record({}, {}, $rec_{})", value, said, record)); }
                     typed.push_in(format!("{}: {}", shown, record), nikaia_std::block::place::Block);
                 },
                 CxIn::Records { record, .. } => {
-                    let ty_name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
+                    let ty_name = &(&ctx.records[nikaia_std::index::at(record)]).name;
                     steps.push_in(format!("const [a{}, n{}] = s.records({}, {}, $rec_{});", at, at, value, said, ty_name), nikaia_std::block::place::Block);
                     args.push(format!("a{}", at));
                     args.push(format!("n{}", at));
@@ -445,7 +445,7 @@ impl CxWasmJs {
             CxResult::Made(ref out) => {
                 match *out {
                     CxOut::Buffer => {
-                        let mut asked = args.copy_owned();
+                        let mut asked = args;
                         if pauses {
                             body.push_in(String::from("const [at, len] = s.over(1, 1);"), nikaia_std::block::place::Block);
                             asked.push(String::from("at"));
@@ -475,8 +475,8 @@ impl CxWasmJs {
                         }
                     },
                     CxOut::Records(which) => {
-                        let record = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
-                        let mut asked = args.copy_owned();
+                        let record = &(&ctx.records[nikaia_std::index::at(which)]).name;
+                        let mut asked = args;
                         if pauses {
                             body.push_in(format!("const [at, len] = s.over($rec_{}.size, $rec_{}.align);", record, record), nikaia_std::block::place::Block);
                             asked.push(String::from("at"));
@@ -496,7 +496,7 @@ impl CxWasmJs {
                     _ => {
                         let (size, align, read, ts) = cx_js_back(out, ctx, constructor);
                         body.push_in(format!("const out = s.slot({}, {});", size, align), nikaia_std::block::place::Block);
-                        #[allow(unused_mut)] let mut asked = args.copy_owned();
+                        #[allow(unused_mut)] let mut asked = args;
                         asked.push(String::from("out"));
                         if out.flagged() {
                             body.push_in(String::from("const present = s.slot(1, 1);"), nikaia_std::block::place::Block);
@@ -521,7 +521,7 @@ impl CxWasmJs {
             CxResult::Refused => { refused = Some(format!("`{}` gives a result a WebAssembly module does not cross", written)); },
             CxResult::Nothing => {
                 if pauses {
-                    let mut asked = args.copy_owned();
+                    let mut asked = args;
                     asked.push(String::from("done"));
                     asked.push(String::from("ctx"));
                     asked.push(String::from("op"));
@@ -544,7 +544,7 @@ impl CxWasmJs {
             for step in body.iter() { { use ::core::fmt::Write as _; let _ = lines.write_fmt(format_args!("\n    {}", step)); }; }
             let count = params.len() as i64;
             if pauses {
-                let mut taken = params.copy_owned();
+                let mut taken = params;
                 taken.push(String::from("options"));
                 text = format!("// `{}`\nfunction {}({}) {{\n  if (arguments.length < {}) {{\n    return Promise.reject(new TypeError('`{}` takes {} arguments'));\n  }}\n  return $callAsync(options, (s) => {{{}\n  }});\n}}\n", written, function, nikaia_std::block::Text::from(taken.join(", ")), count, written, count, lines);
                 typed.push_in(String::from("options?: { signal?: AbortSignal }"), nikaia_std::block::place::Block);
@@ -694,7 +694,7 @@ pub(crate) fn cx_js_back(out: &CxOut, ctx: &CxCtx, constructor: bool) -> (i64, i
         },
         CxOut::AbsentRecord(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(which)]).name;
             let (size, align, _) = cx_js_record_layout(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx);
             (size, align, format!("$rec_{}.read(out)", ty), format!("{} | null", ty))
         },
@@ -705,7 +705,7 @@ pub(crate) fn cx_js_back(out: &CxOut, ctx: &CxCtx, constructor: bool) -> (i64, i
         },
         CxOut::AbsentHandle(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+            let ty = &(&ctx.handles[nikaia_std::index::at(which)]).name;
             (4, 4, format!("((at) => at === 0 ? null : $made({}, at))($view().getUint32(out, true))", ty), format!("{} | null", ty))
         },
         _ => (1, 1, String::from("undefined"), String::from("void")),

@@ -1266,7 +1266,7 @@ impl EmitState {
 				let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(name, at)
 				let mut pointer = 0
 				if at < params.len() {
-					let ty = params[at].clone()
+					let ty = params[at]
 					pointer = emit_arg_pointer_code(self.pointer_for(world, name, ty))
 				}
 				if lent || pointer != 0 || emit_arg_is_closure(arg) {

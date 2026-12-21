@@ -539,7 +539,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// not the host, the toolchain may not have its `std`, and Cargo's own
 	// answer is `can't find crate for core` - so that is asked first.
 	let triple = host.target_triple()
-	match cli_commands_bind_target_refusal(host.bind() ?? "", triple.clone()) {
+	match cli_commands_bind_target_refusal(host.bind() ?? "", triple) {
 		null => {},
 		why => throw ProjectDriveRefusal::Failed(why),
 	}
@@ -1770,10 +1770,10 @@ fn project_drive_c_library[H: ProjectDriveHost](
 		let shown = name.display()
 		let renamed: String = match module {
 			true => match shown.strip_suffix(f"_{host.root_tag()}.wasm") {
-				null => shown.clone(),
+				null => shown,
 				bare => f"{bare}.wasm",
 			},
-			false => shown.clone(),
+			false => shown,
 		}
 		let name: fs::Path = renamed
 		fs::copy(built, made.join(name), fs::Root::Anywhere) catch {
