@@ -250,7 +250,7 @@ fn dump_lanes(
 	shapes: ref Shapes,
 	lane: ref Ty,
 	lanes: i64,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {

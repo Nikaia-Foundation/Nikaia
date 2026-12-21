@@ -743,7 +743,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		block: ref Block,
 		at: i64,
-		name: ref String,
+		name: String,
 	) sync {
 		if self.scope.len() == 0 {
 			return
@@ -914,7 +914,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		expr: ref Expr,
 		receiver: ref Expr,
 	) sync {
@@ -945,7 +945,7 @@ impl CheckState {
 fn check_simd_assigned_into(
 	world: ref CheckWorld,
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 	mut out: Vec[ref Expr],
 ) -> bool sync {
 	match stmt {

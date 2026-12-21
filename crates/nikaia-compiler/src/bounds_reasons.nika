@@ -695,7 +695,7 @@ fn counter(source: ref String, at: i64) -> String {
 }
 
 /// **The only exit with a constant count of the loop at byte `at`** (#4355).
-fn kept_exit(source: ref String, at: i64) -> String {
+fn kept_exit(source: String, at: i64) -> String {
 	return f"the only exit with a constant count of the loop on line {bounds_report_line(source, at)}, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)"
 }
 

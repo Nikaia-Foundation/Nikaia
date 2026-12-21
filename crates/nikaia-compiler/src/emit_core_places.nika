@@ -1175,7 +1175,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		operand: ref Expr,
-		into: ref String,
+		into: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,

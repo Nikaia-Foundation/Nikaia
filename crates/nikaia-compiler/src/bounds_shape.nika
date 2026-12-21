@@ -292,7 +292,7 @@ fn shape_of(
 	let mut seeded: collections::BTreeMap[String, Range] = collections::BTreeMap()
 	for (name, seed) in seen.shape.seeds {
 		if seen.shape.roots.contains(name) {
-			seeded.insert(name.clone(), seed.clone())
+			seeded.insert(name.clone(), seed)
 		}
 	}
 	seen.shape.seeds = seeded
@@ -547,7 +547,7 @@ fn read_let(
 /// within `0..=15` by the walk's first pass, and so is `let mut flip =
 /// perm`, a copy of it, which becomes a root of its own.
 fn read_seed(
-	name: ref String,
+	name: String,
 	mutable: bool,
 	ty: ref Type?,
 	value: ref Expr,

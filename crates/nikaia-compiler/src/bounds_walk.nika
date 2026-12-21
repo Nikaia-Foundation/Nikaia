@@ -922,7 +922,7 @@ fn bounds_rounds_settled(
 		// first pass reads its items within it, so a write that only moves
 		// them keeps it; the rounds below keep it only where it holds.
 		for (key, seed) in walk.shape.seeds {
-			walk.assumed.insert(key.clone(), seed.clone())
+			walk.assumed.insert(key.clone(), seed)
 		}
 		for _round in 0..<2 {
 			bounding_pass(walk, args, body, context, program, words, ask)
@@ -13557,12 +13557,12 @@ fn bounding_let(
 			Expr::Variable(..) => {
 				let copied: Range? = match elements_key(walk.shape, value, words) {
 					null => null,
-					key => bounding_assumed(walk, key ?? ""),
+					key => bounding_assumed(walk, key),
 				}
 				if copied != null {
 					bounding_join(walk, name, copied ?? Range::open())
 				} else {
-					walk.poisoned.insert(name.clone())
+					walk.poisoned.insert(name)
 				}
 			},
 			else => {},

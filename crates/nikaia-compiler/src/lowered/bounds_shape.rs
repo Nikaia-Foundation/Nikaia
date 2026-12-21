@@ -111,7 +111,7 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
     let mut seeded: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
     for (name, seed) in seen.shape.seeds.iter() {
         let seed = *seed;
-        if seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { seeded.insert(nikaia_std::block::Text::from(name.to_string()), seed.clone()); }
+        if seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { seeded.insert(nikaia_std::block::Text::from(name.to_string()), seed); }
     }
     seen.shape.seeds = seeded;
     seen.shape

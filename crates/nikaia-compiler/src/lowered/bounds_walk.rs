@@ -316,7 +316,7 @@ pub(crate) fn bounds_rounds_settled<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
         walk.collecting = true;
         for (key, seed) in walk.shape.seeds.iter() {
             let seed = *seed;
-            walk.assumed.insert(nikaia_std::block::Text::from(key.to_string()), seed.clone());
+            walk.assumed.insert(nikaia_std::block::Text::from(key.to_string()), seed);
         }
         for _round in 0..2 {
             bounding_pass(walk, args, body, context, program, words, &mut *ask);
@@ -7704,9 +7704,9 @@ pub(crate) fn bounding_let<__S0: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<_
             Expr::Variable(..) => {
                 let copied: Option<Range> = match elements_key(&walk.shape, value, words) {
                     None => None,
-                    Some(ref key) => bounding_assumed(walk, &key),
+                    Some(ref key) => bounding_assumed(walk, key),
                 };
-                if copied.is_some() { bounding_join(walk, &name, nikaia_std::index::or(copied, || Range::open())); } else { walk.poisoned.insert(nikaia_std::block::Text::from(name.to_string())); }
+                if copied.is_some() { bounding_join(walk, &name, nikaia_std::index::or(copied, || Range::open())); } else { walk.poisoned.insert(name); }
             },
             _ => { },
         }
