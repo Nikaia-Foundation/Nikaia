@@ -4285,6 +4285,16 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvDriven"
 
+[fn."sv_ask_cheap"]
+pub = true
+sync = true
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvDriven"
+
 [fn."sv_ask_compared"]
 sync = true
 keeps = ["fm"]

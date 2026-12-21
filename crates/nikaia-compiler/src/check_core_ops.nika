@@ -1569,11 +1569,14 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// `m.get(k) ?? zero()` over a map of a struct that copies passes `zero()`
 	// as it is, and `index::or` copies the struct out of the `Option<&R>`;
 	// `zero().into()` left `Or`'s type open there, and rustc refused it.
+	// What it answers is the struct, not a view of it: `old == met` of
+	// `let old = m.get(k) ?? zero()` lowered `*old` (#4043).
 	if nullable
 		&& !other.is_a_view()
 		&& held_word == other
 		&& state.a_package_copy(world, held_word) {
 			state.facts.word_fallbacks.insert(id_of(expr) as i64)
+			return held_word
 		}
 	// **A value written out beside a view of a word is the word** (ADR-279
 	// D8): `index::or` copies a `T: Copy` out of `&Option<T>` and

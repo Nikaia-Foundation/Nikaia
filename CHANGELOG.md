@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1799] — 2026-12-21
+
+**Builders' changes (#386, #4041, #4042, #4340, #4428)**
+- The bounds walk proves a u64 sum or product of unsigned values from their types' ranges (`(x as u64) * (y as u64)`), and reads a compared product such as `i * i <= n` as a fact bounding `i` (#386).
+- The prover's field-bounds rounds walk a writer body again only where something it read changed (#4041): closed walks on logic 19.6 -> 16.4 s
+- bounds: --bounds-trace shows the package's graph of places — the places the traced line reads or writes (a parameter, a result, a field, a list field's length and elements), every port of the package's functions on them, their readers, and places another package publishes an ensures for, fixed (ADR-prover-graph-v1 D2, #4042)
+- Bounds: a bound found in a file two calls away now reaches the file that indexes with it. The package's files are walked again, on all cores, while what they read of each other's found returns narrows (at most 4 times, ADR-prover-graph-v1 D3).
+- Derived preconditions across the files of a package are assumed and removed where a calling file refutes them, on one worklist over all cores, so a cycle of files no longer cuts some files out of the derivation (ADR-prover-graph-v1 D4).
+- Field bounds narrow from their type's range on one worklist instead of being guessed and checked over a fixed six rounds, and a file's walk rounds run until removal settles them (ADR-prover-graph-v1 D3, D4).
+- Fixed: `check --bounds-trace` no longer changes the bounds verdicts; a trace inside a body walked with an unseeded rule search and could prove sites the plain check left checked (#4340)
+- The cheap tier runs first on every walk: what Fourier-Motzkin and the fast paths decide is not looked up, searched or written to the book, so trace adoption holds when a cheap answer changes the walk's path (#4428, #4044 item 2)
+
 ## [0.0.1798] — 2026-12-21
 
 **Builders' changes (#2379, #3548, #4243)**

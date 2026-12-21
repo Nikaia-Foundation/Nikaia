@@ -1,0 +1,23 @@
+// `/ k` and `% k` by a positive constant are numbers the walk bounds
+// (#386, #1631, #3369): `(n + 4) / 5` of `n <= 20` is at most 4, and
+// `n % 5` of a number not below zero lies in `0..5`, so both read a list
+// of five.
+pub fn rounded_up(xs: Vec[i64], n: i64) -> i64 sync {
+	if xs.len() < 5 || n < 0 || n > 20 {
+		return 0
+	}
+	let q = (n + 4) / 5
+	return xs[q]
+}
+
+pub fn wrapped(xs: Vec[i64], n: i64) -> i64 sync {
+	if xs.len() < 5 || n < 0 {
+		return 0
+	}
+	return xs[n % 5]
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [10, 11, 12, 13, 14]
+	println(f"{rounded_up(xs, 7)} {rounded_up(xs, 20)} {wrapped(xs, 13)}")
+}

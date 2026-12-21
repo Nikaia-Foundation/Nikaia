@@ -6,6 +6,14 @@
 // evaluates them; a model with a digit too many is not one the
 // compiler wrote, so it is searched again and `--locked` refuses. A file of
 // the old format is read as missing.
+// What the cheap tier refutes is decided again on every walk and written
+// as no entry (ADR-prover-graph-v1 D6 as amended, #4428), and a search
+// refutes only after its preprocessing, whose models name its definitions
+// (`ndef#0=...`): a small program no longer leaves a compact model in its
+// book, so this one checks only that what it writes is compact; the
+// compiler's own book, read under `--locked` on every push, holds about
+// 10,000 of them (2026-12-20). A fixture the search refutes with bits would
+// bring the tampered model back.
 use std::env
 use std::fs
 use std::process
@@ -20,7 +28,10 @@ fn toolchain() -> String throws {
 }
 
 fn sh(dir: fs::Root, script: String) -> String throws {
-	return process::run("sh", ["-c", script.clone()]; dir: dir.path().to_text()).stdout.trim().clone()
+	return process::run(
+		"sh",
+		["-c", script.clone()]; dir: dir.path().to_text(),
+	).stdout.trim().clone()
 }
 
 fn main() throws {
@@ -30,23 +41,29 @@ fn main() throws {
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"models\"\nversion = \"0.1.0\"\n")
-	fs::write("src/main.nika", p, "fn pick(xs: ref Vec[i64], i: i64, j: i64) -> i64 sync {\n\tif i >= 0 && i < xs.len() && j > i {\n\t\treturn xs[i]\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(pick([1, 2, 3], 1, 2))\n}\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn pick(xs: ref Vec[i64], i: i64, j: i64) -> i64 sync {\n\tif i >= 0 && i < xs.len() && j > i {\n\t\treturn xs[i]\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(pick([1, 2, 3], 1, 2))\n}\n",
+	)
 	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
 	println(f"built: {first.code}")
 	println(f"first line: {sh(p, "head -1 nikaia.proofs")}")
 	println(f"keys at most 40 characters: {sh(p, "grep -v '^# ' nikaia.proofs | awk 'length($1) > 40' | wc -l") == "0"}")
-	let models = sh(p, "grep -E '^[^ ]+ refuted ' nikaia.proofs | wc -l")
-	println(f"refuted entries: {models != "0"}")
 	println(f"models not in the compact form: {sh(p, "grep -E '^[^ ]+ refuted ' nikaia.proofs | grep -vcE ' refuted (-|b[0-9]+[.][0-9a-f]+|d-?[0-9]+(,-?[0-9]+)*)$'")}")
-	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env.clone())
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env.clone(),
+	)
 	println(f"--locked with the models as written: {locked.code}")
-	// A first refuted model given one hex digit too many.
-	process::run("sed", ["-i", "-E", "0,/ refuted b/ s/( refuted b[0-9]+[.][0-9a-f]*)$/\\1f/", "nikaia.proofs"]; dir: p.path().to_text())
-	let tampered = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env.clone())
-	println(f"--locked with a digit too many: {tampered.code}, refused: {tampered.stderr.contains("commit `nikaia.proofs`")}")
 	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
 	// The old format: the mark on the first line taken away.
 	process::run("sed", ["-i", "1d", "nikaia.proofs"]; dir: p.path().to_text())
-	let old = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
+	let old = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env,
+	)
 	println(f"--locked with no format mark: {old.code}, refused: {old.stderr.contains("commit `nikaia.proofs`")}")
 }
