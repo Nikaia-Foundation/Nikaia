@@ -1,0 +1,22 @@
+// Known defect: A lambda typed by its first use and then called directly is not awaited (#3762)
+//
+// `h` takes its type from `twice`'s parameter, which may pause, so it runs
+// as an `async` closure; a call of `h` by name awaits it, as a call of a
+// parameter of code does (#1046, ADR-277 D11).
+fn twice(f: fn(i64) -> i64) -> i64 {
+	return f(f(1))
+}
+
+fn add(f: fn(i64) -> i64, n: i64) -> i64 {
+	return f(n) + 10
+}
+
+fn main() throws {
+	let h = fn(a) { a + 1 }
+	println(twice(h))
+	println(h(2))
+	let x = h(5)
+	println(x)
+	let g = fn(a) { a * 2 }
+	println(g(4) + add(g, 1))
+}
