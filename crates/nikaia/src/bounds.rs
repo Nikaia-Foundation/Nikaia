@@ -88,6 +88,10 @@ pub struct Proven {
     /// Of a walk with the `pub` fields of `pub` types opened ([`proven_opened`],
     /// #4009), each index it proved by a rule over one, with those fields.
     pub opened: BTreeMap<i64, String>,
+    /// **The fold counters proved only for an input shorter than a length**
+    /// ([ADR-367](../../docs/specification/adr/adr-367.md) D4), by the
+    /// statement's first byte, with that length: their check stays above it.
+    pub below: BTreeMap<i64, u64>,
     /// Each loop's invariant for Kani, by the loop's node, where `--kani`
     /// asked (`BoundsProven::kani_loops`, #3869).
     pub kani_loops: BTreeMap<i64, String>,
@@ -371,6 +375,10 @@ fn walk_text(proven: &Proven, recorded: &str) -> String {
         }
         out.push('\n');
     }
+    // ADR-367 D4: a fold counter proved below an input length, with it.
+    for (at, length) in &proven.below {
+        let _ = writeln!(out, "b {at} {length}");
+    }
     out.push_str("recorded\n");
     out.push_str(recorded);
     out
@@ -422,6 +430,10 @@ fn walk_of_text(facts: &str) -> Option<Proven> {
             "x" => {
                 let callee = walk_unword(words.next()?);
                 out.across.insert(callee, words.map(walk_unword).collect());
+            }
+            "b" => {
+                let at = words.next()?.parse().ok()?;
+                out.below.insert(at, words.next()?.parse().ok()?);
             }
             _ => return None,
         }
@@ -1051,6 +1063,7 @@ fn proven_run(
     opened: bool,
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
+    let fold_below = std::cell::RefCell::new(BTreeMap::new());
     let across = across_of(parsed);
     let none = Found {
         field_bounds: BTreeMap::new(),
@@ -1117,7 +1130,11 @@ fn proven_run(
                 })
                 .or_insert((at, known));
         },
-        &mut || crate::fold_bound::proven_counters(parsed, &facts.arithmetic),
+        &mut || {
+            let (sites, below) = crate::fold_bound::proven_counters(parsed, &facts.arithmetic);
+            fold_below.borrow_mut().extend(below);
+            sites
+        },
     );
     Proven {
         indices: all.indices.into_iter().collect(),
@@ -1139,5 +1156,6 @@ fn proven_run(
         rules: all.rules,
         opened: all.opened,
         kani_loops: all.kani_loops,
+        below: fold_below.into_inner(),
     }
 }

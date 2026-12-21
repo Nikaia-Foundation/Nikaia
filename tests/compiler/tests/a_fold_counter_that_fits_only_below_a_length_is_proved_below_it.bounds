@@ -1,0 +1,3 @@
+bounds in tests/a_fold_counter_that_fits_only_below_a_length_is_proved_below_it.nika: 0 indexes, 0 proved; 2 operations, 1 proved
+    21  self.sum += 999  checked: proved below an input of 46163023207481365 bytes, checked from there on (ADR-367 D4)
+    22  self.count += 1  proved

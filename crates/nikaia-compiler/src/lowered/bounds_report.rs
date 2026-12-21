@@ -9,6 +9,7 @@ pub struct BoundsReportFacts {
     pub negations: collections::BTreeMap<i64, String>,
     pub proven_indices: collections::BTreeSet<i64>,
     pub proven_arithmetic: collections::BTreeSet<i64>,
+    pub proven_below: collections::BTreeMap<i64, u64>,
     pub proven_negations: collections::BTreeSet<i64>,
     pub open_appends: collections::BTreeSet<i64>,
     pub derived: Vec<String>,
@@ -16,6 +17,11 @@ pub struct BoundsReportFacts {
     pub outside: collections::BTreeMap<(i64, String), OutsideIndex>,
     pub unproved_warn: bool,
     pub opened: collections::BTreeMap<i64, String>,
+}
+
+pub(crate) fn bounds_report_below(facts: &BoundsReportFacts, at: i64) -> Option<String> {
+    let length = match facts.proven_below.get(&at) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+    Some(format!("proved below an input of {} bytes, checked from there on (ADR-367 D4)", length))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -331,7 +337,7 @@ pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body:
             if bounds_report_checked_op(&which) && bounds_report_seen(facts, at) {
                 let proved = facts.proven_arithmetic.contains(&at);
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(blocked_operation(&which, target, value, args, body, &walk.holders, words, source, &walk.gate)); }
+                if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(&which, target, value, args, body, &walk.holders, words, source, &walk.gate).into())); }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, at), text: format!("{} {}= {}", written_expression(words, target), bounds_report_symbol(&which), written_expression(words, value)), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(&which), guard: bounds_report_operation_guard(&which, words, target, value), opened: None });
             }
         },
@@ -424,7 +430,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
             if bounds_report_checked_op(op) && bounds_report_seen(facts, at) {
                 let proved = facts.proven_arithmetic.contains(&at);
                 let mut blocked: Option<String> = None;
-                if !proved { blocked = Some(blocked_operation(op, lhs, rhs, args, body, &walk.holders, words, source, &walk.gate)); }
+                if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(op, lhs, rhs, args, body, &walk.holders, words, source, &walk.gate).into())); }
                 walk.sites.push(BoundsReportSite { line: bounds_report_line(source, at), text: written_expression(words, expr), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(op), guard: bounds_report_operation_guard(op, words, lhs, rhs), opened: None });
             }
         },

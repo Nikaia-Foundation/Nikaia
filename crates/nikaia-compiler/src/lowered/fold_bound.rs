@@ -1320,9 +1320,23 @@ pub(crate) fn fb_merge_callees(ix: &FbIndex<'_, '_, '_>, merging: &Expr, acc: &F
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FbProved {
+    pub sites: Vec<i64>,
+    pub below: collections::BTreeMap<i64, u64>,
+}
+
+pub(crate) fn fb_nothing_proved() -> FbProved { FbProved { sites: vec![], below: collections::BTreeMap::new() } }
+
+pub(crate) fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> Option<u64> {
+    if k == 0u64 || start > room { return None; }
+    let most = (room - start) / k;
+    (most + 1u64).checked_mul(width.max(1u64))
+}
+
 #[allow(clippy::too_many_arguments)]
-pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &FbUses, source: &FbSource<'_, '_>, def: &GrammarDef, rule_at: i64, spec: &FoldSpec, known: bool, arithmetic: &collections::BTreeMap<i64, String>) -> Vec<i64> {
-    let none: Vec<i64> = vec![];
+pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &FbUses, source: &FbSource<'_, '_>, def: &GrammarDef, rule_at: i64, spec: &FoldSpec, known: bool, arithmetic: &collections::BTreeMap<i64, String>) -> FbProved {
+    let none = fb_nothing_proved();
     let words = ix.words;
     let width = match fb_rule_width(source, def, &nikaia_std::block::Text::from(words.resolve(spec.rule).to_string())) { Some(__nikaia_value) => __nikaia_value, None => return none };
     if !known { return none; }
@@ -1420,7 +1434,7 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
     for (f, _) in step.sites.iter() { fields.insert(nikaia_std::block::Text::from(f.to_string())); }
     for (f, _) in merge.sites.iter() { fields.insert(nikaia_std::block::Text::from(f.to_string())); }
     for (f, _) in init.sites.iter() { fields.insert(nikaia_std::block::Text::from(f.to_string())); }
-    let mut out: Vec<i64> = vec![];
+    let mut out = fb_nothing_proved();
     for field in fields.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if step.dead.contains(nikaia_std::index::as_text(&field)) || init.dead.contains(nikaia_std::index::as_text(&field)) { continue; }
@@ -1443,8 +1457,11 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
         let lowered = step.lowered.contains(nikaia_std::index::as_text(&field)) || init.lowered.contains(nikaia_std::index::as_text(&field));
         let mut pieces: u64 = 1u64;
         if spec.parallel { pieces = 0; }
-        let grown = match k.checked_mul(steps) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let bound = match grown.checked_add(k0 * pieces) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let start = k0 * pieces;
+        let bound = match k.checked_mul(steps).as_ref() {
+            Some(__nikaia_it) => __nikaia_it.checked_add(start),
+            None => None,
+        };
         let mut sites: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         sites.extend_in(fb_vec_of(&step.sites, field), nikaia_std::block::place::Turn);
         sites.extend_in(fb_vec_of(&merge.sites, field), nikaia_std::block::place::Turn);
@@ -1453,9 +1470,15 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             let site = *site;
             let ty = match arithmetic.get(&site) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let room = match fb_range(&nikaia_std::block::Text::from(ty.to_string())) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let mut fits = bound <= room.above;
-            if room.below == 0u64 { fits = fits && !lowered; } else { fits = fits && bound <= room.below; }
-            if fits { out.push(site); }
+            if room.below == 0u64 && lowered { continue; }
+            let fits = match bound {
+                None => false,
+                Some(b) => b <= room.above,
+            };
+            if fits { out.sites.push(site); } else {
+                let length = match fb_length_below(k, start, room.above, width) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                out.below.insert(site, length);
+            }
         }
     }
     out

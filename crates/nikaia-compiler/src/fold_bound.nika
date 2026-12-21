@@ -13,6 +13,8 @@
 //     (every input a grammar reads today); a stream would have none.
 //   * `fb_invariant_checked` (D3): the invariant `|f| <= k * steps + k0 *
 //     pieces` of a counter, proved by the solver before it is used.
+//   * `fb_length_below` (D4): where that bound does not fit for every
+//     length, the input length `L` below which it does.
 //
 // **No 128-bit numbers.** Nikaia has none. A counter's growth `k` is a `u64`
 // and is poisoned (`null`) where it overflows that; the invariant is only
@@ -1953,8 +1955,38 @@ fn fb_merge_callees(ix: ref FbIndex, merging: ref Expr, acc: ref FbTy) -> Vec[i6
 	}
 }
 
-/// The counters of one fold that D3 proves, as the statements' first bytes.
-/// `known` is whether the input is held whole before the parse (D2);
+/// **What D3 and D4 prove of one fold's counters**, by the statements' first
+/// bytes.
+pub struct FbProved {
+	/// D3: the sites whose check is proved for every input.
+	pub sites: Vec[i64],
+	/// **D4: the sites proved only for an input shorter than `L` bytes**, each
+	/// with its `L`: where `k * 2^60 / max(w, 1)` does not fit the field's type
+	/// but `k * steps + k0 * pieces` does for every `steps` an input below `L`
+	/// allows. The check stays for a longer input.
+	pub below: collections::BTreeMap[i64, u64],
+}
+
+fn fb_nothing_proved() -> FbProved {
+	return FbProved { sites: [], below: collections::BTreeMap() }
+}
+
+/// **The least input length `L` at which a counter's bound may pass `room`**
+/// (ADR-367 D4): below `L` an input has at most `(L - 1) / max(w, 1)` steps
+/// (D1), and `k` times that, plus what the start adds, stays within `room`.
+/// None where no input, however short, keeps it there.
+fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> u64? {
+	if k == 0 || start > room {
+		return null
+	}
+	// The most steps the counter has room for: `k * most + start <= room`.
+	let most = (room - start) / k
+	// `steps <= (L - 1) / w <= most` exactly while `L <= (most + 1) * w`.
+	return (most + 1).checked_mul(width.max(1))
+}
+
+/// The counters of one fold that D3 proves, and those D4 proves below an input
+/// length. `known` is whether the input is held whole before the parse (D2);
 /// `arithmetic` is the checker's table of the `+`, `-` and `*` by their
 /// statements' first bytes, with the whole-number type of both sides.
 pub fn fb_fold_counters[H: FbHost](
@@ -1967,8 +1999,8 @@ pub fn fb_fold_counters[H: FbHost](
 	spec: ref FoldSpec,
 	known: bool,
 	arithmetic: ref collections::BTreeMap[i64, String],
-) -> Vec[i64] {
-	let none: Vec[i64] = []
+) -> FbProved {
+	let none = fb_nothing_proved()
 	let words = ix.words
 	let width = fb_rule_width(source, def, words.resolve(spec.rule).clone()) ?? return none
 	if !known {
@@ -2084,7 +2116,7 @@ pub fn fb_fold_counters[H: FbHost](
 	for (f, _) in init.sites {
 		fields.insert(f.clone())
 	}
-	let mut out: Vec[i64] = []
+	let mut out = fb_nothing_proved()
 	for field in fields {
 		if step.dead.contains(field) || init.dead.contains(field) {
 			continue
@@ -2118,8 +2150,10 @@ pub fn fb_fold_counters[H: FbHost](
 		if spec.parallel {
 			pieces = 0
 		}
-		let grown = k.checked_mul(steps) ?? continue
-		let bound = grown.checked_add(k0 * pieces) ?? continue
+		let start = k0 * pieces
+		// A bound past `u64` fits no type for every length (D3), and may
+		// still fit below some length (D4).
+		let bound = k.checked_mul(steps)?.checked_add(start)
 		let mut sites: Vec[i64] = []
 		sites.extend(fb_vec_of(step.sites, field))
 		sites.extend(fb_vec_of(merge.sites, field))
@@ -2127,14 +2161,21 @@ pub fn fb_fold_counters[H: FbHost](
 		for site in sites {
 			let ty = arithmetic.get(site) ?? continue
 			let room = fb_range(ty.clone()) ?? continue
-			let mut fits = bound <= room.above
-			if room.below == 0 {
-				fits = fits && !lowered
-			} else {
-				fits = fits && bound <= room.below
+			// An unsigned field that a step may lower has no room below zero
+			// at any length.
+			if room.below == 0 && lowered {
+				continue
+			}
+			// `above` is the smaller side of every signed type.
+			let fits = match bound {
+				null => false,
+				b => b <= room.above,
 			}
 			if fits {
-				out.push(site)
+				out.sites.push(site)
+			} else {
+				let length = fb_length_below(k, start, room.above, width) ?? continue
+				out.below.insert(site, length)
 			}
 		}
 	}
