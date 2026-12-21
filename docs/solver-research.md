@@ -688,3 +688,42 @@ gained files end near the limit (erdos-discrepancy 58 s, the second
 multiplier-verification 59 s) and may go either way on another run; the
 other ten are solved in 1 to 43 s. The lost crafted-cec file took 37 s with
 one mode, far from the limit: likely a real loss of the new search.
+
+**Recursive minimisation of learned clauses (#4436).** Measured
+2026-12-21, ours only, the same 128 files, limit and three at once:
+8183e862 ("logic: the SAT search minimises learned clauses recursively"),
+which drops each literal of the first-UIP clause whose reason's other
+literals are in the clause, at level zero or dropped so themselves
+(kissat's `minimize`, depth 1000), against eacf3a6f9 (the two modes'
+row above). No wrong answer: every unsat's log, now with the reasons of
+the dropped literals among its hints, replayed by `sv_check`, every sat's
+model evaluated.
+
+| run | solved | wrong | PAR-2 | peak MiB (median of files) |
+| :--- | ---: | ---: | ---: | ---: |
+| eacf3a6f9, two modes | 25 | 0 | 100.5 s | 2464 (470) |
+| 8183e862, minimised clauses | 24 | 0 | 100.9 s | 1914 (466) |
+
+The files that changed state (eacf3a6f9, then 8183e862):
+
+| file | before | after |
+| :--- | ---: | ---: |
+| ensemble-computation/67aa1a25 | timeout | sat 17.2 s |
+| random-graph-xorsat/b5431f41 | timeout | sat 16.7 s |
+| school-timetabling/24bde22f | timeout | sat 50.1 s |
+| cryptography-simon/84282cd4 | sat 0.9 s | timeout |
+| ktf/86173292 | sat 16.0 s | timeout |
+| random-modularity/59fc779f | sat 22.0 s | timeout |
+| multiplier-verification/3ec81fca | unsat 58.8 s | timeout |
+
+Three files gained, four lost, PAR-2 the same within noise. One run per
+file, and every file that moved but one is satisfiable, where a changed
+search path finds a model sooner or later by luck as much as by the
+technique; the one unsat file lost ended at 59 s before. The slowest unsat
+file both runs solve, set-covering/663bb565, went from 43.1 to 29.7 s. On
+the package's tests the clauses lose 14 to 39 % of their literals
+(pigeonhole 7-into-6: 1427 of 9884; the XOR-concatenation files up to 8606
+of 22143), and the `solver_regress` rings file falls from 23,879 to 11,096
+units of work. The highest memory peak drops by a fifth (2464 to 1914 MiB),
+the median of the files barely (470 to 466 MiB). This run gives no reason yet for shrinking
+(kissat's `shrink`), which #4436 left out: the solved count did not move.
