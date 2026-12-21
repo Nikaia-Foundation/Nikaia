@@ -760,3 +760,39 @@ its share of `solve`):
 On ad9eb96b and the two tseitin files the conflicts, decisions and
 propagations stay the same. On the cryptography-simon files the search
 differs slightly: Gauss-Jordan implied 25 and 4 literals there before.
+
+### 7.2 Learned-clause minimization (#4436)
+
+Measured 2026-12-21 at 2d1262b2 ("logic: learned-clause minimization caches
+failed walks"). The minimization itself is MiniSat's recursive form and had
+already landed under #4075 r4. #4436 added the `poison` marks for failed
+walks, a limit of 1000 reasons per walk, the counters on the stats line and
+the rod setting `minimize=0`. The literals per learned clause at 30 000
+conflicts come from the rod binary with `--stats xor:budget=30000,minimize=N`,
+one run each:
+
+| file | minimize=0 | minimize=1 | kissat (#4441) | removed |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 236.3 | 97.5 | 27 | 59 % |
+| hardware-verification/d672bdbc | 313.1 | 59.7 | 24 | 81 % |
+| termination-analysis/ad9eb96b | 87.7 | 36.3 | 28 | 59 % |
+
+The `minimize=0` column reproduces #4441's 236 / 313 / 88: those figures were
+taken without minimization. With it, our clauses are still 3.6x, 2.5x and
+1.3x as long as kissat's. kissat also shrinks (all-UIP on a level) and
+vivifies its learned clauses.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128 files
+of §7, ours only (kissat and CaDiCaL not installed; their figures are §7's):
+**15 solved** (§7: 11 at 731a2548), 0 wrong, no disagreement with the
+database status, PAR-2 **107.2 s** (§7: 110.7 s), peak 2078 MiB (median 532).
+Each unsat answer's proof log was replayed by `sv_check`, and each sat model was
+evaluated on the clauses. The gain over §7 sums every change since 731a2548:
+the minimization of #4075 r4, the switched-off Gauss-Jordan of §7.1 and this
+change. The poison marks change no search: pigeonhole 7-into-6 runs the same
+975 decisions and 788 conflicts before and after them. By family against
+§7: six families gain a file (at-least-two-sol, influence-maximization,
+maximum-constraint-partition, purdom-instances, school-timetabling,
+set-covering), two lose theirs (crafted-cec and random-csp now time out at
+60 s), and the rest solve what they solved. Each file's run is recorded in
+`target/research/issue-4436-sat.rec`, which is not committed.
