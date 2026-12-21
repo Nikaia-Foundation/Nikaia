@@ -9812,7 +9812,7 @@ equates = true
 hashes = true
 
 [type."SvTseitin"]
-fields = ["atoms: Vec[SvAtom]", "definition: Vec[bool]", "clauses: Vec[Vec[u32]]", "vars: SvVars", "known: collections::BTreeMap[String, u32]", "defined: collections::BTreeMap[i64, i64]", "definitions: i64", "real_names: collections::BTreeSet[String]", "euf_names: collections::BTreeSet[String]", "uninterpreted: collections::BTreeSet[String]"]
+fields = ["atoms: Vec[SvAtom]", "definition: Vec[bool]", "clauses: Vec[Vec[u32]]", "vars: SvVars", "known: collections::BTreeMap[String, u32]", "defined: collections::BTreeMap[i64, i64]", "gates: collections::BTreeMap[Vec[u32], i64]", "xors: collections::BTreeMap[Vec[u32], i64]", "definitions: i64", "real_names: collections::BTreeSet[String]", "euf_names: collections::BTreeSet[String]", "uninterpreted: collections::BTreeSet[String]"]
 compares = true
 equates = true
 hashes = true

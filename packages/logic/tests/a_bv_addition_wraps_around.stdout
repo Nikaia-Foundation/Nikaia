@@ -1,5 +1,5 @@
 #xf plus one wraps to zero: proved 0
-bvadd commutes: proved 1
+bvadd commutes: proved 0
 bvadd of three: proved 1
 x plus its negation: proved 1
 bvsub is plus the negation: proved 1

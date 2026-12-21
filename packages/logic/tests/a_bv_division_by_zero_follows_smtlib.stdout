@@ -1,7 +1,7 @@
 x divided by zero is all ones: proved 0
 x modulo zero is x: proved 0
 #xd by #x4: proved 0
-quotient and remainder give x back: proved 1
+quotient and remainder give x back: proved 0
 the remainder is below a divisor: proved 1
 the quotient is at most x: proved 1
 a quotient of three: refuted 3

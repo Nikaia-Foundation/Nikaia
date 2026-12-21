@@ -1,4 +1,4 @@
-bvcomp is the equality: proved 1
+bvcomp is the equality: proved 0
 bvcomp with a literal: proved 0
 bvcomp false: refuted 3
 bvcomp in a concat: refuted 3

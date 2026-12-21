@@ -62,6 +62,12 @@ struct SvTseitin {
 	known: collections::BTreeMap[String, u32],
 	/// The literal each junction node of the arena was given.
 	defined: collections::BTreeMap[i64, i64],
+	/// Each definition by what it defines (ADR-solver-bv-v1 D3): a
+	/// disjunction by its clause, an XOR by its two inputs, so two nodes
+	/// of one gate over the same literals share their literal, as the
+	/// comparators of `bvslt a b` and `bvsle b a` do (#4501).
+	gates: collections::BTreeMap[Vec[u32], i64],
+	xors: collections::BTreeMap[Vec[u32], i64],
 	definitions: i64,
 	/// The names of the real variables (ADR-270 D27).
 	real_names: collections::BTreeSet[String],
@@ -134,6 +140,8 @@ fn sv_cnf_euf(
 		vars: sv_vars(),
 		known: collections::BTreeMap(),
 		defined: collections::BTreeMap(),
+		gates: collections::BTreeMap(),
+		xors: collections::BTreeMap(),
 		definitions: 0,
 		real_names: reals.clone(),
 		euf_names: euf_names,
@@ -378,6 +386,15 @@ impl SvTseitin {
 		if !(r == np && s == nq) && !(r == nq && s == np) {
 			return -1
 		}
+		// `p ⇔ q` by its inputs unnegated, a negation flipping the result.
+		let flip = (p + q) % 2
+		let up = (p / 2 * 2) as u32
+		let uq = (q / 2 * 2) as u32
+		let key = if up < uq { [up, uq] } else { [uq, up] }
+		let shared: i64 = self.xors.get(key) ?? -1
+		if shared >= 0 {
+			return shared ^ flip
+		}
 		let col = self.vars.column(f"def#{self.definitions}") ?? return null
 		self.definitions += 1
 		let a = self.atoms.len().checked_u32() ?? return null
@@ -391,6 +408,7 @@ impl SvTseitin {
 			clause.sort()
 			self.clauses.push(clause)
 		}
+		self.xors.insert(key, (d as i64) ^ flip)
 		return d as i64
 	}
 
@@ -605,6 +623,10 @@ impl SvTseitin {
 			let l = either[0] as i64
 			return if parts.conjunction { sv_cnf_not(l) } else { l }
 		}
+		let shared: i64 = self.gates.get(either) ?? -1
+		if shared >= 0 {
+			return if parts.conjunction { sv_cnf_not(shared) } else { shared }
+		}
 		// `d ↔ ∨ either`: `¬d ∨ either`, and `d ∨ ¬e` for each `e`.
 		let col = self.vars.column(f"def#{self.definitions}") ?? return null
 		self.definitions += 1
@@ -612,6 +634,7 @@ impl SvTseitin {
 		self.atoms.push(SvAtom { row: SvRow { cols: [col], ks: [1], constant: 0 }, rel: SvRel::Le })
 		self.definition.push(true)
 		let d = sv_lit(a, false)
+		self.gates.insert(either.clone(), d as i64)
 		let mut long = either.clone()
 		long.push(d ^ 1)
 		long.sort()
@@ -1191,6 +1214,45 @@ test "a query refuted by its clauses alone is unsat and its log checks" {
 	assert(answer == SvSatAnswer::Unsat)
 	let v = sv_check(cnf.query, s.book.log.steps)
 	assert(v.ok)
+}
+
+/// One gate built twice shares its definition (ADR-solver-bv-v1 D3, #4501):
+/// `b0 ∧ b1`, `b1 ∧ b0` and `¬(¬b0 ∨ ¬b1)` are one definition, and
+/// `b0 ⇔ b2` with `¬b0 ⇔ b2` one XOR, its negation; the three bit atoms
+/// and these two are the query's five atoms. Two comparators of one pair of
+/// words (`bvslt a b`, `bvsle b a`) are then one.
+test "a gate built twice over the same literals shares its definition" {
+	let mut t = TermArena::empty()
+	let one = t.int(1)
+	let mut bits: Vec[i64] = []
+	for name in ["|sv!|p:x#0", "|sv!|p:x#1", "|sv!|p:x#2"] {
+		let v = t.var(name)
+		bits.push(t.ge(v, one))
+	}
+	let b0 = bits[0]
+	let b1 = bits[1]
+	let b2 = bits[2]
+	let n0 = t.not(b0)
+	let n1 = t.not(b1)
+	let n2 = t.not(b2)
+	let g1 = t.and([b0, b1])
+	let g2 = t.and([b1, b0])
+	let g3_or = t.or([n0, n1])
+	let g3 = t.not(g3_or)
+	let same = t.and([b0, b2])
+	let neither = t.and([n0, n2])
+	let e1 = t.or([same, neither])
+	let first = t.and([n0, b2])
+	let second = t.and([b0, n2])
+	let e2 = t.or([first, second])
+	let any = t.or([g1, g2, g3, e1, e2])
+	let no = t.boolean(false)
+	let mut why = lg_why()
+	let cnf = sv_cnf(t, [any], no, why) ?? {
+		assert(false)
+		return
+	}
+	assert(cnf.definition.len() == 5)
 }
 
 /// A bit of a bit-vector (ADR-solver-bv-v1 D2): `p0 >= 1 ∨ p1 >= 1` with
