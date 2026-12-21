@@ -166,6 +166,16 @@ amendment 2 exists to check. And 0.68.0 is the newest Kani release, so there
 is no newer pin. Once a Kani release lowers async closures, this rewrite is
 dropped with the pin raised.
 
+The one async closure that `|| async move { B }` cannot replace is the puller
+of a chain over a stream, `async move || __nikaia_kept.next().await`. It is an
+`AsyncFnMut` whose future borrows the closure's own state (supervisor,
+2026-12-21, from #4468). In Kani mode that state moves out of the closure and
+into the chain: the chain holds the stream by value and pulls it with
+`.next().await` in its own async step. The steps and their order stay the
+same, so it is the same chain with its state held in another place. No
+closure lends out its own state, no `unsafe` is added, and no `not harnessed`
+line is written. Without the switch the Rust stays the same.
+
 ### D2 — loop facts become `loop_invariant` on the unchanged `for`
 
 In the mode, each invariant the prover used for a loop (ADR-prover-loops-v1 D4, read from
