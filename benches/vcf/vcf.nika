@@ -1,0 +1,622 @@
+// The VCF benchmark (#4145): nikaia-vcf, the first bioinformatics program
+// written in Nikaia by others (Silicon Scaffolding, vendored in
+// `benches/vcf/nikaia-vcf`), against `bcftools stats` (htslib, C) and a
+// Rust control of the same algorithm (`benches/vcf/control.rs`). It writes
+// a GIAB-like VCF from a fixed seed, builds the three programs, checks that
+// they print the same nine counts byte for byte (bcftools' from the `SN`
+// section of its output), counts each with callgrind and prints the table.
+//
+//     nikaia run benches/vcf/vcf.nika [-- --records N] [--tsv] [--dry-run]
+//     nikaia run benches/vcf/vcf.nika -- --input N > FILE
+//     nikaia run benches/vcf/vcf.nika -- --bcftools DIR
+//     nikaia run benches/vcf/vcf.nika -- --giab [--prefix N]
+//
+// `--records N` is the input's size (100000 records, about 39 MB). `--tsv`
+// prints, instead of the table, the rows of the daily history
+// (`tools/bench-history.nika`, #3290): `vcf stats VARIANT instructions
+// mispredicted`, tab-separated, VARIANT `nikaia`, `rust` or `bcftools`.
+// `--dry-run` builds and counts nothing and gives every program a fixed
+// count, for the test of the rows. `--input N` only prints the input of N
+// records, and `--bcftools DIR` only builds bcftools to
+// `DIR/bin/bcftools`: the two steps `benches/perf.baseline` takes.
+//
+// `--giab` runs the programs on the real genome Silicon Scaffolding measured
+// (#4275): NIST GIAB HG002 GRCh38 v4.2.1, the benchmark VCF, downloaded once
+// into `target/vcf-giab` and checked against the pinned sha256 (GIAB
+// publishes none for it). All programs run natively on the whole file and
+// must print Silicon Scaffolding's nine counts; callgrind then counts them on
+// the whole file (about 8 minutes for the four), or with `--prefix N` on the
+// header and the first N records. It adds nikaia-vcf in Nikaia's default build (no `[build]` table,
+// opt-level 0), as Silicon Scaffolding built it. It needs the network, so it
+// is no `benches/perf.baseline` row.
+//
+// The builds: nikaia-vcf as a project of its own, `opt-level = 3`, one
+// codegen unit, not incremental, on the blocking I/O path (valgrind 3.22
+// does not block in the executor's `io_uring_enter` wait, #1874), its
+// manifest trusting standard input and the command line, which the harness
+// writes (ADR-trust-v1 D1); the control by `rustc -C opt-level=3 -C
+// codegen-units=1`; bcftools 1.16 with htslib 1.16 (the version nikaia-vcf's
+// counts were pinned against), cloned from GitHub and built with their own
+// flags (`-g -O2`) and no curl, bzip2 or lzma. Where bcftools cannot be
+// built (no network, no compiler), the run says so and compares and counts
+// the other two.
+//
+// `$NIKAIA` names the compiler; else the `nikaia` on the path, else a
+// release build of the repository's own. The work directory is
+// `target/vcf-bench`.
+//
+// Counts, not a clock (docs/measuring.md): instructions and mispredicted
+// branches (`--branch-sim=yes`, conditional and indirect) over the whole
+// process, and per record.
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+fn root() -> String throws {
+	return process::run("git", ["rev-parse", "--show-toplevel"]).stdout.trim().clone()
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
+	if !exe.is_empty() { return exe }
+	must(
+		f"cargo build -q --release -p nikaia --manifest-path {repo}/Cargo.toml",
+		"the compiler's release build",
+	)
+	return f"{repo}/target/release/nikaia"
+}
+
+// The script starts with a word of its own, as `benches/game/game.nika`'s:
+// an argument that begins with `/` may be read as an option.
+fn sh(script: String) -> process::Output throws {
+	return process::run("sh", ["-c", f"set -e\n{script}"])
+}
+
+fn must(script: String, what: String) throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed (exit {r.code}):\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+}
+
+// --- the input ---------------------------------------------------------------
+
+// A linear congruential generator modulo 2^31 (the constants of C's
+// example `rand`): the input is the same on every machine.
+struct Random {
+	state: i64,
+}
+
+// The next number below `below`.
+fn next(mut r: Random, below: i64) -> i64 {
+	r.state = (r.state * 1103515245 + 12345) % 2147483648
+	return (r.state / 65536) % below
+}
+
+fn base(k: i64) -> String {
+	if k == 0 { return "A" }
+	if k == 1 { return "C" }
+	if k == 2 { return "G" }
+	return "T"
+}
+
+// `n` random bases.
+fn bases(mut r: Random, n: i64) -> String {
+	let mut out = String()
+	for _ in 0..<n {
+		out.push_str(base(next(r, 4)))
+	}
+	return out
+}
+
+// The lengths of GRCh38's chromosomes 1 to 22.
+fn contigs() -> Vec[i64] {
+	return [
+		248956422, 242193529, 198295559, 190214555, 181538259, 170805979, 159345973, 145138636,
+		138394717, 133797422, 135086622, 133275309, 114364328, 107043718, 101991189, 90338345,
+		83257441, 80373285, 58617616, 64444167, 46709983, 50818468,
+	]
+}
+
+// The header of the GIAB HG002 v4.2.1 benchmark VCF, its contigs those
+// the records use.
+fn header() -> String {
+	let mut out = String()
+	out.push_str("##fileformat=VCFv4.2\n")
+	out.push_str("##FILTER=<ID=PASS,Description=\"All filters passed\">\n")
+	for (k, length) in contigs().iter().enumerate() {
+		out.push_str(f"##contig=<ID=chr{k + 1},length={length}>\n")
+	}
+	for (id, number, kind, about) in [
+		("platforms", "1", "Integer", "Number of platforms for all datasets"),
+		("platformnames", ".", "String", "Names of platforms for all datasets"),
+		("datasets", "1", "Integer", "Number of datasets for all datasets"),
+		("datasetnames", ".", "String", "Names of datasets"),
+		("callsets", "1", "Integer", "Number of callsets for all datasets"),
+		("callsetnames", ".", "String", "Names of callsets"),
+		("datasetsmissingcall", ".", "String", "Datasets with no call at this site"),
+		("callable", ".", "String", "Callsets that call this site callable"),
+	] {
+		out.push_str(f"##INFO=<ID={id},Number={number},Type={kind},Description=\"{about}\">\n")
+	}
+	for (id, number, kind, about) in [
+		("GT", "1", "String", "Consensus genotype"),
+		("PS", "1", "Integer", "Phase set"),
+		("DP", "1", "Integer", "Total read depth summed across all datasets"),
+		("ADALL", "R", "Integer", "Net allele depths across all datasets"),
+		("AD", "R", "Integer", "Net allele depths across all unfiltered datasets"),
+		("GQ", "1", "Integer", "Consensus genotype quality"),
+	] {
+		out.push_str(f"##FORMAT=<ID={id},Number={number},Type={kind},Description=\"{about}\">\n")
+	}
+	out.push_str("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tHG002\n")
+	return out
+}
+
+// REF and ALT of one record, in the shares of GIAB HG002 (4,048,342
+// records: 85.5 % with a SNP, 14.5 % with an indel, 1.2 % multiallelic, 43
+// others, no MNP): of 10 000 records 8 530 SNPs, 1 320 single indels, 115
+// multiallelic indels, 30 multiallelic sites of a SNP and an indel, 3
+// multiallelic SNP sites, 2 others (a length change whose boundary bases
+// differ, `G` to `AAA`).
+fn alleles(mut r: Random) -> (String, String) {
+	let d = next(r, 10000)
+	let k = next(r, 4)
+	let b = base(k)
+	let b2 = base((k + 1 + next(r, 3)) % 4)
+	if d < 8530 {
+		return (b, b2)
+	}
+	if d < 9850 {
+		let more = bases(r, 1 + next(r, 8))
+		if next(r, 2) == 0 {
+			return (f"{b}{more}", b)
+		}
+		return (b.clone(), f"{b}{more}")
+	}
+	if d < 9965 {
+		let more = bases(r, 1 + next(r, 4))
+		return (f"{b}{more}", f"{b},{b}{more}{more}")
+	}
+	if d < 9995 {
+		return (b.clone(), f"{b2},{b}{bases(r, 1 + next(r, 6))}")
+	}
+	if d < 9998 {
+		return (b, f"{base((k + 1) % 4)},{base((k + 2) % 4)}")
+	}
+	return (b, f"{b2}{b2}{b2}")
+}
+
+// The sample column: genotype, phase set, depth, the two allele depths and
+// the genotype quality.
+fn sample(mut r: Random, pos: i64, multi: bool) -> String {
+	let gt = if multi {
+		"1/2"
+	} else {
+		let g = next(r, 4)
+		if g == 0 { "0/1" } else if g == 1 { "1/1" } else if g == 2 { "0|1" } else { "1|0" }
+	}
+	let ps = if gt.contains("|") { f"{pos}" } else { "." }
+	let dp = 20 + next(r, 380)
+	let a = next(r, dp)
+	let c = next(r, dp)
+	return f"{gt}:{ps}:{dp}:{a},{dp - a}:{c},{dp - c}:{next(r, 400)}"
+}
+
+// The INFO column, from the few forms GIAB's records take.
+fn info(mut r: Random) -> String {
+	let which = next(r, 3)
+	if which == 0 {
+		return "platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable"
+	}
+	if which == 1 {
+		return "platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable"
+	}
+	return "platforms=3;platformnames=PacBio,Illumina,10X;datasets=4;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeqMatePair,10XChromiumLR;callsets=4;callsetnames=CCS15kb_20kbDV,HiSeqPE300xGATK,HiSeqMatePairfreebayes,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_HiSeqPE300xGATK_callable,CS_10XLRGATK_callable"
+}
+
+// A GIAB-like VCF of `records` records, one sample, from the fixed seed:
+// the records spread over chromosomes 1 to 22 in order, their positions
+// rising.
+fn vcf(records: i64) -> String {
+	let mut r = Random { state: 4145 }
+	let mut out = header()
+	let lengths = contigs()
+	let per = records / 22
+	for (k, length) in lengths.iter().enumerate() {
+		let count = if k == 21 { records - per * 21 } else { per }
+		let mut gap = 1000
+		if count > 0 && length / count < gap * 2 {
+			gap = length / count / 2
+		}
+		if gap < 1 {
+			gap = 1
+		}
+		let mut pos = 10000
+		for _ in 0..<count {
+			pos += 1 + next(r, gap * 2)
+			let (reference, alternates) = alleles(r)
+			let multi = alternates.contains(",")
+			out.push_str(
+				f"chr{k + 1}\t{pos}\t.\t{reference}\t{alternates}\t50\tPASS\t{info(r)}\tGT:PS:DP:ADALL:AD:GQ\t{sample(r, pos, multi)}\n",
+			)
+		}
+	}
+	return out
+}
+
+// --- the real genome (#4275) -------------------------------------------------
+
+// NIST GIAB HG002 (NA24385), GRCh38, v4.2.1, the benchmark VCF: the file
+// Silicon Scaffolding's results name.
+fn giab_url() -> String {
+	return "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/AshkenazimTrio/HG002_NA24385_son/NISTv4.2.1/GRCh38/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz"
+}
+
+// Its sha256, taken on 2026-12-20 (156252944 bytes, last modified
+// 2020-12-07): GIAB's `md5.in` does not list the file.
+fn giab_sha256() -> String {
+	return "adb4d4a50048aa13353a06b84fcfcbca09a5d17525efaa4cea44f8822e81175c"
+}
+
+// The nine counts bcftools 1.16 and nikaia-vcf printed on it in Silicon
+// Scaffolding's results (`bench/RESULTS_2026-12-19.md`).
+fn giab_counts() -> String {
+	return "samples\t1\nrecords\t4048342\nno-ALTs\t0\nSNPs\t3462358\nMNPs\t0\nindels\t588048\nothers\t43\nmultiallelic sites\t47781\nmultiallelic SNP sites\t1153\n"
+}
+
+fn giab_records() -> i64 {
+	return 4048342
+}
+
+// The decompressed VCF under `work`: downloaded once, its checksum checked
+// on every run, decompressed once.
+fn fetch_giab(work: String) -> String throws {
+	let gz = f"{work}/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz"
+	let plain = f"{work}/hg002.vcf"
+	if sh(f"test -s {gz}").code != 0 {
+		println(f"downloading {giab_url()}")
+		must(
+			f"mkdir -p {work} && curl -fsSL -o {gz}.part {giab_url()} && mv {gz}.part {gz}",
+			"the download of the HG002 VCF",
+		)
+	}
+	let sum = sh(f"sha256sum {gz} | cut -d ' ' -f 1").stdout.trim().clone()
+	if sum != giab_sha256() {
+		println(f"FAIL: {gz} has sha256 {sum}, not {giab_sha256()}; delete it to download it again")
+		process::exit(1)
+	}
+	if sh(f"test -s {plain}").code != 0 {
+		must(
+			f"gzip -dc {gz} > {plain}.part && mv {plain}.part {plain}",
+			"gzip -dc of the HG002 VCF",
+		)
+	}
+	return plain
+}
+
+// The header and the first `records` records of `vcf`, written once.
+fn prefix_of(vcf: String, records: i64) -> String throws {
+	let out = f"{vcf}.{records}"
+	if sh(f"test -s {out}").code != 0 {
+		must(
+			f"header=$(grep -m 1 -n -v '^#' {vcf} | cut -d : -f 1) && head -n $((header - 1 + {records})) {vcf} > {out}.part && mv {out}.part {out}",
+			"the prefix of the HG002 VCF",
+		)
+	}
+	return out
+}
+
+// --- the builds --------------------------------------------------------------
+
+// A program and the environment each run of it gets (`VAR=value `).
+struct Program {
+	name: String,
+	bin: String,
+	env: String,
+}
+
+// The arguments of one run of `p` on `input`.
+fn args_of(p: Program, input: String) -> String {
+	if p.name == "bcftools" { return f"stats {input}" }
+	return f"--stats < {input}"
+}
+
+// The manifest's build tables: opt-level 3 where `optimized`, else none
+// (Nikaia's default build, opt-level 0).
+fn build_tables(optimized: bool) -> String {
+	if !optimized { return String() }
+	return "
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[build.aarch64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+"
+}
+
+// nikaia-vcf as a project of its own under `work`, at opt-level 3 where
+// `optimized`, else in Nikaia's default build.
+fn build_nikaia(nikaia: String, repo: String, work: String, optimized: bool) -> Program throws {
+	let name = if optimized { "nikaia" } else { "nikaia-default" }
+	let dir = f"{work}/{name}-vcf"
+	must(
+		f"mkdir -p {dir}/src {work}/bin && cp {repo}/benches/vcf/nikaia-vcf/src/main.nika {dir}/src/main.nika",
+		"copy",
+	)
+	// The harness writes the input and chooses the command line (ADR-trust-v1 D1).
+	fs::write(
+		f"{dir}/nikaia.toml",
+		fs::Root::Anywhere,
+		f"[package]
+name = \"nikaia-vcf\"
+version = \"0.1.0\"
+{build_tables(optimized)}
+[trust]
+stdin = true
+args = true
+",
+	)
+	fs::write(f"{dir}/runtime.toml", fs::Root::Anywhere, "io-method = \"blocking\"\n")
+	must(
+		f"cd {dir} && {nikaia} build >build.log 2>&1 && cp target/nikaia/bin/nikaia-vcf {work}/bin/{name}-vcf",
+		f"nikaia build of nikaia-vcf (log in {dir}/build.log)",
+	)
+	return Program {
+		name: name,
+		bin: f"{work}/bin/{name}-vcf",
+		env: f"NIKAIA_RUNTIME_CONFIG={dir}/runtime.toml ",
+	}
+}
+
+fn build_rust(repo: String, work: String) -> Program throws {
+	must(
+		f"mkdir -p {work}/bin && rustc --edition 2021 -C opt-level=3 -C codegen-units=1 -o {work}/bin/vcf.rust {repo}/benches/vcf/control.rs",
+		"rustc of benches/vcf/control.rs",
+	)
+	return Program {
+		name: "rust",
+		bin: f"{work}/bin/vcf.rust",
+		env: String(),
+	}
+}
+
+// bcftools 1.16 at `work/bin/bcftools`, built once; false, with the reason
+// printed, where it cannot be built.
+fn build_bcftools(dir: String) -> bool throws {
+	// `dir` may be relative (the performance gate's `{work}`); the build
+	// changes directory.
+	let work = sh(f"mkdir -p {dir} && cd {dir} && pwd").stdout.trim().clone()
+	let bin = f"{work}/bin/bcftools"
+	if sh(f"test -x {bin}").code == 0 { return true }
+	let log = f"{work}/bcftools-build.log"
+	let r = sh(
+		f"mkdir -p {work}/src {work}/bin && cd {work}/src && rm -rf htslib bcftools && (git clone -q --depth 1 --branch 1.16 --recurse-submodules --shallow-submodules https://github.com/samtools/htslib && git clone -q --depth 1 --branch 1.16 https://github.com/samtools/bcftools && cd htslib && autoreconf -i && ./configure --disable-libcurl --disable-gcs --disable-s3 --disable-bz2 --disable-lzma && cd ../bcftools && make -j4 HTSDIR=../htslib bcftools && cp bcftools {bin}) >{log} 2>&1",
+	)
+	if r.code != 0 {
+		let tail = sh(f"tail -5 {log}").stdout
+		eprintln(f"bcftools: could not be built (exit {r.code}; the end of {log}):\n{tail}")
+		return false
+	}
+	return true
+}
+
+// --- the same counts, then the callgrind counts ------------------------------
+
+// The nine counts of bcftools' `SN` section in nikaia-vcf's form:
+// `SN	0	number of SNPs:	3` is `SNPs	3`.
+fn summary(stats: String) -> String {
+	let mut out = String()
+	for line in stats.split("\n") {
+		match line.strip_prefix("SN\t0\tnumber of ") {
+			rest => {
+				out.push_str(rest.replace(":\t", "\t"))
+				out.push_str("\n")
+			},
+			null => {},
+		}
+	}
+	return out
+}
+
+// What `p` prints on `input`, bcftools' as its summary.
+fn counts_of(p: Program, input: String) -> String throws {
+	let args = args_of(p, input)
+	let r = sh(f"{p.env}{p.bin} {args}")
+	if r.code != 0 {
+		println(f"{p.bin} {args} failed (exit {r.code}):\n{r.stderr}")
+		process::exit(1)
+	}
+	if p.name == "bcftools" { return summary(r.stdout) }
+	return r.stdout.clone()
+}
+
+struct Count {
+	instructions: i64,
+	mispredicted: i64,
+}
+
+// Instructions and mispredicted branches of one run, from callgrind's totals
+// (`events: Ir Bc Bcm Bi Bim`).
+fn count(work: String, p: Program, input: String) -> Count throws {
+	let file = f"{work}/out/{p.name}.callgrind.out"
+	let log = f"{work}/out/{p.name}.valgrind.log"
+	let r = sh(
+		f"mkdir -p {work}/out && {p.env}valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {p.bin} {args_of(p, input)} > /dev/null 2>{log}",
+	)
+	if r.code != 0 {
+		let tail = sh(f"tail -20 {log}").stdout
+		println(f"callgrind of {p.bin} failed (exit {r.code}); the end of {log}:\n{r.stderr}{tail}")
+		process::exit(1)
+	}
+	let totals = sh(f"grep -E '^(totals|summary):' {file} | head -1").stdout.trim().clone()
+	let fields: Vec[String] = totals.split_whitespace().collect()
+	return Count {
+		instructions: text::parse_i64(fields[1]) ?? 0,
+		mispredicted: (text::parse_i64(fields[3]) ?? 0) + (text::parse_i64(fields[5]) ?? 0),
+	}
+}
+
+// `n / units` to `places` decimals, rounded.
+fn per(n: i64, units: i64, places: i64) -> String {
+	let mut scale = 1
+	for _ in 0..<places {
+		scale = scale * 10
+	}
+	let scaled = (n * scale + units / 2) / units
+	let fraction = f"{scaled % scale}"
+	if places == 0 { return f"{scaled}" }
+	return f"{scaled / scale}.{"0".repeat(places - fraction.bytes.len())}{fraction}"
+}
+
+// One program's count, by its variant's name.
+struct Measured {
+	name: String,
+	count: Count,
+}
+
+fn instructions_of(counted: Vec[Measured], name: String) -> i64 {
+	for m in counted {
+		if m.name == name { return m.count.instructions }
+	}
+	return 0
+}
+
+// What a variant is, in the table.
+fn label(name: String) -> String {
+	if name == "nikaia" { return "nikaia-vcf (Nikaia)" }
+	if name == "nikaia-default" { return "nikaia-vcf, default build (opt-level 0)" }
+	if name == "rust" { return "the same algorithm in Rust" }
+	return "bcftools stats 1.16 (C)"
+}
+
+fn main() throws {
+	let repo = root()
+	let mut words: Vec[String] = []
+	for a in cli::args() {
+		words.push(a)
+	}
+	let mut records = 100000
+	let mut tsv = false
+	let mut dry = false
+	let mut giab = false
+	let mut prefix = 0
+	let mut i = 1
+	while i < words.len() {
+		if words[i] == "--tsv" {
+			tsv = true
+		} else if words[i] == "--dry-run" {
+			dry = true
+		} else if words[i] == "--giab" {
+			giab = true
+		} else if words[i] == "--prefix" && i + 1 < words.len() {
+			i += 1
+			prefix = text::parse_i64(words[i]) ?? 0
+		} else if words[i] == "--records" && i + 1 < words.len() {
+			i += 1
+			records = text::parse_i64(words[i]) ?? 100000
+		} else if words[i] == "--input" && i + 1 < words.len() {
+			print(vcf(text::parse_i64(words[i + 1]) ?? 100000))
+			return
+		} else if words[i] == "--bcftools" && i + 1 < words.len() {
+			if !build_bcftools(words[i + 1]) { process::exit(1) }
+			return
+		} else {
+			println(f"unknown argument {words[i]}")
+			process::exit(2)
+		}
+		i += 1
+	}
+	let mut programs: Vec[Program] = []
+	let mut counted: Vec[Measured] = []
+	if dry {
+		for name in ["nikaia", "rust", "bcftools"] {
+			counted.push(Measured {
+				name: name.clone(),
+				count: Count {
+					instructions: name.bytes.len() * 1000000,
+					mispredicted: name.bytes.len() * 1000,
+				},
+			})
+		}
+	} else {
+		let work = if giab { f"{repo}/target/vcf-giab" } else { f"{repo}/target/vcf-bench" }
+		let nikaia = toolchain(repo)
+		must(f"mkdir -p {work}", "mkdir")
+		// `whole` is the input the counts are checked on, `input` the one
+		// callgrind counts.
+		let mut whole = f"{work}/input.vcf"
+		let mut input = whole.clone()
+		if giab {
+			whole = fetch_giab(work)
+			input = whole.clone()
+			records = giab_records()
+			if prefix > 0 && prefix < records {
+				input = prefix_of(whole, prefix)
+				records = prefix
+			}
+		} else {
+			fs::write(whole, fs::Root::Anywhere, vcf(records))
+		}
+		// the counted build first; `--giab` adds the plain one
+		let builds = if giab { 2 } else { 1 }
+		for i in 0..<builds {
+			programs.push(build_nikaia(nikaia, repo, work, i == 0))
+		}
+		programs.push(build_rust(repo, work))
+		if build_bcftools(work) {
+			programs.push(Program { name: "bcftools", bin: f"{work}/bin/bcftools", env: String() })
+		}
+		let want = if giab { giab_counts() } else { counts_of(programs[0], whole) }
+		for p in programs {
+			let got = counts_of(p, whole)
+			if got != want {
+				println(f"FAIL: {p.name} counts\n{got}where the expected counts are\n{want}")
+				process::exit(1)
+			}
+		}
+		if !tsv {
+			if giab {
+				let counted = if records == giab_records() { "the whole file" } else {
+					f"the header and the first {records} records"
+				}
+				println(
+					f"The nine counts agree with Silicon Scaffolding's on the whole HG002 VCF:\n{want}callgrind counts {counted}.",
+				)
+			} else {
+				println(f"The nine counts agree on {records} records:\n{want}")
+			}
+		}
+		for p in programs {
+			counted.push(Measured { name: p.name.clone(), count: count(work, p, input) })
+		}
+	}
+	if tsv {
+		for m in counted {
+			println(f"vcf\tstats\t{m.name}\t{m.count.instructions}\t{m.count.mispredicted}")
+		}
+		return
+	}
+	let rust = instructions_of(counted, "rust")
+	let bcftools = instructions_of(counted, "bcftools")
+	println(
+		"| program | instructions | per record | mispredicted | per record | vs. Rust | vs. bcftools |",
+	)
+	println("| :--- | ---: | ---: | ---: | ---: | ---: | ---: |")
+	for m in counted {
+		let c = m.count
+		let against = if bcftools > 0 { per(c.instructions, bcftools, 2) } else { "none" }
+		println(
+			f"| {label(m.name)} | {c.instructions} | {per(c.instructions, records, 0)} | {c.mispredicted} | {per(c.mispredicted, records, 2)} | {per(c.instructions, rust, 2)} | {against} |",
+		)
+	}
+	if bcftools == 0 {
+		println("bcftools could not be built, so its row is missing.")
+	}
+}

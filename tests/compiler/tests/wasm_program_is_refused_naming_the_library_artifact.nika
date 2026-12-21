@@ -1,0 +1,30 @@
+/// A program for `wasm32-unknown` is refused, and the refusal names what
+/// builds there: `artifact = "c-library"`, a module a host calls into
+/// (ADR-284 D22, #4149). It no longer blames a memory mapping or a thread
+/// pool, which a library for the target builds without.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"hello\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\n")
+	fs::write("src/main.nika", tmp, "fn main() {\n\tprintln(\"hello\")\n}\n")
+	let ran = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"exit {ran.code}")
+	for line in ran.stderr.lines() {
+		if line.contains("wasm32") {
+			println(line.trim())
+		}
+	}
+	println(f"names the artifact: {ran.stderr.contains("artifact = \"c-library\"")}")
+	println(f"blames a thread pool: {ran.stderr.contains("thread pool")}")
+}

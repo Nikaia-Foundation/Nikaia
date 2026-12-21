@@ -1,0 +1,24 @@
+// #4024: a `comptime` String, an item or a statement, is text the build
+// holds; where a view suffices it is read as one (the text-tier pass marks
+// its type a view, now in Nikaia), and the program prints it.
+
+fn shout(word: String) -> String sync {
+	return f"{word.to_uppercase()}!"
+}
+
+fn width(text: ref String) -> i64 {
+	return text.bytes.len()
+}
+
+comptime GREETING: String = shout("hello")
+
+fn farewell() -> String {
+	comptime BYE: String = shout("bye")
+	return f"{BYE} ({width(BYE)})"
+}
+
+fn main() throws {
+	println(GREETING)
+	println(width(GREETING))
+	println(farewell())
+}

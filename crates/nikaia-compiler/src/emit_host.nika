@@ -13,14 +13,6 @@
 
 /// What the core asks of the Rust side. Every method may refuse.
 pub trait EmitHost {
-	/// A hole of an `f"..."` with what the tier pass hands over inside it
-	/// (`text_tiers::wrap_hole`).
-	fn wrap_hole(
-		ref self,
-		hole: ref Expr,
-		wraps: ref Vec[(i64, winnow_grammar::Symbol)],
-	) -> Expr sync
-
 	/// Whether a constant sum takes the first type that holds it (ADR-285 D22):
 	/// `fold::constant_of` and `fold::wants_widening`.
 	fn wants_widening(ref self, node: ref Expr) -> bool sync

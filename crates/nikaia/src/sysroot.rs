@@ -124,6 +124,12 @@ impl Sysroot {
         sysroot_cache::sysroot_runtime_dir(&self.root)
     }
 
+    /// The toolchain's packages `lower-std` lowers (`sysroot_toolchain_packages`):
+    /// the compiler's, the run-time one and `crates/nikaia`'s (ADR-294 D23).
+    pub fn toolchain_packages(&self) -> Vec<PathBuf> {
+        sysroot_cache::sysroot_toolchain_packages(&self.root)
+    }
+
     /// The toolchain's Nikaia modules, sorted (`sysroot_tool_modules`).
     pub fn tool_modules(&self) -> Result<Vec<PathBuf>> {
         listed(sysroot_cache::sysroot_tool_modules(&self.root), || {
@@ -314,8 +320,13 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         &crate::check::Newly::default(),
         &crate::assets::Reads::none(),
     );
-    crate::check::refuse_assumes_in_std(&mut checked);
-    crate::check::allow_std_helpers_in_std(&mut checked);
+    checked.findings = nikaia_compiler::project_check::project_check_adjusted(
+        std::mem::take(&mut checked.findings),
+        &checked.facts,
+        true,
+        &BTreeSet::new(),
+    );
+    nikaia_compiler::project_check::project_check_denied(&mut checked.findings);
     let refusals: Vec<&crate::check::Finding> = checked
         .findings
         .iter()
@@ -425,7 +436,7 @@ struct ToolsManifest {
     path: Option<PathBuf>,
     /// The packages it depends on (#1163), by the name its files `use`, with
     /// the directory each stands in, resolved against the manifest's.
-    dependencies: Vec<(String, PathBuf)>,
+    dependencies: Vec<ToolsDependency>,
     /// `[package] within = "std"`: checked as `std` is.
     within_std: bool,
     /// `[package] described`, resolved: the ledger it is checked against.
@@ -443,7 +454,11 @@ impl ToolsManifest {
             .dependencies()
             .iter()
             .map(|(name, dependency)| match dependency {
-                crate::manifest::Dependency::Path(path) => Ok((name.clone(), dir.join(path))),
+                crate::manifest::Dependency::Path(path) => Ok(ToolsDependency {
+                    name: name.clone(),
+                    root: dir.join(path),
+                    lowered: read.dependency_crate(name),
+                }),
                 _ => Err(anyhow::anyhow!(
                     "{}: `{name}` is not a Nikaia package named by `path`, the only kind the \
                      toolchain's package depends on",
@@ -459,6 +474,15 @@ impl ToolsManifest {
         })
     }
 
+    /// Whether the described ledger is the crate's own Rust: the file
+    /// ADR-rust-boundary-1 D25 names `crate.contracts` (ADR-294 D23).
+    fn described_is_own_rust(&self) -> bool {
+        self.described
+            .as_deref()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name == "crate.contracts")
+    }
+
     /// The text of the described ledger, empty where it names none.
     fn described_text(&self) -> Result<String> {
         match &self.described {
@@ -466,6 +490,37 @@ impl ToolsManifest {
                 .map(String::from)
                 .with_context(|| format!("reading {}", path.display())),
             None => Ok(String::new()),
+        }
+    }
+}
+
+/// **A package a toolchain package depends on** (#1163), by the name its
+/// files `use`.
+#[derive(Debug, Clone)]
+struct ToolsDependency {
+    /// The name its files `use`.
+    name: String,
+    /// The directory the manifest names, resolved against the manifest's.
+    root: PathBuf,
+    /// `crate = "…"`: the Cargo crate its Nikaia is already lowered into
+    /// (ADR-toolchain-package-reach-v1 D1). Such a package is a toolchain
+    /// package, its manifest beside its files in `root`, as `lower-std`
+    /// lowers it first.
+    lowered: Option<String>,
+}
+
+impl ToolsDependency {
+    /// Its manifest's directory: `root`.
+    fn manifest(&self) -> Result<ToolsManifest> {
+        ToolsManifest::of(&self.root)
+    }
+
+    /// Its files: `root/src`, or `root` itself for a package lowered
+    /// elsewhere, whose manifest stands beside them.
+    fn sources(&self) -> Result<Vec<PathBuf>> {
+        match self.lowered {
+            Some(_) => tools_sources(&self.root),
+            None => tools_sources(&self.root.join("src")),
         }
     }
 }
@@ -479,9 +534,10 @@ fn dependency_ledgers(
 ) -> Result<(BTreeSet<String>, Vec<(String, crate::contracts::Ledger)>)> {
     let mut names = BTreeSet::new();
     let mut ledgers = Vec::new();
-    for (name, root) in ToolsManifest::of(dir)?.dependencies {
-        let (_, _, parsed, _) = read_tools_package(&tools_sources(&root.join("src"))?)?;
-        let (_, library, _) = tools_library(&ToolsManifest::of(&root)?)?;
+    for dependency in ToolsManifest::of(dir)?.dependencies {
+        let (_, _, parsed, _) = read_tools_package(&dependency.sources()?)?;
+        let (_, library, _) = tools_library(&dependency.manifest()?)?;
+        let name = dependency.name;
         let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
         let (own, _) = crate::contracts::Ledger::infer_package_checked(&units, &library);
         names.insert(name.clone());
@@ -504,11 +560,18 @@ fn tools_inputs(dir: &Path, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     let manifest = ToolsManifest::of(dir)?;
     inputs.extend(manifest.path.clone());
     inputs.extend(manifest.described.clone());
-    for (_, root) in manifest.dependencies {
-        let theirs = ToolsManifest::of(&root)?;
+    for dependency in manifest.dependencies {
+        // **A package lowered elsewhere is read for its ledger** (ADR-toolchain-
+        // package-reach-v1 D2): what that ledger is follows from all it is
+        // lowered from, its book and its own dependencies too.
+        if dependency.lowered.is_some() {
+            inputs.extend(tools_inputs(&dependency.root, &dependency.sources()?)?);
+            continue;
+        }
+        let theirs = dependency.manifest()?;
         inputs.extend(theirs.path.clone());
         inputs.extend(theirs.described.clone());
-        inputs.extend(tools_sources(&root.join("src"))?);
+        inputs.extend(dependency.sources()?);
     }
     Ok(inputs)
 }
@@ -562,7 +625,7 @@ fn read_tools_package(
     Vec<usize>,
     Vec<String>,
     Vec<crate::parser::Parsed>,
-    crate::text_tiers::BesideFields,
+    nikaia_compiler::text_tiers_write::TierBeside,
 )> {
     let mut sizes: Vec<usize> = Vec::new();
     let mut texts: Vec<String> = Vec::new();
@@ -653,10 +716,14 @@ fn check_tools_file(
         &crate::assets::Reads::none(),
         package,
     );
-    if within_std {
-        crate::check::refuse_assumes_in_std(&mut checked);
-        crate::check::allow_std_helpers_in_std(&mut checked);
-    }
+    checked.findings = nikaia_compiler::project_check::project_check_adjusted(
+        std::mem::take(&mut checked.findings),
+        &checked.facts,
+        within_std,
+        &BTreeSet::new(),
+    );
+    // **`--deny-warnings` refuses a warning in a file of `std` too** (#4269).
+    nikaia_compiler::project_check::project_check_denied(&mut checked.findings);
     checked
 }
 
@@ -817,6 +884,38 @@ fn lower_package(
     })
 }
 
+/// **The ledger of a package lowered elsewhere** (ADR-toolchain-package-reach-v1
+/// D2): the one [`lower_package`] infers of it as its own manifest says, with
+/// its own dependencies, kept in the cache under everything it is lowered
+/// from (`tools_inputs`), so a dependent changed alone reads it back and
+/// infers nothing of it again. Its files are not kept: they are its crate's.
+fn lowered_elsewhere_ledger(
+    dependency: &ToolsDependency,
+    build: crate::emit::Build,
+    threads: Option<usize>,
+    cache: &LoweredBefore,
+) -> Result<crate::contracts::Ledger> {
+    let sources = dependency.sources()?;
+    let key = tools_inputs(&dependency.root, &sources)
+        .ok()
+        .and_then(|inputs| cache.key("lowered-elsewhere-ledger-v1", &inputs));
+    if let Some(kept) = cache
+        .get(key.as_deref())
+        .and_then(|text| sysroot_cache::sysroot_ledger_read(&text))
+    {
+        return Ok(kept.ledger);
+    }
+    let manifest = dependency.manifest()?;
+    let (_, ledger) = lower_package(&sources, &manifest, build, threads, cache, &mut 0, false)?;
+    // Only the ledger is read back: the trust the text says is not this
+    // entry's.
+    let trust = nikaia_compiler::ty::Provenance::Trusted;
+    if let Some(text) = sysroot_cache::sysroot_ledger_text(&ledger, &trust, &[]) {
+        cache.put(key.as_deref(), &text);
+    }
+    Ok(ledger)
+}
+
 /// [`lower_package`] on the book this thread has open; `writes` where it is the
 /// book `lower-std` writes, whose answers a file the cache answers keeps.
 fn lower_package_in_book(
@@ -830,14 +929,25 @@ fn lower_package_in_book(
 ) -> Result<(Package, crate::contracts::Ledger)> {
     let mut theirs: Vec<(String, Vec<(String, String)>)> = Vec::new();
     let mut ledgers: Vec<(String, crate::contracts::Ledger)> = Vec::new();
-    for (name, root) in &manifest.dependencies {
-        let sources = tools_sources(&root.join("src"))?;
+    let mut elsewhere: Vec<(String, String)> = Vec::new();
+    for dependency in &manifest.dependencies {
+        let (name, root) = (&dependency.name, &dependency.root);
+        // **A package lowered elsewhere** (ADR-toolchain-package-reach-v1 D2,
+        // D3): only its ledger is read, and its files are its crate's.
+        if let Some(lowered) = &dependency.lowered {
+            let ledger = lowered_elsewhere_ledger(dependency, build, threads, cache)
+                .with_context(|| format!("the ledger of `{name}` ({})", root.display()))?;
+            elsewhere.push((name.clone(), lowered.clone()));
+            ledgers.push((name.clone(), ledger));
+            continue;
+        }
+        let sources = dependency.sources()?;
         // Its files are not the package's: `reused` counts the package's own.
         // It is lowered as its own manifest says, and its dependencies are
         // its own build's.
         let theirs_said = ToolsManifest {
             dependencies: Vec::new(),
-            ..ToolsManifest::of(root)?
+            ..dependency.manifest()?
         };
         let (package, ledger) =
             lower_package(&sources, &theirs_said, build, threads, cache, &mut 0, false)
@@ -847,11 +957,30 @@ fn lower_package_in_book(
         theirs.push((name.clone(), package.files));
         ledgers.push((name.clone(), ledger));
     }
-    let packages: BTreeSet<String> = ledgers.iter().map(|(name, _)| name.clone()).collect();
+    let mut packages: BTreeSet<String> = ledgers.iter().map(|(name, _)| name.clone()).collect();
     let mut timer = sysroot_cache::sysroot_phases_from_env();
     let (sizes, texts, parsed, beside) = read_tools_package(paths)?;
     timer.lap("parse");
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
+    // **A path into the crate's own Rust** (ADR-294 D23, ADR-rust-boundary-1
+    // D24): where the described ledger is `crate.contracts` (D25), the first
+    // word of each entry is a head a file calls without a `use`, and
+    // `pub = false` keeps an entry from dependents, not from its own package
+    // (D26), as `project_members_own_rust` reads it.
+    if manifest.described_is_own_rust() {
+        packages.extend(
+            described
+                .functions
+                .keys()
+                .chain(described.types.keys())
+                .filter_map(|name| name.split_once("::").map(|(head, _)| head.to_text())),
+        );
+        for name in described.functions.keys() {
+            if let Some(contract) = library.functions.get_mut(name) {
+                contract.public = true;
+            }
+        }
+    }
     // What the manifest says is part of each file's key: the described
     // ledger is read, not compiled into this binary (#1976).
     let said = format!("{}{}", manifest.within_std, manifest.described_text()?);
@@ -965,7 +1094,10 @@ fn lower_package_in_book(
             sysroot_cache::sysroot_names(
                 compiler,
                 &std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default(),
-                &format!("{build:?}{provenance:?}{facts_reusable}{said}"),
+                &format!(
+                    "{build:?}{provenance:?}{facts_reusable}{said}{}",
+                    denied_key()
+                ),
                 &files,
                 &declared,
                 &wholes,
@@ -995,6 +1127,9 @@ fn lower_package_in_book(
     // **What every file check reads alike, made once** (#2685), by the first
     // file the cache does not answer.
     let facts: std::sync::OnceLock<Option<crate::check::PackageFacts>> = std::sync::OnceLock::new();
+    // **The package's map seeds, read once** (#4164): what they hold names
+    // the package's `pub` items, the same for every file, as the graphs.
+    let seeds: std::sync::OnceLock<crate::emit::seeds::Seeds> = std::sync::OnceLock::new();
 
     // A file's tests and what only they reach are compiled into the
     // compiler (#2082), so nothing of another file's tests is in its key.
@@ -1105,6 +1240,18 @@ fn lower_package_in_book(
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
         let file_graphs = tests.is_none().then(|| graphs.clone());
+        // The package's map seeds, read by the first file the cache does not
+        // answer; a file lowered with its tests reads its own in the emitter.
+        let file_seeds = tests.is_none().then(|| {
+            seeds
+                .get_or_init(|| {
+                    crate::emit::seeds::Seeds::read_with(
+                        &units,
+                        &nikaia_compiler::emit_tables::emit_tables_described_maps(&described),
+                    )
+                })
+                .clone()
+        });
         let lowered = crate::emit::emit_std_items_against_at(
             unit,
             &beside,
@@ -1114,6 +1261,7 @@ fn lower_package_in_book(
             provenance,
             facts,
             file_graphs,
+            file_seeds,
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);
@@ -1171,9 +1319,10 @@ fn lower_package_in_book(
         .map(|unit| crate::check::parsed_view_of(unit))
         .collect();
     let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
-    let files =
-        nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(&files, &theirs)
-            .ok_or_else(|| anyhow::anyhow!("the package has no lowered files, so no index"))?;
+    let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
+        &files, &theirs, &elsewhere,
+    )
+    .ok_or_else(|| anyhow::anyhow!("the package has no lowered files, so no index"))?;
     timer.lap("assemble");
     timer.report();
     let proofs = None;
@@ -1418,10 +1567,11 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
         };
         lowered.push((lowered_path(&nika), rust));
     }
-    // **Two packages, each lowered alone** (#723): the compiler's and the
-    // one every program runs; neither sees the other's names. Each says
-    // what it is in its manifest (#1976), read as a project's is.
-    for package in [sysroot.tools_dir(), sysroot.runtime_dir()] {
+    // **The packages, each lowered alone** (#723): the compiler's, the one
+    // every program runs and `crates/nikaia`'s (ADR-294 D23); none sees the
+    // others' names. Each says what it is in its manifest (#1976), read as a
+    // project's is.
+    for package in sysroot.toolchain_packages() {
         if !package.is_dir() {
             continue;
         }
@@ -1459,7 +1609,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                 // **Its book, as this lowering asked it** (#2931, ADR-270
                 // D21): written where it changed; a hit above asked nothing
                 // and writes nothing.
-                crate::project::write_proofs(&package, rust.proofs(), false)?;
+                crate::project::write_proofs(&package, rust.proofs(), false, false)?;
                 eprintln!(
                     "lower-std: {}: {reused} of {} files from the cache",
                     package.display(),
@@ -1532,9 +1682,10 @@ impl LoweredBefore {
     /// separates entries by hand while a lowering is being worked on.
     fn open() -> LoweredBefore {
         LoweredBefore::with_compiler(&format!(
-            "{}{}",
+            "{}{}{}",
             crate::compiler_identity(),
-            std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default()
+            std::env::var("NIKAIA_LOWER_CACHE_SALT").unwrap_or_default(),
+            denied_key()
         ))
     }
 
@@ -1642,6 +1793,17 @@ fn listed(
     what: impl FnOnce() -> String,
 ) -> Result<Vec<PathBuf>> {
     found.map_err(|e| anyhow::anyhow!("{e}")).with_context(what)
+}
+
+/// **A cached lowering of `std` was checked with warnings let through, or
+/// denied** (#4269): an entry made without `--deny-warnings` never checked
+/// what that switch refuses, so the two are kept apart.
+fn denied_key() -> &'static str {
+    if nikaia_compiler::project_check::project_check_denying() {
+        " deny-warnings"
+    } else {
+        ""
+    }
 }
 
 #[cfg(test)]

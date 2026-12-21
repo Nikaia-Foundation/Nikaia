@@ -108,6 +108,7 @@ COMPILER_NIKA = {
     "keeps.nika": "contracts::keeps: what a body does with each of its parameters - the walk, what one expression keeps, and the method candidates (0.0.400)",
     "buffers.nika": "contracts::keep: where each buffer lives - the walk that follows a view to every place it leaves, and the plan of keeps and refusals (0.0.404)",
     "text_tiers.nika": "text_tiers: what a declared `String` is below - the walk of every value's kind of text into the positions it reaches, the fixpoint over them, and where a value is handed into a mixed one; and a name's alias spelled out (0.0.405)",
+    "text_tiers_write.nika": "text_tiers: the nodes the tier pass replaces - a value handed into a mixed position wrapped, the ids a clone shares made its own, a `comptime` `String` made a view - and the walk that does it (#4024)",
     "ledger_text.nika": "contracts: a ledger as it is written out - `nikaia.contracts`, the record of what it was derived from, and a description's header - and the `throws` list a diagnostic quotes (0.0.406)",
     "declared.nika": "contracts: what a declaration says before any body is read - the type a `.nika` declaration names, and the entry a function's and a trait method's declaration makes (0.0.407, 0.0.408), and an enum's cases and a struct's fields (0.0.745)",
     "ledger_items.nika": "contracts: what the ledger's item loop reads off a declaration - the types a file declares, an impl head's parameters, a literal, the entries of an extern block and a grammar, a build-time value as the literal both languages spell alike, and the ensures of an expression function (0.0.750)",
@@ -307,9 +308,18 @@ def code_lines(path):
     return count
 
 
+def generated(path):
+    """What `lower-std` writes into `crates/nikaia/src` from its `.nika`
+    (ADR-294 D23): counted in neither language."""
+    return path == RUST / "lowered.rs" or (RUST / "lowered") in path.parents
+
+
 def measure():
-    rust = sum(code_lines(p) for p in sorted(RUST.rglob("*.rs")))
+    rust = sum(code_lines(p) for p in sorted(RUST.rglob("*.rs")) if not generated(p))
     nika = {name: code_lines(source(name)) for name in COMPILER_NIKA}
+    # The Nikaia moved within `crates/nikaia` (ADR-294 D23).
+    for p in sorted(RUST.rglob("*.nika")):
+        nika[str(p.relative_to(RUST))] = code_lines(p)
     total = rust + sum(nika.values())
     share = 100.0 * sum(nika.values()) / total if total else 0.0
     return rust, nika, share
@@ -325,8 +335,9 @@ def main():
         print(f"{share:.1f} %")
         return
     print(f"{'Rust, crates/nikaia/src':<44} {rust:>7}")
-    for name, what in COMPILER_NIKA.items():
-        print(f"{'Nikaia, ' + name:<44} {nika[name]:>7}   {what}")
+    for name, lines in nika.items():
+        what = COMPILER_NIKA.get(name, "crates/nikaia (ADR-294 D23)")
+        print(f"{'Nikaia, ' + name:<44} {lines:>7}   {what}")
     print(f"{'Nikaia in all':<44} {sum(nika.values()):>7}   {share:.1f} % of the toolchain")
 
 

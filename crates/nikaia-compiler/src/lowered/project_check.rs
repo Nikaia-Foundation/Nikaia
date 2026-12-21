@@ -183,6 +183,52 @@ pub fn project_check_raw_sinks_in_std(findings: &[CheckFinding]) -> Vec<CheckFin
     project_check_let_raw_sinks_through(&findings.copy_owned(), "warn", &allow, "")
 }
 
+pub fn project_check_adjusted(findings: Vec<CheckFinding>, facts: &CheckFacts, within_std: bool, tested: &collections::BTreeSet<String>) -> Vec<CheckFinding> {
+    let mut all = findings;
+    if within_std {
+        all.extend(check_claims_assumes_in_std(&facts.claims));
+        all.extend(check_function_shape_walks_in_std(facts));
+        all = check_access_inside_std(&all, &facts.std_helpers_reached);
+        all = project_check_raw_sinks_in_std(&all);
+    }
+    if !tested.is_empty() { all = check_access_in_own_tests(&all, &facts.privates_reached, tested); }
+    all
+}
+
+pub fn project_check_deny_var() -> String { String::from("NIKAIA_DENY_WARNINGS") }
+
+pub fn project_check_denying() -> bool { nikaia_std::index::or(env::var(&project_check_deny_var()), || "".into()) == "1" }
+
+pub fn project_check_denied(findings: &mut Vec<CheckFinding>) {
+    if !project_check_denying() { return; }
+    for finding in findings.iter_mut() {
+        if (*finding).severity != CheckSeverity::Warning { continue; }
+        (*finding).severity = CheckSeverity::Error;
+        (*finding).notes.push(String::from("`--deny-warnings` makes this warning an error"));
+    }
+}
+
+pub fn project_check_contracts_of<'r>(package: Option<&str>, as_its_own: &'r collections::BTreeMap<String, Ledger>, contracts: &'r Ledger, promised: &'r Ledger) -> &'r Ledger {
+    let name = match package { Some(__nikaia_value) => __nikaia_value, None => return promised };
+    let own = match as_its_own.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return contracts };
+    own
+}
+
+pub trait ProjectCheckFinishing {
+    fn keep_marks(&self) -> Vec<CheckFinding>;
+    fn keep_mark_sites(&self, findings: &mut Vec<CheckFinding>);
+    fn result_from(&self) -> Vec<CheckFinding>;
+}
+
+pub fn project_check_finished<H: ProjectCheckFinishing>(host: &H, findings: Vec<CheckFinding>, claims: &collections::BTreeMap<(i64, i64), FactClaim>) -> Vec<CheckFinding> {
+    let mut all = findings;
+    all.extend(check_claims_unproved(&all, claims));
+    all.extend(host.keep_marks());
+    host.keep_mark_sites(&mut all);
+    all.extend(host.result_from());
+    all
+}
+
 pub(crate) fn project_check_locked_proofs(file: &str, why: &str, places: &str, name: &str) -> String { format!("--locked: {} does not hold the prover's answers for these sources ({}).{}\nRun `nikaia build` and commit `{}`.", file, why, places, name) }
 
 pub(crate) fn project_check_locked_ledger_missing(path: &str) -> String { format!("--locked, but {} is not there; run without --locked to write it", path) }
@@ -191,7 +237,9 @@ pub(crate) fn project_check_locked_ledger_changed(path: &str, changed: &str) -> 
 
 pub trait ProjectCheckHost {
     fn check_against(&self) -> Vec<CheckFinding>;
+    fn adjusted(&self, walked: &[CheckFinding]) -> Vec<CheckFinding>;
     fn foreign_check(&self) -> Vec<CheckFinding>;
+    fn memory_only(&self, triple: &str) -> Vec<CheckFinding>;
     fn unproved_checks(&self, source: &str, refuses: bool) -> Vec<CheckFinding>;
     fn pointer_operations(&self) -> Vec<CheckFinding>;
     fn sync_violations(&self) -> i64;
@@ -208,16 +256,29 @@ pub struct ProjectCheckSaid {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn project_check_check<H: ProjectCheckHost>(host: &H, path: &str, source: &str, refuted_claims: &str, unproved_claims: &str, unproved_checks: &str, raw_sinks: &str, allow: &[String], package: &str, building_a_library: bool) -> ProjectCheckSaid {
-    let mut all = host.check_against();
-    if building_a_library { all = { let __nikaia_value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&finding| { finding.code != "NK1238" }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |finding| { finding.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); __nikaia_value }; }
+pub fn project_check_check<H: ProjectCheckHost>(host: &H, path: &str, source: &str, refuted_claims: &str, unproved_claims: &str, unproved_checks: &str, raw_sinks: &str, allow: &[String], package: &str, building_a_library: bool, memory_only: Option<&str>) -> ProjectCheckSaid {
+    let walked = host.check_against();
+    let mut all = host.adjusted(&walked);
+    let level = if package == "" { unproved_checks } else { "allow" };
+    if building_a_library {
+        all = { let __nikaia_value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&finding| { finding.code != "NK1238" }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |finding| { finding.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); __nikaia_value };
+    }
     all.extend(host.foreign_check());
+    match match memory_only {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    } {
+        Some(ref triple) => { all.extend(host.memory_only(triple)); },
+        None => { },
+    }
     all.extend(project_check_pointers_admitted(&host.pointer_operations(), allow, package));
-    if unproved_checks == "error" || unproved_checks == "warn" { all.extend(host.unproved_checks(source, unproved_checks == "error")); }
+    if level == "error" || level == "warn" { all.extend(host.unproved_checks(source, level == "error")); }
     all.sort_by_key(|finding| { finding.span.start });
     project_check_let_refuted_claims_through(&mut all, refuted_claims);
     project_check_let_unproved_claims_through(&mut all, unproved_claims);
     all = project_check_let_raw_sinks_through(&all, raw_sinks, allow, package);
+    project_check_denied(&mut all);
     let violations = host.sync_violations();
     if all.is_empty() && violations == 0 { return ProjectCheckSaid { warnings: String::from(""), refused: None }; }
     let in_the_wrapper = host.in_the_wrapper();
@@ -240,7 +301,8 @@ pub fn project_check_gained(committed: &Ledger, inferred: &Ledger) -> collection
     let mut out: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (name, contract) in inferred.functions.iter() {
         let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let gained: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&error| { !nikaia_std::list::contains(&before.fails_with, &error) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let gained: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&error| { !nikaia_std::list::contains(&before.fails_with, &error) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |x| { nikaia_std::block::Text::from(x.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if !gained.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string()), gained); }
     }
     out
@@ -259,14 +321,14 @@ pub fn project_check_keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> 
         let before = match committed.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let now = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         let then = match before.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let moved: Vec<ProjectCheckKept> = now.params.iter().filter(move |__nikaia_tuple30931| {
-            let (param, _) = __nikaia_tuple30931;
-            AsRef::<str>::as_ref(&(param)) != AsRef::<str>::as_ref(&("self")) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match then.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple30993| {
-                let (p, _) = __nikaia_tuple30993;
+        let moved: Vec<ProjectCheckKept> = now.params.iter().filter(move |__nikaia_tuple36662| {
+            let (param, _) = __nikaia_tuple36662;
+            AsRef::<str>::as_ref(&(param)) != AsRef::<str>::as_ref(&("self")) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match then.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple36724| {
+                let (p, _) = __nikaia_tuple36724;
                 AsRef::<str>::as_ref(&(p)) == AsRef::<str>::as_ref(&(param))
             }) { __nikaia_found = true; break; } } __nikaia_found } } })
-        }).filter_map(move |__nikaia_tuple31036| {
-            let (param, ty) = __nikaia_tuple31036;
+        }).filter_map(move |__nikaia_tuple36767| {
+            let (param, ty) = __nikaia_tuple36767;
             let kept = nikaia_std::list::contains(&contract.keeps, &param);
             if kept != nikaia_std::list::contains(&before.keeps, &param) { Some(ProjectCheckKept { param: nikaia_std::block::Text::from(param.to_string()), now: kept, ty: ty.text() }) } else { None }
         }).collect::<Vec<_>>();
@@ -351,11 +413,11 @@ pub(crate) fn project_check_json(text: &str) -> String {
 
 #[allow(clippy::too_many_arguments)]
 pub fn project_check_explain_kinds(overlaps: bool, sharing: bool, tethers: bool, asserts: bool, bounds: bool, trust: bool, order_free: bool, constructs: bool, races: Option<&str>) -> Vec<String> {
-    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple36814| {
-        let (_, asked) = __nikaia_tuple36814; let asked = nikaia_std::num::value(asked);
+    let mut kinds: Vec<String> = vec![("overlaps", overlaps), ("sharing", sharing), ("tethers", tethers), ("asserts", asserts), ("bounds", bounds), ("trust", trust), ("order-free", order_free), ("constructs", constructs)].iter().filter(|&__nikaia_tuple42545| {
+        let (_, asked) = __nikaia_tuple42545; let asked = nikaia_std::num::value(asked);
         asked
-    }).map(|__nikaia_tuple36849| {
-        let (kind, _) = __nikaia_tuple36849;
+    }).map(|__nikaia_tuple42580| {
+        let (kind, _) = __nikaia_tuple42580;
         nikaia_std::block::Text::from(kind.to_string())
     }).collect::<Vec<_>>();
     let filter = match races { Some(__nikaia_value) => __nikaia_value, None => return kinds };

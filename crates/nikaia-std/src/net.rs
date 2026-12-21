@@ -18,12 +18,13 @@
 //! same one a task uses, so one thread serves many connections at
 //! `user-pool = 1` exactly as it does at `yes`.
 //!
-//! `bind` and `connect` are the two that do **not**. Binding is a syscall that
-//! answers immediately; connecting is not, and this one blocks on it — stated
-//! rather than hidden, because what the MVP connects to is a listener on the
-//! same machine ([ADR-289](../../../docs/specification/adr/adr-289.md) D13) and a
-//! non-blocking connect is a second readiness shape for a case nothing here
-//! has yet.
+//! `connect` gives the thread up too: the socket is non-blocking from the
+//! start, and a connect in progress awaits writability
+//! ([ADR-net-syscalls-v1](../../../docs/specification/adr/adr-net-syscalls-v1.md)
+//! D5). Reading `host:port`, resolving a host with the platform's resolver
+//! and trying each address in turn are Nikaia (`src/runtime/net.nika`), over
+//! the primitives of [`raw`], one system call each (D1); binding is a call
+//! that answers at once.
 //!
 //! ## What comes out of it is **untrusted**
 //!
@@ -32,14 +33,13 @@
 //! file they named, a pipe they connected, the arguments they typed. `std`'s
 //! own ledger predicted this one by name.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use crate::time::Instant;
 
 use crate::bytes::Bytes;
 use crate::io::IoError;
-use crate::rt::{Interest, io as readiness};
 use crate::tls::Session;
 pub use crate::tls::Tls;
+use raw::Socket;
 
 /// How much one `read` asks the kernel for.
 ///
@@ -48,11 +48,11 @@ pub use crate::tls::Tls;
 /// may keep, so it cannot be a window into something the next read overwrites.
 /// A reusable buffer is a second shape with a lifetime story of its own, and
 /// what it would buy is not this step's.
-const CHUNK: usize = 64 * 1024;
+const CHUNK: i64 = 64 * 1024;
 
 /// A bound socket, waiting for connections.
 pub struct Listener {
-    inner: TcpListener,
+    inner: Socket,
     /// The server's TLS (ADR-289 D34): each accepted connection gets a
     /// session of it, its handshake run in the connection's task.
     tls: Option<std::sync::Arc<rustls::ServerConfig>>,
@@ -73,7 +73,7 @@ impl std::fmt::Debug for Listener {
 /// ([ADR-297](../../../docs/specification/adr/adr-297.md)); a program that
 /// wants the close at a named moment writes `close`.
 pub struct Connection {
-    inner: TcpStream,
+    inner: Socket,
     /// The TLS session where the connection has one (ADR-289 D34): `read`
     /// and `write` carry plaintext through it.
     tls: Option<Session>,
@@ -105,24 +105,18 @@ impl Drop for Connection {
 /// With `tls:` (ADR-289 D34) every connection it accepts speaks TLS.
 pub async fn listen(address: &str, tls: Option<Tls>) -> Result<Listener, IoError> {
     let tls = tls.map(Tls::server).transpose()?;
-    let inner = TcpListener::bind(address).map_err(|e| IoError::of(e, address))?;
-    inner
-        .set_nonblocking(true)
-        .map_err(|e| IoError::of(e, address))?;
+    let inner = crate::runtime::net_listening(address).map_err(|thrown| thrown.split().0)?;
     Ok(Listener { inner, tls })
 }
 
 /// Connect to `address`.
 ///
-/// Blocking, which the module header says is the one thing here that is.
-/// With `tls:` (ADR-289 D34) the handshake runs before this returns, and the
+/// The thread is given up while the connect is in progress
+/// (ADR-net-syscalls-v1 D5). With `tls:` (ADR-289 D34) the handshake runs before this returns, and the
 /// address's host is the name the server's certificate must carry.
 pub async fn connect(address: &str, tls: Option<Tls>) -> Result<Connection, IoError> {
     let session = tls.map(|tls| tls.client(address)).transpose()?;
-    let inner = TcpStream::connect(address).map_err(|e| IoError::of(e, address))?;
-    inner
-        .set_nonblocking(true)
-        .map_err(|e| IoError::of(e, address))?;
+    let inner = connected(address, None).await.map_err(plain)?;
     let mut connection = Connection {
         inner,
         tls: session,
@@ -139,40 +133,9 @@ pub async fn connect_within(
     within: crate::time::Duration,
     tls: Option<Tls>,
 ) -> Result<Connection, ReadFailed> {
-    use std::net::ToSocketAddrs;
-    let deadline = std::time::Instant::now() + within;
+    let deadline = Instant::now() + within;
     let session = tls.map(|tls| tls.client(address)).transpose()?;
-    let mut last = None;
-    let mut inner = None;
-    for at in address
-        .to_socket_addrs()
-        .map_err(|e| IoError::of(e, address))?
-    {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        if left.is_zero() {
-            return Err(ReadFailed::TimedOut(crate::task::TimedOut));
-        }
-        match TcpStream::connect_timeout(&at, left) {
-            Ok(stream) => {
-                inner = Some(stream);
-                break;
-            }
-            Err(error) => last = Some(error),
-        }
-    }
-    let inner = match (inner, last) {
-        (Some(inner), _) => inner,
-        (None, Some(error)) if error.kind() == std::io::ErrorKind::TimedOut => {
-            return Err(ReadFailed::TimedOut(crate::task::TimedOut));
-        }
-        (None, Some(error)) => return Err(IoError::of(error, address).into()),
-        (None, None) => {
-            return Err(IoError::Other(format!("{address}: no address to connect to")).into());
-        }
-    };
-    inner
-        .set_nonblocking(true)
-        .map_err(|e| IoError::of(e, address))?;
+    let inner = connected(address, Some(deadline)).await?;
     let mut connection = Connection {
         inner,
         tls: session,
@@ -189,10 +152,9 @@ impl Listener {
     /// The next connection, awaiting one where there is none yet.
     pub async fn accept(&self) -> Result<Connection, IoError> {
         loop {
-            match self.inner.accept() {
-                Ok((stream, _)) => return self.connection(stream),
-                Err(error) if would_block(&error) => ready(&self.inner, Interest::Readable).await?,
-                Err(error) => return Err(IoError::of(error, "accept")),
+            match raw::accept(&self.inner)? {
+                Some(socket) => return self.connection(socket),
+                None => ready(&self.inner, false).await?,
             }
         }
     }
@@ -203,33 +165,27 @@ impl Listener {
         &self,
         within: crate::time::Duration,
     ) -> Result<Connection, ReadFailed> {
-        let deadline = std::time::Instant::now() + within;
+        let deadline = Instant::now() + within;
         loop {
-            match self.inner.accept() {
-                Ok((stream, _)) => return Ok(self.connection(stream)?),
-                Err(error) if would_block(&error) => {
-                    by(&self.inner, Interest::Readable, deadline).await?;
-                }
-                Err(error) => return Err(IoError::of(error, "accept").into()),
+            match raw::accept(&self.inner)? {
+                Some(socket) => return Ok(self.connection(socket)?),
+                None => by(&self.inner, false, deadline).await?,
             }
         }
     }
 
     /// An accepted socket, non-blocking, with a TLS session where the listener
     /// has TLS; the handshake is left to the connection's first use.
-    fn connection(&self, stream: TcpStream) -> Result<Connection, IoError> {
-        stream
-            .set_nonblocking(true)
-            .map_err(|e| IoError::of(e, "a connection"))?;
+    fn connection(&self, socket: Socket) -> Result<Connection, IoError> {
         let tls = self.tls.as_ref().map(Session::server).transpose()?;
-        Ok(Connection { inner: stream, tls })
+        Ok(Connection { inner: socket, tls })
     }
 
     /// The address this is bound to, which is what a caller that asked for port
     /// `0` needs to know.
     pub fn address(&self) -> crate::block::Text {
-        match self.inner.local_addr() {
-            Ok(at) => crate::block::Text::from(at.to_string()),
+        match raw::local_address(&self.inner) {
+            Ok((at, port)) => crate::runtime::net_address_text(at, port),
             Err(_) => crate::block::Text::new(),
         }
     }
@@ -251,15 +207,10 @@ impl Connection {
                 }
             };
         }
-        let mut buffer = vec![0_u8; CHUNK];
         loop {
-            match self.inner.read(&mut buffer) {
-                Ok(read) => {
-                    buffer.truncate(read);
-                    return Ok(Bytes::from(buffer));
-                }
-                Err(error) if would_block(&error) => ready(&self.inner, Interest::Readable).await?,
-                Err(error) => return Err(IoError::of(error, "a connection")),
+            match raw::read(&self.inner, CHUNK)? {
+                Some(read) => return Ok(read),
+                None => ready(&self.inner, false).await?,
             }
         }
     }
@@ -277,33 +228,17 @@ impl Connection {
         &mut self,
         within: crate::time::Duration,
     ) -> Result<Bytes, ReadFailed> {
-        let deadline = std::time::Instant::now() + within;
+        let deadline = Instant::now() + within;
         if let Some(session) = &mut self.tls {
             return session
                 .read(&self.inner, Some(deadline))
                 .await
                 .map(Bytes::from);
         }
-        let mut buffer = vec![0_u8; CHUNK];
         loop {
-            match self.inner.read(&mut buffer) {
-                Ok(read) => {
-                    buffer.truncate(read);
-                    return Ok(Bytes::from(buffer));
-                }
-                Err(error) if would_block(&error) => {
-                    let left = deadline.saturating_duration_since(std::time::Instant::now());
-                    if left.is_zero() {
-                        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
-                    }
-                    let ready = readiness::waiting(&self.inner, Interest::Readable, Some(left))
-                        .await
-                        .map_err(|error| IoError::of(error, "waiting for a socket"))?;
-                    if !ready {
-                        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
-                    }
-                }
-                Err(error) => return Err(ReadFailed::Io(IoError::of(error, "a connection"))),
+            match raw::read(&self.inner, CHUNK)? {
+                Some(read) => return Ok(read),
+                None => by(&self.inner, false, deadline).await?,
             }
         }
     }
@@ -323,11 +258,10 @@ impl Connection {
         }
         let mut at = 0;
         while at < bytes.len() {
-            match self.inner.write(&bytes[at..]) {
-                Ok(0) => return Err(IoError::Other("a connection closed while writing".into())),
-                Ok(written) => at += written,
-                Err(error) if would_block(&error) => ready(&self.inner, Interest::Writable).await?,
-                Err(error) => return Err(IoError::of(error, "a connection")),
+            match raw::write(&self.inner, bytes, at as i64)? {
+                Some(0) => return Err(IoError::Other("a connection closed while writing".into())),
+                Some(written) => at += written as usize,
+                None => ready(&self.inner, true).await?,
             }
         }
         Ok(())
@@ -342,34 +276,27 @@ impl Connection {
         bytes: impl AsRef<[u8]>,
         within: crate::time::Duration,
     ) -> Result<(), ReadFailed> {
-        let deadline = std::time::Instant::now() + within;
+        let deadline = Instant::now() + within;
         let bytes = bytes.as_ref();
         let written = match &mut self.tls {
             Some(session) => session.write_by(&self.inner, bytes, Some(deadline)).await,
             None => self.write_plain_by(bytes, deadline).await,
         };
         if let Err(ReadFailed::TimedOut(_)) = &written {
-            let _ = self.inner.shutdown(std::net::Shutdown::Both);
+            let _ = raw::shutdown(&self.inner, true, true);
         }
         written
     }
 
-    async fn write_plain_by(
-        &mut self,
-        bytes: &[u8],
-        deadline: std::time::Instant,
-    ) -> Result<(), ReadFailed> {
+    async fn write_plain_by(&mut self, bytes: &[u8], deadline: Instant) -> Result<(), ReadFailed> {
         let mut at = 0;
         while at < bytes.len() {
-            match self.inner.write(&bytes[at..]) {
-                Ok(0) => {
+            match raw::write(&self.inner, bytes, at as i64)? {
+                Some(0) => {
                     return Err(IoError::Other("a connection closed while writing".into()).into());
                 }
-                Ok(written) => at += written,
-                Err(error) if would_block(&error) => {
-                    by(&self.inner, Interest::Writable, deadline).await?;
-                }
-                Err(error) => return Err(IoError::of(error, "a connection").into()),
+                Some(written) => at += written as usize,
+                None => by(&self.inner, true, deadline).await?,
             }
         }
         Ok(())
@@ -386,23 +313,19 @@ impl Connection {
 
     /// Who is on the other end.
     pub fn peer(&self) -> crate::block::Text {
-        match self.inner.peer_addr() {
-            Ok(at) => crate::block::Text::from(at.to_string()),
+        match raw::peer_address(&self.inner) {
+            Ok((at, port)) => crate::runtime::net_address_text(at, port),
             Err(_) => crate::block::Text::new(),
         }
     }
 
-    /// **Who is on the other end, as an address and a port**
-    /// ([ADR-ip-address-v1](../../../docs/specification/adr/adr-ip-address-v1.md)
-    /// D3): the one conversion from the host's socket address, a primitive
-    /// with no decision in it (ADR-platform-layer-v1 D2, D5). Where the
-    /// system names no peer it is `0.0.0.0` and port 0, as `peer` is empty.
-    /// The port is an `i64`, a program's number (Part I 2.2 has no `u16`).
+    /// **Who is on the other end, as an address and a port**: read from the
+    /// platform's `sockaddr` straight into [`IpAddr`] (ADR-net-syscalls-v1
+    /// D2). Where the system names no peer it is `0.0.0.0` and port 0, as
+    /// `peer` is empty. The port is an `i64`, a program's number (Part I 2.2
+    /// has no `u16`).
     pub fn peer_addr(&self) -> (IpAddr, i64) {
-        match self.inner.peer_addr() {
-            Ok(at) => (IpAddr::from(at.ip()), i64::from(at.port())),
-            Err(_) => (IpAddr::V4([0; 4]), 0),
-        }
+        raw::peer_address(&self.inner).unwrap_or((IpAddr::V4([0; 4]), 0))
     }
 
     /// Close it now rather than when it is dropped.
@@ -413,16 +336,6 @@ impl Connection {
 /// D1, D2): the Nikaia `enum` of `runtime/ip_address.nika`, with its parser,
 /// mask and text form there.
 pub use crate::runtime::IpAddr;
-
-/// The host's address handed over as the Nikaia one (D3): the same bytes.
-impl From<std::net::IpAddr> for IpAddr {
-    fn from(at: std::net::IpAddr) -> IpAddr {
-        match at {
-            std::net::IpAddr::V4(a) => IpAddr::V4(a.octets()),
-            std::net::IpAddr::V6(a) => IpAddr::V6(a.octets()),
-        }
-    }
-}
 
 /// A hole of an `f"…"` writes what `to_text` does (D2), which the Nikaia
 /// side decides.
@@ -455,9 +368,9 @@ impl std::fmt::Debug for Stream {
 
 impl Stream {
     /// The connection, read as a stream from the next byte its peer sends.
-    pub fn of(connection: Connection) -> Stream {
+    pub fn of(conn: Connection) -> Stream {
         Stream {
-            connection,
+            connection: conn,
             held: Vec::new(),
             at: 0,
         }
@@ -479,7 +392,7 @@ impl Stream {
         into: &mut [u8],
         within: crate::time::Duration,
     ) -> Result<i64, ReadFailed> {
-        let deadline = std::time::Instant::now() + within;
+        let deadline = Instant::now() + within;
         if into.is_empty() {
             return Ok(0);
         }
@@ -489,14 +402,9 @@ impl Stream {
                 self.at = 0;
             } else {
                 loop {
-                    match self.connection.inner.read(into) {
-                        Ok(read) => return Ok(i64::try_from(read).unwrap_or(i64::MAX)),
-                        Err(error) if would_block(&error) => {
-                            by(&self.connection.inner, Interest::Readable, deadline).await?;
-                        }
-                        Err(error) => {
-                            return Err(IoError::of(error, "a connection").into());
-                        }
+                    match raw::read_into(&self.connection.inner, into)? {
+                        Some(read) => return Ok(i64::try_from(read).unwrap_or(i64::MAX)),
+                        None => by(&self.connection.inner, false, deadline).await?,
                     }
                 }
             }
@@ -524,13 +432,9 @@ impl Stream {
             return Ok(self.hand_over(into));
         }
         loop {
-            match self.connection.inner.read(into) {
-                Ok(read) => return Ok(read),
-                Err(error) if would_block(&error) => {
-                    ready(&self.connection.inner, Interest::Readable).await?
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(IoError::of(error, "a connection")),
+            match raw::read_into(&self.connection.inner, into)? {
+                Some(read) => return Ok(read),
+                None => ready(&self.connection.inner, false).await?,
             }
         }
     }
@@ -694,9 +598,11 @@ async fn shaken(mut connection: Connection) -> Option<Connection> {
 /// the server does not end for it.
 async fn accepted(listener: &Listener) -> Result<Option<Connection>, IoError> {
     loop {
-        match listener.inner.accept() {
-            Ok((stream, _)) => return listener.connection(stream).map(Some),
-            Err(error) if would_block(&error) => ready(&listener.inner, Interest::Readable).await?,
+        // The call `net::raw::accept` makes, with the platform's error kept,
+        // since running out of descriptors is told apart here.
+        match sockets::accept(&listener.inner) {
+            Ok(Some(socket)) => return listener.connection(socket).map(Some),
+            Ok(None) => ready(&listener.inner, false).await?,
             Err(error) if out_of_descriptors(&error) => {
                 crate::time::sleep(crate::time::Duration::from_millis(10)).await;
                 return Ok(None);
@@ -711,42 +617,42 @@ fn out_of_descriptors(error: &std::io::Error) -> bool {
     matches!(error.raw_os_error(), Some(24 | 23))
 }
 
-/// Whether the kernel said *not yet*.
-///
-/// `Interrupted` is on this list because a signal is not a failure of the
-/// socket: the call is retried, which is what every other socket library does
-/// and what a caller cannot do anything else about.
-fn would_block(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
-    )
-}
-
 /// Give the thread up until the socket is ready or `deadline` passes, which
 /// is [`crate::task::TimedOut`].
-async fn by(
-    socket: &impl std::os::fd::AsFd,
-    interest: Interest,
-    deadline: std::time::Instant,
-) -> Result<(), ReadFailed> {
-    let left = deadline.saturating_duration_since(std::time::Instant::now());
-    if left.is_zero() {
-        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
+async fn by(socket: &Socket, writable: bool, deadline: Instant) -> Result<(), ReadFailed> {
+    if raw::ready(socket, writable, Some(deadline)).await? {
+        Ok(())
+    } else {
+        Err(ReadFailed::TimedOut(crate::task::TimedOut))
     }
-    let ready = readiness::waiting(socket, interest, Some(left))
-        .await
-        .map_err(|error| IoError::of(error, "waiting for a socket"))?;
-    if !ready {
-        return Err(ReadFailed::TimedOut(crate::task::TimedOut));
-    }
-    Ok(())
 }
 
 /// Give the thread up until the socket is ready.
-async fn ready(socket: &impl std::os::fd::AsFd, interest: Interest) -> Result<(), IoError> {
-    readiness::waiting(socket, interest, None)
-        .await
-        .map(|_| ())
-        .map_err(|error| IoError::of(error, "waiting for a socket"))
+async fn ready(socket: &Socket, writable: bool) -> Result<(), IoError> {
+    raw::ready(socket, writable, None).await.map(|_| ())
 }
+
+/// **A connected socket**, from `src/runtime/net.nika` (ADR-net-syscalls-v1
+/// D5); `deadline` passing first is [`crate::task::TimedOut`].
+async fn connected(address: &str, deadline: Option<Instant>) -> Result<Socket, ReadFailed> {
+    match crate::runtime::net_connected(address, deadline)
+        .await
+        .map_err(|thrown| thrown.split().0)?
+    {
+        Some(socket) => Ok(socket),
+        None => Err(ReadFailed::TimedOut(crate::task::TimedOut)),
+    }
+}
+
+/// A [`ReadFailed`] where no deadline was set, which is never a timeout.
+fn plain(failed: ReadFailed) -> IoError {
+    match failed {
+        ReadFailed::Io(error) => error,
+        ReadFailed::TimedOut(_) => IoError::Other("a connection timed out".into()),
+    }
+}
+
+/// **One system call per primitive** ([ADR-net-syscalls-v1](../../../docs/specification/adr/adr-net-syscalls-v1.md)
+/// D1-D4): `src/net_raw.rs`, there in a build without `async-io` too.
+#[path = "net_raw.rs"]
+pub mod raw;

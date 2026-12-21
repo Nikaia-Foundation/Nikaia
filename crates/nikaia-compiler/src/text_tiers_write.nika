@@ -1,0 +1,576 @@
+// crates/nikaia-compiler/src/text_tiers_write.nika
+//
+// The text-tier pass as it changes the program (ADR-229 D1, ADR-views-v5 D15,
+// ADR-340): what was the Rust `text_tiers.rs` (#4024, ADR-294, #125). The
+// walk and the decision are `text_tiers.nika`'s; here are the nodes it
+// replaces - a value handed into a mixed position wrapped in its method, in
+// the program and in a hole an emitter reads again - the ids a clone placed a
+// second time shares, a `comptime` `String` made a view, and the walk that
+// does each of them, children before parents.
+
+use std::collections
+use std::node_id
+
+/// What a package's files read of each other: the published fields of the
+/// published structs, as written (`tier_beside_fields`), what the struct
+/// literals of all of them put into each field (`tier_slice_fills`, #1272),
+/// the functions one file declares and another calls (`tier_beside_calls`,
+/// #1831), those declared to hand back a list of text of its own
+/// (`tier_beside_lists`, #1510), and the methods that hand back a view of
+/// their receiver only (`tier_beside_views`, #585).
+pub struct TierBeside {
+	pub fields: collections::BTreeMap[String, Vec[FieldContract]],
+	pub fills: SliceFills,
+	pub calls: collections::BTreeSet[String],
+	pub lists: collections::BTreeSet[String],
+	pub views: collections::BTreeSet[String],
+}
+
+/// What `files` read of each other, read before any of them is decided, so
+/// the answer does not hang on the order.
+pub fn tier_beside(files: ref Vec[ParsedView]) -> TierBeside {
+	return TierBeside {
+		fields: tier_beside_fields(files),
+		fills: tier_slice_fills(files),
+		calls: tier_beside_calls(files),
+		lists: tier_beside_lists(files),
+		views: tier_beside_views(files),
+	}
+}
+
+/// A file read alone: nothing beside it.
+pub fn tier_alone() -> TierBeside {
+	return TierBeside {
+		fields: collections::BTreeMap(),
+		fills: SliceFills { filled: collections::BTreeMap(), pieces: collections::BTreeMap() },
+		calls: collections::BTreeSet(),
+		lists: collections::BTreeSet(),
+		views: collections::BTreeSet(),
+	}
+}
+
+/// What deciding the tiers leaves to the parse beside the program it wrote
+/// them into. `said` is `null` where nothing was decided, and then neither it
+/// nor `hole_wraps` is the parse's to change.
+pub struct TierRefined {
+	pub viewed_arms: collections::BTreeSet[i64],
+	pub given_pushes: collections::BTreeSet[i64],
+	pub grown_lets: collections::BTreeSet[i64],
+	pub refused_moves: collections::BTreeMap[i64, TierRefusal],
+	/// Each hole's wraps, by the byte its `{` stands at: the value's id and
+	/// the method it is wrapped in, the first of each id the one taken.
+	pub hole_wraps: collections::BTreeMap[u32, Vec[(i64, winnow_grammar::Symbol)]],
+	pub said: Vec[String]?,
+	pub views: collections::BTreeSet[String],
+}
+
+/// **Decide the tiers and write them into the types**, so that every later
+/// reader of the program reads one answer: the ids a clone shares made its
+/// own, a `comptime` `String` a view (D15), the decision (`text_tiers`), a
+/// parameter handed back a view of it (ADR-views-v5 D12, #1239), each value
+/// handed into a mixed position wrapped (ADR-229 D1), and the tiers written
+/// into the types (`tier_write`).
+pub fn tier_refine(
+	mut program: Program,
+	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	library: ref Ledger,
+	methods: ref MethodIndex,
+	beside: ref TierBeside,
+) -> TierRefined {
+	tier_separate_repeated_ids(program)
+	tier_comptime_text_is_a_view(program, names)
+	let ask = TierAsk {
+		names: names,
+		aliases: aliases,
+		library: library,
+		methods: methods,
+		beside: beside.fields,
+		beside_calls: beside.calls,
+		beside_lists: beside.lists,
+		beside_views: beside.views,
+	}
+	let decided = text_tiers(program, ask)
+	// A parameter handed back is a view of it, of any type (ADR-views-v5 D12, #1239).
+	// Its text views in an impl of a trait were written `String` (#1250).
+	// A list whose elements the walk found views is not lent for its element
+	// (#1343): the element handed back is a view of the buffers.
+	let handed = tier_hand_back(program, names, beside.fills, decided.tiers)
+	let mut refined = TierRefined {
+		viewed_arms: decided.viewed_arms.clone(),
+		given_pushes: decided.given_pushes.clone(),
+		grown_lets: decided.grown_lets.clone(),
+		refused_moves: decided.refused_moves.clone(),
+		hole_wraps: collections::BTreeMap(),
+		said: null,
+		views: handed.clone(),
+	}
+	if decided.tiers.len() == 0 && decided.lets.len() == 0 && decided.adopted.len() == 0 {
+		return refined
+	}
+	let into: Vec[winnow_grammar::Symbol] = [
+		names.intern_string("into_either"),
+		names.intern_string("into_either_maybe"),
+		names.intern_string("either_items"),
+		names.intern_string("either_keys"),
+		names.intern_string("either_values"),
+		names.intern_string("either_pairs"),
+	]
+	let mut wraps: collections::BTreeMap[i64, winnow_grammar::Symbol] = collections::BTreeMap()
+	for (at, hand) in decided.wraps {
+		let symbol = into.get(hand_number(hand)) ?? continue
+		wraps.insert(at, symbol)
+	}
+	// By the value's id, which is what the hole is matched by wherever a
+	// reader takes a copy of it (ADR-340).
+	for (at, held) in decided.hole_wraps {
+		let mut nodes: collections::BTreeSet[(i64, i64)] = collections::BTreeSet()
+		for wrap in held {
+			nodes.insert((id_of(wrap.value) as i64, hand_number(wrap.hand)))
+		}
+		let mut one: Vec[(i64, winnow_grammar::Symbol)] = []
+		for (node, hand) in nodes {
+			let symbol = into.get(hand) ?? continue
+			one.push((node, symbol))
+		}
+		refined.hole_wraps.insert(at as u32, one)
+	}
+	// **The `String` a binding is declared with does not have to be written
+	// anywhere else** (#441): `text` is the type node of a declared field,
+	// parameter or result, and a program with none of them - a `main` that
+	// pushes `let n = "ada"` into a `Vec[String]` - had no node, so D17's
+	// binding stayed a view and the push was refused.
+	let mut text = decided.text?.clone()
+	if text == null && decided.lets.len() > 0 {
+		text = Type {
+			name: names.intern_string("String"),
+			generics: [],
+			is_view: false,
+			is_tuple: false,
+			is_nullable: false,
+			code: null,
+			count: null,
+			is_mut: false,
+			is_slice: false,
+			either: false,
+			lasting: false,
+		}
+	}
+	// Values first: a value is found by the id the walk saw it by.
+	if wraps.len() > 0 {
+		let mut job = tier_job(TIER_WRAPS)
+		job.wraps = wraps
+		for mut item in program.items {
+			tier_walk_item(item.node, job)
+		}
+	}
+	let written = tier_write(program, names, decided, text)
+	refined.said = written.said.clone()
+	refined.views = written.views.clone()
+	for one in handed {
+		refined.views.insert(one.clone())
+	}
+	return refined
+}
+
+/// **Apply a hole's wraps to it** (ADR-229 D1): each value whose id was
+/// recorded becomes `value.<method>()`, as `tier_refine` does to the program,
+/// the first of `wraps` with its id the one taken. The wrapper takes an id of
+/// its own and what it wraps keeps its own, so a reader of the copy finds
+/// what the checker recorded about the value.
+pub fn tier_wrap_hole(mut hole: Expr, wraps: ref Vec[(i64, winnow_grammar::Symbol)]) {
+	let mut job = tier_job(TIER_WRAPS)
+	for (id, method) in wraps {
+		if !job.wraps.contains_key(id) {
+			job.wraps.insert(id, method)
+		}
+	}
+	tier_walk_expr(hole, job)
+}
+
+/// A copy of `hole` with its wraps applied (`tier_wrap_hole`).
+pub fn tier_hole_wrapped(hole: ref Expr, wraps: ref Vec[(i64, winnow_grammar::Symbol)]) -> Expr {
+	let mut wrapped = hole.clone()
+	tier_wrap_hole(wrapped, wraps)
+	return wrapped
+}
+
+/// **A clone placed a second time in one tree is a node of its own**
+/// (ADR-340 D2): the second it meets of an id, in the order the walk visits
+/// them, takes a new one.
+fn tier_separate_repeated_ids(mut program: Program) {
+	let mut job = tier_job(TIER_IDS)
+	for mut item in program.items {
+		tier_walk_item(item.node, job)
+	}
+}
+
+/// **A `comptime` declared `String` is a view of text the build fixed**
+/// ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D15,
+/// #1257), as a `comptime` `Array[T]` is (D11): nothing allocates, so it
+/// means what `comptime X: ref String` means, and every later reader reads it
+/// so. Only a bare `String`; a `String?`, a `Vec[String]` or a struct with a
+/// `String` field is not text the build fixes as one view.
+fn tier_comptime_text_is_a_view(mut program: Program, names: ref winnow_grammar::InternerContext) {
+	let mut job = tier_job(TIER_COMPTIME)
+	job.text = names.intern_string("String")
+	for mut item in program.items {
+		tier_comptime_item(item.node, job)
+		tier_walk_item(item.node, job)
+	}
+}
+
+fn tier_comptime_item(mut item: Item, job: ref TierJob) {
+	match item {
+		Item::Comptime { ty, .. } => tier_text_a_view(ty, job),
+		else => {},
+	}
+}
+
+fn tier_text_a_view(mut ty: Type?, job: ref TierJob) {
+	let text = job.text ?? return
+	if ty != null
+		&& ty.name == text
+		&& ty.generics.len() == 0
+		&& !ty.is_nullable
+		&& !ty.is_tuple
+		&& !ty.is_slice
+		&& ty.code == null {
+		ty.is_view = true
+	}
+}
+
+// --- The walk -------------------------------------------------------------
+
+/// The node is wrapped in its method.
+comptime TIER_WRAPS: i64 = 0
+/// A repeated id is made a new one.
+comptime TIER_IDS: i64 = 1
+/// A `comptime` statement's `String` is made a view.
+comptime TIER_COMPTIME: i64 = 2
+/// An `asset("path")` is replaced by the text read for it (`assets_read_in`).
+comptime TIER_ASSETS: i64 = 3
+
+/// **What the walk does at each node**, after its children: one `kind`, and
+/// what that kind reads.
+struct TierJob {
+	kind: i64,
+	/// The ids met so far (`TIER_IDS`).
+	seen: collections::BTreeSet[u32],
+	/// `String` (`TIER_COMPTIME`), or `asset` (`TIER_ASSETS`).
+	text: winnow_grammar::Symbol?,
+	/// The method each id is wrapped in (`TIER_WRAPS`).
+	wraps: collections::BTreeMap[i64, winnow_grammar::Symbol],
+	/// The text read for each path (`TIER_ASSETS`).
+	read: collections::BTreeMap[String, String],
+}
+
+fn tier_job(kind: i64) -> TierJob {
+	return TierJob {
+		kind: kind,
+		seen: collections::BTreeSet(),
+		text: null,
+		wraps: collections::BTreeMap(),
+		read: collections::BTreeMap(),
+	}
+}
+
+/// The node, once its children are done.
+fn tier_visit(mut expr: Expr, mut job: TierJob) {
+	if job.kind == TIER_WRAPS {
+		let method = job.wraps.get(id_of(expr) as i64) ?? return
+		tier_wrapped(expr, method)
+	} else if job.kind == TIER_IDS {
+		if !job.seen.insert(id_of(expr)) {
+			tier_set_id(expr, node_id::NodeId::fresh())
+		}
+	} else if job.kind == TIER_ASSETS {
+		let asset = job.text ?? return
+		let content = assets_text_read_for(expr, asset, job.read) ?? return
+		expr = Expr::LitStr { text: as_a_literal(content), id: node_id::NodeId::fresh() }
+	}
+}
+
+/// The statement, once its children are done.
+fn tier_visit_stmt(mut stmt: Stmt, job: ref TierJob) {
+	if job.kind == TIER_COMPTIME {
+		match stmt {
+			Stmt::Comptime { ty, .. } => tier_text_a_view(ty, job),
+			else => {},
+		}
+	}
+}
+
+/// `expr` becomes `expr.<method>()`: the value goes into the receiver, a copy
+/// of the whole, as ADR-views-v5 D21 says for a `mut` parameter given away,
+/// and the call is a node of its own. The value's place stood empty for a
+/// moment under the id first taken here, which keeps the ids handed out
+/// after it where they were.
+fn tier_wrapped(mut expr: Expr, method: winnow_grammar::Symbol) {
+	node_id::NodeId::fresh()
+	expr = Expr::MethodCall {
+		receiver: expr.clone(),
+		method: method,
+		types: [],
+		args: [],
+		config: [],
+		id: node_id::NodeId::fresh(),
+	}
+}
+
+fn tier_walk_item(mut item: Item, mut job: TierJob) {
+	match item {
+		Item::Fn { body, .. } => tier_walk_block(body, job),
+		Item::Test { body, .. } => tier_walk_block(body, job),
+		Item::Bench { body, .. } => tier_walk_block(body, job),
+		Item::Impl { methods, .. } => {
+			for mut method in methods {
+				tier_walk_item(method.node, job)
+			}
+		},
+		else => {},
+	}
+}
+
+fn tier_walk_block(mut block: Block, mut job: TierJob) {
+	for mut stmt in block.stmts {
+		tier_walk_stmt(stmt.node, job)
+	}
+}
+
+fn tier_walk_stmt(mut stmt: Stmt, mut job: TierJob) {
+	match stmt {
+		Stmt::Let { value, .. } => tier_walk_expr(value, job),
+		Stmt::Assign { target, value, .. } => {
+			tier_walk_expr(target, job)
+			tier_walk_expr(value, job)
+		},
+		Stmt::For { iter, body, handler, .. } => {
+			tier_walk_expr(iter, job)
+			tier_walk_block(body, job)
+			tier_walk_else(handler, job)
+		},
+		Stmt::While { cond, body } => {
+			tier_walk_expr(cond, job)
+			tier_walk_block(body, job)
+		},
+		Stmt::Return(value) => tier_walk_maybe(value, job),
+		Stmt::Expr(value) => tier_walk_expr(value, job),
+		else => {},
+	}
+	tier_visit_stmt(stmt, job)
+}
+
+fn tier_walk_maybe(mut expr: Expr?, mut job: TierJob) {
+	if expr != null {
+		tier_walk_expr(expr, job)
+	}
+}
+
+fn tier_walk_else(mut block: Block?, mut job: TierJob) {
+	if block != null {
+		tier_walk_block(block, job)
+	}
+}
+
+fn tier_walk_all(mut all: Vec[Expr], mut job: TierJob) {
+	for mut each in all {
+		tier_walk_expr(each, job)
+	}
+}
+
+fn tier_walk_config(mut config: Vec[ConfigArg], mut job: TierJob) {
+	for mut option in config {
+		tier_walk_expr(option.value, job)
+	}
+}
+
+fn tier_walk_fields(mut fields: Vec[FieldInit], mut job: TierJob) {
+	for mut field in fields {
+		tier_walk_maybe(field.value, job)
+	}
+}
+
+/// Every expression below `expr` and `expr` itself, children before parents.
+fn tier_walk_expr(mut expr: Expr, mut job: TierJob) {
+	match expr {
+		Expr::Call { func, args, config, .. } => {
+			tier_walk_expr(func, job)
+			tier_walk_all(args, job)
+			tier_walk_config(config, job)
+		},
+		Expr::MethodCall { receiver, args, config, .. } => {
+			tier_walk_expr(receiver, job)
+			tier_walk_all(args, job)
+			tier_walk_config(config, job)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			tier_walk_expr(receiver, job)
+			tier_walk_all(args, job)
+			tier_walk_config(config, job)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			tier_walk_expr(lhs, job)
+			tier_walk_expr(rhs, job)
+		},
+		Expr::Unary { expr: inner, .. } => tier_walk_expr(inner, job),
+		Expr::Try(inner, _) => tier_walk_expr(inner, job),
+		Expr::Async(inner, _, _, _, _) => tier_walk_expr(inner, job),
+		Expr::Throw(inner, _) => tier_walk_expr(inner, job),
+		Expr::Cast { expr: inner, .. } => tier_walk_expr(inner, job),
+		Expr::Return(value, _) => tier_walk_maybe(value, job),
+		Expr::Field { base, .. } => tier_walk_expr(base, job),
+		Expr::SafeField { base, .. } => tier_walk_expr(base, job),
+		Expr::Index { base, index, .. } => {
+			tier_walk_expr(base, job)
+			tier_walk_expr(index, job)
+		},
+		Expr::Range { start, end, .. } => {
+			tier_walk_expr(start, job)
+			tier_walk_expr(end, job)
+		},
+		Expr::Tuple(items, _) => tier_walk_all(items, job),
+		Expr::ListLit { items, .. } => tier_walk_all(items, job),
+		Expr::ListRepeat { value, count, .. } => {
+			tier_walk_expr(value, job)
+			tier_walk_expr(count, job)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			tier_walk_expr(value, job)
+			tier_walk_expr(fallback, job)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			tier_walk_expr(inner, job)
+			tier_walk_block(handler, job)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			tier_walk_expr(cond, job)
+			tier_walk_block(then_branch, job)
+			tier_walk_else(else_branch, job)
+		},
+		Expr::Match { value, arms, .. } => {
+			tier_walk_expr(value, job)
+			for mut arm in arms {
+				tier_walk_maybe(arm.guard, job)
+				tier_walk_expr(arm.body, job)
+			}
+		},
+		Expr::StructLit { fields, .. } => tier_walk_fields(fields, job),
+		Expr::With { base, fields, .. } => {
+			tier_walk_expr(base, job)
+			tier_walk_fields(fields, job)
+		},
+		Expr::Block(block, _) => tier_walk_block(block, job),
+		Expr::AsyncGroup(block, _, _, _, _) => tier_walk_block(block, job),
+		Expr::Unsafe(block, _) => tier_walk_block(block, job),
+		Expr::Closure { body, .. } => tier_walk_block(body, job),
+		Expr::Spawn { body, .. } => tier_walk_expr(body, job),
+		else => {},
+	}
+	tier_visit(expr, job)
+}
+
+/// **The node with a new id** (ADR-340 D2, `ast::set_id`): built again of its
+/// own parts, which is how a variant's field is changed (`NK1173`'s help), a
+/// number bound out of it being the arm's own copy (#730).
+fn tier_set_id(mut expr: Expr, id: node_id::NodeId) {
+	match expr {
+		Expr::LitInt { value, negative, .. } => expr = Expr::LitInt { value, negative, id },
+		Expr::Match { value, arms, .. } => expr = Expr::Match { value, arms, id },
+		Expr::Range { start, end, inclusive, .. } => expr = Expr::Range {
+			start,
+			end,
+			inclusive,
+			id,
+		},
+		Expr::Tuple(items, _) => expr = Expr::Tuple(items, id),
+		Expr::ListLit { items, .. } => expr = Expr::ListLit { items, id },
+		Expr::ListRepeat { value, count, .. } => expr = Expr::ListRepeat { value, count, id },
+		Expr::LitStr { text, .. } => expr = Expr::LitStr { text, id },
+		Expr::LitInterpolated { parts, .. } => expr = Expr::LitInterpolated { parts, id },
+		Expr::LitChar(text, _) => expr = Expr::LitChar(text, id),
+		Expr::LitBool(value, _) => expr = Expr::LitBool(value, id),
+		Expr::LitNull(_) => expr = Expr::LitNull(id),
+		Expr::Variable(name, _) => expr = Expr::Variable(name, id),
+		Expr::Block(block, _) => expr = Expr::Block(block, id),
+		Expr::Select(arms, _, a, b, c, d) => expr = Expr::Select(arms, id, a, b, c, d),
+		Expr::If { cond, then_branch, else_branch, .. } => expr = Expr::If {
+			cond,
+			then_branch,
+			else_branch,
+			id,
+		},
+		Expr::Call { func, args, config, .. } => expr = Expr::Call { func, args, config, id },
+		Expr::Spawn { body, written_async, child, deferred, within, admission, .. } => expr = Expr::Spawn {
+			body,
+			written_async,
+			child,
+			deferred,
+			within,
+			admission,
+			id,
+		},
+		Expr::Async(inner, _, a, b, c) => expr = Expr::Async(inner, id, a, b, c),
+		Expr::AsyncGroup(block, _, a, b, c) => expr = Expr::AsyncGroup(block, id, a, b, c),
+		Expr::Dsl { target, package, context, content, .. } => expr = Expr::Dsl {
+			target,
+			package,
+			context,
+			content,
+			id,
+		},
+		Expr::Path(path, _) => expr = Expr::Path(path, id),
+		Expr::MethodCall { receiver, method, types, args, config, .. } => expr = Expr::MethodCall {
+			receiver,
+			method,
+			types,
+			args,
+			config,
+			id,
+		},
+		Expr::Field { base, name, .. } => expr = Expr::Field { base, name, id },
+		Expr::StructLit { name, fields, .. } => expr = Expr::StructLit { name, fields, id },
+		Expr::With { base, fields, at, .. } => expr = Expr::With { base, fields, at, id },
+		Expr::Closure { params, types, mutable, body, .. } => expr = Expr::Closure {
+			params,
+			types,
+			mutable,
+			body,
+			id,
+		},
+		Expr::Unary { op, expr: inner, .. } => expr = Expr::Unary { op, expr: inner, id },
+		Expr::Binary { op, lhs, rhs, span, grouped, .. } => expr = Expr::Binary {
+			op,
+			lhs,
+			rhs,
+			span,
+			grouped,
+			id,
+		},
+		Expr::SafeField { base, name, .. } => expr = Expr::SafeField { base, name, id },
+		Expr::SafeMethod { receiver, method, args, config, .. } => expr = Expr::SafeMethod {
+			receiver,
+			method,
+			args,
+			config,
+			id,
+		},
+		Expr::Try(inner, _) => expr = Expr::Try(inner, id),
+		Expr::Throw(inner, _) => expr = Expr::Throw(inner, id),
+		Expr::Return(value, _) => expr = Expr::Return(value, id),
+		Expr::Break(_) => expr = Expr::Break(id),
+		Expr::Continue(_) => expr = Expr::Continue(id),
+		Expr::LitFloat(text, _) => expr = Expr::LitFloat(text, id),
+		Expr::Index { base, index, .. } => expr = Expr::Index { base, index, id },
+		Expr::TypeArgument(ty, _) => expr = Expr::TypeArgument(ty, id),
+		Expr::Cast { expr: inner, ty, .. } => expr = Expr::Cast { expr: inner, ty, id },
+		Expr::Coalesce { value, fallback, .. } => expr = Expr::Coalesce { value, fallback, id },
+		Expr::Asm { bindings, code, .. } => expr = Expr::Asm { bindings, code, id },
+		Expr::Unsafe(block, _) => expr = Expr::Unsafe(block, id),
+		Expr::TryCatch { expr: inner, handler, .. } => expr = Expr::TryCatch {
+			expr: inner,
+			handler,
+			id,
+		},
+	}
+}

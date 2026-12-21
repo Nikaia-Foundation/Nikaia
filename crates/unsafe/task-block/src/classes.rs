@@ -198,6 +198,10 @@ fn left() -> *mut Heap {
 
 struct Owner;
 
+/// Under `cfg(kani)` the owner has no destructor (ADR-proof-kani-v1 D4):
+/// Kani cannot compile a `thread_local!` destructor's registration, and a
+/// harness never ends its thread, so the heap is never left there.
+#[cfg(not(kani))]
 impl Drop for Owner {
     fn drop(&mut self) {
         let heap = HEAP.with(|cell| cell.replace(left()));

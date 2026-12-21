@@ -107,6 +107,7 @@ pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckStat
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, handed_back: bool, keeps: bool) {
     let mut element = false;
+    let mut in_an_element = false;
     let mut path: String = String::from("");
     let mut root: String = String::from("");
     match value {
@@ -169,6 +170,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                         let over = match state.place_path(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
                         path = format!("{}[…].{}", over, world.words.resolve(name));
                         root = match state.rooted_at(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
+                        in_an_element = true;
                     },
                     _ => { return; },
                 }
@@ -208,6 +210,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             path = format!("{}[…]", list);
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             element = true;
+            in_an_element = true;
         },
         _ => { return; },
     }
@@ -229,7 +232,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             _ => false,
         };
         let text = match held {
-            Ty::Named { ref name, .. } => a_type_base(name) == "String" || a_type_base(name) == "str",
+            Ty::Named { ref name, .. } => (a_type_base(name) == "String" || a_type_base(name) == "str") && !(in_an_element && keeps),
             _ => false,
         };
         if text || ty.is_a_view() || held.is_a_view() || state.copied(world, &held) || in_package { return; }
@@ -629,7 +632,19 @@ pub(crate) fn check_core_lambda_a_unit(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn check_core_a_field(value: &Expr) -> bool { matches!(value, Expr::Field { .. }) }
+pub(crate) fn check_core_a_part_read(state: &CheckState, value: &Expr) -> bool {
+    match value {
+        Expr::Field { .. } => true,
+        _ => check_core_an_element_read(state, value),
+    }
+}
+
+pub(crate) fn check_core_an_element_read(state: &CheckState, value: &Expr) -> bool {
+    match value {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); !state.facts.map_indices.contains(&(id_of(base) as i64)) },
+        _ => false,
+    }
+}
 
 pub(crate) fn check_core_a_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
 
@@ -711,11 +726,11 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             lending = true;
             state.facts.lent_returns.insert(span.start as i64);
         }
-        if lending && check_core_a_field(given) && check_core_a_nullable(&found) && !found.is_a_view() && check_core_a_nullable(&nikaia_std::index::or(match state.expected.as_ref() {
+        if lending && check_core_a_part_read(&state, given) && check_core_a_nullable(&found) && !found.is_a_view() && check_core_a_nullable(&nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || Ty::Unknown)) {
-            state.facts.lent_returns.remove(&(span.start as i64));
+            if !check_core_an_element_read(&state, given) { state.facts.lent_returns.remove(&(span.start as i64)); }
             state.facts.lent_option_results.insert(node_key(given));
         }
         if !state.flow.expected_either && check_core_a_text_option_into_a_view(&found, &nikaia_std::index::or(match state.expected.as_ref() {

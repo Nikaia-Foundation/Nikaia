@@ -19,7 +19,7 @@ fn after(xs: Vec[String], key: String) -> String {
 fn named(xs: Vec[String]) -> String {
 	let mut found: String = ""
 	for x in xs {
-		let word = match x.len() {
+		let word = match x.bytes.len() {
 			0 => "",
 			else => f"{x}!",
 		}

@@ -44,13 +44,24 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
         Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
     };
     let manifest_path = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("Cargo.toml")));
-    match grammar_run_write_if_changed(&manifest_path, &host.manifest(&key, &program), &host.unique_beside(&manifest_path)).await {
+    let manifest = host.manifest(&key, &program);
+    let held = cr_std_tree_held(&dir).await;
+    match grammar_run_write_if_changed(&manifest_path, &format!("{}{}", manifest, cr_std_tree_profile(&held)), &host.unique_beside(&manifest_path)).await {
         Ok(_) => {},
         Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
     };
     let target = host.shared_target();
     let triple = host.build_target();
     let cargo = nikaia_std::index::or(env::var("CARGO"), || "cargo".into());
+    let no_config: Vec<String> = vec![];
+    let no_env: Vec<(String, String)> = vec![]; #[allow(clippy::redundant_locals)] let no_config = no_config;
+    let names = cr_std_tree(&manifest_path, &manifest, &triple, &cargo, &no_config, false, &nikaia_std::fs::path::display(&(host.where_tools_start())), &no_env, &no_config).await; #[allow(clippy::redundant_locals)] let held = held;
+    if names != held {
+        match grammar_run_write_if_changed(&manifest_path, &format!("{}{}", manifest, cr_std_tree_profile(&names)), &host.unique_beside(&manifest_path)).await {
+            Ok(_) => {},
+            Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
+        };
+    }
     let built = match process::run(&cargo, vec![String::from("build"), String::from("--quiet"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(manifest_path)), String::from("--target-dir"), nikaia_std::fs::path::display(&(target)), String::from("--target"), nikaia_std::block::Text::from(triple.to_string())], &nikaia_std::fs::path::display(&(host.where_tools_start())), vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running cargo: {}", error) }, &"grammar_run_compile_and_run")) },
@@ -192,8 +203,8 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
 }
 
 pub fn grammar_run_shapes(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
-    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13255| {
-        let (name, entry) = __nikaia_tuple13255;
+    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13878| {
+        let (name, entry) = __nikaia_tuple13878;
         grammar_run_constant(name, &entry.constant)
     }).collect() };
     grammar_run_shapes_add(names, aliases, program, &mut shapes);

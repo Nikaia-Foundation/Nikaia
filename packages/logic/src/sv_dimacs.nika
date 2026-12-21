@@ -110,6 +110,7 @@ pub fn sv_dimacs_read(source: String) -> SvDimacsRead sync {
 		columns: columns,
 		reals: [],
 		xors: xors,
+		apps: [],
 	})
 }
 

@@ -1,0 +1,48 @@
+// `nikaia describe` drafts a Rust trait's associated types
+// (ADR-associated-types-v1 D6, #4114): `types` on the trait's table, the Rust
+// bound of one that has it in `rust_types`, a method's `Self::Item` as
+// `Self.Item`, and on an `[impl]` record the types it fixes. A generic
+// associated type is left out with a note (ADR §6). The draft is what the
+// checker reads: the program's impl and its `S.Item` check against it
+// unedited. Before #4114 an associated type was only a note.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/rs/src", f"{at}/app/src"])
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		"pub trait Source {\n    type Item;\n    type Slice: Clone + core::fmt::Debug;\n    type Shelf<T>;\n    fn first(&self) -> Self::Item;\n}\n\npub struct Count {\n    pub n: u8,\n}\n\nimpl Source for Count {\n    type Item = u8;\n    type Slice = Count;\n    type Shelf<T> = Vec<T>;\n    fn first(&self) -> u8 {\n        self.n\n    }\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use shapes\n\nstruct Digits {\n\tn: i64,\n}\n\nimpl shapes::Source for Digits {\n\ttype Item = i64\n\ttype Slice = String\n\n\tfn first(ref self) -> i64 {\n\t\treturn self.n\n\t}\n}\n\nfn head[S: shapes::Source](s: ref S) -> S.Item {\n\treturn s.first()\n}\n\nfn main() {\n}\n",
+	)
+	let out = process::run(toolchain(), ["describe", "shapes"]; dir: f"{at}/app")
+	println(f"--- describe: exit {out.code}")
+	print(process::run("cat", [f"{at}/app/contracts/shapes.contracts"]).stdout)
+	let checked = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{at}/app")
+	println(f"--- check: exit {checked.code}")
+	print(f"{checked.stdout}{checked.stderr}".replace(at, "TMP"))
+}

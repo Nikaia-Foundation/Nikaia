@@ -148,7 +148,7 @@ fn event_loop() -> i64 throws {
 		let event = inbox.recv() ?? break
 		match event {
 			Event::Tick(n) => seen += n,
-			Event::Word(w) => seen += w.len() as i64,
+			Event::Word(w) => seen += w.bytes.len() as i64,
 		}
 	}
 	return seen

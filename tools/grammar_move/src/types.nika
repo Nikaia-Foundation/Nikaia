@@ -1,0 +1,140 @@
+// A Rust type, as the reader keeps it (its tokens), written as Nikaia
+// writes it: `Vec<T>` is `Vec[T]`, `Option<T>` is `T?`, a `Box` is the
+// value itself (the Nikaia tree holds no box), `&str` and `char` are
+// `String` and `scalar`, the engine's `Symbol` is `winnow_grammar::Symbol`.
+// What it cannot write is an `Untranslated` error.
+
+use parser_generator
+
+pub struct Untranslated {
+	pub message: String,
+}
+
+impl Error for Untranslated {
+	fn message(ref self) -> String {
+		return self.message.clone()
+	}
+}
+
+pub fn untranslated(what: String) -> Untranslated {
+	return Untranslated { message: what }
+}
+
+// The whole token list as one type; `()` and nothing are "" (no result).
+pub fn nk_type(ts: ref Vec[parser_generator::Tok]) -> String throws {
+	if ts.is_empty() {
+		return ""
+	}
+	let (t, at) = type_at(ts, 0)
+	if at != ts.len() {
+		throw untranslated(f"type `{parser_generator::show(ts)}`")
+	}
+	return t
+}
+
+fn ty_punct_at(ts: ref Vec[parser_generator::Tok], i: i64, p: String) -> bool {
+	return i < ts.len() && parser_generator::is_punct_tok(ts[i], p)
+}
+
+// One type from `i`, and the position after it.
+fn type_at(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) throws {
+	if i >= ts.len() {
+		throw untranslated(f"type `{parser_generator::show(ts)}`")
+	}
+	if ty_punct_at(ts, i, "&") {
+		let mut k = i + 1
+		// A lifetime: `'` joined, then its name.
+		if ty_punct_at(ts, k, "'") {
+			k += 2
+		}
+		if k < ts.len() && parser_generator::is_ident(ts[k], "mut") {
+			k += 1
+		}
+		if k < ts.len() && parser_generator::is_ident(ts[k], "str") {
+			return ("String", k + 1)
+		}
+		return type_at(ts, k)
+	}
+	match ts[i] {
+		parser_generator::Tok::Group(d, inner) => {
+			if d != "(" {
+				throw untranslated(f"type `{parser_generator::show(ts)}`")
+			}
+			if inner.is_empty() {
+				return ("", i + 1)
+			}
+			let mut parts: Vec[String] = []
+			let mut k = 0
+			while k < inner.len() {
+				let (t, next) = type_at(inner, k)
+				parts.push(t)
+				k = next
+				if ty_punct_at(inner, k, ",") {
+					k += 1
+				}
+			}
+			return (f"({parts.join(", ")})", i + 1)
+		}
+		else => {}
+	}
+	// A path: segments joined by `::`.
+	let mut segs: Vec[String] = []
+	let mut k = i
+	while true {
+		let s = match ts[k] {
+			parser_generator::Tok::Ident(s) => s.clone(),
+			else => throw untranslated(f"type `{parser_generator::show(ts)}`"),
+		}
+		segs.push(s)
+		k += 1
+		if ty_punct_at(ts, k, ":") && ty_punct_at(ts, k + 1, ":") {
+			k += 2
+			continue
+		}
+		break
+	}
+	let mut args: Vec[String] = []
+	if ty_punct_at(ts, k, "<") {
+		k += 1
+		while !ty_punct_at(ts, k, ">") {
+			let (t, next) = type_at(ts, k)
+			args.push(t)
+			k = next
+			if ty_punct_at(ts, k, ",") {
+				k += 1
+			}
+		}
+		k += 1
+	}
+	return (named_type(segs, args), k)
+}
+
+fn named_type(segs: Vec[String], args: Vec[String]) -> String {
+	let last = segs[segs.len() - 1].clone()
+	// `crate::ast::Expr` is `Expr`: the compiler's Nikaia is one namespace.
+	let path = if segs.len() > 1 && (segs[0] == "crate" || segs[0] == "ast") { last.clone() } else {
+		segs.join("::")
+	}
+	if last == "Option" && args.len() == 1 {
+		return f"{args[0]}?"
+	}
+	if (last == "Box" || last == "Boxed") && args.len() == 1 {
+		return args[0].clone()
+	}
+	if path == "Symbol" {
+		return "winnow_grammar::Symbol"
+	}
+	if path == "char" {
+		return "scalar"
+	}
+	if path == "usize" {
+		return "i64"
+	}
+	if path == "NodeId" {
+		return "node_id::NodeId"
+	}
+	if args.is_empty() {
+		return path
+	}
+	return f"{path}[{args.join(", ")}]"
+}

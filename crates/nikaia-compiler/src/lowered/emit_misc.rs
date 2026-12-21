@@ -79,25 +79,39 @@ pub(crate) fn emit_bound_slots_of(world: &EmitWorld<'_, '_, '_, '_, '_>, facts: 
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for ((written, made), values) in facts.value_copies.iter() { if written == name && made == suffix { names.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, _, _) in values.iter() { names.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block); } } }
     let mut slots: Vec<i64> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match emit_fn_args_named(world, name).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, each) = __nikaia_item; 
+        let bound = each.maybe_comptime && nikaia_std::list::contains(&names, &emit_text(world, each.name));
+        if emit_a_value_parameter(world, each) || bound { slots.push(at); }
+    } } } }
+    slots
+}
+
+pub(crate) fn emit_fn_args_named(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &str) -> Vec<FnArg> {
     for item in world.items.iter() {
         match &item.node {
             Item::Fn { name: written, args, .. } => {
                 let written = *written;
                 let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if emit_text(world, called) == name {
-                    let mut at: i64 = 0;
-                    for each in args.iter() {
-                        let bound = each.maybe_comptime && nikaia_std::list::contains(&names, &emit_text(world, each.name));
-                        if emit_a_value_parameter(world, each) || bound { slots.push(at); }
-                        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                if emit_text(world, called) == name { return args.copy_owned(); }
+            },
+            Item::Impl { target, methods, trait_name: None, .. } => {
+                let owner = emit_text(world, target.name);
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name: written, args, .. } => {
+                            let written = *written;
+                            let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if ::core::convert::identity(match (AsRef::<str>::as_ref(&(owner)), AsRef::<str>::as_ref(&(emit_text(world, called))), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) { return args.copy_owned(); }
+                        },
+                        _ => { },
                     }
-                    return slots;
                 }
             },
             _ => { },
         }
     }
-    slots
+    vec![]
 }
 
 pub(crate) fn emit_a_value_parameter(world: &EmitWorld<'_, '_, '_, '_, '_>, each: &FnArg) -> bool { each.is_comptime && emit_text(world, each.ty.name) != "meta::Field" }

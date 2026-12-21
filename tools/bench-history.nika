@@ -10,7 +10,7 @@
 // A run R holds one row per program counted, `suite case variant
 // instructions mispredicted`, tab-separated (`benches/game/game.nika --
 // --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
-// --tsv`); `variant` is `speed` (the game's safe Nikaia program,
+// --tsv`, `benches/vcf/vcf.nika -- --tsv`); `variant` is `speed` (the game's safe Nikaia program,
 // `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
 // `assume` pays), `checks-off` (the yaml package in Nikaia,
 // which drops only the overflow checks the compiler proves, #3291; the name
@@ -26,7 +26,9 @@
 // `saphyr`) or a 1BRC program (`naive`, `ai1`, `ai2`, the human-written
 // `human-NAME`; `human-lehuyduc` is C++ and no Rust program's figure the
 // ratios divide by); the game's `c` and `cpp` are its fastest C (gcc) and
-// C++ (g++) entries (#3744), no Rust program either. Safe is a program with no `unsafe` in its own source,
+// C++ (g++) entries (#3744), no Rust program either. Suite `vcf` (#4145),
+// case `stats`, holds `nikaia` (nikaia-vcf), `rust` (the same algorithm in
+// Rust) and `bcftools` (`bcftools stats`, C, no Rust program). Safe is a program with no `unsafe` in its own source,
 // whose checks the compiler keeps unless it proves them (ADR-prover-checks-v2
 // D11); unsafe is one that may use `unsafe`, such as an `assume` a check is
 // dropped on (#3476). `first` (Nikaia as first written) stays in older rows
@@ -250,6 +252,7 @@ fn is_nikaia(variant: String) -> bool {
 	if is_size(variant) { return false }
 	return variant == "first" || variant == "speed" || variant == "speed-unsafe"
 		|| variant == "checks-on" || variant == "checks-off" || variant.ends_with(".nika")
+		|| variant == "nikaia"
 }
 
 // A row of a program's tokens and `unsafe` blocks, no count of a run.
@@ -263,6 +266,7 @@ fn is_rust(suite: String, variant: String) -> bool {
 	return !is_nikaia(variant) && !is_size(variant) && !is_time(variant)
 		&& !(suite == "brc" && variant == "human-lehuyduc")
 		&& !(is_game(suite) && is_native(variant))
+		&& !(is_vcf(suite) && variant == "bcftools")
 }
 
 // A row of wall time (#3746): `time:VARIANT`, a program's median wall time
@@ -303,6 +307,18 @@ fn is_yaml(suite: String) -> bool {
 
 fn is_solver(suite: String) -> bool {
 	return suite == "solver"
+}
+
+// nikaia-vcf against `bcftools stats` and the Rust control (#4145).
+fn is_vcf(suite: String) -> bool {
+	return suite == "vcf"
+}
+
+// The line of a vcf program in the chart, and its row in the table.
+fn vcf_line(variant: String) -> String {
+	if variant == "nikaia" { return "nikaia-vcf" }
+	if variant == "rust" { return "rust-control" }
+	return variant.clone()
 }
 
 // The fewest instructions of a Rust program on `date` for `suite` and `case`
@@ -487,6 +503,10 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 			}
 			continue
 		}
+		if is_vcf(r.suite) {
+			out.push(point(r.date, r.suite, r.case, vcf_line(r.variant), r.instructions, false))
+			continue
+		}
 		if is_brc(r.suite) {
 			if r.case != "1" && r.case != "16" { continue }
 			for c in comparisons() {
@@ -618,6 +638,7 @@ fn lines_of(suite: String, shown: Vec[Point]) -> Vec[String] {
 	if is_solver(suite) { return ["ours", "z3", "cvc5"] }
 	if is_brc(suite) { return ["nikaia-16", "nikaia-1", "rust-16", "rust-1"] }
 	if is_game(suite) { return ["nikaia-safe", "nikaia-unsafe", "rust-safe", "rust", "c", "cpp"] }
+	if is_vcf(suite) { return ["nikaia-vcf", "rust-control", "bcftools"] }
 	let mut out: Vec[String] = []
 	if is_yaml(suite) {
 		out.push("checks-off")
@@ -644,6 +665,9 @@ fn line_label(line: String) -> String {
 	if line == "nikaia-1" { return "Nikaia, 1 codegen unit" }
 	if line == "rust-16" { return "Rust, 16 codegen units" }
 	if line == "rust-1" { return "Rust, 1 codegen unit" }
+	if line == "nikaia-vcf" { return "nikaia-vcf (Nikaia)" }
+	if line == "rust-control" { return "the same algorithm in Rust" }
+	if line == "bcftools" { return "bcftools stats (C)" }
 	return line
 }
 
@@ -721,6 +745,9 @@ fn suite_title(suite: String) -> String {
 	}
 	if is_brc(suite) {
 		return "1BRC: CPU instructions of four comparisons, each Nikaia program vs. the fastest Rust program of its kind, at 1 and 16 codegen units. Fewer is better."
+	}
+	if is_vcf(suite) {
+		return "VCF: CPU instructions of nikaia-vcf, of the same algorithm in Rust and of bcftools stats, over 100 000 records. Fewer is better."
 	}
 	return f"{suite}: CPU instructions of Nikaia and of the fastest Rust program. Fewer is better."
 }
@@ -1077,8 +1104,8 @@ fn timed_of(rows: Vec[Row], case: String, first: i64) -> Vec[Timed] {
 					seen = true
 					if t.ratio < others[i].ratio
 						|| (t.ratio == others[i].ratio && line < others[i].line) {
-							others[i] = t.clone()
-						}
+						others[i] = t.clone()
+					}
 				}
 			}
 			if !seen {
@@ -1429,7 +1456,7 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		if r.date != newest { continue }
 		commit = r.commit.clone()
 		version = r.version.clone()
-		if is_yaml(r.suite) || is_brc(r.suite) || is_solver(r.suite) { continue }
+		if is_yaml(r.suite) || is_brc(r.suite) || is_solver(r.suite) || is_vcf(r.suite) { continue }
 		let key = f"{r.suite}\t{r.case}"
 		if !cases.contains(key) {
 			cases.push(key)
@@ -1470,6 +1497,13 @@ fn table(rows: Vec[Row], newest: String, rustc: String, solvers: String) -> Stri
 		}
 		out.push_str("#### 1BRC: all programs\n\nEvery program of the run, without a ratio.\n\n")
 		out.push_str(brc)
+	}
+	let vcf = vcf_table(rows, newest)
+	if !vcf.is_empty() {
+		if !out.is_empty() {
+			out.push_str("\n")
+		}
+		out.push_str(f"### VCF: nikaia-vcf vs. bcftools stats and the same algorithm in Rust\n\n{counted} (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.\n\n{vcf}")
 	}
 	let solver = solver_part(rows, newest, commit, version, solvers)
 	if !solver.is_empty() {
@@ -1952,6 +1986,43 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			}
 			out.push_str(
 				f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, r.variant))}{word_cell(yaml_unsafe(r.variant))}{count_cells(r)}{plain_cell(r.instructions, best)}</tr>\n",
+			)
+		}
+	}
+	out.push_str(table_end())
+	return out
+}
+
+// The newest day's rows of suite `vcf` (#4145): each program's counts and
+// its instructions over the Rust control's and over bcftools', nikaia-vcf's
+// ratios marked; empty when the day holds none.
+fn vcf_table(rows: Vec[Row], newest: String) -> String {
+	let mut rust = 0
+	let mut bcftools = 0
+	let mut shown = 0
+	for r in rows {
+		if r.date != newest || !is_vcf(r.suite) { continue }
+		shown += 1
+		if r.variant == "rust" {
+			rust = r.instructions
+		} else if r.variant == "bcftools" {
+			bcftools = r.instructions
+		}
+	}
+	if shown == 0 { return String() }
+	let mut out = table_head(
+		["program", "instructions (M)", "mispredicted (M)", "vs. Rust", "vs. bcftools"],
+		1,
+	)
+	for variant in ["nikaia", "rust", "bcftools"] {
+		for r in rows {
+			if r.date != newest || !is_vcf(r.suite) || r.variant != variant { continue }
+			let mut ratios = f"{plain_cell(r.instructions, rust)}{plain_cell(r.instructions, bcftools)}"
+			if variant == "nikaia" {
+				ratios = f"{marked_cell(r.instructions, rust)}{marked_cell(r.instructions, bcftools)}"
+			}
+			out.push_str(
+				f"<tr>{word_cell(line_label(vcf_line(r.variant)))}{count_cells(r)}{ratios}</tr>\n",
 			)
 		}
 	}

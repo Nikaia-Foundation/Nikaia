@@ -13,3 +13,6 @@
 channel = "stable"
 # rustfmt/clippy are needed by scripts/pre-commit.sh and CI.
 components = ["rustfmt", "clippy"]
+# The wasm32 c-library (ADR-284 D36) is built and run by the suite
+# (wasm_library_exports_its_entry_points), so every leg carries its target.
+targets = ["wasm32-unknown-unknown"]

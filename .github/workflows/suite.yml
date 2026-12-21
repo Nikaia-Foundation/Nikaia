@@ -972,6 +972,19 @@ jobs:
           git ls-files -z -- crates/nikaia-std crates/unsafe |
             xargs -0 touch -d '2000-01-01 00:00:00 UTC'
 
+      # The browser tests (wasm_library_*_in_a_browser, #4461) open their
+      # page in headless Chromium through Playwright; the hosted runners have
+      # node but not the `playwright` package or its browser, and a test that
+      # prints its skip line fails against its `.stdout`. Installed in every
+      # `compiler-*` shard: the shards are cut by test time, so any of them
+      # can hold the two programs.
+      - name: Install Playwright and its Chromium
+        if: startsWith(matrix.shard, 'compiler-')
+        run: |
+          npm install --global --no-fund --no-audit playwright@1.63.0
+          echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+          npx --yes playwright@1.63.0 install --with-deps --only-shell chromium
+
       # Each one-file program a checker test accepts is written to the dump
       # this shard sweeps (#705).
       - name: Test

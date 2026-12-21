@@ -224,6 +224,7 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
         line_asked = format!("{}", line.trim());
     }
     if line_asked == "all" { return vec![0, source.as_bytes().len() as i64, 1]; }
+    if line_asked == "asks" { return vec![0, source.as_bytes().len() as i64, 2]; }
     let wanted = match number { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     if wanted < 1 { return vec![]; }
     let mut seen: i64 = 1;
@@ -244,14 +245,14 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
 
 pub fn bounds_report_trace_rows(source: &str, asked: &str, rows: &[String]) -> String {
     if rows.is_empty() { return format!("bounds trace {}: no goal\n", asked); }
-    if asked.trim() == "all" || asked.trim().ends_with(":all") { return bounds_report_trace_all(source, asked, rows); }
+    if asked.trim() == "all" || asked.trim().ends_with(":all") || asked.trim() == "asks" || asked.trim().ends_with(":asks") { return bounds_report_trace_all(source, asked, rows); }
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lines.reserve_in(rows.iter().size_hint().0, nikaia_std::block::place::Block); for row in rows.iter() { lines.push_in(bounds_report_trace_lines(source, row), nikaia_std::block::place::Block); }
     format!("bounds trace {}:\n{}\n", asked, nikaia_std::block::Text::from(lines.join("\n")))
 }
 
 pub(crate) fn bounds_report_trace_all(source: &str, asked: &str, rows: &[String]) -> String {
-    let file = nikaia_std::index::or(asked.trim().strip_suffix("all"), || "");
+    let file = nikaia_std::index::or(asked.trim().strip_suffix("all"), || nikaia_std::index::or(asked.trim().strip_suffix("asks"), || "").into());
     let mut by_line: collections::BTreeMap<i64, Vec<String>> = collections::BTreeMap::new();
     for row in rows.iter() {
         let mut line: i64 = 0;

@@ -15,8 +15,8 @@ fn names() -> Vec[String] {
 fn longest(xs: ref Vec[ref String]) -> i64 {
     let mut n = 0
     for x in xs {
-        if x.len() > n {
-            n = x.len()
+        if x.bytes.len() > n {
+            n = x.bytes.len()
         }
     }
     return n
@@ -35,7 +35,7 @@ fn main() throws {
     let ks: Vec[ref String] = m.keys().collect()
     println(f"{longest(vs)} {ks[0]}")
     let lits: Vec[String] = ["a", "bc", "def"]
-    let long: Vec[ref String] = lits.iter().filter(fn(w) { w.len() > 1 }).collect()
+    let long: Vec[ref String] = lits.iter().filter(fn(w) { w.bytes.len() > 1 }).collect()
     for x in long {
         println(x)
     }

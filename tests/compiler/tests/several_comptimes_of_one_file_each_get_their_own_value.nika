@@ -1,0 +1,26 @@
+// Several `comptime`s of one file, each a call of the same function with its
+// own argument (ADR-321 D1, D4): the file's check works out the program's
+// digests once and shares them across its values (#4211), and each value
+// still keys, computes and caches as its own.
+
+fn code_of(name: String) -> i64 {
+	let mut sum = 0
+	for b in name.bytes() {
+		sum = (sum * 31 + b as i64) % 1000
+	}
+	return sum
+}
+
+comptime CRASHED = code_of("task::Crashed")
+comptime OVER_BUDGET = code_of("task::OverBudget")
+comptime ABANDONED = code_of("task::Abandoned")
+comptime CRASHED_AGAIN = code_of("task::Crashed")
+
+fn main() throws {
+	println(CRASHED)
+	println(OVER_BUDGET)
+	println(ABANDONED)
+	println(CRASHED_AGAIN)
+	println(CRASHED == code_of("task::Crashed"))
+	println(ABANDONED == code_of("task::Abandoned"))
+}

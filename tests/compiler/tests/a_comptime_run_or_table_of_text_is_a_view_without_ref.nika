@@ -1,0 +1,18 @@
+// Regression: comptime text and runs without `ref` are views (ADR-views-v5 D15, D11) (#3719)
+//
+// A `comptime` declared `Array[T]` is a view of data the build fixed, and a
+// `comptime` `String` a view of text, wherever it stands in the declared type
+// (ADR-views-v5 D11, D15): no `ref` is written, and none is needed.
+comptime NS: Array[i64] = [1, 2, 3]
+comptime WORDS: Array[String] = ["x", "y"]
+comptime PAIR: Array[String, 2] = ["p", "q"]
+comptime ROUTES: Fixed[String, i64] = [("get", 1), ("post", 2)]
+comptime MIME: Fixed[String, String] = [("html", "text/html")]
+comptime NAMED: (String, Array[i64]) = ("n", [4, 5])
+
+fn main() throws {
+	println(f"{NS.len()} {NS[1]}")
+	println(f"{WORDS.len()} {WORDS[1]} {PAIR[0]}")
+	println(f"{ROUTES.get("post") ?? 0} {MIME.get("html") ?? "none"}")
+	println(f"{NAMED.0} {NAMED.1.len()}")
+}

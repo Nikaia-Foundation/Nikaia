@@ -467,6 +467,11 @@ impl EmitState {
                     }, || "".into());
                     found = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}:{}", at, on, field))));
                 }
+                if walk.value_copy.is_some() {
+                    let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
+                    let copied = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}", at, suffix))));
+                    if copied.is_some() { found = std::convert::identity(copied); }
+                }
                 if found.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("`{}` has no value computed at build time. This is a compiler bug: the check should have reported it first.", bound), at: Some(at) }, &"emit_stmt_a_stmt")); }
                 let (below, written) = match found { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 if self.facts.folded_comptimes.contains(nikaia_std::index::as_text(&bound)) { out.push("#[allow(dead_code)]\n"); }
@@ -498,23 +503,25 @@ impl EmitState {
                     _ => { },
                 }
                 let kani_mark = out.mark();
+                let kani_lets = self.kani_lets_before(&walk);
                 if forever { out.push("loop "); } else {
                     out.push("while ");
                     self.emit_expr(world, walk, out, host, cond, depth, here, scope)?;
                     out.push(" ");
                 }
                 self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, here.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(span.start as i64, None)))?;
-                self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever);
+                self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever, &kani_lets);
             },
             Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
                 let caught = *caught; let mutable = *mutable;
                 let kani_mark = out.mark();
+                let kani_lets = self.kani_lets_before(&walk);
                 self.emit_stmt_for(world, walk, out, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), span, depth, here, scope)?;
                 let contracted = match iter {
                     Expr::Range { .. } => true,
                     _ => is_a_place(iter) && bindings.len() == 1,
                 };
-                self.kani_loop(walk, out, node_key(iter), kani_mark, span, contracted);
+                self.kani_loop(walk, out, node_key(iter), kani_mark, span, contracted, &kani_lets);
             },
             Stmt::Break => { self.emit_stmt_jump(out, "break", &here)?; },
             Stmt::Continue => { self.emit_stmt_jump(out, "continue", &here)?; },
@@ -703,6 +710,17 @@ impl EmitState {
         for each in names.iter() {
             let each = *each;
             walk.kept_names.remove(nikaia_std::index::as_text(&(emit_text(world, each))));
+        }
+        if self.kani.is_some() {
+            let mut index: i64 = 0;
+            for each in names.iter() {
+                let each = *each;
+                let local = self.emit_stmt_local(&emit_text(world, each));
+                let marked = mut_names.is_empty() || ((index) as usize) < mut_names.len() && *unsafe { nikaia_std::proven::read(&mut_names, (index) as usize) };
+                index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
+                let changeable = mut_word != "" && marked && nikaia_std::index::or(walk.kani_lets.get(nikaia_std::index::as_text(&local)), || true);
+                walk.kani_lets.insert(local, changeable);
+            }
         }
         if names.len() > 1 || !shape.is_empty() {
             let mut bound: Vec<String> = vec![];
@@ -1450,7 +1468,12 @@ impl EmitState {
         out.push(";");
         Ok(true)
     }
-    pub(crate) fn kani_loop(&self, walk: &mut EmitWalk, out: &mut EmitOut, key: i64, mark: i64, span: &Span, contracted: bool) {
+    pub(crate) fn kani_lets_before(&self, walk: &EmitWalk) -> collections::BTreeMap<String, bool> {
+        if self.kani.is_none() { return collections::BTreeMap::new(); }
+        walk.kani_lets.copy_owned()
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn kani_loop(&self, walk: &mut EmitWalk, out: &mut EmitOut, key: i64, mark: i64, span: &Span, contracted: bool, lets: &collections::BTreeMap<String, bool>) {
         let proven = match self.kani.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let place = format!("<nikaia-at {}>", span.start);
         let written: &str = match nikaia_std::bytes::text_of_a_cut(&*out.buf, nikaia_std::index::get(&out.buf.as_bytes(), nikaia_std::index::at(mark..))) {
@@ -1492,8 +1515,23 @@ impl EmitState {
         }
         let joined = nikaia_std::block::Text::from(facts.join(" && "));
         let mut attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))] ", joined);
-        if indent.trim().is_empty() { attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))]\n{}", joined, indent); }
-        out.insert_at(unsafe { nikaia_std::proven::sub::<i64>(mark + written.len() as i64, head.len() as i64) }, &attribute);
+        let mut apart = String::from(" ");
+        if indent.trim().is_empty() {
+            attribute = format!("#[cfg_attr(kani, kani::loop_invariant({}))]\n{}", joined, indent);
+            apart = format!("\n{}", indent);
+        }
+        let at = unsafe { nikaia_std::proven::sub::<i64>(mark + written.as_bytes().len() as i64, head.as_bytes().len() as i64) };
+        let handed = emit_kani_handed((found.changes).as_ref(), lets, &walk.kani_lets);
+        if handed.is_none() || !emit_kani_closable(head) {
+            out.insert_at(at, &attribute);
+            return;
+        }
+        let names = nikaia_std::index::or(handed, || vec![].into());
+        let back = if names.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()) } else { format!("({})", nikaia_std::block::Text::from(names.join(", "))) };
+        let lets_opened: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("let mut {} = {};", name, name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let opened = nikaia_std::block::Text::from(lets_opened.join(" "));
+        out.insert_at(at, &format!("{} = (|| {{ {}{}{}", back, opened, apart, attribute));
+        out.push(&format!("{}{} }})();", apart, back));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2183,5 +2221,32 @@ pub(crate) fn emit_stmt_stepped(value: &str, stepped_by: Option<&str>) -> String
         None => format!("{}?", value),
         Some(arms) => format!("match {}{}", value, arms),
     }
+}
+
+pub(crate) fn emit_kani_handed(changes: Option<&Vec<String>>, before: &collections::BTreeMap<String, bool>, after: &collections::BTreeMap<String, bool>) -> Option<Vec<String>> {
+    let names = match changes { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut handed: Vec<String> = vec![];
+    for name in names.iter() {
+        let was = before.get(nikaia_std::index::as_text(&name));
+        if was.is_some() {
+            if !nikaia_std::index::or(was, || false) { return None; }
+            handed.push(nikaia_std::block::Text::from(name.to_string()));
+        } else if after.get(nikaia_std::index::as_text(&name)).is_none() { return None; }
+    }
+    if handed.is_empty() { return None; }
+    Some(handed)
+}
+
+pub(crate) fn emit_kani_closable(loop_text: &str) -> bool {
+    if loop_text.contains("return") || loop_text.contains('?') || loop_text.contains("await") || loop_text.contains("yield") || loop_text.contains("break '") || loop_text.contains("continue '") { return false; }
+    let mut depth = 0;
+    let mut closed = false;
+    for b in loop_text.bytes() {
+        if closed { if b != 32 && b != 10 && b != 9 && b != 13 { return false; } } else if b == 123 { depth += 1; } else if b == 125 {
+            depth -= 1;
+            if depth == 0 { closed = true; }
+        }
+    }
+    closed
 }
 

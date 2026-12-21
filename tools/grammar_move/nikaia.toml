@@ -1,0 +1,17 @@
+# The migration aid of #4032: reads the `grammar!` block of the compiler's
+# Rust parser with the package `parser_generator`'s reader and writes each
+# rule in the syntax of `crates/nikaia-compiler/src/parser_grammar.nika`.
+# Deleted when #557 is done.
+[package]
+name = "grammar_move"
+version = "0.1.0"
+
+[dependencies]
+parser_generator = { path = "../../packages/parser-generator" }
+
+# The files it reads are the ones named on its command line.
+[allow]
+untrusted-paths-read = ["args"]
+
+[allow.packages.parser_generator]
+untrusted-paths-read = ["args"]

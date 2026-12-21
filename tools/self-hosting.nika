@@ -1,9 +1,11 @@
 // How much of the compiler is written in Nikaia (ADR-294 D4, #3658): the
 // rule of `scripts/self_hosting.py`, ported. The toolchain's Rust is every
-// `.rs` under `crates/nikaia/src`; its Nikaia is the `.nika` files the
-// table `COMPILER_NIKA` of `scripts/self_hosting.py` names, each under
-// `crates/nikaia-compiler/src/` or, where it is not there, under
-// `packages/logic/src/` (the package the compiler depends on, ADR-270 D1).
+// `.rs` under `crates/nikaia/src` but its generated `lowered/` and
+// `lowered.rs`; its Nikaia is the `.nika` files the table `COMPILER_NIKA` of
+// `scripts/self_hosting.py` names, each under `crates/nikaia-compiler/src/`
+// or, where it is not there, under `packages/logic/src/` (the package the
+// compiler depends on, ADR-270 D1), and every `.nika` under
+// `crates/nikaia/src` (ADR-294 D23).
 // The table stays in the Python, where `scripts/bump.py` keeps its rows, and
 // is read from there, so both count the same files.
 //
@@ -21,6 +23,9 @@ use std::cli
 use std::fs
 use std::path
 use std::process
+
+// The toolchain's Rust, and since ADR-294 D23 the Nikaia moved beside it.
+comptime RUST: ref String = "crates/nikaia/src"
 
 fn here() -> fs::Root {
 	return fs::Root::Dir(".")
@@ -51,17 +56,24 @@ fn code_lines(text: String) -> i64 {
 	return count
 }
 
-// The `.rs` files under `dir`, every level down.
-fn rust_files(dir: String, mut out: Vec[String]) throws {
+// What `lower-std` writes into `crates/nikaia/src` from its `.nika` (ADR-294
+// D23): generated, so counted in neither language.
+fn generated(rel: String) -> bool {
+	return rel == f"{RUST}/lowered" || rel == f"{RUST}/lowered.rs"
+}
+
+// The files under `dir` whose name ends in `suffix`, every level down, but
+// for the generated ones.
+fn files_ending(dir: String, suffix: String, mut out: Vec[String]) throws {
 	for entry in fs::read_dir(dir, here()) {
 		let text = entry.to_text()
 		let parts: Vec[String] = text.split("/").collect()
 		let name = parts[parts.len() - 1]
 		let rel = f"{dir}/{name}"
-		if !path::is_below(rel) { continue }
+		if !path::is_below(rel) || generated(rel) { continue }
 		if fs::metadata(rel, here()).is_dir() {
-			rust_files(rel, out)
-		} else if name.ends_with(".rs") {
+			files_ending(rel, suffix, out)
+		} else if name.ends_with(suffix) {
 			out.push(rel)
 		}
 	}
@@ -109,13 +121,20 @@ fn main() throws {
 	}
 	let mut rust = 0
 	let mut files: Vec[String] = []
-	rust_files("crates/nikaia/src", files)
+	files_ending(RUST, ".rs", files)
 	for f in files {
 		rust += code_lines(fs::read_to_string(f, here()))
 	}
 	let mut nikaia = 0
 	for name in compiler_nika() {
 		nikaia += code_lines(fs::read_to_string(source(name), here()))
+	}
+	// **And the Nikaia moved within `crates/nikaia`** (ADR-294 D23), every
+	// `.nika` there.
+	let mut moved: Vec[String] = []
+	files_ending(RUST, ".nika", moved)
+	for f in moved {
+		nikaia += code_lines(fs::read_to_string(f, here()))
 	}
 	let all = rust + nikaia
 	let command = if words.len() > 1 { words[1].clone() } else { String() }

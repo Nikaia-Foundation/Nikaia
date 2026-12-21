@@ -1,0 +1,29 @@
+// Known defect: A commuting `update` reached through a callee is refused as NK2104 (#3676)
+// Two tasks that each call a function updating one SharedMut with `+= 1` commute
+// as the same update written inline does (ADR-races-v1 D3): the callee's ledger
+// says `lock(n) add`, and a `max` reached through two calls says `lock(n) max`.
+fn count(n: SharedMut[i64]) -> i64 {
+	n.update fn(mut v) { v += 1 }
+	return 1
+}
+
+fn top(n: SharedMut[i64], k: i64) {
+	n.update fn(mut v) { v = v.max(k) }
+}
+
+fn outer(n: SharedMut[i64]) {
+	top(n, 3)
+}
+
+fn main() throws {
+	let n = SharedMut(0)
+	let t1 = async(handle) fn { count(n) }
+	let t2 = async(handle) fn { count(n) }
+	println(f"{t1.join() + t2.join()} {n.get()}")
+	let m = SharedMut(1)
+	async {
+		async outer(m)
+		async top(m, 7)
+	}
+	println(f"{m.get()}")
+}

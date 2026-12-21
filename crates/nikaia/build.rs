@@ -120,7 +120,18 @@ fn compiler_fingerprint() -> String {
 
     let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let mut inputs = Vec::new();
-    collect(&manifest.join("src"), &mut inputs);
+    // This crate's own sources, but for its `.nika` and their lowering
+    // (ADR-294 D23), which stand to it as the compiler's below stand to
+    // `nikaia-compiler`: the lowered set names itself by its own
+    // `LOWERED_DIGEST`.
+    let own = manifest.join("src");
+    let mut sources = Vec::new();
+    collect(&own, &mut sources);
+    inputs.extend(sources.into_iter().filter(|path| {
+        path.extension().is_some_and(|e| e != "nika")
+            && !path.starts_with(own.join("lowered"))
+            && *path != own.join("lowered.rs")
+    }));
     collect(&manifest.join("../nikaia-logic/src"), &mut inputs);
     // The compiler's other Rust crate: the project driver and the cache.
     collect(&manifest.join("../orchestrator/src"), &mut inputs);

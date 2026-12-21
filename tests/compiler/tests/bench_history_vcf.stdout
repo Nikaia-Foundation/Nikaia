@@ -1,0 +1,52 @@
+table.md:
+### VCF: nikaia-vcf vs. bcftools stats and the same algorithm in Rust
+
+Counted on 2026-12-19 at commit `123456789` with Nikaia 0.0.1800 (`benches/vcf/vcf.nika -- --tsv`): nikaia-vcf, a VCF reader written in Nikaia by Silicon Scaffolding, prints the nine summary counts of `bcftools stats` for a generated GIAB-like VCF of 100 000 records; the same algorithm in plain Rust and `bcftools stats` 1.16 (C, which computes every section of its report) read the same file, and all three print the same nine counts. Millions of instructions and of mispredicted branches of the whole run; nikaia-vcf and the Rust program at `opt-level = 3` with one codegen unit, bcftools with its own flags. Below 1× the program needs fewer instructions than the one of the column.
+
+<table class="bench">
+<thead><tr><th>program</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. Rust</th><th class="num">vs. bcftools</th></tr></thead>
+<tbody>
+<tr><td>nikaia-vcf (Nikaia)</td><td class="num">88.2</td><td class="num">0.8</td><td class="num bench-win">0.89</td><td class="num bench-win">0.08</td></tr>
+<tr><td>the same algorithm in Rust</td><td class="num">98.5</td><td class="num">1.1</td><td class="num">1.00</td><td class="num">0.09</td></tr>
+<tr><td>bcftools stats (C)</td><td class="num">1120.3</td><td class="num">8.1</td><td class="num">11.37</td><td class="num">1.00</td></tr>
+</tbody>
+</table>
+chart.html:
+<div class="bench-charts">
+<section class="bench-suite">
+<p class="bench-suite-title">VCF: CPU instructions of nikaia-vcf, of the same algorithm in Rust and of bcftools stats, over 100 000 records. Fewer is better.</p>
+<div class="bench-panels">
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="stats (vcf): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">stats</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in billions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">0.5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">1.5</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-18</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-19</text>
+<path d="M44,133 L234,144" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="133" r="2.5" class="bh-af"/>
+<circle cx="234" cy="144" r="2.5" class="bh-af"/>
+<path d="M44,143 L234,143" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="143" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="143" r="2.5" class="bh-bf"/>
+<path d="M44,68 L234,68" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="68" r="2.5" class="bh-df"/>
+<circle cx="234" cy="68" r="2.5" class="bh-df"/>
+<text x="241" y="154" font-size="11" class="bh-af">0.09</text>
+<text x="241" y="143" font-size="11" class="bh-bf">0.10</text>
+<text x="241" y="72" font-size="11" class="bh-df">1.12</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>nikaia-vcf (Nikaia)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>the same algorithm in Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>bcftools stats (C)</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+</div>
+</section>
+</div>

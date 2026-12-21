@@ -90,6 +90,12 @@ fn callee_named(
 	if names_a_variant(names, name, own, library, items) {
 		return null
 	}
+	// **A hull's call runs no body** (ADR-281 D2): `Shared(x)`, `SharedMut(x)`
+	// and `Locked(x)` are typed by the compiler, not a ledger, and only wrap
+	// the value they are handed, so they neither pause nor fail (#4173).
+	if name == "Shared" || name == "SharedMut" || name == "Locked" {
+		return null
+	}
 	return Callee::Opaque(name)
 }
 

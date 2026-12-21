@@ -209,6 +209,25 @@ nothing more: a field without it is visible in every file of its package, and
   hint, since a library's later users are not known): narrowing it closes
   the set of its writers.
 
+*Amended 2026-12-20 (supervisor, #4219, #4221):* the second walk that
+`warn` and `error` pay for (the walk with the `pub` fields opened) is a
+place of the package's graph like any other
+([ADR-prover-graph-v1](adr-prover-graph-v1.md) D3), not a walk apart from
+it. Measured on `packages/logic` cold, it took 147 of 236 s: it ran twice
+per file (once for the report, once for the `NK1316` sites) and searched its
+rules from every candidate, because it could neither read nor keep the
+book's seeds. Three consequences:
+
+* **One opened walk per file**, read by both the report and the `NK1316`
+  sites.
+* **It keeps its rule seeds in the book**, under a phase of its own and
+  keyed by its own candidates ([ADR-369](adr-369.md) D4), as the closed
+  walk does. That the book then also holds what the opened walk found is
+  accepted (owner, 2026-12-19: proving more and fast before stable).
+* **It walks again only what an opened field reaches.** A body that reads
+  no field the opening changes keeps what the closed walk found for it; a
+  file whose bodies read none has no walk of its own.
+
 ### D4 — Found facts across a call, and two lists found as long as each other (supervisor, 2026-11-08, #1414).
 
 Two questions the walk left open, decided the way D2 is, *only found*:

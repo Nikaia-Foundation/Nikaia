@@ -7,7 +7,7 @@ grammar G {
 }
 fn ok(s: String) -> bool sync {
 	let body = s.strip_prefix("-") ?? s
-	return body.len() > 1
+	return body.bytes.len() > 1
 }
 fn fits(s: String) -> bool sync {
 	return ok(s)

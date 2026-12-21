@@ -464,7 +464,8 @@ pub(crate) fn project_members_crate_root_of(root: &std::path::Path) -> Result<fs
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || "".into()) == "nika"
-    }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(src), name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::fs::path::join(&(src), name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     beside.sort();
     if beside.is_empty() { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("{} has no `.nika` files, so there's nothing to build.\nPut the package's source files in its `src/` folder.", nikaia_std::fs::path::display(&(src)))), &"project_members_crate_root_of")); }
     Ok(beside.remove(0))

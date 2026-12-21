@@ -12,7 +12,7 @@ struct Item {
 grammar Words {
 	@stream entry rule items -> Item = item*
 	rule item -> Item = "[" w:until("]") "]" ";" -> {
-		Item { text: if w.len() > 1 { w.clone() } else { null }, value: f"<{w}>" }
+		Item { text: if w.bytes.len() > 1 { w.clone() } else { null }, value: f"<{w}>" }
 	}
 }
 

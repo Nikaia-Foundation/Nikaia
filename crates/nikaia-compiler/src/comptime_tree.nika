@@ -67,6 +67,11 @@ pub fn comptime_sub_program(
 		attributes: [],
 	})
 	let mut stmts = comptime_constants_as_lets(source, words, bound, known, intern)
+	let locals = comptime_locals_as_lets(source, words, bound, value, known, typed, intern)
+		?? return false
+	for stmt in locals {
+		stmts.push(stmt)
+	}
 	let mut handed: Expr = value.clone()
 	let turn: ComptimeTurn? = comptime_turn_of(value)
 	if turn != null {
@@ -378,6 +383,91 @@ fn comptime_constants_as_lets(
 	return out
 }
 
+/// **Each build-time value of a function the value reads, as a `let` of the
+/// value function** (#4105): a `comptime` of the function the value stands
+/// in, or a `comptime` parameter in the copy made for one value, is no item
+/// of the file, so the sub-program declares it where the value is computed.
+/// A name the file declares as a `comptime` item is carried as that item;
+/// nothing where one has no literal here.
+fn comptime_locals_as_lets(
+	source: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	bound: String,
+	value: ref Expr,
+	known: fn(ref String) -> BuildValue? sync,
+	typed: fn(ref String) -> Ty? sync,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Vec[Spanned[Stmt]]? {
+	let mut out: Vec[Spanned[Stmt]] = []
+	for (named, held) in comptime_locals_read(source, words, bound, value, known) {
+		let node = Stmt::Let {
+			names: [intern(named)],
+			shape: [],
+			mutable: false,
+			mut_names: [],
+			deep: false,
+			ty: comptime_carried_type(null, named.clone(), held, typed, intern),
+			value: comptime_literal_of(held, intern) ?? return null,
+		}
+		out.push(Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] })
+	}
+	return out
+}
+
+/// **The build-time values of a function `value` reads**, by name: each name
+/// it reaches that `known` answers and the file declares no `comptime` item
+/// of (`comptime_locals_as_lets`, #4105).
+fn comptime_locals_read(
+	source: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	bound: String,
+	value: ref Expr,
+	known: fn(ref String) -> BuildValue? sync,
+) -> Vec[(String, BuildValue)] {
+	let mut items: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in source {
+		match item.node {
+			Item::Comptime { name, .. } => items.insert(words.resolve(name).clone()),
+			else => {},
+		}
+	}
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	comptime_reach_expr(words, value, read)
+	let mut out: Vec[(String, BuildValue)] = []
+	for named in read {
+		if named == bound || items.contains(named) {
+			continue
+		}
+		let held = known(named) ?? continue
+		out.push((named.clone(), held))
+	}
+	return out
+}
+
+/// **What a value is remembered and kept by** (#4105): `bound`, and each
+/// build-time value of a function it reads, so the copy of a function made
+/// for one value of a `comptime` parameter is not handed what the copy for
+/// another came to. `bound` alone where it reads none.
+fn comptime_remembered_as[H: ComptimeComputeHost](
+	host: ref H,
+	here: i64,
+	bound: String,
+	value: ref Expr,
+	known: fn(ref String) -> BuildValue? sync,
+) -> String sync {
+	let mut keyed: String = bound.clone()
+	for (named, held) in comptime_locals_read(
+		host.file_items(here),
+		host.file_words(here),
+		bound,
+		value,
+		known,
+	) {
+		keyed.push_str(f"\n{named} = {held:?}")
+	}
+	return keyed
+}
+
 // One constant as `comptime_constants_as_lets` writes it; nothing for one that
 // is `bound`, not worked out, not a `std` type's value, or has a part with no
 // literal.
@@ -670,11 +760,13 @@ pub fn comptime_value_fn_names(
 /// names that reach the item (empty for one always kept), `owner` the type an
 /// `impl` adds to (kept with that type, or always where no item declares it),
 /// and `reads` every name the item reads, as words, over-approximately: a
-/// word shared by accident keeps an item more, never one less.
+/// word shared by accident keeps an item more, never one less. `import` marks
+/// a `use` line: it carries nothing a unit without another kept item needs.
 pub struct ComptimePiece {
 	pub names: Vec[String],
 	pub owner: String,
 	pub reads: collections::BTreeSet[String],
+	pub import: bool,
 }
 
 /// The items of one unit as the reach counts them, in order.
@@ -762,6 +854,7 @@ fn comptime_piece(
 	let mut names: Vec[String] = []
 	let mut owner: String = ""
 	let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut import = false
 	comptime_reach_attributes(words, item.attributes, reads)
 	match item.node {
 		Item::Fn { name, .. } => {
@@ -773,8 +866,10 @@ fn comptime_piece(
 		},
 		Item::Enum { name, variants, .. } => {
 			names.push(words.resolve(name).clone())
+			// A variant's name reaches no enum: a run holds a value of the enum
+			// only where what it reaches names its type, and a bare `Struct` is
+			// the kind of `T: Struct`, never `Item::Struct` (#3600).
 			for variant in variants {
-				names.push(words.resolve(variant.name).clone())
 				comptime_reach_attributes(words, variant.attributes, reads)
 				match variant.fields {
 					VariantFields::Unit => {},
@@ -849,27 +944,60 @@ fn comptime_piece(
 			comptime_reach_expr(words, value, reads)
 			comptime_reach_options(words, bounds, reads)
 		},
+		// An import from `std` or `meta` names nothing of the package: kept
+		// always, its `use std::text` would keep every item called `text`
+		// (#3600).
 		Item::Import { path, alias } => {
-			for segment in path {
-				comptime_reach_symbol(words, segment, reads)
+			import = true
+			let from_std = match path.first() {
+				null => false,
+				head => comptime_reach_std(words.resolve(head)),
 			}
-			comptime_reach_maybe(words, alias, reads)
+			if !from_std {
+				for segment in path {
+					comptime_reach_symbol(words, segment, reads)
+				}
+				comptime_reach_maybe(words, alias, reads)
+			}
 		},
 	}
-	return ComptimePiece { names: names, owner: owner, reads: reads }
+	return ComptimePiece { names: names, owner: owner, reads: reads, import: import }
 }
 
-// A name's text into `out`: itself, and each segment of a path.
+/// **Whether a unit is part of a run** (#4202): it keeps a piece that is not
+/// a `use` line. A unit whose kept pieces are only `use` lines declares
+/// nothing the run reaches, and the files that read an import name it
+/// themselves; an `extern` block keeps its unit, since its declarations are
+/// the package's entries.
+pub fn comptime_unit_carries(pieces: ref Vec[ComptimePiece], kept: ref Vec[bool]) -> bool sync {
+	for at in 0..<pieces.len() {
+		if at < kept.len() && kept[at] && !pieces[at].import {
+			return true
+		}
+	}
+	return false
+}
+
+// A name's text into `out`: itself, and each segment of a path. A path into
+// `std` or `meta` names nothing of the package, so its segments stay out:
+// `meta::Attribute` keeps no item called `Attribute` (#3600).
 fn comptime_reach_word(text: String, mut out: collections::BTreeSet[String]) {
 	if text.is_empty() {
 		return
 	}
-	if text.contains("::") {
+	if text.contains("::") && !comptime_reach_std(text) {
 		for part in text.split("::") {
 			out.insert(part.clone())
 		}
 	}
 	out.insert(text)
+}
+
+// Whether a path's first segment is `std` or `meta`, whose items are none of
+// the package's.
+fn comptime_reach_std(text: ref String) -> bool {
+	let head = text.split("::").next() ?? ""
+	return head == "std" || head == "meta"
 }
 
 fn comptime_reach_symbol(
@@ -935,6 +1063,11 @@ fn comptime_reach_attributes(
 	mut out: collections::BTreeSet[String],
 ) {
 	for attribute in attributes {
+		// A `meta::` attribute's arguments are the places it goes on
+		// (`field`, `struct`), words of the attribute, no names (#3600).
+		if comptime_reach_std(words.resolve(attribute.name)) {
+			continue
+		}
 		comptime_reach_symbol(words, attribute.name, out)
 		for arg in attribute.args {
 			comptime_reach_expr(words, arg, out)
@@ -1142,8 +1275,14 @@ fn comptime_reach_expr(
 		},
 		Expr::Variable(name, _) => comptime_reach_symbol(words, name, out),
 		Expr::Path(segments, _) => {
-			for segment in segments {
-				comptime_reach_symbol(words, segment, out)
+			let into_std = match segments.first() {
+				null => false,
+				head => comptime_reach_std(words.resolve(head)),
+			}
+			if !into_std {
+				for segment in segments {
+					comptime_reach_symbol(words, segment, out)
+				}
 			}
 		},
 		Expr::Block(block, _) => comptime_reach_block(words, block, out),
@@ -1192,18 +1331,19 @@ fn comptime_reach_expr(
 			comptime_reach_maybe(words, context, out)
 			comptime_reach_text(content, out)
 		},
-		Expr::MethodCall { receiver, method, types, args, config, .. } => {
+		// A method's name reaches no item: only an `impl` or a trait answers
+		// it, kept with its type or its bound, never a free function or a
+		// rule of the same name (`n.twice()` draws NK1210, #3600).
+		Expr::MethodCall { receiver, types, args, config, .. } => {
 			comptime_reach_expr(words, receiver, out)
-			comptime_reach_symbol(words, method, out)
 			for ty in types {
 				comptime_reach_type(words, ty, out)
 			}
 			comptime_reach_exprs(words, args, out)
 			comptime_reach_options(words, config, out)
 		},
-		Expr::SafeMethod { receiver, method, args, config, .. } => {
+		Expr::SafeMethod { receiver, args, config, .. } => {
 			comptime_reach_expr(words, receiver, out)
-			comptime_reach_symbol(words, method, out)
 			comptime_reach_exprs(words, args, out)
 			comptime_reach_options(words, config, out)
 		},
@@ -2296,12 +2436,13 @@ pub fn comptime_value_computed[H: ComptimeComputeHost](
 	known: fn(ref String) -> BuildValue? sync,
 	typed: fn(ref String) -> Ty? sync,
 ) -> CheckComputed {
-	match host.remembered(here, bound, value, ty) {
+	let keyed = comptime_remembered_as(host, here, bound, value, known)
+	match host.remembered(here, keyed, value, ty) {
 		null => {},
 		value => return CheckComputed::Value(value),
 	}
 	let mut answered: String = ""
-	let key = host.value_key(here, bound, value, ty)
+	let key = host.value_key(here, keyed, value, ty)
 	if key.is_empty() {
 		return comptime_computed(host, here, bound, value, ty, known, typed, answered)
 	}
@@ -2315,7 +2456,7 @@ pub fn comptime_value_computed[H: ComptimeComputeHost](
 			match host.decode(text) {
 				null => {},
 				found => {
-					host.remember(here, bound, value, ty, found)
+					host.remember(here, keyed, value, ty, found)
 					return CheckComputed::Value(found)
 				},
 			}
@@ -2349,7 +2490,8 @@ fn comptime_computed[H: ComptimeComputeHost](
 	let not_here: fn(ref String) -> CheckComputed sync = fn(why) {
 		CheckComputed::NotHere(why.clone())
 	}
-	match host.remembered(here, bound, value, ty) {
+	let keyed = comptime_remembered_as(host, here, bound, value, known)
+	match host.remembered(here, keyed, value, ty) {
 		null => {},
 		value => return CheckComputed::Value(value),
 	}
@@ -2443,7 +2585,22 @@ fn comptime_computed[H: ComptimeComputeHost](
 	for at in 0..<units.len() {
 		host.keep_items(units[at], kept[at])
 	}
-	let unit_refs: Vec[i64] = units.iter().filter(fn(u) { host.unit_package(u) == home }).collect()
+	// **The run holds only the units it reaches, and its own** (#4202): a
+	// unit that keeps nothing but `use` lines is neither derived nor lowered,
+	// so a value that reaches one other file pays for two, not the package.
+	let mut reached: Vec[i64] = []
+	let mut entry = 0
+	for at in 0..<units.len() {
+		if at == here {
+			entry = reached.len()
+			reached.push(units[at])
+		} else if at < pieces.len() && comptime_unit_carries(pieces[at], kept[at]) {
+			reached.push(units[at])
+		}
+	}
+	let unit_refs: Vec[i64] = reached.iter().filter(fn(u) {
+		host.unit_package(u) == home
+	}).collect()
 	let derived = host.derived(unit_refs, packages)
 	match comptime_forbidden_because(derived) {
 		null => {},
@@ -2452,7 +2609,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 			return CheckComputed::Forbidden { callee: callee, because: because }
 		},
 	}
-	let program = match comptime_driven(host, units, here, derived, packages, ty) {
+	let program = match comptime_driven(host, reached, entry, derived, packages, ty) {
 		ComptimeDriven::Program(program) => program,
 		ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),
 		ComptimeDriven::Refused { message, at } => return CheckComputed::Refused {
@@ -2468,7 +2625,7 @@ fn comptime_computed[H: ComptimeComputeHost](
 	let wall = host.run_comptime(program, bound, answer) ?? return match host.decode(answer) {
 		null => not_here(COMPTIME_NOT_READ),
 		computed => {
-			host.remember(here, bound, value, ty, computed)
+			host.remember(here, keyed, value, ty, computed)
 			answered = answer.clone()
 			CheckComputed::Value(computed)
 		},

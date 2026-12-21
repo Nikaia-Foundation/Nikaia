@@ -801,7 +801,12 @@ fn check_core_ops_binary[H: CheckHost](
 	state.divisor_is_not_zero(world, op, rhs, span)
 	state.shift_count_fits(world, op, lhs, value_of_a_copy(left.unseen()), rhs, span)
 	state.an_operation_that_overflows(world, op, lhs, rhs, reach, span)
-	state.a_literal_beside_fits(world, op, lhs, left, rhs, right, span)
+	// **An open number beside a library type is the number its ledger asks**
+	// (#3644): the literal of `span * 4000000000` is a `u32`, measured and
+	// written as one, as beside a `u32` name.
+	let asked_left: Ty = arith_library_number_asked(world, op, left, right, true) ?? left.clone()
+	let asked_right: Ty = arith_library_number_asked(world, op, right, left, false) ?? right.clone()
+	state.a_literal_beside_fits(world, op, lhs, asked_left, rhs, asked_right, span)
 	// **The stamp sticks** (ADR-281 D23).
 	let stamped = left.is_seen() || right.is_seen()
 	// **A `T?` has no operator but `==` and `!=`** (Part I 2.3).
@@ -836,19 +841,19 @@ fn check_core_ops_binary[H: CheckHost](
 	let ask_right = common == null
 	if !check_core_ops_logical(op) {
 		if ask_left {
-			check_core_ops_literal_beside(state, op, lhs, right, false)
+			check_core_ops_literal_beside(state, op, lhs, asked_right, false)
 		}
 		if ask_right {
-			check_core_ops_literal_beside(state, op, rhs, left, true)
+			check_core_ops_literal_beside(state, op, rhs, asked_left, true)
 		}
 	}
 	// **An operation is a use of the numbers on both sides** (ADR-285 D23, D24).
 	if !check_core_ops_logical(op) && !check_core_ops_shift(op) {
 		if ask_left {
-			state.number_asked(world, lhs, right, at, true)
+			state.number_asked(world, lhs, asked_right, at, true)
 		}
 		if ask_right {
-			state.number_asked(world, rhs, left, at, true)
+			state.number_asked(world, rhs, asked_left, at, true)
 		}
 		let mut both: Vec[i64] = state.open_numbers_in(world, lhs)
 		let more: Vec[i64] = state.open_numbers_in(world, rhs)
@@ -1301,6 +1306,28 @@ fn check_core_ops_coalesce[H: CheckHost](
 				"Write the type down where the value is made, such as `let x: T? = …`.",
 			))
 		}
+	// **A fallback that hands back nothing is no value of the held type**
+	// (Part I 3.5, #3662): `parse_i64(s) ?? stop("no")` with `fn stop(said:
+	// String) {}` comes back with nothing where an `i64` stands. One that never
+	// comes back (a jump, `panic`, a `-> never` call, a block that leaves) is
+	// not one.
+	if nullable
+		&& other == Ty::Tuple([])
+		&& inner != Ty::Tuple([])
+		&& !inner.is_unknown()
+		&& !inner.is_open()
+		&& !leaves
+		&& !state.jumps(world, fallback) {
+			let held = inner.shown()
+			state.findings.push(check_refusal(
+				"NK1103",
+				span,
+				f"The fallback of this `??` hands back nothing, but the left side holds `{held}`.",
+				["`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value."],
+				f"Write a `{held}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.",
+			))
+			return inner
+		}
 	// **A map read past a jump is a view of the map** (ADR-collections-v4 D38, #739),
 	// unless it holds a word by its kind (ADR-279 D8, #1842).
 	let a_word_held = state.a_word_by_its_kind(world, unviewed_type(inner))
@@ -1542,11 +1569,14 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// `m.get(k) ?? zero()` over a map of a struct that copies passes `zero()`
 	// as it is, and `index::or` copies the struct out of the `Option<&R>`;
 	// `zero().into()` left `Or`'s type open there, and rustc refused it.
+	// What it answers is the struct, not a view of it: `old == met` of
+	// `let old = m.get(k) ?? zero()` lowered `*old` (#4043).
 	if nullable
 		&& !other.is_a_view()
 		&& held_word == other
 		&& state.a_package_copy(world, held_word) {
 			state.facts.word_fallbacks.insert(id_of(expr) as i64)
+			return held_word
 		}
 	// **A value written out beside a view of a word is the word** (ADR-279
 	// D8): `index::or` copies a `T: Copy` out of `&Option<T>` and

@@ -1,0 +1,42 @@
+// benches/vcf/vcf.nika (#4145): `--tsv --dry-run` prints the rows of the
+// daily history, `vcf stats VARIANT instructions mispredicted`, one per
+// program (nikaia-vcf, the Rust control, bcftools), with fixed counts and
+// nothing built; without `--tsv` the same counts as the table. `--input N`
+// prints the generated GIAB-like VCF of N records, the same bytes on every
+// run: here 23, one on each of chromosomes 1 to 21 and two on 22.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	let repo = root()
+	let nikaia = toolchain()
+	let script = f"{repo}/benches/vcf/vcf.nika"
+	let rows = process::run(
+		nikaia.clone(),
+		["run", script.clone(), "--", "--tsv", "--dry-run"]; dir: dir.clone(),
+	)
+	println("the rows:")
+	print(rows.stdout)
+	let table = process::run(
+		nikaia.clone(),
+		["run", script.clone(), "--", "--dry-run", "--records", "1000"]; dir: dir.clone(),
+	)
+	println("the table:")
+	print(table.stdout)
+	let input = process::run(nikaia, ["run", script, "--", "--input", "23"]; dir: dir)
+	println("the input of 23 records:")
+	print(input.stdout)
+}

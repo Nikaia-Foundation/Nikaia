@@ -224,8 +224,11 @@ impl CheckState {
 	/// value as by reference; Rust hands a value of at most two machine words
 	/// over in registers, where `&self` makes the body load each field. So a
 	/// method of the type's own `impl` takes `self` by value when the type
-	/// copies and takes at most 16 bytes. Not where the result could view it:
-	/// only a result that copies, or none, and no `mut` parameter `from self`.
+	/// copies and takes at most 16 bytes. Not where the result could view it
+	/// (#3995): a result that holds no view (a copy, `String`, `Vec[i64]`), or
+	/// none, and no `mut` parameter `from self`; a result that does not copy
+	/// only where the type itself holds no view, whose lifetime the lowered
+	/// result could take from `self`.
 	fn lent_by_value[H: CheckHost](
 		ref self,
 		world: ref CheckWorld,
@@ -252,8 +255,13 @@ impl CheckState {
 		match ret_type {
 			written => {
 				let result = host.type_of(written)
-				if !a_copied_part(result, self.copies_in_the_package)
-					|| self.copy_holds_a_view(result, 0) {
+				if self.copy_holds_a_view(result, 0) {
+					return false
+				}
+				if !a_copied_part(result, self.copies_in_the_package) && self.copy_holds_a_view(
+					Ty::Named { name: owner.clone(), args: [], view: false },
+					0,
+				) {
 					return false
 				}
 			},

@@ -477,16 +477,23 @@ impl LedgerOps for Ledger {
 /// resolves one program's settings, or a test a handful.
 pub(crate) fn std_ledger() -> &'static Ledger {
     static PARSED: std::sync::OnceLock<Ledger> = std::sync::OnceLock::new();
-    type Variants = Vec<((bool, Vec<String>), &'static Ledger)>;
+    type Variants = Vec<((bool, Vec<String>, String), &'static Ledger)>;
     static VARIANTS: std::sync::Mutex<Variants> = std::sync::Mutex::new(Vec::new());
     let parsed = PARSED
         .get_or_init(|| Ledger::parse(STD).expect("std ships a ledger this compiler can read"));
     let untrusted = ENVIRONMENT_UNTRUSTED.load(std::sync::atomic::Ordering::Relaxed);
     let trust = program_trust_table();
-    if !untrusted && trust.is_empty() {
+    // **The build's target narrows `sync = true`** where an entry names it
+    // in `pauses-on` (ADR-blocking-calls-v1 D4); a target no entry names
+    // reads the ledger as parsed.
+    let mut target = build_target_name();
+    if !target.is_empty() && !nikaia_compiler::ledger::ledger_pauses_on_any(parsed, &target) {
+        target = String::new();
+    }
+    if !untrusted && trust.is_empty() && target.is_empty() {
         return parsed;
     }
-    let key = (untrusted, trust);
+    let key = (untrusted, trust, target);
     let mut variants = VARIANTS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -500,6 +507,9 @@ pub(crate) fn std_ledger() -> &'static Ledger {
         }
     }
     nikaia_compiler::trust::trust_sources(&mut ledger, &key.1);
+    if !key.2.is_empty() {
+        nikaia_compiler::ledger::ledger_paused_on(&mut ledger, &key.2);
+    }
     let ledger: &'static Ledger = Box::leak(Box::new(ledger));
     variants.push((key, ledger));
     ledger
@@ -516,6 +526,27 @@ pub(crate) fn program_trust(trust: &[String]) {
     *PROGRAM_TRUST
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = trust.iter().cloned().collect();
+}
+
+/// **The build's target** (`[build] target`, ADR-blocking-calls-v1 D4), by
+/// its name (`wasm32-unknown`); empty for the host. Set once the settings are
+/// resolved, by the driver and by the wrapper, before anything reads
+/// [`std_ledger`].
+static BUILD_TARGET: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The build's target for this process's build (ADR-blocking-calls-v1 D4).
+pub(crate) fn build_target(name: &str) {
+    *BUILD_TARGET
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = name.to_text();
+}
+
+/// What [`build_target`] last set.
+pub(crate) fn build_target_name() -> String {
+    BUILD_TARGET
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 /// **The program's `[races]`** (ADR-races-v1 D7), as the manifest reader
@@ -728,6 +759,7 @@ fn computed_literal(
         &build_time_dir,
         build_time_dir.bounds(),
         None,
+        &crate::comptime_run::ProgramKeys::default(),
     ) {
         crate::comptime_run::Computed::Value(value) => literal_of(&value),
         _ => None,
@@ -826,7 +858,10 @@ fn infer_package_with<'a>(
         &host,
     );
     host.report();
-    let mut noted = host.noted.take().unwrap_or_default();
+    let mut noted = host
+        .noted
+        .take()
+        .unwrap_or_else(nikaia_compiler::modules::modules_noted_none);
     if let Some(column) = host.column.take() {
         noted.column = column;
     }

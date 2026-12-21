@@ -1,0 +1,33 @@
+error[NK1131]: You can't give away `path[…]` here: `path` is only borrowed.
+   --> tests/text_of_a_lent_element_handed_to_a_keeper_is_refused.nika:12:2
+    |
+ 12 | 	s.push(path[0])
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: `path` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `path[…]` is a `String`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `path[…].clone()` to pass a copy, or take the parameter without `keep` if the function called only reads it.
+error[NK1131]: You can't give away `path[…]` here: `path` is only borrowed.
+   --> tests/text_of_a_lent_element_handed_to_a_keeper_is_refused.nika:18:2
+    |
+ 18 | 	s.insert(0, path[0])
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `path` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `path[…]` is a `String`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `path[…].clone()` to pass a copy, or take the parameter without `keep` if the function called only reads it.
+error[NK1131]: You can't give away `path[…]` here: `path` is only borrowed.
+   --> tests/text_of_a_lent_element_handed_to_a_keeper_is_refused.nika:24:2
+    |
+ 24 | 	put(b, path[0])
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: `path` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `path[…]` is a `String`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `path[…].clone()` to pass a copy, or take the parameter without `keep` if the function called only reads it.
+error[NK1131]: You can't give away `path[…].n` here: `path` is only borrowed.
+   --> tests/text_of_a_lent_element_handed_to_a_keeper_is_refused.nika:30:2
+    |
+ 30 | 	s.push(path[0].n)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `path` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `path[…].n` is a `String`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `path[…].n.clone()` to pass a copy, or take the parameter without `keep` if the function called only reads it.
+4 type errors

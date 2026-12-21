@@ -2,8 +2,7 @@
 // **Kani mode leaves out what its callers prove and builds the program's
 // `Vec`** (#4038): a function whose appends are proved from its caller's
 // room (ADR-prover-checks-v2 D13) writes through its parameter: its
-// contract waits for its frame, and it gets no harness, but a line that
-// says so. One whose sites rest on a precondition the prover derived from
+// contract names its frame (#4121) and its harness checks it. One whose sites rest on a precondition the prover derived from
 // its calls (ADR-prover-found-facts-v1 D11) is harnessed by that contract
 // (#2725). A parameter of the program's `Vec` is built from Kani's `std`
 // `Vec` through its `From`.
@@ -13,7 +12,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"

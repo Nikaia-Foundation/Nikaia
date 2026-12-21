@@ -599,6 +599,17 @@ impl EmitState {
             return Ok(());
         }
         if self.emit_expr_kept_function(world, walk, out, host, node, depth, &flow, scope)? { return Ok(()); }
+        let copy: String = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());
+        if copy != "" {
+            let used: Option<String> = match self.facts.copy_comptime_uses.get(nikaia_std::index::as_text(&(format!("{}:{}", at, copy)))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if used.is_some() {
+                out.push(nikaia_std::index::or(used.as_deref(), || ""));
+                return Ok(());
+            }
+        }
         if self.facts.comptime_uses.contains_key(&at) {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.comptime_uses.get(&at), || "").to_string()));
             return Ok(());

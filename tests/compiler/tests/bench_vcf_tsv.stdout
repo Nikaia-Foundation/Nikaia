@@ -1,0 +1,73 @@
+the rows:
+vcf	stats	nikaia	6000000	6000
+vcf	stats	rust	4000000	4000
+vcf	stats	bcftools	8000000	8000
+the table:
+| program | instructions | per record | mispredicted | per record | vs. Rust | vs. bcftools |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| nikaia-vcf (Nikaia) | 6000000 | 6000 | 6000 | 6.00 | 1.50 | 0.75 |
+| the same algorithm in Rust | 4000000 | 4000 | 4000 | 4.00 | 1.00 | 0.50 |
+| bcftools stats 1.16 (C) | 8000000 | 8000 | 8000 | 8.00 | 2.00 | 1.00 |
+the input of 23 records:
+##fileformat=VCFv4.2
+##FILTER=<ID=PASS,Description="All filters passed">
+##contig=<ID=chr1,length=248956422>
+##contig=<ID=chr2,length=242193529>
+##contig=<ID=chr3,length=198295559>
+##contig=<ID=chr4,length=190214555>
+##contig=<ID=chr5,length=181538259>
+##contig=<ID=chr6,length=170805979>
+##contig=<ID=chr7,length=159345973>
+##contig=<ID=chr8,length=145138636>
+##contig=<ID=chr9,length=138394717>
+##contig=<ID=chr10,length=133797422>
+##contig=<ID=chr11,length=135086622>
+##contig=<ID=chr12,length=133275309>
+##contig=<ID=chr13,length=114364328>
+##contig=<ID=chr14,length=107043718>
+##contig=<ID=chr15,length=101991189>
+##contig=<ID=chr16,length=90338345>
+##contig=<ID=chr17,length=83257441>
+##contig=<ID=chr18,length=80373285>
+##contig=<ID=chr19,length=58617616>
+##contig=<ID=chr20,length=64444167>
+##contig=<ID=chr21,length=46709983>
+##contig=<ID=chr22,length=50818468>
+##INFO=<ID=platforms,Number=1,Type=Integer,Description="Number of platforms for all datasets">
+##INFO=<ID=platformnames,Number=.,Type=String,Description="Names of platforms for all datasets">
+##INFO=<ID=datasets,Number=1,Type=Integer,Description="Number of datasets for all datasets">
+##INFO=<ID=datasetnames,Number=.,Type=String,Description="Names of datasets">
+##INFO=<ID=callsets,Number=1,Type=Integer,Description="Number of callsets for all datasets">
+##INFO=<ID=callsetnames,Number=.,Type=String,Description="Names of callsets">
+##INFO=<ID=datasetsmissingcall,Number=.,Type=String,Description="Datasets with no call at this site">
+##INFO=<ID=callable,Number=.,Type=String,Description="Callsets that call this site callable">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Consensus genotype">
+##FORMAT=<ID=PS,Number=1,Type=Integer,Description="Phase set">
+##FORMAT=<ID=DP,Number=1,Type=Integer,Description="Total read depth summed across all datasets">
+##FORMAT=<ID=ADALL,Number=R,Type=Integer,Description="Net allele depths across all datasets">
+##FORMAT=<ID=AD,Number=R,Type=Integer,Description="Net allele depths across all unfiltered datasets">
+##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Consensus genotype quality">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	HG002
+chr1	11709	.	A	C	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:11709:106:45,61:86,20:257
+chr2	10899	.	T	G	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	0/1:.:229:86,143:14,215:254
+chr3	10974	.	C	T	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:10974:392:21,371:158,234:355
+chr4	10595	.	G	C	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	1/1:.:150:88,62:66,84:275
+chr5	10354	.	A	C	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:10354:244:234,10:115,129:136
+chr6	10351	.	T	A	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	0/1:.:112:83,29:98,14:304
+chr7	11260	.	G	T	50	PASS	platforms=3;platformnames=PacBio,Illumina,10X;datasets=4;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeqMatePair,10XChromiumLR;callsets=4;callsetnames=CCS15kb_20kbDV,HiSeqPE300xGATK,HiSeqMatePairfreebayes,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_HiSeqPE300xGATK_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1/1:.:86:54,32:31,55:49
+chr8	10753	.	C	T	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	0|1:10753:382:368,14:113,269:155
+chr9	11958	.	A	AGACCG	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1/1:.:368:214,154:69,299:36
+chr10	10871	.	C	A	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:10871:162:91,71:161,1:111
+chr11	11891	.	T	G	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:11891:211:91,120:45,166:185
+chr12	10154	.	G	C	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	1/1:.:132:0,132:60,72:395
+chr13	11824	.	T	A	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	0|1:11824:188:165,23:116,72:171
+chr14	11898	.	C	A	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	0|1:11898:225:120,105:212,13:54
+chr15	10816	.	T	C	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	0/1:.:252:144,108:111,141:24
+chr16	11267	.	A	G	50	PASS	platforms=3;platformnames=PacBio,Illumina,10X;datasets=4;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeqMatePair,10XChromiumLR;callsets=4;callsetnames=CCS15kb_20kbDV,HiSeqPE300xGATK,HiSeqMatePairfreebayes,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_HiSeqPE300xGATK_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	0|1:11267:313:292,21:230,83:22
+chr17	10661	.	T	TAATTA	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	0/1:.:347:79,268:101,246:11
+chr18	10517	.	G	T	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1/1:.:171:14,157:44,127:254
+chr19	10755	.	C	CCGATTT	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:10755:207:70,137:59,148:11
+chr20	11434	.	G	A	50	PASS	platforms=3;platformnames=PacBio,Illumina,10X;datasets=4;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeqMatePair,10XChromiumLR;callsets=4;callsetnames=CCS15kb_20kbDV,HiSeqPE300xGATK,HiSeqMatePairfreebayes,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_HiSeqPE300xGATK_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1|0:11434:81:44,37:78,3:329
+chr21	10326	.	T	G	50	PASS	platforms=2;platformnames=PacBio,10X;datasets=3;datasetnames=CCS15kb_20kb,10XChromiumLR,HiSeqPE300x;callsets=3;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,10XLRGATK;datasetsmissingcall=IonExome,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_10XLRGATK_callable	GT:PS:DP:ADALL:AD:GQ	1/1:.:106:57,49:57,49:50
+chr22	10818	.	A	C	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	0/1:.:219:136,83:175,44:178
+chr22	11282	.	G	C	50	PASS	platforms=4;platformnames=PacBio,Illumina,10X,CG;datasets=5;datasetnames=CCS15kb_20kb,HiSeqPE300x,HiSeq250x250,10XChromiumLR,CGnormal;callsets=6;callsetnames=CCS15kb_20kbDV,CCS15kb_20kbGATK4,HiSeqPE300xGATK,HiSeq250x250freebayes,10XLRGATK,CGnormal;datasetsmissingcall=IonExome,SolidPE50x50bp,SolidSE75bp;callable=CS_CCS15kb_20kbDV_callable,CS_HiSeqPE300xGATK_callable	GT:PS:DP:ADALL:AD:GQ	0/1:.:339:83,256:228,111:205

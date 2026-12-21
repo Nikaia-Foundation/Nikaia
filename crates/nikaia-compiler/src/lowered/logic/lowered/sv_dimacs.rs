@@ -61,7 +61,7 @@ pub fn sv_dimacs_read(source: &str) -> SvDimacsRead {
         v += 1;
     }
     let columns: u32 = 0u32;
-    SvDimacsRead::Query(SvQuery { atoms, clauses, columns, reals: vec![], xors })
+    SvDimacsRead::Query(SvQuery { atoms, clauses, columns, reals: vec![], xors, apps: vec![] })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

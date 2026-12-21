@@ -1,0 +1,29 @@
+// Building a hull (`Shared(x)`, `SharedMut(x)`, `Locked(x)`) runs no body,
+// so a `sync` function may build one (ADR-281 D2, Part II 12.1).
+
+pub struct Base {
+	pub n: i64,
+}
+
+pub struct Held {
+	pub shared: Shared[Base],
+	pub changed: SharedMut[i64],
+	pub locked: Locked[i64],
+}
+
+pub fn made(n: i64) -> Held sync {
+	return Held {
+		shared: Shared(Base { n: n }),
+		changed: SharedMut(n + 1),
+		locked: Locked(n + 2),
+	}
+}
+
+pub fn in_any_order(n: i64) -> SharedMut[i64] sync {
+	return SharedMut::any_order(n)
+}
+
+fn main() throws {
+	let held = made(1)
+	println(f"{held.shared.n} {held.changed.get()} {in_any_order(4).get()}")
+}

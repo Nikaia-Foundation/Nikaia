@@ -555,6 +555,13 @@ pub(crate) fn check_core_method_named_types(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_views_self(contract: Option<&FnContract>) -> bool {
+    let found = match contract { Some(__nikaia_value) => __nikaia_value, None => return false };
+    nikaia_std::list::contains(&found.borrows, &"self")
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, on: Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], written: &str, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
@@ -776,6 +783,11 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.method_types = check_core_method_named_types(state, world, expr, span);
     let answered: Ty = check_core_call_on(state, world, host, &on.clone(), receiver, method, args, written, span);
     state.flow.method_types = vec![];
+    let own_callee: String = nikaia_std::index::or(match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &own_callee)) { state.facts.receiver_views.insert(id_of(expr) as i64); }
     let restamp = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64)) && answered.is_seen();
     let on: Ty = on.unseen();
     let mut value: Ty = answered.clone();
@@ -830,6 +842,9 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             if copies_as_a_view(item) {
                 state.facts.copied_walks.insert(id_of(expr) as i64);
                 walked = Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() };
+            } else if a_run.is_some() && name == "iter" && args.is_empty() && item.is_unknown() && a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown)) {
+                walked = Ty::Seq { item: nikaia_std::block::Boxed::new(nikaia_std::index::or(a_run, || Ty::Unknown)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
+                state.facts.copied_walks.insert(id_of(expr) as i64);
             }
         },
         _ => { },

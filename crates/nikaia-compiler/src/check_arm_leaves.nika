@@ -715,7 +715,10 @@ impl CheckState {
 			return false
 		}
 		self.facts.kept_text_bytes.insert(node_key(value))
-		if a_cut && !self.a_cut_of_text_bytes(world, value) {
+		if a_cut && !self.a_cut_of_text_bytes(world, value) && !self.a_cut_of_a_lent_cut_name(
+			world,
+			value,
+		) {
 			self.facts.counted_cuts.insert(node_key(value))
 		}
 		return true
@@ -732,6 +735,85 @@ impl CheckState {
 				)),
 			else => false,
 		}
+	}
+
+	/// Whether the cut `value` is cut, through any cuts between, from a name
+	/// a `let` bound to a cut of a lent `Bytes` (`lent_cut_names`, #4144): a
+	/// view with no owner to count, so a cut of it kept is copied.
+	fn a_cut_of_a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match value {
+			Expr::Index { base, .. } => if self.facts.bytes_cuts.contains(node_key(base)) {
+				self.a_cut_of_a_lent_cut_name(world, base)
+			} else {
+				self.a_lent_cut_name(world, base)
+			},
+			else => false,
+		}
+	}
+
+	/// Whether `value` names a binding a `let` bound to a cut of a lent
+	/// `Bytes` (`lent_cut_names`, ADR-views-v5 D23, D35, #4144).
+	fn a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match value {
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return false
+				self.facts.lent_cut_names.contains(local.id)
+			},
+			else => false,
+		}
+	}
+
+	/// **A cut of a lent `Bytes`**, through any cuts between (ADR-views-v5
+	/// D23, D35, #4144): `b[s..<e]` of a `Bytes` parameter the function
+	/// neither changes nor keeps, or of a name a `let` bound to such a cut.
+	/// Nothing owns the run to count (`emit_cut_has_an_owner`), so the cut
+	/// kept is a copy; a `let` over it, only read, is a view of the run, as
+	/// the cut passed directly is, and the name is a view wherever it is
+	/// kept (`NK1102`).
+	fn a_cut_of_a_lent_bytes(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		if !self.facts.bytes_cuts.contains(node_key(value)) {
+			return false
+		}
+		return match value {
+			Expr::Index { base, .. } => if self.facts.bytes_cuts.contains(node_key(base)) {
+				self.a_cut_of_a_lent_bytes(world, base)
+			} else {
+				self.a_lent_cut_name(world, base) || self.a_lent_bytes_parameter(world, base)
+			},
+			else => false,
+		}
+	}
+
+	/// Whether `value` names a `Bytes` parameter of this function that it
+	/// neither changes nor keeps: lent, a `&[u8]` below, with no owner to
+	/// count (as `emit_cut_has_an_owner` reads the ledger).
+	fn a_lent_bytes_parameter(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let local = self.binding(name) ?? return false
+		let held = local.without_mut ?? return false
+		if held.kind != CheckKind::Parameter {
+			return false
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		let signature = c.signature ?? return false
+		let mut at = 0
+		while at < signature.params.len() {
+			if signature.params[at].0 == name {
+				return match signature.params[at].1 {
+					Ty::Named { name: n, args, .. } => args.len() == 0
+						&& n == "Bytes"
+						&& !signature.mutable.contains(name)
+						&& !keeps_its_bytes(c, at),
+					else => false,
+				}
+			}
+			at += 1
+		}
+		return false
 	}
 
 	/// **A key in a map's brackets** (issue #169, ADR-text-representation-v2): written, the map

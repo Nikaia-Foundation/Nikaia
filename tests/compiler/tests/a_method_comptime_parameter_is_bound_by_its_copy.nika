@@ -1,0 +1,67 @@
+// #4115 (ADR-333 D3, ADR-specialization-1 D1): a method's `comptime`
+// parameter is bound by a copy of the method per value, as a function's is,
+// and a `comptime?` one by a copy where the call gives a build-time value;
+// with a `comptime? self` both values make one copy. Before, the method was
+// written with the parameter dropped from its signature and the call still
+// handing it in, which Rust refused (NK1343).
+use std::env
+use std::fs
+use std::process
+
+// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn source() -> String {
+	return "struct Pat {
+	s: String,
+}
+
+impl Pat {
+	fn plus(self, comptime n: i64) -> i64 {
+		return self.s.bytes.len() + n
+	}
+
+	fn scaled(comptime? self, comptime? k: i64) -> i64 {
+		return self.s.bytes.len() * k
+	}
+}
+
+fn main() throws {
+	let q = Pat { s: \"abcd\" }
+	comptime p = Pat { s: \"abc\" }
+	let k = q.plus(0)
+	println(f\"{q.plus(2)} {q.plus(2)} {q.plus(5)}\")
+	println(f\"{p.scaled(2)} {q.scaled(2)} {p.scaled(k)}\")
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain(root())
+	fs::write("p.nika", tmp, source())
+	let ran = process::run(nikaia, ["run", "p.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	let lowered = process::run(
+		nikaia,
+		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
+	)
+	println(f"lower exit {lowered.code}")
+	let text = fs::read_to_string("p.rs", tmp) catch { "" }
+	for line in text.lines() {
+		let t = line.trim()
+		if t.starts_with("fn plus") || t.starts_with("fn scaled") {
+			let head: Vec[String] = t.split("{").map(fn(c) { c.trim().clone() }).collect()
+			println(head[0])
+		}
+	}
+}

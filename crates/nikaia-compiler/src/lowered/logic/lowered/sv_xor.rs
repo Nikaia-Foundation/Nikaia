@@ -1151,8 +1151,8 @@ impl SvSat {
         -1
     }
     pub(crate) fn xor_reason(&mut self, v: i64) -> i64 {
-        let r = -2 - *(&self.reason[nikaia_std::index::at(v)]);
-        let l = if *(&self.value[nikaia_std::index::at(v)]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        let r = -2 - *unsafe { nikaia_std::proven::read(&self.reason, (v) as usize) };
+        let l = if *(&self.value[(v) as usize]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let mut lits: Vec<u32> = vec![l];
         for q in self.xor_false_lits(r, v) { lits.push(q); }
         let e = self.xor_row_entry(r);
@@ -1160,7 +1160,7 @@ impl SvSat {
         self.stats.learned += 1;
         let name = self.attach(&lits, id, 0, false);
         self.gauss.reasons.push(name);
-        { let __nikaia_stored = name as i64; (self.reason)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        { let __nikaia_stored = name as i64; (self.reason)[(v) as usize] = __nikaia_stored; }
         name as i64
     }
     pub(crate) fn xor_row_size(&self, r: i64) -> i64 {
@@ -1398,7 +1398,7 @@ impl SvSat {
 pub(crate) fn sv_xor_test_query() -> SvQuery {
     let mut atoms: Vec<SvAtom> = vec![];
     for _ in 0..3 { atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le }); }
-    SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 0, reals: vec![], xors: vec![SvXor { vars: vec![0, 1], odd: true }, SvXor { vars: vec![1, 2], odd: false }] }
+    SvQuery { atoms, clauses: vec![vec![0], vec![4]], columns: 0, reals: vec![], xors: vec![SvXor { vars: vec![0, 1], odd: true }, SvXor { vars: vec![1, 2], odd: false }], apps: vec![] }
 }
 
 pub(crate) fn sv_xor_test_verdict(rest: &[SvStep]) -> String {
@@ -1454,7 +1454,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn sv_xor_test_spelled() -> SvQuery {
     let mut atoms: Vec<SvAtom> = vec![];
     for _ in 0..3 { atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le }); }
-    SvQuery { atoms, clauses: vec![vec![0, 2, 4], vec![1, 3, 4], vec![1, 2, 5], vec![0, 3, 5], vec![1, 2, 4], vec![0, 3, 4], vec![0, 2, 5], vec![1, 3, 5]], columns: 0, reals: vec![], xors: vec![] }
+    SvQuery { atoms, clauses: vec![vec![0, 2, 4], vec![1, 3, 4], vec![1, 2, 5], vec![0, 3, 5], vec![1, 2, 4], vec![0, 3, 4], vec![0, 2, 5], vec![1, 3, 5]], columns: 0, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_xor_test_gathered(rest: &[SvStep]) -> String {
@@ -1553,7 +1553,7 @@ pub(crate) fn sv_xor_test_system(n: i64, xors: &[Vec<u32>]) -> SvQuery {
         sorted.sort();
         list.push(SvXor { vars: sorted, odd: false });
     }
-    SvQuery { atoms, clauses: vec![], columns: 0, reals: vec![], xors: list }
+    SvQuery { atoms, clauses: vec![], columns: 0, reals: vec![], xors: list, apps: vec![] }
 }
 
 pub(crate) fn __nikaia_test_15() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

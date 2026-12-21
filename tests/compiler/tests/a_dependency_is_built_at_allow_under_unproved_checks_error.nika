@@ -1,0 +1,64 @@
+// #4161 (ADR-prover-refusals-v1 D5): a dependency is built at `allow`. A
+// program at `unproved-checks = "error"` uses a package whose `pick` indexes
+// with a parameter nothing bounds; the program runs and prints its result,
+// while the package checked alone at `error` is refused there (`NK1313`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: ref fs::Root, text: String, all: bool) -> String throws {
+	let mut lines: Vec[String] = []
+	for line in text.replace(tmp.path().to_text(), "TMP").lines() {
+		let t = line.trim()
+		if t.starts_with("Compiling") || t.starts_with("Finished") || t.starts_with("Running") {
+			continue
+		}
+		if all || line.contains("NK") || line.contains("type error") {
+			lines.push(line.clone())
+		}
+	}
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{root}/lib/src", f"{root}/app/src"])
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub fn pick(i: i64) -> i64 {\n\tlet xs = [10, 20, 30]\n\treturn xs[i]\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[build]\nunproved-checks = \"error\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::pick(1))\n}\n",
+	)
+	let alone = process::run(
+		toolchain(),
+		["check", "src/main.nika", "--unproved-checks=error"]; dir: f"{root}/lib",
+	)
+	println("== the package alone at error")
+	println(shown(tmp, f"{alone.stdout}{alone.stderr}", false))
+	println(f"exit {alone.code}")
+	let out = process::run(toolchain(), ["run"]; dir: f"{root}/app")
+	println("== the program at error")
+	println(shown(tmp, f"{out.stdout}{out.stderr}", true))
+	println(f"exit {out.code}")
+}

@@ -52,6 +52,17 @@ fn array_is_the_checked_run() {
 }
 
 #[kani::proof]
+fn lanes_is_the_checked_run() {
+    let items: [u8; LONGEST] = kani::any();
+    let items = any_slice(&items);
+    let at: usize = kani::any();
+    kani::assume(at <= items.len() && 4 <= items.len() - at);
+    // SAFETY: the 4 items from `at` are inside.
+    let run = unsafe { lanes::<u8, 4>(items, at) };
+    assert!(core::ptr::eq(run.as_slice(), &items[at..at + 4]));
+}
+
+#[kani::proof]
 fn array_mut_is_the_checked_run() {
     let mut items: [u8; LONGEST] = kani::any();
     let len: usize = kani::any();

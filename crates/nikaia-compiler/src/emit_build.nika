@@ -97,6 +97,17 @@ pub enum Target {
 	Rust(i64),
 }
 
+/// **The levels of a target** (ADR-blocking-calls-v1 D5), by their names: a
+/// level is the target on a host that offers more. `wasm32-unknown-v2` is
+/// `wasm32-unknown` with JavaScript Promise Integration. None for any other
+/// target.
+pub fn target_levels(name: String) -> Vec[String] sync {
+	if name == "wasm32-unknown" {
+		return ["wasm32-unknown-v2"]
+	}
+	return []
+}
+
 /// Every target with a short name, in the order a refusal lists them.
 fn emit_build_targets() -> Vec[Target] sync {
 	return [Target::X86_64Linux, Target::Aarch64Linux, Target::Wasm32Unknown]
@@ -145,7 +156,7 @@ impl Target {
 	}
 
 	/// The word a manifest and `--target` use for it.
-	pub fn name(self) -> ref String sync {
+	pub fn name(self) -> String sync {
 		return match self {
 			Target::X86_64Linux => "x86_64-linux",
 			Target::Aarch64Linux => "aarch64-linux",
@@ -155,7 +166,7 @@ impl Target {
 	}
 
 	/// The triple handed to the backend: Cargo's `--target`.
-	pub fn triple(self) -> ref String sync {
+	pub fn triple(self) -> String sync {
 		return match self {
 			Target::X86_64Linux => "x86_64-unknown-linux-gnu",
 			Target::Aarch64Linux => "aarch64-unknown-linux-gnu",
@@ -187,13 +198,36 @@ impl Target {
 		return self.has_threads()
 	}
 
-	/// What a target still needs before a program can be built for it.
+	/// **Whether a library for this target is a WebAssembly module**
+	/// (ADR-284 D22): a `.wasm` and nothing else, no static library, no
+	/// header.
+	pub fn is_webassembly(self) -> bool sync {
+		return match self {
+			Target::Wasm32Unknown => true,
+			else => false,
+		}
+	}
+
+	/// **Whether a library for this target exports only the entry points
+	/// that touch the program's memory** (ADR-284 D36): Part III 17.2's rows
+	/// for its input, output, clock and processes are not built yet.
+	pub fn exports_only_memory(self) -> bool sync {
+		return match self {
+			Target::Wasm32Unknown => true,
+			else => false,
+		}
+	}
+
+	/// What a target still needs before a program, or a `library` C or a
+	/// WebAssembly host calls, can be built for it.
 	///
 	/// A reason is a refusal that names the gap, never code emitted for
-	/// a different machine (ADR-037 D1).
-	pub fn unbuildable(self) -> String? sync {
+	/// a different machine (ADR-037 D1). `wasm32-unknown` builds a library
+	/// (ADR-284 D22): a program there has no entry to be started from.
+	pub fn unbuildable(self, library: bool) -> String? sync {
 		return match self {
-			Target::Wasm32Unknown => "`std` reaches for a memory mapping and a thread pool, and neither exists on wasm32-unknown-unknown; what `std::fs` offers there is undecided",
+			Target::Wasm32Unknown if library => null,
+			Target::Wasm32Unknown => "a program for this target has no entry: nothing starts a `main` on wasm32-unknown-unknown, a host calls into a module. Set `artifact = \"c-library\"` in `[build]` to build the package's `pub extern fn`s as a WebAssembly module (ADR-284 D22)",
 			Target::Rust(_) if self.is_bare_metal() => "there is no operating system under a program here, so no `std` to build on; how such a program starts and waits (a loop, interrupts) is a build profile's, which does not exist yet (ADR-037 D9)",
 			Target::X86_64Linux | Target::Aarch64Linux | Target::Rust(_) => null,
 		}
@@ -549,7 +583,7 @@ impl BoundsChecks {
 		}
 	}
 
-	pub fn name(self) -> ref String sync {
+	pub fn name(self) -> String sync {
 		return match self {
 			BoundsChecks::Kept => "keep",
 			BoundsChecks::Removed => "remove",
@@ -576,7 +610,7 @@ impl OverflowChecks {
 		}
 	}
 
-	pub fn name(self) -> ref String sync {
+	pub fn name(self) -> String sync {
 		return match self {
 			OverflowChecks::Kept => "keep",
 			OverflowChecks::Removed => "remove",

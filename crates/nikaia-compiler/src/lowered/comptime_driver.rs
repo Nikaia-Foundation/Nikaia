@@ -69,6 +69,99 @@ opt-level = 3
     String::from("")
 }
 
+pub const CR_STD_TREE_MARK: &str = "# `std`'s dependency tree, optimized as `std` is (ADR-002 D7).";
+
+pub(crate) const CR_STD_TREE_FILE: &str = "std-tree";
+
+pub fn cr_std_tree_profile(names: &[String]) -> String {
+    if names.is_empty() { return String::from(""); }
+    let mut out: String = format!("\n{}\n", CR_STD_TREE_MARK);
+    for name in names.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[profile.dev.package.{}]\nopt-level = 3\n", name)); }; }
+    out
+}
+
+pub fn cr_std_tree_base(text: &str) -> String {
+    let at = match nikaia_std::text::find_first(&text, &format!("\n{}", CR_STD_TREE_MARK)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(text.to_string()) };
+    nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } }.to_string())
+}
+
+pub(crate) fn cr_std_tree_of(printed: &str) -> Vec<String> {
+    let mut names: Vec<String> = vec![];
+    for line in nikaia_std::text::text_lines(&printed) {
+        let mut name = String::new();
+        for c in line.chars() {
+            if c == ' ' { break; }
+            name.push(c);
+        }
+        if name.is_empty() || name == "nikaia-std" || nikaia_std::list::contains(&names, &name) { continue; }
+        if !name.chars().all(|c| { c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' }) { continue; }
+        names.push(name);
+    }
+    names.sort();
+    names
+}
+
+pub(crate) async fn cr_std_tree_key(dir: &std::path::Path, base: &str, triple: &str, locked: bool) -> String {
+    let mut text = format!("{} {}\n{}\n", triple, locked, base);
+    text.push_str(&match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("Cargo.lock"))), &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { String::from("") },
+    });
+    let mut members: Vec<String> = (match fs::read_dir(dir, &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { vec![] },
+    }).iter().map(move |entry| { nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), entry)), std::path::Path::new(&("Cargo.toml"))))) }).collect::<Vec<_>>();
+    members.sort();
+    for member in members.iter() {
+        let read = match fs::read_to_string(std::path::Path::new(&(member)), &fs::Root::Anywhere).await {
+            Ok(value) => value,
+            Err(_error) => { continue; },
+        };
+        { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("member {}\n{}", member, read)); };
+    }
+    hash::sha256_hex(text.as_bytes())
+}
+
+pub async fn cr_std_tree_held(dir: &std::path::Path) -> Vec<String> {
+    let text = match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CR_STD_TREE_FILE))), &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { return vec![]; },
+    };
+    let at = match nikaia_std::text::find_first(&text, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    cr_std_tree_of(&nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } }.to_string()))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn cr_std_tree(manifest: &std::path::Path, base: &str, triple: &str, cargo: &str, config: &[String], locked: bool, start: &str, env: &[(String, String)], env_remove: &[String]) -> Vec<String> {
+    let dir = match nikaia_std::fs::path::parent(&(manifest)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let record = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CR_STD_TREE_FILE)));
+    let key = cr_std_tree_key(&dir, base, triple, locked).await;
+    let held = match fs::read_to_string(&record, &fs::Root::Anywhere).await {
+        Ok(value) => value,
+        Err(_error) => { String::from("") },
+    };
+    if ::core::convert::identity(match (AsRef::<str>::as_ref(&(held)), AsRef::<str>::as_ref(&(key)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return cr_std_tree_held(&dir).await; }
+    let mut args: Vec<String> = vec![String::from("tree"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(manifest))];
+    for value in config.iter() {
+        args.push(String::from("--config"));
+        args.push(nikaia_std::block::Text::from(value.to_string()));
+    }
+    if locked { args.push(String::from("--locked")); }
+    for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none", "--target"] { args.push(nikaia_std::block::Text::from(arg.to_string())); }
+    args.push(nikaia_std::block::Text::from(triple.to_string()));
+    let ran = match process::run(cargo, args, start, env.copy_owned(), env_remove.copy_owned(), false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+        Ok(value) => value,
+        Err(_error) => { return vec![]; },
+    };
+    let names: Vec<String> = if ran.ok { cr_std_tree_of(&ran.stdout) } else { vec![] };
+    let after = cr_std_tree_key(&dir, base, triple, locked).await; #[allow(clippy::redundant_locals)] let names = names;
+    match fs::write(&record, &fs::Root::Anywhere, format!("{}\n{}\n", after, nikaia_std::block::Text::from(names.join("\n"))), false, true).await {
+        Ok(_) => {},
+        Err(_error) => { },
+    };
+    names
+}
+
 pub(crate) fn cr_own_profile(name: &str) -> String {
     format!("
 [profile.dev.package.{}]

@@ -14,17 +14,17 @@ fn slow(x: i64) -> i64 {
 }
 
 fn main() throws {
-    let total = io::lines().map(fn(l) { l.len() }).sum()
+    let total = io::lines().map(fn(l) { l.bytes.len() }).sum()
     println(f"1 {total}")
-    println(f"2 {io::lines().map(fn(l) { l.len() }).fold(0, fn(a, n) { a + n })}")
-    println(f"3 {io::lines().map(fn(l) { l.len() }).any(fn(n) { n > 1 })}")
-    println(f"4 {io::lines().map(fn(l) { l.len() }).all(fn(n) { n > 1 })}")
-    println(f"5 {io::lines().map(fn(l) { l.len() }).find(fn(n) { n > 1 }) ?? -1}")
-    println(f"6 {io::lines().map(fn(l) { l.len() }).max() ?? -1}")
-    println(f"7 {io::lines().filter(fn(l) { l.len() > 0 }).min() ?? "none"}")
-    let k = io::lines().map(fn(l) { l.len() })
+    println(f"2 {io::lines().map(fn(l) { l.bytes.len() }).fold(0, fn(a, n) { a + n })}")
+    println(f"3 {io::lines().map(fn(l) { l.bytes.len() }).any(fn(n) { n > 1 })}")
+    println(f"4 {io::lines().map(fn(l) { l.bytes.len() }).all(fn(n) { n > 1 })}")
+    println(f"5 {io::lines().map(fn(l) { l.bytes.len() }).find(fn(n) { n > 1 }) ?? -1}")
+    println(f"6 {io::lines().map(fn(l) { l.bytes.len() }).max() ?? -1}")
+    println(f"7 {io::lines().filter(fn(l) { !l.is_empty() }).min() ?? "none"}")
+    let k = io::lines().map(fn(l) { l.bytes.len() })
     println(f"k {k.sum()}")
-    let m = io::lines().map(fn(l) { l.len() })
+    let m = io::lines().map(fn(l) { l.bytes.len() })
     println(f"m {m.max() ?? -1}")
     let xs: Vec[i64] = [3, 1, 4, 1, 5]
     println(f"8 {xs.iter().map(fn(x) { slow(x) }).sum()}")

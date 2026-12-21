@@ -1,0 +1,20 @@
+// **A harness drops the program's `Vec` and Kani verifies it** (#4210,
+// ADR-proof-kani-v1 D4 amendment): `stamp` writes through its list, so its
+// harness builds a block `Vec` from Kani's and drops it at its end, with no
+// `forget`. The drop reaches task-block's spare cache, a thread-local whose
+// destructor Kani 0.68.0 could not compile; under `cfg(kani)` it has none,
+// and `nikaia run tools/kani.nika -- a_dropped_block_vec_is_verified_by_kani`
+// proves the harness.
+fn stamp(mut out: Vec[u8]) {
+	if out.len() > 0 {
+		out[0] = 7
+	}
+}
+
+fn main() throws {
+	let mut some: Vec[u8] = [1, 2]
+	stamp(some)
+	let mut none: Vec[u8] = []
+	stamp(none)
+	println(f"{some[0]} {some[1]} {none.len()}")
+}

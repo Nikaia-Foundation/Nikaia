@@ -101,38 +101,14 @@ pub fn infer(
     Noted {
         by_code: noted.by_code,
         why: noted.why,
-        ..Noted::default()
+        column: nikaia_compiler::modules::modules_noted_none().column,
     }
 }
 
 /// What [`infer`] learns besides the ledger's own column, for the build to say
-/// ([ADR-288](../../../docs/specification/adr/adr-288.md) D29, D32).
-#[derive(Debug)]
-pub struct Noted {
-    /// The functions that pause only where their lambdas do, with the code
-    /// parameters that decide (D2).
-    pub by_code: BTreeMap<String, Vec<String>>,
-    /// Why each function that can pause does (D5).
-    pub why: BTreeMap<String, Pause>,
-    /// **What the impls of trait methods keep on their own evidence**
-    /// ([ADR-277](../../../docs/specification/adr/adr-277.md) D17): `NK1264`
-    /// and the keepers `NK1265` names.
-    pub column: super::keeps::Column,
-}
-
-impl Default for Noted {
-    fn default() -> Self {
-        Noted {
-            by_code: BTreeMap::new(),
-            why: BTreeMap::new(),
-            // The lowered column has no `Default`: nothing kept, nothing beyond.
-            column: super::keeps::Column {
-                beyond: Vec::new(),
-                keepers: BTreeMap::new(),
-            },
-        }
-    }
-}
+/// ([ADR-288](../../../docs/specification/adr/adr-288.md) D29, D32): in
+/// Nikaia (`tools/modules.nika`, ADR-294, #125).
+pub use nikaia_compiler::modules::ModulesNoted as Noted;
 
 /// **The way from a function to the statement that makes it pause**, in
 /// Nikaia (`tools/modules.nika`, which says it, ADR-294, #125).

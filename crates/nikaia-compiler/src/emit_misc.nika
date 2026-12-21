@@ -186,27 +186,44 @@ fn emit_bound_slots_of(
 		}
 	}
 	let mut slots: Vec[i64] = []
+	for (at, each) in emit_fn_args_named(world, name).iter().enumerate() {
+		let bound = each.maybe_comptime && names.contains(emit_text(world, each.name))
+		if emit_a_value_parameter(world, each) || bound {
+			slots.push(at)
+		}
+	}
+	return slots
+}
+
+/// The parameters of the function of this unit called `name`, or of its
+/// method keyed `Type::method` (#4115).
+fn emit_fn_args_named(world: ref EmitWorld, name: ref String) -> Vec[FnArg] {
 	for item in world.items {
 		match item.node {
 			Item::Fn { name: written, args, .. } => {
 				let called = written ?? continue
 				if emit_text(world, called) == name {
-					let mut at: i64 = 0
-					for each in args {
-						let bound = each.maybe_comptime
-							&& names.contains(emit_text(world, each.name))
-						if emit_a_value_parameter(world, each) || bound {
-							slots.push(at)
-						}
-						at += 1
+					return args.clone()
+				}
+			},
+			Item::Impl { target, methods, trait_name: null, .. } => {
+				let owner = emit_text(world, target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, args, .. } => {
+							let called = written ?? continue
+							if f"{owner}::{emit_text(world, called)}" == name {
+								return args.clone()
+							}
+						},
+						else => {},
 					}
-					return slots
 				}
 			},
 			else => {},
 		}
 	}
-	return slots
+	return []
 }
 
 /// Whether `each` is a `comptime` value parameter (ADR-333 D3), which a copy

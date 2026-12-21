@@ -4,51 +4,89 @@
 // `at_level`. Moved from the `nikaia-std` unit test `target::tests::levels`
 // (#2082). The levels are x86-64's: on another host the compiler refuses each
 // as "not a CPU level" (checked here), and the table is printed as expected.
-// An x86-64 host runs only the levels its CPU has: a binary built for
-// `x86-64-v4` dies of an illegal instruction on a runner without AVX-512
-// (run 49335249467), so a level whose mark is missing from the host's
-// `/proc/cpuinfo` is printed as expected, like another host's.
+// The baseline is built and run. A named level is built only up to Cargo
+// (#4317): its `comptime`s run before Cargo is started, and what they
+// answered is in the Rust the build wrote; the rest, a `std` compiled at that
+// level, took about 35 s a level and passed the suite's 300 s under load. So
+// Cargo is a stand-in that stops the build, and the answers are read from
+// `target/nikaia/gen`. Nothing built for the level runs, so every level is
+// asked on every x86-64 host, AVX-512 or not.
 use std::env
 use std::fs
 use std::process
 
 fn toolchain() -> String throws {
-    let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
-    return "target/fast/nikaia"
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The value the lowering wrote for the `comptime` `name` in `rust`.
+fn answer(rust: ref String, name: String) -> String {
+	let start = f"const {name}: bool = "
+	for line in rust.lines() {
+		if line.starts_with(start) {
+			return line.trim_start_matches(start).trim_end_matches(";").clone()
+		}
+	}
+	return f"no {name}"
 }
 
 fn main() throws {
-    let nikaia = toolchain()
-    let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
-    fs::write("nikaia.toml", tmp, "[package]\nname = \"levels\"\nversion = \"0.1.0\"\n")
-    fs::write("src/main.nika", tmp, "use std::target\n\ncomptime CRC: bool = target::has(target::Instruction::Crc32c)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\ncomptime AVX: bool = target::has(target::Instruction::Avx2)\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\n\nfn main() throws {\n    println(f\"crc32c {CRC}, bmi2 {BMI}, avx2 {AVX}, byte lookup {LOOKUP}\")\n}\n")
-    let arch = process::run("uname", ["-m"]).stdout.trim().clone()
-    let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
-    let expected = [
-        ("x86-64", "fpu", "crc32c false, bmi2 false, avx2 false, byte lookup false"),
-        ("x86-64-v2", "sse4_2", "crc32c true, bmi2 false, avx2 false, byte lookup true"),
-        ("x86-64-v3", "avx2", "crc32c true, bmi2 true, avx2 true, byte lookup true"),
-        ("x86-64-v4", "avx512f", "crc32c true, bmi2 true, avx2 true, byte lookup true"),
-    ]
-    for (level, mark, line) in expected {
-        if arch == "x86_64" && !cpu.contains(f" {mark}") {
-            println(f"{level}: {line}")
-            continue
-        }
-        let out = process::run(nikaia, ["run", f"--cpu={level}"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
-        if arch == "x86_64" {
-            print(f"{level}: {out.stdout}")
-            if out.code != 0 {
-                println(f"exit {out.code}: {out.stderr}")
-            }
-        } else {
-            if out.code == 1 && out.stderr.contains("is not a CPU level of") {
-                println(f"{level}: {line}")
-            } else {
-                println(f"{level}: exit {out.code}: {out.stderr}")
-            }
-        }
-    }
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src", f"{dir}/bin"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"levels\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"use std::target\n\ncomptime CRC: bool = target::has(target::Instruction::Crc32c)\ncomptime BMI: bool = target::has(target::Instruction::Bmi2)\ncomptime AVX: bool = target::has(target::Instruction::Avx2)\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\n\nfn main() throws {\n    println(f\"crc32c {CRC}, bmi2 {BMI}, avx2 {AVX}, byte lookup {LOOKUP}\")\n}\n",
+	)
+	fs::write("bin/cargo", tmp, "#!/bin/sh\necho \"stopped after the lowering\" >&2\nexit 1\n")
+	process::run("chmod", ["+x", f"{dir}/bin/cargo"])
+	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
+	let stopped = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO", f"{dir}/bin/cargo"),
+		("PATH", f"{dir}/bin:{path}"),
+	]
+	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+	let expected = [
+		("x86-64-v2", "crc32c true, bmi2 false, avx2 false, byte lookup true"),
+		("x86-64-v3", "crc32c true, bmi2 true, avx2 true, byte lookup true"),
+		("x86-64-v4", "crc32c true, bmi2 true, avx2 true, byte lookup true"),
+	]
+	let base = process::run(
+		nikaia,
+		["run", "--cpu=x86-64"]; dir: dir,
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	if arch == "x86_64" {
+		print(f"x86-64: {base.stdout}")
+		if base.code != 0 {
+			println(f"exit {base.code}: {base.stderr}")
+		}
+	} else if base.code == 1 && base.stderr.contains("is not a CPU level of") {
+		println("x86-64: crc32c false, bmi2 false, avx2 false, byte lookup false")
+	} else {
+		println(f"x86-64: exit {base.code}: {base.stderr}")
+	}
+	let gen = f"{dir}/target/nikaia/gen/levels/levels.rs"
+	for (level, line) in expected {
+		process::run("rm", ["-f", gen.clone()])
+		let out = process::run(nikaia, ["build", f"--cpu={level}"]; dir: dir, env: stopped.clone())
+		if arch == "x86_64" {
+			let rust = fs::read_to_string(gen, fs::Root::Anywhere) catch { "" }
+			if !out.stderr.contains("stopped after the lowering") || rust.is_empty() {
+				println(f"{level}: exit {out.code}: {out.stderr}")
+				continue
+			}
+			println(f"{level}: crc32c {answer(rust, "CRC")}, bmi2 {answer(rust, "BMI")}, avx2 {answer(rust, "AVX")}, byte lookup {answer(rust, "LOOKUP")}")
+		} else if out.code == 1 && out.stderr.contains("is not a CPU level of") {
+			println(f"{level}: {line}")
+		} else {
+			println(f"{level}: exit {out.code}: {out.stderr}")
+		}
+	}
 }

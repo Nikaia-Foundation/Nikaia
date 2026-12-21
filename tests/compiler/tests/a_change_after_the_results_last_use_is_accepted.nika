@@ -1,6 +1,6 @@
 // `r` may point into `y`, whose source is inferred; changing `y` after `r`'s last use is free (ADR-views-v5 D9).
 fn longest(a: String, b: String) -> String {
-    if a.len() >= b.len() {
+    if a.bytes.len() >= b.bytes.len() {
         return a.trim()
     }
     return b.trim()

@@ -22,5 +22,5 @@ fn main() throws {
         small.push('x')
     }
     let grown = mem::allocations()
-    println(f"{small.len()} bytes, more requests: {grown > start}")
+    println(f"{small.bytes.len()} bytes, more requests: {grown > start}")
 }

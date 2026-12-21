@@ -525,7 +525,17 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **`null` repeated clones nothing** (#3654): an absent value is made
+		// once per element, so `T?` of a `T` with no clone fills as well.
+		let absent = match value {
+			Expr::LitNull(_) => true,
+			else => false,
+		}
 		if self.facts.array_literals.contains(node_key(node)) {
+			if absent {
+				out.push("[const { None }; _]")
+				return
+			}
 			out.push("[")
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 			out.push("; _]")
@@ -542,6 +552,12 @@ impl EmitState {
 			times.push("nikaia_std::count::of(")
 			self.emit_expr(world, walk, times, host, count, depth, flow, scope)
 			times.push(")")
+		}
+		if absent {
+			out.push("nikaia_std::block::List::from_iter_in(::std::iter::repeat_with(|| None).take(")
+			out.append(times)
+			out.push("), nikaia_std::block::place::Outside)")
+			return
 		}
 		// **Zeros are taken zeroed** (#3317): no write of every byte.
 		let zeroed = emit_zeroed_list(world, item.buf, times.buf, "")

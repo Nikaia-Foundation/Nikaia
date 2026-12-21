@@ -1,0 +1,6 @@
+wasm build: exit 0
+whole: headers 3, records 300, short 42, crlf 27
+in chunks of 7: headers 3, records 300, short 42, crlf 27
+every line cut: headers 3, records 300, short 42, crlf 27
+native build: exit 0
+native: headers 3, records 300, short 42, crlf 27

@@ -1,0 +1,9 @@
+error[NK1116]: `5000000000` doesn't fit in a `u32`.
+  --> tests/a_span_times_a_literal_above_u32_is_refused.nika:8:2
+   |
+ 8 | 	println((a * 5000000000).in_nanos())
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A `u32` holds 0 to 4294967295.
+   = help: Use `u64` where the number needs more room.
+1 type error

@@ -220,7 +220,7 @@ fn main() throws {
 "#;
 
 /// D3, ADR-prover-checks-v2 D4: a load under the guard its cut needs is proved and read
-/// through `proven::array`; a `Lanes` is proved for the most it reads on any
+/// through `proven::lanes`; a `Lanes` is proved for the most it reads on any
 /// CPU level; one nothing guards keeps its check.
 #[test]
 fn a_proved_load_has_no_check() {
@@ -238,11 +238,11 @@ fn a_proved_load_has_no_check() {
         &["--checks", "proven-bounds-checks:remove"],
     );
     assert!(
-        rust.contains("simd::load_proven(unsafe { nikaia_std::proven::array::<u8, 16>(&b"),
+        rust.contains("simd::load_proven(unsafe { nikaia_std::proven::lanes::<u8, 16>(&b"),
         "{said}{rust}"
     );
     assert!(
-        rust.contains("nikaia_std::proven::array::<u8, { simd::WIDTH }>(&b"),
+        rust.contains("nikaia_std::proven::lanes::<u8, { simd::WIDTH }>(&b"),
         "{rust}"
     );
     assert_eq!(rust.matches("simd::load(b, at)").count(), 1, "{rust}");

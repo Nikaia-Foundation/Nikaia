@@ -1,0 +1,923 @@
+// An action of the Rust grammar, its tokens, written as a Nikaia action
+// where the translation is mechanical: bindings, paths, calls, struct
+// literals, `vec![..]`, `format!`, `Box::new` and `Some` (a value), `None`
+// (`null`), `NodeId::parsed()`, the span (`_span`, `Span::from(_span)` and
+// `_state.user().cut(_span)` are the alternative's `span`) and
+// `_state.intern(..)` (`intern(..)`, ADR-grammar-syntax-v1 D22). Anything
+// else (a closure, a `match`, `?`, the parser's other state) is an
+// `Untranslated` error naming it, for the hand step.
+
+use parser_generator
+
+use std::collections
+
+// What an action can know of its bindings: each one's Nikaia type, where
+// the rule it binds says.
+pub struct Scope {
+	pub types: collections::BTreeMap[String, String],
+}
+
+// An expression's text, and whether it binds looser than a call
+// (`a ?? b`, `a != null`), so a method after it needs parentheses.
+struct Ex {
+	text: String,
+	loose: bool,
+}
+
+fn ex(keep t: String) -> Ex {
+	return Ex { text: t, loose: false }
+}
+
+fn loose(keep t: String) -> Ex {
+	return Ex { text: t, loose: true }
+}
+
+fn tight(keep e: Ex) -> String {
+	if e.loose {
+		return f"({e.text})"
+	}
+	return e.text
+}
+
+fn fail_at(ts: ref Vec[parser_generator::Tok], i: i64, what: String) -> Untranslated {
+	let mut rest: Vec[parser_generator::Tok] = []
+	let mut k = i
+	while k < ts.len() && k < i + 6 {
+		rest.push(ts[k].clone())
+		k += 1
+	}
+	return untranslated(f"{what} at `{parser_generator::show(rest)}`")
+}
+
+fn punct_at(ts: ref Vec[parser_generator::Tok], i: i64, p: String) -> bool {
+	return i < ts.len() && parser_generator::is_punct_tok(ts[i], p)
+}
+
+fn ident_at(ts: ref Vec[parser_generator::Tok], i: i64) -> String? {
+	if i >= ts.len() {
+		return null
+	}
+	return match ts[i] {
+		parser_generator::Tok::Ident(s) => s.clone(),
+		else => null,
+	}
+}
+
+fn word_at(ts: ref Vec[parser_generator::Tok], i: i64, w: String) -> bool {
+	return i < ts.len() && parser_generator::is_ident(ts[i], w)
+}
+
+fn group_at(ts: ref Vec[parser_generator::Tok], i: i64, d: String) -> Vec[parser_generator::Tok]? {
+	if i >= ts.len() {
+		return null
+	}
+	return match ts[i] {
+		parser_generator::Tok::Group(o, inner) => if o == d { inner.clone() } else { null },
+		else => null,
+	}
+}
+
+// The operator of joined punctuation from `i`: `&&`, `==`, `+=`, and how
+// many tokens it takes.
+fn op_at(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) {
+	let mut op = String()
+	let mut k = i
+	while k < ts.len() {
+		match ts[k] {
+			parser_generator::Tok::Punct(p, joint) => {
+				op.push_str(p)
+				k += 1
+				if !joint {
+					break
+				}
+			}
+			else => break,
+		}
+	}
+	return (op, k - i)
+}
+
+// A Rust string's value as a Nikaia string literal.
+pub fn nk_string(value: String) -> String {
+	return f"\"{escaped(value)}\""
+}
+
+fn escaped(value: String) -> String {
+	let mut out = String()
+	for c in value.scalars {
+		if c == '\\' {
+			out.push_str("\\\\")
+		} else if c == '"' {
+			out.push_str("\\\"")
+		} else if c == '\n' {
+			out.push_str("\\n")
+		} else if c == '\t' {
+			out.push_str("\\t")
+		} else if c == '\r' {
+			out.push_str("\\r")
+		} else {
+			out.push(c)
+		}
+	}
+	return out
+}
+
+// A whole action. `()` and nothing are the empty action.
+pub fn nk_action(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> Vec[String] throws {
+	let cons = cons_shape(ts, scope)
+	match cons {
+		c => return [c],
+		null => {},
+	}
+	let lines = block_lines(ts, scope)
+	if lines.len() == 1 && lines[0] == "()" {
+		return []
+	}
+	match pushed_shape(lines) {
+		one => return one,
+		null => return lines,
+	}
+}
+
+// `let mut s = "\\"; s.push(c); s` is `f"\\{c}"`, as the moved
+// `STR_CHAR` writes it.
+fn pushed_shape(lines: ref Vec[String]) -> Vec[String]? {
+	if lines.len() != 3 {
+		return null
+	}
+	let rest = lines[0].strip_prefix("let mut ") ?? return null
+	let parts: Vec[String] = rest.split(" = \"").collect()
+	if parts.len() != 2 {
+		return null
+	}
+	let name = parts[0].clone()
+	let lit = (parts[1].strip_suffix("\"") ?? return null).clone()
+	if lit.contains("{") || lit.contains("}") || lines[2] != name {
+		return null
+	}
+	let pushed = lines[1].strip_prefix(f"{name}.push(") ?? return null
+	let arg = pushed.strip_suffix(")") ?? return null
+	return [f"f\"{lit}{{{arg}}}\""]
+}
+
+// `let mut all = vec![head]; all.extend(tail); all` is `pg_cons(head, tail)`,
+// as the moved rules write it.
+fn cons_shape(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> String? {
+	if ts.len() != 14 || !word_at(ts, 0, "let") || !word_at(ts, 1, "mut") {
+		return null
+	}
+	let name = ident_at(ts, 2) ?? return null
+	if !punct_at(ts, 3, "=") || !word_at(ts, 4, "vec") || !punct_at(ts, 5, "!") {
+		return null
+	}
+	let head = group_at(ts, 6, "[") ?? return null
+	if !punct_at(ts, 7, ";")
+		|| !word_at(ts, 8, name)
+		|| !punct_at(ts, 9, ".")
+		|| !word_at(ts, 10, "extend") {
+		return null
+	}
+	let tail = group_at(ts, 11, "(") ?? return null
+	if !punct_at(ts, 12, ";") || !word_at(ts, 13, name) {
+		return null
+	}
+	let h = expr_all(head, scope) catch {
+		return null
+	}
+	let t = expr_all(tail, scope) catch {
+		return null
+	}
+	return f"pg_cons({h}, {t})"
+}
+
+// A block's statements, each as one line; the last is its value.
+fn block_lines(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> Vec[String] throws {
+	let mut lines: Vec[String] = []
+	let mut i = 0
+	while i < ts.len() {
+		if punct_at(ts, i, ";") {
+			i += 1
+			continue
+		}
+		let (line, next) = statement(ts, i, scope)
+		lines.push(line)
+		i = next
+	}
+	if lines.is_empty() {
+		lines.push("()")
+	}
+	return lines
+}
+
+// A block as one line: `{ a; b }`.
+fn block_inline(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> String throws {
+	let lines = block_lines(ts, scope)
+	if lines.len() == 1 && lines[0] == "()" {
+		return "{ }"
+	}
+	if lines.len() == 1 && !lines[0].contains("\n") {
+		return f"{{ {lines[0]} }}"
+	}
+	return f"{{\n\t{lines.join("\n").replace("\n", "\n\t")}\n}}"
+}
+
+fn statement(ts: ref Vec[parser_generator::Tok], i: i64, scope: ref Scope) -> (String, i64) throws {
+	if word_at(ts, i, "for") {
+		return for_stmt(ts, i, scope)
+	}
+	if word_at(ts, i, "let") {
+		let mut k = i + 1
+		let m = if word_at(ts, k, "mut") { "mut " } else { "" }
+		if m != "" {
+			k += 1
+		}
+		let (name, at) = binding_text(ts, k)
+		k = at
+		let mut ty = ""
+		if punct_at(ts, k, ":") {
+			let start = k + 1
+			k += 1
+			while k < ts.len() && !punct_at(ts, k, "=") {
+				k += 1
+			}
+			let mut tt: Vec[parser_generator::Tok] = []
+			let mut j = start
+			while j < k {
+				tt.push(ts[j].clone())
+				j += 1
+			}
+			ty = f": {nk_type(tt)}"
+		}
+		if !punct_at(ts, k, "=") {
+			throw fail_at(ts, k, "a `let` without a value")
+		}
+		let (e, next) = expr(ts, k + 1, scope, true)
+		return (f"let {m}{name}{ty} = {e.text}", next)
+	}
+	let (e, next) = expr(ts, i, scope, true)
+	let (op, n) = op_at(ts, next)
+	if op == "=" || op == "+=" || op == "-=" {
+		let (v, after) = expr(ts, next + n, scope, true)
+		return (f"{e.text} {op} {v.text}", after)
+	}
+	return (e.text.clone(), next)
+}
+
+// The whole list as one expression.
+fn expr_all(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> String throws {
+	let (e, next) = expr(ts, 0, scope, true)
+	if next != ts.len() {
+		throw fail_at(ts, next, "the rest of an expression")
+	}
+	return e.text.clone()
+}
+
+fn precedence(op: String) -> i64 {
+	if op == "||" {
+		return 1
+	}
+	if op == "&&" {
+		return 2
+	}
+	if op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" || op == ">=" {
+		return 3
+	}
+	if op == "+" || op == "-" {
+		return 4
+	}
+	if op == "*" || op == "/" || op == "%" {
+		return 5
+	}
+	return 0
+}
+
+// An expression from `i`; `structs` says whether a path before a brace is
+// a struct literal (not in an `if`'s condition).
+fn expr(
+	ts: ref Vec[parser_generator::Tok],
+	i: i64,
+	scope: ref Scope,
+	structs: bool,
+) -> (Ex, i64) throws {
+	return binary(ts, i, scope, structs, 1)
+}
+
+fn binary(
+	ts: ref Vec[parser_generator::Tok],
+	i: i64,
+	scope: ref Scope,
+	structs: bool,
+	min: i64,
+) -> (Ex, i64) throws {
+	let (first, after) = unary(ts, i, scope, structs)
+	let mut left = first
+	let mut k = after
+	while true {
+		let (op, n) = op_at(ts, k)
+		let p = precedence(op)
+		if p == 0 || p < min {
+			break
+		}
+		let (right, next) = binary(ts, k + n, scope, structs, p + 1)
+		left = loose(f"{tight(left)} {op} {tight(right)}")
+		k = next
+	}
+	return (left, k)
+}
+
+fn unary(
+	ts: ref Vec[parser_generator::Tok],
+	i: i64,
+	scope: ref Scope,
+	structs: bool,
+) -> (Ex, i64) throws {
+	if punct_at(ts, i, "!") {
+		let (e, next) = unary(ts, i + 1, scope, structs)
+		return (ex(f"!{tight(e)}"), next)
+	}
+	if punct_at(ts, i, "-") {
+		let (e, next) = unary(ts, i + 1, scope, structs)
+		return (ex(f"-{tight(e)}"), next)
+	}
+	// A borrow or a dereference is how Rust reaches the value; Nikaia
+	// writes the value.
+	if punct_at(ts, i, "&") || punct_at(ts, i, "*") {
+		let k = if word_at(ts, i + 1, "mut") { i + 2 } else { i + 1 }
+		return unary(ts, k, scope, structs)
+	}
+	let (p, next) = primary(ts, i, scope, structs)
+	return postfix(ts, next, p, scope)
+}
+
+fn args_of(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	let mut k = 0
+	while k < ts.len() {
+		let (e, next) = expr(ts, k, scope, true)
+		out.push(e.text.clone())
+		k = next
+		if punct_at(ts, k, ",") {
+			k += 1
+		} else if k < ts.len() {
+			throw fail_at(ts, k, "an argument list")
+		}
+	}
+	return out
+}
+
+// The path from `i` (`a::b::C`), and the position after it.
+fn path_at(ts: ref Vec[parser_generator::Tok], i: i64) -> (Vec[String], i64) {
+	let mut segs: Vec[String] = []
+	let mut k = i
+	while true {
+		let s = ident_at(ts, k) ?? break
+		segs.push(s)
+		k += 1
+		if punct_at(ts, k, ":") && punct_at(ts, k + 1, ":") && ident_at(ts, k + 2) != null {
+			k += 2
+			continue
+		}
+		break
+	}
+	return (segs, k)
+}
+
+// `crate::ast::Expr::Tuple` is `Expr::Tuple`: the compiler's Nikaia is one
+// namespace.
+fn nk_path(segs: ref Vec[String]) -> String {
+	let mut from = 0
+	while from < segs.len() - 1
+		&& (segs[from] == "crate" || segs[from] == "nikaia_std" || segs[from] == "block" || segs[from] == "ast" || segs[from] == "super") {
+		from += 1
+	}
+	let mut parts: Vec[String] = []
+	let mut k = from
+	while k < segs.len() {
+		parts.push(segs[k].clone())
+		k += 1
+	}
+	return parts.join("::")
+}
+
+fn lit_text(keep s: String) -> String {
+	if s.starts_with("\"") || s.starts_with("r\"") || s.starts_with("r#") {
+		return nk_string(parser_generator::literal_value(s))
+	}
+	return s
+}
+
+fn primary(
+	ts: ref Vec[parser_generator::Tok],
+	i: i64,
+	scope: ref Scope,
+	structs: bool,
+) -> (Ex, i64) throws {
+	if i >= ts.len() {
+		throw fail_at(ts, i, "a missing expression")
+	}
+	match ts[i] {
+		parser_generator::Tok::Lit(s) => return (ex(lit_text(s.clone())), i + 1),
+		parser_generator::Tok::Group(d, inner) => {
+			if d == "(" {
+				if inner.is_empty() {
+					return (ex("()"), i + 1)
+				}
+				let parts = args_of(inner, scope)
+				if parts.len() == 1 && !punct_at(inner, inner.len() - 1, ",") {
+					return (ex(f"({parts[0]})"), i + 1)
+				}
+				return (ex(f"({parts.join(", ")})"), i + 1)
+			}
+			if d == "[" {
+				return (ex(f"[{args_of(inner, scope).join(", ")}]"), i + 1)
+			}
+			return (ex(block_inline(inner, scope)), i + 1)
+		}
+		parser_generator::Tok::Punct(p, _) => {
+			if p == "|" {
+				throw fail_at(ts, i, "a closure")
+			}
+			throw fail_at(ts, i, f"`{p}`")
+		}
+		else => {},
+	}
+	if word_at(ts, i, "if") {
+		return if_expr(ts, i, scope)
+	}
+	if word_at(ts, i, "match") {
+		return match_expr(ts, i, scope)
+	}
+	for w in ["return", "loop", "while", "for", "move", "unsafe"] {
+		if word_at(ts, i, w) {
+			throw fail_at(ts, i, f"`{w}`")
+		}
+	}
+	let (segs, after) = path_at(ts, i)
+	if segs.is_empty() {
+		throw fail_at(ts, i, "an expression")
+	}
+	let path = nk_path(segs)
+	let last = segs[segs.len() - 1]
+	// A macro.
+	if punct_at(ts, after, "!") && after + 1 < ts.len() {
+		let inner = group_at(ts, after + 1, "[")
+			?? group_at(ts, after + 1, "(")
+			?? throw fail_at(ts, after, "a macro")
+		if last == "vec" {
+			return (ex(f"[{args_of(inner, scope).join(", ")}]"), after + 2)
+		}
+		if last == "format" {
+			return (ex(format_text(inner, scope)), after + 2)
+		}
+		throw fail_at(ts, i, f"the macro `{last}!`")
+	}
+	if punct_at(ts, after, ":") && punct_at(ts, after + 1, ":") {
+		throw fail_at(ts, after, "a turbofish")
+	}
+	match group_at(ts, after, "(") {
+		inner => return (call(path, inner, scope), after + 1),
+		null => {},
+	}
+	if structs && last != "" && first_upper(last) {
+		match group_at(ts, after, "{") {
+			inner => return (ex(struct_text(path, inner, scope)), after + 1),
+			null => {},
+		}
+	}
+	if path == "None" {
+		return (ex("null"), after)
+	}
+	if path == "_span" {
+		return (ex("range"), after)
+	}
+	if path == "_state" {
+		return state_call(ts, after, scope)
+	}
+	return (ex(path), after)
+}
+
+fn first_upper(s: String) -> bool {
+	for c in s.scalars {
+		return c >= 'A' && c <= 'Z'
+	}
+	return false
+}
+
+fn call(path: String, inner: ref Vec[parser_generator::Tok], scope: ref Scope) -> Ex throws {
+	if path == "Span::from" && inner.len() == 1 && word_at(inner, 0, "_span") {
+		return ex("range")
+	}
+	let args = args_of(inner, scope)
+	if (path == "Box::new" || path == "Boxed::new" || path == "Some" || path == "String::from")
+		&& args.len() == 1 {
+		return ex(args[0].clone())
+	}
+	if path == "Vec::new" && args.is_empty() {
+		return ex("[]")
+	}
+	if path == "String::new" && args.is_empty() {
+		return ex("String()")
+	}
+	if path == "NodeId::parsed" && args.is_empty() {
+		return ex("node_id::NodeId::parsed()")
+	}
+	return ex(f"{path}({args.join(", ")})")
+}
+
+fn struct_text(
+	path: String,
+	inner: ref Vec[parser_generator::Tok],
+	scope: ref Scope,
+) -> String throws {
+	let mut fields: Vec[String] = []
+	let mut k = 0
+	while k < inner.len() {
+		if punct_at(inner, k, ".") {
+			throw fail_at(inner, k, "a struct update `..`")
+		}
+		let name = ident_at(inner, k) ?? throw fail_at(inner, k, "a struct field")
+		k += 1
+		if punct_at(inner, k, ":") {
+			let (e, next) = expr(inner, k + 1, scope, true)
+			fields.push(f"{name}: {e.text}")
+			k = next
+		} else {
+			// `Foo { a }` is `Foo { a: a }`.
+			let v = if name == "_span" { "range" } else { name.clone() }
+			fields.push(f"{name}: {v}")
+		}
+		if punct_at(inner, k, ",") {
+			k += 1
+		} else if k < inner.len() {
+			throw fail_at(inner, k, "a struct literal")
+		}
+	}
+	if fields.is_empty() {
+		return f"{path} {{}}"
+	}
+	return f"{path} {{ {fields.join(", ")} }}"
+}
+
+// `format!("a {} b {x}", y)` is `f"a {y} b {x}"`.
+fn format_text(inner: ref Vec[parser_generator::Tok], scope: ref Scope) -> String throws {
+	let lit = match inner[0] {
+		parser_generator::Tok::Lit(s) => s.clone(),
+		else => throw fail_at(inner, 0, "a format string"),
+	}
+	let mut rest: Vec[parser_generator::Tok] = []
+	let mut k = 1
+	if punct_at(inner, k, ",") {
+		k += 1
+	}
+	while k < inner.len() {
+		rest.push(inner[k].clone())
+		k += 1
+	}
+	let args = args_of(rest, scope)
+	let value = parser_generator::literal_value(lit)
+	let text = escaped(value)
+	let mut out = String()
+	let cs: Vec[scalar] = text.scalars.collect()
+	let mut n = 0
+	let mut j = 0
+	while j < cs.len() {
+		let c = cs[j]
+		if c == '{' && j + 1 < cs.len() && cs[j + 1] == '{' {
+			out.push('{')
+			out.push('{')
+			j += 2
+			continue
+		}
+		if c == '}' && j + 1 < cs.len() && cs[j + 1] == '}' {
+			out.push('}')
+			out.push('}')
+			j += 2
+			continue
+		}
+		if c == '{' {
+			let mut name = String()
+			j += 1
+			while j < cs.len() && cs[j] != '}' {
+				name.push(cs[j])
+				j += 1
+			}
+			j += 1
+			if name.contains(":") {
+				throw untranslated(f"the format spec `{{{name}}}`")
+			}
+			if name == "" {
+				if n >= args.len() {
+					throw untranslated("a format string without its argument")
+				}
+				out.push_str(f"{{{args[n]}}}")
+				n += 1
+			} else {
+				out.push_str(f"{{{name}}}")
+			}
+			continue
+		}
+		out.push(c)
+		j += 1
+	}
+	return f"f\"{out}\""
+}
+
+fn if_expr(ts: ref Vec[parser_generator::Tok], i: i64, scope: ref Scope) -> (Ex, i64) throws {
+	if word_at(ts, i + 1, "let") {
+		throw fail_at(ts, i, "`if let`")
+	}
+	let (cond, after) = expr(ts, i + 1, scope, false)
+	let then = group_at(ts, after, "{") ?? throw fail_at(ts, after, "an `if` without its block")
+	let mut out = f"if {cond.text} {block_inline(then, scope)}"
+	let mut k = after + 1
+	if word_at(ts, k, "else") {
+		if word_at(ts, k + 1, "if") {
+			let (rest, next) = if_expr(ts, k + 1, scope)
+			return (ex(f"{out} else {rest.text}"), next)
+		}
+		let otherwise = group_at(ts, k + 1, "{")
+			?? throw fail_at(ts, k, "an `else` without its block")
+		out = f"{out} else {block_inline(otherwise, scope)}"
+		k += 2
+	}
+	return (ex(out), k)
+}
+
+// The default of a binding's type, for `unwrap_or_default()`.
+fn default_of(name: String, scope: ref Scope) -> String? {
+	let t = scope.types.get(name) ?? return null
+	let inner = match t.strip_suffix("?") {
+		s => s.clone(),
+		null => t.clone(),
+	}
+	if inner.starts_with("Vec[") {
+		return "[]"
+	}
+	if inner == "String" {
+		return "\"\""
+	}
+	if inner == "bool" {
+		return "false"
+	}
+	if inner == "i64" || inner == "u32" || inner == "u64" || inner == "u8" {
+		return "0"
+	}
+	return null
+}
+
+fn postfix(
+	ts: ref Vec[parser_generator::Tok],
+	i: i64,
+	keep first: Ex,
+	scope: ref Scope,
+) -> (Ex, i64) throws {
+	let mut e = first
+	let mut k = i
+	while k < ts.len() {
+		if punct_at(ts, k, "?") {
+			throw fail_at(ts, k, "`?`")
+		}
+		if word_at(ts, k, "as") {
+			throw fail_at(ts, k, "`as`")
+		}
+		match group_at(ts, k, "[") {
+			index => {
+				e = ex(f"{tight(e)}[{expr_all(index, scope)}]")
+				k += 1
+				continue
+			}
+			null => {}
+		}
+		if !punct_at(ts, k, ".") || punct_at(ts, k + 1, ".") {
+			break
+		}
+		match ts[k + 1] {
+			parser_generator::Tok::Lit(n) => {
+				e = ex(f"{tight(e)}.{n}")
+				k += 2
+				continue
+			}
+			else => {}
+		}
+		let name = ident_at(ts, k + 1) ?? throw fail_at(ts, k, "a member")
+		if punct_at(ts, k + 2, ":") {
+			throw fail_at(ts, k, "a turbofish")
+		}
+		let inner = group_at(ts, k + 2, "(") ?? {
+			e = ex(f"{tight(e)}.{name}")
+			k += 2
+			continue
+		}
+		k += 3
+		let base = e.text.clone()
+		if name == "is_some" {
+			e = loose(f"{base} != null")
+			continue
+		}
+		if name == "is_none" {
+			e = loose(f"{base} == null")
+			continue
+		}
+		if name == "unwrap_or" {
+			e = loose(f"{base} ?? {expr_all(inner, scope)}")
+			continue
+		}
+		if name == "unwrap_or_default" {
+			let d = default_of(base, scope)
+				?? throw fail_at(
+					ts,
+					k - 3,
+					f"`unwrap_or_default` of `{base}`, whose type is unknown",
+				)
+			e = loose(f"{base} ?? {d}")
+			continue
+		}
+		if name == "unwrap_or_else" {
+			let (segs, after) = path_at(inner, 0)
+			if segs.is_empty() || after != inner.len() {
+				throw fail_at(ts, k - 3, "`unwrap_or_else` with a closure")
+			}
+			let f = nk_path(segs)
+			let d = if f == "Vec::new" { "[]" } else { f"{f}()" }
+			e = loose(f"{base} ?? {d}")
+			continue
+		}
+		// A character or a number as text is its f-string.
+		if (name == "to_string" || name == "to_text")
+			&& !type_is(scope, base, "String")
+			&& scope.types.contains_key(base) {
+			e = ex(f"f\"{{{base}}}\"")
+			continue
+		}
+		if name == "to_text" || name == "to_string" || name == "to_owned" || name == "clone" {
+			e = ex(f"{tight(e)}.clone()")
+			continue
+		}
+		if name == "into" && inner.is_empty() {
+			continue
+		}
+		// `parts.into_iter().collect()` of a `Vec[String]` is its join, as
+		// the moved `STRING` writes it.
+		if name == "into_iter"
+			&& inner.is_empty()
+			&& word_at(ts, k + 1, "collect")
+			&& type_is(scope, base, "Vec[String]") {
+			match group_at(ts, k + 2, "(") {
+				g => if g.is_empty() {
+					e = ex(f"{base}.join(\"\")")
+					k += 3
+					continue
+				},
+				null => {},
+			}
+		}
+		if name == "user" || name == "intern" && base == "_state" {
+			throw fail_at(ts, k - 3, "the parser's state")
+		}
+		e = ex(f"{tight(e)}.{name}({args_of(inner, scope).join(", ")})")
+	}
+	return (e, k)
+}
+
+// A guard's condition or an argument's value.
+pub fn nk_condition(ts: ref Vec[parser_generator::Tok], scope: ref Scope) -> String throws {
+	return expr_all(ts, scope)
+}
+
+// `_state.user().cut(_span)` is the alternative's range, `_state.intern(x)`
+// is `intern(x)` (D22); the rest of the state is not in the language (D18).
+fn state_call(ts: ref Vec[parser_generator::Tok], at: i64, scope: ref Scope) -> (Ex, i64) throws {
+	if punct_at(ts, at, ".") && word_at(ts, at + 1, "intern") {
+		match group_at(ts, at + 2, "(") {
+			inner => return (ex(f"intern({args_of(inner, scope).join(", ")})"), at + 3),
+			null => {},
+		}
+	}
+	if punct_at(ts, at, ".")
+		&& word_at(ts, at + 1, "user")
+		&& punct_at(ts, at + 3, ".")
+		&& word_at(ts, at + 4, "cut") {
+		match group_at(ts, at + 5, "(") {
+			inner => if inner.len() == 1 && word_at(inner, 0, "_span") {
+				return (ex("range"), at + 6)
+			},
+			null => {},
+		}
+	}
+	throw fail_at(ts, at - 1, "the parser's state")
+}
+
+fn type_is(scope: ref Scope, name: String, t: String) -> bool {
+	return match scope.types.get(name) {
+		have => have == t,
+		null => false,
+	}
+}
+
+// A binding pattern of a `let`, a `for` or an arm: a name, `_` or a tuple.
+fn binding_text(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) throws {
+	match ident_at(ts, i) {
+		n => return (n, i + 1),
+		null => {},
+	}
+	if punct_at(ts, i, "_") {
+		return ("_", i + 1)
+	}
+	let inner = group_at(ts, i, "(") ?? throw fail_at(ts, i, "a binding pattern")
+	let mut parts: Vec[String] = []
+	let mut k = 0
+	while k < inner.len() {
+		let (p, next) = binding_text(inner, k)
+		parts.push(p)
+		k = next
+		if punct_at(inner, k, ",") {
+			k += 1
+		} else if k < inner.len() {
+			throw fail_at(inner, k, "a binding pattern")
+		}
+	}
+	return (f"({parts.join(", ")})", i + 1)
+}
+
+// `for p in e { … }`.
+fn for_stmt(ts: ref Vec[parser_generator::Tok], i: i64, scope: ref Scope) -> (String, i64) throws {
+	let (p, k) = binding_text(ts, i + 1)
+	if !word_at(ts, k, "in") {
+		throw fail_at(ts, k, "a `for` pattern")
+	}
+	let (over, after) = expr(ts, k + 1, scope, false)
+	let body = group_at(ts, after, "{") ?? throw fail_at(ts, after, "a `for` without its block")
+	return (f"for {p} in {over.text} {block_inline(body, scope)}", after + 1)
+}
+
+// An arm's pattern: `Some(p)` is `p`, `None` is `null`, `_` is `else`, a
+// variant keeps its path.
+fn arm_pattern(ts: ref Vec[parser_generator::Tok], i: i64) -> (String, i64) throws {
+	if punct_at(ts, i, "_") {
+		return ("else", i + 1)
+	}
+	let (segs, after) = path_at(ts, i)
+	if segs.is_empty() {
+		throw fail_at(ts, i, "an arm's pattern")
+	}
+	let path = nk_path(segs)
+	if path == "None" {
+		return ("null", after)
+	}
+	if path == "Ok" || path == "Err" {
+		throw fail_at(ts, i, "a `Result` arm")
+	}
+	if !first_upper(segs[segs.len() - 1]) {
+		throw fail_at(ts, i, "an arm that binds the whole value")
+	}
+	match group_at(ts, after, "(") {
+		inner => {
+			let (b, k) = if inner.len() == 1 { binding_text(inner, 0) } else {
+				binding_text(ts, after)
+			}
+			if k != (if inner.len() == 1 { 1 } else { after + 1 }) {
+				throw fail_at(ts, i, "an arm's pattern")
+			}
+			if path == "Some" {
+				return (b, after + 1)
+			}
+			let shown = if inner.len() == 1 { f"({b})" } else { b }
+			return (f"{path}{shown}", after + 1)
+		}
+		null => {}
+	}
+	if group_at(ts, after, "{") != null {
+		throw fail_at(ts, i, "a struct arm")
+	}
+	return (path, after)
+}
+
+// `match e { p => x, … }`.
+fn match_expr(ts: ref Vec[parser_generator::Tok], i: i64, scope: ref Scope) -> (Ex, i64) throws {
+	let (on, after) = expr(ts, i + 1, scope, false)
+	let body = group_at(ts, after, "{") ?? throw fail_at(ts, after, "a `match` without its arms")
+	let mut arms: Vec[String] = []
+	let mut k = 0
+	while k < body.len() {
+		let (p, next) = arm_pattern(body, k)
+		if word_at(body, next, "if") {
+			throw fail_at(body, next, "an arm's guard")
+		}
+		if !(punct_at(body, next, "=") && punct_at(body, next + 1, ">")) {
+			throw fail_at(body, next, "an arm's pattern")
+		}
+		let (v, at) = match group_at(body, next + 2, "{") {
+			block => (block_inline(block, scope), next + 3),
+			null => {
+				let (x, n) = expr(body, next + 2, scope, true)
+				(x.text.clone(), n)
+			},
+		}
+		arms.push(f"{p} => {v}")
+		k = at
+		if punct_at(body, k, ",") {
+			k += 1
+		}
+	}
+	return (ex(f"match {on.text} {{\n\t{arms.join(",\n").replace("\n", "\n\t")},\n}}"), after + 1)
+}

@@ -39,7 +39,7 @@ fn make(t: String) -> U {
 
 fn main() throws {
 	let s = S { p: make("a"), q: make("bc") }
-	println(s.f(true).k.len())
+	println(s.f(true).k.bytes.len())
 	println(s.g(false).k)
 	println(s.h(0).k)
 	println(pick(s, false).k)

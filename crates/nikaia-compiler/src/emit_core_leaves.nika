@@ -7,8 +7,8 @@
 // a call, a guard, a grammar entry, an `html` template, a block, an `if`.
 // Methods of `EmitState`, `emit_core_*[H: EmitHost]`; the Rust method of the
 // same name is a one-line stub. What stays on the other side of the host is
-// `expr` and `block_opening_with` (until U10), and the one rewrite of a hole
-// that is Rust (`wrap_hole`, the tier pass).
+// `expr` and `block_opening_with` (until U10); a hole is wrapped by the tier
+// pass's `tier_hole_wrapped`.
 
 use std::collections
 
@@ -106,7 +106,7 @@ impl EmitState {
 	) sync throws {
 		if self.hole_wraps.contains_key(at) {
 			let wraps = self.hole_wraps.get(at) ?? return
-			let wrapped = host.wrap_hole(node, wraps)
+			let wrapped = tier_hole_wrapped(node, wraps)
 			self.emit_expr(world, walk, out, host, wrapped, depth, flow, scope)
 			return
 		}
@@ -683,6 +683,34 @@ impl EmitState {
 	/// the failure rendered against the input. **A `String` is walked as
 	/// text** (#2716, `emit_stream_over`): the engine's `_str_each` does not
 	/// check it as UTF-8 again.
+	/// **The call's `positions:`, where it chooses one** (ADR-grammar-variants-v1
+	/// D1-D3): bound once as `__wg_positions`, which the stream's reading and
+	/// the error's rendering take. A constant folds there, so the call builds
+	/// the one copy it names; a value known only at run time is one branch per
+	/// call, never per item (D2). `false` where the call chooses none: the
+	/// code is today's.
+	fn emit_call_positions[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		for c in config {
+			if emit_text(world, c.name) == "positions" {
+				out.push("let __wg_positions: winnow_grammar::Positions = ")
+				self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
+				out.push("; ")
+				return true
+			}
+		}
+		return false
+	}
+
 	fn emit_core_grammar_each[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -766,6 +794,7 @@ impl EmitState {
 			handed.push_str(f"__wg_option{j}, ")
 			j += 1
 		}
+		let positioned = self.emit_call_positions(world, walk, out, host, config, depth, flow, scope)
 		let mut context = emit_grammar_context("")
 		match table {
 			null => {},
@@ -784,14 +813,25 @@ impl EmitState {
 		let mut called = entry.clone()
 		let mut source: String = "__wg_source, &mut __wg_context"
 		let mut rendered: String = "__wg_error.render(__wg_source)"
+		if positioned {
+			rendered = "__wg_error.render_as(__wg_source, __wg_positions)"
+		}
 		// **Over a `net::Stream`, each refill is awaited** (#3431, decision
 		// B′): the engine's `_reader_each_async`, in the walk's own task, with
 		// no thread.
+		// **The choice of positions is the context's** (ADR-grammar-variants-v1):
+		// winnow-grammar reads it only where a stream drops bytes.
+		if positioned {
+			context = f"{context}.with_positions(__wg_positions)"
+		}
 		let mut awaited = ""
 		if read {
 			called = "reader_each"
 			source = "&mut *__wg_stream, &mut __wg_context, winnow_grammar::rt::Reading::default()"
 			rendered = "__wg_error.render_excerpt()"
+			if positioned {
+				rendered = "__wg_error.render_excerpt_as(__wg_positions)"
+			}
 			if self.facts.awaited_stream_entries.contains(node_key(input)) {
 				called = "reader_each_async"
 				awaited = ".await"
@@ -1016,6 +1056,14 @@ impl EmitState {
 				handed.push_str(f"__wg_option{j}, ")
 				j += 1
 			}
+			let positioned = self.emit_call_positions(world, walk, out, host, config, depth, flow, scope)
+			let reading = "winnow_grammar::rt::Reading::default()"
+			let mut excerpt = "__wg_error.render_excerpt()"
+			let mut whole = "__wg_error.render(&__wg_source[..])"
+			if positioned {
+				excerpt = "__wg_error.render_excerpt_as(__wg_positions)"
+				whole = "__wg_error.render_as(&__wg_source[..], __wg_positions)"
+			}
 			let mut context = emit_grammar_context("")
 			match table {
 				null => {},
@@ -1026,19 +1074,22 @@ impl EmitState {
 					context = emit_grammar_context("__wg_words")
 				},
 			}
+			if positioned {
+				context = f"{context}.with_positions(__wg_positions)"
+			}
 			let emitting = self.facts.emitting_entries.contains(f"{name}::{rule_name}")
 			if read {
 				// **An item goes over before the next read** (#3433): input
 				// that pauses does not hold it back until 255 more arrive.
 				out.push(emit_stream_refilled_start())
 				let each = emit_stream_each_refilled("_", emitting)
-				out.push(f"let __wg_parsed = {lowered}::parse_{rule_name}_reader_each(__wg_source, &mut {context}, winnow_grammar::rt::Reading::default(), {handed}{each}); ")
-				out.push(emit_stream_refilled_end("__wg_error.render_excerpt()"))
+				out.push(f"let __wg_parsed = {lowered}::parse_{rule_name}_reader_each(__wg_source, &mut {context}, {reading}, {handed}{each}); ")
+				out.push(emit_stream_refilled_end(excerpt))
 			} else {
 				out.push(emit_stream_batched_start())
 				let each = emit_stream_each("_", emitting, true)
 				out.push(f"let __wg_parsed = {lowered}::parse_{rule_name}_{entry}(&__wg_source[..], &mut {context}, {handed}{each}); ")
-				out.push(emit_stream_batched_end("__wg_error.render(&__wg_source[..])"))
+				out.push(emit_stream_batched_end(whole))
 			}
 			out.push(" })")
 			out.push(f"{question}")
@@ -1333,8 +1384,8 @@ impl EmitState {
 				|| self.facts.mixed_leaves.contains_key(node_key(leaf))
 				|| walk.either_arms.contains_key(node_key(leaf))
 				|| walk.owned_either_arms.contains(node_key(leaf)) {
-					continue
-				}
+				continue
+			}
 			match leaf {
 				Expr::LitNull(_) => continue,
 				else => {},
@@ -1507,8 +1558,8 @@ fn emit_leaf_a_changing_method(world: ref EmitWorld, wanted: ref String) -> bool
 							if is_mut
 								&& (receiver?.is_ref ?? false)
 								&& world.words.resolve(called) == wanted {
-									return true
-								}
+								return true
+							}
 						},
 						else => {},
 					}

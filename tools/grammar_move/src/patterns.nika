@@ -1,0 +1,458 @@
+// A rule of the Rust grammar, as the reader models it, written in the
+// syntax of `crates/nikaia-compiler/src/parser_grammar.nika`
+// (ADR-grammar-syntax-v1) with the mappings the moved rules use: `pub rule`
+// is `entry rule`, a unit rule has no type and each alternative `-> { }`,
+// `{ p }` is `"{" p "}"`, `( p )` is `paren(p)`, `digit1` is `digit+`
+// (D10), `float_end` is `FLOAT_END`, `p @ at` is `at:span(p)` and a `@=`
+// rule's action reads its whole range as `range:span(..)` (D16). What has
+// no mechanical form (an action, `recover`, `fold`) is named in `left`,
+// `rule: what`, and written as the Rust in a comment.
+
+use parser_generator
+
+use std::collections
+
+// What the writer needs of the whole grammar: each rule's Nikaia type.
+pub struct Writer {
+	pub types: collections::BTreeMap[String, String],
+	pub left: Vec[String],
+}
+
+pub fn writer(g: ref parser_generator::GrammarDefinition) -> Writer {
+	let mut w = Writer { types: collections::BTreeMap(), left: [] }
+	for r in g.rules {
+		let t = nk_type(r.return_type) catch { continue }
+		w.types.insert(r.name.clone(), t)
+	}
+	return w
+}
+
+fn note(mut w: Writer, rule: String, what: String) {
+	w.left.push(f"{rule}: {what}")
+}
+
+// The rule's text, its lines indented by one tab as in the grammar block.
+pub fn rule_text(mut w: Writer, r: ref parser_generator::Rule) -> String {
+	let mut out = String()
+	for a in r.attrs {
+		match doc_of(a) {
+			d => {
+				for line in d.split("\n") {
+					out.push_str(f"\t//{line}\n".trim_end())
+					out.push_str("\n")
+				}
+			}
+			null => {
+				note(w, r.name, f"the attribute `{parser_generator::show(a)}`")
+				out.push_str(f"\t// rust: {parser_generator::show(a)}\n")
+			}
+		}
+	}
+	let entry = if r.vis.is_empty() { "" } else { "entry " }
+	let mut head = f"\t{entry}rule {r.name}"
+	if !r.generics.is_empty() {
+		note(w, r.name, f"the generics `{parser_generator::show(r.generics)}`")
+		head.push_str(f" /* rust: {parser_generator::show(r.generics)} */")
+	}
+	if !r.params.is_empty() {
+		let mut ps: Vec[String] = []
+		for p in r.params {
+			match p.ty {
+				t => {
+					let nt = nk_type(t) catch {
+						note(w, r.name, error.message())
+						parser_generator::show(t)
+					}
+					ps.push(f"{p.name}: {nt}")
+				}
+				null => ps.push(p.name.clone()),
+			}
+		}
+		head.push_str(f"({ps.join(", ")})")
+	}
+	let ty = nk_type(r.return_type) catch {
+		note(w, r.name, error.message())
+		parser_generator::show(r.return_type)
+	}
+	if ty != "" {
+		head.push_str(f" -> {ty}")
+	}
+	match r.label {
+		l => head.push_str(f" # {nk_string(l)}"),
+		null => {},
+	}
+	head.push_str(" =")
+	let mut alts: Vec[String] = []
+	for v in r.variants {
+		let view = r.return_type.len() > 0 && parser_generator::is_punct_tok(r.return_type[0], "&")
+		alts.push(variant_text(w, r.name, ty, view, v))
+	}
+	let one_line = alts.len() == 1 && !alts[0].contains("\n")
+	if one_line {
+		out.push_str(f"{head} {alts[0]}\n")
+		return out
+	}
+	out.push_str(f"{head}\n")
+	let mut first = true
+	for a in alts {
+		let bar = if first { "" } else { "| " }
+		first = false
+		out.push_str(f"\t\t{bar}{indented(a)}\n")
+	}
+	return out
+}
+
+// The text of a `#[doc = "…"]`, else null.
+fn doc_of(a: ref Vec[parser_generator::Tok]) -> String? {
+	if a.len() != 2 || !parser_generator::is_punct_tok(a[0], "#") {
+		return null
+	}
+	let inner = match a[1] {
+		parser_generator::Tok::Group(d, ts) => if d == "[" { ts.clone() } else { return null },
+		else => return null,
+	}
+	if inner.len() != 3 || !parser_generator::is_ident(inner[0], "doc") {
+		return null
+	}
+	return match inner[2] {
+		parser_generator::Tok::Lit(s) => parser_generator::literal_value(s),
+		else => null,
+	}
+}
+
+// A multi-line alternative's later lines, one tab deeper.
+fn indented(a: String) -> String {
+	return a.replace("\n", "\n\t\t")
+}
+
+fn mentions(ts: ref Vec[parser_generator::Tok], word: String) -> bool {
+	for t in ts {
+		match t {
+			parser_generator::Tok::Ident(s) => if s == word {
+				return true
+			},
+			parser_generator::Tok::Group(_, inner) => if mentions(inner, word) {
+				return true
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn variant_text(
+	mut w: Writer,
+	rule: String,
+	ty: String,
+	view: bool,
+	v: ref parser_generator::RuleVariant,
+) -> String {
+	let mut scope = Scope { types: collections::BTreeMap() }
+	let mut parts: Vec[String] = []
+	for p in v.pattern {
+		bind_types(w, p, scope)
+		parts.push(pattern_text(w, rule, p))
+	}
+	let mut pat = parts.join(" ")
+	if pat == "" {
+		pat = "\"\""
+	}
+	if v.with_span && v.is_explicit && mentions(v.action, "_span") {
+		pat = f"range:span({pat})"
+	}
+	match v.label {
+		l => pat = f"{pat} # {nk_string(l)}",
+		null => {},
+	}
+	if !v.is_explicit {
+		if ty == "" {
+			return f"{pat} -> {{ }}"
+		}
+		return pat
+	}
+	// A rule of Rust's `&str` returns a view; the Nikaia rule's `String` is
+	// its own, so a bound text is cloned.
+	if view && v.action.len() == 1 {
+		match v.action[0] {
+			parser_generator::Tok::Ident(b) => if scope.types.contains_key(b) {
+				return f"{pat} -> {{ {b}.clone() }}"
+			},
+			else => {},
+		}
+	}
+	return f"{pat} {action_text(w, rule, v.action, scope)}"
+}
+
+fn action_text(
+	mut w: Writer,
+	rule: String,
+	action: ref Vec[parser_generator::Tok],
+	scope: ref Scope,
+) -> String {
+	let lines = nk_action(action, scope) catch {
+		note(w, rule, error.message())
+		return f"-> {{\n\t// rust: {parser_generator::show(action)}\n}}"
+	}
+	if lines.is_empty() {
+		return "-> { }"
+	}
+	if lines.len() == 1 && !lines[0].contains("\n") && lines[0].bytes.len() < 60 {
+		return f"-> {{ {lines[0]} }}"
+	}
+	return f"-> {{\n\t{lines.join("\n\t")}\n}}"
+}
+
+// The type each binding of `p` holds, where the rule it calls says.
+fn bind_types(w: ref Writer, p: ref parser_generator::ModelPattern, mut scope: Scope) {
+	match p {
+		parser_generator::ModelPattern::RuleCall(b, path, _, _) => {
+			let name = b ?? return
+			let t = call_type(w, path) ?? return
+			scope.types.insert(name.clone(), t)
+		}
+		parser_generator::ModelPattern::Optional(q) => {
+			let (name, t) = bound(w, q) ?? return
+			scope.types.insert(name, f"{t}?")
+		}
+		parser_generator::ModelPattern::Repeat(q) => {
+			let (name, t) = bound(w, q) ?? return
+			scope.types.insert(name, f"Vec[{t}]")
+		}
+		parser_generator::ModelPattern::Plus(q) => {
+			let (name, t) = bound(w, q) ?? return
+			scope.types.insert(name, f"Vec[{t}]")
+		}
+		parser_generator::ModelPattern::Bounded(q, _, _, _) => {
+			let (name, t) = bound(w, q) ?? return
+			scope.types.insert(name, f"Vec[{t}]")
+		}
+		parser_generator::ModelPattern::Bracketed(ps) => bind_all(w, ps, scope),
+		parser_generator::ModelPattern::Braced(ps) => bind_all(w, ps, scope),
+		parser_generator::ModelPattern::Parenthesized(ps) => bind_all(w, ps, scope),
+		parser_generator::ModelPattern::SpanBinding(q, _) => bind_types(w, q, scope),
+		parser_generator::ModelPattern::Group(_, alts) => {
+			for a in alts {
+				for q in a.seq {
+					bind_types(w, q, scope)
+				}
+			}
+		}
+		else => {},
+	}
+}
+
+fn call_type(w: ref Writer, path: ref Vec[parser_generator::Tok]) -> String? {
+	if path.len() != 1 {
+		return null
+	}
+	return match path[0] {
+		parser_generator::Tok::Ident(r) => builtin_type(r) ?? match w.types.get(r) {
+			t => t.clone(),
+			null => null,
+		},
+		else => null,
+	}
+}
+
+fn bound(w: ref Writer, p: ref parser_generator::ModelPattern) -> (String, String)? {
+	return match p {
+		parser_generator::ModelPattern::RuleCall(b, path, _, _) => match b {
+			name => match call_type(w, path) {
+				t => (name.clone(), t),
+				null => null,
+			},
+			null => null,
+		},
+		else => null,
+	}
+}
+
+fn binding(b: String?) -> String {
+	return match b {
+		n => f"{n}:",
+		null => "",
+	}
+}
+
+fn seq_text(mut w: Writer, rule: String, ps: ref Vec[parser_generator::ModelPattern]) -> String {
+	let mut parts: Vec[String] = []
+	for p in ps {
+		parts.push(pattern_text(w, rule, p))
+	}
+	return parts.join(" ")
+}
+
+// A Rust literal of the grammar (a string or a character) as Nikaia's.
+fn pattern_lit(t: ref parser_generator::Tok) -> String {
+	return match t {
+		parser_generator::Tok::Lit(s) => if s.starts_with("'")
+			|| s.starts_with("\"")
+			|| s.starts_with("r") {
+			nk_string(parser_generator::literal_value(s))
+		} else {
+			s.clone()
+		},
+		else => parser_generator::show([t.clone()]),
+	}
+}
+
+pub fn pattern_text(mut w: Writer, rule: String, p: ref parser_generator::ModelPattern) -> String {
+	return match p {
+		parser_generator::ModelPattern::Cut => "=>",
+		parser_generator::ModelPattern::Lit(b, lit) => f"{binding(b)}{pattern_lit(lit)}",
+		parser_generator::ModelPattern::RuleCall(b, path, gs, args) => call_text(
+			w,
+			rule,
+			b,
+			path,
+			gs,
+			args,
+		),
+		parser_generator::ModelPattern::Group(b, alts) => {
+			let mut parts: Vec[String] = []
+			for a in alts {
+				let mut scope = Scope { types: collections::BTreeMap() }
+				for q in a.seq {
+					bind_types(w, q, scope)
+				}
+				let mut s = seq_text(w, rule, a.seq)
+				match a.action {
+					act => s = f"{s} {action_text(w, rule, act, scope)}",
+					null => {},
+				}
+				match a.label {
+					l => s = f"{s} # {nk_string(l)}",
+					null => {},
+				}
+				parts.push(s)
+			}
+			f"{binding(b)}({parts.join(" | ")})"
+		}
+		parser_generator::ModelPattern::Bracketed(ps) => f"\"[\" {seq_text(w, rule, ps)} \"]\"",
+		parser_generator::ModelPattern::Braced(ps) => f"\"{{\" {seq_text(w, rule, ps)} \"}}\"",
+		parser_generator::ModelPattern::Parenthesized(ps) => f"paren({seq_text(w, rule, ps)})",
+		parser_generator::ModelPattern::Optional(q) => f"{pattern_text(w, rule, q)}?",
+		parser_generator::ModelPattern::Repeat(q) => f"{pattern_text(w, rule, q)}*",
+		parser_generator::ModelPattern::Plus(q) => f"{pattern_text(w, rule, q)}+",
+		parser_generator::ModelPattern::Bounded(q, lo, hi, d) => {
+			if d != null {
+				note(w, rule, "a repetition with computed bounds")
+			}
+			let inner = pattern_text(w, rule, q)
+			match hi {
+				m => if m == lo { f"{inner}{{{lo}}}" } else { f"{inner}{{{lo},{m}}}" },
+				null => f"{inner}{{{lo},}}",
+			}
+		}
+		parser_generator::ModelPattern::SpanBinding(q, id) => f"{id}:span({pattern_text(w, rule, q)})",
+		parser_generator::ModelPattern::Recover(b, body, sync_) => {
+			note(w, rule, "`recover`")
+			f"{binding(b)}/* rust: recover */({pattern_text(w, rule, body)}, {pattern_text(w, rule, sync_)})"
+		}
+		parser_generator::ModelPattern::Peek(q, b) => f"{binding(b)}peek({pattern_text(w, rule, q)})",
+		parser_generator::ModelPattern::Not(q) => f"not({pattern_text(w, rule, q)})",
+		parser_generator::ModelPattern::Until(b, q) => f"{binding(b)}until({pattern_text(w, rule, q)})",
+		parser_generator::ModelPattern::Count(b, q) => f"{binding(b)}count({pattern_text(w, rule, q)})",
+		parser_generator::ModelPattern::Fold(_) => {
+			note(w, rule, "`fold`")
+			f"/* rust: {parser_generator::show(parser_generator::pattern_tokens(p))} */"
+		}
+		parser_generator::ModelPattern::LexicalScope(q) => {
+			note(w, rule, "`lex`")
+			f"/* rust: lex */({pattern_text(w, rule, q)})"
+		}
+		parser_generator::ModelPattern::SpacedScope(q) => {
+			note(w, rule, "`spaced`")
+			f"/* rust: spaced */({pattern_text(w, rule, q)})"
+		}
+		parser_generator::ModelPattern::Fail(m) => match m {
+			lit => f"fail({pattern_lit(lit)})",
+			null => "fail",
+		},
+		parser_generator::ModelPattern::Guard(cond, m) => {
+			let scope = Scope { types: collections::BTreeMap() }
+			let c = nk_condition(cond, scope) catch {
+				note(w, rule, error.message())
+				f"/* rust: {parser_generator::show(cond)} */"
+			}
+			match m {
+				msg => f"if({c}, {nk_string(msg)})",
+				null => f"if({c})",
+			}
+		},
+	}
+}
+
+// The extern rules of the Rust grammar that the language has as built-ins
+// or the moved rules renamed.
+fn rule_name(name: String) -> String {
+	if name == "float_end" {
+		return "FLOAT_END"
+	}
+	return name
+}
+
+fn call_text(
+	mut w: Writer,
+	rule: String,
+	b: String?,
+	path: ref Vec[parser_generator::Tok],
+	gs: ref Vec[Vec[parser_generator::Tok]],
+	args: ref Vec[parser_generator::Argument],
+) -> String {
+	let name = rule_name(parser_generator::show(path))
+	if name == "digit1" && args.is_empty() {
+		return f"{binding(b)}digit+"
+	}
+	let mut out = f"{binding(b)}{name}"
+	if !gs.is_empty() {
+		let mut ts: Vec[String] = []
+		for g in gs {
+			let t = nk_type(g) catch {
+				note(w, rule, error.message())
+				parser_generator::show(g)
+			}
+			ts.push(t)
+		}
+		out.push_str(f"[{ts.join(", ")}]")
+	}
+	if args.is_empty() {
+		return out
+	}
+	let mut parts: Vec[String] = []
+	for a in args {
+		match a {
+			parser_generator::Argument::Positional(q) => parts.push(pattern_text(w, rule, q)),
+			parser_generator::Argument::Named(n, q) => parts.push(f"{n} = {pattern_text(w, rule, q)}"),
+			parser_generator::Argument::Value(n, e) => {
+				let scope = Scope { types: collections::BTreeMap() }
+				let v = nk_condition(e, scope) catch {
+					note(w, rule, error.message())
+					f"/* rust: {parser_generator::show(e)} */"
+				}
+				match n {
+					name => parts.push(f"{name} = {v}"),
+					null => parts.push(v),
+				}
+			},
+		}
+	}
+	return f"{out}({parts.join(", ")})"
+}
+
+fn bind_all(w: ref Writer, ps: ref Vec[parser_generator::ModelPattern], mut scope: Scope) {
+	for q in ps {
+		bind_types(w, q, scope)
+	}
+}
+
+// What a built-in of the language yields.
+fn builtin_type(name: String) -> String? {
+	if name == "any" {
+		return "scalar"
+	}
+	if name == "text" || name == "until" {
+		return "String"
+	}
+	return null
+}

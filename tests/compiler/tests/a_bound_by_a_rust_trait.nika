@@ -1,0 +1,88 @@
+// A bound names a described Rust trait (ADR-rust-traits-v1 D5, #4110):
+// `total[T: shapes::Area]` is called with a `Vec[Square]`, `Square`'s own
+// `impl shapes::Area` meets the bound, and `x.area()` in the body is checked
+// against the description: 1 * 1 + 2 * 2.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring `lib`, and a program beside it that
+/// depends on it.
+fn project(tmp: ref fs::Root, lib: String) throws {
+	process::run(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	)
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		lib,
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::run(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+/// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
+fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::run(
+		toolchain(),
+		[command, "src/main.nika"]; dir: f"{tmp.path().to_text()}/app",
+	)
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(
+		tmp,
+		"pub trait Area {\n    fn area(&self) -> f64;\n    fn twice(&self) -> f64 {\n        2.0 * self.area()\n    }\n}\n",
+	)
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Area\"]\nparams = []\n\n[fn.\"shapes::Area::area\"]\npub = true\nsync = true\nsignature = \"(ref self) -> f64\"\nrust = \"fn area(&self) -> f64\"\n\n[fn.\"shapes::Area::twice\"]\npub = true\nsync = true\nsignature = \"(ref self) -> f64\"\nrust = \"fn twice(&self) -> f64\"\ndefault = true\n",
+	)
+	ran(
+		tmp,
+		"run",
+		"nikaia impl",
+		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn total[T: shapes::Area](items: ref Vec[T]) -> f64 {\n\tlet mut sum = 0.0\n\tfor x in items {\n\t\tsum = sum + x.area()\n\t}\n\treturn sum\n}\n\nfn main() throws {\n\tlet mut xs: Vec[Square] = Vec()\n\txs.push(Square { side: 1.0 })\n\txs.push(Square { side: 2.0 })\n\tprintln(total(xs))\n}\n",
+	)
+}

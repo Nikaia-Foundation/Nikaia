@@ -80,12 +80,14 @@ impl EmitState {
 	/// `main`'s parameters in the language below, subjects then options, and
 	/// `passing` how each is handed to the body, `{}` standing for the local.
 	/// `task_view`: the program keeps a view of its tasks (ADR-tasks-view-v1),
-	/// `main` its first.
+	/// `main` its first. `plain`: its allocator counts nothing (ADR-327 D9
+	/// as amended).
 	fn entry_point(
 		ref self,
 		world: ref EmitWorld,
 		concurrent: bool,
 		task_view: bool,
+		plain: bool,
 		channel: ref String,
 		types: ref Vec[String],
 		passing: ref Vec[String],
@@ -132,6 +134,11 @@ impl EmitState {
 		}
 		let returns: String = if never && !fails { " -> ()" } else { "" }
 		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
+		// ADR-327 D9 as amended (#4245): a program on the plain allocator
+		// counts nothing outside its blocks, before `main`'s is in place.
+		if plain {
+			text = f"{text}    nikaia_std::block::count_nothing_outside();\n"
+		}
 		text = f"{text}{runtime_installs(self.own_contracts, concurrent)}"
 		text = f"{text}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{user_code});\n"
 		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
@@ -151,6 +158,11 @@ impl EmitState {
 			} else {
 				f"{body}({passed})"
 			}
+			// **A blocking call lends its thread's queue** (ADR-blocking-calls-v1
+			// D1, #4402): what runs inside one is C's or `std`'s, which touches
+			// no value of the program's tasks; that is the licence's promise,
+			// granted inside `std` so the emitted code has no `unsafe` (ADR-378).
+			text = f"{text}    nikaia_std::rt::exec::licensed_by_main();\n"
 			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}nikaia_std::rt::exec::block_on({run}){closing} }});\n"
 		} else {
 			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}{body}({passed}){closing} }});\n"
@@ -461,15 +473,35 @@ fn runtime_installs(own: ref Ledger, concurrent: bool) -> String {
 
 /// Whether `main` reaches any runtime part, and whether it reaches tasks
 /// (ADR-threads-v3 D9); both where the ledger does not describe `main`.
+/// `counts` is no runtime part: it installs nothing.
 fn main_reaches(own: ref Ledger) -> (bool, bool) {
 	let contract = own.functions.get("main") ?? return (true, true)
+	let mut any = false
 	let mut tasks = false
 	for part in contract.reaches {
 		if part == "tasks" {
 			tasks = true
 		}
+		if part != "counts" {
+			any = true
+		}
 	}
-	return (contract.reaches.len() > 0, tasks)
+	return (any, tasks)
+}
+
+/// **Whether the program counts what its tasks hold outside their blocks**
+/// (ADR-327 D9 as amended, #4244): where `main` can start a child task (an
+/// explicit `admission:` strategy is passed only where one starts) or read
+/// `std::mem::allocations` / `usage`, its `reaches` naming `tasks` or
+/// `counts`; and where the ledger does not describe `main` (fail closed).
+pub fn emit_entry_counts_outside(own: ref Ledger) -> bool {
+	let contract = own.functions.get("main") ?? return true
+	for part in contract.reaches {
+		if part == "tasks" || part == "counts" {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether `process::Exit` may leave `main` (ADR-345 D4): named in its set, or

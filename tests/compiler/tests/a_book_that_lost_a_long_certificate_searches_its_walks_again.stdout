@@ -1,4 +1,3 @@
-fresh: proved
-a line points to a side file: yes
-the side file gone: proved
-written again: each
+fresh: 0, a line points to a side file: true
+the side file gone: 0, written again: each
+--locked: 0

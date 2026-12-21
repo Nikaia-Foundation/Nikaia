@@ -1,0 +1,109 @@
+// An impl of a described Rust trait fixes its associated types
+// (ADR-associated-types-v1 D2, D6, D7, #4114): `type Item = i64` lowers to
+// `type Item = i64;` inside `impl ::shapes::Source for Digits`, and an impl
+// that leaves `Item` out is NK1396. Before #4114 the description's `types`
+// did not reach the checker, so the impl that fixes it was NK1396 instead.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring `lib`, and a program beside it that
+/// depends on it.
+fn project(tmp: ref fs::Root, lib: String) throws {
+	process::run(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	)
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		lib,
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::run(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+/// The lowered Rust's lines that name the impl or its fixed type.
+fn lowered(tmp: ref fs::Root, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::run(
+		toolchain(),
+		["lower", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app",
+	)
+	println(f"--- lowered: exit {out.code}")
+	let rust = process::run("cat", [f"{tmp.path().to_text()}/app/src/main.rs"]).stdout
+	for line in rust.lines() {
+		if line.contains("impl ::shapes::Source") || line.contains("type Item") {
+			println(line.trim())
+		}
+	}
+}
+
+/// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
+fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::run(
+		toolchain(),
+		[command, "src/main.nika"]; dir: f"{tmp.path().to_text()}/app",
+	)
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(
+		tmp,
+		"pub trait Source {\n    type Item;\n    fn first(&self) -> Self::Item;\n}\n",
+	)
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Source\"]\nparams = []\ntypes = [\"Item\"]\n\n[fn.\"shapes::Source::first\"]\npub = true\nsync = true\nsignature = \"(ref self) -> Self.Item\"\nrust = \"fn first(&self) -> Self::Item\"\n",
+	)
+	lowered(
+		tmp,
+		"use shapes\n\nstruct Digits {\n\tn: i64,\n}\n\nimpl shapes::Source for Digits {\n\ttype Item = i64\n\n\tfn first(ref self) -> i64 {\n\t\treturn self.n\n\t}\n}\n\nfn main() throws {\n\tprintln(Digits { n: 7 }.first())\n}\n",
+	)
+	ran(
+		tmp,
+		"check",
+		"Item left out",
+		"use shapes\n\nstruct Digits {\n\tn: i64,\n}\n\nimpl shapes::Source for Digits {\n\tfn first(ref self) -> i64 {\n\t\treturn self.n\n\t}\n}\n\nfn main() throws {\n\tprintln(Digits { n: 7 }.first())\n}\n",
+	)
+}

@@ -446,7 +446,8 @@ fn tr_collect(
 						let mut fits = false
 						match claimed {
 							null => {},
-							rule => fits = tr_on(words, rule.claim, probe, field_names, renew) != null,
+							rule => fits = tr_on(words, rule.claim, probe, field_names, renew)
+								!= null,
 						}
 						if !fits {
 							return TrFound {
@@ -611,8 +612,8 @@ fn tr_item_blocks(item: ref Item) -> Vec[ref Block] {
 	return out
 }
 
-/// Every expression below a block, as `text_tiers::visit_block_mut` meets
-/// them, the walk's own order aside; with `targets`, instead the target of
+/// Every expression below a block, as the tier pass's walk (`tier_walk_block`)
+/// meets them, the walk's own order aside; with `targets`, instead the target of
 /// every assignment below it.
 fn tr_in_block(block: ref Block, targets: bool) -> Vec[ref Expr] {
 	let mut out: Vec[ref Expr] = []
@@ -869,6 +870,20 @@ fn tr_readers_of(
 	return []
 }
 
+/// Whether `func` is one of the print builtins (`println`, `print`,
+/// `eprintln`, `eprint`): each only reads what it is handed, so a field
+/// handed to one is no change of its owner (ADR-369 D2, #3665). A file's
+/// own function of that name is read by `tr_readers_of` instead.
+fn tr_prints(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
+	return match func {
+		Expr::Variable(name, _) => match words.resolve(name) {
+			"println" | "print" | "eprintln" | "eprint" => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// A field read off something other than `self` in a type's own method.
 fn tr_mark_arg(
 	words: ref winnow_grammar::InternerContext,
@@ -940,8 +955,8 @@ pub fn tr_changed_outside(
 							Expr::Field { base, name, .. } => {
 								if !(tr_is_self(base, words) && in_impl)
 									&& !tr_reader(words.resolve(method)) {
-										tr_mark(words, ruled, name, changed)
-									}
+									tr_mark(words, ruled, name, changed)
+								}
 							},
 							else => {},
 						}
@@ -951,8 +966,9 @@ pub fn tr_changed_outside(
 					},
 					Expr::Call { func, args, .. } => {
 						let readers = tr_readers_of(words, items, func)
+						let prints = readers.len() == 0 && tr_prints(words, func)
 						for at in 0..<args.len() {
-							if at < readers.len() && readers[at] {
+							if prints || (at < readers.len() && readers[at]) {
 								continue
 							}
 							tr_mark_arg(words, ruled, in_impl, args[at], changed)
@@ -1036,9 +1052,9 @@ fn tr_rule_reads(
 					if fields.contains(words.resolve(name))
 						&& words.resolve(method) == "len"
 						&& args.len() == 0 {
-							names.insert(words.resolve(name).clone())
-							return
-						}
+						names.insert(words.resolve(name).clone())
+						return
+					}
 				},
 				else => {},
 			}
@@ -1756,24 +1772,24 @@ fn tr_given_elements(
 					&& !mutable
 					&& mut_names.is_empty()
 					&& !changed.contains(element) {
-						let no_rules = TrRuled {
-							fields: collections::BTreeSet(),
-							rules: [],
-							binding: names[0],
-						}
-						let of_element: ref TrRuled = ruled.get(element) ?? no_rules
-						let base = Expr::Variable(names[0], node_id::NodeId::fresh())
-						given = tr_asserts(
-							words,
-							intern,
-							renew,
-							of_element,
-							element,
-							base,
-							Span { start: at.end, end: at.end },
-							true,
-						)
+					let no_rules = TrRuled {
+						fields: collections::BTreeSet(),
+						rules: [],
+						binding: names[0],
 					}
+					let of_element: ref TrRuled = ruled.get(element) ?? no_rules
+					let base = Expr::Variable(names[0], node_id::NodeId::fresh())
+					given = tr_asserts(
+						words,
+						intern,
+						renew,
+						of_element,
+						element,
+						base,
+						Span { start: at.end, end: at.end },
+						true,
+					)
+				}
 				for n in names {
 					seen.lists.remove(words.resolve(n))
 					seen.holders.remove(words.resolve(n))
@@ -1792,25 +1808,25 @@ fn tr_given_elements(
 					&& names.len() == 1
 					&& ruled.contains_key(built)
 					&& !changed.contains(built) {
-						let no_rules = TrRuled {
-							fields: collections::BTreeSet(),
-							rules: [],
-							binding: names[0],
-						}
-						let of_built: ref TrRuled = ruled.get(built) ?? no_rules
-						let base = Expr::Variable(names[0], node_id::NodeId::fresh())
-						given = tr_asserts(
-							words,
-							intern,
-							renew,
-							of_built,
-							built,
-							base,
-							Span { start: at.end, end: at.end },
-							true,
-						)
-						seen.values.insert(words.resolve(names[0]).clone(), built)
+					let no_rules = TrRuled {
+						fields: collections::BTreeSet(),
+						rules: [],
+						binding: names[0],
 					}
+					let of_built: ref TrRuled = ruled.get(built) ?? no_rules
+					let base = Expr::Variable(names[0], node_id::NodeId::fresh())
+					given = tr_asserts(
+						words,
+						intern,
+						renew,
+						of_built,
+						built,
+						base,
+						Span { start: at.end, end: at.end },
+						true,
+					)
+					seen.values.insert(words.resolve(names[0]).clone(), built)
+				}
 			},
 			else => {},
 		}
@@ -2023,25 +2039,25 @@ fn tr_given_in_stmt(
 				&& !mutable
 				&& mut_names.is_empty()
 				&& !changed.contains(element) {
-					let no_rules = TrRuled {
-						fields: collections::BTreeSet(),
-						rules: [],
-						binding: bindings[0],
-					}
-					let of_element: ref TrRuled = ruled.get(element) ?? no_rules
-					let base = Expr::Variable(bindings[0], node_id::NodeId::fresh())
-					let given = tr_asserts(
-						words,
-						intern,
-						renew,
-						of_element,
-						element,
-						base,
-						Span { start: at.start, end: at.start },
-						true,
-					)
-					tr_prepend(given, body)
+				let no_rules = TrRuled {
+					fields: collections::BTreeSet(),
+					rules: [],
+					binding: bindings[0],
 				}
+				let of_element: ref TrRuled = ruled.get(element) ?? no_rules
+				let base = Expr::Variable(bindings[0], node_id::NodeId::fresh())
+				let given = tr_asserts(
+					words,
+					intern,
+					renew,
+					of_element,
+					element,
+					base,
+					Span { start: at.start, end: at.start },
+					true,
+				)
+				tr_prepend(given, body)
+			}
 		},
 		Stmt::While { cond, body } => {
 			tr_given_in_value(words, intern, renew, ruled, changed, elements, own, seen, cond)
@@ -3014,7 +3030,7 @@ fn tr_drop_in_else(
 // --- The in-place walk -------------------------------------------------------
 
 /// **Every expression below a block, changed where it stands** (as
-/// `text_tiers::visit_block_mut` did): the expressions inside one first,
+/// the tier pass's `tier_walk_block` does): the expressions inside one first,
 /// then the job at it (`tr_visit`).
 fn tr_walk_block(
 	mut block: Block,
@@ -3988,7 +4004,8 @@ fn tr_sized_known(
 		Expr::Tuple(_, _) => true,
 		Expr::ListLit { .. } => true,
 		Expr::Index { .. } => true,
-		Expr::Field { base, name, .. } => tr_is_self(base, words) && plain.contains(words.resolve(name)),
+		Expr::Field { base, name, .. } => tr_is_self(base, words)
+			&& plain.contains(words.resolve(name)),
 		Expr::Variable(name, _) => elements.contains(words.resolve(name)),
 		else => false,
 	}
@@ -3996,7 +4013,11 @@ fn tr_sized_known(
 
 /// **An element as written, with no call in it, is handed back as written**
 /// (#3860): reading it after the claims reads what it read before them.
-fn tr_sized_bare(words: ref winnow_grammar::InternerContext, value: ref Expr, exit: ref TrSizedExit) -> bool {
+fn tr_sized_bare(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	exit: ref TrSizedExit,
+) -> bool {
 	if !tr_sized_known(words, value, exit.plain, exit.elements) {
 		return false
 	}
@@ -4016,7 +4037,9 @@ fn tr_sized_handed(
 ) -> Expr {
 	return match value {
 		Expr::LitNull(_) => Expr::LitNull(node_id::NodeId::fresh()),
-		else => if tr_sized_bare(words, value, exit) { renew(value) } else { tr_named(intern, tr_sized_element()) },
+		else => if tr_sized_bare(words, value, exit) { renew(value) } else {
+			tr_named(intern, tr_sized_element())
+		},
 	}
 }
 
@@ -4072,7 +4095,12 @@ fn tr_sized_checks(
 	}
 	// **A value the text does not show an element** - a call's result, a
 	// name bound to one - is `null` or not as it runs.
-	let is_null = tr_binary(BinaryOp::Eq, tr_named(intern, tr_sized_element()), Expr::LitNull(node_id::NodeId::fresh()), at)
+	let is_null = tr_binary(
+		BinaryOp::Eq,
+		tr_named(intern, tr_sized_element()),
+		Expr::LitNull(node_id::NodeId::fresh()),
+		at,
+	)
 	let check = Expr::If {
 		cond: is_null,
 		then_branch: Block { stmts: [tr_claimed(intern, at_zero, ended, at)] },
@@ -4103,7 +4131,10 @@ fn tr_sized_returns(
 				null => out.push(stmt),
 				handed => {
 					out.extend(tr_sized_checks(words, intern, renew, exit, handed, at))
-					out.push(Spanned(Stmt::Return(tr_sized_handed(words, intern, renew, exit, handed)), at))
+					out.push(Spanned(
+						Stmt::Return(tr_sized_handed(words, intern, renew, exit, handed)),
+						at,
+					))
 				},
 			},
 			else => out.push(stmt),
@@ -4191,7 +4222,10 @@ fn tr_sized_leaving(
 	let at = tr_at(spans, id_of(expr), span)
 	let mut stmts = tr_sized_checks(words, intern, renew, exit, value, at)
 	stmts.push(Spanned(
-		Stmt::Expr(Expr::Return(tr_sized_handed(words, intern, renew, exit, value), node_id::NodeId::fresh())),
+		Stmt::Expr(Expr::Return(
+			tr_sized_handed(words, intern, renew, exit, value),
+			node_id::NodeId::fresh(),
+		)),
 		at,
 	))
 	expr = Expr::Block(Block { stmts: stmts }, node_id::NodeId::fresh())

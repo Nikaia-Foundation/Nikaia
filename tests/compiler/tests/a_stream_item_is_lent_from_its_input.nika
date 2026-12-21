@@ -16,7 +16,7 @@ grammar Words {
 fn kept(text: String) -> Vec[Item] throws {
 	let mut kept: Vec[Item] = []
 	for it in Words::items(text) {
-		if it.word.len() > 1 {
+		if it.word.bytes.len() > 1 {
 			kept.push(it.clone())
 		}
 	}

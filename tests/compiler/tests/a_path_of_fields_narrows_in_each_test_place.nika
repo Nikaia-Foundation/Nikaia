@@ -11,7 +11,7 @@ fn early(b: Box) -> i64 {
 fn main() throws {
     let mut b = Box { name: "box", count: 2, inner: Inner { x: 7, tag: "t" } }
     // `&&`
-    if b.name != null && b.name.len() == 3 {
+    if b.name != null && b.name.bytes.len() == 3 {
         println(f"and: {b.name}")
     }
     // `||`
@@ -20,7 +20,7 @@ fn main() throws {
     }
     // `!`
     if !(b.name == null) {
-        println(f"not: {b.name.len()}")
+        println(f"not: {b.name.bytes.len()}")
     }
     // else branch
     if b.inner == null {
@@ -30,7 +30,7 @@ fn main() throws {
     }
     // a path inside a narrowed path
     if b.inner != null && b.inner.tag != null {
-        println(f"deep: {b.inner.tag.len()}")
+        println(f"deep: {b.inner.tag.bytes.len()}")
     }
     // early exit
     println(f"early: {early(b)}")

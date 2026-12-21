@@ -41,13 +41,20 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 /// and closes them in any other**: one word, 0 when open and [`CLOSED`] with
 /// the state in its low byte else, so [`Window::put`] adds it to the piece's
 /// length and one compare tests both. The word is never above `CLOSED | 255`
-/// and a length at most `isize::MAX + 1`, so the sum does not wrap. It
-/// closes a window of less than `2^62` bytes; the room is checked either
-/// way.
+/// and a length at most `isize::MAX + 1`, so the sum does not wrap (on
+/// x86-64; elsewhere it is checked). It closes every window: the word exceeds
+/// the room of any allocation.
 pub struct Gate(AtomicUsize);
 
-/// The bit of a closed [`Gate`]'s word, above the room of any window.
+/// The bit of a closed [`Gate`]'s word, above the room of any window. On
+/// x86-64 `2^62`, above the `2^57` bytes of its address space and low enough
+/// that [`limit`]'s unchecked sum does not wrap; elsewhere the top bit, above
+/// `isize::MAX`, the most an allocation holds, on every pointer width (`2^31`
+/// on a 32-bit target), with [`limit`]'s sum checked.
+#[cfg(target_arch = "x86_64")]
 const CLOSED: usize = 1 << 62;
+#[cfg(not(target_arch = "x86_64"))]
+const CLOSED: usize = 1 << (usize::BITS - 1);
 
 const fn word(state: u8) -> usize {
     match state {
@@ -116,7 +123,8 @@ impl Default for Window {
 /// `n` is a slice's length plus one and the slice lies in that address space,
 /// below `2^57` bytes even with five-level paging; and the word is at most
 /// `CLOSED | 255 = 2^62 + 255`. The sum stays below
-/// `2^63 + 2^57 + 2^62 + 256 < 2^64`. Elsewhere it is checked.
+/// `2^63 + 2^57 + 2^62 + 256 < 2^64`. Elsewhere it is checked, each addition
+/// apart: there the word's bit is the top one.
 #[inline(always)]
 fn limit(cur: *mut u8, n: usize, word: usize) -> Option<usize> {
     #[cfg(target_arch = "x86_64")]
@@ -125,7 +133,7 @@ fn limit(cur: *mut u8, n: usize, word: usize) -> Option<usize> {
     }
     #[cfg(not(target_arch = "x86_64"))]
     {
-        cur.addr().checked_add(n + word)
+        cur.addr().checked_add(n)?.checked_add(word)
     }
 }
 
@@ -150,8 +158,9 @@ impl Window {
     #[inline(always)]
     pub fn put(&self, data: &[u8], newline: bool, gate: &Gate) -> bool {
         let cur = self.cur.get();
-        // `n` is at most `isize::MAX + 1` and the gate's word at most
-        // `CLOSED | 255`: their sum does not wrap.
+        // On x86-64 `n` is at most `isize::MAX + 1` and the gate's word at
+        // most `CLOSED | 255`: their sum does not wrap; elsewhere `limit`
+        // checks it.
         let n = data.len() + usize::from(newline);
         match limit(cur, n, gate.0.load(Ordering::Relaxed)) {
             Some(limit) if limit < self.end.get().addr() => {}

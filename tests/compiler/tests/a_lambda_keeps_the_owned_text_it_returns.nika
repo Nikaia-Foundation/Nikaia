@@ -19,7 +19,7 @@ fn main() throws {
 	println(apply(fn(_s) { "hi" }, g))
 	println(apply(fn(s) { f"{s.trim()}!" }, g))
 	println(apply(fn(s) {
-		if s.len() > 100 {
+		if s.bytes.len() > 100 {
 			return "long"
 		}
 		s.trim().clone()

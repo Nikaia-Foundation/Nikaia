@@ -274,7 +274,7 @@ pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_,
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || argument_named((touch.parameter).as_deref(), &parameters, if lock { &call.bindings } else { &call.literals }));
-        reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: !lock && touch.parameter.is_some() && named.is_none(), named, write: touch.write, how: if touch.line { String::from("line") } else { String::from("") } });
+        reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: !lock && touch.parameter.is_some() && named.is_none(), named, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) });
     }
     named_by.push(key);
     None

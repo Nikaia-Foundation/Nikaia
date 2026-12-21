@@ -138,7 +138,9 @@ pub struct CheckFacts {
 	pub races: Vec[CheckRace],
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
-	/// `"<start>:<type>:<field>"`, as `comptime_values` has it.
+	/// `"<start>:<type>:<field>"`, as `comptime_values` has it; and one inside
+	/// a copy of a function with a `comptime` parameter (#4105), once per copy:
+	/// by `"<start>:<suffix>"`.
 	pub turn_comptime_values: collections::BTreeMap[String, (String, String)],
 	/// The wire name of each field a `members[S](..; name: f)` reads, `null`
 	/// for one it leaves unread (ADR-grammar-typed-read-v2 D4): by
@@ -165,6 +167,16 @@ pub struct CheckFacts {
 	/// The copy's suffix each call of such a function goes to, keyed by the
 	/// callee's node.
 	pub value_copy_calls: collections::BTreeMap[i64, String],
+	/// **What each `comptime` parameter of a copy came to** (ADR-333 D3,
+	/// #4105), as `value_copies` keys it: the walk of the copy binds the
+	/// parameter to it, so a `comptime` in the body may read it.
+	pub value_copy_built: collections::BTreeMap[(String, String), collections::BTreeMap[String, BuildValue]],
+	/// **The copy a call made inside a copy goes to** (#4105), by
+	/// `"<callee's node>:<caller's suffix>"`: its value may be the caller's.
+	pub value_copy_calls_in: collections::BTreeMap[String, String],
+	/// **A `comptime` read where a use asks a type, inside a copy** (#4105):
+	/// `comptime_uses` by `"<node>:<suffix>"`.
+	pub copy_comptime_uses: collections::BTreeMap[String, String],
 	/// **The kind of each type a copy is made for, or a path names**
 	/// (ADR-type-kinds-v1 D3): `Vec[i64]` is `List`, keyed by the type as written.
 	pub type_kinds: collections::BTreeMap[String, String],
@@ -1319,6 +1331,11 @@ pub struct CheckFacts {
 	/// The bindings (`CheckLocal::id`) a `let mut` of a giving cut made: the
 	/// text in them sits in the whole source's buffer (ADR-text-representation-v2 D32).
 	pub given_names: collections::BTreeSet[i64],
+	/// The bindings (`CheckLocal::id`) a `let` of a cut of a lent `Bytes`
+	/// made: the name is a view of the run, as the cut passed directly is,
+	/// and a cut of it kept is copied, since nothing owns it to count
+	/// (ADR-views-v5 D23, D35, #4144).
+	pub lent_cut_names: collections::BTreeSet[i64],
 	/// **The uses of a given name where its text leaves** (returned, pushed,
 	/// stored in a place, the body's last value): the emitter shrinks the
 	/// buffer there when the text fills less than half of it
@@ -1575,6 +1592,9 @@ impl CheckFacts {
 			field_copies: collections::BTreeMap(),
 			value_copies: collections::BTreeMap(),
 			value_copy_calls: collections::BTreeMap(),
+			value_copy_built: collections::BTreeMap(),
+			value_copy_calls_in: collections::BTreeMap(),
+			copy_comptime_uses: collections::BTreeMap(),
 			type_kinds: collections::BTreeMap(),
 			type_parts: collections::BTreeMap(),
 			type_fields: collections::BTreeMap(),
@@ -1936,6 +1956,7 @@ impl CheckFacts {
 			grown_views: collections::BTreeSet(),
 			cut_gives: collections::BTreeSet(),
 			given_names: collections::BTreeSet(),
+			lent_cut_names: collections::BTreeSet(),
 			shrunk_leaves: collections::BTreeSet(),
 			pushed_cuts: collections::BTreeSet(),
 			text_scalars: collections::BTreeSet(),

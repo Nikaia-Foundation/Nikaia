@@ -119,6 +119,72 @@ pub struct ProofsBook {
 	/// its record names them, and a book that answers one since lowers the
 	/// file again ([`proofs_keep_recorded`]).
 	pub missed: collections::BTreeSet[String],
+	/// **The book a worker reads beneath its own** (#4173): the entries,
+	/// invariants and traces of the book it was made from
+	/// ([`proofs_book_for_worker`]), held once for every item of a parallel
+	/// pass, not copied per item. `entries`, `invariants` and `traces` hold
+	/// only what the worker found, and every read looks there first; the
+	/// build's own book has an empty one.
+	pub beneath: Shared[ProofsShelf],
+	/// The keys of `beneath` whose entry this book removed: they read as
+	/// missing.
+	pub dropped: collections::BTreeSet[String],
+}
+
+/// **The answers a worker's book reads beneath its own** (#4173).
+pub struct ProofsShelf {
+	pub entries: collections::BTreeMap[String, ProofsEntry],
+	pub invariants: collections::BTreeMap[String, String],
+	pub traces: collections::BTreeSet[String],
+}
+
+/// A shelf with nothing on it.
+fn proofs_shelf_empty() -> ProofsShelf {
+	return ProofsShelf {
+		entries: collections::BTreeMap(),
+		invariants: collections::BTreeMap(),
+		traces: collections::BTreeSet(),
+	}
+}
+
+/// **The entry `book` holds for `key`**, its own or the one beneath it.
+fn proofs_book_entry(book: ref ProofsBook, key: ref String) -> ProofsEntry? {
+	let own = book.entries.get(key)
+	if own != null || book.dropped.contains(key) {
+		return own?.clone()
+	}
+	return book.beneath.entries.get(key)?.clone()
+}
+
+/// Whether `book` holds an entry for `key`, its own or beneath it.
+fn proofs_book_holds(book: ref ProofsBook, key: ref String) -> bool {
+	if book.entries.contains_key(key) {
+		return true
+	}
+	return !book.dropped.contains(key) && book.beneath.entries.contains_key(key)
+}
+
+/// Whether the entry `book` holds for `key` is `entry`.
+fn proofs_book_holds_entry(book: ref ProofsBook, key: ref String, entry: ref ProofsEntry) -> bool {
+	let own = book.entries.get(key)
+	if own != null {
+		return (own ?? return false) == entry
+	}
+	if book.dropped.contains(key) {
+		return false
+	}
+	let under = book.beneath.entries.get(key) ?? return false
+	return under == entry
+}
+
+/// Whether `book` holds an invariant at `place`, its own or beneath it.
+fn proofs_book_holds_invariant(book: ref ProofsBook, place: ref String) -> bool {
+	return book.invariants.contains_key(place) || book.beneath.invariants.contains_key(place)
+}
+
+/// Whether `book` holds the trace `trace`, its own or beneath it.
+fn proofs_book_holds_trace(book: ref ProofsBook, trace: ref String) -> bool {
+	return book.traces.contains(trace) || book.beneath.traces.contains(trace)
 }
 
 /// A book with nothing in it, and no project.
@@ -136,6 +202,8 @@ pub fn proofs_book_empty() -> ProofsBook {
 		traced: collections::BTreeSet(),
 		search_unproved: false,
 		missed: collections::BTreeSet(),
+		beneath: Shared(proofs_shelf_empty()),
+		dropped: collections::BTreeSet(),
 	}
 }
 
@@ -432,8 +500,7 @@ fn proofs_write_all(
 fn proofs_known(mut t: ProofsThread, written: ref String, mark: bool) -> (ProofsAsked, String)? {
 	let held = t.known.get(written) ?? return null
 	let mut book = t.book ?? return null
-	let entry = book.entries.get(held.key) ?? return null
-	if entry != held.entry {
+	if !proofs_book_holds_entry(book, held.key, held.entry) {
 		return null
 	}
 	if mark {
@@ -518,7 +585,7 @@ pub fn proofs_walked(mut t: ProofsThread, texts: ref Vec[String], how: i64) -> b
 /// no book is open the first walk is the only one.
 fn proofs_nothing_held(t: ref ProofsThread) -> bool {
 	let book = t.book ?? return false
-	return !book.locked && book.traces.is_empty()
+	return !book.locked && book.traces.is_empty() && book.beneath.traces.is_empty()
 }
 
 /// **A walk's trace starts afresh** (D19 as amended on 2026-11-30).
@@ -572,7 +639,7 @@ fn proofs_trace_adopted(mut t: ProofsThread, texts: ref Vec[String]) -> bool {
 	{
 		let mut book = t.book ?? return true
 		let held = trace != null
-			&& (book.traces.contains(trace ?? "") || book.traced.contains(trace ?? ""))
+			&& (proofs_book_holds_trace(book, trace ?? "") || book.traced.contains(trace ?? ""))
 		adopted = trace == null || (held && (!book.search_unproved || missing == 0))
 		if !adopted && !book.locked {
 			return false
@@ -621,8 +688,7 @@ fn proofs_trail_proved(mut t: ProofsThread) {
 				ProofsEntry::Proved(_) | ProofsEntry::ProvedLog(_) => {}
 				else => continue,
 			}
-			let entry = book.entries.get(held.key) ?? continue
-			if entry != held.entry {
+			if !proofs_book_holds_entry(book, held.key, held.entry) {
 				continue
 			}
 			keys.push(held.key.clone())
@@ -649,11 +715,7 @@ pub fn proofs_keep_written(mut t: ProofsThread, texts: ref Vec[String]) -> bool 
 				missing += 1
 				continue
 			}
-			let entry = book.entries.get(held.key) ?? {
-				missing += 1
-				continue
-			}
-			if entry != held.entry {
+			if !proofs_book_holds_entry(book, held.key, held.entry) {
 				missing += 1
 				continue
 			}
@@ -718,7 +780,7 @@ fn proofs_unrecorded(mut t: ProofsThread, written: ref String, walk: bool) -> bo
 	let mut locked = false
 	{
 		let book = t.book ?? return false
-		if book.entries.get(key) != null {
+		if proofs_book_holds(book, key) {
 			return false
 		}
 		locked = book.locked
@@ -805,7 +867,7 @@ fn proofs_ask_normal(
 			book.asked.insert(key.clone())
 		}
 		locked = book.locked
-		recorded = book.entries.get(key)?.clone()
+		recorded = proofs_book_entry(book, key)
 	}
 	if recorded != null {
 		// The book's entry is checked (D20), whatever this thread found of
@@ -830,6 +892,21 @@ fn proofs_ask_normal(
 				ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
 				else => {}
 			}
+		}
+	}
+	{
+		// The cheap tier first (ADR-prover-graph-v1 D6 as amended, #4428),
+		// in the walk with the book alone and in the searching one alike:
+		// what it decides is decided again on every walk, so it is no miss,
+		// is not searched, writes no entry and is not in the walk's trace;
+		// only what it leaves is looked up in the trace or searched.
+		let cheap = proofs_cheap(t, normal, key)
+		if cheap != null {
+			if walk {
+				t.trail.remove(written)
+			}
+			logic::sv_count("book.cheap")
+			return cheap ?? ProofsAsked::Unknown
 		}
 	}
 	if recorded == null {
@@ -862,9 +939,40 @@ fn proofs_ask_normal(
 	book.searched_at.insert(place)
 	if entry != null {
 		book.entries.insert(key.clone(), entry)
+		book.dropped.remove(key)
 	} else {
 		book.entries.remove(key)
+		if book.beneath.entries.contains_key(key) {
+			book.dropped.insert(key.clone())
 	}
+	}
+	return found.asked
+}
+
+/// **The cheap tier's answer to a question the book holds no entry for**,
+/// asked before any search (ADR-prover-graph-v1 D6): Fourier-Motzkin and the
+/// fast paths run whether a book is open or not, only the engine's search is
+/// gated by the book. Its decision is kept on this thread, not written into
+/// the book, which a walk reads only; none where it does not decide. It is
+/// kept apart from what a search found (`cheap ` before the key), so the
+/// answer depends on the question alone (D7), never on what this thread
+/// searched before.
+fn proofs_cheap(
+	mut t: ProofsThread,
+	normal: ref logic::LgNormal,
+	key: String,
+) -> ProofsAsked? {
+	let apart = f"cheap {key}"
+	let again = proofs_answered(t, normal, apart)
+	if again != null {
+		return again
+	}
+	let found = proofs_solved(normal, true)
+	match found.asked {
+		ProofsAsked::Unknown => return null
+		else => {}
+	}
+	proofs_remember(t, apart, found.asked, found.entry)
 	return found.asked
 }
 
@@ -1230,7 +1338,20 @@ fn proofs_entry_text(entry: ref ProofsEntry) -> (String, String) {
 /// from the empty clause (ADR-270 D19 as amended, #2939) and checked through
 /// its text, as a later build reads it.
 fn proofs_solve(normal: ref logic::LgNormal) -> ProofsSearch {
-	let answer = match logic::sv_ask(normal.arena, normal.facts, normal.goal, logic::lg_budget()) {
+	return proofs_solved(normal, false)
+}
+
+/// [`proofs_solve`] of the cheap tier alone (ADR-prover-graph-v1 D6,
+/// `sv_ask_cheap`: Fourier-Motzkin, then the engine's fast paths) where
+/// `cheap`, its answer checked as the solvers' is.
+fn proofs_solved(normal: ref logic::LgNormal, cheap: bool) -> ProofsSearch {
+	let budget = logic::lg_budget()
+	let driven = if cheap {
+		logic::sv_ask_cheap(normal.arena, normal.facts, normal.goal, budget)
+	} else {
+		logic::sv_ask(normal.arena, normal.facts, normal.goal, budget)
+	}
+	let answer = match driven {
 		logic::SvDriven::Answer(answer) => answer,
 		logic::SvDriven::Proved(_, steps) => {
 			let trimmed = logic::sv_log_trimmed(normal.arena, normal.facts, normal.goal, steps)
@@ -1296,6 +1417,16 @@ pub fn proofs_invariants_here(t: ref ProofsThread) -> collections::BTreeMap[i64,
 	let path = t.at.file ?? return out
 	let book = t.book ?? return out
 	let file = f"{proofs_file_of(book, path)}:"
+	// Those beneath first: the book's own invariant at a place is the one
+	// it reads.
+	for (place, parts) in book.beneath.invariants.iter() {
+		if book.invariants.contains_key(place) {
+			continue
+		}
+		let rest = place.strip_prefix(file) ?? continue
+		let at = proofs_byte_of(rest, t.at.source) ?? continue
+		out.insert(at, parts.clone())
+	}
 	for (place, parts) in book.invariants.iter() {
 		let rest = place.strip_prefix(file) ?? continue
 		let at = proofs_byte_of(rest, t.at.source) ?? continue
@@ -1343,6 +1474,15 @@ pub fn proofs_rules_here(t: ref ProofsThread) -> collections::BTreeMap[String, S
 		return out
 	}
 	let file = f"{proofs_file_of(book, path)}:"
+	for (place, parts) in book.beneath.invariants.iter() {
+		if book.invariants.contains_key(place) {
+			continue
+		}
+		let rest = place.strip_prefix(file) ?? continue
+		if rest.contains("/rules/") {
+			out.insert(rest.clone(), parts.clone())
+		}
+	}
 	for (place, parts) in book.invariants.iter() {
 		let rest = place.strip_prefix(file) ?? continue
 		if rest.contains("/rules/") {
@@ -1428,17 +1568,17 @@ pub fn proofs_recorded(t: ref ProofsThread) -> String {
 	let book = t.book ?? return out
 	out.push_str("r 2\n")
 	for key in book.asked.iter() {
-		if book.entries.contains_key(key) {
+		if proofs_book_holds(book, key) {
 			out.push_str(f"a {key}\n")
 		}
 	}
 	for key in book.missed.iter() {
-		if !book.entries.contains_key(key) {
+		if !proofs_book_holds(book, key) {
 			out.push_str(f"m {key}\n")
 		}
 	}
 	for place in book.used.iter() {
-		if book.invariants.contains_key(place) {
+		if proofs_book_holds_invariant(book, place) {
 			out.push_str(f"u {place}\n")
 		}
 	}
@@ -1470,7 +1610,7 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
 		}
 		let missed = line.strip_prefix("m ")
 		if missed != null {
-			if book.entries.contains_key(missed ?? "") {
+			if proofs_book_holds(book, missed ?? "") {
 				return false
 			}
 			continue
@@ -1478,7 +1618,7 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
 		let trace = line.strip_prefix("t ")
 		if trace != null {
 			let held = trace ?? ""
-			if !book.traces.contains(held) {
+			if !proofs_book_holds_trace(book, held) {
 				return false
 			}
 			traced.push(held.clone())
@@ -1487,14 +1627,14 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
 		let key = line.strip_prefix("a ")
 		if key != null {
 			let held = key ?? ""
-			if !book.entries.contains_key(held) {
+			if !proofs_book_holds(book, held) {
 				return false
 			}
 			asked.push(held.clone())
 			continue
 		}
 		let place = line.strip_prefix("u ") ?? return false
-		if !book.invariants.contains_key(place) {
+		if !proofs_book_holds_invariant(book, place) {
 			return false
 		}
 		used.push(place.clone())
@@ -1516,48 +1656,81 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: ref String) -> bool {
 
 /// **The book a worker thread asks from** (ADR-270 D4): every recorded
 /// answer and invariant to read, nothing asked or searched yet, so that
-/// [`proofs_book_merge`] adds only what the worker did.
+/// [`proofs_book_merge`] adds only what the worker did. What it reads is
+/// copied once, onto the shelf beneath it (#4173): a copy of this book
+/// made for each item of a parallel pass shares that shelf, and its own
+/// entries, invariants and traces start empty.
 pub fn proofs_book_for_worker(book: ref ProofsBook) -> ProofsBook {
+	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
+	for (key, entry) in book.beneath.entries.iter() {
+		if !book.dropped.contains(key) && !book.entries.contains_key(key) {
+			entries.insert(key.clone(), entry.clone())
+		}
+	}
+	let mut invariants: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (place, parts) in book.beneath.invariants.iter() {
+		if !book.invariants.contains_key(place) {
+			invariants.insert(place.clone(), parts.clone())
+		}
+	}
+	let mut traces = book.beneath.traces.clone()
+	if entries.is_empty() && invariants.is_empty() && traces.is_empty() {
+		// The build's own book: nothing beneath it.
+		entries = book.entries.clone()
+		invariants = book.invariants.clone()
+		traces = book.traces.clone()
+	} else {
+		for (key, entry) in book.entries.iter() {
+			entries.insert(key.clone(), entry.clone())
+		}
+		for (place, parts) in book.invariants.iter() {
+			invariants.insert(place.clone(), parts.clone())
+		}
+		for trace in book.traces.iter() {
+			traces.insert(trace.clone())
+		}
+	}
 	return ProofsBook {
-		entries: book.entries.clone(),
+		entries: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
 		searched: 0,
 		searched_at: collections::BTreeSet(),
-		invariants: book.invariants.clone(),
+		invariants: collections::BTreeMap(),
 		used: collections::BTreeSet(),
 		root: book.root?.clone(),
 		locked: book.locked,
-		traces: book.traces.clone(),
+		traces: collections::BTreeSet(),
 		traced: collections::BTreeSet(),
 		search_unproved: book.search_unproved,
 		missed: collections::BTreeSet(),
+		beneath: Shared(ProofsShelf { entries: entries, invariants: invariants, traces: traces }),
+		dropped: collections::BTreeSet(),
 	}
 }
 
-/// **A worker's book cut to what it found beyond `from`**, the book it was
-/// copied from (#2931): the entries and invariants `from` holds are the
-/// copy's, and [`proofs_book_merge`] adds none of them, so a part kept until
-/// every item is done holds only what is new, not a whole copy each. An
-/// invariant the worker wrote anew at a place `from` holds is new (the rules
-/// a type's searches kept, ADR-369 D4 as amended on 2026-12-16), and replaces
-/// the one read.
-pub fn proofs_book_found(mut part: ProofsBook, from: ref ProofsBook) {
+/// **A worker's book cut to what it found beyond the shelf beneath it**
+/// (#2931, #4173): an entry the shelf holds is the build's book's too, and
+/// [`proofs_book_merge`] adds none of them, so a part kept until every item
+/// is done holds only what is new. An invariant the worker wrote anew at a
+/// place the shelf holds is new (the rules a type's searches kept, ADR-369
+/// D4 as amended on 2026-12-16), and replaces the one read. Only the
+/// part's own entries and invariants are walked, not the shelf.
+pub fn proofs_book_found(mut part: ProofsBook) {
 	let mut entries: collections::BTreeMap[String, ProofsEntry] = collections::BTreeMap()
 	for (key, entry) in part.entries.iter() {
-		if !from.entries.contains_key(key) {
+		if !part.beneath.entries.contains_key(key) {
 			entries.insert(key.clone(), entry.clone())
 		}
 	}
 	part.entries = entries
 	let mut invariants: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for (place, parts) in part.invariants.iter() {
-		let held = from.invariants.get(place)
+		let held = part.beneath.invariants.get(place)
 		if held == null || (held ?? "") != parts {
 			invariants.insert(place.clone(), parts.clone())
 		}
 	}
 	part.invariants = invariants
-	part.traces = collections::BTreeSet()
 }
 
 /// **What a worker's book adds to the book it was copied from**: the
@@ -1566,7 +1739,7 @@ pub fn proofs_book_found(mut part: ProofsBook, from: ref ProofsBook) {
 /// every question it asks belongs in the build's book all the same (D4).
 pub fn proofs_book_merge(mut into: ProofsBook, part: ref ProofsBook) {
 	for (key, entry) in part.entries.iter() {
-		if !into.entries.contains_key(key) {
+		if !proofs_book_holds(into, key) {
 			into.entries.insert(key.clone(), entry.clone())
 		}
 	}

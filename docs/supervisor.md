@@ -880,6 +880,11 @@ own driver run:
   (indexes, divisors, overflow, relations between values, summaries), the
   ledger's facts. The lane owns the solver and the prover alike (owner,
   2026-11-22).
+* **EUF lane, `docs/briefs/euf/`** (owner, 2026-12-20): the issues labelled
+  `euf`: the solver's uninterpreted functions by an e-graph and its arrays by
+  read-over-write and extensionality lemmas (ADR-270 D13), in their own files
+  (`sv_egraph*`). Pinned like the solver lane; LIA, PB and SAT stay the
+  solver lane's.
 * **Prover lane, `docs/briefs/prover/`** (owner, 2026-12-18): the issues
   labelled `prover`: the bounds walk behind `--bounds` and how its facts are
   gathered, kept and reach a site (the phase structure of #4012, its
@@ -955,11 +960,20 @@ own driver run:
   and Kani on the `unsafe` crates (`unsafe_kani` in `stage.yml`); taken from
   the safety lane. Kani is pinned at its newest release (0.68.0 on
   2026-12-18).
+* **WebAssembly lane, `docs/briefs/wasm/`** (owner, 2026-12-19): the issues
+  labelled `wasm`: a `wasm32-unknown` library a browser page calls (#111),
+  starting with the VCF checker (`std` on wasm32, the refusal `NK1404`, the
+  panic contract, `<package>.wasm` with its `.js` and `.d.ts`), its steps in
+  the order of their `Needs`.
 * **Regex lane, `docs/briefs/regex/`** (owner, 2026-12-18): the issues
   labelled `regex`: `std::regex` as ADR-regex-v2 builds it (the steps of
   #673) and the specialisation it rests on (ADR-specialization-1, #906 and
   its split). First usable (`from:`, `regex::compile` on `regex::Dynamic`),
   then the engines, each counted against the crate (`benches/regex/`).
+* **Bit-vector lane, `docs/briefs/bv/`** (solver lane, 2026-12-20): the
+  issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
+  D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
+  solver file is its own small commit, announced to the solver lane first.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

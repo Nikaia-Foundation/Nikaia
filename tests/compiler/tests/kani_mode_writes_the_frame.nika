@@ -1,0 +1,59 @@
+// **Kani mode writes the frame of a function that writes through its
+// parameter** (#4121, ADR-proof-kani-v1 D3): `pairs` pushes onto the
+// program's `Vec` it is lent, within the room its caller proved; with
+// `--kani` its contract names what it may write as `kani::modifies`, the
+// list and its buffer up to its room, and its harness checks it by
+// `kani::proof_for_contract`, leaving the lent list undropped (its free
+// asks the block by the address). `nikaia test --kani` verifies `pairs`
+// itself, here.
+use std::env
+use std::fs
+use std::process
+
+fn pairs(mut out: Vec[u8], k: i64) {
+	let mut i = 0
+	while i < k {
+		out.push(1)
+		out.push(2)
+		i += 1
+	}
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let mut out: Vec[u8] = Vec(capacity: 6)
+	pairs(out, 3)
+	println(f"{out.len()} {out[5]}")
+	let tmp = fs::scratch()
+	let source = "fn pairs(mut out: Vec[u8], k: i64) {\n\tlet mut i = 0\n\twhile i < k {\n\t\tout.push(1)\n\t\tout.push(2)\n\t\ti += 1\n\t}\n}\n\nfn main() throws {\n\tlet mut out: Vec[u8] = Vec(capacity: 6)\n\tpairs(out, 3)\n\tprintln(f\"{out.len()} {out[5]}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::run(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
+	)
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	let rust = fs::read_to_string("p.rs", tmp)
+	let mut in_harness = false
+	for line in rust.lines() {
+		if line == "#[cfg(kani)]" {
+			in_harness = true
+		}
+		if in_harness
+			|| line.starts_with("#[cfg_attr(kani, kani::")
+			|| line.starts_with("// no harness:") {
+			println(line)
+		}
+		if in_harness && line == "}" {
+			in_harness = false
+		}
+	}
+}

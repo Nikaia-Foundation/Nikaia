@@ -67,6 +67,7 @@ fn sv_trim_scan(query: ref SvQuery, log: ref SvSteps) -> SvTrimScan? {
 			SvStep::Farkas(lits, _, _, _) => lits.len() == 0,
 			SvStep::BigFarkas(lits, _, _, _) => lits.len() == 0,
 			SvStep::XorClause(lits, _) => lits.len() == 0,
+			SvStep::EufClause(lits) => lits.len() == 0,
 			SvStep::Split(_, _) => {
 				atoms += 2
 				false
@@ -296,6 +297,7 @@ fn sv_trim_mark(
 		// Its check reads every clause alive at it, which a trim cannot
 		// keep apart (ADR-solver-proof-rules-v1 D3): the log stays whole.
 		SvStep::Substitute(_, _) => return false,
+		SvStep::EufClause(lits) => return sv_trim_mark_lits(lits, atom_need),
 		else => {},
 	}
 	return true
@@ -412,6 +414,7 @@ fn sv_trim_renamed(
 			odd,
 			ids.iter().map(fn(h) { entry_of[h as i64] }).collect(),
 		),
+		SvStep::EufClause(lits) => SvStep::EufClause(sv_trim_lits(lits, atom_of)),
 		else => step.clone(),
 	}
 }

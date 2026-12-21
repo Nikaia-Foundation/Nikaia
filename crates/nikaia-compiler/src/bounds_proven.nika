@@ -47,7 +47,27 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "7.0"
+pub comptime WALK_VERSION: ref String = "10.5"
+
+/// **A kept walk's record, marked with the walker that asked it** (#4401,
+/// D19): the line `v x.y` before what the book was asked. A kept walk is
+/// keyed by `x` alone, and a walker of another `y` asks other questions: a
+/// build that writes the book reads the record only where this walker made
+/// it ([`bounds_walk_record_ours`]).
+pub fn bounds_walk_recorded(recorded: String) -> String {
+	return f"v {WALK_VERSION}\n{recorded}"
+}
+
+/// **The questions a kept walk asked, where this walker asked them**
+/// (#4401): its record ([`bounds_walk_recorded`]) without the walker's
+/// line, or `null` where another `x.y`, or none, is named. Marking a
+/// record of another walker asked would leave unmarked the entries this
+/// walker asks, and the book written would drop them, so a `--locked`
+/// build that walks afresh finds no entry for them.
+pub fn bounds_walk_record_ours(recorded: String) -> String? {
+	let rest = recorded.strip_prefix(f"v {WALK_VERSION}\n") ?? return null
+	return rest.clone()
+}
 
 /// **What the walks proved** over one file: index nodes, arithmetic
 /// operators (by the byte their operator starts at), the values asked
@@ -71,7 +91,7 @@ pub struct BoundsAllProven {
 	pub gates: collections::BTreeMap[String, String],
 	/// **What this file's calls proved of the other files' candidates**
 	/// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name: the
-	/// claims every call proved, for `derived_taken`.
+	/// claims every call proved, for `derived_standing`.
 	pub across: collections::BTreeMap[String, Vec[String]],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
@@ -94,7 +114,7 @@ pub struct BoundsAllProven {
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
 /// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11):
 /// `foreign` their candidates, asked at this file's calls, and `taken` what
-/// their calls proved of this file's (`derived_taken`, #1402). `found`,
+/// their calls proved of this file's (`derived_standing`, #1402, #4043). `found`,
 /// where `handed`, is what [`bounds_found`] found of this file before any
 /// file of the package was proved, taken instead of walking it again;
 /// `returned` is what the other files' functions are found to return
@@ -116,7 +136,7 @@ pub fn bounds_proven(
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
-	file: ref String,
+	file: String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
@@ -190,7 +210,7 @@ pub fn bounds_proven(
 	if !run.seen.is_empty() {
 		keep("", 0, run.seen, BP_RULES_KEEP)
 	}
-	bp_work_log(file, run.work)
+	bp_work_log(file, run.work, opened)
 	return run.out
 }
 
@@ -222,7 +242,7 @@ fn bp_proven_run(
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
-	file: ref String,
+	file: String,
 	seeds: ref collections::BTreeMap[String, String],
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
@@ -274,6 +294,20 @@ fn bp_proven_run(
 		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
 		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
 	}
+	// **Opened, a walk only where a body can rest on an opened field**
+	// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-20, #4221): a row
+	// of `bp_opened` is the rules of a type a body takes as `self` or as a
+	// parameter; a file with no such body keeps what the first walk found.
+	if opened && !bp_opened_reached(program, words, context.around.rules_open) {
+		let none = BpWork { walks: 0, asks: 0, worst: "-", most: 0 }
+		return BpProvenRun { out: out, seen: [], unseeded: false, work: none }
+	}
+	// **The opened walk's rules, kept in the book under a phase of its
+	// own** (ADR-369 D4, ADR-prover-found-facts-v1 D3 as amended on
+	// 2026-12-20, #4221), apart from the first walk's.
+	if opened {
+		context.around.rule_phase = "opened-found"
+	}
 	// **The list fields' bounds and what each function returns, found
 	// program-wide** (ADR-prover-found-facts-v1 D2, D4): `tools/bounds_walk.nika`,
 	// kept in the book as a body's walk is; handed where the package's
@@ -286,7 +320,7 @@ fn bp_proven_run(
 	} else {
 		bp_pre_walks(context, program, words, ask_in, keep)
 	}
-	context.around.rule_phase = "proven"
+	context.around.rule_phase = if opened { "opened-proven" } else { "proven" }
 	bp_returned(context, returned)
 	let mut bodies: Vec[ref Spanned[Item]] = []
 	// The type whose `impl` holds each body, `""` for a free function.
@@ -318,7 +352,7 @@ fn bp_proven_run(
 	for k in order {
 		let item = bodies[k]
 		match item.node {
-			Item::Fn { name, args, body, .. } => {
+			Item::Fn { name, args, config, body, .. } => {
 				for at in basic_indices(body, words) {
 					out.indices.insert(at)
 				}
@@ -330,7 +364,7 @@ fn bp_proven_run(
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
-					args,
+					walked_params(args, config),
 					body,
 					bp_names(counters, words),
 					context,
@@ -576,7 +610,7 @@ pub fn bounds_found_text(found: ref BoundsFound) -> String {
 
 /// What [`bounds_found_text`] wrote, read back; `null` where `text` is not
 /// one.
-pub fn bounds_found_of_text(text: ref String) -> BoundsFound? {
+pub fn bounds_found_of_text(text: String) -> BoundsFound? {
 	let mut out = BoundsFound {
 		field_bounds: collections::BTreeMap(),
 		returning: collections::BTreeSet(),
@@ -717,7 +751,7 @@ fn bf_bound(bound: i64?) -> String {
 }
 
 /// A word [`bf_bound`] wrote, read back.
-fn bf_unbound(word: ref String) -> i64? {
+fn bf_unbound(word: String) -> i64? {
 	if word == "-" {
 		return null
 	}
@@ -725,7 +759,7 @@ fn bf_unbound(word: ref String) -> i64? {
 }
 
 /// One line: `tag` and the numbers of `set`.
-fn bf_numbers(mut out: String, tag: ref String, set: ref collections::BTreeSet[i64]) {
+fn bf_numbers(mut out: String, tag: String, set: ref collections::BTreeSet[i64]) {
 	out.push_str(tag)
 	for n in set {
 		out.push_str(f" {n}")
@@ -734,7 +768,7 @@ fn bf_numbers(mut out: String, tag: ref String, set: ref collections::BTreeSet[i
 }
 
 /// One line: `tag` and the words of `list`, in order.
-fn bf_list(mut out: String, tag: ref String, list: ref Vec[String]) {
+fn bf_list(mut out: String, tag: String, list: ref Vec[String]) {
 	out.push_str(tag)
 	for word in list {
 		out.push_str(f" {bf_word(word)}")
@@ -743,7 +777,7 @@ fn bf_list(mut out: String, tag: ref String, list: ref Vec[String]) {
 }
 
 /// One line: `tag` and the words of `set`.
-fn bf_set(mut out: String, tag: ref String, set: ref collections::BTreeSet[String]) {
+fn bf_set(mut out: String, tag: String, set: ref collections::BTreeSet[String]) {
 	out.push_str(tag)
 	for word in set {
 		out.push_str(f" {bf_word(word)}")
@@ -770,12 +804,12 @@ fn bf_rest(words: ref Vec[String]) -> Vec[String] {
 }
 
 /// A word of a kept text: `\`, a space and a line break escaped.
-fn bf_word(text: ref String) -> String {
+fn bf_word(text: String) -> String {
 	return text.replace("\\", "\\\\").replace(" ", "\\s").replace("\n", "\\n")
 }
 
 /// A word [`bf_word`] wrote, read back.
-fn bf_unword(word: ref String) -> String {
+fn bf_unword(word: String) -> String {
 	let mut out = ""
 	let mut escaped = false
 	for c in word.scalars {
@@ -806,6 +840,7 @@ pub fn bounds_found(
 	beside: ref Vec[ref BoundsBeside],
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
+	returned: ref collections::BTreeMap[String, BoundsReturns],
 	facts: ref CheckFacts,
 	ledgers: ref Vec[ref Ledger],
 	seeds: ref collections::BTreeMap[String, String],
@@ -831,6 +866,10 @@ pub fn bounds_found(
 		read,
 	)
 	context.around.rule_seeds = seeds.clone()
+	// **What the other files' functions are found to return so far**
+	// (ADR-prover-graph-v1 D3, #4043): a call of one reads it, and a file
+	// is walked again when what it reads narrows (`bounds_package_wake`).
+	bp_returned(context, returned)
 	// A trial where a type has no rules in the book, as `bounds_proven`'s.
 	let trial = keep("", 0, [], BP_RULES_MARK)
 	let held = context.clone()
@@ -846,10 +885,24 @@ pub fn bounds_found(
 	if !seen.is_empty() {
 		keep("", 0, seen, BP_RULES_KEEP)
 	}
+	// Of what the walks hold, the file's own: the handed stay the other
+	// files'.
+	let mut returning: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in context.around.returning {
+		if !returned.contains_key(name) {
+			returning.insert(name.clone())
+		}
+	}
+	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	for (name, found) in context.returns {
+		if !returned.contains_key(name) {
+			returns.insert(name.clone(), found.clone())
+		}
+	}
 	return BoundsFound {
 		field_bounds: context.around.field_bounds.clone(),
-		returning: context.around.returning.clone(),
-		returns: context.returns.clone(),
+		returning: returning,
+		returns: returns,
 	}
 }
 
@@ -1121,14 +1174,14 @@ fn bp_rules_again(
 		}
 		let item = bodies[k]
 		match item.node {
-			Item::Fn { name, args, body, .. } => {
+			Item::Fn { name, args, config, body, .. } => {
 				let function = bp_name(name, words)
 				let at = item.span.start as i64
 				let counters = nonnegative_locals(body)
 				counted(body, counters)
 				context.owner = owners[k].clone()
 				let walked = bp_walk_adopted(
-					args,
+					walked_params(args, config),
 					body,
 					bp_names(counters, words),
 					context,
@@ -1250,7 +1303,7 @@ fn bp_walk_adopted(
 	context: ref BoundsContext,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
-	function: ref String,
+	function: String,
 	at: i64,
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
@@ -1305,7 +1358,7 @@ struct BpWork {
 }
 
 /// One body's walk, `name`, added to `work`.
-fn bp_work_add(mut work: BpWork, name: ref String, walked: ref BoundsProven) {
+fn bp_work_add(mut work: BpWork, name: String, walked: ref BoundsProven) {
 	work.walks += walked.walks
 	work.asks += walked.asks
 	if walked.walks > work.most {
@@ -1318,12 +1371,18 @@ fn bp_work_add(mut work: BpWork, name: ref String, walked: ref BoundsProven) {
 /// and the host named the file. A log that cannot be written is said once
 /// and skipped: the count is a gate's input, never the build's.
 /// A failed write to standard error is not written again (ADR-392 D2).
-fn bp_work_log(file: ref String, work: ref BpWork) sync {
+fn bp_work_log(file: String, work: ref BpWork, opened: bool) sync {
 	let log = env::var(WORK_LOG) ?? return
 	if log.is_empty() || file.is_empty() {
 		return
 	}
-	let line = f"WORK {file} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
+	// The opened walk (#4221) has a line of its own, `opened` after the
+	// file, and none where it walked nothing.
+	if opened && work.walks == 0 {
+		return
+	}
+	let marked = if opened { f"{file} opened" } else { file.clone() }
+	let line = f"WORK {marked} walks {work.walks} asks {work.asks} worst {work.worst} {work.most}\n"
 	let mut out = fs::open(log, fs::Root::Anywhere; write: true, append: true, create: true) catch {
 		eprintln(f"{WORK_LOG}: {log}: {error}") catch {}
 		return
@@ -1473,6 +1532,61 @@ fn bp_opened(
 	for at in walked.indices {
 		out.opened.insert(at, joined.clone())
 	}
+}
+
+/// **Whether a body of the file can rest on an opened field** (#4221):
+/// one that takes a type of `open` (`T.f`) as `self` or as a parameter,
+/// the roots `rules_used` names a body's rules by. More than
+/// `rules_roots` takes (a parameter bound again, a generic one): it only
+/// keeps a walk that would find nothing.
+fn bp_opened_reached(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	open: ref collections::BTreeSet[String],
+) -> bool {
+	let mut owners: collections::BTreeSet[String] = collections::BTreeSet()
+	for field in open {
+		let parts: Vec[String] = field.split(".").collect()
+		owners.insert(parts.first()?.clone() ?? "")
+	}
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, .. } => {
+				if bp_args_reach(args, words, owners) {
+					return true
+				}
+			},
+			Item::Impl { methods, target, .. } => {
+				let own = owners.contains(words.resolve(target.name))
+				for method in methods {
+					match method.node {
+						Item::Fn { receiver, args, .. } => {
+							if (own && receiver != null) || bp_args_reach(args, words, owners) {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether a parameter of `args` is of a type of `owners`.
+fn bp_args_reach(
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+	owners: ref collections::BTreeSet[String],
+) -> bool {
+	for arg in args {
+		if owners.contains(words.resolve(arg.ty.name)) {
+			return true
+		}
+	}
+	return false
 }
 
 /// A function's name, empty for the anonymous constructor (Kap 4.2).

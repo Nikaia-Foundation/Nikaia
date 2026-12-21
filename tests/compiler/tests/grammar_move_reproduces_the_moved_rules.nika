@@ -1,0 +1,52 @@
+// #4032 item 2: the migration tool `tools/grammar_move`, run over the
+// `grammar!` block of `crates/nikaia/src/parser/mod.rs`, writes each rule
+// `crates/nikaia-compiler/src/parser_grammar.nika` already holds token for
+// token as written there, but for the rules listed here: each differs on
+// purpose (the grammar has no state, ADR-grammar-syntax-v1 D3 and D18; a
+// helper or a text where the Rust interns; a rule the Rust grammar changed
+// after the move). The tool is copied to a scratch package beside the
+// package `parser_generator` it reads with.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo.clone())
+	let tmp = fs::scratch()
+	let tool = fs::Root::Dir(f"{repo}/tools/grammar_move")
+	fs::create_dir("src", tmp)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["main", "types", "actions", "patterns"] {
+		fs::write(f"src/{name}.nika", tmp, fs::read_to_string(f"src/{name}.nika", tool))
+	}
+	let args: Vec[String] = [
+		"run",
+		"--",
+		"--compare",
+		f"{repo}/crates/nikaia-compiler/src/parser_grammar.nika",
+		f"{repo}/crates/nikaia/src/parser/mod.rs",
+	]
+	let out = process::run(nikaia, args; dir: tmp.path().display() ?? "")
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.starts_with("--- ") {
+			println(line.strip_suffix(": by hand") ?? line)
+		} else if line.starts_with("only by hand") || line.contains(" rules the same, ") {
+			println(line)
+		}
+	}
+}

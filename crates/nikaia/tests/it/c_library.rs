@@ -229,7 +229,7 @@ pub extern fn count_of(c: ref Counter?) -> i64 sync {
 }
 
 pub extern fn length_of(name: ref String?) -> i64 sync {
-    return (name ?? \"none\").len()
+    return (name ?? \"none\").bytes.len()
 }
 
 pub extern struct Rect {
@@ -351,14 +351,14 @@ pub extern fn checked(n: i64) -> i64 sync throws {
 }
 
 pub extern fn read_size(path: ref String) -> i64 throws {
-    return fs::read_to_string(path, fs::Root::Anywhere).len()
+    return fs::read_to_string(path, fs::Root::Anywhere).bytes.len()
 }
 
 pub extern fn sized(path: ref String, most: i64) -> i64 throws {
     if most < 0 {
         throw Refusal::Negative
     }
-    return fs::read_to_string(path, fs::Root::Anywhere).len()
+    return fs::read_to_string(path, fs::Root::Anywhere).bytes.len()
 }
 ";
 
@@ -1183,7 +1183,7 @@ fn python_calls_the_library_through_its_binding() {
     let refused = nikaia_with(&root, &["bind", "cobol"]);
     assert!(!refused.status.success());
     assert!(
-        said(&refused).contains("`python`, `node` and `java` are"),
+        said(&refused).contains("`python`, `node`, `java` and `js` are"),
         "{}",
         said(&refused)
     );

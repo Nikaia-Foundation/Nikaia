@@ -1,0 +1,104 @@
+// #4221, ADR-prover-found-facts-v1 D3 as amended on 2026-12-20: the walk
+// with the `pub` fields of `pub` types opened, which `unproved-checks =
+// "warn"` pays for, runs once per file (the `NK1316` sites and the
+// `--bounds` report read the same walk), only in a file whose bodies can
+// rest on an opened field (here `shelf.nika`, whose methods take `Shelf`;
+// `tally.nika` declares one too, but no body takes it), and keeps its rules
+// in `nikaia.proofs` under a phase of its own, so a second build answers
+// it from the book and walks nothing. The work log (`NIKAIA_WORK_LOG`) has
+// a line per walk that did work, the opened walk's marked `opened`; a
+// `check --bounds`, which reads the opened walk twice (the report and the
+// `NK1316` sites), has one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shelf() -> String {
+	return "pub struct Shelf {\n\tpub names: Vec[String],\n\tpub counts: Vec[i64],\n}\n\nimpl Shelf {\n\tpub fn add(mut self, name: String) sync {\n\t\tself.names.push(name)\n\t\tself.counts.push(0)\n\t}\n\n\tpub fn count_of(self, at: i64) -> i64 sync {\n\t\tif at < 0 || at >= self.names.len() {\n\t\t\treturn 0\n\t\t}\n\t\treturn self.counts[at]\n\t}\n}\n"
+}
+
+fn tally() -> String {
+	return "pub struct Tally {\n\tpub seen: Vec[i64],\n\tpub kept: Vec[i64],\n}\n\npub fn pick(xs: Vec[i64], at: i64) -> i64 sync {\n\treturn xs[at]\n}\n"
+}
+
+// The files the log names an opened walk of, in order, by their last part.
+fn opened_in(text: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in text.lines() {
+		let words: Vec[String] = line.split_whitespace().collect()
+		if words.len() > 3 && words[2] == "opened" {
+			let parts: Vec[String] = words[1].split("/").collect()
+			out.push(parts.last()?.clone() ?? "")
+		}
+	}
+	return out
+}
+
+// The `warning[NK1316]` lines of a check's output.
+fn warned(text: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in text.lines() {
+		if line.contains("NK1316") {
+			out.push(line.trim().clone())
+		}
+	}
+	return out
+}
+
+// The phases the book keeps rule seeds under, each once, in order.
+fn phases(book: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in book.lines() {
+		let parts: Vec[String] = line.split("/rules/").collect()
+		if parts.len() > 1 {
+			let phase = parts[1].split("/").next() ?? ""
+			if !out.contains(phase) {
+				out.push(phase)
+			}
+		}
+	}
+	out.sort()
+	return out
+}
+
+fn ran(tmp: ref fs::Root, round: String, args: Vec[String], cached: bool) throws {
+	let dir = f"{tmp.path().to_text()}/shelf"
+	let log = f"{tmp.path().to_text()}/{round}.log"
+	let mut env = [("NIKAIA_WORK_LOG", log), ("CARGO_NET_OFFLINE", "true")]
+	if !cached {
+		env.push(("NIKAIA_NO_CACHE", "1"))
+	}
+	let out = process::run(toolchain(), args; dir: dir, env: env)
+	println(f"== {round}: exit {out.code}")
+	for line in warned(f"{out.stdout}{out.stderr}") {
+		println(line)
+	}
+	let text = fs::read_to_string(f"{round}.log", tmp) catch { "" }
+	let files = opened_in(text)
+	let joined = if files.is_empty() { "none" } else { files.join(" ") }
+	println(f"opened walks: {joined}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/shelf/src"])
+	fs::write(
+		"shelf/nikaia.toml",
+		tmp,
+		"[package]\nname = \"shelf\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\nunproved-checks = \"warn\"\n",
+	)
+	fs::write("shelf/src/shelf.nika", tmp, shelf())
+	fs::write("shelf/src/tally.nika", tmp, tally())
+	ran(tmp, "build", ["build"], true)
+	let book = fs::read_to_string("shelf/nikaia.proofs", tmp) catch { "" }
+	let kept = phases(book).join(" ")
+	println(f"rule phases in the book: {kept}")
+	ran(tmp, "build again", ["build"], false)
+	ran(tmp, "check --bounds", ["check", "--bounds", "src/shelf.nika"], true)
+}

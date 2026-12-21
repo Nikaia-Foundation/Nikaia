@@ -93,6 +93,26 @@ The normal form, the key and the shape of every question (31 G of the 203 G)
 are computed once, when the fact program is built, not each time a fact
 arrives.
 
+### D1a — What the walk computes, not asks, stays the walk; what is compiled is what it read (supervisor, December 19, 2026, #4212).
+
+A body's results are not only answers of the solver: the kinds of
+ADR-prover-found-facts-v1's found returns (the bounds below a length, the
+relations to arguments, the lengths, the interval of a whole number) and
+the fields' ranges are interval and end-list arithmetic the walk does on
+its path, and a port's value enters it as a fact the walk goes on from: a
+callee's narrower range closes a branch and changes what is asked after
+it. A symbolic form of that arithmetic, with the ports as its leaves,
+would have to carry the paths, and would be the walk again. So for these
+outputs the **walk itself is the fact program**, and what D1 compiles once
+is its **reads**: each walk records the places it read, each at the
+grain it read it (one kind of a callee's found return, one field's place,
+one rule), and its outputs are kept under that record. A body is walked
+again only when a place in its record narrowed (D3's wake); the questions
+of the walk again hit the kept answers (#4140), so a walk again costs its
+own arithmetic, not the solver's. A symbolic form for one kind is decided
+only if, once this is built, the walks again of bodies whose reads did
+change still carry most of the cost (the measure of #4013).
+
 ### D2 — The package is one graph of places, joined by the ports.
 
 A **place** is a thing a fact can be about across functions: a parameter of a
@@ -155,6 +175,16 @@ once). What they leave is the **residue**. Fourier-Motzkin and the fast paths
 open or not; only the search of the engine is gated by the book and its
 budget, as today. The 79,452 questions a book left unsearched in #4013 are
 thus decided where the cheap tier decides them.
+
+A cheap answer is decided again on adoption, never searched, and is no book
+entry (supervisor, December 20, 2026, #4428). The cheap tier needs no book
+and gives the same answer to the same question (D7), so every walk, the one
+with the book alone and the searching one alike, runs it on each question the
+book holds no entry for, before anything else: what it decides is no miss, is not searched (a `--locked` build still
+searches nothing), and stays out of the walk's trace (ADR-270 D19 as
+amended). Only what the cheap tier leaves is looked up in the trace or the
+book, so a cheap answer that changes the walk's path does not make the walk
+search again.
 
 ### D7 — The prover's run is a function of its request; its state is data.
 

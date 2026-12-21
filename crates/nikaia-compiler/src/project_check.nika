@@ -9,6 +9,7 @@
 // `ProjectCheckExplainHost`.
 
 use std::collections
+use std::env
 
 /// **The tally of a refused program**: one line per family of the errors in
 /// `findings` (its warnings are not counted), and `violations`, the calls
@@ -479,6 +480,113 @@ pub fn project_check_raw_sinks_in_std(findings: ref Vec[CheckFinding]) -> Vec[Ch
 	return project_check_let_raw_sinks_through(findings.clone(), "warn", allow, "")
 }
 
+/// **What a unit's walk lets through, by where the unit is**: a package
+/// within `std` is checked as `std` is (#1976), its `assume`s refused
+/// (`NK1295`, ADR-376 D3), a `pub` generic no shape walk (`NK1389`,
+/// ADR-type-kinds-v1 D11), `std`'s own helpers reached (`NK1110`, #1606) and
+/// its `NK1308` warnings at the default `raw-sinks` (ADR-raw-sinks-1 D3);
+/// and a package's own test programs, whose packages are `tested`, see its
+/// private names (`NK1110`, ADR-403 D1). `findings` and `facts` are the walk's.
+pub fn project_check_adjusted(
+	findings: Vec[CheckFinding],
+	facts: ref CheckFacts,
+	within_std: bool,
+	tested: ref collections::BTreeSet[String],
+) -> Vec[CheckFinding] {
+	let mut all = findings
+	if within_std {
+		all.extend(check_claims_assumes_in_std(facts.claims))
+		all.extend(check_function_shape_walks_in_std(facts))
+		all = check_access_inside_std(all, facts.std_helpers_reached)
+		all = project_check_raw_sinks_in_std(all)
+	}
+	if !tested.is_empty() {
+		all = check_access_in_own_tests(all, facts.privates_reached, tested)
+	}
+	return all
+}
+
+/// **The variable that makes every warning an error** (#4269): `nikaia
+/// --deny-warnings` sets it to `1` for itself and every run it starts, a
+/// nested build included, as `-D warnings` is for Rust.
+pub fn project_check_deny_var() -> String {
+	return "NIKAIA_DENY_WARNINGS"
+}
+
+/// Whether this run makes every warning an error (`project_check_deny_var`).
+pub fn project_check_denying() -> bool {
+	return (env::var(project_check_deny_var()) ?? "") == "1"
+}
+
+/// **A warning is an error where the run denies warnings** (#4269): each
+/// keeps its code, its text and its help, and gains a note that says why it
+/// stops the build. Called last, after the switches that turn an error into a
+/// warning: `--unproved-claims warn` lets a claim through as a warning, and a
+/// run that denies warnings refuses it as one.
+pub fn project_check_denied(mut findings: Vec[CheckFinding]) {
+	if !project_check_denying() {
+		return
+	}
+	for mut finding in findings {
+		if finding.severity != CheckSeverity::Warning {
+			continue
+		}
+		finding.severity = CheckSeverity::Error
+		finding.notes.push("`--deny-warnings` makes this warning an error")
+	}
+}
+
+/// **The ledger a unit is checked against** (issue #159): a dependency's
+/// unit as its own package writes it, `as_its_own` of its `package` (the
+/// program's `contracts` qualified its keys and the types inside them, and
+/// the package's file writes the bare word), else the program's
+/// `contracts`; the program's own unit, which has no package, against the
+/// contracts it `promised`.
+pub fn project_check_contracts_of(
+	package: String?,
+	as_its_own: ref collections::BTreeMap[String, Ledger],
+	contracts: ref Ledger,
+	promised: ref Ledger,
+) -> ref Ledger {
+	let name = package ?? return promised
+	let own = as_its_own.get(name) ?? return contracts
+	return own
+}
+
+/// **What finishing a file's check asks of the host** (#4161): the walks that
+/// need the file's parsed form, the program's other files and the views pass,
+/// which the host holds beside the walk's facts.
+pub trait ProjectCheckFinishing {
+	/// The written `keep` against the inferred keeps (`NK2302`, `NK1334`,
+	/// ADR-views-v5 D2): `keep_marks_check` over the file and its neighbours.
+	fn keep_marks(ref self) -> Vec[CheckFinding] sync
+	/// What keeps a parameter an `NK1102` names (#851): `keep_marks_sites`,
+	/// over every file of the program, each with its own holes.
+	fn keep_mark_sites(ref self, mut findings: Vec[CheckFinding]) sync
+	/// A result's written `from` against the body (`NK1335`, `NK1336`,
+	/// ADR-views-v5 D8): `result_from_check`, handed what the views pass finds
+	/// each body reaches before a written `from` replaces it.
+	fn result_from(ref self) -> Vec[CheckFinding] sync
+}
+
+/// **The steps after the walk, in their order** (#4161): a claim the compiler
+/// did not prove is refused (`NK1300`, ADR-380 D1), then the written `keep`
+/// marks are checked and the `NK1102`s told what keeps their parameter, then
+/// each written `from`. A `keep` site is named on the findings the claims
+/// added too, and the `from` check sees none of them.
+pub fn project_check_finished[H: ProjectCheckFinishing](
+	host: ref H,
+	findings: Vec[CheckFinding],
+	claims: ref collections::BTreeMap[(i64, i64), FactClaim],
+) -> Vec[CheckFinding] {
+	let mut all = findings
+	all.extend(check_claims_unproved(all, claims))
+	all.extend(host.keep_marks())
+	host.keep_mark_sites(all)
+	all.extend(host.result_from())
+	return all
+}
+
 /// **`--locked` and a `nikaia.proofs` that would change**
 /// ([ADR-270](../../docs/specification/adr/adr-270.md) D21, D22): `file` the
 /// path shown, `why` what changed, `places` where the questions were asked,
@@ -504,12 +612,21 @@ fn project_check_locked_ledger_changed(path: String, changed: String) -> String 
 /// `project.rs`'s `CheckHost` holds the file, the build's facts (`Around`)
 /// and the library, and keeps what the walks found for the caller.
 pub trait ProjectCheckHost {
-	/// The checker's findings for the unit (`check::check_against`); the host
-	/// keeps the walk's facts for an emitter that would ask the same.
+	/// The checker's findings for the unit (`check::check_against_in`, or the
+	/// check asked already, #727); the host keeps the walk's facts, handed
+	/// through as the walk made them (ADR-platform-layer-v1 D2), for the
+	/// questions below and for an emitter that would ask the same.
 	fn check_against(ref self) -> Vec[CheckFinding] sync
+	/// `walked` with the unit's adjustments (`project_check_adjusted`), over the
+	/// facts `check_against` kept, whether the package is within `std` (#1976)
+	/// and the packages whose own `tests/` the unit is a program of (ADR-403 D1).
+	fn adjusted(ref self, walked: Vec[CheckFinding]) -> Vec[CheckFinding] sync
 	/// The findings at the boundary of the build (`foreign::check`): it needs
 	/// the manifest rather than a ledger.
 	fn foreign_check(ref self) -> Vec[CheckFinding] sync
+	/// **The entry points a library for `triple` cannot build yet**
+	/// (`check_extern`'s `ext_memory_only`, ADR-284 D36): it needs the ledgers.
+	fn memory_only(ref self, triple: ref String) -> Vec[CheckFinding] sync
 	/// **Each index, overflow and division the walk does not prove**, as
 	/// `NK1313` (`bounds_report_unproved`, ADR-prover-refusals-v1 D5), over the facts
 	/// `check_against` kept, where `refuses` (`unproved-checks = "error"`); and
@@ -573,8 +690,14 @@ pub fn project_check_check[H: ProjectCheckHost](
 	allow: ref Vec[String],
 	package: String,
 	building_a_library: bool,
+	memory_only: String?,
 ) -> ProjectCheckSaid {
-	let mut all = host.check_against()
+	let walked = host.check_against()
+	let mut all = host.adjusted(walked)
+	// **A dependency is built at `allow`** (ADR-prover-refusals-v1 D5): only
+	// the program's own units, which have no package, are checked at the
+	// level the manifest asks.
+	let level = if package == "" { unproved_checks } else { "allow" }
 	// **`NK1238` is the checker's answer for a build it knows nothing of**
 	// (ADR-284 D4): a library build exports its entry points.
 	if building_a_library {
@@ -586,14 +709,21 @@ pub fn project_check_check[H: ProjectCheckHost](
 	// separate: it asks about the **boundary** of the build rather than about a
 	// type, and it needs the manifest rather than a ledger.
 	all.extend(host.foreign_check())
+	// **A target whose rows are not built** (ADR-284 D36): `wasm32-unknown`'s
+	// library exports only what touches the program's memory.
+	match memory_only?.clone() {
+		triple => all.extend(host.memory_only(triple)),
+		null => {},
+	}
 	all.extend(project_check_pointers_admitted(host.pointer_operations(), allow, package))
-	if unproved_checks == "error" || unproved_checks == "warn" {
-		all.extend(host.unproved_checks(source, unproved_checks == "error"))
+	if level == "error" || level == "warn" {
+		all.extend(host.unproved_checks(source, level == "error"))
 	}
 	all.sort_by_key(fn(finding) { finding.span.start })
 	project_check_let_refuted_claims_through(all, refuted_claims)
 	project_check_let_unproved_claims_through(all, unproved_claims)
 	all = project_check_let_raw_sinks_through(all, raw_sinks, allow, package)
+	project_check_denied(all)
 	let violations = host.sync_violations()
 	if all.is_empty() && violations == 0 {
 		return ProjectCheckSaid { warnings: "", refused: null }

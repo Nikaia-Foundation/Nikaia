@@ -3,7 +3,7 @@
 struct Tools { measure: fn(s: String) -> i64 sync }
 
 fn count(s: String) -> i64 {
-    return s.len()
+    return s.bytes.len()
 }
 
 fn main() throws {

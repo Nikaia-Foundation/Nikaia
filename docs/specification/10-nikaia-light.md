@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1796 (Draft)
-**Date:** 2026-12-19
+**Version:** 0.0.1800 (Draft)
+**Date:** 2026-12-21
 
 ---
 
@@ -2234,7 +2234,8 @@ A caller that passes its own parameter on declares it `comptime` too.
 **A parameter marked `comptime?` may be a build-time value** ([ADR-specialization-1](adr/adr-specialization-1.md)):
 a call whose argument is one calls a copy of the function made for that value,
 two calls with equal values share it, and any other call calls the function as
-written. `self` may be marked. A value is a build-time value by rule: a
+written. `self` may be marked. A call to another package's function gets its
+copy as well, made in the calling package. A value is a build-time value by rule: a
 `comptime` binding, a literal, a `comptime` or `comptime?` parameter inside its
 copy, a field, element or part of one, a call the build may run over them
 (Part II 10.2); a `let` is not one. Inside the function, the parameter may not

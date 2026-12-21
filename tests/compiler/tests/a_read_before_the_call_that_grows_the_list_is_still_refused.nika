@@ -1,0 +1,17 @@
+// A read that runs before the call growing its list in the same expression
+// is still checked against the length it has then (#4156): `kept[1]` is read
+// while `kept` is empty, and `xs[5]` before the push it is handed to.
+
+fn fill(mut out: Vec[i64]) -> i64 {
+	out.push(7)
+	out.push(8)
+	return 2
+}
+
+fn main() throws {
+	let mut kept: Vec[i64] = []
+	let s = kept[1] + fill(kept)
+	let mut xs: Vec[i64] = [1, 2]
+	xs.push(xs[5])
+	println(f"{s} {xs.len()}")
+}

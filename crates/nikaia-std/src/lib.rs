@@ -33,6 +33,11 @@
 // that path to resolve here too. Rust's own idiom for it, so the lowering
 // needs no second spelling for code that lives in `std`.
 extern crate self as nikaia_std;
+// The custom backend of `getrandom` on `wasm32-unknown` (#276): nothing here
+// names it, so the crate is linked by this line, and the linker resolves
+// getrandom's `__getrandom_v03_custom` from it.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+extern crate host_random;
 
 pub mod abort;
 pub mod arm;
@@ -67,6 +72,17 @@ pub mod map;
 pub mod mem;
 #[cfg(feature = "async-io")]
 pub mod net;
+/// Without `async-io` (the build-time bundle, #2152) `net` is only its
+/// primitives, which the runtime's Nikaia names in both builds
+/// (ADR-net-syscalls-v1 D1).
+#[cfg(not(feature = "async-io"))]
+pub mod net {
+    pub use crate::net_raw as raw;
+    pub use crate::runtime::IpAddr;
+}
+#[cfg(not(feature = "async-io"))]
+#[doc(hidden)]
+pub mod net_raw;
 pub mod never;
 pub use never::Never;
 pub mod node_id;
@@ -125,6 +141,11 @@ pub use moved_task;
 /// ([ADR-prover-checks-v2](../../../docs/specification/adr/adr-prover-checks-v2.md) D4). The generated code
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;
+/// **A thread's task queue lent to a stand-in while the thread blocks**
+/// (ADR-blocking-calls-v1 D1, #4402): the generated `main` calls
+/// [`rt::exec::licensed_by_main`] once, which grants the licence here, so the
+/// emitted program writes no `unsafe` of its own (ADR-378).
+pub use stand_in;
 /// `std::time`: its platform half is Rust (`time_platform.rs`), its clocks
 /// Nikaia (`time.nika`, lowered to `time.rs`, ADR-steps-v1 D7, D9).
 #[path = "time_platform.rs"]
@@ -304,6 +325,9 @@ pub mod meta {
     // program's, the unwrap the lowering's (`runtime/env.nika`'s
     // `invalid_entries`, #2044), as in the compiler crate's list.
     clippy::unnecessary_unwrap,
+    // A `catch { fallback }` on a call is lowered a `match` with an `Err`
+    // arm that hands back the fallback (`runtime/net.nika`'s tests, #4136).
+    clippy::manual_unwrap_or,
     // A literal of a type with rules (ADR-369) is bound to the type's name,
     // its first letter small, which a failure shows (`mapTable`).
     non_snake_case
@@ -423,6 +447,11 @@ pub mod prelude {
     // **A pattern searched** (ADR-regex-v2). Here for `net`'s reason: a module
     // reached through its prefix has to be in scope in the generated file.
     pub use crate::regex;
+    // **A value set once and read by view**, `lock::Once[T]`
+    // ([ADR-once-field-v1](../../../docs/specification/adr/adr-once-field-v1.md)).
+    // Here for `net`'s reason: a module reached through its prefix has to be in
+    // scope in the generated file.
+    pub use crate::lock;
     // **What a parse fails with**
     // ([ADR-grammar-actions-v1](../../../docs/specification/adr/adr-grammar-actions-v1.md) D4): written bare,
     // like `Overtaken`, because a program never writes a path to it — it

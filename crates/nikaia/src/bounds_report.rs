@@ -177,28 +177,37 @@ pub fn report_checked(
         .map(|asked| bounds_report_trace(source, path, asked))
         .unwrap_or_default();
     // **The ledger's proof where it answered the same question** (#2711):
-    // through loops, no trace, the same facts and contracts; else a walk.
+    // through loops, the same facts and contracts; else a walk. **A trace
+    // only prints** (#4340, ADR-prover-graph-v1 D4): the verdicts come from
+    // that proof whatever line `--bounds-trace` asks about, and a trace walks
+    // again apart from it, only to show the goals and facts.
     let ledgers = [&published, library];
-    let kept = match through_loops && trace.is_empty() {
-        true => Some(crate::bounds::proven_kept_or_walked(
-            parsed,
-            beside,
-            &checked.facts,
-            &ledgers,
-        )),
-        false => None,
-    };
-    let proven = kept.unwrap_or_else(|| {
-        crate::bounds::proven_traced(
+    let proven = match through_loops {
+        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers),
+        false => crate::bounds::proven(
             parsed,
             beside,
             &checked.facts,
             &ledgers,
             &std::collections::BTreeSet::new(),
-            through_loops,
-            &trace,
-        )
-    });
+            false,
+        ),
+    };
+    let shown = match trace.is_empty() {
+        true => Vec::new(),
+        false => {
+            crate::bounds::proven_traced(
+                parsed,
+                beside,
+                &checked.facts,
+                &ledgers,
+                &std::collections::BTreeSet::new(),
+                through_loops,
+                &trace,
+            )
+            .trace
+        }
+    };
     // **The sites a proof would rest on another package's writes** (#4009):
     // walked again only where an index stayed checked.
     let open = checked
@@ -207,17 +216,31 @@ pub fn report_checked(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => {
-            crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers, through_loops)
-                .into_iter()
-                .filter(|(at, _)| !proven.indices.contains(at))
-                .collect()
-        }
+        true => crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers)
+            .into_iter()
+            .filter(|(at, _)| !proven.indices.contains(at))
+            .collect(),
         false => std::collections::BTreeMap::new(),
     };
     let traced = match asked {
-        Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &proven.trace),
+        Some(asked) if !trace.is_empty() => bounds_report_trace_rows(source, asked, &shown),
         _ => String::new(),
+    };
+    // The package's graph of places around the line asked (ADR-prover-graph-v1
+    // D2, #4042; `package_graph.nika`): built only for a trace of one line.
+    let traced = match trace.len() == 2 {
+        true => {
+            let mut programs = vec![&parsed.program];
+            let mut words = vec![&parsed.interner];
+            for other in beside {
+                programs.push(&other.program);
+                words.push(&other.interner);
+            }
+            let graph = nikaia_compiler::package_graph::bounds_graph(&programs, &words, library);
+            traced
+                + &nikaia_compiler::package_graph::bounds_graph_trace(&graph, 0, trace[0], trace[1])
+        }
+        false => traced,
     };
     let facts = BoundsReportFacts {
         lists: checked.facts.list_indices.clone(),
@@ -287,8 +310,9 @@ pub fn derived(
 /// **The sites a proof would rest on another package's writes**
 /// (ADR-prover-found-facts-v1 D3, `NK1316`, #4009): where an index stayed
 /// unproved, a second walk with the `pub` fields of `pub` types opened
-/// (`proven_opened`) names them; a warning unless `refuses`, and only those
-/// sites are reported then.
+/// (`proven_opened`, once per file and shared with `report_checked`, #4221)
+/// names them; a warning unless `refuses`, and only those sites are
+/// reported then.
 pub fn unproved(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -313,7 +337,7 @@ pub fn unproved(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers, false)
+        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers)
             .into_iter()
             .filter(|(at, _)| !proven.indices.contains(at))
             .collect(),

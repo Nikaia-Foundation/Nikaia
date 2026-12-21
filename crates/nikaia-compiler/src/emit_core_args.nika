@@ -2640,7 +2640,17 @@ impl EmitState {
 		}
 		// **A call to a function with a `comptime` parameter goes to the copy
 		// for its values** (ADR-333 D3), which takes the other arguments.
-		let value_copy: String? = self.facts.value_copy_calls.get(node_key(func))?.clone()
+		// Inside a copy, the call made with the copy's values (#4105).
+		let mut value_copy: String? = self.facts.value_copy_calls.get(node_key(func))?.clone()
+		if walk.value_copy != null {
+			let within = (walk.value_copy?.first ?? "").clone()
+			let copied: String? = self.facts.value_copy_calls_in
+				.get(f"{node_key(func)}:{within}")
+				?.clone()
+			if copied != null {
+				value_copy = copied
+			}
+		}
 		if value_copy != null {
 			out.push(value_copy ?? "")
 		}

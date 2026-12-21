@@ -9,7 +9,7 @@ use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 
@@ -17,7 +17,7 @@ fn checked(tmp: ref fs::Root, label: String) throws {
     let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
     let mut first = String()
     for line in f"{out.stdout}{out.stderr}".lines() {
-        if first.len() == 0 && !line.trim().starts_with("Compiling") {
+        if first.is_empty() && !line.trim().starts_with("Compiling") {
             first.push_str(line.trim())
         }
     }

@@ -330,118 +330,6 @@ fn packages_of(units: &[Unit]) -> Vec<Option<String>> {
     units.iter().map(|unit| unit.package.clone()).collect()
 }
 
-/// One package's contracts: the ledger it ships where that may be believed
-/// (`modules_believed`), and the inference over its own units where it may
-/// not ([ADR-100](../../../docs/specification/adr/adr-100.md) D1 and D3).
-fn package_ledger(
-    units: &[Unit],
-    dependency: Option<&Dependency>,
-    library: &crate::contracts::Ledger,
-) -> crate::contracts::Ledger {
-    package_ledger_noted(units, dependency, library).0
-}
-
-/// [`package_ledger`], and what the `sync` inference learned for the build to
-/// say (ADR-288 D29, D32) - nothing for a shipped ledger, which was inferred by
-/// the package's own build and is read rather than derived.
-fn package_ledger_noted(
-    units: &[Unit],
-    dependency: Option<&Dependency>,
-    library: &crate::contracts::Ledger,
-) -> (crate::contracts::Ledger, crate::contracts::sync::Noted) {
-    let (own, _, noted) = package_ledger_checked(units, &[], dependency, library);
-    (own, noted)
-}
-
-/// [`package_ledger_noted`], with the ledger pass's checked units where it ran
-/// one (`None` for a shipped ledger).
-fn package_ledger_checked(
-    units: &[Unit],
-    beside: &[&Parsed],
-    dependency: Option<&Dependency>,
-    library: &crate::contracts::Ledger,
-) -> (
-    crate::contracts::Ledger,
-    Option<Vec<crate::check::Checked>>,
-    crate::contracts::sync::Noted,
-) {
-    let paths: Vec<PathBuf> = units.iter().map(|u| u.path.clone()).collect();
-    let texts: Vec<String> = units.iter().map(|u| u.source.clone()).collect();
-    let sources = collecting::modules_sources_of(&paths, &texts, &LedgerHost);
-
-    if let Some(dependency) = dependency
-        && let Some(believed) = collecting::modules_believed(dependency, &sources, &LedgerHost)
-    {
-        return (believed, None, Default::default());
-    }
-
-    let parsed: Vec<&Parsed> = units.iter().map(|u| &u.parsed).collect();
-    let walked_as: Vec<Option<&Parsed>> = units.iter().map(|u| u.proved.as_ref()).collect();
-    // A dependency's ledger is inferred from its own `nikaia.proofs` and
-    // kept out of this build's (ADR-270 D23).
-    // Each question the ledger pass asks is placed in its file, where it is
-    // asked first (the lowering's pass, #2684, as `trust` below).
-    let files = units
-        .iter()
-        .map(|u| (u.path.clone(), u.source.clone()))
-        .collect();
-    let infer = || {
-        crate::proofs::with_units(files, || {
-            crate::contracts::infer_package_beside(&parsed, beside, &walked_as, library)
-        })
-    };
-    let (mut own, checked, noted) = match (dependency, units.first()) {
-        (Some(_), Some(first)) => crate::proofs::for_package(&first.path, infer),
-        _ => infer(),
-    };
-    // **What these entries are an answer about** (D3), recorded here because
-    // this is the only place that has both the answer and the files it came
-    // from - and recorded for every package, so that the ledger a dependency's
-    // own build writes says what it was derived from.
-    own.sources = sources;
-    // **Each call `[trust]` covers, with its place and key** (ADR-trust-v1
-    // D5, Part III 13.5 `trusted`), here for the same reason: the place is a
-    // file and a line.
-    // The walk and the key are Nikaia (`tools/trust.nika`).
-    let empty = crate::check::CheckFacts::empty();
-    for (at, unit) in units.iter().enumerate() {
-        let facts = checked.get(at).map_or(&empty, |c| &c.facts);
-        let calls = nikaia_compiler::trust::source_calls(
-            &unit.parsed.program,
-            &unit.parsed.interner,
-            library,
-            &facts.method_callees,
-            &mut |expr: &crate::ast::Expr| crate::emit::literal_expressions(&unit.parsed, expr),
-        );
-        let file = unit.path.file_name().map_or_else(
-            || unit.path.display().to_text(),
-            |name| name.to_string_lossy().to_text(),
-        );
-        nikaia_compiler::trust::mark_trusted(
-            &mut own,
-            &calls,
-            &file,
-            &unit.source,
-            &crate::contracts::program_trust_table(),
-        );
-    }
-    (own, Some(checked), noted)
-}
-
-/// **What a package's ledger asks of the compiler** (M3a): SHA-256 and
-/// reading a ledger.
-struct LedgerHost;
-
-impl ModulesLedgerHost for LedgerHost {
-    fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
-        crate::contracts::Ledger::read_beside(path)
-    }
-
-    fn this_compiler(&self) -> crate::contracts::Ledger {
-        crate::contracts::Ledger::empty()
-    }
-}
-
 /// A whole program: one ledger, one Rust file, one source map.
 pub struct Program {
     pub units: Vec<Unit>,
@@ -513,20 +401,6 @@ pub struct Program {
     /// each said with the statement that keeps it: what `NK1265` and a
     /// refused lending caller name. Every own trait method is a key.
     pub keepers: BTreeMap<String, BTreeMap<String, Vec<String>>>,
-}
-
-/// An impl that keeps a trait method's parameter, as a message names it:
-/// `` `Keep::take` (src/main.nika:9: `self.held.push(f)`) ``.
-fn keeper_said(units: &[Unit], keeper: &crate::contracts::keeps::Keeper) -> String {
-    let unit = &units[keeper.unit as usize];
-    let at = (keeper.span.start as usize).min(unit.source.len());
-    let line = unit.source[..at].matches('\n').count() + 1;
-    let text = unit.source.lines().nth(line - 1).unwrap_or("").trim();
-    format!(
-        "`{}` ({}:{line}: `{text}`)",
-        keeper.name,
-        unit.path.display()
-    )
 }
 
 /// One `test "…" { … }` of the program, as `nikaia test` names it.
@@ -792,64 +666,28 @@ impl Program {
         }
         let host = ProgramHost {
             units: &units,
-            dependencies,
             library,
             checked: RefCell::new(None),
-            paused_by_code: RefCell::new(BTreeMap::new()),
-            pauses: RefCell::new(BTreeMap::new()),
-            beyond_the_column: RefCell::new(Vec::new()),
-            keepers: RefCell::new(BTreeMap::new()),
         };
         let parts = collecting::modules_program_of(
             &host,
             described,
+            dependencies,
             &packages_of(&units),
             &units.iter().map(|u| u.renames.clone()).collect::<Vec<_>>(),
             &reaches,
             &their_renames,
+            over_std,
         );
-        // The checked units are the join's pass only against `std` alone.
-        let own_checked = match (parts.own_checked_from, host.checked.into_inner()) {
-            (Some(from), Some((at, checked))) if at == from && !over_std => Some(checked),
-            _ => None,
-        };
-        let paused_by_code = host.paused_by_code.into_inner();
-        let pauses = host.pauses.into_inner();
         // **An impl that keeps more than another package's trait column is
-        // refused** (ADR-277 D17, `NK1264`), on the statement that keeps it.
-        let beyond = host.beyond_the_column.into_inner();
-        if !beyond.is_empty() {
-            let said: Vec<String> = beyond
-                .iter()
-                .map(|(at, finding)| {
-                    let unit = &units[*at];
-                    crate::diagnostics::render_finding(
-                        finding,
-                        &unit.path.display().to_text(),
-                        &unit.source,
-                    )
-                })
-                .collect();
-            return Err(crate::diagnostics::refuse(said.join("\n")));
+        // refused** (ADR-277 D17, `NK1264`): said in Nikaia.
+        if let Some(refused) = parts.refused {
+            return Err(crate::diagnostics::refuse(refused));
         }
-        let keepers = host
-            .keepers
-            .into_inner()
-            .into_iter()
-            .map(|(method, by_parameter)| {
-                let said = by_parameter
-                    .into_iter()
-                    .map(|(parameter, impls)| {
-                        let impls = impls
-                            .iter()
-                            .map(|keeper| keeper_said(&units, keeper))
-                            .collect();
-                        (parameter, impls)
-                    })
-                    .collect();
-                (method, said)
-            })
-            .collect();
+        // The checked units are the join's pass only against `std` alone.
+        let own_checked = parts
+            .own_checked_from
+            .and_then(|_| host.checked.into_inner());
         Ok(Program {
             units,
             entry_shown_as: None,
@@ -857,12 +695,12 @@ impl Program {
             contracts: parts.contracts,
             as_its_own: parts.as_its_own,
             tests: Vec::new(),
-            paused_by_code,
-            pauses,
+            paused_by_code: parts.paused_by_code,
+            pauses: parts.pauses,
             own_checked,
             checked_facts: BTreeMap::new(),
             raw_path_checks: BTreeMap::new(),
-            keepers,
+            keepers: parts.keepers,
         })
     }
 
@@ -972,26 +810,25 @@ impl Program {
         build: crate::emit::Build,
         reads: &crate::assets::Reads,
     ) -> Result<crate::emit::Lowered> {
-        // In Nikaia (`modules_emit_reading`, ADR-294, #125): the trust
-        // decision, the header and the loop over the program's own units.
+        // In Nikaia (`modules_emit_reading`, ADR-294, #125, #4160): the
+        // trust decision, the header, the order the units are emitted in,
+        // the entry, the refusal's line and where the source map lies.
         let host = EmitHost {
             program: self,
             build,
             reads,
             beside: self.units.iter().map(|unit| &unit.parsed).collect(),
-            map: RefCell::new(crate::emit::SourceMap::default()),
-            published: RefCell::new(BTreeMap::new()),
+            errors: RefCell::new(BTreeMap::new()),
             failed: RefCell::new(None),
-            ahead: RefCell::new(None),
         };
-        let rust = collecting::modules_emit_reading(
+        let emitted = collecting::modules_emit_reading(
             &host,
             &packages_of(&self.units),
             &self.shown_paths(),
             &self.sources(),
         );
-        let rust = match rust {
-            Ok(rust) => rust,
+        let emitted = match emitted {
+            Ok(emitted) => emitted,
             Err(error) => {
                 return Err(host
                     .failed
@@ -1000,112 +837,128 @@ impl Program {
             }
         };
         Ok(crate::emit::Lowered {
-            rust,
-            map: host.map.into_inner(),
-            published: host.published.into_inner(),
+            rust: emitted.rust,
+            map: crate::emit::SourceMap::from_parts(emitted.entries, emitted.checks),
+            published: emitted.published,
         })
     }
 }
 
-/// **What assembling a program's ledgers asks of the compiler** (M3b): the
-/// inference over a run of units, and what it learned, kept here for
-/// [`Program`].
+/// **What assembling a program's ledgers asks of the compiler** (M3b): each
+/// unit handed through, the inference over a run of them, and the checked
+/// units of the program's own group, kept here for [`Program`]. The choices
+/// around them are Nikaia (`modules_program_of`, `modules_package_ledger`).
 struct ProgramHost<'a> {
     units: &'a [Unit],
-    dependencies: &'a [Dependency],
     /// `std`'s ledger, with what `[package] described` names over it (#1976).
     library: crate::contracts::Ledger,
-    /// The checked units of the last own group, by the place of its first unit.
-    checked: RefCell<Option<(i64, Vec<crate::check::Checked>)>>,
-    paused_by_code: RefCell<BTreeMap<String, Vec<String>>>,
-    pauses: RefCell<BTreeMap<String, collecting::ModulesPause>>,
-    beyond_the_column: RefCell<Vec<(usize, crate::check::Finding)>>,
-    keepers: RefCell<BTreeMap<String, BTreeMap<String, Vec<crate::contracts::keeps::Keeper>>>>,
+    /// The checked units of the last own group.
+    checked: RefCell<Option<Vec<crate::check::Checked>>>,
 }
 
-impl collecting::ModulesProgramHost for ProgramHost<'_> {
+impl ModulesLedgerHost for ProgramHost<'_> {
+    fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
+        crate::contracts::Ledger::read_beside(path)
+    }
+
+    fn this_compiler(&self) -> crate::contracts::Ledger {
+        crate::contracts::Ledger::empty()
+    }
+}
+
+impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
     fn empty_ledger(&self) -> crate::contracts::Ledger {
         crate::contracts::Ledger::empty()
     }
 
-    fn std_library(&self) -> crate::contracts::Ledger {
-        self.library.clone()
+    fn library(&self) -> &crate::contracts::Ledger {
+        &self.library
     }
 
-    fn package_ledger(&self, from: i64, to: i64) -> crate::contracts::Ledger {
-        let group = &self.units[from as usize..to as usize];
-        package_ledger(
-            group,
-            self.dependencies
-                .iter()
-                .find(|d| Some(&d.name) == group[0].package.as_ref()),
-            &self.library,
-        )
+    fn unit_parsed(&self, at: i64) -> &Parsed {
+        &self.units[at as usize].parsed
     }
 
-    fn own_ledger(
+    fn unit_program(&self, at: i64) -> &crate::ast::Program {
+        &self.units[at as usize].parsed.program
+    }
+
+    fn unit_words(&self, at: i64) -> &winnow_grammar::InternerContext {
+        &self.units[at as usize].parsed.interner
+    }
+
+    fn unit_path(&self, at: i64) -> PathBuf {
+        self.units[at as usize].path.clone()
+    }
+
+    fn unit_source(&self, at: i64) -> &str {
+        &self.units[at as usize].source
+    }
+
+    fn trust_table(&self) -> Vec<String> {
+        crate::contracts::program_trust_table()
+    }
+
+    fn infer_group(
         &self,
         from: i64,
         to: i64,
+        beside: &[i64],
+        dependency: bool,
         library: &crate::contracts::Ledger,
-    ) -> crate::contracts::Ledger {
-        // **The dependencies' units beside them** (#2255): a default of the
-        // program's that calls into one is compiled with its module.
-        let beside: Vec<&Parsed> = self
-            .units
+    ) -> collecting::ModulesInferred {
+        let units = &self.units[from as usize..to as usize];
+        let parsed: Vec<&Parsed> = units.iter().map(|u| &u.parsed).collect();
+        let beside: Vec<&Parsed> = beside
             .iter()
-            .enumerate()
-            .filter(|(at, unit)| {
-                (*at < from as usize || *at >= to as usize) && unit.package.is_some()
-            })
-            .map(|(_, unit)| &unit.parsed)
+            .map(|at| &self.units[*at as usize].parsed)
             .collect();
-        let (own, checked, noted) = package_ledger_checked(
-            &self.units[from as usize..to as usize],
-            &beside,
-            None,
-            library,
-        );
-        *self.checked.borrow_mut() = checked.map(|checked| (from, checked));
-        self.paused_by_code.borrow_mut().extend(noted.by_code);
-        self.beyond_the_column.borrow_mut().extend(
-            noted
-                .column
-                .beyond
-                .into_iter()
-                .map(|(at, finding)| (at as usize + from as usize, finding)),
-        );
-        self.keepers
-            .borrow_mut()
-            .extend(noted.column.keepers.into_iter().map(|(method, all)| {
-                let all = all
-                    .into_iter()
-                    .map(|(parameter, impls)| {
-                        let impls = impls
-                            .into_iter()
-                            .map(|keeper| crate::contracts::keeps::Keeper {
-                                unit: keeper.unit + from,
-                                ..keeper
-                            })
-                            .collect();
-                        (parameter, impls)
-                    })
-                    .collect();
-                (method, all)
-            }));
-        self.pauses
-            .borrow_mut()
-            .extend(noted.why.into_iter().map(|(name, mut pause)| {
-                pause.unit += from;
-                (name, pause)
-            }));
-        own
+        let walked_as: Vec<Option<&Parsed>> = units.iter().map(|u| u.proved.as_ref()).collect();
+        // Each question the ledger pass asks is placed in its file, where it
+        // is asked first (the lowering's pass, #2684).
+        let files = units
+            .iter()
+            .map(|u| (u.path.clone(), u.source.clone()))
+            .collect();
+        let infer = || {
+            crate::proofs::with_units(files, || {
+                crate::contracts::infer_package_beside(&parsed, &beside, &walked_as, library)
+            })
+        };
+        // A dependency's ledger is inferred from its own `nikaia.proofs` and
+        // kept out of this build's (ADR-270 D23).
+        let (ledger, checked, noted) = if dependency {
+            crate::proofs::for_package(&units[0].path, infer)
+        } else {
+            infer()
+        };
+        let callees = (0..units.len())
+            .map(|at| {
+                checked
+                    .get(at)
+                    .map_or_else(BTreeMap::new, |c| c.facts.method_callees.clone())
+            })
+            .collect();
+        if !dependency {
+            *self.checked.borrow_mut() = Some(checked);
+        }
+        collecting::ModulesInferred {
+            ledger,
+            callees,
+            noted,
+        }
+    }
+
+    fn render_finding(&self, at: i64, finding: &crate::check::Finding) -> String {
+        let unit = &self.units[at as usize];
+        crate::diagnostics::render_finding(finding, &unit.path.display().to_text(), &unit.source)
     }
 }
 
 /// **What emitting a program asks of the compiler** (M3b): the emitter over
-/// one unit, and the source map and published names it fills, kept here for
-/// [`crate::emit::Lowered`]; the refusal of the unit that did not lower.
+/// one unit or over several on every core, handed through
+/// (ADR-platform-layer-v1 D2, #4160); the error of each unit that did not
+/// lower, and the one `modules_emit_reading` names the program's.
 struct EmitHost<'a> {
     program: &'a Program,
     build: crate::emit::Build,
@@ -1115,16 +968,8 @@ struct EmitHost<'a> {
     /// asked the same question — a unit lowered against fewer files than it
     /// was checked against would refuse an item the check accepted.
     beside: Vec<&'a Parsed>,
-    map: RefCell<crate::emit::SourceMap>,
-    published: RefCell<BTreeMap<String, crate::prove::Published>>,
+    errors: RefCell<BTreeMap<usize, anyhow::Error>>,
     failed: RefCell<Option<anyhow::Error>>,
-    /// **Every own unit emitted at once** (#3112): the first [`emit_unit`]
-    /// emits them all on every core, and each call takes its unit's in the
-    /// units' order, so the source map and the first refusal are the ones
-    /// the serial loop made.
-    ///
-    /// [`emit_unit`]: collecting::ModulesEmitHost::emit_unit
-    ahead: RefCell<Option<BTreeMap<usize, Result<crate::emit::Lowered>>>>,
 }
 
 impl EmitHost<'_> {
@@ -1137,32 +982,53 @@ impl EmitHost<'_> {
             .collect()
     }
 
-    /// **The package's own units, emitted on every core** (#3112), the
-    /// largest first, with the build's book open on each worker
-    /// (`proofs::in_parallel`). `nikaia lsp` collects what it is told in the
-    /// order it is told, so there each unit waits for its turn.
-    fn emit_ahead(&self, provenance: crate::contracts::Provenance) {
-        if self.ahead.borrow().is_some() || crate::diagnostics::is_collecting() {
-            return;
+    /// The program's own files, for the questions asked in them.
+    fn own_files(&self) -> Vec<(PathBuf, String)> {
+        self.program
+            .units
+            .iter()
+            .filter(|u| u.package.is_none())
+            .map(|u| (u.path.clone(), u.source.clone()))
+            .collect()
+    }
+
+    /// The body handed to Nikaia: the error kept here, its refusal's byte
+    /// and message (`diagnostics::refusal_at`) or its text handed on.
+    fn handed(
+        &self,
+        at: usize,
+        body: Result<crate::emit::Lowered>,
+    ) -> collecting::ModulesUnitEmitted {
+        let mut emitted = collecting::ModulesUnitEmitted {
+            rust: String::new(),
+            entries: Default::default(),
+            checks: Default::default(),
+            published: BTreeMap::new(),
+            refused_at: None,
+            error: None,
+        };
+        match body {
+            Ok(body) => {
+                let (entries, checks) = body.map.into_parts();
+                emitted.rust = body.rust;
+                emitted.entries = entries;
+                emitted.checks = checks;
+                emitted.published = body.published;
+            }
+            Err(error) => {
+                let said = format!("{error:#}");
+                let refusal = crate::diagnostics::refusal_at(&error);
+                emitted.refused_at = refusal.as_ref().map(|(byte, _)| *byte as i64);
+                emitted.error = Some(refusal.map_or(said, |(_, message)| message));
+                self.errors.borrow_mut().insert(at, error);
+            }
         }
-        let own: Vec<usize> = (0..self.program.units.len())
-            .filter(|at| self.program.units[*at].package.is_none())
-            .collect();
-        let mut order: Vec<usize> = (0..own.len()).collect();
-        order.sort_by_key(|k| {
-            std::cmp::Reverse(self.program.units[own[*k]].parsed.program.items.len())
-        });
-        let program = self.program;
-        let beside = &self.beside;
-        let (build, reads) = (self.build, self.reads);
-        let done = crate::proofs::in_parallel(&order, None, |k| {
-            unit_body(program, beside, build, reads, provenance, own[k])
-        });
-        *self.ahead.borrow_mut() = Some(own.into_iter().zip(done).collect());
+        emitted
     }
 }
 
-/// The body of unit `at` as the emitter writes it, in its file.
+/// The body of unit `at` as the emitter writes it, in its file, the
+/// generated `fn main` written from it where it is the `entry`.
 fn unit_body(
     program: &Program,
     beside: &[&Parsed],
@@ -1170,6 +1036,7 @@ fn unit_body(
     reads: &crate::assets::Reads,
     provenance: crate::contracts::Provenance,
     at: usize,
+    entry: bool,
 ) -> Result<crate::emit::Lowered> {
     let unit = &program.units[at];
     crate::proofs::for_unit(&unit.path, &unit.source, false, || {
@@ -1180,9 +1047,7 @@ fn unit_body(
             provenance,
             &program.contracts,
             &program.described,
-            // The entry is the only file ADR-303 D4's generated `fn main`
-            // may be written from.
-            at == 0,
+            entry,
             reads,
             program.checked_facts.get(&at).cloned(),
             program
@@ -1195,23 +1060,31 @@ fn unit_body(
 }
 
 impl collecting::ModulesEmitHost for EmitHost<'_> {
-    fn trust(&self) -> crate::contracts::Provenance {
-        let package = self.own();
-        // Each question the package's ledger walk asks, in its file.
-        let files = self
-            .program
-            .units
-            .iter()
-            .filter(|u| u.package.is_none())
-            .map(|u| (u.path.clone(), u.source.clone()))
-            .collect();
-        crate::proofs::with_units(files, || match &self.program.own_checked {
-            Some(checked) => {
-                crate::contracts::trust::analyse_package_checked(&package, std_ledger(), checked)
-            }
-            None => crate::contracts::trust::analyse_package(&package, std_ledger()),
+    fn trust_checked(&self) -> crate::contracts::Provenance {
+        let checked = self.program.own_checked.as_ref().expect("checked units");
+        crate::proofs::with_units(self.own_files(), || {
+            crate::contracts::trust::analyse_package_checked(&self.own(), std_ledger(), checked)
         })
         .provenance
+    }
+
+    fn trust_unchecked(&self) -> crate::contracts::Provenance {
+        crate::proofs::with_units(self.own_files(), || {
+            crate::contracts::trust::analyse_package(&self.own(), std_ledger())
+        })
+        .provenance
+    }
+
+    fn has_own_checked(&self) -> bool {
+        self.program.own_checked.is_some()
+    }
+
+    fn is_collecting(&self) -> bool {
+        crate::diagnostics::is_collecting()
+    }
+
+    fn unit_items(&self, at: i64) -> i64 {
+        self.program.units[at as usize].parsed.program.items.len() as i64
     }
 
     fn keyed_functions(&self, package: &str) -> Vec<String> {
@@ -1257,57 +1130,60 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         &self,
         at: i64,
         provenance: &crate::contracts::Provenance,
-        offset: i64,
-    ) -> std::result::Result<String, Box<dyn std::error::Error>> {
+        entry: bool,
+    ) -> collecting::ModulesUnitEmitted {
         let at = at as usize;
-        let unit = &self.program.units[at];
-        self.emit_ahead(*provenance);
-        let ahead = self
-            .ahead
-            .borrow_mut()
-            .as_mut()
-            .and_then(|all| all.remove(&at));
-        let body = match ahead {
-            Some(body) => body,
-            None => unit_body(
-                self.program,
-                &self.beside,
-                self.build,
-                self.reads,
+        let body = unit_body(
+            self.program,
+            &self.beside,
+            self.build,
+            self.reads,
+            *provenance,
+            at,
+            entry,
+        );
+        self.handed(at, body)
+    }
+
+    fn emit_all(
+        &self,
+        units: &[(i64, bool)],
+        provenance: &crate::contracts::Provenance,
+    ) -> Vec<collecting::ModulesUnitEmitted> {
+        // Started in the order given, answered in it (`in_parallel` answers
+        // by index).
+        let order: Vec<usize> = (0..units.len()).collect();
+        let (program, beside) = (self.program, &self.beside);
+        let (build, reads) = (self.build, self.reads);
+        let done = crate::proofs::in_parallel(&order, None, |k| {
+            let (at, entry) = units[k];
+            unit_body(
+                program,
+                beside,
+                build,
+                reads,
                 *provenance,
-                at,
-            ),
-        }
-        // **A refusal from the lowering gets its line here**
-        // ([ADR-171](../../../docs/specification/adr/adr-171.md) D2), which
-        // is the one place that has both the byte and the file: the
-        // lowering knows the statement and not the path, and whoever
-        // catches the error at the top knows neither.
-        .map_err(|error| match crate::diagnostics::refusal_at(&error) {
-            Some((byte, message)) => {
-                crate::diagnostics::refuse(crate::diagnostics::render_refusal(
-                    &message,
-                    byte,
-                    &unit.path.display().to_text(),
-                    &unit.source,
-                ))
-            }
-            None => error,
+                at as usize,
+                entry,
+            )
         });
-        match body {
-            Ok(body) => {
-                self.map
-                    .borrow_mut()
-                    .extend(body.map.placed(offset as usize, at));
-                self.published.borrow_mut().extend(body.published);
-                Ok(body.rust)
-            }
-            Err(error) => {
-                let said = format!("{error:#}");
-                *self.failed.borrow_mut() = Some(error);
-                Err(said.into())
-            }
-        }
+        units
+            .iter()
+            .zip(done)
+            .map(|((at, _), body)| self.handed(*at as usize, body))
+            .collect()
+    }
+
+    fn render_refusal(&self, message: &str, at: i64, path: &str, source: &str) -> String {
+        crate::diagnostics::render_refusal(message, at as usize, path, source)
+    }
+
+    fn fail(&self, at: i64, rendered: Option<&str>) {
+        let error = self.errors.borrow_mut().remove(&(at as usize));
+        *self.failed.borrow_mut() = match rendered {
+            Some(rendered) => Some(crate::diagnostics::refuse(rendered.to_text())),
+            None => error,
+        };
     }
 
     fn has_main(&self) -> bool {
@@ -1316,18 +1192,6 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
             matches!(&item.node, crate::ast::Item::Fn { name: Some(name), .. }
                 if entry.text(*name) == "main")
         })
-    }
-
-    fn map_checks(&self) -> Vec<nikaia_compiler::emit_out::EmitCheck> {
-        self.map.borrow().checks().iter().cloned().collect()
-    }
-
-    fn map_rows(&self) -> Vec<(i64, i64, i64)> {
-        self.map
-            .borrow()
-            .rows()
-            .map(|(at, from, unit)| (at as i64, from as i64, unit as i64))
-            .collect()
     }
 }
 

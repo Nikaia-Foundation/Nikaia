@@ -10754,19 +10754,24 @@ fn lent_parameters(
 	mut positions: collections::BTreeMap[String, Kinds],
 ) -> collections::BTreeSet[String] {
 	let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+	// **One its callers hand only literals is the program's own static text
+	// already**, which needs no lifetime (ADR-text-representation-v2 D29): it
+	// is not lent, but it is no text of its own either, so a parameter handed
+	// back beside it stays lent (ADR-views-v5 D12, #3717): `if c { return a }
+	// return b` with `a` given `"ab"` leaves the caller's `b` usable.
+	let mut statics: collections::BTreeSet[String] = collections::BTreeSet()
 	for (from, _) in flows.lent_into {
-		// One its callers hand only literals is the program's own static
-		// text already, which needs no lifetime (ADR-text-representation-v2 D29).
 		let given = positions[from]?.clone() ?? no_kinds()
 		let named = flows.uses[from] ?? 0
 		let handed = flows.lent_uses[from] ?? 0
 		let argued = flows.arg_uses[from] ?? 0
-		if named == handed + argued
-			&& !flows.changed.contains(from)
-			&& !unlent.contains(from)
-			&& !lasting_tier(tier_of_kinds(given)) {
+		if named == handed + argued && !flows.changed.contains(from) && !unlent.contains(from) {
+			if lasting_tier(tier_of_kinds(given)) {
+				statics.insert(from.clone())
+			} else {
 				lent.insert(from.clone())
 			}
+		}
 	}
 	for (from, to) in flows.param_into {
 		if lent.contains(from)
@@ -10815,7 +10820,7 @@ fn lent_parameters(
 				|| flows.unwrappable.contains(to)
 				|| fixed_by_publishing_field(to, flows, declared)
 			for (other, target) in flows.lent_into {
-				if target == to && !lent.contains(other) {
+				if target == to && !lent.contains(other) && !statics.contains(other) {
 					kept = true
 				}
 			}
@@ -12766,6 +12771,30 @@ fn hb_fn(
 			// **A nullable result is a view as well** (ADR-views-v5 D7, D8,
 			// #1486): `-> U? from self`, or `-> U?` where every way out reads
 			// `self`, is `ref U?`, as a plain `U` is `ref U`.
+			// **A tuple result's part that hands back a place of a
+			// parameter is a view** (ADR-views-v5 D8, D12, D16; #3718):
+			// `-> (String, U)` returning `(name.clone(), xs[0])` is
+			// `(String, ref U)`, with `from` written or inferred.
+			if !is_extern && hb_a_plain_tuple(ret_type) {
+				let (parts, roots) = hb_tuple_views(
+					ret_type,
+					body,
+					args,
+					hb_plain_self(receiver),
+					words,
+					plain,
+				)
+				if parts.is_empty() {
+					return
+				}
+				for mut arg in args {
+					if roots.contains(words.resolve(arg.name)) {
+						hb_set(arg.ty)
+					}
+				}
+				hb_set_parts(ret_type, parts)
+				return
+			}
 			let nullable = hb_nullable_may_be_a_view(ret_type, words, plain)
 			if is_extern || (!nullable && !hb_result_may_be_a_view(ret_type, words, plain)) {
 				return
@@ -13545,6 +13574,108 @@ fn hb_nullable_may_be_a_view(
 	return hb_type_may_be_a_view(held, words, plain)
 }
 
+/// A tuple result type, neither a view nor nullable as a whole.
+fn hb_a_plain_tuple(ty: ref Type?) -> bool {
+	let t = ty ?? return false
+	return t.is_tuple && !t.is_view && !t.is_nullable && !t.is_slice && t.code == null
+}
+
+/// **The parts of a tuple result that are views, and the parameters they
+/// view** (ADR-views-v5 D16, #3718): where every way out of `body` is a
+/// tuple written out, a part a view can stand in whose item is, on every way,
+/// a place inside a lent parameter (`hb_root`, through a `let` too). A part
+/// built anew on one way stays its own, and so does a parameter handed back
+/// whole, which the tuple takes (`(name.clone(), traits)`).
+fn hb_tuple_views(
+	ty: ref Type?,
+	body: ref Block,
+	args: ref Vec[FnArg],
+	plain_self: bool,
+	words: ref winnow_grammar::InternerContext,
+	plain: ref collections::BTreeSet[String],
+) -> (collections::BTreeSet[i64], collections::BTreeSet[String]) {
+	let mut parts: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
+	let t = ty ?? return (parts, roots)
+	let ways = hb_ways_out(body)
+	if ways.is_empty()
+		|| ways.iter().any(fn(way) { hb_tuple_item(way, 0, t.generics.len()) == null }) {
+		return (parts, roots)
+	}
+	for (at, part) in t.generics.iter().enumerate() {
+		if part.is_view || !hb_type_may_be_a_view(part, words, plain) {
+			continue
+		}
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut every = true
+		for way in ways {
+			let root = match hb_tuple_item(way, at, t.generics.len()) {
+				null => null,
+				item => if hb_whole_name(item, body, words, 0) {
+					null
+				} else {
+					hb_root(item, body, args, plain_self, words)
+				},
+			}
+			match root {
+				null => {
+					every = false
+				},
+				found => {
+					seen.insert(found)
+				},
+			}
+		}
+		if every {
+			parts.insert(at as i64)
+			roots.extend(seen)
+		}
+	}
+	return (parts, roots)
+}
+
+/// Whether `item` is a name, or a `let` of one, rather than a field or an
+/// element of one.
+fn hb_whole_name(
+	item: ref Expr,
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	depth: i64,
+) -> bool {
+	return match item {
+		Expr::Variable(name, _) => match hb_let_value(body, words.resolve(name), words) {
+			null => true,
+			value => depth < 8 && hb_whole_name(value, body, words, depth + 1),
+		},
+		else => false,
+	}
+}
+
+/// The item `at` of the tuple `way` writes out with `width` items; `null`
+/// where `way` is no such tuple.
+fn hb_tuple_item(way: ref Expr, at: i64, width: i64) -> ref Expr? {
+	return match way {
+		Expr::Tuple(items, _) => if items.len() == width && at >= 0 && at < width { items[at] } else { null },
+		else => null,
+	}
+}
+
+fn hb_set_parts(mut ty: Type?, parts: ref collections::BTreeSet[i64]) {
+	if ty != null {
+		hb_set_parts_of(ty, parts)
+	}
+}
+
+fn hb_set_parts_of(mut ty: Type, parts: ref collections::BTreeSet[i64]) {
+	let mut at = 0
+	for mut part in ty.generics {
+		if parts.contains(at) {
+			hb_set(part)
+		}
+		at += 1
+	}
+}
+
 /// A type a view of a parameter can stand in, whether or not it is one
 /// already: not text, not a word copied at a read, nothing a place cannot be.
 /// `Bytes` can: a piece of a lent `Bytes` handed back is a view of it, as a
@@ -13643,7 +13774,42 @@ fn hb_root(
 	plain_self: bool,
 	words: ref winnow_grammar::InternerContext,
 ) -> String? {
+	return hb_root_within(way, body, args, plain_self, words, 0)
+}
+
+/// **A `let` over a place of a parameter is followed to it** (ADR-views-v5
+/// D5, D8, D12; #3718): `let entry = xs[0]; return entry` hands back a view
+/// of `xs`, as `return xs[0]` does. Only a `let` of one name, neither `mut`
+/// nor typed, in the body's own statements and bound nowhere else.
+fn hb_root_within(
+	way: ref Expr,
+	body: ref Block,
+	args: ref Vec[FnArg],
+	plain_self: bool,
+	words: ref winnow_grammar::InternerContext,
+	depth: i64,
+) -> String? {
 	let root = hb_place_root(way, words) ?? return null
+	if root != "self"
+		&& depth < 8
+		&& !args.iter().any(fn(arg) { words.resolve(arg.name) == root }) {
+		let value = hb_let_value(body, root, words) ?? return null
+		// Only a place reached through an element, or another such `let`: a
+		// `let` of a field path (`let k = p.items`) moves the field out
+		// (NK2105, #665), and handing it back keeps the parameter (D12,
+		// #1239), so it is no view.
+		let another_let = match value {
+			Expr::Variable(name, _) => {
+				let named = words.resolve(name)
+				!args.iter().any(fn(arg) { words.resolve(arg.name) == named })
+			},
+			else => false,
+		}
+		if hb_place_root(value, words) == null || !(another_let || hb_place_indexed(value)) {
+			return null
+		}
+		return hb_root_within(value, body, args, plain_self, words, depth + 1)
+	}
 	if root == "self" {
 		if !plain_self || hb_a_name(way) || rebinds(body, root, words) {
 			return null
@@ -13664,6 +13830,39 @@ fn hb_root(
 		return null
 	}
 	return root
+}
+
+/// The value of the one `let` that binds `name` among the statements of
+/// `body`: one name, neither `mut` nor typed, and no other statement binds
+/// it; `null` otherwise.
+fn hb_let_value(
+	body: ref Block,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> ref Expr? {
+	let mut found: ref Expr? = null
+	let mut lets = 0
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, mutable, ty, value, .. } => {
+				if names.len() == 1 && words.resolve(names[0]) == name {
+					lets += 1
+					if !mutable && ty == null {
+						found = value
+					}
+					continue
+				}
+			},
+			else => {},
+		}
+		if rebinds_in_statement(stmt.node, name, words) {
+			return null
+		}
+	}
+	if lets != 1 {
+		return null
+	}
+	return found
 }
 
 /// **The arguments a call of a function of the file hands to the parameters
@@ -13718,6 +13917,17 @@ fn hb_place_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> 
 		Expr::Field { base, .. } => hb_place_root(base, words),
 		Expr::Index { base, .. } => hb_place_root(base, words),
 		else => null,
+	}
+}
+
+/// Whether the place `expr` reaches its root through an element (`xs[0]`,
+/// `xs[0].name`), which a `let` cannot move out, rather than through fields
+/// alone.
+fn hb_place_indexed(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Field { base, .. } => hb_place_indexed(base),
+		Expr::Index { .. } => true,
+		else => false,
 	}
 }
 

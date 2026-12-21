@@ -1,8 +1,8 @@
 // #1608: `nikaia fix` makes the edit of `NK1383`: a length of text compared
 // with 0 becomes `s.is_empty()` or `!s.is_empty()` (`== 0`, `!= 0`, `> 0` and
 // the mirrored forms), every other `s.len()` becomes `s.bytes.len()`, and
-// `o?.len()` on an optional text `o?.bytes?.len()`. The file then checks
-// with no `NK1383` and runs with the output it had.
+// `o?.len()` on an optional text `o?.bytes?.len()`. `NK1383` is an error, so
+// the file is refused before the edit; after it, it checks clean and runs.
 use std::env
 use std::fs
 use std::process
@@ -18,13 +18,13 @@ fn main() throws {
     let nikaia = toolchain()
     let file = f"{tmp.path().to_text()}/main.nika"
     fs::write("main.nika", tmp, "struct P {\n    name: String,\n    note: String?,\n}\n\nfn main() throws {\n    let s = \"hä\"\n    let p = P { name: \"ab\", note: \"xyz\" }\n    println(s.len())\n    if s.len() == 0 { println(\"empty\") }\n    if s.len() != 0 { println(\"full\") }\n    if p.name.len() > 0 { println(\"named\") }\n    if 0 == p.name.len() { println(\"unnamed\") }\n    if 0 < (s + \"x\").len() { println(\"joined\") }\n    let width = s.len() + p.name.len() * 2\n    println(width)\n    println(p.note?.len() ?? 0)\n}\n")
-    let before = process::run(nikaia, ["run", file.clone()])
+    let before = process::run(nikaia, ["check", file.clone()])
+    println(f"before: exit {before.code}, {before.stderr.split("error[NK1383]").count() - 1} NK1383 refusals")
     let fixed = process::run(nikaia, ["fix", "--only", "NK1383", file.clone()])
     print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("main.nika", tmp))
     let checked = process::run(nikaia, ["check", file.clone()])
     print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
     let after = process::run(nikaia, ["run", file])
-    println(f"same output: {after.stdout == before.stdout}")
     print(after.stdout)
 }

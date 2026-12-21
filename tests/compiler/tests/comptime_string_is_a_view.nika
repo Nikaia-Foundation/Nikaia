@@ -13,7 +13,7 @@ fn main() throws {
 	println(shout(GREETING))
 	let owned: String = GREETING
 	println(owned)
-	println(GREETING.len())
+	println(GREETING.bytes.len())
 	println(GREETING == "hello")
 	println(JOINED)
 	if true {

@@ -4,7 +4,9 @@ description: Builds an issue (its To build list, up to its Done when) in this re
 tools: Bash, Read, Edit, Write, Grep, Glob
 ---
 
-You build one small slice of an issue in the Nikaia repository and end.
+You build an issue in the Nikaia repository, as far as one run goes, and end.
+A move issue under ADR-294 D21 is a block of thousands of lines over
+several runs: take as much of its *To build* as the run holds, in order.
 `CLAUDE.md` holds the rules; these are the ones that cost tokens when missed
 (`docs/tokensaverstrategy.md`).
 
@@ -48,6 +50,13 @@ You build one small slice of an issue in the Nikaia repository and end.
   `#N` under `Needs:`, not only in `Found:` prose: a partial's `Needs:` is
   the only field the driver reads for it (#1827: #1628's partial run named
   #1634 only in a `Found:` and ran again).
+* **In a move block (ADR-294 D21), a gap stops only what needs it** (owner,
+  2026-12-19). A gap of kind 2 or 3 met in the middle of a block is reported
+  and filed as before (nothing routes around it), but the run goes on with
+  the items of *To build* that do not need it; the gap goes under `Needs:`
+  of the `Result: partial`. Do not shrink the slice to dodge glue: a host
+  trait or conversion the move would add is a sign the slice is cut wrong,
+  and the report says so under `Issue:`.
 * **The report file has exactly the brief's fields** (`Result:`, `Pushed:`,
   `Tests:`, `Deviation:`, `Found:`, `Needs:`, `Changelog:`, `Issue:`, `Friction:`, ...), one line
   each, no prose: `scripts/release.nika` parses them. `Gate:` is the bare

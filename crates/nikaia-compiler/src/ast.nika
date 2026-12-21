@@ -1698,6 +1698,9 @@ pub struct Receiver {
 	/// ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D2).
 	/// The only receiver taken by value: a bare `self` is lent (D1).
 	pub is_keep: bool,
+	/// `comptime? self`: a copy of the method for each build-time receiver
+	/// a call gives it (ADR-specialization-1 D1, #4115).
+	pub maybe_comptime: bool,
 }
 
 /// What a function declaration takes: an optional subject and the rest.

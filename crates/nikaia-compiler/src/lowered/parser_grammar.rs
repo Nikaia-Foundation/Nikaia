@@ -657,17 +657,19 @@ grammar! {
 
         rule receiver -> Receiver =
             KW_REF KW_MUT KW_SELF
-            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false } }
           | KW_REF KW_SELF
-            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
           | KW_MUT KW_SELF
-            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false } }
           | KW_KEEP KW_SELF
-            -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+            -> { Receiver { is_ref: false, is_mut: false, is_keep: true, maybe_comptime: false } }
+          | KW_COMPTIME "?" KW_SELF
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: true } }
           | KW_SELF ":" fail("A parameter can't be called `self`. `self` is the value a method is called on, written `self`, `ref self` or `ref mut self`, without a type.")
-            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
           | KW_SELF
-            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
 
         rule param_from -> winnow_grammar::Symbol =
             KW_FROM name:NAME
@@ -1491,17 +1493,19 @@ grammar! {
 
         rule receiver -> Receiver =
             KW_REF KW_MUT KW_SELF
-            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false } }
           | KW_REF KW_SELF
-            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
           | KW_MUT KW_SELF
-            -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false } }
           | KW_KEEP KW_SELF
-            -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+            -> { Receiver { is_ref: false, is_mut: false, is_keep: true, maybe_comptime: false } }
+          | KW_COMPTIME "?" KW_SELF
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: true } }
           | KW_SELF ":" fail("A parameter can't be called `self`. `self` is the value a method is called on, written `self`, `ref self` or `ref mut self`, without a type.")
-            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
           | KW_SELF
-            -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
 
         rule param_from -> winnow_grammar::Symbol =
             KW_FROM name:NAME

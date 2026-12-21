@@ -1,15 +1,16 @@
 // A trait method whose types do not translate is drafted, not dropped
 // (ADR-rust-traits-v1 D6, D8, #4111): the parameter is opaque, `?`, and a
-// note beside the entry names its Rust type. An associated type and a
-// generic method are left out with a note on the trait table, which names
-// each. The draft still checks unedited.
+// note beside the entry names its Rust type. A generic method is left out
+// with a note on the trait table, which names it; an associated type is
+// drafted in `types` since #4114 (ADR-associated-types-v1 D6). The draft
+// still checks unedited.
 use std::env
 use std::fs
 use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 

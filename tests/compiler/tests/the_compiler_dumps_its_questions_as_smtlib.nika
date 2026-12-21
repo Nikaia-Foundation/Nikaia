@@ -3,7 +3,11 @@
 // (`lg_smtlib_write`), one file per normal form, named by the key of
 // `nikaia.proofs` and stating the answer the compiler took as its
 // `:status` (`unsat` proved, `sat` refuted). `scripts/solver.nika run DIR`
-// measures them.
+// measures them. What the cheap tier decides is not searched and not dumped
+// (ADR-prover-graph-v1 D6 as amended, #4428), so the program adds a claim
+// only the engine proves (twelve numbers, each 1 or -1, never sum to 1),
+// whose questions are written with their `unsat`; the step's overflow
+// question, which neither proves, is shown whole.
 use std::env
 use std::fs
 use std::process
@@ -11,11 +15,25 @@ use std::text
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
 	return exe
+}
+
+fn odd() -> String {
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut args: Vec[String] = []
+	for i in 0..<12 {
+		params.push(f"x{i}: i64")
+		ones.push(f"(x{i} == 1 || x{i} == -1)")
+		names.push(f"x{i}")
+		args.push(if i == 11 { "-1" } else { "1" })
+	}
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(step(3) + odd({args.join(", ")}))\n}}\n"
 }
 
 fn main() throws {
@@ -23,11 +41,18 @@ fn main() throws {
 	let nikaia = toolchain()
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"dumped\"\nversion = \"0.1.0\"\n")
-	fs::write("src/main.nika", tmp, "fn step(n: i64) -> i64 sync {\n\tif n > 0 && n < 10 {\n\t\tassert(n + 1 > 1)\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(3))\n}\n")
-	let built = process::run(nikaia, ["build", "--no-cache"]; dir: tmp.path().to_text(), env: [("NIKAIA_DUMP_QUERIES", f"{tmp.path().to_text()}/dump")])
+	let step = "fn step(n: i64) -> i64 sync {\n\tif n > 0 && n < 10 {\n\t\tassert(n + 1 > 1)\n\t}\n\treturn 0\n}\n\n"
+	fs::write("src/main.nika", tmp, f"{step}{odd()}")
+	let built = process::run(
+		nikaia,
+		["build", "--no-cache"]; dir: tmp.path().to_text(),
+		env: [("NIKAIA_DUMP_QUERIES", f"{tmp.path().to_text()}/dump")],
+	)
 	println(f"built: {built.stderr.contains("error") == false}")
-	// Each file in the order of its name, a SHA-256 key: whether it is one,
-	// then the file.
-	let shown = process::run("sh", ["-c", "for f in dump/*.smt2; do echo \"named by a key: $(basename $f .smt2 | grep -cE '^[0-9a-f]{64}$')\"; cat $f; done"]; dir: tmp.path().to_text())
+	// Each file a SHA-256 key and SMT-LIB 2 with its check; the engine's
+	// proofs stated `unsat`; the step's question, the one file over `v0 < 10`
+	// alone, whole.
+	let script = "n=$(ls dump/*.smt2 | wc -l); k=$(ls dump | grep -cE '^[0-9a-f]{64}[.]smt2$'); c=$(grep -l '^(check-sat)$' dump/*.smt2 | wc -l); echo \"named by a key: $([ $n -eq $k ] && echo each)\"; echo \"SMT-LIB 2 with its check: $([ $n -eq $c ] && echo each)\"; echo \"a proof stated unsat: $(grep -l ':status unsat' dump/*.smt2 | wc -l | sed 's/^0$/none/;s/^[1-9][0-9]*$/yes/')\"; cat $(grep -l '(< v0 10)' dump/*.smt2)"
+	let shown = process::run("sh", ["-c", script]; dir: tmp.path().to_text())
 	print(shown.stdout)
 }

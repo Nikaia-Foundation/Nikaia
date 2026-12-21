@@ -608,7 +608,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     let given = check_core_call_from_given(&state, world, host, contract, args);
     state.may_fail_here(world, host, key, &given, span);
     check_core_call_from_newly(state, world, host, contract, args, span);
-    state.a_call_that_may_pause(name, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), span);
+    state.a_call_that_may_pause_on(name, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()), span);
     state.a_pausing_call_in_an_action(name, contract, span);
     let mut constructed: Option<Ty> = None;
     if key.ends_with("::new") && !name.ends_with("::new") {
@@ -1084,7 +1084,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     }
     let declared_here = have && world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     if declared_here && !key.contains("::") { check_core_field_copies(state, world, &key, (callee).as_ref()); }
-    if !key.contains("::") && state.comptime_params.contains_key(nikaia_std::index::as_text(&key)) { check_core_value_copies(state, world, host, &key, func, args, span); }
+    if !key.contains("::") && state.comptime_params.contains_key(nikaia_std::index::as_text(&key)) { check_core_value_copies(state, world, host, &key, func, args, span, None); }
     if key.contains("::") && nikaia_std::index::or(match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.comptime_params) {
         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
         None => None,

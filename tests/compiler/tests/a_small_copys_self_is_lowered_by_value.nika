@@ -1,130 +1,193 @@
-// **A small copy's read-only `self` is lowered by value** (#3939): a copy
-// of at most 16 bytes, in its own `impl`, takes `self` as Rust's by-value
-// `self`, so the body has its fields in registers. A larger copy, a type
-// that does not copy, `mut self` and a trait's method keep `&self`. A result that is no
-// copy still takes `self` (#3939, the twin). The same methods run here, and print as before.
+// **A small copy's read-only `self` is lowered by value** (#3939, #3995):
+// a copy of at most 16 bytes (numbers, `bool`, payloadless enums, structs of
+// them, a shared view), in its own `impl`, takes Rust's by-value `self`,
+// whatever its result as long as the result holds no view: a copy, `String`,
+// `Vec[i64]`. One rule, the checker's, and no `__lent` twin. A larger copy, a
+// type that does not copy, `mut self`, a trait's method, a result that is a
+// view and a copy of views handing back what does not copy keep `&self`. The
+// program prints the same either way.
 use std::env
 use std::fs
 use std::process
 
-struct Pair {
-	a: i64,
-	b: i64,
+// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
 }
 
-struct Small {
-	x: i32,
-	on: bool,
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
 }
 
-struct Wide {
-	a: i64,
-	b: i64,
-	c: i64,
-}
+fn source() -> String {
+	return "pub struct P { a: i64, b: i64 }
+pub struct Q { x: i32, y: bool, z: u8 }
+pub struct Big { a: i64, b: i64, c: i64 }
+pub struct Outer { p: Q, n: i32 }
+pub struct Named { name: String, n: i64 }
+pub struct Class { ranges: ref Array[i64] }
+pub enum Dir { Up, Down }
 
-struct Named {
-	name: String,
-}
+comptime HELD: Class = Class { ranges: [4, 5] }
 
-trait Total {
+pub trait Total {
 	fn total(self) -> i64
 }
 
-impl Pair {
-	fn sum(self) -> i64 sync {
+fn take(p: P) -> i64 { return p.a }
+fn look(p: ref P) -> i64 { return p.b }
+
+impl P {
+	pub fn sum(self) -> i64 sync {
 		return self.a + self.b
 	}
-
-	fn swapped(self) -> Pair sync {
-		return Pair { a: self.b, b: self.a }
+	pub fn twice(self) -> i64 sync {
+		return self.sum() + self.sum()
 	}
-
-	fn both(self) -> (Pair, Pair) sync {
+	pub fn me(self) -> P {
+		return self
+	}
+	pub fn swapped(self) -> P sync {
+		return P { a: self.b, b: self.a }
+	}
+	pub fn both(self) -> (P, P) sync {
 		let kept = self
 		return (kept, self.swapped())
 	}
-
-	fn shown(self) -> String {
-		return f"{self.a}/{self.b}"
+	pub fn passed(self) -> i64 {
+		return take(self) + look(self)
 	}
-
-	fn grow(mut self) sync {
-		self.a += 1
+	pub fn same(self, other: P) -> bool {
+		return self.a == other.a && self.b == other.b
+	}
+	pub fn over(self, xs: ref Vec[i64]) -> i64 {
+		let mut t = 0
+		for x in xs {
+			t += x * self.a
+		}
+		return t
+	}
+	pub fn mapped(self, xs: ref Vec[i64]) -> Vec[i64] {
+		return xs.iter().map(fn(x) { x + self.b }).collect()
+	}
+	pub fn listed(self) -> Vec[i64] {
+		return [self.a, self.b]
+	}
+	pub fn grow(mut self) {
+		self.a = self.a + self.sum()
+	}
+	pub fn shown(self) -> String {
+		return f\"P({self.a}, {self.b})\"
 	}
 }
-
-impl Small {
-	fn value(self) -> i32 sync {
-		return if self.on { self.x } else { 0 }
-	}
-}
-
-impl Wide {
-	fn all(self) -> i64 sync {
-		return self.a + self.b + self.c
-	}
-}
-
-impl Named {
-	fn size(self) -> i64 sync {
-		return self.name.len()
-	}
-}
-
-impl Total for Pair {
+impl Total for P {
 	fn total(self) -> i64 {
 		return self.sum()
 	}
 }
-
-fn add(p: Pair) -> i64 sync {
-	return p.sum()
-}
-
-fn toolchain() -> String throws {
-	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
-		return exe
+impl Q {
+	pub fn val(self) -> i64 {
+		if self.y {
+			return self.x as i64 + self.z as i64
+		}
+		return 0
 	}
-	return "target/fast/nikaia"
 }
-
-/// How the lowered text declares `method`'s receiver, up to its `)`.
-fn signature(rust: String, method: String) -> String {
-	for line in rust.lines() {
-		let (_, after) = line.split_once(f"fn {method}(") ?? continue
-		if line.contains("{") {
-			let (params, _) = after.split_once(")") ?? continue
-			return f"fn {method}({params})"
+impl Outer {
+	pub fn val(self) -> i64 {
+		return self.p.val() + self.n as i64
+	}
+}
+impl Big {
+	pub fn sum(self) -> i64 sync {
+		return self.a + self.b + self.c
+	}
+}
+impl Named {
+	pub fn name(self) -> String {
+		return self.name
+	}
+	pub fn size(self) -> i64 sync {
+		return self.name.bytes.len()
+	}
+}
+impl Class {
+	pub fn count(self) -> i64 sync {
+		return self.ranges.len()
+	}
+	pub fn first(self) -> ref Array[i64] sync {
+		return self.ranges
+	}
+	pub fn copied(self) -> Vec[i64] {
+		return self.ranges.iter().map(fn(x) { x + 1 }).collect()
+	}
+}
+impl Dir {
+	pub fn flip(self) -> Dir {
+		return match self {
+			Dir::Up => Dir::Down,
+			Dir::Down => Dir::Up,
 		}
 	}
-	return f"no {method}"
+	pub fn up(self) -> bool {
+		return self == Dir::Up
+	}
 }
 
 fn main() throws {
-	let mut p = Pair { a: 1, b: 2 }
-	let (q, r) = p.both()
-	p.grow()
-	println(f"{p.sum()} {q.sum()} {r.a} {add(p)} {p.total()} {p.shown()}")
-	println(f"{Small { x: 7, on: true }.value()} {Wide { a: 1, b: 2, c: 3 }.all()} {Named { name: "ab" }.size()}")
-
-	let tmp = fs::scratch()
-	fs::write(
-		"p.nika",
-		tmp,
-		"struct Pair {\n\ta: i64,\n\tb: i64,\n}\n\nstruct Small {\n\tx: i32,\n\ton: bool,\n}\n\nstruct Wide {\n\ta: i64,\n\tb: i64,\n\tc: i64,\n}\n\nstruct Named {\n\tname: String,\n}\n\ntrait Total {\n\tfn total(self) -> i64\n}\n\nimpl Pair {\n\tfn sum(self) -> i64 sync {\n\t\treturn self.a + self.b\n\t}\n\n\tfn swapped(self) -> Pair sync {\n\t\treturn Pair { a: self.b, b: self.a }\n\t}\n\n\tfn both(self) -> (Pair, Pair) sync {\n\t\tlet kept = self\n\t\treturn (kept, self.swapped())\n\t}\n\n\tfn shown(self) -> String {\n\t\treturn f\"{self.a}/{self.b}\"\n\t}\n\n\tfn grow(mut self) sync {\n\t\tself.a += 1\n\t}\n}\n\nimpl Small {\n\tfn value(self) -> i32 sync {\n\t\treturn if self.on { self.x } else { 0 }\n\t}\n}\n\nimpl Wide {\n\tfn all(self) -> i64 sync {\n\t\treturn self.a + self.b + self.c\n\t}\n}\n\nimpl Named {\n\tfn size(self) -> i64 sync {\n\t\treturn self.name.len()\n\t}\n}\n\nimpl Total for Pair {\n\tfn total(self) -> i64 {\n\t\treturn self.sum()\n\t}\n}\n\n"
-			+ "fn main() {}\n",
-	)
-	let lowered = process::run(
-		toolchain(),
-		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
-	)
-	if !lowered.stdout.contains("Lowered p.nika") {
-		println(lowered.stderr)
+	let mut p = P { a: 1, b: 2 }
+	let q = Big { a: 1, b: 2, c: 3 }
+	let ps = [P { a: 3, b: 4 }, P { a: 5, b: 6 }]
+	let mut t = 0
+	for e in ps {
+		t += e.sum()
 	}
-	let rust = fs::read_to_string("p.rs", tmp)
-	for method in ["sum", "swapped", "both", "shown", "grow", "value", "all", "size", "total"] {
-		println(signature(rust, method))
+	let sums: Vec[i64] = ps.iter().map(fn(e) { e.sum() }).collect()
+	let xs = [1, 2, 3]
+	let (r, s) = p.both()
+	println(f\"{p.sum()} {p.twice()} {q.sum()} {p.me().sum()} {p.passed()} {p.same(ps[0])} {t} {sums[1]}\")
+	println(f\"{p.over(xs)} {p.mapped(xs)[0]} {p.shown()} {p.listed()[1]} {r.a} {s.a} {p.total()}\")
+	p.grow()
+	println(f\"{p.sum()}\")
+	let o = Outer { p: Q { x: 4, y: true, z: 1 }, n: 2 }
+	println(f\"{o.val()} {o.p.val()}\")
+	let mut n = Named { name: \"\", n: 1 }
+	n.name.push_str(\"nm\")
+	println(f\"{n.name()} {n.size()}\")
+	let c = HELD
+	println(f\"{c.count()} {c.first()[0]} {c.copied()[1]}\")
+	let d = Dir::Up
+	println(f\"{d.flip().up()} {d.up()}\")
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain(root())
+	fs::write("receivers.nika", tmp, source())
+	let ran = process::run(nikaia.clone(), ["run", "receivers.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	let lowered = process::run(
+		nikaia.clone(),
+		["lower", "receivers.nika", "-o", "receivers.rs"]; dir: tmp.path().to_text(),
+	)
+	println(f"lower exit {lowered.code}")
+	let rust = fs::read_to_string("receivers.rs", tmp)
+	println(f"twins {rust.contains("__lent")}")
+	for line in rust.lines() {
+		let t = line.trim()
+		if t.starts_with("pub fn ") || t.starts_with("fn total(") {
+			if !t.contains("self") {
+				continue
+			}
+			match t.split_once(")") {
+				pair => println(f"{pair.0})"),
+				null => {},
+			}
+		}
 	}
 }

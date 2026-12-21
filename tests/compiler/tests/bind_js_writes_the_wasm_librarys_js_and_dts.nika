@@ -1,0 +1,103 @@
+/// `nikaia bind js` (ADR-284 D26, #2207) is the WebAssembly build's
+/// `<package>.js` and `<package>.d.ts`, beside the `.wasm` in
+/// `target/nikaia/c-library/`, each carrying the ledger's digest as the
+/// header does. Shown are the `.d.ts`'s exported names; a build for another
+/// machine is refused, naming the setting. Where the target is missing, the
+/// test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub extern fn greet(name: ref String) -> String sync {",
+		"\treturn f\"Hello, {name}\"",
+		"}",
+		"",
+		"pub struct Counter {",
+		"\tpub count: i64,",
+		"}",
+		"",
+		"impl Counter {",
+		"\tpub extern fn() -> Counter sync {",
+		"\t\treturn Counter { count: 0 }",
+		"\t}",
+		"",
+		"\tpub extern fn bump(ref mut self, by: i64) -> i64 sync {",
+		"\t\tself.count = self.count + by",
+		"\t\treturn self.count",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn manifest(target: String) -> String {
+	return f"[package]\nname = \"geo-kit\"\nversion = \"0.1.0\"\n\n[build]\n{target}artifact = \"c-library\"\n"
+}
+
+fn main() throws {
+	let gap = missing()
+	if !gap.is_empty() {
+		println(gap)
+		return
+	}
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/src"])
+	fs::write("src/main.nika", tmp, library())
+
+	fs::write("nikaia.toml", tmp, manifest(""))
+	let native = process::run(nikaia, ["bind", "js"]; dir: at, env: [("RUST_BACKTRACE", "0")])
+	println(f"bind js for the host: exit {native.code}")
+	let named = native.stderr.contains("set `target = \"wasm32-unknown\"` in `[build]`")
+	println(f"the refusal names the setting: {named}")
+
+	fs::write("nikaia.toml", tmp, manifest("target = \"wasm32-unknown\"\n"))
+	let out = process::run(nikaia, ["bind", "js"]; dir: at, env: [("RUST_BACKTRACE", "0")])
+	println(f"bind js: exit {out.code}")
+	if out.code != 0 { println(out.stderr.trim().replace(at, "TMP")) }
+	for line in out.stdout.lines() {
+		if line.starts_with("binding: ") || line.starts_with("library: ") {
+			println(line.replace(at, "TMP"))
+		}
+	}
+	let header = fs::read_to_string("target/nikaia/c-library/geo_kit.h", tmp) catch { "" }
+	println(f"a header beside the module: {!header.is_empty()}")
+	for name in ["geo_kit.js", "geo_kit.d.ts"] {
+		let text = fs::read_to_string(f"target/nikaia/c-library/{name}", tmp)
+		let first = text.lines().next() ?? ""
+		println(f"{name} carries the ledger: {first.contains("from the ledger ")}")
+	}
+	let dts = fs::read_to_string("target/nikaia/c-library/geo_kit.d.ts", tmp)
+	let mut in_class = false
+	for line in dts.lines() {
+		if line.starts_with("export ") {
+			println(line.trim_end_matches(" {").trim_end_matches("{"))
+			in_class = line.starts_with("export class ")
+		} else if in_class && line.starts_with("  ") && !line.trim_start().starts_with("/") {
+			println(line)
+		} else if line.starts_with("}") {
+			in_class = false
+		}
+	}
+}

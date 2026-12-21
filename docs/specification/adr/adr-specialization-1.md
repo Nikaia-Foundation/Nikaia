@@ -171,6 +171,31 @@ a `let`, a parameter, a run-time value). For each `@unroll`: the turns, or
 *not unrolled* and why (more than `up_to`; a run-time list in the ordinary
 function). The branches D4 decided. The types D7 computed.
 
+### D9 — A copy of another package's function is made in the package that calls it, from the body the library's ledger carries.
+
+A library marks the functions that have a `comptime` or `comptime?`
+parameter (or `comptime? self`) in its ledger together with their checked
+body. A calling package that gives such a function a build-time value makes
+the copy itself, beside its own code, under the library's name for the
+function and the value (D1); two calls with equal values in one package share
+one copy. What the body reaches inside the library is called through the
+library's path; an item it reaches that the library does not export stays out
+of the library's public interface and is emitted reachable for such copies
+only. The ordinary function stays the library's.
+
+**Why.** The library is built before any package that uses it, and `std` is
+built once for every program, so only the caller knows the values. Rust makes
+a generic function's code in the crate that uses it from the body its metadata
+carries, C++ from the body in the header; the same here keeps a library built
+once and makes the copies cost only the package that asks for them. Decided by
+the supervisor under the rule for obvious decisions (`docs/supervisor.md`,
+*Language decisions*): D1 and ADR-333 D3 already promise a copy across
+packages; this record only says where it is made. **Rejected:** the library
+built again for every value a caller gives it (a library, `std` above all,
+built per program; its cache keyed by its callers); no copies across packages
+(`std::regex`, the first user, sits in `std`, so every known pattern would run
+on the ordinary function).
+
 ## 4. What this does not decide
 
 * **`match` arms written from a list**, if an unrolled `if` chain over states

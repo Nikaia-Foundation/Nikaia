@@ -1,3 +1,11 @@
+error[NK1403]: `T` is declared in this `impl`'s brackets, but neither the trait's arguments nor the target `Shelf` name it.
+  --> tests/an_impl_argument_no_bracket_declares_is_refused.nika:9:1
+   |
+ 9 | impl[T] Store[U] for Shelf {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Each parameter an `impl`'s brackets declare is used in the trait's arguments or the target, so a use of the `impl` tells what it stands for (ADR-rust-traits-v1 D4).
+   = help: Remove `T` from the brackets, or name it in the target or the trait's arguments.
 error[NK1135]: There's no type called `U`.
   --> tests/an_impl_argument_no_bracket_declares_is_refused.nika:9:1
    |
@@ -22,4 +30,4 @@ error[NK1102]: `Shelf::put` expects `item` to be `U`, but you're passing `i64`.
     |
     = note: It's declared as `Shelf::put(self, item: U)`.
     = help: Make it a `U`, or change the declaration to `i64`.
-3 type errors
+4 type errors

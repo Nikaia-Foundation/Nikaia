@@ -114,29 +114,62 @@ pub fn shown(place: &(Option<String>, Option<i64>, Option<String>), root: &Path)
 
 thread_local! {
     static THREAD: RefCell<ProofsThread> = RefCell::new(answers::proofs_thread());
-    static UNITS: RefCell<Vec<(PathBuf, String)>> = const { RefCell::new(Vec::new()) };
+    static UNITS: RefCell<std::sync::Arc<Vec<Unit>>> = RefCell::new(std::sync::Arc::default());
+}
+
+/// A file of the package [`with_units`] names, with its text and that
+/// text's `sha256_hex`, worked out once on the first ask (#4127) and shared
+/// by every worker of [`in_parallel`].
+struct Unit {
+    path: PathBuf,
+    source: String,
+    digest: std::sync::OnceLock<String>,
 }
 
 /// `run` with the files of a package named in order, so that a pass over
 /// the package's units by their place ([`in_unit`]) asks each question in
 /// its file.
 pub fn with_units<R>(units: Vec<(PathBuf, String)>, run: impl FnOnce() -> R) -> R {
+    let units = units
+        .into_iter()
+        .map(|(path, source)| Unit {
+            path,
+            source,
+            digest: std::sync::OnceLock::new(),
+        })
+        .collect();
+    with_held_units(std::sync::Arc::new(units), run)
+}
+
+/// [`with_units`] of units already held, their digests kept.
+fn with_held_units<R>(units: std::sync::Arc<Vec<Unit>>, run: impl FnOnce() -> R) -> R {
     let outer = UNITS.with(|held| held.replace(units));
     let out = run();
     UNITS.with(|held| held.replace(outer));
     out
 }
 
-/// The files [`with_units`] names, in order, with their texts.
-pub fn units_here() -> Vec<(PathBuf, String)> {
-    UNITS.with(|held| held.borrow().clone())
+/// The files [`with_units`] names, in order, each with the `sha256_hex` of
+/// its text, every text hashed once for all the asks (#4127).
+pub fn units_digests_here() -> Vec<(PathBuf, String)> {
+    let units = UNITS.with(|held| held.borrow().clone());
+    units
+        .iter()
+        .map(|unit| {
+            let digest = unit
+                .digest
+                .get_or_init(|| nikaia_std::hash::sha256_hex(unit.source.as_bytes()).to_text());
+            (unit.path.clone(), digest.clone())
+        })
+        .collect()
 }
 
 /// `run` in the file [`with_units`] names at place `at`, or as it is where
 /// it names none.
 pub fn in_unit<R>(at: usize, run: impl FnOnce() -> R) -> R {
-    match UNITS.with(|held| held.borrow().get(at).cloned()) {
-        Some((path, source)) => in_file(&path, &source, run),
+    let units = UNITS.with(|held| held.borrow().clone());
+    match units.get(at) {
+        Some(unit) => in_file(&unit.path, &unit.source, run),
         None => run(),
     }
 }
@@ -230,7 +263,8 @@ pub fn apart<R>(run: impl FnOnce() -> R) -> R {
 }
 
 /// **[`crate::sysroot::in_parallel`] with the book open on every worker**
-/// (ADR-270 D4): each item asks from a copy of this thread's book, in the
+/// (ADR-270 D4): each item asks from a book that reads this thread's book,
+/// copied once onto a shelf every item shares (#4173), in the
 /// units [`with_units`] named here, and what the copies found and asked is
 /// added to the book after.
 ///
@@ -257,11 +291,13 @@ pub fn in_parallel<T: Send>(
     let done = crate::sysroot::in_parallel(order, threads, |at| {
         let before = crate::prove::thread_counts();
         let (result, part) = carried.within(|| {
-            with_units(units.clone(), || match &shared {
+            with_held_units(units.clone(), || match &shared {
                 Some(shared) => {
+                    // The copy shares the shelf `shared` reads beneath it,
+                    // and starts empty itself (#4173).
                     let (result, mut part) = with_book(Book(shared.clone()), || work(at));
                     // Only what it found is held until every item is done.
-                    answers::proofs_book_found(&mut part.0, shared);
+                    answers::proofs_book_found(&mut part.0);
                     (result, Some(part))
                 }
                 None => (work(at), None),
@@ -362,21 +398,46 @@ mod tests {
     #[allow(unused_imports)]
     use nikaia_std::block::names::{format, vec};
 
-    /// `0 <= i < n <= len` ⊢ `i < len`, and `x >= 3` ⊢ `x > 10`.
+    /// Two questions only the search answers (ADR-prover-graph-v1 D6,
+    /// #4428): Fourier-Motzkin and the fast paths decide neither, so both are
+    /// searched and recorded. Twelve numbers, each 1 or -1, never sum to 1:
+    /// proved. A number that leaves 3 by 7 and 5 by 11 can stay at most 1000
+    /// (38 does): refuted, by a model only an integer search finds.
     fn ask_two() {
         let mut a = TermArena::empty();
-        let (i, n, len, zero) = (a.var("i"), a.var("n"), a.var("len"), a.int(0));
-        let facts = vec![a.ge(i, zero), a.lt(i, n), a.le(n, len)];
-        let goal = a.lt(i, len);
+        let (one, minus, zero) = (a.int(1), a.int(-1), a.int(0));
+        let mut facts = vec![];
+        let mut sum = zero;
+        for k in 0..PARITY {
+            let x = a.var(&format!("x{k}"));
+            let (up, down) = (a.equal(x, one), a.equal(x, minus));
+            facts.push(a.or(vec![up, down]));
+            sum = a.add(sum, x);
+        }
+        let goal = a.unequal(sum, one);
         assert_eq!(ask(&a, &facts, goal), Asked::Proved);
-        let (x, three, ten) = (a.var("x"), a.int(3), a.int(10));
-        let low = vec![a.ge(x, three)];
-        let high = a.gt(x, ten);
-        let Asked::Refuted(model) = ask(&a, &low, high) else {
-            panic!("x = 3 is a model");
+        let x = a.var("x");
+        let mut rests = vec![];
+        for (m, r) in REMAINDERS {
+            let (q, mk, rk) = (a.quot(x, m), a.int(m), a.int(r));
+            let back = a.mul(mk, q);
+            let left = a.sub(x, rk);
+            rests.push(a.equal(back, left));
+        }
+        let limit = a.int(1000);
+        let beyond = a.gt(x, limit);
+        let Asked::Refuted(model) = ask(&a, &rests, beyond) else {
+            panic!("38 leaves 3 by 7 and 5 by 11");
         };
-        assert_eq!(model.values.get("x"), Some(&3), "named back: {model:?}");
+        let x = *model.values.get("x").expect("the model names x");
+        assert!(
+            x <= 1000 && REMAINDERS.iter().all(|&(m, r)| x.rem_euclid(m) == r),
+            "a model that holds: {model:?}"
+        );
     }
+
+    const REMAINDERS: [(i64, i64); 2] = [(7, 3), (11, 5)];
+    const PARITY: i64 = 12;
 
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("nikaia-proofs-{name}-{}", std::process::id()));
@@ -411,13 +472,22 @@ mod tests {
         first.write(&dir).expect("written");
         let text = std::fs::read_to_string(dir.join(FILE)).expect("the file");
         assert!(
-            text.contains(" refuted d3\n"),
-            "the model x = 3 as its values: {text}"
+            text.contains(" refuted ") && text.contains(" proved "),
+            "a refuted and a proved entry: {text}"
         );
-        let broken =
-            text.replace(" refuted d3", " refuted d11")
-                .replacen(" proved R(", " proved R(h9,", 1)
-                + &format!("{} proved R(h0)\n", "0".repeat(64));
+        let broken = text
+            .lines()
+            .map(|line| match line.split_once(' ') {
+                Some((key, answer)) if answer.starts_with("refuted ") => {
+                    format!("{key} refuted v0=39\n")
+                }
+                Some((key, answer)) if answer.starts_with("proved ") => {
+                    format!("{key} proved R(h9)\n")
+                }
+                _ => format!("{line}\n"),
+            })
+            .collect::<String>()
+            + &format!("{} proved R(h0)\n", "0".repeat(40));
         std::fs::write(dir.join(FILE), broken).expect("rewritten");
         let ((), again) = with_book(Book::read(&dir), ask_two);
         assert_eq!(again.searched, 2);

@@ -1,0 +1,28 @@
+// `io::byte_lines()` counts the lines it hands out, also over input of
+// several reads and after bytes taken by `io::read_exact` (#4143): a later
+// `NotText` of `io::lines()` still says its line, and the walk goes on after it.
+use std::io
+
+fn main() throws {
+	let mut n = 0
+	for _raw in io::byte_lines() {
+		n += 1
+		if n == 1000 {
+			break
+		}
+	}
+	let head = io::read_exact(10)
+	println(f"read {head.text()}")
+	for raw in io::byte_lines() {
+		println(f"rest of line 1001: {raw.bytes.len()} bytes")
+		break
+	}
+	let mut text = 0
+	for _line in io::lines() {
+		text += 1
+	} catch {
+		io::IoError::NotText(_) => println(f"skipped: {error}")
+		else => throw error
+	}
+	println(f"{text} lines of text besides it")
+}

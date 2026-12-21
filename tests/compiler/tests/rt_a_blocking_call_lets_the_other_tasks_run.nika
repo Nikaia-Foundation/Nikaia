@@ -1,0 +1,36 @@
+// A blocking call lets the thread's other tasks run (ADR-blocking-calls-v1
+// D1, #4402): while `main` sits 300 ms in a C call, a stand-in runs the task
+// whose 10 ms sleep ended, so `tick` prints before `slept`. The task is a
+// detached one, on the thread's queue; a task of `main`'s group is kept in
+// `main`'s own future and not lent yet (#4402's report). Run as a child
+// with `nikaia run` at `user-pool = 1` and at `user-pool = 2` in the runtime
+// config named by `NIKAIA_RUNTIME_CONFIG` (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("one.toml", tmp, "user-pool = 1\n")
+	fs::write("two.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::time\n\nextern {\n\tfn usleep(us: u32) -> i32\n}\n\nfn tick() throws {\n\ttime::sleep(10.millis())\n\tprintln(\"tick\")\n}\n\nfn main() throws {\n\tlet t = async(detached) fn { tick() }\n\tunsafe {\n\t\tusleep(300000)\n\t}\n\tprintln(\"slept\")\n\tt.join()\n}\n",
+	)
+	for pool in ["one", "two"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(),
+			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
+		)
+		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim().replace("\n", " ")}")
+		if out.code != 0 { eprintln(out.stderr) }
+	}
+}

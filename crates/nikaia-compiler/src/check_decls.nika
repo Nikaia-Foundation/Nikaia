@@ -472,11 +472,19 @@ impl CheckState {
 				}
 				return is_enum
 			}
-		if !world.own.traits.contains_key(trait_name) {
+		// **A described Rust trait is asked as a Nikaia one** (ADR-rust-traits-v1
+		// D5): met by this package's `impl` of it or by a Rust impl the
+		// description records, `[impl."shapes::Area for shapes::Circle"]`.
+		let described = !world.own.traits.contains_key(trait_name)
+			&& described_trait(world.library, trait_name)
+		if !world.own.traits.contains_key(trait_name) && !described {
 			return true
 		}
 		if self.type_parameters.contains_key(ty) {
 			return self.declares_bound(ty, trait_name)
+		}
+		if described && recorded_rust_impl(world.library, trait_name, ty) {
+			return true
 		}
 		// **The program's ledger and not this file's walk** (ADR-295 D15):
 		// `impl Speaks for Dog` may stand in a different file.

@@ -365,7 +365,7 @@ impl SvSat {
             let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
             let mut k: i64 = 0;
             while k < size {
-                let q = *(&self.arena[nikaia_std::index::at(c + 3 + k)]);
+                let q = *(&self.arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(c, 3), k) })]);
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 if resolving && q == p { continue; }
                 let v = sv_sat_var(q);
@@ -443,10 +443,10 @@ impl SvSat {
     #[inline(always)]
     pub(crate) fn refute(&mut self, c: i64) {
         let mut hints: Vec<u32> = vec![];
-        let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
+        let size = *(&self.arena[(c) as usize]) as i64;
         let mut k: i64 = 0;
         while k < size {
-            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(sv_sat_var(*(&self.arena[(c + 3 + k) as usize])))])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         hints.push(self.clause_id(c));
@@ -785,7 +785,7 @@ pub(crate) fn sv_sat_test_query(vars: u32, clauses: Vec<Vec<u32>>) -> SvQuery {
         atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le });
         v = unsafe { nikaia_std::proven::add::<u32>(v, 1) };
     }
-    SvQuery { atoms, clauses, columns: 0, reals: vec![], xors: vec![] }
+    SvQuery { atoms, clauses, columns: 0, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_sat_test_pos(v: u32) -> u32 { sv_lit(v, false) }

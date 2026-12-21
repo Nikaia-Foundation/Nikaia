@@ -1,0 +1,15 @@
+// A `for` over a plain `Array[u8]` parameter binds each `u8`, which
+// `push` takes (#4137, ADR-views-v5 D11): it was `Unknown` to the checker,
+// and the lent walk's `&u8` reached rustc as NK1343.
+fn extend(mut out: Vec[u8], more: Array[u8]) {
+	for b in more {
+		out.push(b)
+	}
+}
+
+fn main() throws {
+	let piece: Vec[u8] = [104, 101, 108, 108, 111]
+	let mut out: Vec[u8] = []
+	extend(out, piece[1..<3])
+	println(f"{out.len()}")
+}

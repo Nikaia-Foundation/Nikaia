@@ -30,8 +30,8 @@ rust = "fn size(&self) -> u64"
 sync = true
 signature = "(ref self) -> u64"
 
-# associated type `Unit` is not drafted (ADR-rust-traits-v1 D8)
 # generic method `fn take<T: Clone>(&self, item: T) -> T` is not drafted (ADR-rust-traits-v1 D8)
 [trait."shapes::Sink"]
+types = ["Unit"]
 --- check: exit 0
 Checked src/main.nika

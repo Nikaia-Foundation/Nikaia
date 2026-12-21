@@ -1,0 +1,91 @@
+/// A c-library for `wasm32-unknown` is `<package>.wasm`, a module a host
+/// instantiates with one import, `env.nikaia_random`, its source of random
+/// bytes (#276). It exports the package's entry points, getrandom's
+/// custom backend `__getrandom_v03_custom` behind that import, the library's
+/// lifecycle, and `_alloc` / `_free` over its heap, through which
+/// the host hands its buffers in (ADR-284 D22, D23, #4149). Node calls
+/// `count_lines` and `greet` through them. Where node or the target is
+/// missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run("sh", ["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""])
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"const fs = require('fs');",
+		"const m = new WebAssembly.Module(fs.readFileSync(process.argv[2]));",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name + ' ' + i.kind).join(' '));",
+		"console.log('exports: ' + WebAssembly.Module.exports(m).map(e => e.name).sort().join(' '));",
+		"const random = (p, n) => { require('crypto').getRandomValues(new Uint8Array(x.memory.buffer, p, n)); };",
+		"const x = new WebAssembly.Instance(m, { env: { nikaia_random: random } }).exports;",
+		"console.log('init: ' + x.vcfcheck_init());",
+		"const put = bytes => { const p = x.vcfcheck_alloc(bytes.length, 1); new Uint8Array(x.memory.buffer, p, bytes.length).set(bytes); return p; };",
+		"const data = new TextEncoder().encode(['a', 'b', 'c', ''].join(String.fromCharCode(10)));",
+		"const at = put(data);",
+		"const out = x.vcfcheck_alloc(8, 8);",
+		"const counted = x.vcfcheck_count_lines(at, data.length, out);",
+		"console.log('count_lines: status ' + counted + ', value ' + new DataView(x.memory.buffer).getBigInt64(out, true));",
+		"x.vcfcheck_free(at, data.length, 1);",
+		"x.vcfcheck_free(out, 8, 8);",
+		"const name = new TextEncoder().encode('Ren');",
+		"const named = put(name);",
+		"const buffer = x.vcfcheck_alloc(64, 1);",
+		"const written = x.vcfcheck_alloc(4, 4);",
+		"const greeted = x.vcfcheck_greet(named, name.length, buffer, 64, written);",
+		"const length = new DataView(x.memory.buffer).getUint32(written, true);",
+		"console.log('greet: status ' + greeted + ', value ' + new TextDecoder().decode(new Uint8Array(x.memory.buffer, buffer, length)));",
+		"const empty = x.vcfcheck_alloc(0, 1);",
+		"console.log('alloc of 0 bytes is a pointer: ' + (empty !== 0));",
+		"x.vcfcheck_free(empty, 0, 1);",
+		"console.log('shutdown: ' + x.vcfcheck_shutdown());",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"vcfcheck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n")
+	fs::write("src/main.nika", tmp, "pub extern fn count_lines(data: ref Array[u8]) -> i64 sync {\n\tlet mut n = 0\n\tfor b in data {\n\t\tif b == 10 {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\treturn n\n}\n\npub extern fn greet(name: ref String) -> String sync {\n\treturn f\"Hello, {name}\"\n}\n")
+	fs::write("host.js", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	for line in built.stdout.lines() {
+		if line.starts_with("library:") {
+			println(line.replace(dir, "DIR"))
+		}
+	}
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.js", "target/nikaia/c-library/vcfcheck.wasm"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+	println(f"header written: {fs::exists(f"{dir}/target/nikaia/c-library/vcfcheck.h", fs::Root::Anywhere)}")
+}

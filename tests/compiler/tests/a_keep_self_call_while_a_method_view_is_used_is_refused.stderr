@@ -1,0 +1,12 @@
+error[NK2305]: `tags` gets `r`, but `a` still reads its text afterwards.
+   --> tests/a_keep_self_call_while_a_method_view_is_used_is_refused.nika:19:10
+    |
+ 18 | 	let a = r.name()
+    |      - `a` may be the text of `r`
+ 19 | 	let t = r.tags()
+    |          ^ `tags` keeps `r` and may change or discard it
+ 20 | 	println(f"{a} {t[0]}")
+    |             - `a` is read here
+    |
+    = help: Use `a` first, or hand `tags` a copy: `r.clone().tags()`.
+1 change to data a view still to be used may point into

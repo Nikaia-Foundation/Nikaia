@@ -4,7 +4,7 @@
 grammar G {
     rule WS = "" -> { }
     rule Ch -> i64 = x:any if(x >= '0' && x <= '9') -> { 1 }
-    entry rule top -> String = s:text(d:Ch+) if(s.len() > 1, "two digits") eof -> { s }
+    entry rule top -> String = s:text(d:Ch+) if(s.bytes.len() > 1, "two digits") eof -> { s }
 }
 
 fn main() throws {

@@ -1,0 +1,72 @@
+// #4115 (ADR-specialization-1 D1): a method with a `comptime? self` gets a
+// copy for each build-time receiver a call gives it, and the call on that
+// receiver goes to the copy; a call on a run-time receiver goes to the method
+// as written. The lowered Rust shows the copy and which method each call
+// reaches.
+use std::env
+use std::fs
+use std::process
+
+// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn source() -> String {
+	return "struct Pat {
+	s: String,
+}
+
+impl Pat {
+	fn len(comptime? self) -> i64 {
+		return self.s.bytes.len()
+	}
+}
+
+fn main() throws {
+	comptime p = Pat { s: \"abc\" }
+	println(f\"{p.len()}\")
+	let q = Pat { s: \"abcd\" }
+	println(f\"{q.len()}\")
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain(root())
+	fs::write("p.nika", tmp, source())
+	let ran = process::run(nikaia, ["run", "p.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	let lowered = process::run(
+		nikaia,
+		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
+	)
+	println(f"lower exit {lowered.code}")
+	let text = fs::read_to_string("p.rs", tmp)
+	let mut copies = 0
+	let mut to_copy = 0
+	let mut as_written = 0
+	for line in text.lines() {
+		let t = line.trim()
+		if t.starts_with("fn len__comptime_") || t.starts_with("pub fn len__comptime_") {
+			copies += 1
+		}
+		if t.contains(".len__comptime_0()") {
+			to_copy += 1
+		}
+		if t.contains("q.len()") {
+			as_written += 1
+		}
+	}
+	println(f"copies of len: {copies}")
+	println(f"calls on p reach the copy: {to_copy}")
+	println(f"calls on q reach len as written: {as_written}")
+}

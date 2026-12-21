@@ -145,8 +145,9 @@ pub struct SvParams {
 	/// offline search found sets it (`sv_strategy_table.nika`).
 	stages: String,
 	/// Whether the pick takes the table's row for the query's class
-	/// (`sv_strategy_table`, #4021); `false` keeps the pick's own rules,
-	/// for a test of one path. Named `stages` win over the table.
+	/// (`sv_strategy_table`, #4021) under a step budget (`steps` above `0`,
+	/// the budget it was searched under); `false` keeps the pick's own
+	/// rules, for a test of one path. Named `stages` win over the table.
 	table: bool,
 	/// A hint log (`sv_hints_text`, ADR-solver-reformulation-v1 D5): where
 	/// it is given, the sampler stages do not run and the search takes these
@@ -595,7 +596,12 @@ fn sv_strategy_pick(f: ref SvFeatures, base: ref SvParams) -> SvParams {
 	if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share {
 		p.pipeline = "walk-first"
 	}
-	if !base.table || base.stages != "" {
+	// The table's rows were searched and ranked under a step budget
+	// (`tools/strategy-search.nika`, `steps=300000`), and only that budget
+	// bounds their Fourier-Motzkin stages, which no case counts: without one
+	// (`steps=0`, every question of the compiler) such a stage ran for good
+	// on `lsp_uri_path`'s loop. So the table holds where a step budget does.
+	if !base.table || base.stages != "" || base.steps == 0 {
 		return p
 	}
 	let found = sv_strategy_table_row(sv_strategy_table(), sv_features_class(f, base))
@@ -1895,7 +1901,7 @@ test "each query's features pick its pipeline" {
 		"problem__003.smt2: columns 10 reals 0 atoms 20 clauses 20 disjunctions 0 nonzeros 134 interval 0‰ difference 0‰ coefficient 66 constant 39 boolean 20 two-valued 0 zero-one 0 rows 20 pseudo-Boolean 0 widest 0",
 		"  picks walk-first, search/both+walk; refuted 2/walk",
 		"choice.smt2: columns 2 reals 0 atoms 3 clauses 2 disjunctions 1 nonzeros 4 interval 666‰ difference 333‰ coefficient 1 constant 10 boolean 3 two-valued 0 zero-one 0 rows 1 pseudo-Boolean 0 widest 0",
-		"  picks search/both+walk; refuted 1/walk",
+		"  picks search/both+walk; refuted 5",
 		"real.smt2: columns 2 reals 2 atoms 4 clauses 4 disjunctions 0 nonzeros 6 interval 500‰ difference 0‰ coefficient 1 constant 2 boolean 4 two-valued 0 zero-one 0 rows 2 pseudo-Boolean 0 widest 0",
 		"  picks search/simplex; refuted 6",
 	]
@@ -1983,6 +1989,9 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 		"(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n",
 	)
 	let mut out: String = ""
+	// Under a step budget, the one the table was searched under, `choice`'s
+	// class takes its row (`sv_strategy_table`), whose pipeline walks first.
+	out = out + f"choice under steps: {sv_line(choice.clone(), "new:steps=300000")}\n"
 	for (name, text) in [("dense", dense.clone()), ("choice", choice), ("unsat", unsat.clone())] {
 		let picked = sv_line(text, "new")
 		let staged = sv_line(text, "new:stages=walk@250>lineality>search>walk")
@@ -1995,15 +2004,17 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 		out = out + f"{stages}: {a}; {b}\n"
 	}
 	// The pick's pipeline, written out, answers alike: the walk first on the
-	// dense file, the rest without it; `choice`'s class has a row of the
-	// table (`sv_strategy_table`), whose pipeline walks first too. The
-	// dense file's search needs past the 1024 cases (2152 while a check
-	// could spend past its share), so it ends unknown within them (#4089);
-	// after the cube and Gomory's cuts its checks turned to Bland's rule on
-	// a stall and found the model in 94 (#4287), and with Bland's rule from
-	// a check's first pivot, which the lattice's pick now takes for the
-	// unsatisfiable `cut_lemma` files (#4373), they run past 1024 again.
+	// dense file, the rest without it; under a step budget `choice`'s class
+	// has a row of the table (`sv_strategy_table`), whose pipeline walks
+	// first too. The dense file's search needs past the 1024 cases (2152
+	// while a check could spend past its share), so it ends unknown within
+	// them (#4089); after the cube and Gomory's cuts its checks turned to
+	// Bland's rule on a stall and found the model in 94 (#4287), and with
+	// Bland's rule from a check's first pivot, which the lattice's pick now
+	// takes for the unsatisfiable `cut_lemma` files (#4373), they run past
+	// 1024 again.
 	let expected = [
+		"choice under steps: refuted 1/walk",
 		"dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024",
 		"choice: refuted 1/walk; refuted 1/walk; refuted 5",
 		"unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre",

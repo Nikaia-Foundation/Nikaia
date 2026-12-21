@@ -1,0 +1,20 @@
+// Known defect: A `comptime` parameter is a build-time value in its own body (#4105)
+fn twice(comptime n: i64) -> i64 {
+	comptime m = n * 2
+	return m
+}
+
+fn twice_and_one(comptime n: i64) -> i64 {
+	comptime m = n * 2
+	comptime k = m + 1
+	return k
+}
+
+fn outer(comptime n: i64) -> i64 {
+	return twice_and_one(n)
+}
+
+fn main() throws {
+	println(f"{twice(3)} {twice(5)} {twice(3)}")
+	println(f"{twice_and_one(4)} {outer(3)}")
+}

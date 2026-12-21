@@ -1,0 +1,49 @@
+// #3489, ADR-002 D7 as extended: the crates `std` depends on (memchr,
+// task-block, ...) are compiled at opt-level 3 as `std` is, by one entry each
+// in the generated root manifest, derived from the build's own resolve. A
+// native dependency of the program that `std` does not use keeps the
+// project's level (no entry), and Cargo is told of no package it does not
+// build (its "did not match any packages" warning).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{root}/p/src", f"{root}/lonely/src"])
+	let lonely = tmp.join("lonely")
+	fs::write("Cargo.toml", lonely, "[package]\nname = \"lonely\"\nversion = \"0.1.0\"\nedition = \"2021\"\n")
+	fs::write("src/lib.rs", lonely, "pub fn one() -> i64 {\n    1\n}\n")
+	let p = tmp.join("p")
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"plain\"\nversion = \"0.1.0\"\n\n[dependencies]\nlonely = { type = \"rust\", path = \"../lonely\" }\n",
+	)
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"built\")\n}\n")
+	let built = process::run(
+		toolchain(),
+		["build"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never")],
+	)
+	println(f"built: {built.code}")
+	if built.code != 0 {
+		eprintln(built.stderr)
+	}
+	println(f"warned of a package spec: {built.stderr.contains("did not match")}")
+	let manifest = fs::read_to_string("target/nikaia/build/Cargo.toml", p)
+	for name in ["nikaia-std", "memchr", "task-block", "lonely"] {
+		let named = manifest.contains(f"[profile.dev.package.{name}]\nopt-level = 3\n")
+		println(f"{name} at opt-level 3: {named}")
+	}
+}

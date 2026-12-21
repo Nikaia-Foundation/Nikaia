@@ -155,7 +155,19 @@ In the mode, each invariant the prover used for a loop (ADR-prover-loops-v1 D4, 
 `nikaia.proofs` or from the walk that made it) becomes a
 `#[kani::loop_invariant(…)]` on that loop, in the loop's own variables. The
 loop keeps the form every build emits (`for k in 0..n as i64`, `for x in
-xs.iter()`); the mode rewrites no loop.
+xs.iter()`); the mode rewrites no loop, with the one exception below.
+
+**Amendment (supervisor, 2026-12-19, from #4029).** CBMC 6.11's
+goto-instrument inlines every call of a function that has a contracted loop
+before it builds the loop graph, and runs out of memory when the function
+also calls large code (a `BTreeMap`). There the mode may wrap the loop in a
+closure that takes the names the loop changes as its own locals and hands
+them back: `(a, b) = (|| { let mut a = a; let mut b = b; LOOP; (a, b) })();`.
+The loop inside keeps its form and its invariant; this assumes nothing (D4):
+a weakened invariant still fails. Only a loop whose body has no `return`, no
+`?`, no break to an outer label and no pause, and whose changed names (the
+walk's changed roots) are all `let mut` locals, is wrapped; every other loop
+keeps today's form. Without the switch nothing changes (D1).
 
 ### D3 — function facts become contracts, frames become `modifies`
 
@@ -173,6 +185,16 @@ invariant, an `ensures`, the `requires` of a callee at its call. Only two
 things are assumed: the axioms of the language (ADR-prover-walk-v1 D11, D13, D14) and a
 function's own `requires` inside its harness. No `kani::assume` stands for a
 fact the prover found.
+
+**Amendment (supervisor, 2026-12-20, from #4167 and #4210).** Neither Kani
+0.68.0 nor Kani main compiles a std `thread_local!` whose value has a
+destructor: registering it reaches `catch_unwind`. A harness never ends a
+thread, so such a destructor is code no harness runs. Under `cfg(kani)` the
+runtime's thread-locals are declared without their destructor (`impl Drop` under
+`cfg(not(kani))`); everything a harness does run (the spare cache of
+task-block's `SPARE`, the thread heap of `OWNER`) stays as it is. This removes
+no obligation and assumes no fact. It narrows what Kani checks by what happens
+at a thread's end, and the run names that limit, as D5 names an unwound loop.
 
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 

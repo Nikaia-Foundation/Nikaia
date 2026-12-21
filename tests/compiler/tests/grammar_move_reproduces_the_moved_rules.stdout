@@ -1,0 +1,19 @@
+exit 0
+--- WSE
+--- COMMENT
+--- BLOCK_COMMENT
+--- BLOCK_INNER
+--- async_before_fn
+--- promise_after_the_type
+--- path_segment
+--- generic_param
+--- generic_bound
+--- generic_bound_one
+--- generic_bound_tail
+--- type_ref
+--- type_name
+--- code_param
+--- RESERVED_C
+--- DIGITS
+only by hand: BREAK DOC_LINE FLOAT_END KEYWORD NUMBER_AT NUMBER_CHAR NUMBER_PREFIX NUMBER_READ a_from a_receiver a_type docs exponent f_spec f_text float fn_tail fn_word g_builtin generics kind negative_number negative_number_lit number number_lit segment token tokens
+95 rules the same, 16 differing, 28 only by hand, of 139 by hand

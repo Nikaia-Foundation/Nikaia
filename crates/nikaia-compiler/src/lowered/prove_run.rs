@@ -89,7 +89,8 @@ pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, 
         record(&walked.walk.state.loops_used);
         counted(&walked.walk.state);
         round = unsafe { nikaia_std::proven::add::<i64>(round, 1) };
-        let wanted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walked.walk.state.wanted.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&call| { !pinned.contains_key(nikaia_std::index::as_text(&call)) && !not_run.contains_key(nikaia_std::index::as_text(&call)) && !stopped.contains_key(nikaia_std::index::as_text(&call)) }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Text::from(call.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let wanted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walked.walk.state.wanted.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&call| { !pinned.contains_key(nikaia_std::index::as_text(&call)) && !not_run.contains_key(nikaia_std::index::as_text(&call)) && !stopped.contains_key(nikaia_std::index::as_text(&call)) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Text::from(call.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         if wanted.is_empty() || round > PROVE_RUN_ROUNDS || run.is_none() {
             walked.summaries = prove_summaries(&walked.walk, program, words);
             return walked;
@@ -140,7 +141,7 @@ pub(crate) fn prove_state(pinned: &collections::BTreeMap<String, i64>, comptimes
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, state: ProverState, ask: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl FnMut(&str) -> String, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl FnMut(&str) -> String, written_of: &mut impl FnMut(&Expr) -> String, condition: &mut impl FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProveWalked {
-    let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new() };
+    let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new(), reshaped: collections::BTreeSet::new() };
     let answers = prover_passes(&mut walk, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
     ProveWalked { walk, answers, summaries: collections::BTreeMap::new() }
 }
@@ -218,10 +219,28 @@ pub fn prove_with_published(own: &Ledger, published: &collections::BTreeMap<Stri
     let mut ledger = own.clone();
     for (key, found) in published.iter() {
         let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        for ensured in found.ensures.iter() { contract.ensures.push(nikaia_std::block::Text::from(ensured.to_string())); }
-        for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
+        published_into(&mut *contract, found);
     }
     ledger
+}
+
+pub fn published_only(own: &Ledger, published: &collections::BTreeMap<String, Published>) -> Ledger {
+    let mut ledger = Ledger::blank();
+    for (key, found) in published.iter() {
+        let mut contract = match match own.functions.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        published_into(&mut contract, found);
+        ledger.functions.insert(nikaia_std::block::Text::from(key.to_string()), contract);
+    }
+    ledger
+}
+
+#[inline(always)]
+pub(crate) fn published_into(contract: &mut FnContract, found: &Published) {
+    for ensured in found.ensures.iter() { contract.ensures.push(nikaia_std::block::Text::from(ensured.to_string())); }
+    for required in found.requires.iter() { if !nikaia_std::list::contains(&contract.requires, &required) { contract.requires.push(nikaia_std::block::Text::from(required.to_string())); } }
 }
 
 pub fn prove_outside(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, method_callees: &collections::BTreeMap<i64, String>, field_owners: &collections::BTreeMap<i64, String>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> ProverOutside {

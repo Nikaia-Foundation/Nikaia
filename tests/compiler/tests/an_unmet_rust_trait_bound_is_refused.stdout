@@ -1,0 +1,20 @@
+--- nikaia type: exit 1
+error[NK1164]: `measured` needs a `shapes::Area` here, but `Line` isn't one.
+   --> src/main.nika:12:2
+    |
+ 12 | 	println(measured(Line { len: 2.0 }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `measured` declares `[T: shapes::Area]`, so the type passed has to have `shapes::Area`'s methods, and `Line` doesn't implement it.
+    = help: Write `impl shapes::Area for Line { … }`, or pass a type that already has one.
+1 type error
+--- unrecorded rust impl: exit 1
+error[NK1164]: `total` needs a `shapes::Area` here, but `shapes::Circle` isn't one.
+   --> src/main.nika:15:2
+    |
+ 15 | 	println(total(xs))
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `total` declares `[T: shapes::Area]`, so the type passed has to have `shapes::Area`'s methods, and `shapes::Circle` doesn't implement it.
+    = help: Record the crate's impl in its description, `[impl."shapes::Area for shapes::Circle"]`, or pass a type that already has one.
+1 type error

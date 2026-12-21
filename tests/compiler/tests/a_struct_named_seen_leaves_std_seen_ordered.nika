@@ -1,0 +1,13 @@
+// Known defect: A user struct named `Seen` is taken for std's `Seen[T]` (the guard `SharedMut.get()` returns) (#3712)
+// A program's own `struct Seen` keeps its name, and the `Seen[i64]`
+// that `SharedMut.get()` hands back still orders as the `i64` it stamps.
+
+struct Seen {
+	a: SharedMut[i64],
+}
+
+fn main() throws {
+	let x = SharedMut(0)
+	let s = Seen { a: x }
+	println(f"{s.a.get() > 0}")
+}

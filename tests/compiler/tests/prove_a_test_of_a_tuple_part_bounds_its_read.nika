@@ -11,7 +11,7 @@ pub fn rows(rows: Vec[(String, i64)], xs: Vec[i64]) -> i64 sync {
 		if u < 0 || u >= xs.len() {
 			continue
 		}
-		sum += xs[u] + name.len()
+		sum += xs[u] + name.bytes.len()
 	}
 	return sum
 }

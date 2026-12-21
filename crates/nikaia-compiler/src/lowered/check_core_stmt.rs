@@ -1207,6 +1207,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if element_view == 0 && state.lend_choice_beside_null(world, value, &want) { element_view = 3; }
     }
     let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && state.a_text_bytes_view(world, value);
+    let lent_cut = !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value);
     let mut moved_out = false;
     let mut handing_refused = false;
     let viewed_struct_field = mutable && ty.is_none() && check_core_stmt_a_mut_view_of_a_struct_field(&state, world, names, shape, value, &found);
@@ -1219,7 +1220,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         moved_out = state.facts.taken_parts.contains_key(&node_key(value));
         handing_refused = (state.findings.len() as i64) > before;
         if !moved_out && !handing_refused { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
-    } else if any_named && !bytes_view && !viewed_struct_field && !(ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && (state.a_lent_text_place(world, value, &found) || found == a_string_type() && state.a_place_of_a_lent_let(world, value))) {
+    } else if any_named && !bytes_view && !lent_cut && !viewed_struct_field && !(ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && (state.a_lent_text_place(world, value, &found) || found == a_string_type() && state.a_place_of_a_lent_let(world, value))) {
         let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));
         let before = state.findings.len() as i64;
         state.hands_over(world, value, &found, &to, span);
@@ -1533,6 +1534,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let changed: Option<String> = state.flow.lambda_outer_changes.remove(&(id_of(value) as i64));
         if changed.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(changed.as_deref(), || ""), &check_span_at(world, value, span)); }
     }
+    if lent_cut { state.facts.lent_cut_names.insert(id); }
     if bytes_view {
         state.text_bytes_lets.insert(id);
         if ty.is_some() { state.facts.text_bytes_typed_lets.insert(span.start as i64); }
@@ -2056,7 +2058,17 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if !check_core_stmt_a_shift(op) {
         let open = check_core_stmt_open_target(&state, world, target);
         if open.is_some() { if integer_named(&value_of_a_copy(&found.unseen())).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } }
-        state.number_asked(world, value, &into, span, true);
+        let mut asked: Ty = into.clone();
+        if op.is_some() {
+            let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+            let ledger = arith_library_number_asked(world, &o.clone(), &into, &found, true);
+            if ledger.is_some() {
+                asked = nikaia_std::index::or(ledger, || into.clone().into());
+                check_core_ops_literal_beside(state, &o.clone(), value, &asked, true);
+                state.a_literal_beside_fits(world, &o.clone(), target, &asked, value, &found, span);
+            }
+        }
+        state.number_asked(world, value, &asked, span, true);
     }
     if check_core_stmt_a_shift(op) {
         let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
@@ -2724,7 +2736,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         let mut_view = mut_view && (!value_only || name_mut);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable;
-        let copied = (lent || lent_by_a_call || parts_of_a_lent_item) && !mut_view && name != "_" && a_copy_by_value(&element);
+        let copied = (lent || read || lent_by_a_call || parts_of_a_lent_item) && !mut_view && name != "_" && a_copy_by_value(&element);
         if copied { state.facts.copied_loop_bindings.insert((id_of(iter) as i64, nikaia_std::block::Text::from(name.to_string()))); }
         let parts_copy = match element {
             Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copy_by_value(part) || !part.is_a_view() && check_core_stmt_a_view_copies(&state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
@@ -3506,7 +3518,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
         if nikaia_std::index::or(ends_group, || 0) == own && nikaia_std::index::or(match state.flow.barrier.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || "".into()) == "lambda" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match state.facts.async_waits.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |wait| { wait.group == own }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.a_pause(&CheckPause { what: String::from("a block whose `async` tasks it waits for"), unpromised: None, before_walk: String::from("Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause."), before_door: String::from("Start the tasks before taking the lock and pass their values in.") }, &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span); }
+        }, || "".into()) == "lambda" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match state.facts.async_waits.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |wait| { wait.group == own }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.a_pause(&CheckPause { what: String::from("a block whose `async` tasks it waits for"), unpromised: None, before_walk: String::from("Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause."), before_door: String::from("Start the tasks before taking the lock and pass their values in."), here: String::from(""), level: String::from("") }, &unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span); }
     }
     check_core_view_lists_end(state, world, block);
     check_core_channel_ends_end(state, world, block);

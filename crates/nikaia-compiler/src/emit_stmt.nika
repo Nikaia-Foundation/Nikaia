@@ -884,6 +884,14 @@ impl EmitState {
 					let field = walk.at_field?.second?.clone() ?? ""
 					found = self.facts.turn_comptime_values.get(f"{at}:{on}:{field}")
 				}
+				// **Once per copy** where it reads a `comptime` parameter (#4105).
+				if walk.value_copy != null {
+					let suffix = (walk.value_copy?.first ?? "").clone()
+					let copied = self.facts.turn_comptime_values.get(f"{at}:{suffix}")
+					if copied != null {
+						found = copied
+					}
+				}
 				if found == null {
 					throw EmitRefused {
 						message: f"`{bound}` has no value computed at build time. This is a compiler bug: the check should have reported it first.",
@@ -941,6 +949,7 @@ impl EmitState {
 					else => {},
 				}
 				let kani_mark = out.mark()
+				let kani_lets = self.kani_lets_before(walk)
 				if forever {
 					out.push("loop ")
 				} else {
@@ -963,10 +972,11 @@ impl EmitState {
 						self.turn_opened(span.start as i64, null),
 					),
 				)
-				self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever)
+				self.kani_loop(walk, out, node_key(cond), kani_mark, span, !forever, kani_lets)
 			},
 			Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => {
 				let kani_mark = out.mark()
+				let kani_lets = self.kani_lets_before(walk)
 				self.emit_stmt_for(
 					world,
 					walk,
@@ -993,7 +1003,7 @@ impl EmitState {
 					Expr::Range { .. } => true,
 					else => is_a_place(iter) && bindings.len() == 1,
 				}
-				self.kani_loop(walk, out, node_key(iter), kani_mark, span, contracted)
+				self.kani_loop(walk, out, node_key(iter), kani_mark, span, contracted, kani_lets)
 			},
 			Stmt::Break => self.emit_stmt_jump(out, "break", here),
 			Stmt::Continue => self.emit_stmt_jump(out, "continue", here),
@@ -1422,6 +1432,17 @@ impl EmitState {
 		// is decided per value and a destructure names none.
 		for each in names {
 			walk.kept_names.remove(emit_text(world, each))
+		}
+		// Under `--kani`, which names are `let mut` locals (#4168, `kani_loop`).
+		if self.kani != null {
+			let mut index = 0
+			for each in names {
+				let local = self.emit_stmt_local(emit_text(world, each))
+				let marked = mut_names.len() == 0 || (index < mut_names.len() && mut_names[index])
+				index += 1
+				let changeable = mut_word != "" && marked && (walk.kani_lets.get(local) ?? true)
+				walk.kani_lets.insert(local, changeable)
+			}
 		}
 		if names.len() > 1 || shape.len() != 0 {
 			// **`mut` in front of the pattern marks every name in it** (#1126,
@@ -2929,6 +2950,15 @@ impl EmitState {
 		return true
 	}
 
+	/// **The locals bound before a loop**, under `--kani` only (#4168): a
+	/// changed name among them may be handed back by `kani_loop`.
+	fn kani_lets_before(ref self, walk: ref EmitWalk) -> collections::BTreeMap[String, bool] {
+		if self.kani == null {
+			return collections::BTreeMap()
+		}
+		return walk.kani_lets.clone()
+	}
+
 	/// `for`: a loop over a type's fields is the block once per field (ADR-304
 	/// D5, D6); a step that pauses is a `.next().await` loop (ADR-172 D1); else
 	/// Rust's own `for`, which lends what is a place (ADR-views-v5 D5).
@@ -2948,6 +2978,7 @@ impl EmitState {
 		mark: i64,
 		span: ref Span,
 		contracted: bool,
+		lets: ref collections::BTreeMap[String, bool],
 	) {
 		let proven = self.kani ?? return
 		let place = f"<nikaia-at {span.start}>"
@@ -2994,10 +3025,30 @@ impl EmitState {
 		}
 		let joined = facts.join(" && ")
 		let mut attribute = f"#[cfg_attr(kani, kani::loop_invariant({joined}))] "
+		let mut apart = " "
 		if indent.trim().is_empty() {
 			attribute = f"#[cfg_attr(kani, kani::loop_invariant({joined}))]\n{indent}"
+			apart = f"\n{indent}"
 		}
-		out.insert_at(mark + written.len() - head.len(), attribute)
+		let at = mark + written.bytes.len() - head.bytes.len()
+		// **A loop whose changed names are all `let mut` locals runs in a
+		// closure that hands them back** (ADR-proof-kani-v1 D2, amendment of
+		// 2026-12-19, #4168): CBMC inlines every call of a function with a
+		// contracted loop before it builds the loop graph, the closure's own
+		// calls alone. The loop keeps its form and its invariant inside.
+		let handed = emit_kani_handed(found.changes, lets, walk.kani_lets)
+		if handed == null || !emit_kani_closable(head) {
+			out.insert_at(at, attribute)
+			return
+		}
+		let names = handed ?? []
+		let back = if names.len() == 1 { names[0].clone() } else { f"({names.join(", ")})" }
+		let lets_opened: Vec[String] = names.iter().map(fn(name) {
+			f"let mut {name} = {name};"
+		}).collect()
+		let opened = lets_opened.join(" ")
+		out.insert_at(at, f"{back} = (|| {{ {opened}{apart}{attribute}")
+		out.push(f"{apart}{back} }})();")
 	}
 
 	fn emit_stmt_for[H: EmitHost](
@@ -4469,4 +4520,66 @@ fn emit_stmt_stepped(value: ref String, stepped_by: ref String?) -> String {
 		null => f"{value}?",
 		arms => f"match {value}{arms}",
 	}
+}
+
+/// **The locals a wrapped loop hands back** (#4168, ADR-proof-kani-v1 D2,
+/// amendment of 2026-12-19): each name the loop changes (`changes`) that
+/// was a `let mut` local before it (`before`); one bound only inside it
+/// (in `after`, not `before`) is its own. Null where a name is neither
+/// (a parameter, a binding without `mut`), where the walk named none, or
+/// where none is left to hand back: then the loop keeps its form.
+fn emit_kani_handed(
+	changes: ref Vec[String]?,
+	before: ref collections::BTreeMap[String, bool],
+	after: ref collections::BTreeMap[String, bool],
+) -> Vec[String]? {
+	let names = changes ?? return null
+	let mut handed: Vec[String] = []
+	for name in names {
+		let was = before.get(name)
+		if was != null {
+			if !(was ?? false) {
+				return null
+			}
+			handed.push(name.clone())
+		} else if after.get(name) == null {
+			return null
+		}
+	}
+	if handed.is_empty() {
+		return null
+	}
+	return handed
+}
+
+/// **Whether a written loop can run inside a closure** (#4168): its text
+/// leaves the closure by no `return`, no `?`, no labelled `break` or
+/// `continue` and no pause, and ends where its block does. A doubt keeps
+/// the loop's form.
+fn emit_kani_closable(loop_text: ref String) -> bool {
+	if loop_text.contains("return")
+		|| loop_text.contains("?")
+		|| loop_text.contains("await")
+		|| loop_text.contains("yield")
+		|| loop_text.contains("break '")
+		|| loop_text.contains("continue '") {
+		return false
+	}
+	let mut depth = 0
+	let mut closed = false
+	for b in loop_text.bytes() {
+		if closed {
+			if b != 32 && b != 10 && b != 9 && b != 13 {
+				return false
+			}
+		} else if b == 123 {
+			depth += 1
+		} else if b == 125 {
+			depth -= 1
+			if depth == 0 {
+				closed = true
+			}
+		}
+	}
+	return closed
 }

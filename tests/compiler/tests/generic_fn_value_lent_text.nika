@@ -1,9 +1,9 @@
 // A named function whose `String` or `Vec` parameter is lent, handed to a
 // generic `fn(T)` parameter, binds `T` to the type it wrote, not to the
 // unsized view it lowers to (#2018).
-fn eat(a: String) -> i64 { return a.len() }
+fn eat(a: String) -> i64 { return a.bytes.len() }
 fn total(a: Vec[i64]) -> i64 { return a.len() }
-fn eat_plus(a: String, b: i64) -> i64 { return a.len() + b }
+fn eat_plus(a: String, b: i64) -> i64 { return a.bytes.len() + b }
 fn gen[T](f: fn(T) -> i64, t: T) -> i64 { return f(t) }
 fn gen_two[T](f: fn(T, i64) -> i64, t: T) -> i64 { return f(t, 10) }
 fn make() -> String { let mut s = String(); s.push_str("made"); return s }

@@ -2,7 +2,7 @@
 // into the body, for both names.
 fn both(a: String?, b: String?) -> i64 {
     match (a, b) {
-        (x, y) if x != null && y != null && x.len() > 0 => x.len() + y.len(),
+        (x, y) if x != null && y != null && !x.is_empty() => x.bytes.len() + y.bytes.len(),
         else => -1,
     }
 }

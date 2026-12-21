@@ -574,7 +574,7 @@ fn sv_theory_test_calls() -> String {
 		SvAtom { row: sv_theory_test_row1([1], -5), rel: SvRel::Le },
 		SvAtom { row: sv_theory_test_row1([-1], 3), rel: SvRel::Le },
 	]
-	let query = SvQuery { atoms: atoms, clauses: [[0], [4]], columns: 1, reals: [], xors: [] }
+	let query = SvQuery { atoms: atoms, clauses: [[0], [4]], columns: 1, reals: [], xors: [], apps: [] }
 	let mut book = sv_book(query) ?? return "no book"
 	let c0 = book.input(0)
 	let c1 = book.input(1)
@@ -644,6 +644,7 @@ fn sv_theory_test_rewound() -> String {
 		columns: 2,
 		reals: [],
 		xors: [],
+		apps: [],
 	}
 	let mut book = sv_book(query) ?? return "no book"
 	let c0 = book.input(0)

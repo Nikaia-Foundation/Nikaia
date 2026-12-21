@@ -212,7 +212,7 @@ fn sv_hints_apply(
 }
 
 test "the hints of a candidate are its phases and bumps, and their log reads back" {
-	let q = SvQuery { atoms: [], clauses: [[0, 2], [1]], columns: 1, reals: [], xors: [] }
+	let q = SvQuery { atoms: [], clauses: [[0, 2], [1]], columns: 1, reals: [], xors: [], apps: [] }
 	let candidate = SvCandidate { values: [0], phases: [false, false], score: 1 }
 	let sampled = SvSampled { candidates: [candidate], found: false, steps: 1 }
 	let hints = sv_hints(q, sampled, true)

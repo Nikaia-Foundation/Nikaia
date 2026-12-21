@@ -1,0 +1,62 @@
+// **The Kani driver names the harness Kani refuses** (#2727,
+// ADR-proof-kani-v1 D7, D8): `tools/kani.nika` runs `nikaia test --kani` on
+// a package's test programs and writes a line for each. Here two programs
+// count the positives of a list by the same counted loop, `positives` and
+// `kept`; the test hook `NIKAIA_KANI_WEAKEN=positives` drops a fact of each
+// loop invariant in `positives` (#3869), so Kani refuses its harness, and
+// the driver names it and exits 1, while `kept`'s one harness is proved.
+//
+// Where `cargo-kani` is not installed (the runners of `develop`'s suite),
+// `cargo kani` is a stand-in reached through `CARGO`, as `nikaia test` runs
+// Cargo: it refuses a crate whose loop invariant is the weakened one (three
+// facts, where the prover's has four) with the lines Kani 0.68 printed for
+// it, and passes every other; Cargo's other commands go to `cargo`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn counting(name: String) -> String {
+	let body = "(xs: Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor k in 0..<xs.len() {\n\t\tif xs[k] > 0 {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\treturn n\n}\n\n"
+	let call = "fn main() throws {\n\tprintln(f\"{" + name + "([3, -4, 5])}\")\n}\n"
+	return "fn " + name + body + call
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir("p/tests", tmp; recursive: true)
+	fs::create_dir("p/src", tmp)
+	fs::write("p/nikaia.toml", tmp, "[package]\nname = \"kani_driven\"\nversion = \"0.1.0\"\n")
+	fs::write("p/src/lib.nika", tmp, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	for name in ["positives", "kept"] {
+		fs::write(f"p/tests/{name}.nika", tmp, counting(name))
+		fs::write(f"p/tests/{name}.stdout", tmp, "2\n")
+	}
+	fs::write(
+		"cargo.sh",
+		tmp,
+		"#!/bin/sh\nif [ \"$1\" != kani ] || command -v cargo-kani >/dev/null; then exec cargo \"$@\"; fi\ngen=\"$(dirname \"$3\")/program_test/src/program_test.rs\"\nharness=$(grep -o 'fn __nikaia_kani_[a-z_]*' \"$gen\" | head -1 | cut -c4-)\necho \"Checking harness $harness...\"\nif grep 'kani::loop_invariant' \"$gen\" | grep -q '^[^&]*&&[^&]*&&[^&]*$'; then\n  echo 'Failed Checks: Check invariant after step for loop positives::{closure#0}.0'\n  echo 'Failed Checks: attempt to compute `unchecked_add` which would overflow'\n  echo 'VERIFICATION:- FAILED'\n  exit 1\nfi\necho 'VERIFICATION:- SUCCESSFUL'\n",
+	)
+	process::run("chmod", ["+x", f"{dir}/cargo.sh"])
+	let ran = process::run(
+		toolchain(),
+		["run", f"{root()}/tools/kani.nika", "--", "--project", "p", "--out", "kani.txt"]; dir: dir,
+		env: [("NIKAIA_KANI_WEAKEN", "positives"), ("CARGO", f"{dir}/cargo.sh")],
+	)
+	println(f"exit {ran.code}")
+	print(ran.stdout)
+	println("the file:")
+	print(fs::read_to_string("kani.txt", tmp))
+}

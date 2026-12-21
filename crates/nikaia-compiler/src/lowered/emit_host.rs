@@ -2,7 +2,6 @@
 // Edit emit_host.nika in the directory above, not this file.
 
 pub trait EmitHost {
-    fn wrap_hole(&self, hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr;
     fn wants_widening(&self, node: &Expr) -> bool;
     fn block_mentions(&self, block: &Block, name: &str) -> bool;
     fn error_type(&self, node: &Expr) -> Option<String>;

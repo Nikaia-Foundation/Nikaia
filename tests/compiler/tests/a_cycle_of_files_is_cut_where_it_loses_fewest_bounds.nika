@@ -1,19 +1,20 @@
-// ADR-prover-found-facts-v1 D11 (#2946): a private function takes what its
-// callers in other files prove even where those files call each other.
-// `src/a.nika` calls `tb` of `src/b.nika` and `tc` of `src/c.nika`, and
-// both call `ta` of `src/a.nika`: a cycle of files. It is cut where the
-// fewest callers are left, at `b` and `c` (one caller each), which take
-// nothing from `a`, so `tb` and `tc` keep their checks; `a` follows and
-// takes what their calls of `ta` prove. `pick` in `src/beside.nika` is
-// called only from `a` and follows it. Before, every file left after a
-// cycle made one wave and none of them derived anything across files.
+// ADR-prover-found-facts-v1 D11 (#2946), ADR-prover-graph-v1 D4 (#4043): a
+// private function takes what its callers in other files prove even where
+// those files call each other. `src/a.nika` calls `tb` of `src/b.nika` and
+// `tc` of `src/c.nika`, and both call `ta` of `src/a.nika`: a cycle of
+// files. No file is cut out of it any more: every claim starts assumed and
+// stands, since each call proves it, so `ta`, `tb` and `tc` all take their
+// bounds. `pick` in `src/beside.nika` is called only from `a`. Before
+// #2946, every file left after a cycle made one wave and none of them
+// derived anything across files; before #4043, the cut files `b` and `c`
+// kept their checks.
 use std::env
 use std::fs
 use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 

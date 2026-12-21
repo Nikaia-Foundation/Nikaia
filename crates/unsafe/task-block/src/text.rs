@@ -27,7 +27,8 @@ pub struct Text {
 }
 
 const _: () = assert!(size_of::<Text>() == size_of::<PlacedVec<u8>>());
-const _: () = assert!(size_of::<Text>() == 24);
+// Three words of the target: 24 bytes on a 64-bit one, 12 on wasm32.
+const _: () = assert!(size_of::<Text>() == 3 * size_of::<usize>());
 
 impl Text {
     /// **The text form of text is the text** (ADR-text-representation-v2 D8): a copy, a

@@ -19,11 +19,11 @@ fn main() throws {
 	let mut gone = 0
 	for n in [1, 22, 333] {
 		let text = read(n)
-		kept.push(Record { name: text.trim(), size: text.len() as i64 })
+		kept.push(Record { name: text.trim(), size: text.bytes.len() as i64 })
 		if kept.len() > 2 {
 			let old = kept.remove(0)
 			gone = gone + old.size
-			println(old.name.len())
+			println(old.name.bytes.len())
 		}
 	}
 	kept[0].size = 7

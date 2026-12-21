@@ -1,0 +1,149 @@
+# VCF: nikaia-vcf against bcftools and a Rust control
+
+[nikaia-vcf](https://github.com/SiliconScaffolding/nikaia-vcf), by Silicon
+Scaffolding, is the first bioinformatics program written in Nikaia by others:
+a VCF reader whose `--stats` prints the nine numbers of the `SN` section of
+`bcftools stats`, and matches bcftools 1.16 on all nine over a whole genome
+(NIST GIAB HG002, 4,048,342 records). This bench counts it against that
+oracle and against the same algorithm in Rust (#4145):
+
+| program | what it is |
+|---|---|
+| [`nikaia-vcf/`](nikaia-vcf) | nikaia-vcf, vendored at commit `6ae1b20ca9fce7d4837c4284eb8a42890de4930f` (2026-12-19) with its Apache 2.0 [`LICENSE`](nikaia-vcf/LICENSE); `src/main.nika` and `nikaia.toml` unchanged. `io::byte_lines` over standard input, REF and ALT found by counting tabs, each ALT typed after trimming what it shares with REF |
+| [`control.rs`](control.rs) | the same algorithm in plain Rust, line for line: a `BufReader` over standard input, `read_until(b'\n')` into one reused buffer, no crate |
+| `bcftools stats` 1.16 | htslib and bcftools 1.16, the version nikaia-vcf's counting rules were pinned against, cloned from GitHub by the driver and built with their own flags (`-g -O2`), without curl, bzip2 and lzma. It parses every column and computes every section of its report, not only the nine numbers: it is the tool a user runs today, not a like-for-like program |
+
+## The method
+
+`nikaia run benches/vcf/vcf.nika` writes the input, builds the three
+programs, checks that they print the same nine counts byte for byte
+(bcftools' taken from its `SN` lines), counts each run with callgrind
+(instructions and mispredicted branches, `--branch-sim=yes`, the whole
+process) and prints the table; `--records N` sets the input's size, `--tsv`
+prints the rows of the daily history instead (`tools/bench-history.nika`,
+suite `vcf`). Counts, never a clock ([docs/measuring.md](../../docs/measuring.md)).
+
+* **The input** is written by the driver from a fixed seed, so the project
+  trusts its standard input (ADR-trust-v1 D1): a GIAB-like VCF of one sample
+  (`HG002`), GIAB's header (22 contigs, its INFO and FORMAT lines), records
+  spread over chromosomes 1 to 22 with GIAB's INFO and
+  `GT:PS:DP:ADALL:AD:GQ` columns, about 394 bytes a record, in GIAB's shares:
+  of 10,000 records 8,530 SNPs, 1,320 indels, 148 multiallelic sites (3 of
+  them only SNPs) and 2 others. 100,000 records by default, 39 MB.
+* **nikaia-vcf** is built as a project of its own with
+  `[build.x86_64-linux] opt-level = 3`, `codegen-units = 1`,
+  `incremental = false`, and a `runtime.toml` with `io-method = "blocking"`
+  (valgrind 3.22 does not block in the executor's `io_uring_enter` wait,
+  #1874), as `benches/game/game.nika` builds its programs. Nikaia's default
+  build, with no `[build]` table, is at opt-level 0.
+* **The control** is built by `rustc --edition 2021 -C opt-level=3 -C
+  codegen-units=1`.
+* **bcftools** is built where it can be (network, a C compiler, autotools,
+  zlib); else the run says so and compares and counts the other two.
+
+`--giab` runs them on the real genome instead (#4275, below).
+
+The performance gate counts the three on 100,000 records too
+(`benches/perf.baseline`, rows `vcf.nikaia`, `vcf.rust`, `vcf.bcftools`, 1 %).
+
+## The figures
+
+2026-12-19, commit `7d567713f`, rustc 1.97.0, valgrind 3.22.0, 100,000
+records:
+
+| program | instructions | per record | mispredicted | per record | vs. Rust | vs. bcftools |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| nikaia-vcf (Nikaia) | 88189535 | 882 | 807566 | 8.08 | 0.89 | 0.08 |
+| the same algorithm in Rust | 98543159 | 985 | 1138919 | 11.39 | 1.00 | 0.09 |
+| bcftools stats 1.16 (C) | 1120312852 | 11203 | 8097988 | 80.98 | 11.37 | 1.00 |
+
+Before `io::byte_lines` handed out views of a reused buffer (#4143), the same
+program counted 2,250 instructions a record against the control's 988
+(2026-12-19, 300,000 records). The daily figures are on the
+[performance page](https://nikaia-lang.org/research/performance/).
+
+Silicon Scaffolding measured nikaia-vcf about 36 % slower than bcftools in
+wall time on the whole HG002 genome with Nikaia's default build
+(opt-level 0, [their results](https://github.com/SiliconScaffolding/nikaia-vcf/blob/main/bench/RESULTS_2026-12-19.md)).
+
+## The whole HG002 genome
+
+`nikaia run benches/vcf/vcf.nika -- --giab` runs the programs on the file
+Silicon Scaffolding measured: NIST GIAB HG002 (NA24385), GRCh38, v4.2.1,
+[`HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz`](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/AshkenazimTrio/HG002_NA24385_son/NISTv4.2.1/GRCh38/HG002_GRCh38_1_22_v4.2.1_benchmark.vcf.gz),
+156,252,944 bytes, 2,836,801,603 once decompressed, 4,048,342 records, one
+sample. GIAB publishes no checksum for it (`NISTv4.2.1/md5.in` lists only
+the README and the supplementary hifiasm VCFs), so the driver pins the one
+taken on 2026-12-20, sha256
+`adb4d4a50048aa13353a06b84fcfcbca09a5d17525efaa4cea44f8822e81175c`, and
+stops on any other. It downloads the file once into `target/vcf-giab`
+(never committed), decompresses it once, runs all programs natively on the
+whole file, checks that each prints the nine counts of Silicon
+Scaffolding's results (samples 1, records 4048342, no-ALTs 0, SNPs 3462358,
+MNPs 0, indels 588048, others 43, multiallelic sites 47781, multiallelic SNP
+sites 1153), and counts each with callgrind over the whole file, about eight
+minutes for the four (`--prefix N` counts the header and the first N records
+instead). It adds nikaia-vcf in Nikaia's default build (no `[build]` table,
+opt-level 0), as Silicon Scaffolding built it. It needs the network, so it
+is no `benches/perf.baseline` row.
+
+2026-12-20, commit `4d56137e6`, rustc 1.100.1, valgrind 3.22.0, the whole
+file:
+
+| program | instructions | per record | mispredicted | per record | vs. Rust | vs. bcftools |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| nikaia-vcf (Nikaia), opt-level 3 | 2628194981 | 649 | 32420684 | 8.01 | 0.49 | 0.04 |
+| nikaia-vcf, default build (opt-level 0) | 9511360456 | 2349 | 42590493 | 10.52 | 1.76 | 0.15 |
+| the same algorithm in Rust | 5411611425 | 1337 | 45865085 | 11.33 | 1.00 | 0.09 |
+| bcftools stats 1.16 (C) | 62722084683 | 15493 | 373923909 | 92.36 | 11.59 | 1.00 |
+
+The real records differ from the synthetic ones: 706 bytes a record, of
+which the counting reads the first 21 (up to ALT) and skips the rest to the
+line end. nikaia-vcf finds the line end with `memchr`'s AVX2 search
+(`io::byte_lines`); the Rust control's `read_until` uses `core::slice::memchr`,
+which alone counts 59 % of its instructions here, so the control counts
+twice nikaia-vcf's. On 200,000 of these records with the INFO column
+replaced by `.` (140.5 MB down to 16.2 MB) nikaia-vcf counts 15 % fewer
+instructions: its cost is the walk over the first columns of each record,
+about 400 instructions and 6 mispredicted branches a record, not the bytes.
+
+**The same counts as a grammar.** The column walk can also be written as a
+`@stream` grammar over standard input (#4281): `until("\t")` jumps to each
+tab with `memchr` instead of testing every byte. On the header and the
+first 200,000 HG002 records (140,516,815 bytes), opt-level 3, the same nine
+counts:
+
+```nika
+grammar Vcf {
+    @stream entry rule lines -> i64 = L*
+    rule L -> i64 = h:H -> { h } | r:R -> { r }
+    rule H -> i64 = "#CHROM" b:bytes(until("\n")) "\n" -> { -1 - tabs(b) }
+                  | "#" bytes(until("\n")) "\n" -> { -1 }
+    rule R -> i64 = bytes(until("\t")) "\t" bytes(until("\t")) "\t" bytes(until("\t")) "\t"
+                    r:bytes(until("\t")) "\t" a:bytes(until("\t")) bytes(until("\n")) "\n"
+                    -> { classify(r, a) }
+}
+```
+
+| program | instructions | per record | mispredicted | per record |
+| :--- | ---: | ---: | ---: | ---: |
+| nikaia-vcf, its hand-written loop over `io::byte_lines` | 130020577 | 650 | 1614 k | 8.07 |
+| the grammar, winnow-grammar `da60154` | 218404583 | 1092 | 730 k | 3.65 |
+| the grammar, winnow-grammar `e904654` | 167593219 | 838 | 473 k | 2.36 |
+| the grammar called with `positions: winnow_grammar::Positions::Offsets`, winnow-grammar `43ff9cd` | 134648357 | 673 | 472 k | 2.36 |
+
+`classify` is nikaia-vcf's `alt_type` over the ALTs. The grammar walks the
+columns in 223 instructions a record where the loop takes about 400, and
+mispredicts a third as often; the rest is the stream's line count for
+error positions (`count_lines`, every byte once: 419 instructions a record
+before winnow-grammar#87, 165 after) and a `memchr` per field. 2026-12-20,
+the compiler built from commit `4d56137e6` with the pin moved to `e904654`.
+
+A caller that needs no line number in an error names it at the call
+([ADR-grammar-variants-v1](../../docs/specification/adr/adr-grammar-variants-v1.md),
+#4412): `Vcf::lines(io::Stream::stdin(); positions:
+winnow_grammar::Positions::Offsets)` reads the same stream without counting its
+newlines, and an error names the byte offset and the column instead. The line
+count's 165 instructions a record go, the same nine counts come out, and the
+grammar is within 4 % of the hand-written loop. 2026-12-20, the compiler built
+from commit `96d83623f` with #4412 and the pin at `43ff9cd`.

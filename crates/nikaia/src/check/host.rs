@@ -22,6 +22,8 @@ pub(super) struct Host<'a> {
     /// The package's facts, made once for all its files (#2685), or `None`
     /// where each check makes its own.
     pub(super) package: Option<&'a super::PackageFacts>,
+    /// The program's digests, shared by every `comptime` of the check (#4211).
+    pub(super) keys: &'a crate::comptime_run::ProgramKeys,
 }
 
 impl Host<'_> {
@@ -180,16 +182,6 @@ impl CheckHost for Host<'_> {
         self.parsed.interner.intern_string(text)
     }
 
-    fn wrap_hole(&self, hole: &Expr, wraps: &[(i64, winnow_grammar::Symbol)]) -> Expr {
-        let mut hole = hole.clone();
-        let wraps: Vec<(usize, winnow_grammar::Symbol)> = wraps
-            .iter()
-            .map(|(id, method)| (*id as usize, *method))
-            .collect();
-        crate::text_tiers::wrap_hole(&mut hole, &wraps);
-        hole
-    }
-
     fn free_calls(&self, body: &crate::ast::Block) -> BTreeSet<String> {
         crate::contracts::locks::free_calls(self.parsed, body)
     }
@@ -251,6 +243,7 @@ impl CheckHost for Host<'_> {
             build_time_dir,
             bounds,
             Some(self.own),
+            self.keys,
         ) {
             crate::comptime_run::Computed::Value(computed) => CheckComputed::Value(computed),
             crate::comptime_run::Computed::Forbidden { callee, because } => {
@@ -290,31 +283,6 @@ impl CheckHost for Host<'_> {
                 denied: Some(why),
             },
         }
-    }
-
-    fn assets_read_in(&self, value: &Expr, read: &BTreeMap<String, String>) -> Expr {
-        let mut value = value.clone();
-        if !read.is_empty() {
-            let parsed = self.parsed;
-            crate::text_tiers::visit_expr_mut(
-                &mut value,
-                &mut |expr: &mut Expr| {
-                    if let Expr::Call { func, args, .. } = expr
-                        && matches!(&**func, Expr::Variable(name, _)
-                            if parsed.text(*name) == crate::assets::ASSET)
-                        && let [Expr::LitStr { text, .. }] = args.as_slice()
-                        && let Some(content) = decoded(text).and_then(|path| read.get(&path))
-                    {
-                        *expr = Expr::LitStr {
-                            text: nikaia_compiler::escapes::as_a_literal(content),
-                            id: crate::ast::NodeId::fresh(),
-                        };
-                    }
-                },
-                &mut |_, _| {},
-            );
-        }
-        value
     }
 
     fn value_fn(&self) -> String {

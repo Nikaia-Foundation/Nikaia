@@ -5,9 +5,9 @@
 fn main() throws {
     println("ﬁ".normalized(text::Form::Nfkc))
     let decomposed = "é".normalized(text::Form::Nfd)
-    println(decomposed.len())
+    println(decomposed.bytes.len())
     let composed = decomposed.normalized(text::Form::Nfc)
-    println(composed.len())
+    println(composed.bytes.len())
     println(composed == "é")
     println(text::Form::Nfkd == text::Form::Nfkd)
 }

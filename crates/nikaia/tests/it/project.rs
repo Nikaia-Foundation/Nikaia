@@ -470,7 +470,7 @@ fn aarch64_linux_is_a_target_and_the_default_is_the_host() {
 
     let arm = Target::parse("aarch64-linux").expect("a target that exists");
     assert_eq!(arm.triple(), "aarch64-unknown-linux-gnu");
-    assert!(arm.has_threads() && arm.has_runtime() && arm.unbuildable().is_none());
+    assert!(arm.has_threads() && arm.has_runtime() && arm.unbuildable(false).is_none());
 
     let error = Target::parse("riscv64-linux").expect_err("not a target");
     assert!(format!("{error:#}").contains("aarch64-linux"), "{error:#}");
@@ -2924,7 +2924,7 @@ fn a_published_parameter_takes_either_kind_from_its_package_and_its_own_from_oth
 fn a_moved_cleanup_point_is_narrated_once() {
     const BEFORE: &str = "struct Handle {\n    name: String,\n}\n\n\
         impl Drop for Handle {\n    fn drop(ref mut self) {\n        println(f\"closing {self.name}\") catch { }\n    }\n}\n\n\
-        fn look(h: Handle) -> i64 {\n    return h.name.len()\n}\n\n\
+        fn look(h: Handle) -> i64 {\n    return h.name.bytes.len()\n}\n\n\
         fn main() throws {\n    let h = Handle { name: f\"a\" }\n    let n = look(h)\n    println(f\"end of main {n}\")\n}\n";
     let dir = a_project(
         "project-cleanup-moved",
@@ -2941,8 +2941,8 @@ fn a_moved_cleanup_point_is_narrated_once() {
     );
 
     let after = BEFORE.replace(
-        "fn look(h: Handle) -> i64 {\n    return h.name.len()\n}",
-        "fn look(h: Handle) -> i64 {\n    let n = h.name.len()\n    let held: Vec[Handle] = [h]\n    return n + held.len() - 1\n}",
+        "fn look(h: Handle) -> i64 {\n    return h.name.bytes.len()\n}",
+        "fn look(h: Handle) -> i64 {\n    let n = h.name.bytes.len()\n    let held: Vec[Handle] = [h]\n    return n + held.len() - 1\n}",
     );
     std::fs::write(dir.join("src/main.nika"), after).expect("edit");
     let second = nikaia(&["run"], &dir);

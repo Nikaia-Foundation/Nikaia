@@ -33,7 +33,7 @@ fn bare(d: ref Doc) -> String? sync {
 }
 
 fn doc(w: String) -> Doc {
-	return Doc { tag: if w.len() > 2 { made(w) } else { w } }
+	return Doc { tag: if w.bytes.len() > 2 { made(w) } else { w } }
 }
 
 fn main() throws {

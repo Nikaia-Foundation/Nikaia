@@ -1,0 +1,12 @@
+// **`positions:` reaches the streamed entries first** (ADR-grammar-variants-v1
+// D4): a parse of the whole input renders its error in `std`'s helpers, which
+// take no `winnow_grammar::Positions` yet, so the call is refused rather than
+// the option dropped.
+
+grammar Marks {
+    entry rule marks -> i64 = n:count("!") eof -> { n }
+}
+
+fn main() throws {
+    println(Marks::marks("!!"; positions: winnow_grammar::Positions::Offsets) catch { -1 })
+}

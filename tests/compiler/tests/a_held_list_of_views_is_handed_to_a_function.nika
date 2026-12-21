@@ -6,7 +6,7 @@ fn count(xs: Vec[String]) -> i64 {
 	return xs.len()
 }
 
-fn size(w: String) -> i64 { return w.len() }
+fn size(w: String) -> i64 { return w.bytes.len() }
 
 fn main() throws {
 	let mut recent: Vec[String] = []

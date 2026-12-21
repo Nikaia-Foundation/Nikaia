@@ -1,0 +1,64 @@
+// #4115 (ADR-specialization-1 D1): inside its copy a `comptime?` or
+// `comptime` parameter is a known value, so a call that hands it on reaches
+// the copy of the callee made for that value; the function as written hands
+// a run-time value on and calls the callee as written. The lowered Rust shows
+// which copy each copy calls.
+use std::env
+use std::fs
+use std::process
+
+// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn source() -> String {
+	return "use std::text
+
+fn inner(comptime? m: i64) -> i64 {
+	return m * 2
+}
+
+fn outer(comptime? n: i64) -> i64 {
+	return inner(n)
+}
+
+fn from_fixed(comptime n: i64) -> i64 {
+	return inner(n + 1)
+}
+
+fn main() throws {
+	let k = text::parse_i64(\"21\") ?? 0
+	println(f\"{outer(3)} {outer(k)} {from_fixed(4)}\")
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain(root())
+	fs::write("p.nika", tmp, source())
+	let ran = process::run(nikaia, ["run", "p.nika"]; dir: tmp.path().to_text())
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	let lowered = process::run(
+		nikaia,
+		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
+	)
+	println(f"lower exit {lowered.code}")
+	let text = fs::read_to_string("p.rs", tmp)
+	for line in text.lines() {
+		let t = line.trim()
+		if t.starts_with("fn outer") || t.starts_with("fn from_fixed") {
+			let head: Vec[String] = t.split("{").map(fn(c) { c.trim().clone() }).collect()
+			let calls = t.contains("inner__comptime_")
+			println(f"{head[0]}: calls a copy of inner {calls}")
+		}
+	}
+}

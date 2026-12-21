@@ -1,0 +1,34 @@
+/// Another package's published contract enters the package's graph as a
+/// fixed place (ADR-prover-graph-v1 D2, ADR-269 D18, #4042): `std`'s
+/// `text::digit_value` publishes an `ensures`, so `--bounds-trace` of its
+/// call shows its result as a place holding it, read by `digit`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main_source() -> String {
+	return "use std::text\n\nfn digit(c: scalar) -> i64 {\n\tlet d = text::digit_value(c) as i64\n\treturn d\n}\n\nfn main() throws {\n\tprintln(digit('7'))\n}\n"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"fixed\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, main_source())
+	let out = process::run(
+		nikaia,
+		["check", "--bounds", "--bounds-trace", "src/main.nika:4", "src/main.nika"];
+		dir: tmp.path().to_text(),
+	)
+	println(f"published: exit {out.code}")
+	print(out.stdout)
+}

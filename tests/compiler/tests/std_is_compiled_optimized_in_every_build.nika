@@ -8,7 +8,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() == 0 {
+	if exe.is_empty() {
 		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
 		process::exit(2)
 	}
@@ -29,10 +29,20 @@ fn main() throws {
 	if built.code != 0 {
 		eprintln(built.stderr)
 	}
-	// The profile tables of the root manifest, from `[profile.dev]` on.
+	// The profile tables of the root manifest, from `[profile.dev]` on, up
+	// to the entries for `std`'s dependency tree, which change with `std`'s
+	// `Cargo.toml` (std_s_dependency_tree_is_compiled_optimized, #3489).
 	let tables = process::run(
 		"sed",
-		["-n", "/^\\[profile/,$p", "target/nikaia/build/Cargo.toml"]; dir: p.path().to_text(),
+		[
+			"-n",
+			"-e",
+			"/^# .std..s dependency tree/q",
+			"-e",
+			"/^\\[profile/,$p",
+			"target/nikaia/build/Cargo.toml",
+		]; dir: p.path().to_text(),
 	)
-	print(tables.stdout)
+	// Without the blank line that stood before them.
+	println(tables.stdout.trim_end())
 }

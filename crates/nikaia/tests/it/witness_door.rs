@@ -158,7 +158,7 @@ fn it_lowers_to_one_call_with_the_witness_as_an_argument() {
     // counted, not the whole file: the runtime's wrapper around it is prose
     // and code of its own (ADR-303 D4).
     let body = rust
-        .split("async fn __nikaia_main")
+        .split("fn __nikaia_main(")
         .nth(1)
         .and_then(|rest| rest.split("\n}\n").next())
         .expect("the program's body");

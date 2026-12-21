@@ -72,6 +72,9 @@ pub struct KeepsBody {
 	/// only where the struct leaves. The ledger's walk keeps it at the
 	/// literal: there the column also says the Rust takes the value whole.
 	pub literals_lend: bool,
+	/// **The file the body is in**, for the types of the variant parts an
+	/// arm binds (#3716): handing on one that copies takes nothing.
+	pub view: ref ParsedView,
 }
 
 // The walk's state: what it found, and the names a `let` bound to what may be
@@ -771,7 +774,8 @@ fn reached_of(
 				))
 			}
 			let subject = parameter_named(value, interner, context) ?? return found
-			if !context.lent.contains(subject) && an_arm_hands_on_what_it_binds(arms, interner) {
+			if !context.lent.contains(subject)
+				&& an_arm_hands_on_what_it_binds(arms, interner, context) {
 				found.insert(subject)
 			}
 		}
@@ -1601,7 +1605,7 @@ fn classify(
 		Expr::Match { value, arms, .. } => {
 			if parameter_named(value, interner, context) == null {
 				if part_of_a_parameter(value, interner, context) != null
-					&& an_arm_hands_on_what_it_binds(arms, interner) {
+					&& an_arm_hands_on_what_it_binds(arms, interner, context) {
 					keep_part(value, interner, context, own, library, walk)
 				}
 				// **What an arm binds of a part of a parameter is a part of
@@ -1629,7 +1633,7 @@ fn classify(
 				// field of a name a `let` bound to the parameter** (#928):
 				// `let w = m` or `let w = f(m)`, then `match w.value { V::Map(es)
 				// => es }` moves the field out of what `m` handed over.
-				if an_arm_hands_on_what_it_binds(arms, interner) {
+				if an_arm_hands_on_what_it_binds(arms, interner, context) {
 					let root = field_root(value, interner) ?? ""
 					let aliased = walk.aliases[root]?.clone() ?? collections::BTreeSet()
 					for one in aliased {
@@ -2951,17 +2955,142 @@ fn name_as_it_is(name: ref String) -> String sync {
 }
 
 /// **An arm that hands on a part it binds** (#1092): its value is a name
-/// its pattern binds, or a field of one.
+/// its pattern binds, or a field of one. **A part that copies is not one**
+/// (ADR-views-v5 D1, #3716): `F::On(flag, _) => flag` over a `bool` hands on
+/// a copy and takes nothing of the subject, so the names are asked again
+/// without those a variant binds at a copied scalar, only where the cheap
+/// question said yes.
 fn an_arm_hands_on_what_it_binds(
 	arms: ref Vec[MatchArm],
 	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
 ) -> bool {
 	for arm in arms {
 		let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 		names_a_pattern_binds(arm.pattern, interner, bound)
-		if !bound.is_empty() && hands_on_a_bound_name(arm.body, interner, bound) {
+		if bound.is_empty() || !hands_on_a_bound_name(arm.body, interner, bound) {
+			continue
+		}
+		let mut moving: collections::BTreeSet[String] = collections::BTreeSet()
+		names_a_pattern_moves(arm.pattern, interner, context.view, moving)
+		if !moving.is_empty() && hands_on_a_bound_name(arm.body, interner, moving) {
 			return true
 		}
+	}
+	return false
+}
+
+/// The names a pattern binds, less those a variant or a struct binds at a
+/// part whose declared type is a copied scalar (#3716).
+fn names_a_pattern_moves(
+	pattern: ref MatchPattern,
+	interner: ref winnow_grammar::InternerContext,
+	view: ref ParsedView,
+	mut bound: collections::BTreeSet[String],
+) {
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			for at in 0..<parts.len() {
+				if !path.is_empty()
+					&& a_part_that_copies(view, interner.resolve(path[path.len() - 1]), f"{at}") {
+					continue
+				}
+				names_a_pattern_moves(parts[at], interner, view, bound)
+			}
+		},
+		MatchPattern::Named { path, fields, .. } => {
+			for field in fields {
+				if !path.is_empty()
+					&& a_part_that_copies(
+						view,
+						interner.resolve(path[path.len() - 1]),
+						interner.resolve(field.name),
+					) {
+						continue
+					}
+				names_a_pattern_moves(field.pat, interner, view, bound)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				names_a_pattern_moves(part, interner, view, bound)
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for part in alternatives {
+				names_a_pattern_moves(part, interner, view, bound)
+			}
+		},
+		else => names_a_pattern_binds(pattern, interner, bound),
+	}
+}
+
+/// **Whether the part `part` of the variant or struct `owner` copies**: the
+/// file declares `owner` and every declaration of that name gives the part
+/// a copied scalar (`keeps_a_copied_scalar`). An owner the file does not
+/// declare, or a part no declaration has, may move.
+fn a_part_that_copies(view: ref ParsedView, owner: ref String, part: ref String) -> bool {
+	let mut seen = false
+	for item in view.items {
+		match item.node {
+			Item::Enum { variants, .. } => {
+				for variant in variants {
+					if view.text(variant.name) != owner {
+						continue
+					}
+					if !a_variant_part_copies(view, variant.fields, part) {
+						return false
+					}
+					seen = true
+				}
+			},
+			Item::Struct { name, fields, .. } => {
+				if view.text(name) != owner {
+					continue
+				}
+				let mut found = false
+				for f in fields {
+					if view.text(f.name) == part {
+						if !keeps_a_copied_scalar(written_ty(view.words, view.aliases, f.ty)) {
+							return false
+						}
+						found = true
+					}
+				}
+				if !found {
+					return false
+				}
+				seen = true
+			},
+			else => {},
+		}
+	}
+	return seen
+}
+
+/// Whether a variant's part, by its position or its name, is declared a
+/// copied scalar; a part the variant does not have is not.
+fn a_variant_part_copies(
+	view: ref ParsedView,
+	fields: ref VariantFields,
+	part: ref String,
+) -> bool {
+	match fields {
+		VariantFields::Tuple(types) => {
+			for at in 0..<types.len() {
+				if f"{at}" == part {
+					return keeps_a_copied_scalar(written_ty(view.words, view.aliases, types[at]))
+				}
+			}
+		},
+		VariantFields::Named(named) => {
+			for f in named {
+				if view.text(f.name) == part {
+					return keeps_a_copied_scalar(written_ty(view.words, view.aliases, f.ty))
+				}
+			}
+		},
+		else => {},
 	}
 	return false
 }
@@ -4775,6 +4904,7 @@ fn keeps_uses_walked(
 					view.text(a.name)
 				}).collect(),
 				literals_lend: literals_lend,
+				view: view,
 			}
 			let uses = uses_in(body, view.words, holes_of, context, ledger, library)
 			// **A plain `Bytes` kept only through a cut or a clone is

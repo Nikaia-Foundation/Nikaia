@@ -7,6 +7,9 @@
 // stay Rust.
 
 use std::collections
+use std::fs
+use std::hash
+use std::process
 
 /// **The bundle's one file**: `std`, and the allocator every build-time run uses
 /// (ADR-321 D10). Here and not in each run's program, because a program linked
@@ -105,6 +108,160 @@ opt-level = 3
 		}
 	}
 	return ""
+}
+
+/// The line a generated manifest's block for `std`'s dependency tree starts
+/// with (`cr_std_tree_profile`); what stands before it is the manifest the
+/// tree is resolved from (`cr_std_tree_base`).
+pub comptime CR_STD_TREE_MARK: ref String = "# `std`'s dependency tree, optimized as `std` is (ADR-002 D7)."
+
+/// The file beside a generated manifest that remembers its `std` tree.
+comptime CR_STD_TREE_FILE: ref String = "std-tree"
+
+/// **`std`'s dependency tree optimized as `std` is** (ADR-002 D7 as extended
+/// on #3489): memchr, hashbrown, task-block and the rest are `std`'s
+/// implementation, and at `dev`'s opt-level 0 every program paid for them
+/// unoptimized. One entry per crate `cr_std_tree` found in the build's own
+/// resolve, so none names a package Cargo does not build (it would warn), and
+/// the root manifest (`orchestrator::project`), the build-time bundles and the
+/// grammar runs' parsers write the same text, so they share one compile of
+/// `std` (#1705). `std` itself is `cr_std_profile`'s.
+pub fn cr_std_tree_profile(names: ref Vec[String]) -> String {
+	if names.is_empty() {
+		return ""
+	}
+	let mut out: String = f"\n{CR_STD_TREE_MARK}\n"
+	for name in names {
+		out.push_str(f"\n[profile.dev.package.{name}]\nopt-level = 3\n")
+	}
+	return out
+}
+
+/// A generated manifest without its block for `std`'s tree: what the tree
+/// is resolved from.
+pub fn cr_std_tree_base(text: ref String) -> String {
+	let at = text.find(f"\n{CR_STD_TREE_MARK}") ?? return text.clone()
+	return text.before(at.start).clone()
+}
+
+/// The crates `cargo tree` printed, one per line (`name vX.Y.Z ...`):
+/// each name once, sorted, without `std` itself. A line that does not start
+/// with a package name is passed over.
+fn cr_std_tree_of(printed: ref String) -> Vec[String] {
+	let mut names: Vec[String] = []
+	for line in printed.lines() {
+		let mut name = String()
+		for c in line.scalars {
+			if c == ' ' {
+				break
+			}
+			name.push(c)
+		}
+		if name.is_empty() || name == "nikaia-std" || names.contains(name) {
+			continue
+		}
+		if !name.scalars.all(fn(c) {
+			(c >= 'a' && c <= 'z')
+				|| (c >= 'A' && c <= 'Z')
+				|| (c >= '0' && c <= '9')
+				|| c == '-'
+				|| c == '_'
+		}) {
+			continue
+		}
+		names.push(name)
+	}
+	names.sort()
+	return names
+}
+
+/// What the tree of the manifest beside `dir` is resolved from: its text
+/// without the tree (`base`), the lock, each member's manifest, the target
+/// and whether the lock is held.
+fn cr_std_tree_key(
+	dir: ref fs::Path,
+	base: ref String,
+	triple: ref String,
+	locked: bool,
+) -> String {
+	let mut text = f"{triple} {locked}\n{base}\n"
+	text.push_str(fs::read_to_string(dir.join("Cargo.lock"), fs::Root::Anywhere) catch { "" })
+	let mut members: Vec[String] = (fs::read_dir(
+		dir,
+		fs::Root::Anywhere,
+	) catch { [] }).iter().map(fn(entry) {
+		dir.join(entry).join("Cargo.toml").display()
+	}).collect()
+	members.sort()
+	for member in members {
+		let read = fs::read_to_string(member, fs::Root::Anywhere) catch { continue }
+		text.push_str(f"member {member}\n{read}")
+	}
+	return hash::sha256_hex(text.bytes().collect())
+}
+
+/// The tree a build beside `dir` found last, whatever it was found for: what a
+/// manifest is first written with, so that a build whose tree is unchanged
+/// writes it once.
+pub fn cr_std_tree_held(dir: ref fs::Path) -> Vec[String] {
+	let text = fs::read_to_string(dir.join(CR_STD_TREE_FILE), fs::Root::Anywhere) catch {
+		return []
+	}
+	let at = text.find("\n") ?? return []
+	return cr_std_tree_of(text.after(at.end).clone())
+}
+
+/// **The crates `std` depends on in this build** (ADR-002 D7, #3489):
+/// `cargo tree` of `nikaia-std` in the workspace of `manifest`, as Cargo
+/// resolves it for `triple` with its features: normal edges only, since a
+/// build dependency or a procedural macro runs while building and not in the
+/// program. Remembered beside the manifest under the key of what it was
+/// resolved from (`cr_std_tree_key`), so Cargo is asked again only when the
+/// lock or a manifest changes. A tree Cargo cannot print (no `std` in the
+/// workspace, a lock `--locked` refuses) is no tree; the build then says why.
+pub fn cr_std_tree(
+	manifest: ref fs::Path,
+	base: ref String,
+	triple: ref String,
+	cargo: ref String,
+	config: ref Vec[String],
+	locked: bool,
+	start: ref String,
+	env: ref Vec[(String, String)],
+	env_remove: ref Vec[String],
+) -> Vec[String] {
+	let dir = manifest.parent() ?? return []
+	let record = dir.join(CR_STD_TREE_FILE)
+	let key = cr_std_tree_key(dir, base, triple, locked)
+	let held = fs::read_to_string(record, fs::Root::Anywhere) catch { "" }
+	if held.starts_with(f"{key}\n") {
+		return cr_std_tree_held(dir)
+	}
+	let mut args: Vec[String] = ["tree", "--manifest-path", manifest.display()]
+	for value in config {
+		args.push("--config")
+		args.push(value.clone())
+	}
+	if locked {
+		args.push("--locked")
+	}
+	for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none", "--target"] {
+		args.push(arg.clone())
+	}
+	args.push(triple.clone())
+	let ran = process::run(
+		cargo,
+		args; dir: start,
+		env: env.clone(),
+		env_remove: env_remove.clone(),
+	) catch {
+		return []
+	}
+	let names: Vec[String] = if ran.ok { cr_std_tree_of(ran.stdout) } else { [] }
+	// Keyed after the run: Cargo wrote the lock where there was none.
+	let after = cr_std_tree_key(dir, base, triple, locked)
+	fs::write(record, fs::Root::Anywhere, f"{after}\n{names.join("\n")}\n") catch {}
+	return names
 }
 
 /// **Cargo's own `dev` profile for the crate `name`**, over

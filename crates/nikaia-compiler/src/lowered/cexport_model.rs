@@ -646,7 +646,8 @@ pub fn cx_entries_bound(found: &[CxEntry], kept: &[String]) -> Vec<CxEntry> {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || nikaia_std::block::Text::from(entry.name.to_string()).into()))
-    }) { continue; } let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { entry.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { entry.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 #[inline(always)]

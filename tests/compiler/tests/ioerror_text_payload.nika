@@ -10,7 +10,7 @@ use std::text
 
 fn refuse(word: String) -> String throws {
 	if word == "" {
-		throw io::IoError::Other(f"refused: {word.len()} bytes")
+		throw io::IoError::Other(f"refused: {word.bytes.len()} bytes")
 	}
 	if word == "x" {
 		let bad: Vec[u8] = [255]

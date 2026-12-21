@@ -1,6 +1,6 @@
-// `simd::Fixed[f64, 4]`'s `+`, `-`, `*` and `/` answer, lane for lane, what
-// the scalar operation answers, at every x86-64 level: at `x86-64-v3` they
-// are one AVX instruction each (`crates/unsafe/float-lanes`, ADR-371 D2),
+// `simd::Fixed[f64, 4]`'s and `simd::Fixed[f64, 8]`'s `+`, `-`, `*` and `/`
+// answer, lane for lane, what the scalar operation answers, at every x86-64
+// level: at `x86-64-v3` they are one AVX instruction each (eight lanes two) (`crates/unsafe/float-lanes`, ADR-371 D2),
 // which rounds as the scalar does (ADR-377 D9), and below it the lane-wise
 // form (#3857). The lanes round, overflow, carry signed zeros, a subnormal
 // and a NaN. A level the host's CPU lacks (its mark missing from
@@ -11,7 +11,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 { return exe }
+	if !exe.is_empty() { return exe }
 	return "target/fast/nikaia"
 }
 
@@ -23,11 +23,11 @@ fn main() throws {
 	fs::write(
 		"src/main.nika",
 		tmp,
-		"use std::simd\n\nfn same(op: String, v: simd::Fixed[f64, 4], a: Array[f64, 4], b: Array[f64, 4]) -> String {\n    let mut out = f\"{op}\"\n    for i in 0..<4 {\n        let scalar = if op == \"add\" { a[i] + b[i] } else if op == \"sub\" { a[i] - b[i] } else if op == \"mul\" { a[i] * b[i] } else { a[i] / b[i] }\n        out = if f\"{v.lane(i)}\" == f\"{scalar}\" { f\"{out} =\" } else { f\"{out} {v.lane(i)}/{scalar}\" }\n    }\n    return out\n}\n\nfn main() throws {\n    let a: Array[f64, 4] = [0.1, -0.0, 1.0e308, 5.0e-324]\n    let b: Array[f64, 4] = [0.2, 0.0, 10.0, -7.25]\n    let x: simd::Fixed[f64, 4] = simd::Fixed::from(a)\n    let y: simd::Fixed[f64, 4] = simd::Fixed::from(b)\n    println(f\"{same(\"add\", x + y, a, b)}, {same(\"sub\", x - y, a, b)}, {same(\"mul\", x * y, a, b)}, {same(\"div\", x / y, a, b)}, {same(\"div\", y / x, b, a)}\")\n}\n",
+		"use std::simd\n\nfn same(op: String, v: simd::Fixed[f64, 4], a: Array[f64, 4], b: Array[f64, 4]) -> String {\n    let mut out = f\"{op}\"\n    for i in 0..<4 {\n        let scalar = if op == \"add\" { a[i] + b[i] } else if op == \"sub\" { a[i] - b[i] } else if op == \"mul\" { a[i] * b[i] } else { a[i] / b[i] }\n        out = if f\"{v.lane(i)}\" == f\"{scalar}\" { f\"{out} =\" } else { f\"{out} {v.lane(i)}/{scalar}\" }\n    }\n    return out\n}\nfn same8(op: String, v: simd::Fixed[f64, 8], a: Array[f64, 8], b: Array[f64, 8]) -> String {\n    let mut out = f\"{op}\"\n    for i in 0..<8 {\n        let scalar = if op == \"add\" { a[i] + b[i] } else if op == \"sub\" { a[i] - b[i] } else if op == \"mul\" { a[i] * b[i] } else { a[i] / b[i] }\n        out = if f\"{v.lane(i)}\" == f\"{scalar}\" { f\"{out} =\" } else { f\"{out} {v.lane(i)}/{scalar}\" }\n    }\n    return out\n}\n\nfn main() throws {\n    let a: Array[f64, 4] = [0.1, -0.0, 1.0e308, 5.0e-324]\n    let b: Array[f64, 4] = [0.2, 0.0, 10.0, -7.25]\n    let x: simd::Fixed[f64, 4] = simd::Fixed::from(a)\n    let y: simd::Fixed[f64, 4] = simd::Fixed::from(b)\n    println(f\"{same(\"add\", x + y, a, b)}, {same(\"sub\", x - y, a, b)}, {same(\"mul\", x * y, a, b)}, {same(\"div\", x / y, a, b)}, {same(\"div\", y / x, b, a)}\")\n    let c: Array[f64, 8] = [0.1, -0.0, 1.0e308, 5.0e-324, 1.0e-300, 3.0, -1.5, 0.0]\n    let d: Array[f64, 8] = [0.2, 0.0, 10.0, -7.25, 1.0e-300, 7.0, 0.0, -0.0]\n    let u: simd::Fixed[f64, 8] = simd::Fixed::from(c)\n    let w: simd::Fixed[f64, 8] = simd::Fixed::from(d)\n    println(f\"{same8(\"add\", u + w, c, d)}, {same8(\"sub\", u - w, c, d)}, {same8(\"mul\", u * w, c, d)}, {same8(\"div\", u / w, c, d)}, {same8(\"div\", w / u, d, c)}\")\n}\n",
 	)
 	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
 	let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
-	let line = "add = = = =, sub = = = =, mul = = = =, div = = = =, div = = = =\n"
+	let line = "add = = = =, sub = = = =, mul = = = =, div = = = =, div = = = =\nadd = = = = = = = =, sub = = = = = = = =, mul = = = = = = = =, div = = = = = = = =, div = = = = = = = =\n"
 	for (level, mark) in [("x86-64", "fpu"), ("x86-64-v3", "avx2")] {
 		if arch != "x86_64" || !cpu.contains(f" {mark}") {
 			print(f"{level}: {line}")

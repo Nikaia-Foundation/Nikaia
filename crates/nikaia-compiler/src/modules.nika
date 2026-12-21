@@ -515,8 +515,8 @@ pub fn contracts_as_promised(
 /// returned, each package's under its word, as that package reads itself
 /// (`Program::as_its_own`). `packages` and `renames` are each unit's,
 /// `reaches` and `their_renames` each dependency's by its word, and
-/// `package_ledger` one group's own ledger, by its first unit and the place
-/// after its last (`groups`).
+/// `package_ledger` one group's own ledger, by its package, its first unit
+/// and the place after its last (`groups`).
 ///
 /// **A package at a time, not a file at a time.** `absorb` qualifies the
 /// types *inside* an entry with the package's name, and it can only do
@@ -554,7 +554,7 @@ pub fn dependency_ledgers(
 	renames: ref Vec[collections::BTreeMap[String, String]],
 	reaches: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	their_renames: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
-	package_ledger: fn(i64, i64) -> Ledger sync,
+	package_ledger: fn(ref String, i64, i64) -> Ledger sync,
 ) -> collections::BTreeMap[String, Ledger] {
 	// **And the described crates' answers**:
 	// the check reads `contracts/<crate>.contracts`
@@ -576,7 +576,7 @@ pub fn dependency_ledgers(
 	for (from, to) in groups(packages) {
 		let package = packages[from]?.clone() ?? continue
 		let module: String? = package.clone()
-		let own = package_ledger(from, to)
+		let own = package_ledger(package, from, to)
 		// **The program's own inference reads the dependency as promised**
 		// (ADR-288 D28): a call into it that only the inference calls `sync`
 		// makes the caller *may pause*. `contracts` keeps the entry as it
@@ -1552,25 +1552,165 @@ fn modules_shipped_ledger[H: ModulesLedgerHost](root: ref fs::Path, host: ref H)
 	return host.read_beside(root.join("nikaia.contracts"))
 }
 
+/// What the inference of the program's own units learned besides the ledger
+/// itself, for the build to say ([ADR-288](../../../docs/specification/adr/adr-288.md)
+/// D29, D32; [ADR-277](../../../docs/specification/adr/adr-277.md) D17). Each
+/// unit is an index among the units inferred together.
+pub struct ModulesNoted {
+	/// The functions that pause only where their lambdas do, with the code
+	/// parameters that decide (ADR-288 D29).
+	pub by_code: collections::BTreeMap[String, Vec[String]],
+	/// Why each function that can pause does (ADR-288 D32).
+	pub why: collections::BTreeMap[String, ModulesPause],
+	/// What the impls of trait methods keep on their own evidence: `NK1264`
+	/// and the keepers `NK1265` names (ADR-277 D17).
+	pub column: KeepsColumn,
+}
+
+/// Nothing noted: what a shipped ledger, which is read rather than derived,
+/// says.
+pub fn modules_noted_none() -> ModulesNoted {
+	return ModulesNoted {
+		by_code: collections::BTreeMap(),
+		why: collections::BTreeMap(),
+		column: KeepsColumn { beyond: [], keepers: collections::BTreeMap() },
+	}
+}
+
+/// One run of units as the host inferred it: the ledger, what the checker
+/// resolved each unit's method calls to (by the receiver's node), and what
+/// the inference noted.
+pub struct ModulesInferred {
+	pub ledger: Ledger,
+	pub callees: Vec[collections::BTreeMap[i64, String]],
+	pub noted: ModulesNoted,
+}
+
 /// What assembling a program's ledgers asks of the compiler (M3b, #125): the
-/// units stay Rust (`Program::units`), so the host infers a run of them,
-/// named by the place of its first unit and the place after its last, and
-/// keeps what the inference learned beside the ledger it gives.
-pub trait ModulesProgramHost {
+/// units stay Rust (`Program::units`), so the host hands each unit's parse,
+/// path and text through, and infers a run of them, named by the place of
+/// its first unit and the place after its last.
+pub trait ModulesProgramHost[P: EmitHolesHost] {
 	/// A ledger with no entries (`Ledger::empty`).
 	fn empty_ledger(ref self) -> Ledger sync
-	/// `std`'s ledger as the inference reads it (`contracts::std_library`).
-	fn std_library(ref self) -> Ledger sync
-	/// The ledger of the dependency whose units are `from..<to`: the one it
-	/// ships where that may be believed, else its own inference against
-	/// `std` alone. Its own dependencies are deliberately invisible here
-	/// (ADR-286 D21), which is exactly why a ledger derived on this side is
-	/// the second-best answer and D1 prefers the one it shipped.
-	fn package_ledger(ref self, from: i64, to: i64) -> Ledger sync
-	/// The ledger of the program's own units `from..<to`, inferred against
-	/// `library`; the host keeps the checked units and what the `sync`
-	/// inference noted (ADR-288 D29, D32), its pauses placed among all units.
-	fn own_ledger(ref self, from: i64, to: i64, library: ref Ledger) -> Ledger sync
+	/// `std`'s ledger, with what `[package] described` names over it (#1976):
+	/// the library the inference reads.
+	fn library(ref self) -> ref Ledger sync
+	/// The parse of unit `at`, which parses the holes of its templates.
+	fn unit_parsed(ref self, at: i64) -> ref P sync
+	/// The items of unit `at`.
+	fn unit_program(ref self, at: i64) -> ref Program sync
+	/// The names of unit `at`.
+	fn unit_words(ref self, at: i64) -> ref winnow_grammar::InternerContext sync
+	/// The path unit `at` was read from.
+	fn unit_path(ref self, at: i64) -> fs::Path sync
+	/// The text of unit `at`.
+	fn unit_source(ref self, at: i64) -> String from self sync
+	/// The program's `[trust]` table (`contracts::program_trust_table`).
+	fn trust_table(ref self) -> Vec[String] sync
+	/// The inference of units `from..<to` against `library`, with the units
+	/// `beside` them (#2255): a dependency's from its own `nikaia.proofs`
+	/// (ADR-270 D23), the program's own keeping its checked units for the
+	/// emitter (#727).
+	fn infer_group(
+		ref self,
+		from: i64,
+		to: i64,
+		beside: ref Vec[i64],
+		dependency: bool,
+		library: ref Ledger,
+	) -> ModulesInferred sync
+	/// A finding of unit `at` as the build prints it
+	/// (`diagnostics::render_finding`).
+	fn render_finding(ref self, at: i64, finding: ref CheckFinding) -> String sync
+}
+
+/// **One package's contracts, units `from..<to`**: the ledger it ships where
+/// that may be believed (`modules_believed`), and the inference over its own
+/// units where it may not ([ADR-100](../../../docs/specification/adr/adr-100.md)
+/// D1 and D3); with what the inference noted, nothing for a shipped ledger,
+/// which was inferred by the package's own build and is read rather than
+/// derived. `package` is the units' package, `null` for the program's own.
+pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLedgerHost](
+	host: ref H,
+	dependencies: ref Vec[ProjectMembersDependency],
+	package: ref String?,
+	from: i64,
+	to: i64,
+	beside: ref Vec[i64],
+	library: ref Ledger,
+) -> (Ledger, ModulesNoted) {
+	// Units are numbered from 0; a group runs forward.
+	if from < 0 || to < from {
+		return (host.empty_ledger(), modules_noted_none())
+	}
+	let mut paths: Vec[fs::Path] = []
+	let mut texts: Vec[String] = []
+	for at in from..<to {
+		paths.push(host.unit_path(at))
+		texts.push(host.unit_source(at).clone())
+	}
+	let sources = modules_sources_of(paths, texts, host)
+
+	let mut dependency = false
+	match package {
+		name => {
+			match dependencies.iter().find(fn(d) { d.name == name }) {
+				found => {
+					dependency = true
+					match modules_believed(found, sources, host) {
+						believed => {
+							return (believed, modules_noted_none())
+						},
+						null => {},
+					}
+				},
+				null => {},
+			}
+		},
+		null => {},
+	}
+
+	let mut inferred = host.infer_group(from, to, beside, dependency, library)
+	// **What these entries are an answer about** (D3), recorded here because
+	// this is the only place that has both the answer and the files it came
+	// from - and recorded for every package, so that the ledger a dependency's
+	// own build writes says what it was derived from.
+	inferred.ledger.sources = sources
+	// **Each call `[trust]` covers, with its place and key** (ADR-trust-v1
+	// D5, Part III 13.5 `trusted`), here for the same reason: the place is a
+	// file and a line.
+	let trust = host.trust_table()
+	for at in from..<to {
+		let parsed = host.unit_parsed(at)
+		let words = host.unit_words(at)
+		let callees = inferred.callees.get(at - from) ?? continue
+		let path = paths.get(at - from) ?? continue
+		let calls = source_calls(
+			host.unit_program(at),
+			words,
+			library,
+			callees,
+			fn(e) { emit_holes_literal(parsed, words, e) },
+		)
+		let file = path.file_name()?.text_of() ?? path.text_of()
+		mark_trusted(inferred.ledger, calls, file, host.unit_source(at), trust)
+	}
+	return (inferred.ledger, inferred.noted)
+}
+
+/// An impl that keeps a trait method's parameter, as a message names it:
+/// `` `Keep::take` (src/main.nika:9: `self.held.push(f)`) ``, where `path`
+/// is its unit's path and `source` the unit's text.
+pub fn modules_keeper_said(keeper: ref KeepsKeeper, path: String, source: String) -> String {
+	let start = keeper.span.start as i64
+	let end = if start >= 0 && start < source.bytes.len() { start } else { source.bytes.len() }
+	// The line breaks before `end` are at most `end`.
+	let breaks = source.bytes[0..<end].iter().filter(fn(b) { b == 10 }).count()
+	let before = if breaks < end { breaks } else { end }
+	let line = before + 1
+	let text = (source.lines().nth(before) ?? "").trim()
+	return f"`{keeper.name}` ({path}:{line}: `{text}`)"
 }
 
 /// A program's ledgers, as `modules_program_of` assembled them.
@@ -1584,22 +1724,44 @@ pub struct ModulesProgramParts {
 	/// of the program's own files, all of them, against `std` alone. `null`
 	/// where the library held more, or the own files are in more than one.
 	pub own_checked_from: i64?,
+	/// The program's own functions that pause only where their lambdas do,
+	/// with the code parameters that decide (ADR-288 D29).
+	pub paused_by_code: collections::BTreeMap[String, Vec[String]],
+	/// Why each of the program's own functions that can pause does (ADR-288
+	/// D32), its unit placed among all the program's units.
+	pub pauses: collections::BTreeMap[String, ModulesPause],
+	/// The impls that keep each parameter of the program's own trait methods
+	/// (ADR-277 D17), each said with the statement that keeps it
+	/// (`modules_keeper_said`).
+	pub keepers: collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]],
+	/// **The refusal of an impl that keeps more than another package's trait
+	/// column** (ADR-277 D17, `NK1264`), each finding rendered on the
+	/// statement that keeps it; `null` where there is none.
+	pub refused: String?,
 }
 
 /// **The program's ledgers, the dependencies first and its own package last**
 /// (ADR-100 D5). Unit `at` belongs to `packages[at]` (`null` for the
 /// program's own) under `renames[at]`; `reaches` and `their_renames` are each
-/// dependency's words and renames, by its name.
-pub fn modules_program_of[H: ModulesProgramHost](
+/// dependency's words and renames, by its name. `over_std` says the manifest
+/// describes `std` over what it ships.
+pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLedgerHost](
 	host: ref H,
 	described: ref Ledger,
+	dependencies: ref Vec[ProjectMembersDependency],
 	packages: ref Vec[String?],
 	renames: ref Vec[collections::BTreeMap[String, String]],
 	reaches: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	their_renames: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
+	over_std: bool,
 ) -> ModulesProgramParts {
 	let mut contracts = host.empty_ledger()
-	let mut library = host.std_library()
+	let mut library = host.library().clone()
+	let none: Vec[i64] = []
+	// A dependency is inferred against `std` alone: its own dependencies
+	// are deliberately invisible here (ADR-286 D21), which is exactly why a
+	// ledger derived on this side is the second-best answer and D1 prefers
+	// the one it shipped.
 	let as_its_own = dependency_ledgers(
 		library,
 		contracts,
@@ -1608,7 +1770,17 @@ pub fn modules_program_of[H: ModulesProgramHost](
 		renames,
 		reaches,
 		their_renames,
-		fn(from, to) { host.package_ledger(from, to) },
+		fn(package, from, to) {
+			modules_package_ledger(
+				host,
+				dependencies,
+				package,
+				from,
+				to,
+				none,
+				host.library(),
+			).0
+		},
 	)
 
 	// The library is `std`'s exactly when nothing was added to it above.
@@ -1618,37 +1790,173 @@ pub fn modules_program_of[H: ModulesProgramHost](
 	let own_units = packages.iter().filter(fn(p) { p == null }).count()
 	let mut own_checked_from: i64? = null
 	let mut own_groups = 0
-	for (from, to) in groups(packages) {
+	let mut paused_by_code: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut pauses: collections::BTreeMap[String, ModulesPause] = collections::BTreeMap()
+	let mut beyond: Vec[(i64, CheckFinding)] = []
+	let mut keepers: collections::BTreeMap[String, collections::BTreeMap[String, Vec[KeepsKeeper]]] = collections::BTreeMap()
+	for group in groups(packages) {
+		// A group is a run of the units, `from..<to`.
+		let from = group.0
+		let to = group.1
+		if from < 0 || to <= from || to > packages.len() {
+			continue
+		}
 		if packages[from] != null {
 			continue
 		}
+		let units = to - from
+		let renamed = renames.get(from) ?? continue
 		own_groups += 1
-		let own = host.own_ledger(from, to, library)
+		// **The dependencies' units beside them** (#2255): a default of the
+		// program's that calls into one is compiled with its module.
+		let mut beside: Vec[i64] = []
+		for at in 0..<packages.len() {
+			if (at < from || at >= to) && packages[at] != null {
+				beside.push(at)
+			}
+		}
+		let (own, noted) = modules_package_ledger(
+			host,
+			dependencies,
+			null,
+			from,
+			to,
+			beside,
+			library,
+		)
+		// What the inference noted, its units placed among all the
+		// program's units.
+		for (name, parameters) in noted.by_code {
+			paused_by_code.insert(name.clone(), parameters.clone())
+		}
+		for one in noted.column.beyond {
+			let at = one.0
+			if at < 0 || at >= units {
+				continue
+			}
+			beyond.push((at + from, one.1.clone()))
+		}
+		for (method, all) in noted.column.keepers {
+			let mut placed: collections::BTreeMap[String, Vec[KeepsKeeper]] = collections::BTreeMap()
+			for (parameter, impls) in all {
+				let mut moved: Vec[KeepsKeeper] = []
+				for keeper in impls {
+					let unit = keeper.unit
+					if unit < 0 || unit >= units {
+						continue
+					}
+					let mut keeper = keeper.clone()
+					keeper.unit = unit + from
+					moved.push(keeper)
+				}
+				placed.insert(parameter.clone(), moved)
+			}
+			keepers.insert(method.clone(), placed)
+		}
+		for (name, pause) in noted.why {
+			let unit = pause.unit
+			if unit < 0 || unit >= units {
+				continue
+			}
+			let mut pause = pause.clone()
+			pause.unit = unit + from
+			pauses.insert(name.clone(), pause)
+		}
 		// **Kept where it is the join's pass**: the one group of the
 		// program's own files, all of them, against `std` alone.
 		own_checked_from = null
-		if std_alone && to - from == own_units {
+		if std_alone && units == own_units {
 			own_checked_from = from
 		}
-		absorb_own(contracts, renames[from], own)
+		absorb_own(contracts, renamed, own)
 	}
-	if own_groups != 1 {
+	if own_groups != 1 || over_std {
 		own_checked_from = null
+	}
+
+	// **An impl that keeps more than another package's trait column is
+	// refused** (ADR-277 D17, `NK1264`), on the statement that keeps it.
+	let mut refused: String? = null
+	if !beyond.is_empty() {
+		let mut said: Vec[String] = []
+		for (at, finding) in beyond {
+			said.push(host.render_finding(at, finding))
+		}
+		refused = said.join("\n")
+	}
+	let mut keepers_said: collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]] = collections::BTreeMap()
+	for (method, by_parameter) in keepers {
+		let mut said: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+		for (parameter, impls) in by_parameter {
+			let mut named: Vec[String] = []
+			for keeper in impls {
+				named.push(modules_keeper_said(
+					keeper,
+					host.unit_path(keeper.unit).text_of(),
+					host.unit_source(keeper.unit),
+				))
+			}
+			said.insert(parameter.clone(), named)
+		}
+		keepers_said.insert(method.clone(), said)
 	}
 	return ModulesProgramParts {
 		contracts: contracts,
 		as_its_own: as_its_own,
 		own_checked_from: own_checked_from,
+		paused_by_code: paused_by_code,
+		pauses: pauses,
+		keepers: keepers_said,
+		refused: refused,
 	}
 }
 
-/// What emitting a program asks of the compiler (M3b, #125): the units, the
-/// emitter and the source map stay Rust, so the host answers about them and
-/// keeps the map and what each unit publishes.
+/// **What the emitter wrote of one unit** (#4160), as the host hands it back:
+/// its Rust, its source map's ranges and checks as they read in the unit's
+/// own text, and what it publishes; or, where it did not lower, the error.
+pub struct ModulesUnitEmitted {
+	pub rust: String,
+	pub entries: Vec[EmitMapEntry],
+	pub checks: Vec[EmitCheck],
+	pub published: collections::BTreeMap[String, Published],
+	/// The byte a refusal of the lowering is about (ADR-171 D2), where the
+	/// error is one (`diagnostics::refusal_at`).
+	pub refused_at: i64?,
+	/// The refusal's message, or the error's text; `null` where the unit
+	/// lowered.
+	pub error: String?,
+}
+
+/// **The whole package as one Rust file**, where each range of it came from
+/// and the checks it writes, placed in that file, and what its functions
+/// publish (`emit::Lowered`).
+pub struct ModulesEmitted {
+	pub rust: String,
+	pub entries: Vec[EmitMapEntry],
+	pub checks: Vec[EmitCheck],
+	pub published: collections::BTreeMap[String, Published],
+}
+
+/// What emitting a program asks of the compiler (M3b, #125): the units and
+/// the emitter stay Rust, so the host answers about them and hands each
+/// unit's Rust, map and published names through; the choices around them
+/// (the trust question asked, the order, the entry, the refusal's line,
+/// where the map lies) are made here (#4160).
 pub trait ModulesEmitHost {
 	/// **The package's trust, not the entry's** (ADR-010 D9, #581): a map is
 	/// one type in every file, so a socket read in any file keys them all.
-	fn trust(ref self) -> Provenance sync
+	/// Asked over the checked units of the own group
+	/// (`trust::analyse_package_checked`).
+	fn trust_checked(ref self) -> Provenance sync
+	/// The same, over the parsed units (`trust::analyse_package`).
+	fn trust_unchecked(ref self) -> Provenance sync
+	/// Whether the program kept the checked units of its own group.
+	fn has_own_checked(ref self) -> bool sync
+	/// Whether diagnostics are collected in the order they are told
+	/// (`nikaia lsp`, `diagnostics::is_collecting`).
+	fn is_collecting(ref self) -> bool sync
+	/// How many items unit `at` declares.
+	fn unit_items(ref self, at: i64) -> i64 sync
 	/// The functions of dependency `package` whose ledger line is `keyed`, or
 	/// that have none (`contracts::maps::keyed_functions`).
 	fn keyed_functions(ref self, package: ref String) -> Vec[String] sync
@@ -1659,29 +1967,48 @@ pub trait ModulesEmitHost {
 	fn barrier_names(ref self, all: bool) -> collections::BTreeSet[String] sync
 	/// The generated file's preamble: what every unit needs, joined.
 	fn preamble(ref self) -> String sync
-	/// The Rust of unit `at`, written at byte `offset` of the generated file:
-	/// the host keeps its lines in the source map and what it publishes. A
-	/// refusal gets its line here (ADR-171 D2); the host holds it.
-	fn emit_unit(ref self, at: i64, provenance: Provenance, offset: i64) -> String sync throws
+	/// What the emitter writes of unit `at`, the generated `fn main` written
+	/// from it where it is the `entry` (ADR-303 D4); a unit that did not
+	/// lower keeps its error in the host, for `fail`.
+	fn emit_unit(ref self, at: i64, provenance: Provenance, entry: bool) -> ModulesUnitEmitted sync
+	/// `emit_unit` of each `(unit, entry)` on every core (#3112,
+	/// `proofs::in_parallel`), handed back in the order given.
+	fn emit_all(
+		ref self,
+		units: Vec[(i64, bool)],
+		provenance: Provenance,
+	) -> Vec[ModulesUnitEmitted] sync
+	/// A refusal of the lowering on its line (ADR-171 D2,
+	/// `diagnostics::render_refusal`).
+	fn render_refusal(
+		ref self,
+		message: ref String,
+		at: i64,
+		path: ref String,
+		source: ref String,
+	) -> String sync
+	/// The program's failure is unit `at`'s error, or the refusal `rendered`
+	/// where one is given.
+	fn fail(ref self, at: i64, rendered: String?) sync
 	/// Whether the entry declares `main`.
 	fn has_main(ref self) -> bool sync
-	/// The source map's rows so far: generated byte, source byte, unit.
-	fn map_rows(ref self) -> Vec[(i64, i64, i64)] sync
-	/// The checks written at `proven-*-checks:keep` so far, by generated
-	/// byte (ADR-prover-checks-v2 D14).
-	fn map_checks(ref self) -> Vec[EmitCheck] sync
 }
 
 /// **The whole package as one Rust file** (ADR-286 D1): unit `at` belongs to
 /// `packages[at]` (`null` for the program's own), is shown as `shown[at]`
-/// and reads `sources[at]`.
+/// and reads `sources[at]`. A unit that does not lower stops it, and the
+/// host holds the failure (`fail`).
 pub fn modules_emit_reading[H: ModulesEmitHost](
 	host: ref H,
 	packages: ref Vec[String?],
 	shown: ref Vec[String],
 	sources: ref Vec[ref String],
-) -> String throws {
-	let mut provenance = host.trust()
+) -> ModulesEmitted throws {
+	let mut provenance = if host.has_own_checked() {
+		host.trust_checked()
+	} else {
+		host.trust_unchecked()
+	}
 	// **A package whose `pub` items hold maps fills them with the hasher of
 	// the program that uses it** (ADR-010 D9), and the ledger says what
 	// each function of it puts in (13.5, `maps`): a program that calls one
@@ -1734,8 +2061,50 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	let mut rust: String = "// Generated by the Nikaia bootstrap compiler (Stage 0).\n// Edit the .nika source, not this file.\n\n"
 	// Where each unit's text lies in `rust`, for the places `--kani` names.
 	let mut units: Vec[(i64, i64, i64)] = []
+	let mut entries: Vec[EmitMapEntry] = []
+	let mut checks: Vec[EmitCheck] = []
+	let mut published: collections::BTreeMap[String, Published] = collections::BTreeMap()
 	rust.push_str(host.preamble())
 	rust.push_str("\n")
+	// **Every own unit emitted at once** (#3112), the largest first, so the
+	// longest does not start last; each is taken below in the units' order,
+	// so the source map and the first refusal are the ones a serial loop
+	// makes. `nikaia lsp` collects what it is told in the order it is told,
+	// so there each unit waits for its turn.
+	let mut ahead: collections::BTreeMap[i64, ModulesUnitEmitted] = collections::BTreeMap()
+	if !host.is_collecting() {
+		// Each own unit with its size negated, so sorting puts the largest
+		// first and, among equal sizes, the earlier unit first; a count of
+		// items below one sorts as zero.
+		let mut keyed: Vec[(i64, i64)] = []
+		for at in 0..<packages.len() {
+			if packages[at] == null {
+				let items = host.unit_items(at)
+				keyed.push((if items > 0 { 0 - items } else { 0 }, at))
+			}
+		}
+		keyed.sort()
+		let mut order: Vec[i64] = []
+		for (_, at) in keyed {
+			order.push(at)
+		}
+		let mut asked: Vec[(i64, bool)] = []
+		for at in order {
+			// The entry is the only file ADR-303 D4's generated `fn main`
+			// may be written from.
+			asked.push((at, at == 0))
+		}
+		let done = host.emit_all(asked, provenance)
+		let mut i = 0
+		for emitted in done.drain() {
+			// The host answers one unit for each one asked.
+			if i >= order.len() {
+				break
+			}
+			ahead.insert(order[i], emitted)
+			i += 1
+		}
+	}
 	for at in 0..<packages.len() {
 		// **A dependency's files are read and not written** (ADR-286 D19).
 		// They are here so the ledger and the checks know what the package
@@ -1749,10 +2118,36 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			continue
 		}
 		let begin = rust.bytes.len()
-		let body = host.emit_unit(at, provenance, rust.bytes.len())
-		rust.push_str(body)
+		let mut body = ahead.remove(at) ?? host.emit_unit(at, provenance, at == 0)
+		if body.error != null {
+			// **A refusal from the lowering gets its line here** (ADR-171
+			// D2), which is the one place that has both the byte and the
+			// file: the lowering knows the statement and not the path, and
+			// whoever catches the error at the top knows neither.
+			let error = body.error?.clone() ?? String()
+			if body.refused_at != null && at < shown.len() && at < sources.len() {
+				let line = host.render_refusal(error, body.refused_at ?? 0, shown[at], sources[at])
+				host.fail(at, line.clone())
+				throw ModulesRefusal::Refused(line)
+			}
+			host.fail(at, null)
+			throw ModulesRefusal::Refused(error)
+		}
+		// The unit's map as it reads once its text is placed at `begin`.
+		emit_out_placed(body.entries, begin, at)
+		emit_out_checks_placed(body.checks, begin)
+		entries.extend(body.entries.drain())
+		checks.extend(body.checks.drain())
+		for (name, said) in body.published.drain() {
+			published.insert(name, said)
+		}
+		rust.push_str(body.rust)
 		rust.push_str("\n")
 		units.push((begin, rust.bytes.len(), at))
+	}
+	let mut rows: Vec[(i64, i64, i64)] = []
+	for entry in entries {
+		rows.push((entry.start, entry.source.start as i64, entry.unit))
 	}
 	// **Last, because it names lines** (ADR-300 D9). The table is read by
 	// the hook `fn main` installs. Every package publishes it, `main` or
@@ -1768,8 +2163,8 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	}
 	let table = emit_needs_abort_table(
 		rust,
-		host.map_rows(),
-		host.map_checks(),
+		rows,
+		checks,
 		shown,
 		sources,
 		beside,
@@ -1777,9 +2172,9 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	)
 	rust.push_str(table)
 	if rust.contains(MODULES_PLACE_OPEN) {
-		return modules_places_named(rust, units, shown, sources)
+		rust = modules_places_named(rust, units, shown, sources)
 	}
-	return rust
+	return ModulesEmitted { rust: rust, entries: entries, checks: checks, published: published }
 }
 
 /// **How the emitter marks a place in a unit's source** (#3869): `<nikaia-at
@@ -1800,11 +2195,11 @@ fn modules_places_named(
 	for piece in rust.split(MODULES_PLACE_OPEN) {
 		if at == 0 {
 			out.push_str(piece)
-			at = piece.len()
+			at = piece.bytes.len()
 			continue
 		}
 		let here = at
-		at += MODULES_PLACE_OPEN.len() + piece.len()
+		at += MODULES_PLACE_OPEN.bytes.len() + piece.bytes.len()
 		let (number, rest) = piece.split_once(">") ?? ("", "")
 		let byte = text::parse_i64(number) ?? -1
 		let mut named = f"{MODULES_PLACE_OPEN}{piece}"

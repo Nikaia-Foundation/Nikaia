@@ -113,6 +113,13 @@ pub struct ProjectWords {
 	/// **`--kani`** (#2721): the lowering writes the crate `cargo kani`
 	/// checks, its proved functions harnessed. Off, nothing it writes changes.
 	pub kani: bool,
+	/// **`--release`** (`nikaia run`, `nikaia build`, #4243): the program's
+	/// code is built with the target's `[build.<target>]` table, or at
+	/// `opt-level = 3` where the project has none (`manifest_codegen_for`).
+	/// Off, the build is what it was: a project without a table is compiled at
+	/// Cargo's `dev` default, opt-level 0. Nothing it changes is lowered, so it
+	/// is no part of `choices_key`.
+	pub release: bool,
 }
 
 /// `error` or `warn`, what `--refuted-claims` and `[build] refuted-claims`
@@ -278,11 +285,33 @@ pub fn artifact(word: String) -> String throws {
 /// What Cargo is told for the CPU level: `-C target-cpu` for every crate
 /// built for the target, the program's and `std`'s, through Cargo's own
 /// configuration rather than the user's `RUSTFLAGS` (ADR-002 D6, ADR-325).
+///
+/// A target's own flags come first ([`target_rustflags`]).
 pub fn cpu_config(words: ref ProjectWords, target: Target) -> Vec[String] {
-	return match words.cpu?.clone() {
-		level => [f"target.\"{target.triple()}\".rustflags=[\"-C\", \"target-cpu={level}\"]"],
-		null => [],
+	let mut flags: Vec[String] = target_rustflags(target.triple())
+	match words.cpu?.clone() {
+		level => {
+			flags.push("-C")
+			flags.push(f"target-cpu={level}")
+		},
+		null => {},
 	}
+	if flags.is_empty() {
+		return []
+	}
+	let quoted: Vec[String] = flags.iter().map(fn(flag) { f"\"{flag.replace("\"", "\\\"")}\"" }).collect()
+	return [f"target.\"{target.triple()}\".rustflags=[{quoted.join(", ")}]"]
+}
+
+/// **What a target needs `rustc` told for every crate built for it.**
+/// `wasm32-unknown-unknown` has no source of randomness Rust's `getrandom`
+/// knows, and refuses to compile without a backend named; `custom` is the
+/// one that links nothing until a crate asks it for bytes (ADR-284 D22).
+pub fn target_rustflags(triple: ref String) -> Vec[String] {
+	if triple == Target::Wasm32Unknown.triple() {
+		return ["--cfg", "getrandom_backend=\"custom\""]
+	}
+	return []
 }
 
 /// The cache's view of this build (ADR-021 D5): the key of
@@ -392,6 +421,12 @@ pub fn panic_strategy(target: Target) -> String {
 /// else `RUSTFLAGS` split on whitespace) followed by `-C target-cpu=CPU`,
 /// joined with `\u{1f}`; `null` when neither variable is set (#753).
 pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String? {
+	return encoded_with(encoded, plain, ["-C", f"target-cpu={cpu}"])
+}
+
+/// The user's flags, as [`encoded_with_cpu`] reads them, followed by `extra`;
+/// `null` when neither variable is set.
+pub fn encoded_with(encoded: String?, plain: String?, extra: Vec[String]) -> String? {
 	let mut flags: Vec[String] = match encoded?.clone() {
 		e => e.split("\u{1f}").filter(fn(f) { !f.is_empty() }).map(fn(f) { f.clone() }).collect(),
 		null => match plain?.clone() {
@@ -399,8 +434,7 @@ pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String
 			null => return null,
 		},
 	}
-	flags.push("-C")
-	flags.push(f"target-cpu={cpu}")
+	flags.extend(extra)
 	return flags.join("\u{1f}")
 }
 
@@ -506,6 +540,7 @@ fn project_settings_checked(
 		bind_features: null,
 		cpu: cpu,
 		kani: false,
+		release: false,
 	}
 }
 
@@ -637,6 +672,16 @@ pub fn project_settings_unproved_checks(words: ref ProjectWords, flag: String?) 
 	}
 }
 
+/// **A dependency is built at `allow`** (Part III, `unproved-checks`: it
+/// applies to the package built; its dependencies, `std` and the toolchain
+/// are built at `allow`): the words a dependency is lowered with, as its own
+/// program or by the wrapper.
+pub fn project_settings_of_a_dependency(words: ref ProjectWords) -> ProjectWords {
+	let mut changed = words.clone()
+	changed.unproved_checks = "allow"
+	return changed
+}
+
 /// **The command line's `--raw-sinks` over the manifest's**
 /// (ADR-raw-sinks-1 D3): the word the build then has.
 pub fn project_settings_raw_sinks(words: ref ProjectWords, flag: String?) -> String throws {
@@ -734,18 +779,24 @@ pub fn project_settings_cpu_key[H: ProjectSettingsHost](
 /// 13.3). Cargo ignores the `rustflags` of [`cpu_config`] when `RUSTFLAGS` or
 /// `CARGO_ENCODED_RUSTFLAGS` is set, so then the child gets
 /// `CARGO_ENCODED_RUSTFLAGS`: the user's flags, then `-C target-cpu=L` last
-/// (the level wins, the flags still apply). `null` where nothing is needed.
+/// (the level wins, the flags still apply), and before it the target's own
+/// ([`target_rustflags`]). `null` where nothing is needed.
 pub fn project_settings_cpu_rustflags[H: ProjectSettingsHost](
 	words: ref ProjectWords,
 	triple: String,
 	host: ref H,
 ) -> String? throws {
-	if words.cpu == null {
+	let mut extra = target_rustflags(triple)
+	if words.cpu != null {
+		extra.push("-C")
+		extra.push(f"target-cpu={project_settings_cpu_key(words, triple.clone(), host)}")
+	}
+	if extra.is_empty() {
 		return null
 	}
 	let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS")
 	let plain = host.env_var("RUSTFLAGS")
-	return encoded_with_cpu(encoded, plain, project_settings_cpu_key(words, triple, host))
+	return encoded_with(encoded, plain, extra)
 }
 
 /// **The words, for the wrapper.** Cargo owns the wrapper's arguments, so the

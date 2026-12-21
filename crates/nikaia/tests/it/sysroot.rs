@@ -47,8 +47,10 @@ fn the_committed_rust_is_what_this_compiler_lowers() {
         "`nikaia-compiler/src` holds the reading half of `nikaia describe` (ADR-rust-boundary-1 D13)"
     );
     // **And `std`'s run-time package** (#723), lowered the same way into a
-    // file of its own: the half every program compiles.
-    for package in [tools, sysroot.runtime_dir()] {
+    // file of its own: the half every program compiles; and `crates/nikaia`'s
+    // (ADR-294 D23).
+    assert_eq!(sysroot.toolchain_packages()[0], tools);
+    for package in sysroot.toolchain_packages() {
         let expected = sysroot::lower_compiler(&package).expect("the toolchain's Nikaia lowers");
         let at = sysroot::tools_lowered_path(&package);
         let drifted = expected.drift(&package);

@@ -15,7 +15,7 @@ fn unsha(text: String) -> String throws {
     for line in text.split("\n") {
         let mut first = true
         for part in line.split(" (drive.nika ") {
-            if first { if part.len() < line.len() { lines.push(part + " (drive.nika SHA)") } else { lines.push(part.clone()) } }
+            if first { if part.bytes.len() < line.bytes.len() { lines.push(part + " (drive.nika SHA)") } else { lines.push(part.clone()) } }
             first = false
         }
     }
@@ -70,7 +70,7 @@ fn unblock(text: String) -> String throws {
 // test was started otherwise, the first built one in the checkout.
 fn toolchain(repo: String) -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return f"{repo}/target/fast/nikaia"
 }
 

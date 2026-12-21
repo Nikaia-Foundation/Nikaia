@@ -5,43 +5,71 @@
 // as searched and not proved), so the walk was adopted with its check not
 // proved: the committed `lowered/lsp.rs` wrote `high * 16 + low` of
 // `lsp_uri_path` checked, `--bounds` said proved. A book with a lost side
-// file keeps no trace, and its walks are searched again. How many
-// certificates pass 4 KiB follows the prover's encoding, so the test asks
-// only that one does and that each side file is written again. Since return
-// bounds (#3683) bound `lsp_hex`, the checks of `lsp_uri_path` have short
-// certificates; `lsp_byte`, which adds two such results outside a loop, gives
-// one over 4 KiB (a 7056-byte side file on 2026-12-13, #3694).
+// file keeps no trace, and its walks are searched again, so each side file
+// is written again and a `--locked` build then finds every entry it reads.
+// Since the cheap tier decides what Fourier-Motzkin proves before any search
+// and writes no entry for it (ADR-prover-graph-v1 D6 as amended, #4428),
+// the long certificate is the engine's log of a parity argument: twenty
+// numbers, each 1 or -1, never sum to 1 (a 4400-byte side file for sixteen
+// on 2026-12-20, so twenty leave a margin). How long the log is follows the
+// prover's encoding, so the test asks only that one passes 4 KiB.
 use std::env
 use std::fs
 use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
-		return exe
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
 	}
-	return "target/fast/nikaia"
+	return exe
+}
+
+fn program() -> String {
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut args: Vec[String] = []
+	for i in 0..<20 {
+		params.push(f"x{i}: i64")
+		ones.push(f"(x{i} == 1 || x{i} == -1)")
+		names.push(f"x{i}")
+		args.push(if i == 19 { "-1" } else { "1" })
+	}
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t\treturn 1\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(odd({args.join(", ")}))\n}}\n"
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::run(
+		"sh",
+		["-c", script.clone()]; dir: dir.path().to_text(),
+	).stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	let dir = tmp.join("crates/nikaia-compiler/src")
-	process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
-	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
-	fs::write(
-		"lsp.nika",
-		dir,
-		"/// The path a `file://` URI names, each `%XX` decoded.\nfn lsp_uri_path(uri: ref String) -> String? {\n\tlet rest = uri.strip_prefix(\"file://\") ?? return null\n\tlet given: Vec[u8] = rest.bytes().collect()\n\tlet mut decoded: Vec[u8] = []\n\tlet mut i = 0\n\twhile i < given.len() as i64 {\n\t\tlet b = given[i]\n\t\tif b == 37 && i + 2 < given.len() as i64 {\n\t\t\tlet high = lsp_hex(given[i + 1])\n\t\t\tlet low = lsp_hex(given[i + 2])\n\t\t\tif high >= 0 && low >= 0 {\n\t\t\t\tdecoded.push((high * 16 + low) as u8)\n\t\t\t\ti += 3\n\t\t\t\tcontinue\n\t\t\t}\n\t\t}\n\t\tdecoded.push(b)\n\t\ti += 1\n\t}\n\tlet bytes = Bytes(decoded)\n\tlet path = bytes.text() catch { return null }\n\treturn path.clone()\n}\n\n/// The value of a hexadecimal digit, or -1.\nfn lsp_hex(b: u8) -> i64 {\n\tlet d = b as i64\n\tif d >= 48 && d <= 57 {\n\t\treturn d - 48\n\t}\n\tif d >= 65 && d <= 70 {\n\t\treturn d - 55\n\t}\n\tif d >= 97 && d <= 102 {\n\t\treturn d - 87\n\t}\n\treturn -1\n}\n\n/// The byte two hexadecimal digits name, or -1.\nfn lsp_byte(first: u8, second: u8) -> i64 {\n\tlet upper = lsp_hex(first)\n\tlet lower = lsp_hex(second)\n\tif upper >= 0 && lower >= 0 {\n\t\treturn upper * 16 + lower\n\t}\n\treturn -1\n}\n",
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, program())
+	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let sides = sh(p, "grep -c ' proved @$' nikaia.proofs")
+	println(f"fresh: {first.code}, a line points to a side file: {sides != "0"}")
+	process::run("rm", ["-rf", "nikaia.proofs.d"]; dir: p.path().to_text())
+	let again = process::run(
+		nikaia,
+		["build", "--no-cache"]; dir: p.path().to_text(),
+		env: env.clone(),
 	)
-	// `$1` the toolchain, `$2` the scratch root. `low SALT CACHE` lowers and
-	// says whether the addition is written proved.
-	fs::write(
-		"lost.sh",
-		tmp,
-		"N=$1; T=$2; D=$T/crates/nikaia-compiler/src\nlow() {\n\tNIKAIA_CACHE_DIR=$T/$2 NIKAIA_LOWER_CACHE_SALT=$1 $N lower-std --sysroot $T/crates >/dev/null 2>&1\n\tif grep -F 'high, 16' $D/lowered/lsp.rs | grep -q proven::add; then echo proved; else echo checked; fi\n}\necho \"fresh: $(low fresh one)\"\nP=$(grep -c ' proved @$' $D/nikaia.proofs)\nif [ $P -gt 0 ]; then echo \"a line points to a side file: yes\"; else echo \"a line points to a side file: no\"; fi\nrm -rf $D/nikaia.proofs.d\necho \"the side file gone: $(low lost two)\"\nif [ $(ls $D/nikaia.proofs.d | wc -l) -eq $P ]; then echo \"written again: each\"; else echo \"written again: not each\"; fi\n",
+	let written = sh(p, "ls nikaia.proofs.d | wc -l")
+	println(f"the side file gone: {again.code}, written again: {if written == sides { "each" } else { "not each" }}")
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env,
 	)
-	let root = tmp.path().to_text()
-	let out = process::run("sh", [f"{root}/lost.sh", nikaia, root.clone()]; dir: root)
-	print(out.stdout)
+	println(f"--locked: {locked.code}")
 }

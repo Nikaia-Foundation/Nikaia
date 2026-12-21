@@ -35,6 +35,10 @@ comptime SYSROOT_COMPILER: ref String = "nikaia-compiler"
 /// the compiler runs, in the crate `SYSROOT_COMPILER`.
 comptime SYSROOT_RUNTIME: ref String = "runtime"
 
+/// **The compiler's own crate** (ADR-294 D23): the command line and the Rust
+/// not moved yet, with the Nikaia moved out of it beside.
+comptime SYSROOT_NIKAIA: ref String = "nikaia"
+
 /// **The toolchain's Nikaia is one package** (ADR-294), lowered into this one
 /// index file beside its sources.
 comptime SYSROOT_COMPILER_PACKAGE: ref String = "lowered.rs"
@@ -88,6 +92,25 @@ pub fn sysroot_tools_dir(root: ref fs::Path) -> fs::Path sync {
 /// like the tools, but compiled into every program.
 pub fn sysroot_runtime_dir(root: ref fs::Path) -> fs::Path sync {
 	return sysroot_std_dir(root).join("src").join(SYSROOT_RUNTIME)
+}
+
+/// **The compiler's own crate as a package** (ADR-294 D23, #4182): the `src`
+/// of `crates/nikaia`, where the slices moved out of its Rust stand as
+/// `.nika` and call the Rust left there plainly.
+pub fn sysroot_nikaia_dir(root: ref fs::Path) -> fs::Path sync {
+	return root.join(SYSROOT_NIKAIA).join("src")
+}
+
+/// **The toolchain's packages `lower-std` lowers, in order**: the compiler's,
+/// `std`'s run-time one, and `crates/nikaia`'s where it has a manifest
+/// (ADR-294 D23); a sysroot copied without it lowers the first two.
+pub fn sysroot_toolchain_packages(root: ref fs::Path) -> Vec[fs::Path] sync {
+	let mut packages: Vec[fs::Path] = [sysroot_tools_dir(root), sysroot_runtime_dir(root)]
+	let nikaia = sysroot_nikaia_dir(root)
+	if fs::exists(nikaia.join("nikaia.toml"), fs::Root::Anywhere) catch { false } {
+		packages.push(nikaia)
+	}
+	return packages
 }
 
 /// `std`'s Nikaia half, in a fixed order.
@@ -941,8 +964,11 @@ pub struct SysrootKeptLedger {
 /// trust on the first line; then the ledger as its file and the record
 /// beside it say it (`ledger_text`, `derived_text`), then what the two do
 /// not hold, one entry a line: the parameters a function takes by value
-/// (`v`, `FnContract.by_value`), a function field's lock (`l`, `code_locks`)
-/// and what it throws (`t`, `code_throws`); the three split by a NUL; then,
+/// (`v`, `FnContract.by_value`), what it keeps in a parameter's place (`s`,
+/// `FnContract.stores`) and which parameters it holds whole (`h`,
+/// `FnContract.held_whole`), which the ledger's file does not say, a function
+/// field's lock (`l`, `code_locks`) and what it throws (`t`, `code_throws`);
+/// the three split by a NUL; then,
 /// after one more, what each function is found to return (`found`, #3840),
 /// a name and its row a line. `null` where a name holds a tab, a newline or
 /// a NUL, or a row a newline or a NUL, and where reading the text back does
@@ -956,6 +982,12 @@ pub fn sysroot_ledger_text(
 	for (name, contract) in ledger.functions {
 		if !contract.by_value.is_empty() {
 			by_value += f"v\t{name}\t{contract.by_value.join(",")}\n"
+		}
+		if !contract.stores.is_empty() {
+			by_value += f"s\t{name}\t{contract.stores.join(",")}\n"
+		}
+		if !contract.held_whole.is_empty() {
+			by_value += f"h\t{name}\t{contract.held_whole.join(",")}\n"
 		}
 	}
 	for (name, lock) in ledger.code_locks {
@@ -1013,6 +1045,14 @@ pub fn sysroot_ledger_read(text: ref String) -> SysrootKeptLedger? {
 			"v" => {
 				let mut contract = ledger.functions[name] ?? return null
 				contract.by_value = list
+			},
+			"s" => {
+				let mut contract = ledger.functions[name] ?? return null
+				contract.stores = list
+			},
+			"h" => {
+				let mut contract = ledger.functions[name] ?? return null
+				contract.held_whole = list
 			},
 			"l" => {
 				let lock = match said {
@@ -1128,6 +1168,8 @@ test "a kept ledger reads back as it was written" {
 	assert(ledger.functions.contains_key("take"))
 	let mut take = ledger.functions["take"] ?? return
 	take.by_value = ["a"]
+	take.stores = ["a:b"]
+	take.held_whole = ["b"]
 	ledger.code_locks.insert("Pool.run", Lock::No)
 	ledger.code_locks.insert("Pool.stop", Lock::Holds)
 	ledger.code_locks.insert("Pool.wait", Lock::Undecided)
@@ -1145,6 +1187,8 @@ test "a kept ledger reads back as it was written" {
 	let tabbed: Vec[(String, String)] = [("a\tb", "row")]
 	assert(sysroot_ledger_text(ledger, Provenance::Trusted, tabbed) == null)
 	assert(text.contains("v\ttake\ta\n"))
+	assert(text.contains("s\ttake\ta:b\n"))
+	assert(text.contains("h\ttake\tb\n"))
 	let unknown = text.replace("l\tPool.run\tno\n", "x\tPool.run\tno\n")
 	assert(unknown != text)
 	assert(sysroot_ledger_read(unknown) == null)

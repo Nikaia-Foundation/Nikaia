@@ -13,10 +13,7 @@ pub enum Fallback {
 }
 
 impl Fallback {
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             Fallback::PublicSignature => String::from("a public signature"),
             Fallback::PublicField => String::from("a public field"),
@@ -27,10 +24,7 @@ impl Fallback {
             Fallback::ForeignFile => String::from("a slot another file owns"),
         }
     }
-    pub fn remedy(self) -> String { Self::remedy__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn remedy__lent(&self) -> String {
+    pub fn remedy(self) -> String {
         match self {
             Fallback::PublicSignature => String::from("nothing here - whether it crosses is decided by callers this build does not read, so an answer would be a promise about somebody else's code"),
             Fallback::PublicField => String::from("keep the field out of the published surface, or accept the atomic - code this build does not read can take the value out of it"),

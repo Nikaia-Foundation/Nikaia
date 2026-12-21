@@ -1,0 +1,49 @@
+// An exported method that takes `Bytes` (ADR-284 D4, D5, #4151): the C
+// wrapper lends the bytes to the method as the lowered method takes them,
+// `&[u8]` where the body does not keep them (ADR-views-v5 D1), counted after
+// `self`, as a free function's are. Before the fix the wrapper handed the
+// owned value on and rustc refused the library (NK1343); so did a method
+// taking two `Bytes`, a payload-free `enum` or an `extern struct` by value.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"tally\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"c-library\"\n",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"pub enum Light {\n    Red,\n    Green,\n}\n\npub extern struct Point {\n    x: f64,\n    y: i32,\n}\n\npub struct Tally {\n    seen: i64,\n}\n\nimpl Tally {\n    pub extern fn() -> Tally sync {\n        return Tally { seen: 0 }\n    }\n\n    pub extern fn feed(ref mut self, chunk: Bytes) sync {\n        self.seen = self.seen + chunk.len()\n    }\n\n    pub extern fn feed_both(ref mut self, a: Bytes, b: Bytes) sync {\n        self.seen = self.seen + a.len() + b.len()\n    }\n\n    pub extern fn count(ref mut self, light: Light) sync {\n        match light {\n            Light::Red => { self.seen = self.seen + 1 },\n            Light::Green => { self.seen = self.seen + 2 },\n        }\n    }\n\n    pub extern fn add(ref mut self, p: Point) sync {\n        if p.y > 0 { self.seen = self.seen + 1 }\n    }\n\n    pub extern fn seen(ref self) -> i64 sync {\n        return self.seen\n    }\n}\n\npub extern fn size(chunk: Bytes) -> i64 sync {\n    return chunk.len()\n}\n",
+	)
+	let out = process::run(
+		nikaia,
+		["build"]; dir: tmp.path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	println(f"build: exit {out.code}")
+	if out.code != 0 { println(out.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
+	for line in out.stdout.lines() {
+		if line.starts_with("library: ") { println(line.replace(tmp.path().to_text(), "TMP")) }
+	}
+	let header = fs::read_to_string("target/nikaia/c-library/tally.h", tmp) catch { "" }
+	for line in header.lines() {
+		let wanted = line.starts_with("int tally_Tally_feed")
+			|| line.starts_with("int tally_Tally_count")
+			|| line.starts_with("int tally_Tally_add")
+			|| line.starts_with("int tally_size")
+		if wanted { println(line) }
+	}
+}

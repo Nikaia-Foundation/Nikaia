@@ -108,6 +108,7 @@ impl SvReplay {
             },
             SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
             SvStep::XorGather(vars, odd, ids) => { let odd = *odd; self.xor_gather(vars, odd, ids) },
+            SvStep::EufClause(lits) => self.euf_clause(query, lits),
         }
     }
     #[inline(always)]
@@ -193,6 +194,13 @@ impl SvReplay {
         }
         if result != "" { return result; }
         if parity == odd { return String::from("the clause's falsifying assignment satisfies the sum"); }
+        self.add_clause(lits.copy_owned())
+    }
+    pub(crate) fn euf_clause(&mut self, query: &SvQuery, lits: &[u32]) -> String {
+        let why = self.lits_known(lits);
+        if why != "" { return why; }
+        let held = sv_check_euf(&self.atoms, &query.apps, self.columns, lits);
+        if held != "" { return held; }
         self.add_clause(lits.copy_owned())
     }
     pub(crate) fn row_known(&self, row: &SvRow) -> String {
@@ -649,7 +657,7 @@ pub(crate) fn sv_check_test_units(atoms: Vec<SvAtom>, columns: u32) -> SvQuery {
         clauses.push(vec![sv_check_test_pos(a)]);
         a += 1;
     }
-    SvQuery { atoms, clauses, columns, reals: vec![], xors: vec![] }
+    SvQuery { atoms, clauses, columns, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> String {
@@ -660,7 +668,7 @@ pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> 
 
 pub(crate) fn sv_check_test_clauses() -> SvQuery {
     let clauses: Vec<Vec<u32>> = vec![vec![sv_check_test_pos(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_pos(0u32), sv_check_test_neg(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_pos(1u32)], vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)]];
-    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![], xors: vec![] }
+    SvQuery { atoms: vec![sv_check_test_le(&vec![1], 0), sv_check_test_le(&vec![0, 1], 0)], clauses, columns: 2, reals: vec![], xors: vec![], apps: vec![] }
 }
 
 pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {

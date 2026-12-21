@@ -29,7 +29,7 @@ pub trait EmitHolesHost {
 	fn hole(ref self, site: u32, text: String) -> EmitHole sync
 
 	/// The hole of an `f"…"` whose `{` stands at byte `at`, with what the tier
-	/// pass hands over inside it (ADR-229 D1, `text_tiers::wrap_hole`); `null`
+	/// pass hands over inside it (ADR-229 D1, `tier_wrap_hole`); `null`
 	/// where nothing is wrapped.
 	fn wrapped_hole(ref self, at: u32, hole: ref Expr) -> Expr? sync
 
@@ -442,8 +442,8 @@ fn emit_holes_loop_callees[H: EmitHolesHost](
 				&& !looped.contains(callee)
 				&& !recursive.contains(callee)
 				&& loops.contains(callee) {
-					names.insert(callee.clone())
-				}
+				names.insert(callee.clone())
+			}
 		}
 	}
 	return names
@@ -661,7 +661,7 @@ impl EmitState {
 							let key = at as i64
 							if self.hole_wraps.contains_key(key) {
 								let wraps = self.hole_wraps.get(key) ?? return out
-								out.push(host.wrap_hole(expr, wraps))
+								out.push(tier_hole_wrapped(expr, wraps))
 							} else {
 								out.push(expr.clone())
 							}
@@ -738,6 +738,15 @@ impl EmitState {
 	) sync {
 		match expr {
 			Expr::Variable(name, _) => out.push(world.words.resolve(name).clone()),
+			// **A shorthand field reads its name** (`E::A { v }` is `v: v`, Part
+			// I 4.1), so a number bound out of a lent value is copied out for it.
+			Expr::StructLit { fields, .. } => {
+				for field in fields {
+					if field.value == null {
+						out.push(world.words.resolve(field.name).clone())
+					}
+				}
+			},
 			else => {},
 		}
 		if check_visit_has_holes(expr) {

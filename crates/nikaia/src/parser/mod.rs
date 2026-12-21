@@ -388,7 +388,7 @@ pub struct Parsed {
     /// and each reader takes a copy of one, so the wrap is applied where the
     /// copy is taken - [`crate::emit::literal_expressions`] - and every reader
     /// sees it.
-    pub hole_wraps: std::collections::BTreeMap<u32, Vec<(usize, winnow_grammar::Symbol)>>,
+    pub hole_wraps: std::collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
     /// **The arms [`crate::text_tiers`] took as a view of the name they are**:
     /// a name still read after its choice, or in a later turn of a loop, by
     /// their nodes ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D13,
@@ -1727,14 +1727,19 @@ grammar! {
 
         rule receiver -> Receiver =
             KW_REF KW_MUT KW_SELF -> {
-                Receiver { is_ref: true, is_mut: true, is_keep: false }
+                Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false }
             }
-          | KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+          | KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
           // **`self` looks, `mut self` changes the object, `keep self`
           // consumes it** (ADR-views-v5 D1, D2): a bare `self` is lent, as
           // `ref self` is, and `mut self` is what `ref mut self` is.
-          | KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
-          | KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+          | KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false } }
+          | KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true, maybe_comptime: false } }
+          // **`comptime? self`: a copy of the method per build-time receiver**
+          // (ADR-specialization-1 D1, #4115); the receiver is lent as `self` is.
+          | KW_COMPTIME "?" KW_SELF -> {
+                Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: true }
+            }
           // Before the bare arm: `self: i64` is a parameter somebody named
           // `self`, and the bare arm would take the word and leave the `: i64`
           // to fail as the *next* parameter - at the colon, with nothing to say.
@@ -1753,8 +1758,8 @@ grammar! {
           | KW_SELF ":" fail(
                 "A parameter can't be called `self`. `self` is the value a method is \
                  called on, written `self`, `ref self` or `ref mut self`, without a type."
-            ) -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
-          | KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+            ) -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
+          | KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
 
         // Kap 9.2: use std::fs
         rule use_item -> Item =

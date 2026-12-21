@@ -145,15 +145,23 @@ pub fn check_impls(
 
 /// **A trait a crate description describes** (ADR-rust-traits-v1 D1): the
 /// library holds it, and its methods carry the Rust signature recorded.
-fn described_trait(library: ref Ledger, named: ref String) -> bool {
+pub fn described_trait(library: ref Ledger, named: ref String) -> bool sync {
 	let methods = library.traits[named] ?? return false
 	for method in methods {
 		let contract = library.functions[f"{named}::{method}"] ?? continue
-		if contract.rust_signature.len() > 0 {
+		if !contract.rust_signature.is_empty() {
 			return true
 		}
 	}
 	return false
+}
+
+/// **A Rust impl the description records** (ADR-rust-traits-v1 D5):
+/// `[impl."shapes::Area for shapes::Circle"]` is `shapes::Circle` meeting
+/// `[T: shapes::Area]`.
+pub fn recorded_rust_impl(library: ref Ledger, named: ref String, ty: ref String) -> bool sync {
+	let types = library.implementations[named] ?? return false
+	return types.contains(ty)
 }
 
 /// **What an `impl` of a described Rust trait owes it** (ADR-rust-traits-v1
@@ -250,7 +258,7 @@ fn described_receiver(contract: ref FnContract) -> Receiver? {
 		Ty::Named { view, .. } => view,
 		else => false,
 	}
-	return Receiver { is_ref: is_ref, is_mut: contract.mutates, is_keep: false }
+	return Receiver { is_ref: is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false }
 }
 
 /// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**
@@ -613,8 +621,8 @@ fn wanted_receiver(
 			else => {}
 		}
 	}
-	let shared = Receiver { is_ref: true, is_mut: false, is_keep: false }
-	let changed = Receiver { is_ref: true, is_mut: true, is_keep: false }
+	let shared = Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false }
+	let changed = Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false }
 	if (trait_name == "Error" && method == "message")
 		|| (trait_name == "Eq" && method == "eq")
 		|| (trait_name == "Ord" && method == "compare")
@@ -637,8 +645,9 @@ fn same_receiver(a: Receiver?, b: Receiver?) -> bool {
 	if a == null || b == null {
 		return a == null && b == null
 	}
-	let one = a ?? Receiver { is_ref: false, is_mut: false, is_keep: false }
-	let other = b ?? Receiver { is_ref: false, is_mut: false, is_keep: false }
+	let one = a ?? Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
+	let other = b
+		?? Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
 	return one.is_ref == other.is_ref && one.is_mut == other.is_mut
 }
 
@@ -809,6 +818,7 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 			Item::Impl { trait_name, target, trait_args, bounds, methods, generics, types, .. } => {
 				let head = impl_head_bounds(generics, bounds)
 				bounds_counted(world, view, head, item.span, refused)
+				impl_parameters_used(view, generics, trait_args, target, item.span, refused)
 				let own_trait: String = match trait_name {
 					null => "",
 					named => view.text(named),
@@ -903,6 +913,61 @@ fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) ->
 		}
 	}
 	return refused
+}
+
+// **`NK1403`** (ADR-rust-traits-v1 D4): each parameter of an `impl`'s
+// brackets that neither the trait's arguments nor the target name. No use of
+// the `impl` could tell what it stands for (Rust's E0207).
+fn impl_parameters_used(
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	trait_args: ref Vec[Type],
+	target: ref Type,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	for g in generics {
+		let name = view.text(g.name)
+		if type_names_parameter(view, target, name) {
+			continue
+		}
+		let mut in_arguments = false
+		for a in trait_args {
+			if type_names_parameter(view, a, name) {
+				in_arguments = true
+			}
+		}
+		if in_arguments {
+			continue
+		}
+		let target_text = written_ty(view.words, view.aliases, target).shown()
+		refused.push(check_refusal(
+			"NK1403",
+			span,
+			f"`{name}` is declared in this `impl`'s brackets, but neither the trait's arguments nor the target `{target_text}` name it.",
+			["Each parameter an `impl`'s brackets declare is used in the trait's arguments or the target, so a use of the `impl` tells what it stands for (ADR-rust-traits-v1 D4)."],
+			f"Remove `{name}` from the brackets, or name it in the target or the trait's arguments.",
+		))
+	}
+}
+
+// Whether the written type `ty` names the parameter `name` anywhere: itself,
+// an argument, a part, a projection `name.Item` or the result of code.
+fn type_names_parameter(view: ref ParsedView, ty: ref Type, name: ref String) -> bool {
+	if !ty.is_tuple && ty.count == null {
+		let written = view.text(ty.name)
+		if written == name || written.starts_with(f"{name}.") {
+			return true
+		}
+	}
+	for inner in ty.generics {
+		if type_names_parameter(view, inner, name) {
+			return true
+		}
+	}
+	let code = ty.code ?? return false
+	let result = code.result ?? return false
+	return type_names_parameter(view, result, name)
 }
 
 // `NK1399` for each bound of `generics` that names its trait with another
@@ -1237,6 +1302,15 @@ fn bound_met(
 	let base = match ty {
 		Ty::Named { name, .. } => name.clone(),
 		else => return true,
+	}
+	// **A described Rust trait fails closed** (ADR-rust-traits-v1 D5): met by
+	// this package's `impl` of it or a Rust impl its description records.
+	if !world.own.traits.contains_key(b) && described_trait(world.library, b) {
+		if recorded_rust_impl(world.library, b, base) {
+			return true
+		}
+		let own = world.own.implementations[b] ?? return false
+		return own.contains(base)
 	}
 	let types = world.own.implementations[b]
 		?? world.library.implementations[b]

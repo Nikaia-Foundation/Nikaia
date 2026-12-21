@@ -301,6 +301,33 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 					state.comptime_params.insert(world.here.text(called), slots)
 				}
 			}
+			Item::Impl { target, methods, trait_name: null, .. } => {
+				// **A method's `comptime` and `comptime?` parameters**
+				// (ADR-333 D3, ADR-specialization-1 D1, #4115): copies keyed
+				// `Type::method`, as a function's are keyed by its name.
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, args, receiver, .. } => {
+							let called = written ?? continue
+							let mut slots: Vec[i64] = []
+							let mut at: i64 = 0
+							for each in args {
+								let marked = each.is_comptime || each.maybe_comptime
+								if marked && world.here.text(each.ty.name) != "meta::Field" {
+									slots.push(at)
+								}
+								at += 1
+							}
+							// A `comptime? self` alone marks it too, with no slot.
+							if slots.len() > 0 || (receiver?.maybe_comptime ?? false) {
+								state.comptime_params.insert(f"{owner}::{world.here.text(called)}", slots)
+							}
+						}
+						else => {}
+					}
+				}
+			}
 			Item::Import { path, .. } => {
 				if path.len() == 2 && world.here.text(path[0]) == "std" {
 					state.std_in_scope.insert(world.here.text(path[1]))

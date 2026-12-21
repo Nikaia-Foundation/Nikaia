@@ -284,6 +284,9 @@ impl<T> Local<T> {
     #[track_caller]
     #[inline]
     fn held<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        // No stand-in runs this thread's tasks while the door is open
+        // (ADR-blocking-calls-v1 D1).
+        let _door = crate::rt::exec::door_open();
         let mut held = self.opened();
         // **Set for as long as the block runs**, and cleared only when it
         // returns: a block that panics never returns, so the mark stays.
@@ -304,6 +307,7 @@ impl<T> Local<T> {
     #[track_caller]
     #[inline]
     fn unmarked<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let _door = crate::rt::exec::door_open();
         f(self.opened().get_mut())
     }
 
@@ -722,6 +726,9 @@ impl<T> Crossing<T> {
     /// #1554).
     #[track_caller]
     fn hold_in<R>(&self, in_block: bool, f: impl FnOnce(&mut T) -> R) -> R {
+        // No stand-in runs this thread's tasks while the door is open
+        // (ADR-blocking-calls-v1 D1): one could wait on this lock for ever.
+        let _door = crate::rt::exec::door_open();
         let me = current_task();
         // **Read before the acquisition**, because once that blocks there is
         // nothing left to report to - which is the whole reason this shape
@@ -1514,5 +1521,42 @@ impl<T: Bits> Word<T> {
         mut until: impl FnMut(&T) -> bool + 'a,
     ) -> Until<impl FnMut() -> bool + 'a> {
         Until::new(self as *const Self as usize, move || until(&self.get_seq()))
+    }
+}
+
+/// `lock::Once[T]`: a value set at most once, then read by view
+/// ([ADR-once-field-v1](../../../docs/specification/adr/adr-once-field-v1.md)).
+///
+/// **One to one over [`std::sync::OnceLock`]** (D5): `get` is its
+/// `get_or_init` and `peek` its `get`. The wrapper exists only because the
+/// Nikaia names cross the Rust ones (`get` sets, `peek` does not), and a
+/// method of the same name on the type itself would shadow neither. There is
+/// no door that changes or clears the value (D4), so a view of it lives as
+/// long as the `Once` does, like a view of any field.
+#[repr(transparent)]
+#[derive(Default, Clone, PartialEq, Eq)]
+pub struct Once<T>(std::sync::OnceLock<T>);
+
+impl<T> Once<T> {
+    /// An empty `Once` (D1).
+    pub const fn new() -> Self {
+        Self(std::sync::OnceLock::new())
+    }
+
+    /// The kept value, set by `init` on the first call (D2). Two tasks
+    /// calling at once run `init` once; the other waits for it.
+    pub fn get(&self, init: impl FnOnce() -> T) -> &T {
+        self.0.get_or_init(init)
+    }
+
+    /// The kept value where one is set, without setting it (D3).
+    pub fn peek(&self) -> Option<&T> {
+        self.0.get()
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Once<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
     }
 }

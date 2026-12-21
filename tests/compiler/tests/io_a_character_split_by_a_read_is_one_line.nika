@@ -11,7 +11,7 @@ fn main() throws {
 	for line in io::lines() {
 		lines += 1
 		chars += line.scalars.count()
-		if line.len() != 63 {
+		if line.bytes.len() != 63 {
 			println(f"[{line}]")
 		}
 	}

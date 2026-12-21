@@ -1883,6 +1883,16 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& state.a_text_bytes_view(world, value)
+	// **A name bound to a cut of a lent `Bytes`, only read, is a view of
+	// the run** (ADR-views-v5 D23, D35, #4144), as the cut passed directly
+	// is: nothing is handed over, so nothing is copied. Kept, it is a view
+	// (`NK1102`, `NK1104`), as the cut is.
+	let lent_cut = !mutable
+		&& !bytes_view
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& state.a_cut_of_a_lent_bytes(world, value)
 	let mut moved_out = false
 	let mut handing_refused = false
 	// **A `let mut` over a struct field of a `mut` place is a view of it**
@@ -1941,7 +1951,7 @@ fn check_core_stmt_let[H: CheckHost](
 		if !moved_out && !handing_refused {
 			check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 		}
-	} else if any_named && !bytes_view && !viewed_struct_field && !(ty == null
+	} else if any_named && !bytes_view && !lent_cut && !viewed_struct_field && !(ty == null
 			&& !mutable
 			&& names.len() == 1
 			&& shape.len() == 0
@@ -2552,6 +2562,9 @@ fn check_core_stmt_let[H: CheckHost](
 				check_span_at(world, value, span),
 			)
 		}
+	}
+	if lent_cut {
+		state.facts.lent_cut_names.insert(id)
 	}
 	if bytes_view {
 		state.text_bytes_lets.insert(id)
@@ -3610,7 +3623,19 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.open_number_given(world, open ?? 0, value, span)
 			}
 		}
-		state.number_asked(world, value, into, span, true)
+		// **`span *= 4000000000` asks its literal for the ledger's `u32`**
+		// (#3644), as `span * 4000000000` does.
+		let mut asked: Ty = into.clone()
+		if op != null {
+			let o: ref BinaryOp = op ?? return check_core_stmt_unit()
+			let ledger = arith_library_number_asked(world, o.clone(), into, found, true)
+			if ledger != null {
+				asked = ledger ?? into.clone()
+				check_core_ops_literal_beside(state, o.clone(), value, asked, true)
+				state.a_literal_beside_fits(world, o.clone(), target, asked, value, found, span)
+			}
+		}
+		state.number_asked(world, value, asked, span, true)
 	}
 	// **`x <<= k` shifts `x` as `x << k` does** (Part I 2.2).
 	if check_core_stmt_a_shift(op) {
@@ -4895,8 +4920,10 @@ fn check_core_stmt_for[H: CheckHost](
 		let lent_by_a_call = !is_a_place(iter) && over.is_a_view() && !mutable
 		// **A part of a lent tuple that copies is read out of it too**: `for
 		// (n, k) in xs.iter()` over a `Vec[(String, i64)]` binds `&i64`
-		// below, and `one(k)` wants the number.
-		let copied = (lent || lent_by_a_call || parts_of_a_lent_item)
+		// below, and `one(k)` wants the number. So is a number a `@stream`
+		// entry over an `io::Stream` hands (#4280): the engine's `each` lends
+		// it as `&i64`, as over a `String`, and `v < 2` wants the value.
+		let copied = (lent || read || lent_by_a_call || parts_of_a_lent_item)
 			&& !mut_view
 			&& name != "_"
 			&& a_copy_by_value(element)
@@ -6258,6 +6285,8 @@ fn check_core_block[H: CheckHost](
 					unpromised: null,
 					before_walk: "Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause.",
 					before_door: "Start the tasks before taking the lock and pass their values in.",
+					here: "",
+					level: "",
 				},
 				block.stmts[0].span,
 			)

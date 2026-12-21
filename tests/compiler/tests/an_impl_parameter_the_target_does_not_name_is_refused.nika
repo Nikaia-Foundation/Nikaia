@@ -1,0 +1,19 @@
+// Known defect: An impl parameter used in neither the trait's arguments nor the target reaches rustc as E0207 instead of NK1403 (#4119)
+// ADR-rust-traits-v1 D4: each parameter an `impl`'s brackets declare is used
+// in the trait's arguments or the target; `T` of `impl[T] Shelf` is in
+// neither, so the checker refuses it as `NK1403` before rustc's E0207.
+
+struct Shelf {
+	n: i64,
+}
+
+impl[T] Shelf {
+	fn twice(ref self) -> i64 {
+		return self.n * 2
+	}
+}
+
+fn main() throws {
+	let s = Shelf { n: 2 }
+	println(s.twice())
+}

@@ -1,0 +1,9 @@
+error[NK1403]: `T` is declared in this `impl`'s brackets, but neither the trait's arguments nor the target `Shelf` name it.
+   --> tests/an_impl_parameter_the_target_does_not_name_is_refused.nika:10:1
+    |
+ 10 | impl[T] Shelf {
+    | ^^^^^^^^^^^^^^^
+    |
+    = note: Each parameter an `impl`'s brackets declare is used in the trait's arguments or the target, so a use of the `impl` tells what it stands for (ADR-rust-traits-v1 D4).
+    = help: Remove `T` from the brackets, or name it in the target or the trait's arguments.
+1 type error

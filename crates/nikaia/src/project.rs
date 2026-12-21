@@ -70,6 +70,9 @@ pub const WRAPPER_MARKER: &str = "NIKAIA_RUSTC_WRAPPER";
 /// The roots of the packages whose own test program is built (ADR-403 D4),
 /// for the wrapper, which lowers each with every item `pub`.
 const TESTS_OF_VAR: &str = "NIKAIA_TESTS_OF";
+/// The roots of the packages the entry depends on, for the wrapper, which
+/// lowers each at `unproved-checks = "allow"` (Part III, `unproved-checks`).
+const DEPENDENCIES_VAR: &str = "NIKAIA_DEPENDENCIES";
 // The switches' variables (`TARGET_VAR` .. `CPU_VAR`) are
 // `project_settings.nika`'s, which writes and reads them.
 
@@ -185,6 +188,13 @@ impl Settings {
         self.words.artifact == "c-library"
     }
 
+    /// The target whose library exports only the entry points that touch
+    /// memory (ADR-284 D36), where this build makes one.
+    pub fn memory_only(&self) -> Option<String> {
+        (self.library() && self.build.target.exports_only_memory())
+            .then(|| self.build.target.triple().to_text())
+    }
+
     /// Resolve every switch before anything is read, so a mistyped one fails on
     /// its own account rather than after a compile (ADR-037 D5).
     pub fn resolve(manifest: &Manifest, target: Option<&str>) -> Result<Settings> {
@@ -221,6 +231,9 @@ impl Settings {
         crate::contracts::program_races(&words.races);
         symbol_prefix(&words.symbol_prefix)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
+        // The build's target narrows the std ledger's `sync = true` where an
+        // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
+        crate::contracts::build_target(&build.target.name());
         build.task_view = crate::emit::TaskView::parse(&words.task_view)
             .map_err(|thrown| refused!("{thrown}"))?;
         optimizations(&words.optimization)?;
@@ -480,6 +493,10 @@ pub struct Lowered {
     pub node: Option<String>,
     /// Its Java source, which `nikaia bind java` writes (ADR-284 D34).
     pub java: Option<String>,
+    /// **`<package>.js` and `<package>.d.ts`** beside a WebAssembly module
+    /// (ADR-284 D22): empty for another target.
+    pub js: Option<String>,
+    pub dts: Option<String>,
     /// **The run-time checks of raw paths the emitter wrote**
     /// ([ADR-raw-sinks-1](../../docs/specification/adr/adr-raw-sinks-1.md)
     /// D7), by unit, so that [`Project::report`] lowers the program as the
@@ -930,7 +947,9 @@ fn ran_key(settings: &Settings, allowlist: Option<&Path>) -> Option<std::string:
     if crate::run_fast::cargo_sets_linker_or_flags(triple.triple()) {
         return None;
     }
-    let bundle = crate::comptime_run::run_bundle().ok()?;
+    // The plain bundle's stamp: most programs link that one, and both are
+    // built from the same `std` (ADR-327 D9 as amended).
+    let bundle = crate::comptime_run::run_bundle(false).ok()?;
     let mut key = std::format!(
         "{}\n{}\n{}\n{settings:?}\n{allowlist:?}\n",
         crate::compiler_identity(),
@@ -1077,7 +1096,7 @@ pub fn lower_explaining(
     // (ADR-284 D4, D7, D12), whether the cache answered or not; the header
     // carries the digest of the ledger this lowering wrote.
     let digest = crate::assets::digest(ledger.as_bytes());
-    let (rust, header, python, node, java) = match exported {
+    let (rust, header, python, node, java, js, dts) = match exported {
         Some(exported) => (
             rust + &exported.rust,
             Some(
@@ -1104,8 +1123,20 @@ pub fn lower_explaining(
                     .replace(crate::cexport::LEDGER_DIGEST, &digest)
                     .into(),
             ),
+            Some(
+                exported
+                    .js
+                    .replace(crate::cexport::LEDGER_DIGEST, &digest)
+                    .into(),
+            ),
+            Some(
+                exported
+                    .dts
+                    .replace(crate::cexport::LEDGER_DIGEST, &digest)
+                    .into(),
+            ),
         ),
-        None => (rust, None, None, None, None),
+        None => (rust, None, None, None, None, None, None),
     };
 
     Ok(Lowered {
@@ -1122,6 +1153,8 @@ pub fn lower_explaining(
         python,
         node,
         java,
+        js,
+        dts,
         raw_path_checks,
         map,
         warnings: out.warnings,
@@ -1496,10 +1529,13 @@ pub struct PendingRecord {
 }
 
 impl PendingRecord {
-    /// Records the entry against the `nikaia.proofs` `book` was written to;
+    /// Records the entry against the `nikaia.proofs` `book` was written to
+    /// (`project_write_settled`: a dependency's file need only cover it);
     /// a failure is a warning, as [`project_lower::ProjectLowerHost::record`]'s.
-    fn record(self, book: &crate::proofs::Book) {
-        if !book.as_recorded(&self.root) {
+    fn record(self, book: &crate::proofs::Book, dependency: bool) {
+        if !block_on(project_write::project_write_settled(
+            book, &self.root, dependency,
+        )) {
             return;
         }
         let now = std::fs::read_to_string(self.root.join("nikaia.contracts")).ok();
@@ -1577,20 +1613,13 @@ fn check_unit_of(
     facts: Option<&mut Option<check::CheckFacts>>,
     before: Option<check::Checked>,
 ) -> Result<String> {
-    // **A dependency's unit is checked as its own package writes it**
-    // (issue #159). The program's
-    // contracts are the right ledger for the program's own files and the
-    // wrong one for a package's: absorbing qualified its keys *and the
-    // types inside them*, and the package's file writes the bare word.
-    // `Program::as_its_own` is the ledger that package was inferred
-    // with, kept rather than reconstructed.
-    let contracts = match &unit.package {
-        Some(package) => program
-            .as_its_own
-            .get(package)
-            .unwrap_or(&program.contracts),
-        None => &checking.promised,
-    };
+    // Which ledger (issue #159) is Nikaia's (`project_check.nika`).
+    let contracts = nikaia_compiler::project_check::project_check_contracts_of(
+        unit.package.as_deref(),
+        &program.as_its_own,
+        &program.contracts,
+        &checking.promised,
+    );
     crate::proofs::for_unit(&unit.path, &unit.source, unit.package.is_some(), || {
         check(
             &unit.parsed,
@@ -1601,16 +1630,14 @@ fn check_unit_of(
             &unit.source,
             &settings.words.refuted_claims,
             &settings.words.unproved_claims,
-            // A dependency is built at `allow` (ADR-prover-refusals-v1 D5).
-            if unit.package.is_none() {
-                &settings.words.unproved_checks
-            } else {
-                "allow"
-            },
+            // A dependency's `allow` (ADR-prover-refusals-v1 D5) is decided
+            // in `project_check_check`.
+            &settings.words.unproved_checks,
             &settings.words.raw_sinks,
             &settings.words.allow,
             unit.package.as_deref().unwrap_or(""),
             settings.library(),
+            settings.memory_only(),
             facts,
             before,
         )
@@ -1659,7 +1686,9 @@ impl LowerHost<'_> {
             let exported = self.exported.borrow();
             let fields: Vec<&str> = match exported.as_ref() {
                 None => vec![&said],
-                Some(e) => vec![&said, &e.rust, &e.header, &e.python, &e.node, &e.java],
+                Some(e) => vec![
+                    &said, &e.rust, &e.header, &e.python, &e.node, &e.java, &e.js, &e.dts,
+                ],
             };
             artifacts = artifacts.with(EXPORTED, entry_text(&fields));
         }
@@ -2011,12 +2040,14 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             }
             *self.exported.borrow_mut() = match fields {
                 [] => None,
-                [rust, header, python, node, java] => Some(crate::cexport::Exported {
+                [rust, header, python, node, java, js, dts] => Some(crate::cexport::Exported {
                     rust: rust.to_text(),
                     header: header.to_text(),
                     python: python.to_text(),
                     node: node.to_text(),
                     java: java.to_text(),
+                    js: js.to_text(),
+                    dts: dts.to_text(),
                 }),
                 _ => return None,
             };
@@ -2713,39 +2744,9 @@ impl ProjectMembersForeignHost for ForeignHost {
 /// issue #100 carries it.
 pub fn foreign_library(foreign: &Foreign) -> Result<Ledger> {
     let mut library = base_library(foreign);
-    for (name, contract) in &foreign.descriptions.functions {
-        library
-            .functions
-            .entry(name.clone())
-            .or_insert_with(|| contract.clone());
-    }
-    for (name, contract) in &foreign.descriptions.types {
-        library
-            .types
-            .entry(name.clone())
-            .or_insert_with(|| contract.clone());
-    }
-    // **A described Rust trait, with its parameters and supertraits**
-    // (ADR-rust-traits-v1 D2, D3): an `impl` of it is checked against it,
-    // and its default methods are called on the type that implements it.
-    for (name, methods) in &foreign.descriptions.traits {
-        library
-            .traits
-            .entry(name.clone())
-            .or_insert_with(|| methods.clone());
-    }
-    for (name, params) in &foreign.descriptions.trait_params {
-        library
-            .trait_params
-            .entry(name.clone())
-            .or_insert_with(|| params.clone());
-    }
-    for (name, supers) in &foreign.descriptions.trait_supers {
-        library
-            .trait_supers
-            .entry(name.clone())
-            .or_insert_with(|| supers.clone());
-    }
+    // The descriptions' entries, traits and recorded impls (ADR-rust-traits-v1,
+    // ADR-associated-types-v1 D6): `ledger_ops.nika`.
+    nikaia_compiler::ledger_ops::described_into(&mut library, &foreign.descriptions);
     Ok(library)
 }
 
@@ -2820,6 +2821,8 @@ pub fn check(
     allow: &[String],
     package: &str,
     building_a_library: bool,
+    // The target whose library exports only what touches memory (ADR-284 D36).
+    memory_only: Option<String>,
     // Where the walk's facts go, for an emitter that would ask the same.
     facts_out: Option<&mut Option<check::CheckFacts>>,
     // The unit's check, where it was asked already (#727).
@@ -2862,6 +2865,7 @@ pub fn check(
         allow,
         package,
         building_a_library,
+        memory_only.as_deref(),
     );
     if let (Some(out), Some(facts)) = (facts_out, host.facts.into_inner()) {
         *out = Some(facts);
@@ -2913,19 +2917,20 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 self.package_facts,
             )
         });
-        // **A package within `std` is checked as `std` is** (#1976): `assume`
-        // refused, `std`'s helpers reached.
-        let mut checked = checked;
-        if self.foreign.within_std {
-            check::refuse_assumes_in_std(&mut checked);
-            check::allow_std_helpers_in_std(&mut checked);
-        }
-        // **A package's own test programs see its private names** (ADR-403 D1).
-        if !self.tested.is_empty() {
-            check::allow_privates_in_own_tests(&mut checked, self.tested);
-        }
         *self.facts.borrow_mut() = Some(checked.facts);
         checked.findings
+    }
+
+    fn adjusted(&self, walked: &[check::Finding]) -> Vec<check::Finding> {
+        match &*self.facts.borrow() {
+            Some(facts) => project_check::project_check_adjusted(
+                walked.iter().cloned().collect(),
+                facts,
+                self.foreign.within_std,
+                self.tested,
+            ),
+            None => walked.iter().cloned().collect(),
+        }
     }
 
     fn unproved_checks(&self, source: &str, refuses: bool) -> Vec<check::Finding> {
@@ -2969,6 +2974,16 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
             &self.foreign.descriptions,
         ));
         found
+    }
+
+    fn memory_only(&self, triple: &str) -> Vec<check::Finding> {
+        nikaia_compiler::ext_memory_only(
+            &crate::check::parsed_view_of(self.parsed),
+            self.own,
+            &self.library,
+            &mut |expr: &crate::ast::Expr| crate::emit::literal_expressions(self.parsed, expr),
+            triple,
+        )
     }
 
     fn sync_violations(&self) -> i64 {
@@ -3057,12 +3072,19 @@ fn keeps_that_moved(committed: &Ledger, inferred: &Ledger) -> BTreeMap<String, V
 /// D22): every question the build asked has an entry that checks, and every
 /// entry is one a question asked, so the file cannot rot. Nothing to do where
 /// the lowering asked nothing - a cache hit, a file outside a project.
-pub fn write_proofs(root: &Path, book: Option<&crate::proofs::Book>, locked: bool) -> Result<()> {
+/// `dependency`: the build lowers this package as another's dependency
+/// (#4401), and checks its book as a cache.
+pub fn write_proofs(
+    root: &Path,
+    book: Option<&crate::proofs::Book>,
+    locked: bool,
+    dependency: bool,
+) -> Result<()> {
     let Some(book) = book else {
         return Ok(());
     };
     block_on(project_write::project_write_proofs(
-        root, book, locked, &mut whole,
+        root, book, locked, dependency, &mut whole,
     ))
     .map_err(write_refusal)
 }
@@ -3570,7 +3592,7 @@ impl Project {
             say(&format!("note: {note}\n"));
         }
         let settings = Settings::resolve(&manifest, target)?;
-        if let Some(missing) = settings.build.target.unbuildable() {
+        if let Some(missing) = settings.build.target.unbuildable(settings.library()) {
             refuse!(
                 "{}",
                 project_settings::project_settings_unbuildable(
@@ -3755,6 +3777,11 @@ impl Project {
             bin_name: match kind {
                 CrateKind::Bin => self.program_name(&member.name).into(),
                 CrateKind::Lib | CrateKind::CLibrary => member.name.replace('-', "_"),
+                // **A module is named for its project in the shared directory
+                // too**: its file is `<name>.wasm` there whatever the project,
+                // and tests building one of a name at once replaced each
+                // other's. `project_drive_c_library` gives it its name back.
+                CrateKind::WasmLibrary => self.program_name(&member.name).replace('-', "_"),
             },
             bin_path: member.entry.clone(),
             features: runtime_features(&dependencies),
@@ -3786,7 +3813,7 @@ impl Project {
             // **A CPU level is `std`'s too** (ADR-002 D6): the library this
             // path links was built at the baseline, so `--cpu` takes Cargo's.
             && self.settings.words.cpu.is_none()
-            && self.manifest.codegen_for(&self.settings.words.target).is_empty()
+            && self.manifest.codegen_for(&self.settings.words.target, self.settings.words.release).is_empty()
             // A trace is asked about the wrapper Cargo runs.
             && std::env::var_os(TRACE_VAR).is_none()
             // The user's linker and flags are applied by Cargo (#786).
@@ -3803,6 +3830,7 @@ impl Project {
             // The entry package is the program; everything it reaches is a
             // library beside it.
             let kind = match (at, self.settings.library()) {
+                (0, true) if self.settings.build.target.is_webassembly() => CrateKind::WasmLibrary,
                 (0, true) => CrateKind::CLibrary,
                 (0, false) => CrateKind::Bin,
                 _ => CrateKind::Lib,
@@ -3814,7 +3842,9 @@ impl Project {
             ));
         }
 
-        let codegen = self.manifest.codegen_for(&self.settings.words.target);
+        let codegen = self
+            .manifest
+            .codegen_for(&self.settings.words.target, self.settings.words.release);
         Ok(Workspace {
             members: out,
             // One profile, because a Nikaia build has no dev/release division
@@ -3830,6 +3860,7 @@ impl Project {
                 debug: codegen.get("debug").cloned(),
                 panic: Some(self.settings.panic_strategy().into()),
             },
+            std_tree: std::string::String::new(),
         })
     }
 
@@ -3852,7 +3883,9 @@ impl Project {
     /// machine code looks like.
     fn codegen(&self) -> Codegen {
         Codegen::new(
-            &self.manifest.codegen_for(&self.settings.words.target),
+            &self
+                .manifest
+                .codegen_for(&self.settings.words.target, self.settings.words.release),
             &self.settings.panic_strategy(),
         )
     }
@@ -4836,6 +4869,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         within: i64,
         processes: i64,
         main: &Path,
+        deny: bool,
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
@@ -4843,6 +4877,9 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
+        if !deny {
+            command.env_remove(project_check::project_check_deny_var());
+        }
         if kani_asked() {
             command.arg("--kani");
             // The build runs `cargo kani` on the program's crate (#3671).
@@ -4872,7 +4909,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg("check")
             .args(args)
             .arg(entry)
-            .env(nikaia_std::env::MAIN_VAR, main);
+            .env(nikaia_std::env::MAIN_VAR, main)
+            .env_remove(project_check::project_check_deny_var());
         self.held(
             self.ran(&self.exe, command, own, &[], 0, 0)
                 .map(|out| out.stdout),
@@ -4901,7 +4939,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         let mut command = std::process::Command::new(&binary);
         command
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main, setting));
+            .envs(test_launch_vars(main, setting))
+            .env_remove(project_check::project_check_deny_var());
         self.held(
             self.ran(&binary, command, dir, stdin, within, processes)
                 .map(Some),
@@ -4953,7 +4992,8 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         command
             .arg(name)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .envs(test_launch_vars(main, setting));
+            .envs(test_launch_vars(main, setting))
+            .env_remove(project_check::project_check_deny_var());
         self.held(self.ran(binary, command, dir, stdin, within, processes))
     }
 }
@@ -5076,6 +5116,9 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         if at != 0 {
             let mut changed = settings.clone();
             changed.build.counts_heap = false;
+            // **A dependency is built at `allow`** (Part III,
+            // `unproved-checks`): the level is the package built's.
+            changed.words = project_settings::project_settings_of_a_dependency(&changed.words);
             // **A package's own test program reaches its private names**
             // ([ADR-403](../../docs/specification/adr/adr-403.md) D4): the
             // package is lowered for it with every item `pub`, under a key of
@@ -5115,6 +5158,8 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             python: lowered.python.take(),
             node: lowered.node.take(),
             java: lowered.java.take(),
+            js: lowered.js.take(),
+            dts: lowered.dts.take(),
         };
         self.kept.borrow_mut().insert(at, lowered);
         Ok(out)
@@ -5163,12 +5208,12 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             // **The proofs first** (ADR-270 D19 as amended on #2977, D22): a
             // `--locked` build searches nothing, so a contract that moved
             // where the file lacks an entry is only that.
-            write_proofs(root, lowered.proofs.as_ref(), locked)?;
+            write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
-                pending.record(book);
+                pending.record(book, at != 0);
             }
             Ok(())
         })())
@@ -5269,13 +5314,16 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
         toolchain_can_build_for(triple)
     }
 
-    fn write_workspace(&self, rust: &[String]) -> HostResult<PathBuf> {
+    fn write_workspace(&self, rust: &[String], std_tree: &str) -> HostResult<PathBuf> {
         let project = self.project;
         let members = self.members.borrow();
         self.held(
             project
                 .cargo_workspace(&members, rust)
-                .and_then(|workspace| workspace.write_to(&project.build_dir())),
+                .and_then(|mut workspace| {
+                    workspace.std_tree = std_tree.to_string();
+                    workspace.write_to(&project.build_dir())
+                }),
         )
     }
 
@@ -5346,6 +5394,21 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .collect();
         if !tested.is_empty() {
             env.push((TESTS_OF_VAR.to_text(), tested.join("\u{1f}").to_text()));
+        }
+        // **The packages the entry depends on** (Part III, `unproved-checks`):
+        // the wrapper lowers them at `allow`, as `lower_member` does.
+        let dependencies: Vec<String> = self
+            .members
+            .borrow()
+            .iter()
+            .skip(1)
+            .map(|member| canonical(&member.root).display().to_text())
+            .collect();
+        if !dependencies.is_empty() {
+            env.push((
+                DEPENDENCIES_VAR.to_text(),
+                dependencies.join("\u{1f}").to_text(),
+            ));
         }
         env
     }
@@ -5623,13 +5686,15 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // (ADR-trust-v1 D3).
         let trust = crate::contracts::program_trust_table();
         let races = crate::contracts::program_races_table();
+        let target = crate::contracts::build_target_name();
         let resolved = Settings::resolve(&manifest, None);
         crate::contracts::program_trust(&trust);
         crate::contracts::program_races(&races);
+        crate::contracts::build_target(&target);
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(
-                    &manifest.codegen_for(&settings.words.target),
+                    &manifest.codegen_for(&settings.words.target, false),
                     &settings.panic_strategy(),
                 );
                 let program = Sysroot::resolve().rlib_cache(
@@ -5717,7 +5782,14 @@ fn runtime_dependencies(
         // The rest of the default stays on: a program's `std` is whole, sockets
         // and the file ring with it (`async-io`, #2152).
         let mut features = std::vec::Vec::new();
-        if !build.reentrancy_check.is_on() {
+        // **WebAssembly has no sockets and no file ring** (ADR-284 D36): its
+        // `std` is built without `async-io`, the reentrancy check as chosen.
+        if build.target.is_webassembly() {
+            table.insert("default-features".to_string(), toml::Value::Boolean(false));
+            if build.reentrancy_check.is_on() {
+                features.push(toml::Value::String("reentrancy-check".to_string()));
+            }
+        } else if !build.reentrancy_check.is_on() {
             table.insert("default-features".to_string(), toml::Value::Boolean(false));
             features.push(toml::Value::String("async-io".to_string()));
         }
@@ -5823,6 +5895,19 @@ fn wrapper_lower(
             .to_string_lossy()
             .split('\u{1f}')
             .any(|each| each == root.as_str());
+    }
+    // **A dependency is built at `allow`** (Part III, `unproved-checks`):
+    // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
+    if let (Some(root), Some(dependencies)) = (manifest.root(), std::env::var_os(DEPENDENCIES_VAR))
+    {
+        let root = canonical(root).display().to_text();
+        if dependencies
+            .to_string_lossy()
+            .split('\u{1f}')
+            .any(|each| each == root.as_str())
+        {
+            settings.words = project_settings::project_settings_of_a_dependency(&settings.words);
+        }
     }
     // **The packages, found the same way the project build finds
     // them**: the manifest above the `.nika` path Cargo handed over,

@@ -543,6 +543,13 @@ pub(crate) fn tr_readers_of(words: &winnow_grammar::InternerContext, items: &[Sp
     vec![]
 }
 
+pub(crate) fn tr_prints(words: &winnow_grammar::InternerContext, func: &Expr) -> bool {
+    match func {
+        Expr::Variable(name, _) => { let name = *name; matches!(AsRef::<str>::as_ref(&(words.resolve(name))), "println" | "print" | "eprintln" | "eprint") },
+        _ => false,
+    }
+}
+
 pub(crate) fn tr_mark_arg(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, in_impl: bool, arg: &Expr, changed: &mut collections::BTreeSet<String>) {
     match arg {
         Expr::Field { base, name, .. } => {
@@ -587,8 +594,9 @@ pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &colle
                     Expr::Call { func, args, .. } => {
                         let func = nikaia_std::boxed::open(func);
                         let readers = tr_readers_of(words, items, func);
+                        let prints = readers.is_empty() && tr_prints(words, func);
                         for at in 0..args.len() as i64 {
-                            if ((at) as usize) < readers.len() && *unsafe { nikaia_std::proven::read(&readers, (at) as usize) } { continue; }
+                            if prints || ((at) as usize) < readers.len() && *unsafe { nikaia_std::proven::read(&readers, (at) as usize) } { continue; }
                             tr_mark_arg(words, ruled, in_impl, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &mut changed);
                         }
                     },

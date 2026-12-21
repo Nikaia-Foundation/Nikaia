@@ -297,7 +297,14 @@ pub fn corpus_findings(
             &reads,
         );
         if within_std {
-            nikaia::check::allow_std_helpers_in_std(&mut checked);
+            // `std` reaches its own helpers (#1606) at the default
+            // `raw-sinks` (ADR-raw-sinks-1 D3).
+            checked.findings = nikaia_compiler::check_access::check_access_inside_std(
+                &checked.findings,
+                &checked.facts.std_helpers_reached,
+            );
+            checked.findings =
+                nikaia_compiler::project_check::project_check_raw_sinks_in_std(&checked.findings);
         }
         checked.findings
     };

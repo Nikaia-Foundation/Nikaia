@@ -424,7 +424,9 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     state.divisor_is_not_zero(world, &op, rhs, span);
     state.shift_count_fits(world, &op, lhs, &value_of_a_copy(&left.unseen()), rhs, span);
     state.an_operation_that_overflows(world, &op, lhs, rhs, (reach).as_deref(), span);
-    state.a_literal_beside_fits(world, &op, lhs, &left, rhs, &right, span);
+    let asked_left: Ty = nikaia_std::index::or(arith_library_number_asked(world, &op, &left, &right, true), || left.clone().into());
+    let asked_right: Ty = nikaia_std::index::or(arith_library_number_asked(world, &op, &right, &left, false), || right.clone().into());
+    state.a_literal_beside_fits(world, &op, lhs, &asked_left, rhs, &asked_right, span);
     let stamped = left.is_seen() || right.is_seen();
     if !check_core_ops_equality(&op) && !check_core_ops_logical(&op) {
         let before = state.findings.len() as i64;
@@ -442,12 +444,12 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     let ask_left = common.is_none();
     let ask_right = common.is_none();
     if !check_core_ops_logical(&op) {
-        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &right, false); }
-        if ask_right { check_core_ops_literal_beside(state, &op, rhs, &left, true); }
+        if ask_left { check_core_ops_literal_beside(state, &op, lhs, &asked_right, false); }
+        if ask_right { check_core_ops_literal_beside(state, &op, rhs, &asked_left, true); }
     }
     if !check_core_ops_logical(&op) && !check_core_ops_shift(&op) {
-        if ask_left { state.number_asked(world, lhs, &right, at, true); }
-        if ask_right { state.number_asked(world, rhs, &left, at, true); }
+        if ask_left { state.number_asked(world, lhs, &asked_right, at, true); }
+        if ask_right { state.number_asked(world, rhs, &asked_left, at, true); }
         let mut both: Vec<i64> = state.open_numbers_in(world, lhs);
         let more: Vec<i64> = state.open_numbers_in(world, rhs);
         both.reserve(more.iter().size_hint().0); for n in more.iter() {
@@ -751,6 +753,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
+    if nullable && other == Ty::Tuple(vec![]) && inner != Ty::Tuple(vec![]) && !inner.is_unknown() && !inner.is_open() && !leaves && !state.jumps(world, fallback) {
+        let held = inner.shown();
+        state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` hands back nothing, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(format!("Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", held))));
+        return inner;
+    }
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }
     if from_a_map && nullable && a_word_held && !a_copy_by_value(&unviewed_type(&inner)) && check_core_stmt_an_index(value) { state.facts.copied_reads.insert(id_of(value) as i64); }
@@ -825,7 +832,10 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     }
     let held_word = unviewed_type(&inner);
     if nullable && check_core_ops_variable(fallback) && (a_copy_by_value(&held_word) || a_word_held) && (held_word == other || other.is_open() && check_core_ops_a_number(&held_word)) { state.facts.word_fallbacks.insert(id_of(expr) as i64); }
-    if nullable && !other.is_a_view() && held_word == other && state.a_package_copy(world, &held_word) { state.facts.word_fallbacks.insert(id_of(expr) as i64); }
+    if nullable && !other.is_a_view() && held_word == other && state.a_package_copy(world, &held_word) {
+        state.facts.word_fallbacks.insert(id_of(expr) as i64);
+        return held_word;
+    }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && state.a_package_copy(world, &unviewed_type(&inner)) && state.a_value_written_out(world, fallback) { return unviewed_type(&inner); }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && check_core_ops_not_plain(&inner) && state.a_value_written_out(world, fallback) {
         if made_in_the_call(fallback) { state.facts.slot_fallbacks.insert(id_of(expr) as i64, false); } else { Some(state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)); }

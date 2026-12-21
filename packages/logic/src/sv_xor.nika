@@ -2134,6 +2134,7 @@ fn sv_xor_test_query() -> SvQuery {
 		columns: 0,
 		reals: [],
 		xors: [SvXor { vars: [0, 1], odd: true }, SvXor { vars: [1, 2], odd: false }],
+		apps: [],
 	}
 }
 
@@ -2218,6 +2219,7 @@ fn sv_xor_test_spelled() -> SvQuery {
 		columns: 0,
 		reals: [],
 		xors: [],
+		apps: [],
 	}
 }
 
@@ -2338,7 +2340,7 @@ fn sv_xor_test_system(n: i64, xors: Vec[Vec[u32]]) -> SvQuery {
 		sorted.sort()
 		list.push(SvXor { vars: sorted, odd: false })
 	}
-	return SvQuery { atoms: atoms, clauses: [], columns: 0, reals: [], xors: list }
+	return SvQuery { atoms: atoms, clauses: [], columns: 0, reals: [], xors: list, apps: [] }
 }
 
 test "a chain of XORs longer than a block is cut into blocks" {

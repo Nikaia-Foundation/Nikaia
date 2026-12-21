@@ -1,0 +1,7 @@
+published: exit 0
+bounds in src/main.nika: 0 indexes, 0 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+bounds trace src/main.nika:4: no goal
+graph place result text::digit_value, fixed: result == c - 48
+  port in digit: call
+  readers: digit
+Checked src/main.nika

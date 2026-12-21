@@ -8,6 +8,53 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1800] — 2026-12-21
+
+**Builders' changes (#2207, #276, #4150, #4239, #4291, #4292, #4337, #4338, #4380, #4403, #4461, #4483)**
+- `nikaia bind js` writes the WebAssembly library's `<package>.js` and `<package>.d.ts` beside its `.wasm` (ADR-284 D26); on a build for another machine it is refused, naming `target = "wasm32-unknown"`.
+- On `wasm32-unknown` a `HashMap`'s keyed hasher takes its keys from the host's `crypto.getRandomValues` once per instance instead of Rust's fixed `RandomState` keys (ADR-010 D5); every WebAssembly library imports `env.nikaia_random`, named in Part III 15.3.
+- A WebAssembly library comes with `<package>.js` and `<package>.d.ts` — `nikaia build` for `wasm32-unknown` with `artifact = "c-library"` writes an ES module a page or Node imports: `await vcfcheck.load(fetch("vcfcheck.wasm")); vcfcheck.greet("Ren")`; statuses throw with the header's code, a trap throws `E_PANICKED` with its .nika site and poisons until `shutdown()`/`init()`.
+- A WebAssembly library's .js takes a JavaScript function for a callback | An entry point with a fn(...) -> bool sync or fn(...) sync parameter now builds on wasm32. The .js calls the JavaScript function once per item, with the item decoded, and passes its answer back. A throw ends the call. The .d.ts declares the function type.
+- WebAssembly: a library reads the clock. time::now, elapsed, since and Instant arithmetic work in a wasm32-unknown library through the host imports env.nikaia_monotonic (performance.now()) and env.nikaia_wall (Date.now()), which the generated .js supplies; a module that reads no clock imports neither.
+- WebAssembly libraries: a pausing entry point is a Promise. | A `wasm32-unknown` library's entry point that pauses (`time::sleep`) no longer draws NK1404: its JavaScript function returns a Promise, takes `{ signal }` to cancel it, and its sleeps wait on the host's `setTimeout` through the new import `env.nikaia_timer`.
+- WebAssembly: an async entry point can now hand back a String, Bytes or a list of records. The module allocates the result, and the .js copies and frees it when the Promise settles.
+- WebAssembly libraries read and write whole files (fs::read, fs::read_to_string, fs::write) in the browser's OPFS through env.nikaia_io, or in the storage load(source, { storage }) is given. NK1404 now names the call that reaches what is not built, and refuses it even through a parameter path or a helper function.
+- WebAssembly libraries print: print/println reach console.log, eprint/eprintln console.error, a line at a time, or the stdout/stderr functions given to load(); standard input stays refused (NK1404).
+- A blocking call lets the thread's detached tasks run: fs's disk calls and every extern call are marked (ADR-blocking-calls-v1 D1), and while one blocks, a stand-in thread runs the thread's ready tasks after 20 µs; no stand-in while a door is open, nor for a stepper's queue.
+- Sync per target: a `sync` function that calls a file call is refused with NK2202 on `wasm32-unknown`, which names the target and suggests `wasm32-unknown-v2` (ADR-blocking-calls-v1 D4, D6).
+- Tests: a WebAssembly library runs in headless Chromium: the web-library guide's VCF checker counts a dropped file as natively, and fs::read/fs::write work over the browser's real OPFS
+- A blocking call lets the group's tasks run: while main's line sits in a C call, the stand-in also polls the due tasks of the line's gated group (and the groups around it) and starts the waiting ones, so a task of main's own group runs during the call; no stand-in still while a door is open.
+
+## [0.0.1799] — 2026-12-21
+
+**Builders' changes (#386, #4041, #4042, #4340, #4428)**
+- The bounds walk proves a u64 sum or product of unsigned values from their types' ranges (`(x as u64) * (y as u64)`), and reads a compared product such as `i * i <= n` as a fact bounding `i` (#386).
+- The prover's field-bounds rounds walk a writer body again only where something it read changed (#4041): closed walks on logic 19.6 -> 16.4 s
+- bounds: --bounds-trace shows the package's graph of places — the places the traced line reads or writes (a parameter, a result, a field, a list field's length and elements), every port of the package's functions on them, their readers, and places another package publishes an ensures for, fixed (ADR-prover-graph-v1 D2, #4042)
+- Bounds: a bound found in a file two calls away now reaches the file that indexes with it. The package's files are walked again, on all cores, while what they read of each other's found returns narrows (at most 4 times, ADR-prover-graph-v1 D3).
+- Derived preconditions across the files of a package are assumed and removed where a calling file refutes them, on one worklist over all cores, so a cycle of files no longer cuts some files out of the derivation (ADR-prover-graph-v1 D4).
+- Field bounds narrow from their type's range on one worklist instead of being guessed and checked over a fixed six rounds, and a file's walk rounds run until removal settles them (ADR-prover-graph-v1 D3, D4).
+- Fixed: `check --bounds-trace` no longer changes the bounds verdicts; a trace inside a body walked with an unseeded rule search and could prove sites the plain check left checked (#4340)
+- The cheap tier runs first on every walk: what Fourier-Motzkin and the fast paths decide is not looked up, searched or written to the book, so trace adoption holds when a cheap answer changes the walk's path (#4428, #4044 item 2)
+
+## [0.0.1798] — 2026-12-21
+
+**Builders' changes (#2379, #3548, #4243)**
+- Programs that start no child task, pass no `admission:` strategy and read no `std::mem` count run on plain `Classes` without counting (ADR-327 D9 as amended, #4244), 5.9 % fewer instructions on an allocation-heavy probe; `nikaia run` links a plain bundle for them; the counting allocator costs 13 Ir per allocation and 6 per free, down from 17 and 12.
+- `Counting` counts in the thread's tally only; a block in place takes its share of what was counted when it leaves its thread or its count is read, so an allocation no longer reads the block in place (ADR-327 D9, D10).
+- none (perf of dec{a,b} came with the winnow-grammar pin 81fa09b65; it can be named there: "Grammar `dec[iN](digit{a,b})`, b <= 4, reads without a branch on its digit count: examples/1brc.nika -5.0 Ir and -0.24 mispredicts a row")
+- `--release` for `nikaia run` and `nikaia build` - builds the program's own code with the target's `[build.<target>]` table, or at `opt-level = 3` where there is none, a single file outside a project included; the guide's command-line page explains fast builds.
+- The prover allocates less (#4256): `TermArena` keeps its nodes' variable numbers in one list, and a question's normal form writes all its facts into one text. `check` of a small program makes 9.9 % fewer allocator calls and 1.7 % fewer instructions, and `scripts/gate.nika` 5.3 % fewer calls. Also fixed: `iter().all`/`any` over a `ref Array[i64]` parameter or result no longer stops at NK1343.
+- `xs.iter().all(f)` / `any(f)` over an `Array[i64]` parameter or a `ref Array[i64]` result no longer stops at NK1343: `Array::iter`'s item, unbound on a run, is the run's element, read out of the view (ADR-231 D1).
+- The prover's `TermArena` holds the variable numbers of all its nodes in one list with an offset per node, not a list per node: `check` of `byteset_every_search_is_the_byte_by_byte_one.nika` makes 5.4 % fewer allocator calls (5,189,298 to 4,907,244) and 1.1 % fewer instructions; `variable_ids` hands back a run (`ref Array[i64]`).
+- `lg_normal_of` writes the shape and the text of every fact into one text and sorts and deduplicates them as byte ranges of it, not as two texts per fact: `check` of `byteset_every_search_is_the_byte_by_byte_one.nika` makes 4.7 % fewer allocator calls (4,907,244 to 4,677,552).
+
+## [0.0.1797] — 2026-12-20
+
+**Builders' changes (#4280, #4361)**
+- Fixed: a loop over a `@stream` grammar entry reading an `io::Stream` can compare its number, byte or `bool` items (`v < 2`) instead of stopping at an internal compiler error.
+- `nikaia run scripts/warnings.nika -- PATHS` counts the Nikaia warnings of the trees PATHS belong to against `docs/warnings.baseline`. It is red where a file and code has more warnings than the census and names each warning; fewer is green, and `--update` lowers the census. pre-push (`warnings`) and every driver's short checks run it, so no commit brings in a new warning.
+
 ## [0.0.1796] — 2026-12-19
 
 **Builders' changes (#4009, #4040, #2537, #3933, #4025, #4026, #4027, #4031)**

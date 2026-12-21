@@ -2098,6 +2098,24 @@ fn drive_watched() -> Vec[String] {
 		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
 		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
 	]
+// **No new Nikaia warning** (#4361, owner, 2026-12-20): the warnings of the
+// trees the lane's `.nika` PATHS belong to, counted by scripts/warnings.nika
+// against docs/warnings.baseline, in every short check but documentation
+// alone (`LOCAL warnings`; a compiler `.nika` counts its package by
+// `lower-std --findings`, a few minutes). Red: a file and code above the
+// census, each warning named. Nothing of those changed, or no compiler
+// built: "".
+fn drive_warnings(paths: Vec[String]) -> String throws {
+	let exe = drive_exe()
+	let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
+	for p in paths {
+		if p.ends_with(".nika") && process::is_operand(p) && fs::exists(p, drive_here()) { args.push(p.clone()) }
+	}
+	if exe == "" || args.len() == 3 { return "" }
+	drive_log(f"LOCAL warnings ({args.len() - 3} .nika files)")
+	let out = process::run(exe, args; env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	if out.ok { return "" }
+	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n" + drive_tail(out.stdout + out.stderr, 60)
 }
 
 // The five tests of `it` that turned develop red most often in the 48 hours
@@ -4051,6 +4069,7 @@ fn drive_launch(dir: String) throws {
 		let base = drive_operand(process::run("git", ["merge-base", "HEAD", "origin/develop"]).stdout.trim().clone())
 		failed = drive_merge_check(base, sha)
 	}
+	if failed == "" && kind != "docs" { failed = drive_warnings(paths) }
 	if failed != "" {
 		drive_short_red(dir, sha, covered, failed)
 		return
@@ -4788,8 +4807,39 @@ fn drive_tests_run(args: String) -> String throws {
 		drive_log(f"SUITE {drive_short(sha)} local tests interrupted (compiler rebuilt)")
 		out = drive_tests_once(own, args)
 	}
+	// A heavy test that only ran past its time limit while the batch loaded
+	// the machine (drive_cleanup, target_has_answers_..., 2026-12-20) is run
+	// once more without the batch; it is not skipped: red alone stays red.
+	let slow = drive_timed_out_only(out)
+	if slow.len() > 0 {
+		let sha = process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone()
+		drive_log(f"SUITE {drive_short(sha)} timed out in the batch, once more alone: {slow.join(" ")}")
+		let mut again: String = ""
+		for name in slow { again = again + f" --filter '{name}'" }
+		out = drive_tests_once(own, again)
+	}
 	process::run("rm", ["-rf", own])
 	return out
+}
+
+// The programs of a red `nikaia test` run when each of its failures is a
+// time limit (`timed out after`); any other failure, or none named: empty.
+fn drive_timed_out_only(out: String) -> Vec[String] {
+	let mut names: Vec[String] = []
+	let mut timed = 0
+	let mut open = false
+	for line in out.lines() {
+		if line.starts_with("--- program \"") {
+			let rest = (line.strip_prefix("--- program \"") ?? "").clone()
+			names.push(rest.split("\"").collect()[0].clone())
+			open = true
+		} else if open && line.starts_with("timed out after ") {
+			timed = timed + 1
+			open = false
+		}
+	}
+	if names.len() == 0 || timed != names.len() { return [] }
+	return names
 }
 
 // One run of drive_tests_run: copies the compiler to OWN/nikaia (the script
@@ -5620,6 +5670,10 @@ fn drive_backup(dir: String) throws {
 // first parent) is fast-forwarded to, or merged as origin/develop is
 // (drive_merge_fetched with LOWER, BUILD, BADGES; LOWER empty:
 // drive_merge_lower), unless HEAD has it.
+// A report the supervisor renamed `NAME.run<k>.report.md` to re-queue its
+// brief stays renamed (#4041 was held again after each restart: the backup
+// brought its `NAME.report.md` back, drive_resume_renamed), also when the
+// renamed copy carries the supervisor's line after the builder's.
 // Prints `RESUME SHA from BRANCH: N commits, M lane files`; nothing without
 // a backup branch.
 fn drive_resume(dir: String, lower: String, build: String, badges: String) throws {
@@ -5633,15 +5687,21 @@ fn drive_resume(dir: String, lower: String, build: String, badges: String) throw
 	let code = process::run("git", ["rev-parse", f"{drive_operand(tip.clone())}^1"]).stdout.trim().clone()
 	if code == "" { return }
 	let mut missing: i64 = 0
+	let mut renamed = ""
 	let listed = process::run("git", ["ls-tree", "-r", "--name-only", drive_operand(tip.clone()), "--", dir.clone()]).stdout
 	for line in listed.split("\n") {
 		let p = line.trim().clone()
-		if p != "" && !p.ends_with("/ESCALATE") && !fs::exists(p, drive_here()) { missing += 1 }
+		if p == "" || p.ends_with("/ESCALATE") || fs::exists(p, drive_here()) { continue }
+		if drive_resume_renamed(tip.clone(), p) {
+			renamed = renamed + f" --exclude='{p}'"
+			continue
+		}
+		missing += 1
 	}
 	if missing > 0 {
 		let restored = process::run(
 			"sh",
-			["-c", f"git archive --format=tar '{drive_operand(tip)}' -- '{dir}' | tar -x --skip-old-files --exclude=ESCALATE"],
+			["-c", f"git archive --format=tar '{drive_operand(tip)}' -- '{dir}' | tar -x --skip-old-files --exclude=ESCALATE{renamed}"],
 		)
 		if !restored.ok { drive_log(f"RESUME the lane files of {branch} did not come back: {drive_git_said(restored.stderr)}") }
 	}
@@ -5667,6 +5727,22 @@ fn drive_resume(dir: String, lower: String, build: String, badges: String) throw
 		drive_merge_fetched(cause, low, build, badges)
 	}
 	drive_log(f"RESUME {drive_short(code)} from {branch}: {count} commits, {missing} lane files")
+}
+
+// Whether the lane file PATH of the backup TIP is a report `NAME.report.md`
+// the supervisor renamed here: a `NAME.run<k>.report.md` holds its text.
+fn drive_resume_renamed(tip: String, path: String) -> bool throws {
+	if !path.ends_with(".report.md") { return false }
+	let stem = (path.strip_suffix(".report.md") ?? "").clone()
+	let got = process::run("git", ["show", f"{drive_operand(tip)}:{path}"])
+	if !got.ok { return false }
+	let mut k = 1
+	while fs::exists(f"{stem}.run{k}.report.md", drive_here()) {
+		// The supervisor appends its `Supervisor:` line after renaming.
+		if drive_read(f"{stem}.run{k}.report.md").starts_with(got.stdout) { return true }
+		k += 1
+	}
+	return false
 }
 
 // At a start (#1885): a builder run the time limit cut off after its report

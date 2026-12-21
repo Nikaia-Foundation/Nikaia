@@ -3,7 +3,8 @@
 // precondition, lowered without and with `--kani`. Without the lines only
 // Kani reads (the crate's `cfg_attr(kani, ...)` and its `allow`, each `#[cfg(kani)]`
 // harness, each `not harnessed` and `unwound` line, each loop's
-// `loop_invariant`, #3869) the two are the same Rust; the rows
+// `loop_invariant`, #3869, and the two lines of the closure a contracted
+// loop runs in, #4168) the two are the same Rust; the rows
 // of the line map, `(rust line, column, nikaia line)`, follow the lines and
 // shift with them, so they are left out of the comparison.
 use std::env
@@ -12,7 +13,7 @@ use std::process
 
 fn toolchain() -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
-	if exe.len() > 0 {
+	if !exe.is_empty() {
 		return exe
 	}
 	return "target/fast/nikaia"
@@ -34,6 +35,8 @@ fn without_kani(rust: String) -> String {
 			&& !line.starts_with("// not harnessed:")
 			&& !line.starts_with("// unwound:")
 			&& !line.trim_start().starts_with("#[cfg_attr(kani, kani::loop_invariant(")
+			&& !line.contains(" = (|| { let mut ")
+			&& !line.ends_with(" })();")
 			&& !(line.starts_with("    (") && line.ends_with("),")) {
 				kept.push(line)
 			}

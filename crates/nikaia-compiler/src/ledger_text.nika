@@ -176,6 +176,13 @@ pub fn contract_text(ledger: ref Ledger, notes: ref Notes) -> String {
 		if types.len() > 0 {
 			out.push_str(f"types = [{quoted_all(bounded_names(types))}]\n")
 		}
+		// **And a described Rust trait's Rust bounds of them**
+		// (ADR-associated-types-v1 D6): `rust_types = ["Checkpoint: Clone"]`.
+		let rust_types: Vec[(String, String)] = ledger.trait_rust_types[name]?.clone() ?? []
+		if rust_types.len() > 0 {
+			let shown: Vec[String] = rust_types.iter().map(fn(r) { f"{r.0}: {r.1}" }).collect()
+			out.push_str(f"rust_types = [{quoted_all(shown)}]\n")
+		}
 	}
 	// **And each `impl`, in the ledger of the package that wrote it**
 	// (ADR-295 D13): each ledger says only what it wrote.
@@ -238,6 +245,12 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 		Sync::Unpromised => out.push_str("sync = \"inferred\"\n"),
 		Sync::From(lambda) => out.push_str(f"sync = \"sync({lambda})\"\n"),
 		Sync::No => {},
+	}
+	// **The targets the promise does not hold on** (ADR-blocking-calls-v1
+	// D4), beside the `sync = true` it narrows; a ledger read for one of
+	// them has no promise left to narrow.
+	if contract.pauses_on.len() > 0 && contract.sync_claim == Sync::Asserted {
+		out.push_str(f"pauses-on = [{quoted_all(contract.pauses_on)}]\n")
 	}
 	if contract.fails_with.len() > 0 {
 		out.push_str(f"throws = {throws_text(contract.fails_with)}\n")

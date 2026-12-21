@@ -4,7 +4,7 @@
 // no type was written for, rather than assuming it may hold a view.
 fn first_or_copy(a: String, b: String) -> String from a {
     let cut = b.trim()
-    if a.len() > 3 {
+    if a.bytes.len() > 3 {
         return a.trim()
     }
     return cut.clone()

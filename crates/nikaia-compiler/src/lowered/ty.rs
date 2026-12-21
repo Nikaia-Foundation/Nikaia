@@ -60,10 +60,7 @@ pub struct Shape {
 impl Shape {
     pub fn none() -> Shape { Shape { ends: false, sized: false, replays: false, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false } }
     pub fn meets(self, wanted: &Shape) -> bool { self.missing(wanted).is_empty() }
-    pub fn missing(self, wanted: &Shape) -> Vec<String> { Self::missing__lent(&self, wanted) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn missing__lent(&self, wanted: &Shape) -> Vec<String> {
+    pub fn missing(self, wanted: &Shape) -> Vec<String> {
         let mut words: Vec<String> = vec![];
         if wanted.ends && !self.ends { words.push(nikaia_std::block::Text::from(ENDS.to_string())); }
         if wanted.sized && !self.sized { words.push(nikaia_std::block::Text::from(SIZED.to_string())); }
@@ -804,10 +801,7 @@ impl Provenance {
         if self == Provenance::Untrusted || *other == Provenance::Untrusted { return Provenance::Untrusted; }
         Provenance::Trusted
     }
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             Provenance::Trusted => String::from("trusted"),
             Provenance::Untrusted => String::from("untrusted"),
@@ -890,18 +884,19 @@ pub struct Touch {
     pub parameter: Option<String>,
     pub named: Option<String>,
     pub write: bool,
-    pub line: bool,
+    pub how: String,
 }
 
 impl Touch {
     pub(crate) fn names_a_lock(&self) -> bool { self.kind == "lock" }
     pub fn text(&self) -> String {
-        let access = if self.line { "line" } else if self.write { "write" } else { "read" };
+        let mut access: String = nikaia_std::block::Text::from(self.how.to_string());
+        if access.is_empty() { access = if self.write { String::from("write") } else { String::from("read") }; }
         if self.named.is_some() {
             let named_text = nikaia_std::index::or(self.named.as_deref(), || "");
             return format!("{}('{}') {}", self.kind, named_text, access);
         }
-        touched(&self.kind, (self.parameter).as_deref(), access)
+        touched(&self.kind, (self.parameter).as_deref(), &access)
     }
 }
 
@@ -918,10 +913,7 @@ pub enum State {
 }
 
 impl State {
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             State::Borrowed => String::from("borrowed"),
             State::Tethered => String::from("tethered"),
@@ -969,10 +961,7 @@ impl Count {
             Count::Atomic => 2,
         }
     }
-    pub fn as_str(self) -> String { Self::as_str__lent(&self) }
-    #[inline(always)]
-    #[allow(non_snake_case)]
-    pub(crate) fn as_str__lent(&self) -> String {
+    pub fn as_str(self) -> String {
         match self {
             Count::Plain => String::from("plain"),
             Count::Word => String::from("word"),
@@ -1126,6 +1115,8 @@ pub struct FnContract {
     pub rust_signature: String,
     pub default_body: bool,
     pub sync_claim: Sync,
+    pub pauses_on: Vec<String>,
+    pub pauses_here: String,
     pub fails_with: Vec<String>,
     pub throws_from: Vec<String>,
     pub touches: Vec<Touch>,
@@ -1173,7 +1164,7 @@ pub struct FnContract {
 }
 
 impl FnContract {
-    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
+    pub fn empty() -> FnContract { FnContract { public: false, twin_of: String::from(""), twin: String::from(""), rust_signature: String::from(""), default_body: false, sync_claim: Sync::No, pauses_on: vec![], pauses_here: String::from(""), fails_with: vec![], throws_from: vec![], touches: vec![], touches_known: false, provenance: None, trusted: vec![], provenance_by: String::from(""), trusted_by: String::from(""), trusted_below: vec![], signature: None, borrows: vec![], returns: String::from(""), stores: vec![], by_value: vec![], keeps: vec![], copies_whole: vec![], copies_run: vec![], held_whole: vec![], at_once: vec![], par_iter: vec![], os_text: vec![], mixed: vec![], mutates: false, touches_a_lock: Lock::No, panics: Panics::Unknown, places: false, reaches: vec![], threads: Threads::Undecided, views: vec![], sharing: vec![], maps: vec![], ends_by_length: false, pieces: false, interns: false, streams: false, step_throws: vec![], resumes: vec![], consumers: vec![], requires: vec![], ensures: vec![], ensures_each: vec![], inferred: vec![], from: vec![], described: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1219,10 +1210,11 @@ pub struct Ledger {
     pub impl_keys: collections::BTreeMap<String, String>,
     pub trait_types: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
     pub impl_types: collections::BTreeMap<String, Vec<(String, String)>>,
+    pub trait_rust_types: collections::BTreeMap<String, Vec<(String, String)>>,
 }
 
 impl Ledger {
-    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new() } }
+    pub fn blank() -> Ledger { Ledger { version: 0, toolchain: String::from(""), inference: String::from(""), sources: collections::BTreeMap::new(), functions: collections::BTreeMap::new(), types: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), traits: collections::BTreeMap::new(), implementations: collections::BTreeMap::new(), trait_params: collections::BTreeMap::new(), trait_supers: collections::BTreeMap::new(), impl_keys: collections::BTreeMap::new(), trait_types: collections::BTreeMap::new(), impl_types: collections::BTreeMap::new(), trait_rust_types: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

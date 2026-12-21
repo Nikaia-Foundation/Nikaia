@@ -1,0 +1,31 @@
+// `[null; n]` of a `T?` clones nothing (#3654): a `T` with no clone, a
+// generic `K`, in a list and in an array, fills with absent values.
+struct NoClone {
+	name: String,
+}
+
+fn empty[K](n: i64) -> Vec[K?] {
+	let slots: Vec[K?] = [null; n]
+	return slots
+}
+
+fn three[K]() -> Array[K?, 3] {
+	let slots: Array[K?, 3] = [null; 3]
+	return slots
+}
+
+fn main() throws {
+	let mut list: Vec[NoClone?] = empty(4)
+	list[1] = NoClone { name: "one" }
+	let mut count = 0
+	for slot in list {
+		if slot != null {
+			count += 1
+		}
+	}
+	println(f"{list.len()} {count}")
+	let array: Array[NoClone?, 3] = three()
+	println(array.len())
+	let direct: Vec[NoClone?] = [null; 2]
+	println(direct.len())
+}

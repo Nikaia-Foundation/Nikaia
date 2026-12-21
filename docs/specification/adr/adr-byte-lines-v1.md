@@ -47,10 +47,10 @@ counted buffer, so the line record below costs no copy.
 for chunk in io::bytes() { … }
 ```
 
-### Option B — An option that changes the item: `io::byte_lines(; max: n)`
+### Option B — An option that changes the item: `io::byte_lines(max: n)`
 
 ```nika
-for line in io::byte_lines(; max: 65536) {      // without max: a Bytes; with it: a record
+for line in io::byte_lines(max: 65536) {      // without max: a Bytes; with it: a record
     out.write(line.bytes)
     if line.ended { out.write("\n") }
 }
@@ -62,7 +62,7 @@ newline ended it; without the option, `Bytes` as today.
 ### Option C — Two separate additions
 
 ```nika
-for line in io::byte_lines(; max: 65536) { out.write(line); out.write("\n") }
+for line in io::byte_lines(max: 65536) { out.write(line); out.write("\n") }
 if !io::ended_with_newline() { … }               // a query after the walk
 ```
 
@@ -107,8 +107,9 @@ The item type is the same with every option.
 
 ### D2 — A line is capped, at 1 MiB unless `line_cap:` says otherwise.
 
-`io::byte_lines(; line_cap: i64 = 1048576)`, after the `;` as every option of a
-walk, beside `within:`. The cap counts the line's bytes without its `\n`. The
+Declared `io::byte_lines(; line_cap: i64 = 1048576)`, after the `;` as every
+option of a walk, beside `within:`; called `io::byte_lines(line_cap: 65536)`,
+without the `;`, since the call has no main argument before it. The cap counts the line's bytes without its `\n`. The
 reader never holds more than the cap and one buffer of a line: memory is
 bounded by default, and a program that reads longer lines names its cap.
 A cap below 1 is refused where it is a constant and panics where it is not.

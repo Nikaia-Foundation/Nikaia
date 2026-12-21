@@ -1,0 +1,345 @@
+// **Kani over the test programs' crates** (ADR-proof-kani-v1 D7, the
+// second leg of the run on `main`; #2727): every program of a package's
+// `tests/` is lowered in the Kani mode and its crate checked by `cargo kani
+// -Z function-contracts -Z loop-contracts -Z stubbing`, which `nikaia test
+// --kani` runs on each program it builds (#3671).
+//
+//     nikaia run tools/kani.nika -- [--project DIR] [--shard K/N] [--chunk C] [--out FILE] [NAME...]
+//
+// DIR defaults to `tests/compiler`. The programs are the NAMEs given, else
+// every `DIR/tests/*.nika`, sorted; `--shard K/N` keeps the ones whose place
+// in that order, counted from 0, is K modulo N. They are handed to `nikaia
+// test --kani` C at a time (default 32), one `--filter` each, so a log line
+// tells how far the run is.
+//
+// One line per program, on standard output and, with `--out`, into FILE
+// (both below the working directory):
+//
+// * `NAME: proved: H harnesses` (`1 harness`), every harness its crate holds verified,
+//   followed by a line `NAME: <line>` for each report line of the mode in
+//   its Rust (`unwound: ...`, `no contract: ...`, `not harnessed: ...`): a
+//   loop Kani unwinds is reported, not failed (D5);
+// * `NAME: refused: HARNESS: LINE`, one per harness Kani refused, LINE its
+//   first `Failed Checks:` line: a prover defect (D8);
+// * `NAME: failed: LINE`, the test failed and Kani refused no harness (a
+//   crate the Kani mode wrote that does not build, an output that differs):
+//   LINE is the first error the run printed;
+// * `NAME: no crate`, the test passed and left no Rust (a program the test
+//   expects the checker to refuse).
+//
+// Last, once, the line `not checked: thread-end clean-up (ADR-proof-kani-v1
+// D4)`: under `cfg(kani)` the runtime's thread-locals have no destructor.
+//
+// Exit 1 when any program is `refused` or `failed`. A failed program is run
+// once more alone, so that what Kani said is read from its run only: the
+// programs of one `nikaia test` run build at once and their output mixes.
+// The Rust of a program is read where `nikaia test` builds it, its place in
+// the user cache (`project_tests_places`, #1750).
+
+use std::cli
+use std::env
+use std::fs
+use std::hash
+use std::path
+use std::process
+use std::text
+
+fn here() -> fs::Root {
+	return fs::Root::Dir(".")
+}
+
+fn usage() throws {
+	eprintln(
+		"usage: nikaia run tools/kani.nika -- [--project DIR] [--shard K/N] [--chunk C] [--out FILE] [NAME...]",
+	)
+	process::exit(2)
+}
+
+/// The `nikaia` that runs this script (ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The user cache `nikaia test` keeps its places in (ADR-021 D12):
+/// `NIKAIA_CACHE_DIR`, else `$XDG_CACHE_HOME/nikaia`, else
+/// `$HOME/.cache/nikaia`.
+fn user_cache() -> String {
+	let named = env::var("NIKAIA_CACHE_DIR") ?? ""
+	if !named.is_empty() {
+		return named
+	}
+	let xdg = env::var("XDG_CACHE_HOME") ?? ""
+	if !xdg.is_empty() {
+		return f"{xdg}/nikaia"
+	}
+	let home = env::var("HOME") ?? ""
+	return f"{home}/.cache/nikaia"
+}
+
+/// The Rust the Kani mode wrote for program `name` of the package at
+/// `root`, at its place of the first setting, below the user cache:
+/// `test-places/<the first 16 hex digits of sha256 of root's canonical
+/// name>/0-<name>`.
+fn program_rust(root: String, name: String) -> String throws {
+	let canonical = fs::canonical(root, here()).display()
+	let tag: String = hash::sha256_hex(canonical.bytes().collect()).scalars.take(16).collect()
+	return f"test-places/{tag}/0-{name}/project/target/nikaia/gen/program_test/program_test.rs"
+}
+
+/// The program's name in a line `program "NAME" (DIR/NAME.nika) ... VERDICT`,
+/// and whether it says `ok`.
+fn verdict(line: String) -> (String, bool)? {
+	let rest = line.strip_prefix("program \"") ?? ""
+	let (name, tail) = rest.split_once("\" (") ?? ("", "")
+	if name.is_empty() {
+		return null
+	}
+	let (_, said) = tail.split_once(" ... ") ?? ("", "")
+	if said.is_empty() {
+		return null
+	}
+	return (name.clone(), said == "ok")
+}
+
+/// The harnesses Kani refused in `said`, a run's output: `HARNESS: LINE` for
+/// each `Checking harness HARNESS...` whose result is `VERIFICATION:-
+/// FAILED`. LINE is the first of its `Failed Checks:` lines in byte order
+/// (Kani lists them in no fixed order), and `(and N more)` after it.
+fn refusals(said: String) -> Vec[String] {
+	let mut found: Vec[String] = []
+	let mut harness = ""
+	let mut checks: Vec[String] = []
+	for line in said.lines() {
+		let bare = line.trim()
+		if bare.starts_with("Checking harness ") {
+			let named = bare.strip_prefix("Checking harness ") ?? ""
+			harness = named.strip_suffix("...") ?? named
+			checks = []
+		} else if bare.starts_with("Failed Checks: ") {
+			checks.push(bare.clone())
+		} else if bare == "VERIFICATION:- FAILED" && !harness.is_empty() {
+			checks.sort()
+			let first = if checks.is_empty() { "no failed check named" } else { checks[0].clone() }
+			let more = if checks.len() > 1 { f" (and {checks.len() - 1} more)" } else { "" }
+			found.push(f"{harness}: {first}{more}")
+			harness = ""
+		}
+	}
+	return found
+}
+
+/// The first coded error of `said` (rustc's `error[E…]`, which names the
+/// cause where cargo's `could not compile` line only counts), else its first
+/// line that names an error, else its first line that is not empty.
+fn first_error(said: String) -> String {
+	let mut first = ""
+	let mut summary = ""
+	for line in said.lines() {
+		let bare = line.trim()
+		if bare.starts_with("error[") {
+			return bare.clone()
+		}
+		if summary.is_empty() && bare.starts_with("error") {
+			summary = bare
+		}
+		if first.is_empty() && !bare.is_empty() {
+			first = bare
+		}
+	}
+	if !summary.is_empty() {
+		return summary.clone()
+	}
+	if first.is_empty() {
+		return "no output"
+	}
+	return first.clone()
+}
+
+/// What the Kani mode's Rust says of a program: its harness count and its
+/// report lines, or null where there is none.
+fn report(rust: String) -> (i64, Vec[String])? {
+	if !path::is_below(rust) {
+		return null
+	}
+	let text = fs::read_to_string(rust, fs::Root::Dir(user_cache())) catch { return null }
+	let mut harnesses = 0
+	let mut lines: Vec[String] = []
+	for line in text.lines() {
+		let bare = line.trim()
+		if bare.starts_with("#[kani::proof") {
+			harnesses = harnesses + 1
+		} else if bare.starts_with("// unwound: ")
+			|| bare.starts_with("// no contract: ")
+			|| bare.starts_with("// not harnessed: ") {
+				lines.push((bare.strip_prefix("// ") ?? bare).clone())
+			}
+	}
+	return (harnesses, lines)
+}
+
+/// `nikaia test --kani` on the programs `names` of `project`: what it
+/// printed, standard output then standard error.
+fn run_tests(nikaia: String, project: String, names: ref Vec[String]) -> String throws {
+	let mut args: Vec[String] = ["test", "--kani", "--project", project.clone()]
+	for name in names {
+		args.push("--filter")
+		args.push(name.clone())
+	}
+	let ran = process::run(nikaia, args)
+	return f"{ran.stdout}\n{ran.stderr}"
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	let mut project: String = "tests/compiler"
+	let mut out: String = ""
+	let mut shard = 0
+	let mut shards = 1
+	let mut chunk = 32
+	let mut asked: Vec[String] = []
+	let mut at = 1
+	while at < args.len() {
+		let arg = args[at].clone()
+		let value = if at + 1 < args.len() { args[at + 1].clone() } else { "" }
+		if arg == "--project" {
+			project = value
+			at = at + 2
+		} else if arg == "--out" {
+			out = value
+			at = at + 2
+		} else if arg == "--chunk" {
+			chunk = text::parse_i64(value) ?? 0
+			at = at + 2
+		} else if arg == "--shard" {
+			let (k, n) = value.split_once("/") ?? ("", "")
+			shard = text::parse_i64(k) ?? -1
+			shards = text::parse_i64(n) ?? 0
+			at = at + 2
+		} else if arg.starts_with("-") {
+			usage()
+			return
+		} else {
+			asked.push(arg)
+			at = at + 1
+		}
+	}
+	if chunk < 1 || shards < 1 || shard < 0 || shard >= shards {
+		usage()
+		return
+	}
+	if !path::is_below(project) || !process::is_operand(project) {
+		eprintln(f"refused: {project} is not a relative path below the working directory")
+		process::exit(2)
+	}
+	if !out.is_empty() && !path::is_below(out) {
+		eprintln(f"refused: {out} is not a relative path below the working directory")
+		process::exit(2)
+	}
+	let mut all: Vec[String] = asked
+	if all.is_empty() {
+		for entry in fs::read_dir(f"{project}/tests", here()) {
+			let file = entry.display()
+			match file.strip_suffix(".nika") {
+				null => {},
+				name => all.push(name.clone()),
+			}
+		}
+		all.sort()
+	}
+	let mut names: Vec[String] = []
+	for k in 0..<all.len() {
+		if k % shards == shard {
+			names.push(all[k].clone())
+		}
+	}
+	let nikaia = toolchain()
+	let mut lines: Vec[String] = []
+	let mut refused = false
+	let mut parts: Vec[Vec[String]] = []
+	let mut next: Vec[String] = []
+	for name in names {
+		next.push(name.clone())
+		if next.len() == chunk {
+			parts.push(next)
+			next = []
+		}
+	}
+	if !next.is_empty() {
+		parts.push(next)
+	}
+	let mut done = 0
+	for part in parts {
+		eprintln(f"kani: programs {done + 1}-{done + part.len()} of {names.len()}")
+		done = done + part.len()
+		let said = run_tests(nikaia, project, part)
+		let mut passed: Vec[String] = []
+		let mut failed: Vec[String] = []
+		for line in said.lines() {
+			match verdict(line) {
+				null => {},
+				found => {
+					if part.contains(found.0) {
+						if found.1 { passed.push(found.0.clone()) } else {
+							failed.push(found.0.clone())
+						}
+					}
+				},
+			}
+		}
+		for name in part {
+			let mut said_lines: Vec[String] = []
+			if failed.contains(name) {
+				let alone = run_tests(nikaia, project, [name.clone()])
+				let kani = refusals(alone)
+				for line in kani {
+					said_lines.push(f"{name}: refused: {line}")
+				}
+				if kani.is_empty() {
+					said_lines.push(f"{name}: failed: {first_error(alone)}")
+				}
+				refused = true
+			} else if !passed.contains(name) {
+				said_lines.push(f"{name}: failed: no verdict from nikaia test: {first_error(said)}")
+				refused = true
+			} else {
+				match report(program_rust(project, name)) {
+					null => said_lines.push(f"{name}: no crate"),
+					found => {
+						let noun = if found.0 == 1 { "harness" } else { "harnesses" }
+						said_lines.push(f"{name}: proved: {found.0} {noun}")
+						for line in found.1 {
+							said_lines.push(f"{name}: {line}")
+						}
+					},
+				}
+			}
+			for line in said_lines {
+				println(line)
+				lines.push(line)
+			}
+		}
+	}
+	// **What no harness checks, once per run** (ADR-proof-kani-v1 D4
+	// amendment, #4210): under `cfg(kani)` the runtime's thread-locals carry
+	// no destructor, since a harness never ends its thread.
+	let limit = "not checked: thread-end clean-up (ADR-proof-kani-v1 D4)"
+	println(limit)
+	lines.push(limit.clone())
+	if !out.is_empty() {
+		let mut text = String()
+		for line in lines {
+			text.push_str(f"{line}\n")
+		}
+		fs::write(out, here(), text)
+	}
+	if refused {
+		process::exit(1)
+	}
+}

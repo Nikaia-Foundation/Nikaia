@@ -36,7 +36,8 @@ pub struct List<T> {
 }
 
 const _: () = assert!(size_of::<List<u8>>() == size_of::<PlacedVec<u8>>());
-const _: () = assert!(size_of::<List<u8>>() == 24);
+// Three words of the target: 24 bytes on a 64-bit one, 12 on wasm32.
+const _: () = assert!(size_of::<List<u8>>() == 3 * size_of::<usize>());
 
 /// **What a list's growth does to its `Vec`**, whoever holds it: a [`List`] or a
 /// [`Text`](crate::Text).

@@ -335,6 +335,7 @@ fn prove_walked(
 		leaving: ProverLeaving::of(program, own, words),
 		free_functions: prove_free_functions(program, words),
 		rule_loops: collections::BTreeMap(),
+		reshaped: collections::BTreeSet(),
 	}
 	let answers = prover_passes(
 		walk,
@@ -489,18 +490,41 @@ pub fn prove_with_published(
 	let mut ledger = own.clone()
 	for (key, found) in published {
 		let mut contract = ledger.functions.get(key) ?? continue
-		for ensured in found.ensures {
-			contract.ensures.push(ensured.clone())
-		}
-		// Its preconditions, which the bounds walk proves at a method's call
-		// that the prover does not see prove them (ADR-269 D20).
-		for required in found.requires {
-			if !contract.requires.contains(required) {
-				contract.requires.push(required.clone())
-			}
-		}
+		published_into(contract, found)
 	}
 	return ledger
+}
+
+/// **Only the functions the prover published of**, each `own`'s contract
+/// with what [`prove_with_published`] adds to it (#4174): a ledger put
+/// before `own` in a list the bounds walk reads first-wins, so a unit is
+/// proved with its published contracts without a copy of the package's
+/// whole ledger per unit.
+pub fn published_only(
+	own: ref Ledger,
+	published: ref collections::BTreeMap[String, Published],
+) -> Ledger {
+	let mut ledger = Ledger::blank()
+	for (key, found) in published {
+		let mut contract = own.functions.get(key)?.clone() ?? continue
+		published_into(contract, found)
+		ledger.functions.insert(key.clone(), contract)
+	}
+	return ledger
+}
+
+/// What the prover published of a function, added to its contract.
+fn published_into(mut contract: FnContract, found: ref Published) {
+	for ensured in found.ensures {
+		contract.ensures.push(ensured.clone())
+	}
+	// Its preconditions, which the bounds walk proves at a method's call
+	// that the prover does not see prove them (ADR-269 D20).
+	for required in found.requires {
+		if !contract.requires.contains(required) {
+			contract.requires.push(required.clone())
+		}
+	}
 }
 
 /// **What carries outside data in a package** (ADR-prover-refusals-v1 D6, #1573): the

@@ -283,11 +283,21 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub findings: bool,
 
+    /// Make every warning of the checker an error, as `-D warnings` is for
+    /// Rust (#4269): a warning keeps its code and text, and the run fails.
+    /// It sets `NIKAIA_DENY_WARNINGS=1` for this run and every run it starts;
+    /// `nikaia test` does not deny the warnings of a program whose standard
+    /// error a `.stderr` or `.stops` pins.
+    #[arg(long, global = true)]
+    pub deny_warnings: bool,
+
     /// With `--bounds`, show for each goal the walk asks on line `LINE`
     /// (`FILE:LINE` for `lower-std`, the file named by the end of its path)
     /// the facts it was asked with, how many the cap on facts dropped, and
-    /// the rules between list fields the body uses (#1495). A development
-    /// aid: without it, nothing changes.
+    /// the rules between list fields the body uses (#1495). `all`
+    /// (`FILE:all`) traces every line, with a census of each goal (#4014);
+    /// `asks` (`FILE:asks`) every line, with the record of each walk's asks
+    /// (#4140). A development aid: without it, nothing changes.
     #[arg(long, global = true, value_name = "LINE")]
     pub bounds_trace: Option<String>,
 
@@ -457,6 +467,12 @@ pub enum Command {
         /// search walks up from there to the nearest `nikaia.toml`.
         #[arg(long)]
         project: Option<PathBuf>,
+        /// Build the program's own code optimised: with the target's
+        /// `[build.<target>]` table, or at `opt-level = 3` where the project
+        /// has none (Part III 13.2, #4243). Without it, a project without a
+        /// table builds quickly and runs slowly, at opt-level 0.
+        #[arg(long)]
+        release: bool,
     },
     /// Build the project with the crates resolved afresh, and record them in
     /// `nikaia.lock` (ADR-021 §5).
@@ -476,10 +492,13 @@ pub enum Command {
     /// `python` writes `target/nikaia/c-library/<package>/__init__.py`, a
     /// `ctypes` module over the library beside it; `node` writes
     /// `target/nikaia/c-library/node/<package>.c` and a `binding.gyp`, an N-API
-    /// module the host's toolchain compiles. The library stays the one
+    /// module the host's toolchain compiles; `java` writes
+    /// `target/nikaia/c-library/java/<package>/<Package>.java`; `js` writes the
+    /// WebAssembly build's `<package>.js` and `<package>.d.ts` beside its
+    /// `.wasm`, for `target = "wasm32-unknown"`. The library stays the one
     /// artifact: a binding is generated source the host loads.
     Bind {
-        /// The language: `python` or `node`.
+        /// The language: `python`, `node`, `java` or `js`.
         #[arg(value_name = "LANGUAGE")]
         language: String,
         #[arg(long)]
@@ -502,6 +521,12 @@ pub enum Command {
         /// One `.nika` file to compile and run instead of the project here.
         #[arg(value_name = "FILE")]
         file: Option<PathBuf>,
+        /// Build the program's own code optimised: with the target's
+        /// `[build.<target>]` table, or at `opt-level = 3` where the project
+        /// has none (Part III 13.2, #4243). Without it, a project without a
+        /// table builds quickly and runs slowly, at opt-level 0.
+        #[arg(long)]
+        release: bool,
         #[arg(last = true)]
         args: Vec<String>,
     },
@@ -816,8 +841,12 @@ fn describe(crate_name: &str, project: Option<PathBuf>) -> Result<i32> {
 
 /// `nikaia build` and `nikaia run` (Part III 13.2).
 fn project_command(args: &Cli, command: &Command) -> Result<i32> {
+    let release = matches!(
+        command,
+        Command::Build { release: true, .. } | Command::Run { release: true, .. }
+    );
     let (subcommand, directory, program_args) = match command {
-        Command::Build { project } => ("build", project.clone(), Vec::new()),
+        Command::Build { project, .. } => ("build", project.clone(), Vec::new()),
         Command::Update { project } => ("update", project.clone(), Vec::new()),
         Command::Bind {
             language,
@@ -858,6 +887,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             project: None,
             file: Some(file),
             args: program_args,
+            ..
         } => {
             // **Run again unchanged, the program runs at once** (#2421):
             // nothing is read, checked or lowered.
@@ -867,7 +897,10 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                     args.target.as_deref(),
                     args.no_cache,
                     args.allow_read_from_list.as_deref(),
-                    &|settings| command_line_settings(args, settings),
+                    &|settings| {
+                        settings.words.release = release;
+                        command_line_settings(args, settings)
+                    },
                     program_args,
                 )
             {
@@ -878,7 +911,10 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 args.target.as_deref(),
                 args.no_cache,
                 args.allow_read_from_list.as_deref(),
-                &|settings| command_line_settings(args, settings),
+                &|settings| {
+                    settings.words.release = release;
+                    command_line_settings(args, settings)
+                },
             )?;
             return drive(args, &project, "run", program_args);
         }
@@ -980,6 +1016,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         .sinks(args.raw_sinks.as_deref(), &args.allow)?;
     project.settings.environment(args.environment.as_deref())?;
     project.settings.kani(args.kani);
+    project.settings.words.release = release;
     drive(args, &project, subcommand, &program_args)
 }
 
@@ -1267,7 +1304,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
     settings.sinks(args.raw_sinks.as_deref(), &args.allow)?;
     settings.environment(args.environment.as_deref())?;
     settings.kani(args.kani);
-    if let Some(missing) = settings.build.target.unbuildable() {
+    if let Some(missing) = settings.build.target.unbuildable(settings.library()) {
         refuse!(
             "cannot build for `{}` yet: {missing}",
             settings.build.target.triple()
@@ -1336,32 +1373,6 @@ pub fn main() -> std::process::ExitCode {
     code
 }
 
-/// **`nikaia cache prune`**: the pass a build runs after it adds an entry,
-/// by hand, with what it removed said. The pass itself is the build's
-/// (`orchestrator::cache::prune`), so this only reports it.
-fn cache_prune() {
-    use orchestrator::cache::{Layout, limit, prune, show_size};
-    let (limit, warning) = limit();
-    if let Some(warning) = warning {
-        eprintln!("{warning}");
-    }
-    let dir = Layout::user_cache_dir();
-    let pruned = prune(&dir, limit);
-    for (entry, size) in &pruned.removed {
-        println!("removed {} ({})", entry.display(), show_size(*size));
-    }
-    let bound = match limit {
-        0 => "no limit".to_text(),
-        limit => format!("limit {}", show_size(limit)),
-    };
-    println!(
-        "{}: {} in entries, {bound}, {} removed",
-        dir.display(),
-        show_size(pruned.size),
-        pruned.removed.len()
-    );
-}
-
 /// `NIKAIA_PROVER_COUNTS`: what the prover's extra work came to (ADR-359
 /// D2, D6, D13), counted.
 fn prover_counts() {
@@ -1403,6 +1414,22 @@ fn run() -> Result<()> {
     }
 
     let mut args = Cli::parse();
+    // **`--deny-warnings` reaches every nested run through the environment**
+    // (#4269): Cargo's wrapper and a test's own `nikaia` read the variable,
+    // and this crate sets no variable of its own process, so it runs itself
+    // again with it set.
+    if args.deny_warnings && !nikaia_compiler::project_check::project_check_denying() {
+        let exe = std::env::current_exe().context("finding this compiler")?;
+        let status = std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .env(
+                nikaia_compiler::project_check::project_check_deny_var(),
+                "1",
+            )
+            .status()
+            .context("running this compiler with warnings denied")?;
+        std::process::exit(status.code().unwrap_or(1));
+    }
     // A walk taken from the cache searches nothing (ADR-270 D19 as amended
     // on 2026-11-30).
     args.no_cache |= args.search_unproved;
@@ -1494,7 +1521,7 @@ fn run() -> Result<()> {
         Command::Cache {
             action: CacheAction::Prune,
         } => {
-            cache_prune();
+            nikaia::cache_prune().map_err(|thrown| anyhow::anyhow!("{}", thrown.split().0))?;
             Ok(())
         }
         command => {

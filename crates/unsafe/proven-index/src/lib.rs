@@ -127,6 +127,27 @@ pub unsafe fn array<T, const N: usize>(items: &[T], at: usize) -> &[T; N] {
     }
 }
 
+/// The `N` elements from `at` for a vector's load (ADR-377 D3):
+/// `simd::load_proven(lanes::<u8, 16>(ctrl, at))`, the map table's group.
+///
+/// # Safety
+///
+/// `at <= items.len()` and `N <= items.len() - at`. A debug build checks it.
+#[inline(always)]
+pub unsafe fn lanes<T, const N: usize>(items: &[T], at: usize) -> &[T; N] {
+    proved!(
+        at <= items.len() && N <= items.len() - at,
+        "a proved vector is outside: {N} from {at} of {}",
+        items.len()
+    );
+    // SAFETY: the caller guarantees the `N` elements from `at` are inside,
+    // and `[T; N]` has the layout of `N` consecutive `T`. A pointer cast, not
+    // `array`'s checked cut: in the map table's probe loop the cut's checks
+    // did not fold and cost 14 % on knuc (#4175); a word loop wants the cut
+    // (#3933), so the two reads are two functions.
+    unsafe { &*items.as_ptr().add(at).cast::<[T; N]>() }
+}
+
 /// The `N` elements from `at`, as an array to change in place: a vector's
 /// store (ADR-377 D14) is `simd::store_proven(array_mut::<u8, 16>(b, at), v)`.
 ///

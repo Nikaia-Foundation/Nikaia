@@ -1,6 +1,10 @@
 built from no book: 0
 src/main.nika:Loader/rules/found -
+src/main.nika:Loader/rules/opened-found -
+src/main.nika:Loader/rules/opened-proven -
 src/main.nika:Loader/rules/proven -
 src/main.nika:Writer/rules/found floor|column||1|0;floor|open_ended||1|0
+src/main.nika:Writer/rules/opened-found floor|column||1|0;floor|open_ended||1|0
+src/main.nika:Writer/rules/opened-proven floor|column||1|0;floor|open_ended||1|0
 src/main.nika:Writer/rules/proven floor|column||1|0;floor|open_ended||1|0
 --locked from the book: 0

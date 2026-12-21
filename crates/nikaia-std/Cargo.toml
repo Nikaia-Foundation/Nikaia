@@ -85,6 +85,9 @@ joined-borrow = { path = "../unsafe/joined-borrow" }
 # A pausing task that shares nothing, polled on the pool as a whole, where
 # the checker proved it shares nothing (ADR-async-v7 D45, #1232).
 moved-task = { path = "../unsafe/moved-task" }
+# A thread's task queue lent to a stand-in while the thread is blocked in a
+# call (ADR-blocking-calls-v1 D1, #4402).
+stand-in = { path = "../unsafe/stand-in" }
 # Which bytes of a block belong to a set, at the build's vector width
 # (ADR-375 D1): `bytes::ByteSet`'s searches.
 byte-blocks = { path = "../unsafe/byte-blocks" }
@@ -92,6 +95,10 @@ byte-blocks = { path = "../unsafe/byte-blocks" }
 # outside every call is a compare and a copy (ADR-output-buffering-v1 D5.1,
 # #3838).
 byte-window = { path = "../unsafe/byte-window" }
+# **The keys of a keyed map** (ADR-010 D5, ADR-platform-layer-v1, #276):
+# `hash::random_keys` is one `getrandom::fill`. Already in every build through
+# `winnow-grammar`'s `ahash`; on `wasm32-unknown` it reaches `host-random`.
+getrandom = "0.3"
 # `x.low_bits(n)` as one `bzhi` where the build has BMI2 (ADR-371 D2).
 low-bits = { path = "../unsafe/low-bits" }
 # `simd::Fixed[f64, 4]`'s `+ - * /` as one AVX instruction where the build has
@@ -148,6 +155,10 @@ unicode-normalization = "0.1.25"
 # is ready - which is what keeps D1's and D3's decisions from being remade by a
 # dependency.
 polled = { path = "../unsafe/polled", optional = true }
+# **One system call per socket primitive** (ADR-net-syscalls-v1 D1, D2, D7):
+# `net::raw`, the `sockaddr` laid out inside the call from `net::IpAddr`.
+# Not behind `async-io`: the runtime's Nikaia names it in every build.
+sockets = { path = "../unsafe/sockets" }
 # **TLS is never ours** (ADR-303 D2, ADR-289 D34; `src/tls.rs`): `net::Tls`
 # is `rustls` on the `ring` provider, with no `aws-lc-rs` (default features off),
 # so it builds with the C compiler Rust already needs and no system package. The
@@ -176,6 +187,21 @@ file-ring = { path = "../unsafe/file-ring", optional = true }
 # `polling`, with the same features.
 # Its `poll` waits on a FIFO's descriptor kept open from the `stat` (#3398).
 rustix = { version = "1", default-features = false, features = ["event", "fs", "std"] }
+
+# **Random bytes on `wasm32-unknown` come from the host** (#276, ADR-284 D22):
+# getrandom's custom backend over the import `env.nikaia_random`, which the
+# library's generated `.js` supplies. Its `unsafe` lives in its own crate
+# (ADR-218).
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+host-random = { path = "../unsafe/host-random" }
+# **The clocks on `wasm32-unknown` come from the host** (#4291): the imports
+# `env.nikaia_monotonic` and `env.nikaia_wall`, which the `.js` supplies;
+# `time::Instant` there is `time.nika`'s `HostInstant` over them (ADR-218).
+host-clock = { path = "../unsafe/host-clock" }
+# **A whole file on `wasm32-unknown` is read and written by the host**
+# (#4338): the import `env.nikaia_io`, which the `.js` supplies over OPFS
+# (ADR-218, ADR-platform-layer-v1).
+host-io = { path = "../unsafe/host-io" }
 
 # **No build dependencies, and that is the point** (ADR-002 D4). This crate used
 # to build the Stage 0 compiler to lower its own `src/*.nika`, which meant Cargo

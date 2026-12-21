@@ -32,6 +32,7 @@ call is the proof; this crate holds the one operation the proof licenses.
 | `cut` | `get_unchecked(start..end)` | the caller guarantees `start <= end <= items.len()`; a debug build asserts it |
 | `text_cut`, `text_from` | `str::get_unchecked` | the caller guarantees both ends are boundaries of the text, `start <= end` (the compiler followed each position to that text, unchanged since it was taken, ADR-text-positions-v3 D8, D9); a debug build asserts it with `is_char_boundary` |
 | `array` | `assert_unchecked` that the `N` from `at` are inside, then the checked cut `items[at..at + N]` as a `&[T; N]` (the checks fold away) | the caller guarantees `at + N <= items.len()`; a debug build asserts it |
+| `lanes` | `items.as_ptr().add(at)` cast to `&[T; N]`, for a vector's load (the checked cut's checks do not fold in the map table's probe loop, #4175) | the caller guarantees `at + N <= items.len()`, and `[T; N]` has the layout of `N` consecutive `T`; a debug build asserts it |
 | `slot` | `get_unchecked_mut` | the same guarantee, through `&mut` |
 | `Whole::unchecked`, through `add`, `sub`, `mul` | `unchecked_add`, `unchecked_sub`, `unchecked_mul` | the caller guarantees the operation does not overflow its type; a debug build asserts it with `checked_*` |
 | `Whole::unchecked_shift`, through `shl`, `shr` | `assert_unchecked(k < BITS)` before `wrapping_shl`, `wrapping_shr` | the caller guarantees the count is below the type's width; a debug build asserts it |
@@ -56,6 +57,7 @@ bounds:
 | `read_is_the_checked_index` | `read` is `&items[at]` | slices of `u8`, up to 8 long, every `at` inside |
 | `cut_is_the_checked_cut` | `cut` is `&items[start..end]` | up to 8 long, every `start <= end` inside |
 | `array_is_the_checked_run`, `array_mut_is_the_checked_run` | `array`, `array_mut` of 4 is `items[at..at + 4]`, and a store through it lands there | up to 8 long, every `at` with 4 inside |
+| `lanes_is_the_checked_run` | `lanes` of 4 is `items[at..at + 4]` | up to 8 long, every `at` with 4 inside |
 | `slot_and_write_are_the_checked_store` | `write` is `items[at] = value`; a store through `slot` lands at `at` | up to 8 long, every `at` inside, every value |
 | `copy_is_the_checked_copy` | `copy` is `copy_from_slice` into `start..end` | up to 8 long, every `start <= end` inside |
 | `text_cut_is_the_checked_cut`, `text_from_is_the_checked_cut` | `text_cut`, `text_from` are `&text[start..end]`, `&text[start..]` | every UTF-8 text up to 8 bytes, every pair of its boundaries |

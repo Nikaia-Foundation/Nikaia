@@ -17,16 +17,39 @@ pub use std::time::Duration;
 ///
 /// It never goes back, says nothing about the calendar, and means something
 /// only within the run that read it.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use std::time::Instant;
+
+/// **A reading of the monotonic clock on `wasm32-unknown`** (#4291): the
+/// language below's panics there, so it is `time.nika`'s `HostInstant`, over
+/// the host's `performance.now()` (`host-clock`).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub use lowered::HostInstant as Instant;
 
 /// **The clocks, written in Nikaia** (`time.nika`, ADR-steps-v1 D7): the
 /// trait `time::Clock` and the real clock `time::Real`, lowered to `time.rs`
-/// and included here.
-#[allow(unsafe_code, clippy::new_without_default)]
+/// and included here. The lints allowed are the lowering's: `!(a < b)` of an
+/// `Ord` type, and `HostInstant`'s `impl Eq` method `eq`.
+#[allow(
+    unsafe_code,
+    clippy::new_without_default,
+    clippy::neg_cmp_op_on_partial_ord,
+    clippy::should_implement_trait
+)]
+#[cfg_attr(
+    not(all(target_arch = "wasm32", target_os = "unknown")),
+    allow(dead_code) // `host_since_epoch` reads the wall clock only on `wasm32-unknown`
+)]
 mod lowered {
+    #[allow(unused_imports)]
+    use crate::abort::panic;
+    #[allow(unused_imports)]
+    use crate::time::{DurationExt, DurationIn};
+    #[allow(unused_imports)]
+    use std::cmp::Ordering;
     include!("time.rs");
 }
-pub use lowered::{Clock, Real};
+pub use lowered::{Clock, HostInstant, Real};
 
 /// `time::utc_text(since)`: its Nikaia half, `runtime/time_spans.nika` (#3609).
 pub use crate::runtime::utc_text;
@@ -51,9 +74,45 @@ pub fn now() -> Instant {
 /// `fs::Metadata::modified`; it can go back, so a span within a run is
 /// measured with [`now`], never with it.
 pub fn since_epoch() -> Duration {
-    std::time::SystemTime::now()
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    return std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return lowered::host_since_epoch();
+}
+
+/// **The host's monotonic clock in milliseconds** (#4291,
+/// ADR-platform-layer-v1): the platform call under `HostInstant::now`. On
+/// `wasm32-unknown` the import `env.nikaia_monotonic`, `performance.now()`;
+/// elsewhere the span since this run's first reading of it.
+pub fn host_monotonic() -> f64 {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return host_clock::monotonic();
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        ORIGIN
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_secs_f64()
+            * 1000.0
+    }
+}
+
+/// **The host's wall clock in milliseconds since the Unix epoch** (#4291,
+/// ADR-platform-layer-v1): the platform call under `time::since_epoch` on
+/// `wasm32-unknown`, the import `env.nikaia_wall`, `Date.now()`; elsewhere
+/// the language below's wall clock.
+pub fn host_wall() -> f64 {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return host_clock::wall();
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    return std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
+        .as_secs_f64()
+        * 1000.0;
 }
 
 /// **`b.since(a)`** ([ADR-368](../../../docs/specification/adr/adr-368.md)
@@ -64,9 +123,29 @@ pub trait InstantSince {
     fn since(self, earlier: Instant) -> Duration;
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl InstantSince for Instant {
     fn since(self, earlier: Instant) -> Duration {
         self.saturating_duration_since(earlier)
+    }
+}
+
+/// On `wasm32-unknown`, `HostInstant`'s own `span_from`, written in Nikaia.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl InstantSince for Instant {
+    fn since(self, earlier: Instant) -> Duration {
+        HostInstant::span_from(&self, &earlier)
+    }
+}
+
+/// **`b - a` of two readings on `wasm32-unknown`** (#4291): the emitter
+/// writes the language below's `-` there, as on `std::time::Instant`, which
+/// saturates at zero; this hands it to `span_from`.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl std::ops::Sub for Instant {
+    type Output = Duration;
+    fn sub(self, earlier: Instant) -> Duration {
+        HostInstant::span_from(&self, &earlier)
     }
 }
 
@@ -273,6 +352,7 @@ impl SpanOver<u32> for Duration {
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl SpanPlus<Duration> for Instant {
     type Output = Instant;
     #[track_caller]
@@ -284,6 +364,7 @@ impl SpanPlus<Duration> for Instant {
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl SpanMinus<Duration> for Instant {
     type Output = Instant;
     #[track_caller]
@@ -292,6 +373,24 @@ impl SpanMinus<Duration> for Instant {
             Some(earlier) => earlier,
             None => panic!("an instant is before the clock's start: {other:?} before it"),
         }
+    }
+}
+
+/// On `wasm32-unknown`, `HostInstant`'s own `plus`, written in Nikaia.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl SpanPlus<Duration> for Instant {
+    type Output = Instant;
+    fn plus(self, other: Duration) -> Instant {
+        HostInstant::plus(&self, other)
+    }
+}
+
+/// On `wasm32-unknown`, `HostInstant`'s own `minus`, written in Nikaia.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl SpanMinus<Duration> for Instant {
+    type Output = Instant;
+    fn minus(self, other: Duration) -> Instant {
+        HostInstant::minus(&self, other)
     }
 }
 
@@ -331,6 +430,12 @@ pub async fn sleep(span: Duration) {
     if span.is_zero() {
         return;
     }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return HostSleeping {
+        until: host_monotonic() + span.as_secs_f64() * 1000.0,
+    }
+    .await;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     Sleeping {
         until: std::time::Instant::now() + span,
     }
@@ -370,6 +475,30 @@ impl std::future::Future for Sleeping {
             return std::task::Poll::Ready(());
         }
         crate::rt::timer::wake_at(self.until);
+        std::task::Poll::Pending
+    }
+}
+
+/// [`Sleeping`] on `wasm32-unknown` (#4292): the target has no `Instant`, so
+/// the deadline is a reading of the host's monotonic clock in milliseconds,
+/// and `rt::hosted` asks the host for a timer to it (`env.nikaia_timer`).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+struct HostSleeping {
+    until: f64,
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl std::future::Future for HostSleeping {
+    type Output = ();
+
+    fn poll(
+        self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        if host_monotonic() >= self.until {
+            return std::task::Poll::Ready(());
+        }
+        crate::rt::timer::wake_at_host(self.until);
         std::task::Poll::Pending
     }
 }

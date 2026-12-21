@@ -434,14 +434,27 @@ grammar ParserGrammar {
 	// D1); the colon is consumed so the arm reaches further than the bare
 	// one and its sentence wins.
 	rule receiver -> Receiver =
-		KW_REF KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
-		| KW_REF KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
-		| KW_MUT KW_SELF -> { Receiver { is_ref: true, is_mut: true, is_keep: false } }
-		| KW_KEEP KW_SELF -> { Receiver { is_ref: false, is_mut: false, is_keep: true } }
+		KW_REF KW_MUT KW_SELF -> {
+			Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false }
+		}
+		| KW_REF KW_SELF -> {
+			Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false }
+		}
+		| KW_MUT KW_SELF -> {
+			Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false }
+		}
+		| KW_KEEP KW_SELF -> {
+			Receiver { is_ref: false, is_mut: false, is_keep: true, maybe_comptime: false }
+		}
+		| KW_COMPTIME "?" KW_SELF -> {
+			Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: true }
+		}
 		| KW_SELF ":" fail(
 			"A parameter can't be called `self`. `self` is the value a method is called on, written `self`, `ref self` or `ref mut self`, without a type."
-		) -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
-		| KW_SELF -> { Receiver { is_ref: true, is_mut: false, is_keep: false } }
+		) -> { Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false } }
+		| KW_SELF -> {
+			Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false }
+		}
 
 	// **`p: text::Pos from a`** (ADR-text-positions-v3 D10): `from` is no
 	// reserved word, and means the source only after a parameter's type.

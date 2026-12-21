@@ -314,13 +314,9 @@ impl CheckComparable {
 		if COMPARE_PLAIN.contains(name) {
 			return true
 		}
-		// A struct or enum the program declares under a container's name
-		// (`struct Seen`) is asked by its fields, not as the container.
-		if COMPARE_CONTAINERS.contains(name)
-			&& !self.structs.contains_key(name)
-			&& !self.enums.contains_key(name) {
-				return self.all_of(args, how, seen)
-			}
+		if self.container(name, args) {
+			return self.all_of(args, how, seen)
+		}
 		// Keyed by the whole type: `Spanned[Stmt]` and `Spanned[Item]` are two
 		// questions (ADR-294).
 		let mut key = name.clone()
@@ -477,11 +473,33 @@ impl CheckComparable {
 		}
 	}
 
+	/// **Whether `name[args]` is the container, not a type of the program**:
+	/// a struct or enum the program declares under a container's name
+	/// (`struct Seen`) is asked by its fields, and the container keeps its
+	/// name where its arguments do not fit what the program declares: std's
+	/// `Seen[i64]`, which `SharedMut.get()` hands back, beside a program's
+	/// own `struct Seen` (#3712).
+	fn container(ref self, name: ref String, args: ref Vec[Ty]) -> bool {
+		if !COMPARE_CONTAINERS.contains(name) {
+			return false
+		}
+		if !self.structs.contains_key(name) && !self.enums.contains_key(name) {
+			return true
+		}
+		let mut declared = 0
+		let params = self.parameters.get(name)
+		if params != null {
+			let names = params ?? return true
+			declared = names.len()
+		}
+		return declared != args.len()
+	}
+
 	fn hash_parts_named(ref self, name: ref String, args: ref Vec[Ty]) -> Vec[Ty] {
 		if COMPARE_UNORDERED.contains(name) || name == "f32" || name == "f64" {
 			return []
 		}
-		if COMPARE_CONTAINERS.contains(name) {
+		if self.container(name, args) {
 			return args.clone()
 		}
 		if self.implements("Hash", name) || self.implements("Eq", name) {

@@ -1,0 +1,10 @@
+== build: exit 0
+warning[NK1316]: `self.counts[at]` would be proved in bounds by a rule over `Shelf.counts`, `Shelf.names`, but another package may write them, as `pub` fields of a `pub` type.
+opened walks: shelf.nika
+rule phases in the book: opened-found opened-proven
+== build again: exit 0
+warning[NK1316]: `self.counts[at]` would be proved in bounds by a rule over `Shelf.counts`, `Shelf.names`, but another package may write them, as `pub` fields of a `pub` type.
+opened walks: none
+== check --bounds: exit 0
+warning[NK1316]: `self.counts[at]` would be proved in bounds by a rule over `Shelf.counts`, `Shelf.names`, but another package may write them, as `pub` fields of a `pub` type.
+opened walks: shelf.nika

@@ -55,6 +55,9 @@ pub mod config;
 /// The executor (ADR-055 D3): what drives a program that can pause.
 pub mod exec;
 pub mod exit;
+/// The executor on `wasm32-unknown`, driven from the host's event loop (#4292).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub mod hosted;
 pub mod library;
 pub mod pool;
 pub mod timer;
@@ -251,7 +254,11 @@ pub(crate) fn ring_the_bell() {
 /// the process has one runtime either way.
 pub fn start(user_code: UserCode) -> Started {
     // No generated `main` chose the parts (a C library's `init`, a test
-    // harness): every part, fail closed (ADR-threads-v3 D9).
+    // harness): every part, fail closed (ADR-threads-v3 D9). A module for
+    // wasm32-unknown-unknown has no thread and no clock to wait on: its
+    // entry points touch only memory, so every operation is answered on the
+    // calling thread (ADR-284 D36).
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     install_io();
     install_admission();
     if user_code == UserCode::Concurrent {
@@ -1054,6 +1061,10 @@ pub mod io {
         /// `None` once it has been taken, which is what makes polling it twice
         /// an error rather than a second answer.
         Done(Option<Result<Vec<u8>>>),
+        /// Asked of the host, on `wasm32-unknown`: its id in
+        /// [`super::hosted`]'s table, answered by the `.js` (#4338).
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        Host(i32),
     }
 
     impl Drop for InFlight {
@@ -1069,6 +1080,10 @@ pub mod io {
         /// The buffer is *not* freed here, and that is the soundness rule
         /// rather than an omission.
         fn drop(&mut self) {
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            if let InFlight::Host(id) = self {
+                super::hosted::forget(*id);
+            }
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             if let InFlight::Ring(slot) = self {
                 let slot = *slot;
@@ -1239,6 +1254,7 @@ pub mod io {
     /// closing it and opening the path again leaves a FIFO without a reader
     /// for a moment - long enough for a writer to come, write, close and take
     /// its bytes with it.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
         off_the_io_thread();
         // **ADR-263 D1**: on an idle runtime a regular file is read here.
@@ -1295,6 +1311,50 @@ pub mod io {
         }
     }
 
+    /// **On `wasm32-unknown` the host reads** (#4338): the name checked
+    /// against its root here, then asked of the `.js` through `env.nikaia_io`;
+    /// `bytes`, a buffer to read into elsewhere, is not needed.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
+        drop(bytes);
+        hosted(named, host_io::READ, &[], 0)
+    }
+
+    /// **On `wasm32-unknown` the host writes** (#4338), as `begin_read_with`
+    /// reads there: `append` and `create` go to the `.js` as flags.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn begin_write<'a>(
+        named: impl Into<Named<'a>>,
+        bytes: &[u8],
+        append: bool,
+        create: bool,
+    ) -> InFlight {
+        let flags = match append {
+            true => host_io::APPEND,
+            false => 0,
+        } | match create {
+            true => host_io::CREATE,
+            false => 0,
+        };
+        hosted(named.into(), host_io::WRITE, bytes, flags)
+    }
+
+    /// **A read or a write asked of the host**: the name checked against its
+    /// root by component ([`Named::hosted`]), which is `Outside` before
+    /// anything is asked; the root's depth rides in `flags` from bit 8, so
+    /// the `.js` makes the root's directories on a write and no others.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn hosted(named: Named<'_>, kind: i32, data: &[u8], flags: i32) -> InFlight {
+        match named.hosted() {
+            Ok((path, depth)) => {
+                let flags = flags | (depth.min(0x7f_ffff) as i32) << 8;
+                InFlight::Host(super::hosted::submit(kind, &path, data, flags))
+            }
+            Err(e) => InFlight::Done(Some(Err(e))),
+        }
+    }
+
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     /// Start writing `bytes` to `path`, and hand back the operation.
     ///
     /// **On the fallback this is not in flight at all**, and that is D3's own
@@ -1349,6 +1409,13 @@ pub mod io {
     /// the two cannot be missed.
     pub fn poll(operation: &mut InFlight) -> Option<Result<Vec<u8>>> {
         match operation {
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            InFlight::Host(id) => {
+                let done = super::hosted::taken(*id)?;
+                // Taken, so `Drop` has nothing left to forget.
+                *operation = InFlight::Done(None);
+                Some(done)
+            }
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             InFlight::Ring(slot) => {
                 let slot = *slot;
@@ -1693,12 +1760,19 @@ pub mod io {
     ///
     /// The same shape as [`stdin_whole`] with a size on it: a stream a program
     /// walks a line at a time is read a buffer at a time, and the line endings
-    /// are found by the caller.
-    pub fn stdin_chunk(want: usize) -> Replied<Vec<u8>> {
+    /// are found by the caller. The read goes into `into` at `at`, a buffer
+    /// the caller reuses: it comes back with the answer, its length as it was
+    /// or grown to `at + want`, and only what it grew by was zeroed (#4143).
+    pub fn stdin_at(into: Vec<u8>, at: usize, want: usize) -> Replied<(Vec<u8>, usize)> {
         off_the_io_thread();
         let runtime = handle();
         let (reply, answer) = std::sync::mpsc::channel();
-        let queued = runtime.workers.send(worker::Op::StdinChunk { want, reply });
+        let queued = runtime.workers.send(worker::Op::StdinAt {
+            into,
+            at,
+            want,
+            reply,
+        });
         Replied {
             answer: match queued {
                 true => Ok(answer),
@@ -1708,7 +1782,7 @@ pub mod io {
     }
 
     /// **The next chunk of standard input, read into `into`**, as something
-    /// that can be awaited (ADR-stream-buffers-v1 D1, D5): [`stdin_chunk`]
+    /// that can be awaited (ADR-stream-buffers-v1 D1, D5): [`stdin_at`]
     /// with the buffer the caller reuses and a reply channel it keeps, so a
     /// read allocates neither. The answer is the buffer, grown by what came,
     /// and how many bytes that was; zero is the end of the stream.

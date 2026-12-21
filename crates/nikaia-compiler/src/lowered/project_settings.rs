@@ -42,6 +42,7 @@ pub struct ProjectWords {
     pub bind_features: Option<Vec<String>>,
     pub cpu: Option<String>,
     pub kani: bool,
+    pub release: bool,
 }
 
 pub fn refuted_claims(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
@@ -139,13 +140,25 @@ pub fn artifact(word: String) -> Result<String, nikaia_std::error::Thrown<Projec
 }
 
 pub fn cpu_config(words: &ProjectWords, target: &Target) -> Vec<String> {
+    let mut flags: Vec<String> = target_rustflags(target.triple());
     match match words.cpu.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } {
-        Some(ref level) => vec![format!("target.\"{}\".rustflags=[\"-C\", \"target-cpu={}\"]", target.triple(), level)],
-        None => vec![],
+        Some(ref level) => {
+            flags.push(String::from("-C"));
+            flags.push(format!("target-cpu={}", level));
+        },
+        None => { },
     }
+    if flags.is_empty() { return vec![]; }
+    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match flags.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |flag| { format!("\"{}\"", nikaia_std::block::Text::from(flag.replace("\"", "\\\""))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    vec![format!("target.\"{}\".rustflags=[{}]", target.triple(), nikaia_std::block::Text::from(quoted.join(", ")))]
+}
+
+pub fn target_rustflags(triple: &str) -> Vec<String> {
+    if triple == Target::Wasm32Unknown.triple() { return vec![String::from("--cfg"), String::from("getrandom_backend=\"custom\"")]; }
+    vec![]
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -188,7 +201,9 @@ pub fn panic_strategy(target: &Target) -> String {
     }
 }
 
-pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -> Option<String> {
+pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -> Option<String> { encoded_with(encoded, plain, vec![String::from("-C"), format!("target-cpu={}", cpu)]) }
+
+pub fn encoded_with(encoded: Option<&str>, plain: Option<&str>, extra: Vec<String>) -> Option<String> {
     let mut flags: Vec<String> = match match encoded {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
@@ -202,8 +217,7 @@ pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -
             None => return None,
         },
     };
-    flags.push(String::from("-C"));
-    flags.push(format!("target-cpu={}", cpu));
+    flags.extend(extra);
     Some(nikaia_std::block::Text::from(flags.join("\u{1f}")))
 }
 
@@ -256,7 +270,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false })
+    Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
@@ -332,6 +346,12 @@ pub fn project_settings_unproved_checks(words: &ProjectWords, flag: Option<&str>
     })
 }
 
+pub fn project_settings_of_a_dependency(words: &ProjectWords) -> ProjectWords {
+    let mut changed = words.clone();
+    changed.unproved_checks = String::from("allow");
+    changed
+}
+
 pub fn project_settings_raw_sinks(words: &ProjectWords, flag: Option<&str>) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match match flag {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -404,10 +424,15 @@ pub fn project_settings_cpu_key<H: ProjectSettingsHost>(words: &ProjectWords, tr
 }
 
 pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWords, triple: &str, host: &H) -> Result<Option<String>, std::boxed::Box<dyn std::error::Error>> {
-    if words.cpu.is_none() { return Ok(None); }
-    let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS");
-    let plain = host.env_var("RUSTFLAGS");
-    Ok(encoded_with_cpu((encoded).as_deref(), (plain).as_deref(), &project_settings_cpu_key(words, triple, host)?))
+    #[allow(unused_mut)] let mut extra = target_rustflags(triple);
+    if words.cpu.is_some() {
+        extra.push(String::from("-C"));
+        extra.push(format!("target-cpu={}", project_settings_cpu_key(words, &nikaia_std::block::Text::from(triple.to_string()), host)?));
+    }
+    if extra.is_empty() { return Ok(None); }
+    let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS"); #[allow(unused_mut, clippy::redundant_locals)] let mut extra = extra;
+    let plain = host.env_var("RUSTFLAGS"); #[allow(unused_mut, clippy::redundant_locals)] let mut extra = extra;
+    Ok(encoded_with((encoded).as_deref(), (plain).as_deref(), extra))
 }
 
 pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {

@@ -2201,6 +2201,12 @@ fn check_core_call_on_described[H: CheckHost](
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
 	check_core_a_method_copy(state, world, key, on)
+	// **A method's `comptime`, `comptime?` and `comptime? self` values go to
+	// its copy** (ADR-333 D3, ADR-specialization-1 D1, #4115).
+	if state.comptime_params.contains_key(key) {
+		let on: Expr? = receiver.clone()
+		check_core_value_copies(state, world, host, key, receiver, args, span, on)
+	}
 	// **A walk made with `race:` ends in `map` or `for_each`, directly
 	// after `par_iter`** (ADR-async-v7 D48): any other step is `NK2130`.
 	let raced_end = shape_raced(on)
@@ -2442,10 +2448,12 @@ fn check_core_call_on_described[H: CheckHost](
 	if key == "SharedMut::wait_until" || key == "Locked::wait_until" {
 		state.inside_a_door = false
 	}
-	state.a_call_that_may_pause(
+	state.a_call_that_may_pause_on(
 		written,
 		pauses,
 		contract.sync_claim.is_unpromised() && !walks_a_pausing_step,
+		contract.pauses_here,
+		ledger_level_without_pause(contract) ?? "",
 		span,
 	)
 	state.inside_a_door = own

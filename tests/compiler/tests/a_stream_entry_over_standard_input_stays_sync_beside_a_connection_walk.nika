@@ -20,7 +20,7 @@ grammar Events {
 fn blocking() -> i64 sync throws {
 	let mut n = 0
 	for ev in Events::events(io::Stream::stdin()) {
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	return n
 }
@@ -29,7 +29,7 @@ fn awaited(conn: net::Connection) -> i64 throws {
 	let mut s = net::Stream::of(conn)
 	let mut n = 0
 	for ev in Events::events(s) {
-		n += ev.word.len()
+		n += ev.word.bytes.len()
 	}
 	return n
 }

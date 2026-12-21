@@ -1,0 +1,24 @@
+// The generated `fn main` is written from the entry file only (ADR-303 D4),
+// whichever file the build emits first (#4160): a program whose entry uses a
+// function of a second, larger file of its package runs, and prints once.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
+    fs::write("src/main.nika", tmp, "fn main() throws {\n    println(f\"from main: {greeting()} {twice(2)}\")\n}\n")
+    fs::write("src/more.nika", tmp, "pub fn greeting() -> String { return \"hello\" }\npub fn twice(n: i64) -> i64 { return n * 2 }\npub fn thrice(n: i64) -> i64 { return n * 3 }\npub struct Pair { pub a: i64, pub b: i64 }\n")
+    let out = process::run(nikaia, ["run"]; dir: tmp.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+    println(f"exit {out.code}")
+    print(out.stdout)
+}

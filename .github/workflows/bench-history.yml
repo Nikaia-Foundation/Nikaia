@@ -39,6 +39,12 @@ name: bench-history
 # `g++ --version` and the row count. A failed 1BRC count leaves the other
 # rows in.
 #
+# Then `benches/vcf/vcf.nika -- --tsv` counts nikaia-vcf against the same
+# algorithm in Rust and `bcftools stats` 1.16 (#4145), on 100 000 records of
+# its fixed generator; bcftools is cloned and built on the runner, and where
+# that fails the other two are counted. A failed VCF count leaves the other
+# rows in.
+#
 # Then `scripts/solver.nika -- compare --instructions --tsv --files
 # tests/solver/sample` counts our solver against z3 and cvc5 on the 50-file
 # sample (#3293): per SMT-LIB logic the median instructions over the files
@@ -209,6 +215,18 @@ jobs:
           grep -qP '^brc\t16\tfast\.nika\t' target/bench-history/brc.tsv
           { echo "$key"; grep -vP '^brc\t[^\t]*\t[^\t]*\.nika\t' target/bench-history/brc.tsv; } > "$H/rust-brc.tsv"
           cat target/bench-history/brc.tsv >> target/bench-history/run.tsv
+
+      - name: Count the VCF reader
+        continue-on-error: true
+        run: |
+          set -eu
+          status=0
+          NIKAIA="$PWD/target/fast/nikaia" target/fast/nikaia run benches/vcf/vcf.nika -- --tsv \
+            > target/bench-history/vcf.tsv || status=$?
+          cat target/bench-history/vcf.tsv
+          [ "$status" = 0 ]
+          grep -qP '^vcf\tstats\tnikaia\t' target/bench-history/vcf.tsv
+          cat target/bench-history/vcf.tsv >> target/bench-history/run.tsv
 
       - name: Install z3 ${{ env.Z3_VERSION }} and cvc5 ${{ env.CVC5_VERSION }}
         continue-on-error: true

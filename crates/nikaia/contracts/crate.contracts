@@ -1,0 +1,129 @@
+# **The Rust of `crates/nikaia` its own Nikaia calls** (ADR-294 D23,
+# ADR-rust-boundary-1 D25): each entry names an item by its path from the
+# crate root, reviewed against the Rust like code. Its entries are
+# `pub = false` (D26): no program sees them.
+version = 2
+toolchain = "described"
+inference = "described"
+
+# What the parser hands back: the tree, its interner and the tiers' refusals.
+[type."parser::Parsed"]
+pub = false
+
+# A failure of the Rust left in the crate, already rendered for the reader.
+[type."anyhow::Error"]
+pub = false
+
+# A source parsed and its text tiers refined (`parser/mod.rs`).
+[fn."parser::parse_to_ast"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["anyhow::Error"]
+signature = "(input: ref String) -> parser::Parsed"
+
+# **The build cache, `orchestrator::cache`** (#4181 m6): a crate of its own
+# that `crates/nikaia` links, reached from its Nikaia by the crate's name,
+# reviewed against `crates/orchestrator/src/cache.rs`.
+
+# The user cache's directory: `NIKAIA_CACHE_DIR`, else `XDG_CACHE_HOME`'s or
+# `HOME`'s `nikaia` directory, else one under the system's temporary directory.
+[type."orchestrator::cache::Layout"]
+pub = false
+
+[fn."orchestrator::cache::Layout::user_cache_dir"]
+pub = false
+panics = false
+sync = true
+touches = ["env read"]
+throws = []
+signature = "() -> fs::Path"
+
+# The directory below the user cache that Cargo and rustc start in; made
+# when missing, a failure to make it ignored.
+[fn."orchestrator::cache::Layout::where_tools_start"]
+pub = false
+panics = false
+sync = true
+touches = ["env read", "file write"]
+throws = []
+signature = "() -> fs::Path"
+
+# The bound `NIKAIA_CACHE_LIMIT` sets, and a warning where it is no size
+# (the default bound then).
+[fn."orchestrator::cache::limit"]
+pub = false
+panics = false
+sync = true
+touches = ["env read"]
+throws = []
+signature = "() -> (u64, String?)"
+
+# `8G`, `500M`, `1024`: a size in bytes, `null` where the text is none.
+[fn."orchestrator::cache::parse_size"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(text: String) -> u64?"
+
+# A size as a person reads it: `1.5 GiB`, `312 MiB`, `12 B`.
+[fn."orchestrator::cache::show_size"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(bytes: u64) -> String"
+
+# The SHA-256 of `bytes`, as 64 lower-case hex digits.
+[fn."orchestrator::cache::sha256_hex"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(bytes: ref Array[u8]) -> String"
+
+# What one `prune` pass did: each entry removed with its size, the least
+# recently used first, and what the entries left come to.
+[type."orchestrator::cache::Pruned"]
+pub = false
+fields = ["pub removed: Vec[(fs::Path, u64)]", "pub size: u64"]
+
+# Removes the entries below `root` used longest ago until the cache is within
+# `limit` (`0` is no limit); a failure is never the caller's (ADR-021 D12).
+[fn."orchestrator::cache::prune"]
+pub = false
+sync = true
+touches = ["file(root) write"]
+throws = []
+signature = "(root: ref fs::Path, limit: u64) -> orchestrator::cache::Pruned"
+
+# Stamps the cache entry `entry` as used now and holds its lock shared until
+# the process ends.
+[fn."orchestrator::cache::use_entry"]
+pub = false
+sync = true
+touches = ["file(entry) write"]
+throws = []
+signature = "(entry: ref fs::Path)"
+
+# Says that the cache directory `dir` is in use now.
+[fn."orchestrator::cache::touch"]
+pub = false
+panics = false
+sync = true
+touches = ["file(dir) write"]
+throws = []
+signature = "(dir: ref fs::Path)"
+
+# Prunes the user cache to its limit once this process added an entry.
+[fn."orchestrator::cache::settle"]
+pub = false
+sync = true
+touches = ["env read", "file write"]
+throws = []
+signature = "()"

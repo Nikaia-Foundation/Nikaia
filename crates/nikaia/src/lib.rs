@@ -10,6 +10,15 @@
 // (`parser/mod.rs`); the depth is finite (512 builds), so this is a limit, not
 // a cycle: release and `fast` build at 256 too.
 #![recursion_limit = "512"]
+// **What the lowered files below may write** (ADR-294 D23): the lints the
+// emitter's shapes draw, allowed for the whole crate as the compiler crate
+// allows them.
+#![allow(
+    clippy::manual_ok_err,
+    clippy::needless_borrow,
+    clippy::redundant_closure,
+    clippy::unnecessary_unwrap
+)]
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -52,11 +61,17 @@ pub mod types;
 pub mod view_changes;
 pub mod views;
 
+// **The crate's own Nikaia** (ADR-294 D23): what `lower-std` writes from
+// `src/*.nika`, calling the Rust beside it plainly (ADR-rust-boundary-1 D24).
+// A lint in a lowered file is allowed at the crate's top, as in the
+// compiler crate's `lib.rs`, not fixed in the file.
+include!("lowered.rs");
+
 /// **This compiler's identity for its caches** (ADR-021 D3, #801, #1610):
 /// the fingerprint `build.rs` takes of the sources it can read safely (the
 /// compiler's Rust, the `.nika` files, the ledgers, rustc, `Cargo.lock`)
-/// together with the digest `lower-std` wrote into the lowered set this
-/// binary was compiled from (`LOWERED_DIGEST`). The lowered files are not
+/// together with the digests `lower-std` wrote into the lowered sets this
+/// binary was compiled from (the compiler's and this crate's `LOWERED_DIGEST`). The lowered files are not
 /// read by `build.rs`: in a shared checkout they can change between its run
 /// and nikaia-std's compile, and the binary would be named after code it does
 /// not hold.
@@ -65,9 +80,10 @@ pub fn compiler_identity() -> &'static str {
     IDENTITY.get_or_init(|| {
         orchestrator::cache::sha256_hex(
             format!(
-                "{}\n{}",
+                "{}\n{}\n{}",
                 env!("NIKAIA_COMPILER"),
-                nikaia_compiler::LOWERED_DIGEST
+                nikaia_compiler::LOWERED_DIGEST,
+                LOWERED_DIGEST
             )
             .as_bytes(),
         )

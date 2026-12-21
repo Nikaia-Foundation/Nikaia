@@ -196,22 +196,43 @@ fn check_core_comptime_items(evaluated: ref BuildValue?) -> Vec[BuildValue] {
 	}
 }
 
-/// The element of an `Array` written with no length, where `want` is one.
-fn check_core_comptime_unsized_array(want: ref Ty) -> String? {
-	match want {
-		Ty::Named { name, args, .. } => {
-			if name == "Array" && args.len() == 1 {
-				return args[0].text()
+/// **A declared `comptime` type in its view form** (ADR-views-v5 D11, D15,
+/// #3719): text the build fixed is a view of it, and an `Array[T]` with no
+/// length a view of a run, wherever they stand in a list, a table or a pair,
+/// with no `ref` written. A `T?` is left as written: it arrives as its `T`
+/// does (`check_core_comptime_arrives`, #1087). A type the build cannot fix
+/// is left as written, for `NK1167` to name.
+fn check_core_comptime_viewed(declared: ref Ty) -> Ty {
+	return match declared {
+		Ty::Named { name, args, view } => if view {
+			declared.clone()
+		} else if name == TEXT && args.len() == 0 {
+			Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+		} else if name == ARRAY && args.len() == 1 {
+			Ty::Pointed { item: check_core_comptime_viewed(args[0]), slice: true, mutable: false }
+		} else if (name == ARRAY || name == "Fixed") && args.len() == 2 {
+			Ty::Named {
+				name: name.clone(),
+				args: [check_core_comptime_viewed(args[0]), check_core_comptime_viewed(args[1])],
+				view: false,
 			}
+		} else {
+			declared.clone()
 		},
-		else => {},
+		Ty::Tuple(parts) => {
+			let mut viewed: Vec[Ty] = []
+			for part in parts {
+				viewed.push(check_core_comptime_viewed(part))
+			}
+			Ty::Tuple(viewed)
+		},
+		else => declared.clone(),
 	}
-	return null
 }
 
 /// **What a declared `comptime` that does not cross as it is gets told**
-/// (ADR-311 D1, D2): a field that owns memory, a growable value, an `Array`
-/// with no length, or the ordinary mismatch.
+/// (ADR-311 D1, D2): a field that owns memory, a growable value, or the
+/// ordinary mismatch.
 fn check_core_comptime_other(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -233,22 +254,6 @@ fn check_core_comptime_other(
 		let computed = evaluated ?? return
 		state.a_constant_that_owns_memory(bound, want, computed, "a `comptime`", span)
 		return
-	}
-	if shape == 4 && !is_growable(want) {
-		let unsized = check_core_comptime_unsized_array(want)
-		if unsized != null {
-			let element = unsized ?? return
-			let items = check_core_comptime_items(evaluated)
-			let notes: Vec[String] = ["An `Array` built into the program carries its length in its type."]
-			state.findings.push(check_refusal(
-				"NK1166",
-				span,
-				f"`{bound}` is an `Array[{element}]` with no length, which a `comptime` needs.",
-				notes,
-				f"Declare it as `Array[{element}, {items.len()}]`: the build computed {counted(items.len() as i64, "element")}.",
-			))
-			return
-		}
 	}
 	// **A value where its `T?` is declared** is the value present: it arrives
 	// as what the `T?` arrives as (Part II 10.2, #1087).
@@ -459,7 +464,7 @@ fn check_core_comptime_binding[H: CheckHost](
 	let mut want: Ty? = null
 	if ty != null {
 		let written = ty ?? return Ty::Unknown
-		want = check_walked_declared(state, world, written, span)
+		want = check_core_comptime_viewed(check_walked_declared(state, world, written, span))
 	}
 
 	// What the emitter writes, spelled in the language below: before the type
@@ -470,7 +475,12 @@ fn check_core_comptime_binding[H: CheckHost](
 	// that knows no field yet leaves it to the turns.
 	let turn: CheckUnrolling? = state.flow.unrolling?.clone()
 	let reads_a_field = check_core_comptime_reads_a_field(state, world, value)
+	// **A `comptime` that reads a `comptime` parameter** (ADR-333 D3, #4105)
+	// is worked out once per copy, with the value the copy binds it to; the
+	// walk of the function as written knows no value yet and leaves it to the
+	// copies, as the generic walk leaves a field to the turns.
 	let waits_for_a_turn = reads_a_field && turn == null
+		|| check_core_comptime_waits_for_a_copy(state, world, value)
 	let mut read: Expr = value.clone()
 	let mut at_turn: String? = null
 	let mut marked = false
@@ -661,8 +671,13 @@ fn check_core_comptime_binding[H: CheckHost](
 	if below != null && written != null && !said_a_part {
 		let spelled = below ?? return Ty::Unknown
 		let text = written ?? return Ty::Unknown
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
 		if at_turn != null {
 			state.facts.turn_comptime_values.insert(at_turn ?? "", (spelled, text))
+		} else if copy != null {
+			// **Once per copy** (#4105): the copies of one body differ here.
+			let suffix = (copy?.suffix ?? "").clone()
+			state.facts.turn_comptime_values.insert(f"{span.start}:{suffix}", (spelled, text))
 		} else {
 			state.facts.comptime_values.insert(span.start as i64, (spelled, text))
 		}
@@ -799,6 +814,50 @@ fn check_core_a_block_over_a_grammar[H: CheckHost](
 	return signature.result?.clone() ?? Ty::Unknown
 }
 
+/// **Whether a `comptime`'s value waits for the copies** (ADR-333 D3, #4105):
+/// in a function with a `comptime` parameter, it reads that parameter, or a
+/// `comptime` that waits itself, and no copy has bound it to a value yet. A
+/// `comptime?` parameter is a run-time value in the function as written
+/// (ADR-specialization-1 D3), so a read of it does not wait.
+fn check_core_comptime_waits_for_a_copy(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let current: String = state.current?.clone() ?? return false
+	let mut comptimes: Vec[String] = []
+	for param in check_core_comptime_fn_args(world, current) {
+		if param.is_comptime && !param.maybe_comptime {
+			comptimes.push(world.here.text(param.name).clone())
+		}
+	}
+	if comptimes.is_empty() {
+		return false
+	}
+	for read in check_visit_preorder(value) {
+		match read {
+			Expr::Variable(read_name, _) => {
+				let name = world.words.resolve(read_name)
+				let local = state.binding(name) ?? continue
+				if local.built != null {
+					continue
+				}
+				let held = local.without_mut ?? continue
+				let waits = match held.kind {
+					CheckKind::Parameter => comptimes.contains(name),
+					CheckKind::Comptime => true,
+					else => false,
+				}
+				if waits {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
 /// Whether a type is a `T?`.
 fn check_core_comptime_nullable(ty: ref Ty) -> bool {
 	return match ty {
@@ -820,11 +879,21 @@ fn check_core_value_copies[H: CheckHost](
 	func: ref Expr,
 	args: ref Vec[Expr],
 	span: ref Span,
+	receiver: ref Expr?,
 ) sync {
-	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? return
+	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? []
 	let params: Vec[FnArg] = check_core_comptime_fn_args(world, name)
 	let mut values: Vec[(String, String, String)] = []
+	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
 	let mut whole = true
+	// **A `comptime? self` on a build-time receiver** (ADR-specialization-1
+	// D1, #4115) is one more value of the copy, named `self`.
+	if receiver != null {
+		let on = receiver ?? return
+		if check_core_receiver_maybe(world, name) && check_core_known_by_rule(state, world, on) {
+			check_core_receiver_value(state, world, host, on, span, values, built)
+		}
+	}
 	for slot in slots {
 		if slot >= args.len() as i64 || slot >= params.len() as i64 {
 			whole = false
@@ -848,6 +917,10 @@ fn check_core_value_copies[H: CheckHost](
 		let maybe_read: String? = check_core_a_maybe_comptime_read(state, world, args[slot])
 		// **The argument is read as a `comptime` of its own frame**: the
 		// parameter's name is no local of the caller after the call.
+		// The value is the argument's, read once: inside a copy too, where
+		// a `comptime` of the body is kept once per copy (#4105).
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		state.flow.value_copy = null
 		state.scope.push([])
 		check_core_comptime_binding(
 			state,
@@ -859,7 +932,10 @@ fn check_core_value_copies[H: CheckHost](
 			bounds,
 			at,
 		)
+		// **What the parameter came to** (#4105), for the walk of the copy.
+		let came_to: BuildValue? = state.binding(parameter)?.built?.clone()
 		state.scope.pop()
+		state.flow.value_copy = copy
 		let value = state.facts.comptime_values.remove(key)
 		if outer != null {
 			let kept = outer ?? return
@@ -875,6 +951,11 @@ fn check_core_value_copies[H: CheckHost](
 			state.findings.truncate(from)
 			let (below, written) = value ?? continue
 			values.push((parameter.clone(), below, written))
+			// **What it came to, for the walk of the copy** (#4115): a
+			// call there hands it on as known (ADR-specialization-1 D1).
+			if came_to != null {
+				built.insert(parameter.clone(), came_to ?? continue)
+			}
 			continue
 		}
 		let mut kept: Vec[CheckFinding] = []
@@ -916,27 +997,120 @@ fn check_core_value_copies[H: CheckHost](
 		}
 		let (below, written) = value ?? continue
 		values.push((parameter.clone(), below, written))
+		if came_to != null {
+			built.insert(parameter.clone(), came_to ?? continue)
+		}
 	}
 	// **No build-time value for any**: the function as written
 	// (ADR-specialization-1 D1).
 	if !whole || values.len() == 0 {
 		return
 	}
-	// **One copy per value** (ADR-333 D3): a call with the values of an
-	// earlier one goes to its copy.
+	check_core_record_copy(state, name, node_key(func), values, built)
+}
+
+/// **The copy a call goes to** (ADR-333 D3): one copy per distinct set of
+/// values, a call with the values of an earlier one goes to its copy. `at`
+/// is the node the emitter writes the call's name at.
+fn check_core_record_copy(
+	mut state: CheckState,
+	name: ref String,
+	at: i64,
+	values: Vec[(String, String, String)],
+	built: collections::BTreeMap[String, BuildValue],
+) sync {
 	let mut count: i64 = 0
+	let mut found: String? = null
 	for ((function, suffix), made) in state.facts.value_copies {
 		if function == name {
 			if made == values {
-				state.facts.value_copy_calls.insert(node_key(func), suffix.clone())
-				return
+				found = suffix.clone()
+				break
 			}
 			count += 1
 		}
 	}
-	let suffix = f"__comptime_{count}"
-	state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
-	state.facts.value_copy_calls.insert(node_key(func), suffix)
+	let mut suffix = f"__comptime_{count}"
+	if found != null {
+		suffix = found ?? ""
+	} else {
+		state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
+		state.facts.value_copy_built.insert((name.clone(), suffix.clone()), built)
+	}
+	// **A call inside a copy goes to the copy for its own values** (#4105):
+	// the copies of one body may call different ones.
+	let caller: CheckValueCopy? = state.flow.value_copy?.clone()
+	if caller != null {
+		let within = (caller?.suffix ?? "").clone()
+		state.facts.value_copy_calls_in.insert(f"{at}:{within}", suffix)
+	} else {
+		state.facts.value_copy_calls.insert(at, suffix)
+	}
+}
+
+/// **The value of a `comptime? self`** (ADR-specialization-1 D1, #4115),
+/// read as a `comptime` of its own frame, as an argument of a `comptime?`
+/// parameter is: one the build can't compute or hold goes to the method as
+/// written, and nothing is said.
+fn check_core_receiver_value[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Expr,
+	span: ref Span,
+	mut values: Vec[(String, String, String)],
+	mut built: collections::BTreeMap[String, BuildValue],
+) sync {
+	let at = check_span_at(world, receiver, span)
+	let start = at.start as i64
+	let outer = state.facts.comptime_values.remove(start)
+	let from = state.findings.len()
+	let bounds: Vec[ConfigArg] = []
+	let want: Type? = null
+	let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = null
+	state.scope.push([])
+	check_core_comptime_binding(state, world, host, host.intern("self"), want, receiver, bounds, at)
+	let came_to: BuildValue? = state.binding("self")?.built?.clone()
+	state.scope.pop()
+	state.flow.value_copy = copy
+	state.findings.truncate(from)
+	let value = state.facts.comptime_values.remove(start)
+	if outer != null {
+		let kept = outer ?? return
+		state.facts.comptime_values.insert(start, kept)
+	}
+	let (below, written) = value ?? return
+	values.push(("self", below, written))
+	if came_to != null {
+		built.insert("self", came_to ?? return)
+	}
+}
+
+/// Whether `key` (`Type::method`) names a method of this file with a
+/// `comptime? self`.
+fn check_core_receiver_maybe(world: ref CheckWorld, key: ref String) -> bool {
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, receiver, .. } => {
+							let called = written ?? continue
+							let lent = receiver ?? continue
+							if lent.maybe_comptime && f"{owner}::{world.here.text(called)}" == key {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// The parameters of the function of this file called `name`.
@@ -947,6 +1121,21 @@ fn check_core_comptime_fn_args(world: ref CheckWorld, name: ref String) -> Vec[F
 				let called = written ?? continue
 				if world.here.text(called) == name {
 					return args.clone()
+				}
+			},
+			// A method's, keyed `Type::method` (#4115).
+			Item::Impl { target, methods, trait_name: null, .. } => {
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, args, .. } => {
+							let called = written ?? continue
+							if f"{owner}::{world.here.text(called)}" == name {
+								return args.clone()
+							}
+						},
+						else => {},
+					}
 				}
 			},
 			else => {},
@@ -1018,6 +1207,11 @@ fn check_core_a_comptime_named(
 	let local: CheckLocal? = state.binding(written)
 	if local != null {
 		let held = local ?? return false
+		// **A `comptime` or `comptime?` parameter inside its copy** is
+		// known (ADR-specialization-1 D1): the copy binds it to its value.
+		if held.built != null {
+			return true
+		}
 		let kept = held.without_mut ?? return false
 		return match kept.kind {
 			CheckKind::Comptime => true,
@@ -1062,6 +1256,10 @@ fn check_core_a_maybe_comptime_read(
 				let written = world.words.resolve(read_name).clone()
 				if marked.contains(written) {
 					let held: CheckLocal = state.binding(written) ?? continue
+					// Inside its copy it is its value (#4115).
+					if held.built != null {
+						continue
+					}
 					let kept = held.without_mut ?? continue
 					match kept.kind {
 						CheckKind::Parameter => return written,

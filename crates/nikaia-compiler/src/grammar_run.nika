@@ -67,9 +67,11 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 		throw CheckWall::Unwritable { dir: at.display() }
 	}
 	let manifest_path = dir.join("Cargo.toml")
+	let manifest = host.manifest(key, program)
+	let held = cr_std_tree_held(dir)
 	grammar_run_write_if_changed(
 		manifest_path,
-		host.manifest(key, program),
+		f"{manifest}{cr_std_tree_profile(held)}",
 		host.unique_beside(manifest_path),
 	) catch {
 		throw CheckWall::Unwritable { dir: at.display() }
@@ -88,6 +90,29 @@ pub fn grammar_run_compile_and_run[H: GrammarRunHost](
 	let target = host.shared_target()
 	let triple = host.build_target()
 	let cargo = env::var("CARGO") ?? "cargo"
+	// **And `std`'s tree as a program's build optimizes it** (ADR-002 D7).
+	let no_config: Vec[String] = []
+	let no_env: Vec[(String, String)] = []
+	let names = cr_std_tree(
+		manifest_path,
+		manifest,
+		triple,
+		cargo,
+		no_config,
+		false,
+		host.where_tools_start().display(),
+		no_env,
+		no_config,
+	)
+	if names != held {
+		grammar_run_write_if_changed(
+			manifest_path,
+			f"{manifest}{cr_std_tree_profile(names)}",
+			host.unique_beside(manifest_path),
+		) catch {
+			throw CheckWall::Unwritable { dir: at.display() }
+		}
+	}
 	let built = process::run(
 		cargo,
 		[

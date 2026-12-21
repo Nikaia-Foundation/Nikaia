@@ -222,6 +222,8 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	// **An element read out of a lent list is a place of it too** (#738):
 	// `return v[0]` out of `v: ref Vec[String]`.
 	let mut element = false
+	// An element of a lent list, or a field of one (#3687).
+	let mut in_an_element = false
 	let mut path: String = ""
 	let mut root: String = ""
 	match value {
@@ -335,6 +337,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 						let over = state.place_path(world, list) ?? return
 						path = f"{over}[…].{world.words.resolve(name)}"
 						root = state.rooted_at(world, list) ?? return
+						in_an_element = true
 					}
 					else => return,
 				}
@@ -395,6 +398,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			path = f"{list}[…]"
 			root = state.rooted_at(world, base) ?? return
 			element = true
+			in_an_element = true
 		}
 		else => return,
 	}
@@ -430,8 +434,14 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			Ty::Named { name, .. } => state.copies_in_the_package.contains(name),
 			else => false,
 		}
+		// **Text of an element handed to a keeper is no view** (#3687, Part
+		// I ownership): `s.push(path[0])` out of `path: ref Vec[String]`
+		// would take the element out of the list. Text a callee only reads
+		// is lent (ADR-text-representation-v2 D5), and a field of a borrowed
+		// `ref H` is `NK2106`'s.
 		let text = match held {
-			Ty::Named { name, .. } => a_type_base(name) == "String" || a_type_base(name) == "str",
+			Ty::Named { name, .. } => (a_type_base(name) == "String" || a_type_base(name) == "str")
+				&& !(in_an_element && keeps),
 			else => false,
 		}
 		if text || ty.is_a_view() || held.is_a_view() || state.copied(world, held) || in_package {
@@ -1122,10 +1132,23 @@ fn check_core_lambda_a_unit(ty: ref Ty) -> bool {
 	}
 }
 
-/// Whether an expression reads a field.
-fn check_core_a_field(value: ref Expr) -> bool {
+/// Whether a value handed back is a part read in place: a field, or an
+/// element of a list (`self.slots[i]`, #3655), whose `T?` lent into a
+/// `ref T?` result is written `.as_ref()`. A map's read is the option of
+/// a view already.
+fn check_core_a_part_read(state: ref CheckState, value: ref Expr) -> bool {
 	return match value {
 		Expr::Field { .. } => true,
+		else => check_core_an_element_read(state, value),
+	}
+}
+
+/// Whether a part read in place is an element (#3655): its lend stays, as
+/// the `&` that cancels the element's `*`, and `.as_ref()` follows the
+/// reference to the element's option.
+fn check_core_an_element_read(state: ref CheckState, value: ref Expr) -> bool {
+	return match value {
+		Expr::Index { base, .. } => !state.facts.map_indices.contains(id_of(base) as i64),
 		else => false,
 	}
 }
@@ -1266,11 +1289,13 @@ fn check_core_returns[H: CheckHost](
 		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
 		// map read is the option of a view already.
 		if lending
-			&& check_core_a_field(given)
+			&& check_core_a_part_read(state, given)
 			&& check_core_a_nullable(found)
 			&& !found.is_a_view()
 			&& check_core_a_nullable(state.expected?.clone() ?? Ty::Unknown) {
-				state.facts.lent_returns.remove(span.start as i64)
+				if !check_core_an_element_read(state, given) {
+					state.facts.lent_returns.remove(span.start as i64)
+				}
 				state.facts.lent_option_results.insert(node_key(given))
 			}
 		if !state.flow.expected_either

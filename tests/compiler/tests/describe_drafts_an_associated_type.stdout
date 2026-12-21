@@ -1,0 +1,37 @@
+--- describe: exit 0
+# The boundary of `shapes`, described before it is called
+# ([ADR-rust-boundary-1](../../docs/specification/adr/adr-rust-boundary-1.md) D2).
+#
+# Written by `nikaia describe shapes` from the crate's `pub` signatures,
+# translated by Part III 15.2's table. **Committed and reviewed like code**,
+# and a hand edit is expected: what a signature cannot say is written
+# fail-closed, and what it says wrongly is caught by the reviewer or by
+# nobody (D5).
+#
+# What the signatures do not say: no `touches` on any entry, which reads as
+# *touches everything*; no `locks`, which is that column's third answer.
+# Neither is something a Rust signature can tell anybody, and reading
+# silence as nothing at all is the polarity ADR-010 D1 forbids.
+#
+# crate: shapes 0.1.0
+version = 4
+
+[fn."shapes::Source::first"]
+pub = true
+rust = "fn first(&self) -> Self::Item"
+sync = true
+signature = "(ref self) -> Self.Item"
+
+# associated type `Shelf<T>` is not drafted: a generic one, a default or a `where` is not decided (ADR-associated-types-v1 §6)
+[trait."shapes::Source"]
+types = ["Item", "Slice"]
+rust_types = ["Slice: Clone + core::fmt::Debug"]
+
+[impl."shapes::Source for shapes::Count"]
+types = ["Item = u8", "Slice = shapes::Count"]
+
+[type."shapes::Count"]
+pub = true
+crosses = true
+--- check: exit 0
+Checked src/main.nika

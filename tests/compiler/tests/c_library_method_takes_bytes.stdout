@@ -1,0 +1,7 @@
+build: exit 0
+library: TMP/target/nikaia/c-library
+int tally_Tally_feed(tally_Tally *self, const uint8_t *chunk, size_t chunk_len);
+int tally_Tally_feed_both(tally_Tally *self, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len);
+int tally_Tally_count(tally_Tally *self, tally_Light light);
+int tally_Tally_add(tally_Tally *self, tally_Point p);
+int tally_size(const uint8_t *chunk, size_t chunk_len, int64_t *out);

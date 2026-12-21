@@ -1,0 +1,13 @@
+6 2
+#[cfg_attr(kani, kani::requires((0i128 <= (k as i128))))]
+#[cfg_attr(kani, kani::requires(((out.len() as i128) + 2i128 * (k as i128) <= (out.capacity() as i128))))]
+#[cfg_attr(kani, kani::modifies(out, ::core::ptr::slice_from_raw_parts(out.as_ptr(), out.capacity())))]
+#[cfg(kani)]
+#[kani::proof_for_contract(pairs)]
+#[kani::unwind(9)]
+fn __nikaia_kani_pairs() {
+    let mut a0 = Vec::<u8>::from({ let mut v = ::std::vec::Vec::with_capacity(16); v.extend_from_slice(&kani::vec::any_vec::<u8, 8>()); v });
+    let a1 = kani::any::<i64>();
+    let _ = pairs(&mut a0, a1);
+    ::core::mem::forget(a0);
+}

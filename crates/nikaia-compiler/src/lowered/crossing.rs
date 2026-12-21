@@ -91,7 +91,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
     let mut next: i64 = 0;
     while ((next) as usize) < queue.len() {
         let at = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&queue, (next) as usize) }).to_string());
-        let how = (*(&ways[(next) as usize])).copy_owned();
+        let how = (*unsafe { nikaia_std::proven::read(&ways, (next) as usize) }).copy_owned();
         next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         for call in nikaia_std::index::or(match *nikaia_std::index::get(&calls, &at) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

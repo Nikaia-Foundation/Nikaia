@@ -179,6 +179,19 @@ pub(crate) fn arith_library_entry_result(world: &CheckWorld<'_, '_, '_, '_, '_, 
     None
 }
 
+pub(crate) fn arith_library_number_asked(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, ty: &Ty, other: &Ty, first: bool) -> Option<Ty> {
+    if !other.is_open() { return None; }
+    let contract = match world.library.types.get(nikaia_std::index::as_text(&(library_operand_named(ty)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let symbol = arith_symbol(&op);
+    for entry in contract.operators.iter() {
+        let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
+        if parts.len() < 2 || parts.len() != 2 && !library_operator_resulting(&parts) { continue; }
+        let (said, want) = if first { (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) } else { (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) };
+        if AsRef::<str>::as_ref(&(said)) == AsRef::<str>::as_ref(&(symbol)) && a_number_name(want) { return Some(Ty::Named { name: nikaia_std::block::Text::from(want.to_string()), args: vec![], view: false }); }
+    }
+    None
+}
+
 pub(crate) fn arith_on_a_span(op: &BinaryOp, left: &Ty, right: &Ty) -> bool {
     let spelled = matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div);
     spelled && (library_operand_named(left) == "time::Duration" || library_operand_named(right) == "time::Duration")

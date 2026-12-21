@@ -12,7 +12,7 @@ use std::process
 
 fn toolchain() -> String throws {
     let exe = env::current_exe()?.display() ?? ""
-    if exe.len() > 0 { return exe }
+    if !exe.is_empty() { return exe }
     return "target/fast/nikaia"
 }
 
@@ -31,7 +31,7 @@ fn main() throws {
     let dir = tmp.path().to_text()
     process::run("mkdir", ["-p", f"{dir}/check/src"])
     fs::write("check/nikaia.toml", tmp, "[package]\nname = \"check\"\nversion = \"0.1.0\"\n\n[allow]\nuntrusted-paths-read = [\"args\"]\n")
-    fs::write("check/src/main.nika", tmp, "use std::cli\nuse std::fs\n\nfn main() throws {\n\tlet mut args = cli::args()\n\targs.nth(0)\n\tfor path in args {\n\t\tlet m = fs::map(path, fs::Root::Anywhere)\n\t\tlet t = m.text() catch {\n\t\t\tprintln(f\"{path}: {error.message()}\")\n\t\t\tcontinue\n\t\t}\n\t\tprintln(f\"{path}: text of {t.len()} bytes\")\n\t}\n}\n")
+    fs::write("check/src/main.nika", tmp, "use std::cli\nuse std::fs\n\nfn main() throws {\n\tlet mut args = cli::args()\n\targs.nth(0)\n\tfor path in args {\n\t\tlet m = fs::map(path, fs::Root::Anywhere)\n\t\tlet t = m.text() catch {\n\t\t\tprintln(f\"{path}: {error.message()}\")\n\t\t\tcontinue\n\t\t}\n\t\tprintln(f\"{path}: text of {t.bytes.len()} bytes\")\n\t}\n}\n")
     let small: Vec[u8] = [104, 105, 10]
     fs::write("check/small", tmp, small)
     let mut big: Vec[u8] = []

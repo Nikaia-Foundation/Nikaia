@@ -364,6 +364,161 @@ fn check_program_unroll[H: CheckHost](
 		}
 	}
 	check_program_field_copies(state, world, host)
+	check_program_value_copies(state, world, host)
+}
+
+/// **Each copy of a function with a `comptime` parameter** (ADR-333 D3,
+/// #4105): "inside, the parameter is a constant", so the body is walked once
+/// per copy with each such parameter bound to its value, and a `comptime` that
+/// reads one is worked out there. What a copy calls with its values asks for
+/// more copies, walked in the next round. What the walk of the function as
+/// written already said is not said again.
+fn check_program_value_copies[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+) sync {
+	let mut walked: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	while true {
+		let mut pending: Vec[CheckValueCopy] = []
+		for ((name, suffix), values) in state.facts.value_copy_built {
+			if !walked.contains((name.clone(), suffix.clone())) {
+				pending.push(CheckValueCopy {
+					function: name.clone(),
+					suffix: suffix.clone(),
+					values: values.clone(),
+				})
+			}
+		}
+		if pending.len() == 0 {
+			break
+		}
+		for copy in pending {
+			walked.insert((copy.function.clone(), copy.suffix.clone()))
+			for item in world.here.items {
+				match item.node {
+					Item::Fn { name: written, .. } => {
+						let called = written ?? continue
+						if world.here.text(called) == copy.function {
+							check_program_a_value_copy(
+								state,
+								world,
+								host,
+								item.node,
+								item.span,
+								copy,
+							)
+							break
+						}
+					},
+					// **A method's copy for its `comptime? self`**
+					// (ADR-specialization-1 D1, #4115), walked as the
+					// `impl` walks it.
+					Item::Impl { target, methods, trait_name, bounds, generics, .. } => {
+						let owner = world.here.text(target.name)
+						for method in methods {
+							let named: winnow_grammar::Symbol? = match method.node {
+								Item::Fn { name: written, .. } => written,
+								else => null,
+							}
+							let called = named ?? continue
+							if f"{owner}::{world.here.text(called)}" == copy.function {
+								let inherent = trait_name == null && target.generics.is_empty()
+								check_program_a_method_copy(
+									state,
+									world,
+									host,
+									generics,
+									target,
+									method,
+									bounds,
+									inherent,
+									copy,
+								)
+							}
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+}
+
+/// One method copy's walk (#4115): [`check_program_a_value_copy`]'s, with
+/// the `impl`'s head in scope.
+fn check_program_a_method_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	generics: ref Vec[GenericParam],
+	target: ref Type,
+	method: ref Spanned[Item],
+	bounds: ref Vec[GenericParam],
+	inherent: bool,
+	copy: ref CheckValueCopy,
+) sync {
+	let before = state.findings.len()
+	let outer: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = copy.clone()
+	let head = impl_head_bounds(generics, bounds)
+	check_program_impl(state, world, host, generics, target, [method.clone()], head, inherent)
+	state.flow.value_copy = outer
+	check_program_copy_findings(state, before, copy)
+}
+
+/// One copy's walk, with what only it says noted as said there.
+fn check_program_a_value_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	item: ref Item,
+	span: ref Span,
+	copy: ref CheckValueCopy,
+) sync {
+	let before = state.findings.len()
+	let outer: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = copy.clone()
+	check_function_function(state, world, host, item, span, null, false)
+	state.flow.value_copy = outer
+	check_program_copy_findings(state, before, copy)
+}
+
+/// What only a copy's walk said, noted as said there: what the walk of the
+/// function as written said is not said again.
+fn check_program_copy_findings(mut state: CheckState, before: i64, copy: ref CheckValueCopy) sync {
+	let mut already: collections::BTreeSet[(String, u32)] = collections::BTreeSet()
+	let mut at = 0
+	while at < before {
+		let found = state.findings.get(at) ?? break
+		already.insert((found.code.clone(), found.span.start))
+		at += 1
+	}
+	let mut values: Vec[String] = []
+	for (parameter, value) in copy.values {
+		let shown = match value {
+			BuildValue::Int(n) => integer_text(n),
+			BuildValue::Bool(b) => f"{b}",
+			else => "its value",
+		}
+		values.push(f"`{parameter}` = {shown}")
+	}
+	let said = f"This happened in the copy of `{copy.function}` made for {values.join(", ")}."
+	let mut fresh: Vec[CheckFinding] = []
+	let mut next = before
+	while next < state.findings.len() {
+		let mut found = (state.findings.get(next) ?? break).clone()
+		if !already.contains((found.code.clone(), found.span.start)) {
+			already.insert((found.code.clone(), found.span.start))
+			found.notes.push(said.clone())
+			fresh.push(found)
+		}
+		next += 1
+	}
+	state.findings.truncate(before)
+	for found in fresh {
+		state.findings.push(found.clone())
+	}
 }
 
 /// **Each copy of a function that takes a reflected field** (Part II 10.3,
@@ -504,8 +659,8 @@ fn check_program_slot_calls(
 								|| slot >= args.len() as i64
 								|| out.contains(callee)
 								|| !check_program_declares(world, callee) {
-									continue
-								}
+								continue
+							}
 							let held = match args[slot] {
 								Expr::Variable(symbol, _) => {
 									let ty = world.here.text(symbol)

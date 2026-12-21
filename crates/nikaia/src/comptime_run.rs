@@ -311,6 +311,7 @@ pub(crate) fn compute(
     build_time_dir: &crate::grammar_run::BuildTimeDir,
     bounds: Bounds,
     outer: Option<&crate::contracts::Ledger>,
+    keys: &ProgramKeys,
 ) -> Computed {
     // **The sub-program's own inference and lowering compute no default
     // again**: they read the same functions, and a default compiled while a
@@ -329,8 +330,7 @@ pub(crate) fn compute(
                     library,
                     build_time_dir,
                     bounds,
-                    program: std::cell::OnceCell::new(),
-                    sources: std::cell::OnceCell::new(),
+                    keys,
                     derived_checked: RefCell::new(None),
                     refused: RefCell::new(None),
                 };
@@ -352,17 +352,27 @@ pub(crate) fn compute(
 /// (`ComptimeComputeHost`, K3a): the program's files, the units made from
 /// them, the inference, the emitter and the build-time directory stay here; Nikaia names
 /// files by their place and units by their index in `units`.
+/// **The program's files as their two digests** (#4211), worked out at the
+/// first question and shared by every value computed over the same files: a
+/// file's check computes each of its `comptime`s with the same program, and
+/// printing it whole once per value cost a second each.
+#[derive(Default)]
+pub(crate) struct ProgramKeys {
+    /// The program's files as one number.
+    program: std::cell::OnceCell<u64>,
+    /// The program's files as their digest on disk, read from the names and
+    /// not the interner's numbers.
+    sources: std::cell::OnceCell<String>,
+}
+
 struct ComputeHost<'a> {
     files: &'a [&'a Parsed],
     units: RefCell<Vec<Parsed>>,
     library: &'a crate::contracts::Ledger,
     build_time_dir: &'a crate::grammar_run::BuildTimeDir,
     bounds: Bounds,
-    /// The program's files as one number, worked out at the first question.
-    program: std::cell::OnceCell<u64>,
-    /// The program's files as their digest on disk, read from the names and
-    /// not the interner's numbers, worked out at the first question.
-    sources: std::cell::OnceCell<String>,
+    /// The program's two digests, shared by every value of the same files.
+    keys: &'a ProgramKeys,
     /// The units `derived` last inferred against `library` alone (no
     /// package absorbed), and the checked units of that pass: what the
     /// lowering would infer again (#2150).
@@ -439,7 +449,7 @@ thread_local! {
 impl ComputeHost<'_> {
     /// What `bound` in file `here` of type `ty` is remembered under.
     fn remembered_key(&self, here: i64, bound: &str, value: &Expr, ty: &Ty) -> RememberedKey {
-        let program = *self.program.get_or_init(|| printed_hash(&self.files));
+        let program = *self.keys.program.get_or_init(|| printed_hash(&self.files));
         (
             program,
             here,
@@ -749,7 +759,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         let Some(stamp) = self.build_time_dir.bundle_stamp() else {
             return String::new();
         };
-        let sources = self.sources.get_or_init(|| {
+        let sources = self.keys.sources.get_or_init(|| {
             let mut printed = String::new();
             for parsed in self.files {
                 printed.push_str(&format!("{:?}\n", parsed.package));
@@ -1072,9 +1082,10 @@ pub(crate) fn bundle(_build_time_dir: &Path) -> Result<Bundle, String> {
 
 /// **The bundle `nikaia run` links a program against**
 /// (`comptime_bundle_run_bundle`), found from its record without starting
-/// Cargo while what it was built from is unchanged.
-pub(crate) fn run_bundle() -> Result<Bundle, String> {
-    block_on(moved::comptime_bundle_run_bundle(&BundleHost))
+/// Cargo while what it was built from is unchanged: the counting one, or
+/// the plain one for a program that counts nothing (ADR-327 D9 as amended).
+pub(crate) fn run_bundle(counting: bool) -> Result<Bundle, String> {
+    block_on(moved::comptime_bundle_run_bundle(counting, &BundleHost))
         .map(Bundle::from)
         .map_err(|e| e.split().0.to_text())
 }

@@ -44,6 +44,11 @@
 # is a consequence of an edit somewhere else. Every entry below that is written
 # by hand is `true` by definition: a promise about a Rust body, made here.
 #
+# **`pauses-on` narrows `sync = true` by target** (ADR-blocking-calls-v1 D4).
+# `pauses-on = ["wasm32-unknown"]` says the call blocks its thread and does
+# not pause, except on the targets listed, where it is a suspension point; a
+# build for one of them reads the entry as not `sync`.
+#
 # **A parameter whose Rust type is a bound rather than a type is recorded `?`.**
 # `fs::write(path: impl AsRef<Path>, data: impl AsRef<[u8]>)` accepts a `String`
 # and a `ref String` and a buffer, so writing `ref String` here would make the type checker
@@ -426,6 +431,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root) -> Vec[fs::Path]"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 signature = "(path: ref fs::Path, root: ref fs::Root) -> bool"
@@ -450,6 +456,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root) -> fs::Path"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(path) write"]
 throws = ["io::IoError"]
 signature = "(path: ref fs::Path, root: ref fs::Root; recursive: bool = false)"
@@ -459,6 +466,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root; recursive: bool = false)"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(path) write"]
 throws = ["io::IoError"]
 signature = "(path: ref fs::Path, root: ref fs::Root; recursive: bool = false)"
@@ -468,6 +476,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root; recursive: bool = false)"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(from) write", "file(to) write"]
 throws = ["io::IoError"]
 signature = "(from: ref fs::Path, to: ref fs::Path, root: ref fs::Root)"
@@ -477,6 +486,7 @@ signature = "(from: ref fs::Path, to: ref fs::Path, root: ref fs::Root)"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(from) read", "file(to) write"]
 throws = ["io::IoError"]
 signature = "(from: ref fs::Path, to: ref fs::Path, root: ref fs::Root) -> u64"
@@ -500,6 +510,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root) -> i64"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 signature = "(path: ref fs::Path, root: ref fs::Root) -> i64"
@@ -510,6 +521,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root) -> i64"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(from) read", "file(to) write"]
 throws = ["io::IoError"]
 signature = "(from: ref fs::Path, from_root: ref fs::Root, to: ref fs::Path, to_root: ref fs::Root) -> u64"
@@ -519,6 +531,7 @@ signature = "(from: ref fs::Path, from_root: ref fs::Root, to: ref fs::Path, to_
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 signature = "(path: ref fs::Path, root: ref fs::Root) -> fs::Metadata"
@@ -531,6 +544,7 @@ signature = "(path: ref fs::Path, root: ref fs::Root) -> fs::Metadata"
 pub = true
 panics = false
 sync = true
+pauses-on = ["wasm32-unknown"]
 touches = ["file(path) read"]
 throws = ["io::IoError"]
 provenance = "untrusted"
@@ -2956,6 +2970,19 @@ sync = true
 touches = []
 signature = "(mut state: Vec[u32], data: ref Vec[u8], off: i64)"
 
+# **Two random keys** (#276): a platform primitive (ADR-platform-layer-v1 D2),
+# one `getrandom::fill` of sixteen bytes; on `wasm32-unknown` the host's
+# `env.nikaia_random`, which the library's `.js` supplies (Part III 15.3). The
+# keyed map takes its keys from it there once per instance (ADR-010 D5); a
+# platform without a random source stops the program rather than hash with a
+# fixed key. Not `std`'s surface: the hasher's.
+[fn."hash::random_keys"]
+pub = false
+panics = true
+sync = true
+touches = []
+signature = "() -> (u64, u64)"
+
 # ## The environment (#922)
 #
 # **`env::var(name)` is the value of an environment variable, null where it is
@@ -3062,6 +3089,8 @@ signature = "() -> Vec[(Bytes, Bytes)]"
 pub = true
 panics = false
 sync = true
+# Keeps the counting allocator on (ADR-327 D9 as amended, #4244): a program that reads no count runs on plain `Classes`.
+reaches = ["counts"]
 # No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
@@ -3070,6 +3099,8 @@ signature = "() -> i64"
 pub = true
 panics = false
 sync = true
+# Keeps the counting allocator on (ADR-327 D9 as amended, #4244): a program that reads no count runs on plain `Classes`.
+reaches = ["counts"]
 # No `touches` line (ADR-touch-kinds-v1 D6): it reports on the run itself, which every allocation changes; a `memory` kind would only pretend to be finer than everything.
 signature = "() -> i64"
 
@@ -7815,6 +7846,78 @@ copies = true
 # An instant moves by a span; two instants give the span between (#2122).
 operators = ["+ time::Duration", "- time::Duration", "- time::Instant -> time::Duration"]
 
+# **`time.nika`'s reading of the host's clock** (#4291): `time::Instant` on
+# `wasm32-unknown`, unused elsewhere. Not `std`'s surface.
+[type."time::HostInstant"]
+pub = true
+compares = true
+orders = true
+copies = true
+
+[fn."time::host_span"]
+panics = false
+sync = true
+touches = []
+signature = "(millis: f64) -> time::Duration"
+
+[fn."time::host_since_epoch"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::Duration"
+
+[fn."time::HostInstant::now"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> time::HostInstant"
+
+[fn."time::HostInstant::elapsed"]
+pub = true
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "(ref self) -> time::Duration"
+
+[fn."time::HostInstant::span_from"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, earlier: time::HostInstant) -> time::Duration"
+
+[fn."time::HostInstant::plus"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(ref self, span: time::Duration) -> time::HostInstant"
+
+[fn."time::HostInstant::minus"]
+pub = true
+panics = true
+sync = true
+locks = "?"
+signature = "(ref self, span: time::Duration) -> time::HostInstant"
+
+[fn."time::HostInstant::eq"]
+panics = false
+sync = "inferred"
+touches = []
+signature = "(ref self, other: time::HostInstant) -> bool"
+
+[fn."time::HostInstant::compare"]
+panics = false
+sync = "inferred"
+touches = []
+signature = "(ref self, other: time::HostInstant) -> Ordering"
+
+[impl."Eq for time::HostInstant"]
+
+[impl."Ord for time::HostInstant"]
+
 # **No `touches`**, the fail-closed answer: what a clock read orders against is
 # everything, because the point of it is to be read between two other things.
 # Read the monotonic clock.
@@ -7845,6 +7948,26 @@ panics = false
 sync = true
 touches = []
 signature = "(since: time::Duration) -> String"
+
+# **The host's clocks in milliseconds** (#4291): platform primitives
+# (ADR-platform-layer-v1 D2), one call each. On `wasm32-unknown` the imports
+# `env.nikaia_monotonic` (`performance.now()`) and `env.nikaia_wall`
+# (`Date.now()`), which the library's `.js` supplies (Part III 15.3); there
+# `time::Instant` is `time.nika`'s `HostInstant` over the first, and
+# `time::since_epoch` reads the second. Not `std`'s surface: the clock's.
+[fn."time::host_monotonic"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> f64"
+
+[fn."time::host_wall"]
+pub = false
+panics = false
+sync = true
+touches = ["clock read"]
+signature = "() -> f64"
 
 # The span since the run's first reading of the monotonic clock: what
 # `time::Real`'s `now` reads (ADR-steps-v1 D5). `std`'s own.
@@ -8418,6 +8541,158 @@ crosses = true
 pub = true
 crosses = true
 
+# **`net::raw`: one system call per primitive**
+# ([ADR-net-syscalls-v1](../../docs/specification/adr/adr-net-syscalls-v1.md)
+# D1-D4, ADR-platform-layer-v1 D1-D3), `std`'s own (`pub = false`): what
+# `std::net`'s Nikaia is written over. Each entry is one call (`src/net.rs`,
+# `raw`, over `crates/unsafe/sockets`) and its error as `io::IoError`;
+# *not yet* (`EAGAIN`, `EINPROGRESS`) is `null` or `false`, never an error.
+# An address is a `net::IpAddr` and an `i64` port, laid out as the platform's
+# `sockaddr` inside the call (D2). Only `ready` pauses.
+
+# A socket only these primitives make (D3): the platform's handle, closed
+# when it is dropped.
+[type."net::raw::Socket"]
+pub = false
+crosses = true
+
+# `socket(2)`: a non-blocking stream socket, IPv6 where `v6`, else IPv4.
+[fn."net::raw::socket"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(v6: bool) -> net::raw::Socket"
+
+# `bind(2)` at an address and a port (`SO_REUSEADDR` set first, as every Unix
+# listener has it).
+[fn."net::raw::bind"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, address: net::IpAddr, port: i64)"
+
+# `listen(2)` with the queue length the caller chose.
+[fn."net::raw::listen"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, backlog: i64)"
+
+# `connect(2)`: `true` where it connected at once, `false` where it is in
+# progress (wait for writability with `ready`, then `pending_error`).
+[fn."net::raw::connect"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, address: net::IpAddr, port: i64) -> bool"
+
+# `accept(2)`: the next connection, non-blocking, or `null` where there is
+# none yet.
+[fn."net::raw::accept"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket) -> net::raw::Socket?"
+
+# `recv(2)` of at most `most` bytes: empty where the peer closed, `null` where
+# there are none yet. Somebody else chose these bytes.
+[fn."net::raw::read"]
+pub = false
+panics = false
+sync = true
+touches = ["socket read"]
+throws = ["io::IoError"]
+provenance = "untrusted"
+signature = "(socket: ref net::raw::Socket, most: i64) -> Bytes?"
+
+# `send(2)` of `bytes` from `from` on: how many went, `null` where there is no
+# room yet.
+[fn."net::raw::write"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, bytes: ?, from: i64) -> i64?"
+
+# `shutdown(2)` of the reading half, the writing half or both.
+[fn."net::raw::shutdown"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, read: bool, write: bool)"
+
+# `close(2)`, now, with its error; dropping a socket closes it too.
+[fn."net::raw::close"]
+pub = false
+panics = false
+sync = true
+touches = ["socket write"]
+throws = ["io::IoError"]
+signature = "(socket: net::raw::Socket)"
+
+# `getsockname(2)`: the address and port the socket is bound to.
+[fn."net::raw::local_address"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket) -> (net::IpAddr, i64)"
+
+# `getpeername(2)`: the address and port of the other end.
+[fn."net::raw::peer_address"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket) -> (net::IpAddr, i64)"
+
+# `getsockopt(SO_ERROR)`: what a connect in progress ended with, thrown, or
+# nothing where it connected. `address` and `port` are what was connected
+# to, which the error names, as `connect`'s does.
+[fn."net::raw::pending_error"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, address: net::IpAddr, port: i64)"
+
+# `getaddrinfo(3)`, the platform's resolver: every address of `host`, in the
+# order it gives them. It holds the thread for as long as the resolver takes.
+[fn."net::raw::resolve"]
+pub = false
+panics = false
+sync = true
+touches = ["socket read"]
+throws = ["io::IoError"]
+signature = "(host: ref String) -> Vec[net::IpAddr]"
+
+# **The one place a socket meets the runtime** (D4, ADR-121 D4): arm the
+# readiness poller for reading, or writing where `writable`, once, and await
+# it; `false` where `deadline` passed first, `null` waits without one.
+[fn."net::raw::ready"]
+reaches = ["readiness", "timers"]
+pub = false
+panics = false
+touches = ["socket read"]
+throws = ["io::IoError"]
+signature = "(socket: ref net::raw::Socket, writable: bool, deadline: time::Instant?) -> bool"
+
 # Bind an address and start listening.
 #
 # It fails where the address cannot be bound - which is usually somebody else
@@ -8696,6 +8971,47 @@ touches = ["socket read", "socket write"]
 throws = ["io::IoError"]
 keeps = ["handler"]
 signature = "(self: ref Listener, handler: fn(net::Connection) throws; connections: i64 = 0)"
+
+# --- `lock::Once`: a value set once, read by view (ADR-once-field-v1) -------
+#
+# A record field computed on its first read and handed out by view afterwards
+# (Rust's `OnceLock`, D5). Unlike `Locked`, nothing ever changes the value once
+# it is set (D4), so what `get` and `peek` hand back is a plain view tied to
+# the `Once`, as a view of a field is. It crosses a thread when `T` does (D1):
+# the line below is that promise about the Rust type, whose `Send`/`Sync` are
+# `T`'s.
+[type."lock::Once"]
+pub = true
+crosses = true
+
+# An empty `Once`, written `lock::Once()`; the value comes with the first `get`.
+[fn."lock::Once::new"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "() -> lock::Once[?]"
+
+# The kept value: the first call runs `init` and keeps what it gives, every
+# call hands back a view of it (D2). Two tasks calling at once run `init`
+# once, and the other waits for it.
+#
+# Whether this pauses is the lambda's answer and not its own.
+[fn."lock::Once::get"]
+pub = true
+panics = false
+sync = "sync(init)"
+returns = "from self"
+signature = "[T](self: ref lock::Once[T], init: fn() -> T) -> ref(self) T"
+
+# The kept value where one is set, or nothing; it never sets it (D3).
+[fn."lock::Once::peek"]
+pub = true
+panics = false
+sync = true
+touches = []
+returns = "from self"
+signature = "[T](self: ref lock::Once[T]) -> ref(self) T?"
 
 # --- `supervisor`: tasks restarted when they end (ADR-328, Part II 12.8) -------
 #
@@ -10725,6 +11041,18 @@ panics = true
 sync = true
 touches = []
 signature = "(self: ref winnow_grammar::InternerContext, symbol: winnow_grammar::Symbol) -> ref(self) String"
+
+# **What an error's position says** (ADR-grammar-variants-v1 D3): the build
+# option `positions:` of a grammar entry. `Lines`, the default, names the line
+# and column; `Offsets` the byte offset and column, for which a stream counts
+# no newlines. The engine's own `winnow_grammar::Positions`.
+[type."winnow_grammar::Positions"]
+pub = true
+crosses = true
+compares = true
+equates = true
+copies = true
+variants = ["Lines", "Offsets"]
 
 # An interned name: the compiler's tree holds one wherever the source wrote a
 # name. A `Copy` handle of one `u32`, compared as that number.
