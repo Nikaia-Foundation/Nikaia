@@ -8,7 +8,8 @@
 // empty ALT, empty lines pass, the last line may lack its "\n", and with CRLF the
 // "\r" is not part of REF or ALT. The grammar walks each record's first five columns
 // and skips the rest of the line; `until` over single bytes ("\t", "\n") jumps with
-// `memchr`, over "\r\n" with `memmem`, so only REF and ALT look for "\r\n".
+// `memchr`, and REF and ALT stop at `line_ending`, which jumps to "\n" and steps
+// back over a "\r" before it. The columns nobody reads are not taken as `bytes`.
 // `positions: Offsets` at the call: an error names the byte offset rather than the
 // line, so the stream does not count newlines.
 //
@@ -140,11 +141,11 @@ grammar Vcf {
     rule L = not(eof) B -> { }
     rule B = "#C" n:count(F "\t") REST -> { emit Line::Samples(if n >= 9 { n - 8 } else { 0 }) }
            | "#" REST -> { }
-           | F "\t" F "\t" F "\t" r:bytes(until("\t" | "\r\n" | "\n" | eof)) "\t" a:bytes(until("\t" | "\r\n" | "\n" | eof)) REST -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
-           | F "\t" F "\t" F "\t" r:bytes(until("\t" | "\r\n" | "\n" | eof)) "\r"? NL -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof)) "\t" a:bytes(until("\t" | line_ending | eof)) REST -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof)) "\r"? NL -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
            | REST -> { }
-    rule F = bytes(until("\t" | "\n" | eof)) -> { }   // a column nobody reads
-    rule REST = bytes(until("\n" | eof)) NL -> { }     // the rest of the line
+    rule F = until("\t" | "\n" | eof) -> { }   // a column nobody reads
+    rule REST = until("\n" | eof) NL -> { }     // the rest of the line
     rule NL = ("\n" | eof) -> { }
 }
 

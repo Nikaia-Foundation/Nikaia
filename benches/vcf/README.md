@@ -162,27 +162,30 @@ grammar Vcf {
     rule L = not(eof) B -> { }
     rule B = "#C" n:count(F "\t") REST -> { emit Line::Samples(if n >= 9 { n - 8 } else { 0 }) }
            | "#" REST -> { }
-           | F "\t" F "\t" F "\t" r:bytes(until("\t" | "\r\n" | "\n" | eof))
-             "\t" a:bytes(until("\t" | "\r\n" | "\n" | eof)) REST
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof))
+             "\t" a:bytes(until("\t" | line_ending | eof)) REST
              -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
-           | F "\t" F "\t" F "\t" r:bytes(until("\t" | "\r\n" | "\n" | eof)) "\r"? NL
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof)) "\r"? NL
              -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
            | REST -> { }
-    rule F = bytes(until("\t" | "\n" | eof)) -> { }
-    rule REST = bytes(until("\n" | eof)) NL -> { }
+    rule F = until("\t" | "\n" | eof) -> { }
+    rule REST = until("\n" | eof) NL -> { }
     rule NL = ("\n" | eof) -> { }
 }
 ```
 
 `nikaia run --release grammar.nika < file.vcf` prints the same lines as
 nikaia-vcf, on the 200,000 records above and on a file of every broken case.
-On the same records it counts 235428949 instructions, 1,177 a record, and
-645 k mispredicted branches, 3.22 a record; the loop, built the same day,
-133872940 (669 a record) and 1,763 k (8.82): the grammar takes 1.76 times
-its instructions and mispredicts 0.37 times as often. Only REF and ALT look for
-`"\r\n"`, and that search is much of the difference: `until` over single bytes
-jumps with `memchr`, over `"\r\n"` with `memmem`; with a rule
-`EOL = "\r"? ("\n" | eof)` inside `until` the grammar tries the rule at
-every byte, 12.7 billion instructions. Unlike `io::byte_lines`, the stream
-caps no line: one longer than the reader's 16 MiB frame stops the parse.
-2026-12-21, the compiler built from commit `b8724d35a`, the pin at `43ff9cd`.
+On the same records it counts 176301815 instructions, 881 a record, and
+474 k mispredicted branches, 2.37 a record; the loop, built the same day,
+133872940 (669 a record) and 1,763 k (8.82): the grammar takes 1.32 times
+its instructions and mispredicts 0.27 times as often. REF and ALT stop at
+`line_ending`, which jumps with `memchr` to `"\n"` and steps back over a
+`"\r"`; written as the literal `"\r\n"` in the set the search took `memmem`
+and the grammar 235428949 instructions, and the columns nobody reads cost
+more taken as `bytes`. With a rule `EOL = "\r"? ("\n" | eof)` inside `until`
+the grammar tries the rule at every byte, 12.7 billion instructions. Of the
+rest, a third is the generated item rule and a quarter the `memchr` scans.
+Unlike `io::byte_lines`, the stream caps no line: one longer than the
+reader's 16 MiB frame stops the parse.
+2026-12-21, the compiler built from commit `4365ab17a`, the pin at `43ff9cd`.
