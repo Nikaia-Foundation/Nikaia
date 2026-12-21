@@ -1,0 +1,13 @@
+1. **What cost the most.** Getting a Kani crate where I could bisect. Kani has no backtrace into user code, and private runtime items are out of reach from an outside crate, so I had to set up a `git archive` copy of nikaia-std. That copy first failed `cargo metadata` because the `benches/*` workspace members were missing. One background run also sat until its time limit on a slow verification (`hconfig`).
+2. **What I had to look up.** Where `catch_unwind` sits in std (`thread/lifecycle.rs`, `Packet::drop`). How `task::cores` reaches `RUNTIME`. The fields of `Runtime` and `Workers`. None of this is in any facts section.
+3. **Checks run, and which were wasted.** I ran about 14 `cargo kani` harnesses, from the scratch crate and from inside the std copy. Wasted: `hconfig`, since verifying it was slow and told me nothing (it only needed to compile), and the first std-copy run, which failed on the workspace manifest.
+4. **One change that would have saved the most.** A facts line on bisecting a kani-compiler panic. Put drop-glue harnesses of the form `let x: Option<T> = None; drop(x);` inside a copy of the crate, so private types can be named. Run them per field type of the suspected struct, and keep only the verdict line.
+5. **What the issue lacked.**
+   - `wrong I7`: the suspected `segment()`/vtable path. The real path is `task::cores` → `RUNTIME` → the drop glue of `JoinHandle`, which reaches std's `Packet::drop`.
+   - `knowledge: Core | Kani 0.68 cannot compile any std catch_unwind, so dropping a std::thread::JoinHandle alone panics kani-compiler at intrinsics.rs:243.`
+6. **Traps the next builder will meet.**
+   - Fact: Core | `cargo kani -p nikaia-std` in a `git archive` copy fails `cargo metadata` unless the `benches/*` members are deleted from the copy's root `Cargo.toml`.
+   - Fact: Core | A Kani harness that only has to show whether kani-compiler panics needs to compile and nothing more; a harness that reads config or files can run past 10 minutes in CBMC, so make it trivial or drop it.
+7. **For the next builder in this area.** No topic section was named, so this proposes a new one, *Kani mode*.
+   - Fact: Kani mode | Scratch crate with a path dependency on `crates/nikaia-std` and `#[cfg(kani)] #[kani::proof]` harnesses; one harness is `cargo kani --harness NAME 2>&1 | grep -E "panicked at|VERIFICATION"`, about 15 s once the dependencies are built (2026-12-21, f24e83a3f).
+   - Fact: Kani mode | Any harness that touches nikaia-std's runtime (`RUNTIME`, `task::cores`) panics kani-compiler 0.68 through the drop glue of `rt/worker.rs` `Threads.running: Vec<JoinHandle<()>>`; dropping `Option<Arc<pool::Pool>>`, `Option<Files>`, `Option<uring::Ring>` or `Option<uring::Bell>` verifies (2026-12-21, f24e83a3f).

@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-compiler/src/emit_core_calls.nika crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered.rs tools/kani.nika tests/compiler/tests/kani_driver_names_a_refusal.stdout tests/compiler/tests/a_par_map_is_verified_by_kani.nika tests/compiler/tests/a_par_map_is_verified_by_kani.stdout docs/specification/adr/adr-proof-kani-v1.md
+Commit: Kani mode: a par_iter walk is the list's own walk, since kani-compiler cannot compile rayon (ADR-proof-kani-v1 D6 amendment 3)
+Body: Bare harnesses showed kani-compiler 0.68 panics at intrinsics.rs:243 on any std::panic::catch_unwind (rayon::join calls it), and every rayon terminal starts the global pool's threads; so EmitState::par_on_cores (host.overlaps_user_code() && kani == null) makes the Kani mode emit par_iter/par_pieces as the no-threads lowering (list's own iter, gated_in_order, pieces_in_order; ADR-235 D1, ADR-372 D7); tools/kani.nika prints "par: sequential (ADR-proof-kani-v1 D6 amendment 3)"; ADR amendment 3 records the narrowing; no Rust added.
+Fixes: #4415
+Tests: a_par_map_is_verified_by_kani (new; on the old binary `nikaia test --kani` panicked kani-compiler at intrinsics.rs:243, now `nikaia run tools/kani.nika -- a_par_map_is_verified_by_kani` gives "proved: 3 harnesses"), kani_driver_names_a_refusal, kani_mode_off_writes_the_same_rust, kani_mode_writes_a_harness_for_each_proved_function, a_group_in_a_lambda_pauses_the_lambda: 5 passed; lower-std fixpoint clean; clippy -p nikaia-compiler clean; pre-push green (974 expectations)
+Gate: green
+Deviation: built in the emitter (Kani mode takes the existing no-threads lowering) instead of a cfg(kani) branch in par.rs, since Par's types are rayon's and every rayon terminal starts pool threads; rt::caught already ran its body directly under cfg(kani); the issue's probe was rewritten (Int is NK1135, two-argument print NK1101, a catch on an infallible collect NK1134, main gets no harness) with a function bumped_pair holding a proved site so its harness reaches par.
+Found: a precondition guarded inside a lambda is not proved for its callee: `fn bumped(n: i64) -> i64 { assert(n >= 0 && n < 1000) return n + 1 }` with `xs.iter().map(fn(x) { if x >= 0 && x < 1000 { bumped(x) } else { 0 } }).collect()` draws NK1300 "one call does not prove it" (same with par_iter() and with the if-statement form `if ... { return bumped(x) } return 0` in the lambda), while the same if-expression in a named `fn step(x: i64) -> i64` proves it; expected proved, as the named fn shows (ADR-prover facts flow through an if guard); cause unknown.
+Needs: none
+Changelog: Kani mode checks par_iter: the crate cargo kani checks writes a par_iter()/par_pieces walk as the list's own walk, one piece after another, because kani-compiler cannot compile rayon (catch_unwind); the run names "par: sequential" (ADR-proof-kani-v1 D6 amendment 3).
+Issue: wrong I7: the suspected intrinsic is not rayon's own but std::panic::catch_unwind (bare `#[kani::proof] fn caught(){ let r = std::panic::catch_unwind(|| 1); assert!(r.is_ok()); }` panics kani-compiler 0.68 at intrinsics.rs:243); broke I5: the issue's probe is not valid Nikaia and its par walk sits in main, which gets no harness, so it never reached par under Kani.
+Comment: #4415 Kani defect for upstream (an issue only, no PR): kani-compiler 0.68.0 panics at intrinsics.rs:243 `assertion failed: matches!(output.kind(), TyKind::RigidTy(RigidTy::Int(IntTy::I32)))` on the bare harness `#[kani::proof] fn caught() { let r = std::panic::catch_unwind(|| 1); assert!(r.is_ok()); }` (no dependencies); rayon::join hits it the same way.
+Friction: `nikaia fmt` on crates/nikaia-compiler/src/emit_core_calls.nika rewrites the whole file into the old if-shape, so the edit was rebuilt from HEAD by hand; a Kani harness needs a proved arithmetic/index site, an assert alone gives none, which the issue's probe did not know.
+Reviewed: 0fcd158d1d5beef39be02bea838084ebc0f9a478db34388abcd1af31b725e244
+Pushed: local f707ec9f7f63f8bdb71324ad8153918e675ce276
+Disk freed: none (cache 926M kept, 22G free, no new entry over 100 MB)
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH
+Supervisor: 2026-12-20: auto-accepted (Result/Deviation as written)
