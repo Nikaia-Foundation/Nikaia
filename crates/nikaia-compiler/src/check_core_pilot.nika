@@ -122,6 +122,37 @@ fn check_core_grammar_call[H: CheckHost](
 							},
 						)
 					}
+				// **What an error's position says** (ADR-grammar-variants-v1 D1,
+				// D3): `positions:`, a build option the compiler declares, a
+				// `winnow_grammar::Positions`; a value known only at run time
+				// is allowed (D2).
+				if !found && option == "positions" {
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named { name: "winnow_grammar::Positions", args: [], view: false },
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The option `positions` is `{was}`, but `{key}` takes `{wanted}`."
+						},
+					)
+					// **`positions:` reaches the streamed entries first** (D4):
+					// a parse of the whole input renders its error in `std`'s
+					// helpers, which take no `Positions` yet; refused, not
+					// dropped.
+					if !grammar_a_stream_entry_named(world, key) {
+						state.findings.push(check_refusal(
+							"NK1411",
+							span,
+							f"`{key}` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.",
+							["`positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `winnow_grammar::Positions` yet."],
+							"Leave `positions:` out here, or call a `@stream` entry.",
+						))
+					}
+				}
 				if !found {
 					state.findings.push(check_refusal(
 						"NK1109",

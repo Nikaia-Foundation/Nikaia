@@ -1,0 +1,9 @@
+error[NK1411]: `Marks::marks` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.
+   --> tests/a_whole_input_grammar_call_cannot_choose_positions_yet.nika:11:5
+    |
+ 11 |     println(Marks::marks("!!"; positions: winnow_grammar::Positions::Offsets) catch { -1 })
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `winnow_grammar::Positions` yet.
+    = help: Leave `positions:` out here, or call a `@stream` entry.
+1 type error
