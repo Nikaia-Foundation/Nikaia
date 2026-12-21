@@ -1,0 +1,24 @@
+Result: partial
+Files: crates/nikaia-compiler/src/bounds_walk.nika crates/nikaia-compiler/src/bounds_proven.nika crates/nikaia-compiler/src/check_core_ops.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/bounds_walk.rs crates/nikaia-compiler/src/lowered/bounds_proven.rs crates/nikaia-compiler/src/lowered/check_core_ops.rs crates/nikaia-compiler/src/nikaia.proofs benches/lowering/nikaia.proofs packages/logic/nikaia.proofs packages/yaml/nikaia.proofs tests/compiler/tests/a_copy_struct_read_out_of_a_map_with_a_fallback_compares_as_itself.nika tests/compiler/tests/a_copy_struct_read_out_of_a_map_with_a_fallback_compares_as_itself.stdout
+Commit: bounds: field bounds narrow from the type's range on one worklist, the file rounds settle by removal
+Body: bounds_walk.nika bounds_fields drops the 2 collect rounds and the 4 check-and-clear rounds: a field starts at its type's range, each round meets what the writes gave with its bound, only narrowing, until none narrows or BOUNDS_NARROWINGS (ADR-prover-graph-v1 D3); bounds_rounds_settled runs until settled instead of 4 rounds (D4, removal ends it) and its fallback no longer re-assumes the field bounds; WALK_VERSION 10.2; ledgers refreshed. Defect fixed on the way (check_core_ops.nika, the #1302 `??` block): a copy struct read out of a map with a fallback is typed as the struct, not a view, so `old == met` of `let old = m.get(k) ?? zero()` no longer lowers `*old` (E0614, NK1343), with a test.
+Part: #4043
+Tests: new a_copy_struct_read_out_of_a_map_with_a_fallback_compares_as_itself passes, failed on the unfixed compiler with NK1343 (E0614); a_bound_found_in_a_third_file_reaches_the_first and a_derived_precondition_refuted_in_another_file_is_removed green; tests/compiler --filter field 303, bound 170, return 86 all green both settings; pre-push all green (expectations 974, area-tests, walk-version, lowered-digest); ledgers --check green except the packages/logic vs logic/rod pair, which turns stale in turn after each one's build (#4340's 4588-question book)
+Gate: green
+Deviation: the checker fix and item 3 are one commit, not two: commit.nika refuses a commit touching lowered/ without lowered.rs, whose LOWERED_DIGEST can name only the final lowered set; the returns rounds (bounds_returns, count+1 rounds) are kept: settling them by removal with a stop on a round that finds more lost 6 proofs in check_fields.nika:594-598 (the found length 2 of check_fields_map_parts), so they stay as they were
+Found: none
+Needs: none
+Changelog: Field bounds narrow from their type's range on one worklist instead of being guessed and checked over a fixed six rounds, and a file's walk rounds run until removal settles them (ADR-prover-graph-v1 D3, D4).
+Issue: item 3 is cut by the ADR itself: ADR-prover-graph-v1 §5 removes the D11 Widened rounds and most_facts only with D5 (a site asked once against the settled places), not built, so the D11 derived rounds, rules_rounds, frame_rounds, the D32 range-proposal loop and the returns rounds remain; item 4 (opened bound rides along, drop proven_opened in bounds.rs and bounds_report.rs) needs each goal asked with tagged opened-rule facts in bounds_rules.nika and the item-3 places, a run of its own; item 5's 3x on 4 cores is not reached by this slice
+Owner: none
+Comment: #4043 Built: field bounds narrow by meet from the type's range on one worklist (D3), the file rounds settle by removal (D4). Measured 2026-12-20 on e4da43681 vs working tree, no callgrind, under load: lower-std --bounds --asserts indexes 4778/5679 proved before and after, real 5m04s -> 5m20s; packages/logic check --bounds 1384/2810 both, real 3m17s -> 3m25s. Left: D11 rounds and most_facts (wait for D5 per ADR §5), returns rounds, item 4, item 5's callgrind.
+Friction: the packages/logic and packages/logic/rod ledgers make each other stale on every build (ledgers --refresh then --check: logic stale with 309 questions without an entry; nikaia build in logic makes it current and rod stale; building rod makes logic stale again), cost about 6 turns; ledgers --check prints only the first 40 lines of the build, all NK1261/NK1350 warnings, so the --locked error stays hidden; nikaia fmt --check flags HEAD's check_core_ops.nika and fmt mangles its braces
+Disk freed: scratch copy /tmp/claude-scratch/issue-4043/head (63M) removed; target/nikaia-project-tests 1019M, / 27G free of 252G, no new cache entry over 100 MB
+Reviewed: 825ae2d763fad8c293d32e82d59ed2d57bc5164e0825f0127b8a99c903da7ed0
+Pushed: local 535f513f2961f078e6f1d8bbcd5cff10e397afbb
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ
+Supervisor: 2026-12-20: auto-accepted (Result/Deviation as written)
+
+Supervisor: 2026-12-20: accepted as partial; #4043 closed as built, the D5 rounds and the measure moved to #4044, item 4 to #4400.
