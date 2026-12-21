@@ -3473,7 +3473,7 @@ signature = "(s: String) -> bool"
 [fn."resolve_all"]
 sync = "inferred"
 throws = ["?"]
-panics = true
+panics = false
 touches = []
 views = ["ps: borrowed", "names: borrowed", "typed: borrowed"]
 signature = "(ps: ref Vec[ModelPattern], names: ref Vec[String], typed: ref Vec[Vec[bool]]) -> Vec[ModelPattern]"
@@ -3500,7 +3500,7 @@ signature = "(mut rules: Vec[Rule], extern_rules: ref Vec[ExternRule])"
 [fn."resolve_walk"]
 sync = "inferred"
 throws = ["?"]
-panics = true
+panics = false
 touches = []
 views = ["p: borrowed", "names: borrowed", "typed: borrowed"]
 signature = "(p: ref ModelPattern, names: ref Vec[String], typed: ref Vec[Vec[bool]]) -> ModelPattern"
