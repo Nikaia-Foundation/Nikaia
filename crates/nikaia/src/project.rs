@@ -3530,17 +3530,20 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             // raw sinks the build allows close it (ADR-raw-sinks-1 D10).
             "trust" => {
                 nikaia_compiler::trust::render_trust(&settings.words.trust)
-                    + &crate::contracts::trust::render_with_escapes(
-                        &crate::contracts::trust::analyse_in(
-                            &unit.parsed,
-                            &program
+                    + &crate::trust::trust_render_with_escapes(
+                        &{
+                            let package = program
                                 .units
                                 .iter()
                                 .filter(|u| u.package == unit.package)
                                 .map(|u| &u.parsed)
-                                .collect::<Vec<_>>(),
-                            library,
-                        ),
+                                .collect::<Vec<_>>();
+                            let own = package
+                                .iter()
+                                .position(|p| std::ptr::eq(*p, &unit.parsed))
+                                .map_or(-1, |at| at as i64);
+                            crate::trust::trust_analyse_in(&package, own, library)
+                        },
                         &unit.parsed,
                         library,
                         &unit.path.display().to_text(),

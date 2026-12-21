@@ -233,9 +233,9 @@ pub(crate) fn lowered_units(
         .collect();
     let provenance = match checked {
         Some(checked) => {
-            crate::contracts::trust::analyse_package_checked(&beside, library, checked).provenance
+            crate::trust::trust_analyse_package_checked(&beside, library, checked).provenance
         }
-        None => crate::contracts::trust::analyse_package(&beside, library).provenance,
+        None => crate::trust::trust_analyse_package(&beside, library).provenance,
     };
     let host = LowerHost::new(units, build, provenance);
     let Some(rust) = tree::comptime_lowered_units(&host, entry as i64, contracts, packages) else {

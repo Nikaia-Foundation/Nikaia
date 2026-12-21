@@ -1089,14 +1089,14 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
     fn trust_checked(&self) -> crate::contracts::Provenance {
         let checked = self.program.own_checked.as_ref().expect("checked units");
         crate::proofs::with_units(self.own_files(), || {
-            crate::contracts::trust::analyse_package_checked(&self.own(), std_ledger(), checked)
+            crate::trust::trust_analyse_package_checked(&self.own(), std_ledger(), checked)
         })
         .provenance
     }
 
     fn trust_unchecked(&self) -> crate::contracts::Provenance {
         crate::proofs::with_units(self.own_files(), || {
-            crate::contracts::trust::analyse_package(&self.own(), std_ledger())
+            crate::trust::trust_analyse_package(&self.own(), std_ledger())
         })
         .provenance
     }

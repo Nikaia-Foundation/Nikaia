@@ -1057,7 +1057,7 @@ fn lower_package_in_book(
                 // file reads the package again for each of them. The
                 // ledger's pass above is the one the join would run again.
                 let provenance =
-                    crate::contracts::trust::analyse_package_checked(&units, &library, &checked)
+                    crate::trust::trust_analyse_package_checked(&units, &library, &checked)
                         .provenance;
                 drop(checked);
                 timer.lap("trust");

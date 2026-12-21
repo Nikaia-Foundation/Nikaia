@@ -28,7 +28,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // will say so rather than quietly accepting the weaker answer.
 
 pub mod panics;
-pub mod trust;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -727,7 +726,7 @@ pub(crate) fn infer_package_beside(
 
 /// [`LedgerOps::infer_package_noted`], with the units checked in parallel
 /// where `parallel`, and each pass's time told where `told` (`lower-std`).
-fn infer_package_with<'a>(
+pub(crate) fn infer_package_with<'a>(
     units: &'a [&'a Parsed],
     beside: &'a [&'a Parsed],
     proved_as: &'a [Option<&'a Parsed>],

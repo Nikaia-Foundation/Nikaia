@@ -223,3 +223,15 @@ sync = true
 touches = []
 throws = []
 signature = "() -> String"
+
+# **The ledger's pass over a package** (`contracts/mod.rs`): the ledger, each
+# unit's check and what the `sync` inference learned. `beside` are files the
+# units see but do not publish; `proved_as` and `walked_as` name, per unit,
+# the parse its proof is handed to or taken from; `parallel` runs the units
+# on every core; `told` says the build's notes.
+[fn."contracts::infer_package_with"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[check::Checked], compiler::ModulesNoted)"

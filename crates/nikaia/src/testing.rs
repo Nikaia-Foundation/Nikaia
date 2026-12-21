@@ -134,7 +134,10 @@ pub mod contracts {
     }
 
     pub mod trust {
-        pub use crate::contracts::trust::{Trust, UNRESOLVED, Wrote, analyse, render};
+        pub use crate::trust::{
+            TRUST_UNRESOLVED as UNRESOLVED, Trust, trust_analyse as analyse, trust_render as render,
+        };
+        pub use nikaia_compiler::trust::Wrote;
     }
 
     pub mod ty {

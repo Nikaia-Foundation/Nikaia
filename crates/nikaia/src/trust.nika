@@ -1,0 +1,340 @@
+use std::collections
+use compiler
+
+// Where a program's bytes came from (ADR-010), `contracts/trust.rs` before
+// #4183: the walks and what `--trust` says are `nikaia-compiler`'s
+// `trust.nika`; what is here joins them over the files of a package and
+// the checker's answer about method calls.
+//
+// `Trusted ⊑ Untrusted`, joined in the safe direction: one untrusted input
+// makes the result untrusted. The sources are `std`'s, stated in its ledger
+// (ADR-020) - a file the operator named, a pipe they connected, the arguments
+// they typed - and a program's own trust is the join over the ones it calls.
+//
+// **A barrier widens to untrusted, never the other way** (ADR-010 D1). A call
+// this compiler cannot resolve could be anything, so a program that reaches
+// one whose result it then treats as input has no proof of who chose those
+// bytes; `TRUST_UNRESOLVED` is the reason that carries it.
+
+/// What the analysis concluded, and what it concluded it from.
+pub struct Trust {
+	pub provenance: compiler::Provenance,
+	/// Every source the program calls, with what each contributed: what
+	/// `--trust` prints, so the choice is visible (ADR-010 D7).
+	pub reasons: Vec[TrustReason],
+	/// Every path call whose root is a **word** rather than a directory
+	/// (ADR-108 D4): the security review of a program's file access is this
+	/// list.
+	pub roots: Vec[TrustRoot],
+}
+
+pub struct TrustReason {
+	/// The source, as the ledger names it.
+	pub source: String,
+	pub provenance: compiler::Provenance,
+	/// The `[trust]` key that makes the source trusted (ADR-trust-v1 D5), as
+	/// `stdin` or `files: data`; `null` where the ledger's provenance is the
+	/// answer.
+	pub covered: String?,
+}
+
+/// One call that wrote a root the review wants to see (ADR-108 D4).
+pub struct TrustRoot {
+	/// The entry, as the ledger names it.
+	pub entry: String,
+	pub wrote: compiler::Wrote,
+	/// The statement the call stands in.
+	pub span: compiler::Span,
+}
+
+/// What `--trust` names where a method call could not be resolved, so the
+/// program has no proof of who chose the bytes it read.
+pub comptime TRUST_UNRESOLVED: ref String = "a method call this compiler could not resolve"
+
+/// The provenance of this program's input.
+pub fn trust_analyse(parsed: ref Parsed, library: ref compiler::Ledger) -> Trust {
+	let package = [parsed]
+	return trust_join(package, -1, library, trust_checked(package, library))
+}
+
+/// **The trust of a package: the join over all its files** (ADR-010 D9,
+/// #581): a map's hasher is one type for the whole package, so the answer
+/// cannot depend on which file is asked. The roots are the package's.
+pub fn trust_analyse_package(package: ref Vec[ref Parsed], library: ref compiler::Ledger) -> Trust {
+	return trust_join(package, -1, library, trust_checked(package, library))
+}
+
+/// The same, for a caller that already ran the ledger's pass over this
+/// package against this `library`: its checked units are what the join
+/// would compute again (#667).
+pub fn trust_analyse_package_checked(
+	package: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+	checked: ref Vec[check::Checked],
+) -> Trust {
+	return trust_join(package, -1, library, checked)
+}
+
+/// `trust_analyse`, for a caller that already ran the ledger's pass over
+/// this one file against this `library` (#2150).
+pub fn trust_analyse_checked(
+	parsed: ref Parsed,
+	library: ref compiler::Ledger,
+	checked: ref Vec[check::Checked],
+) -> Trust {
+	return trust_join([parsed], -1, library, checked)
+}
+
+/// The roots of the file at `own` in `package`, with the provenance and the
+/// reasons of the **package**: what `--trust` prints per file, and what the
+/// emitter writes for it, are the one answer.
+pub fn trust_analyse_in(
+	package: ref Vec[ref Parsed],
+	own: i64,
+	library: ref compiler::Ledger,
+) -> Trust {
+	return trust_join(package, own, library, trust_checked(package, library))
+}
+
+/// The ledger's pass over `package`, on every core (#3112), for the
+/// checker's answer about method calls.
+fn trust_checked(
+	package: ref Vec[ref Parsed],
+	library: ref compiler::Ledger,
+) -> Vec[check::Checked] {
+	let (_, checked, _) = contracts::infer_package_with(package, [], [], [], library, true, false)
+	return checked
+}
+
+/// The join over `package`; `own` is the file whose roots are listed, `-1`
+/// for every file's.
+fn trust_join(
+	package: ref Vec[ref Parsed],
+	own: i64,
+	library: ref compiler::Ledger,
+	checked: ref Vec[check::Checked],
+) -> Trust {
+	let mut reasons: Vec[TrustReason] = []
+	let mut roots: Vec[TrustRoot] = []
+
+	// **The walk is `foreign.nika`'s**: every call by name a body makes,
+	// with what it hands a parameter called `root` where the callee has one.
+	for (at, file) in package.iter().enumerate() {
+		let own_file = own < 0 || own == at
+		let seen = compiler::written_in(file.program, file.interner, fn(name) {
+			return file.unaliased(name)
+		}, fn(expr) {
+			return emit::literal_expressions(file, expr)
+		}, fn(name) {
+			return trust_root_at(library, name)
+		})
+		for one in seen {
+			match one {
+				compiler::Seen::Call { name, wrote, span, root_dir, literals, .. } => {
+					let contract = library.functions.get(name) ?? continue
+					// **A read the program's `[trust]` covers** (ADR-trust-v1
+					// D1, D2): the operator chose these bytes, whatever the
+					// ledger says of the source. So did a read of the
+					// environment by a name no CGI host fills (ADR-397 D1, D2).
+					let said = contract.provenance?.clone()
+					if said != null {
+						let first: String? = literals.first() ?? null
+						let covered = compiler::covered_by(contract, root_dir)
+						let provenance = if covered != null
+							|| compiler::read_by_operator(contract, first) {
+							compiler::Provenance::Trusted
+						} else {
+							said ?? compiler::Provenance::Trusted
+						}
+						trust_add(reasons, name, provenance, covered)
+					}
+					if own_file {
+						let written = wrote ?? continue
+						roots.push(TrustRoot {
+							entry: name.clone(),
+							wrote: written.clone(),
+							span: span,
+						})
+					}
+				},
+				else => {},
+			}
+		}
+	}
+
+	// **A source read through a method** (#472, ADR-288): `c.read()` is
+	// `net::Connection::read` once the receiver's type is known, which only
+	// the checker knows. A method call `[trust]` covers, and one it does
+	// not, by the key the checker resolved its receiver to.
+	for (file, unit) in package.iter().zip(checked.iter()) {
+		let calls = compiler::source_calls(file.program, file.interner, library, unit.facts.method_callees, fn(expr) {
+			return emit::literal_expressions(file, expr)
+		})
+		for call in calls.iter().filter(fn(call) { return call.method }) {
+			let contract = library.functions.get(call.source) ?? continue
+			let provenance = contract.provenance?.clone() ?? continue
+			let covered = call.covered?.clone()
+			let provenance = if covered != null { compiler::Provenance::Trusted } else {
+				provenance
+			}
+			trust_add(reasons, call.source, provenance, covered)
+		}
+	}
+	// **And one it could not resolve counts as untrusted** (ADR-010 D1: a
+	// barrier widens, never the other way).
+	let mut unresolved = false
+	for calls in checked.iter().flat_map(fn(c) { return c.methods.values() }) {
+		unresolved = unresolved || calls.unresolved
+		for key in calls.resolved {
+			let contract = library.functions.get(key) ?? continue
+			let provenance = contract.provenance ?? continue
+			if !reasons.iter().any(fn(r) { return r.source == key }) {
+				reasons.push(TrustReason {
+					source: key.clone(),
+					provenance: provenance.clone(),
+					covered: null,
+				})
+			}
+		}
+	}
+	// **`main`'s parameters are words of the command line** (ADR-399 D1): a
+	// source with no call to see, trusted where `[trust]` says `args = true`,
+	// as `cli::args` is (ADR-trust-v1 D1).
+	if package.iter().any(fn(file) {
+		return compiler::takes_the_command_line(file.program, file.interner)
+	}) {
+		let covered = trust_args_covered(library)
+		let provenance = if covered != null { compiler::Provenance::Trusted } else {
+			compiler::Provenance::Untrusted
+		}
+		reasons.push(TrustReason {
+			source: compiler::main_parameters_source(),
+			provenance: provenance,
+			covered: covered,
+		})
+	}
+	if unresolved {
+		reasons.push(TrustReason {
+			source: TRUST_UNRESOLVED.clone(),
+			provenance: compiler::Provenance::Untrusted,
+			covered: null,
+		})
+	}
+
+	reasons.sort_by(fn(a, b) { return a.source.compare(b.source) })
+	roots.sort_by(fn(a, b) { return a.span.start.compare(b.span.start) })
+
+	// A program that reads nothing has no input to distrust: its maps are
+	// keyed by what it wrote itself, the compiled-in case ADR-010 D2 calls
+	// trusted.
+	let provenance = reasons.iter().map(fn(r) {
+		return r.provenance.clone()
+	}).fold(compiler::Provenance::Trusted, fn(all, one) {
+		return all.join(one)
+	})
+	return Trust { provenance: provenance, reasons: reasons, roots: roots }
+}
+
+/// Where the callee `name` has a parameter called `root`, `-1` where it has
+/// none or is not in the ledger.
+fn trust_root_at(library: ref compiler::Ledger, name: String) -> i64 {
+	let contract = library.functions.get(name) ?? return -1
+	let signature = contract.signature ?? return -1
+	return compiler::contracts_arguments(signature).iter().position(fn(param) {
+		return param.0 == "root"
+	}) ?? -1
+}
+
+/// The `[trust]` key that covers `cli::args`, where one does: `main`'s
+/// parameters are trusted by it.
+fn trust_args_covered(library: ref compiler::Ledger) -> String? {
+	let args = library.functions.get("cli::args") ?? return null
+	return compiler::covered_by(args, null)
+}
+
+/// Adds the reason unless the same one is listed.
+fn trust_add(
+	mut reasons: Vec[TrustReason],
+	source: String,
+	provenance: compiler::Provenance,
+	covered: String?,
+) {
+	if !reasons.iter().any(fn(r) {
+		return r.source == source && r.provenance == provenance && r.covered == covered
+	}) {
+		reasons.push(TrustReason {
+			source: source.clone(),
+			provenance: provenance,
+			covered: covered,
+		})
+	}
+}
+
+/// What `nikaia --explain --trust` prints (ADR-010 D7, and ADR-108 D4's
+/// listing). **The file and its text, because a site is a line**: what
+/// crosses into `trust.nika`'s `render` is a line and a column.
+pub fn trust_render(trust: ref Trust, path: String, source: String) -> String {
+	let reasons = trust.reasons.iter().map(fn(r) {
+		return compiler::Reason {
+			source: r.source.clone(),
+			untrusted: r.provenance == compiler::Provenance::Untrusted,
+			covered_by: (r.covered ?? "").clone(),
+		}
+	}).collect()
+	let places = trust.roots.iter().map(fn(root) {
+		let (line, column) = trust_line_column(source, root.span.start as i64)
+		return compiler::Place {
+			line: line,
+			column: column,
+			entry: root.entry.clone(),
+			wrote: root.wrote.clone(),
+		}
+	}).collect()
+	return compiler::render(
+		trust.provenance == compiler::Provenance::Untrusted,
+		reasons,
+		places,
+		path,
+	)
+}
+
+/// The 1-based line and the 1-based column, in characters, of the byte
+/// `at` of `source`.
+fn trust_line_column(source: String, at: i64) -> (i64, i64) {
+	let mut line = 1
+	let mut column = 1
+	let mut i = 0
+	for b in source.bytes() {
+		if i >= at {
+			break
+		}
+		if b == 10 {
+			line += 1
+			column = 1
+		} else if (b & 192) != 128 {
+			column += 1
+		}
+		i += 1
+	}
+	return (line, column)
+}
+
+/// **`--trust` with the log sinks that escape** (ADR-398 D5): the report,
+/// then the sinks that write untrusted text escaped - none where nothing
+/// read is untrusted, as the emitter escapes none there.
+pub fn trust_render_with_escapes(
+	trust: ref Trust,
+	parsed: ref Parsed,
+	library: ref compiler::Ledger,
+	path: String,
+	source: String,
+) -> String {
+	let mut out = trust_render(trust, path, source)
+	let plan = if trust.provenance == compiler::Provenance::Untrusted {
+		compiler::escaped_sinks(parsed.program, parsed.interner, library)
+	} else {
+		compiler::no_escapes()
+	}
+	out.push_str(compiler::render_escapes(plan, source, path))
+	return out
+}
