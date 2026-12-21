@@ -2256,6 +2256,14 @@ fn check_core_ops_closure[H: CheckHost](
 	if words_pause {
 		state.facts.run_lambdas.insert(id)
 	}
+	// **One that fails hands back the `Result` its call opens** (#3761): a
+	// call of code fails in the box of what nothing names (ADR-351 D1,
+	// `box_into_channel`), so its closure names that box, as a value a
+	// written `fn(..) throws` types does.
+	if words_fail {
+		state.facts.failing_lambdas.insert(id)
+		state.facts.failing_through_lambdas.insert(id, ["?"])
+	}
 	return Ty::Fn {
 		params: own,
 		result: result,
