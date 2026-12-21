@@ -160,8 +160,9 @@ impl EmitState {
 			}
 			// **A blocking call lends its thread's queue** (ADR-blocking-calls-v1
 			// D1, #4402): what runs inside one is C's or `std`'s, which touches
-			// no value of the program's tasks; that is the licence's promise.
-			text = f"{text}    nikaia_std::rt::exec::licensed(unsafe {{ nikaia_std::stand_in::Licence::granted() }});\n"
+			// no value of the program's tasks; that is the licence's promise,
+			// granted inside `std` so the emitted code has no `unsafe` (ADR-378).
+			text = f"{text}    nikaia_std::rt::exec::licensed_by_main();\n"
 			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}nikaia_std::rt::exec::block_on({run}){closing} }});\n"
 		} else {
 			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}{body}({passed}){closing} }});\n"

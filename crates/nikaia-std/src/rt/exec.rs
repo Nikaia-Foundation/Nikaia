@@ -235,6 +235,19 @@ pub fn licensed(licence: stand_in::Licence) {
     let _ = LICENSED.set(licence);
 }
 
+/// **The generated `main` grants the licence** (ADR-blocking-calls-v1 D1)
+/// through this, so the emitted program writes no `unsafe` of its own
+/// (ADR-378): only the program's `unsafe` appears in it.
+#[allow(unsafe_code)]
+pub fn licensed_by_main() {
+    // SAFETY: what a Nikaia program runs inside a blocking call is C's or
+    // `std`'s platform code, which touches no value of the program's tasks
+    // (no `Rc`, `RefCell` or thread-local of theirs) until the call returns
+    // and the thread takes its queue back; `Relay::lend`'s `Lent` is given
+    // back by `std` itself, never forgotten.
+    licensed(unsafe { stand_in::Licence::granted() });
+}
+
 thread_local! {
     /// The place this thread lends its queue into.
     static RELAY: Arc<stand_in::Relay<Queue>> = Arc::new(stand_in::Relay::new());
