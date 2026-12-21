@@ -1,0 +1,15 @@
+// **An item cap is at least 1** (ADR-grammar-typed-read-v2 D15): a constant
+// `item_cap:` below 1 would refuse every item, so it is refused where it is
+// written; one known only at run time stops the program as the call begins.
+use std::io
+
+grammar Words {
+	@stream entry rule items -> i64 = item*
+	rule item -> i64 = n:count("!") ";" -> { n }
+}
+
+fn main() throws {
+	for n in Words::items(io::Stream::stdin(); item_cap: 1024 - 1024) {
+		println(n)
+	}
+}
