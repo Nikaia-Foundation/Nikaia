@@ -1,0 +1,11 @@
+1. **Most turns:** finding which shapes produce no view. Three build cycles went on causes found one at a time: a `match` arm's name had no view, `vc_place_view` returns null for a method call left of `??`, and two `lower-std` refusals (NK1205 on a nullable `match`, NK1214 on `name[0..<1]`). Before compaction, much reading went into `view_changes.nika` (about 1500 lines) to learn `VcView`, `VcCall` and `vc_block`.
+2. **Looked up:** where D11 ("a place lent `mut` is not read by the same call") is built (`vc_calls_in`, `vc_changes_in`); `lends_in_own` in `lends.nika` for "lent by reference"; the `map_gets` and `receiver_views` facts; that `view_change_findings` is a host trait method whose parameters must not change; the binding form of `MatchPattern`.
+3. **Checks run:** the probe matrix on the old binary (15 shapes, all useful), three build cycles, the fixpoint, 340 filtered `tests/compiler` tests, the fails-before run, clippy on `nikaia-std`, pre-push. Wasted: one extra `cargo build` after the cycle, which was a no-op, and the first cycle's two refusals, which a quick `check` of the file would have caught.
+4. **One change:** builder.md could say "check an edited compiler `.nika` with `target/fast/nikaia check FILE` before the cycle". That catches NK1205 and NK1214 in seconds instead of a full cycle.
+5. **What the issue lacked:**
+   - `knowledge: Lowering | D11 is checked only for free-function arguments (vc_calls_in, Call branch); a method's receiver was never compared with its arguments.`
+   - `rules-gap`: the issue gave one shape (`match` on `get`). Its siblings (`??`, `let`, index, field, a local receiver) each need their own path, and no rule asks an issue to list the other forms of a borrow defect.
+6. **Traps:**
+   - `Fact: Self-hosting syntax | A compiler .nika cannot cut a String at a literal position (name[0..<1] is NK1214, ADR-374 D3); use capitalised(name) == name to test for a leading capital.`
+   - `Fact: Self-hosting syntax | A match on a T? value with variant arms is NK1205; take it out with ?? return (or ?? continue) first.`
+   - `Fact: Lowering | vc_place_view returns null for a method-call place (root_of gives none); build a view of the call's receiver instead.`
