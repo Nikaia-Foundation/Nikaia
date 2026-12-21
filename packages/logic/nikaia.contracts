@@ -5721,7 +5721,7 @@ signature = "(hnf: ref SvHnf, i: i64) -> Vec[SvRat]?"
 
 [fn."sv_hnf_least"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["h: borrowed"]
 signature = "(h: ref Vec[Vec[i64]], k: i64, p: i64) -> i64"
