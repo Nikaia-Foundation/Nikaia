@@ -1,0 +1,45 @@
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error[E0277]: can't compare `&i64` with `i64`
+    --> crates/nikaia-compiler/src/lowered/bounds_walk.rs:2002:285
+     |
+2002 | ...{ if !__nikaia_apply(__nikaia_item, |w| { w == v || goal_names.contains(nikaia_std::index::AsKey::as_key(&w)) }) { __nikaia_fou...
+     |                                                ^^ no implementation for `&i64 == i64`
+     |
+     = help: the trait `PartialEq<i64>` is not implemented for `&i64`
+help: consider dereferencing here
+     |
+2002 |     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match walk.arena.variable_ids(link).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |w| { *w == v || goal_names.contains(nikaia_std::index::AsKey::as_key(&w)) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+     |                                                                                                                                                                                                                                                                                           +
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `nikaia-compiler` (lib) due to 1 previous error
