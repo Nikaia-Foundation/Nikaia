@@ -770,14 +770,22 @@ pub trait Or<T> {
 }
 
 impl<T> Or<T> for Option<T> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> T) -> T {
-        self.unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
 impl<T: Copy> Or<T> for Option<&T> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> T) -> T {
-        self.copied().unwrap_or_else(fallback)
+        match self {
+            Some(value) => *value,
+            None => fallback(),
+        }
     }
 }
 
@@ -785,8 +793,12 @@ impl<T: Copy> Or<T> for Option<&T> {
 /// copy value is: `for x in xs { x ?? -1 }` over a `Vec[i64?]` binds each `x`
 /// as `&Option<i64>`, which no `Or` took - `rustc` refused the file (#312).
 impl<T: Copy> Or<T> for &Option<T> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> T) -> T {
-        (*self).unwrap_or_else(fallback)
+        match *self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
@@ -795,22 +807,34 @@ impl<T: Copy> Or<T> for &Option<T> {
 /// `&Option<B>`, and `let o: ref B = b ?? a` answers the view either side is.
 /// Apart from the impl above: that one answers a `T`, this one a `&T`.
 impl<'a, T> Or<&'a T> for &'a Option<T> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a T) -> &'a T {
-        self.as_ref().unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
 /// **A list view, with an empty list after `??`** (#812): `x?.items ?? []`
 /// answers the slice, and `&[][..]` is as static as a text literal.
 impl<'a, T> Or<&'a [T]> for Option<&'a Vec<T>> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a [T]) -> &'a [T] {
-        self.map(Vec::as_slice).unwrap_or_else(fallback)
+        match self {
+            Some(value) => value.as_slice(),
+            None => fallback(),
+        }
     }
 }
 
 impl<'a, T> Or<&'a [T]> for &'a Option<Vec<T>> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a [T]) -> &'a [T] {
-        self.as_deref().unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
@@ -819,8 +843,12 @@ impl<'a, T> Or<&'a [T]> for &'a Option<Vec<T>> {
 /// out its `String` by reference and the literal is a `&str`, so what the two
 /// can both be is a view of text - with nothing copied and nothing allocated.
 impl<'a> Or<&'a str> for Option<&'a String> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.map(String::as_str).unwrap_or_else(fallback)
+        match self {
+            Some(value) => value.as_str(),
+            None => fallback(),
+        }
     }
 }
 
@@ -829,8 +857,12 @@ impl<'a> Or<&'a str> for Option<&'a String> {
 /// view as a `Held`, which reads as text, so what it and the literal can both
 /// be is a view of text, as a map's `String` is (ADR-collections-v4 D38).
 impl<'a> Or<&'a str> for Option<&'a crate::tether::Held> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.map(|held| &**held).unwrap_or_else(fallback)
+        match self {
+            Some(held) => held,
+            None => fallback(),
+        }
     }
 }
 
@@ -839,8 +871,12 @@ impl<'a> Or<&'a str> for Option<&'a crate::tether::Held> {
 /// `get(&ys, 1)` - and what it and the literal can both be is a view of text,
 /// as a map's is (ADR-collections-v4 D38).
 impl<'a> Or<&'a str> for &'a Option<String> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.as_deref().unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
@@ -849,42 +885,65 @@ impl<'a> Or<&'a str> for &'a Option<String> {
 /// flow into is an `Option<EitherText>`, which reads as text, so what it and
 /// the literal can both be is a view of text, as a `String`'s is.
 impl<'a> Or<&'a str> for &'a Option<crate::either_text::EitherText<'_>> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.as_deref().unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
 /// The same for a map's value of either kind, handed out by reference.
 impl<'a> Or<&'a str> for Option<&'a crate::either_text::EitherText<'_>> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.map(|text| &**text).unwrap_or_else(fallback)
+        match self {
+            Some(text) => text,
+            None => fallback(),
+        }
     }
 }
 
 /// **A block's text, read, with a literal after `??`**, as a `String`'s
 /// (#490): a view of text, nothing copied.
 impl<'a> Or<&'a str> for Option<&'a crate::block::Text> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.map(crate::block::Text::as_str)
-            .unwrap_or_else(fallback)
+        match self {
+            Some(text) => text.as_str(),
+            None => fallback(),
+        }
     }
 }
 
 impl<'a> Or<&'a str> for &'a Option<crate::block::Text> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a str) -> &'a str {
-        self.as_deref().unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
 impl<'a, T> Or<&'a [T]> for Option<&'a crate::block::List<T>> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a [T]) -> &'a [T] {
-        self.map(|list| &list[..]).unwrap_or_else(fallback)
+        match self {
+            Some(list) => &list[..],
+            None => fallback(),
+        }
     }
 }
 
 impl<'a, T> Or<&'a [T]> for &'a Option<crate::block::List<T>> {
+    #[inline(always)]
     fn or(self, fallback: impl FnOnce() -> &'a [T]) -> &'a [T] {
-        self.as_deref().unwrap_or_else(fallback)
+        match self {
+            Some(value) => value,
+            None => fallback(),
+        }
     }
 }
 
@@ -898,8 +957,12 @@ impl<'a, T> Or<&'a [T]> for &'a Option<crate::block::List<T>> {
 macro_rules! or_tuple {
     ($( [$($g:ident),*] ($($x:ident: $own:ty => $view:ty = $conv:expr),+) ;)+) => {$(
         impl<'a, $($g: Copy),*> Or<($($view,)+)> for Option<&'a ($($own,)+)> {
+            #[inline(always)]
             fn or(self, fallback: impl FnOnce() -> ($($view,)+)) -> ($($view,)+) {
-                self.map(|($($x,)+)| ($($conv,)+)).unwrap_or_else(fallback)
+                match self {
+                    Some(($($x,)+)) => ($($conv,)+),
+                    None => fallback(),
+                }
             }
         }
     )+};
@@ -933,6 +996,7 @@ or_tuple! {
 ///
 /// A **free function** and not a method, because `Option` has an inherent `or`
 /// of its own and an inherent method wins over a trait's.
+#[inline(always)]
 pub fn or<S, T>(value: S, fallback: impl FnOnce() -> T) -> T
 where
     S: Or<T>,
