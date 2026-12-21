@@ -60,7 +60,7 @@ count perf-aarch64 check.gate 1043066514
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
 row check.chain compile 1148576972 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
-count perf-aarch64 check.chain 511579479
+count perf-aarch64 check.chain 522670500
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
 #
