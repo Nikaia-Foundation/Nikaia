@@ -189,3 +189,8 @@ rest, a third is the generated item rule and a quarter the `memchr` scans.
 Unlike `io::byte_lines`, the stream caps no line: one longer than the
 reader's 16 MiB frame stops the parse.
 2026-12-21, the compiler built from commit `4365ab17a`, the pin at `43ff9cd`.
+With the pin at `0263007` (winnow-grammar#89: an item reads its columns
+through `rt::fields`, one pass over the line's separators) the same
+records count 158015710 instructions, 790 a record, 1.18 times the loop;
+the output is unchanged. 2026-12-21, the compiler built from commit
+`6f6b5a731` (#4532).
