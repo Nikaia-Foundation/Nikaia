@@ -3193,6 +3193,15 @@ impl EmitState {
             bounds = vec![String::from("G0: AsyncFnMut() -> Option<T0>")];
         }
         if over != 0 { error = String::from("::core::convert::Infallible"); }
+        let pulls_kept = self.kani.is_some() && !streamed && over != 1;
+        if pulls_kept {
+            let output = if over == 2 { "Option<T0>" } else { "Option<Result<T0, E0>>" };
+            fields.push_in(String::from("__nikaia_pull: P0"), nikaia_std::block::place::Block);
+            params.push_in(String::from("__nikaia_pull: P0"), nikaia_std::block::place::Block);
+            names.push_in(String::from("__nikaia_pull"), nikaia_std::block::place::Block);
+            generics.push_in(String::from("P0"), nikaia_std::block::place::Block);
+            bounds = vec![format!("P0: for<'p> FnMut(&'p mut G0) -> ::core::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = {}> + 'p>>", output)];
+        }
         let mut failing = false;
         let mut owned = false;
         if streamed {
@@ -3296,7 +3305,7 @@ impl EmitState {
         let shape = if generics.is_empty() { String::from("") } else { format!("<{}>", nikaia_std::block::Text::from(generics.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut fields = fields; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut inits = inits;
         let clauses = if bounds.is_empty() { String::from("") } else { format!(" where {}", nikaia_std::block::Text::from(bounds.join(", "))) }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut inits = inits;
         let handed = if still { "__nikaia_item.map(nikaia_std::block::Text::from)" } else { "__nikaia_item" };
-        let pulled = if over == 1 { "match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if over == 2 { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" };
+        let pulled = if over == 1 { "match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if over == 2 && pulls_kept { "match (self.__nikaia_pull)(&mut self.__nikaia_sequence).await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if over == 2 { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }" } else if owned { "match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }" } else if streamed { "match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }" } else if pulls_kept { "match (self.__nikaia_pull)(&mut self.__nikaia_sequence).await { None => break, Some(__nikaia_item) => __nikaia_item }" } else { "match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }" };
         out.push(&format!("{{ struct __NikaiaChain{} {{ {} }} ", shape, nikaia_std::block::Text::from(fields.join(", "))));
         let given = if over != 0 && !failing { "match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }" } else { handed };
         let next = format!("loop {{ {}let __nikaia_item = {}; {}return Some({}); }} None", heads, pulled, body, given);
@@ -3324,6 +3333,9 @@ impl EmitState {
         } else if streamed {
             self.emit_expr(world, walk, out, host, root, depth, flow, scope)?;
             if !owned { out.push(".in_pool(2)"); }
+        } else if pulls_kept {
+            self.emit_expr(world, walk, out, host, root, depth, flow, scope)?;
+            out.push(", |__nikaia_kept| ::std::boxed::Box::pin(__nikaia_kept.next())");
         } else {
             out.push("{ let mut __nikaia_kept = ");
             self.emit_expr(world, walk, out, host, root, depth, flow, scope)?;
@@ -3889,8 +3901,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple289895| {
-        let (i, word) = __nikaia_tuple289895;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple291324| {
+        let (i, word) = __nikaia_tuple291324;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

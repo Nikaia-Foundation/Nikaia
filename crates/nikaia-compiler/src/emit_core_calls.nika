@@ -7097,6 +7097,24 @@ impl EmitState {
 		if over != 0 {
 			error = "::core::convert::Infallible"
 		}
+		// **In the Kani mode the stream moves into the chain** (ADR-proof-kani-v1
+		// D1 amendment 1, #4468): kani-compiler 0.68 cannot lower the async
+		// closure that pulls a kept stream or chain, whose future borrows the
+		// closure's own state. The chain holds the stream by value instead and
+		// pulls it in its own step through a plain closure that lends the
+		// stream to its `next()`: the stream's type has no name to call
+		// `next` on, so that future is boxed.
+		let pulls_kept = self.kani != null && !streamed && over != 1
+		if pulls_kept {
+			let output = if over == 2 { "Option<T0>" } else { "Option<Result<T0, E0>>" }
+			fields.push("__nikaia_pull: P0")
+			params.push("__nikaia_pull: P0")
+			names.push("__nikaia_pull")
+			generics.push("P0")
+			bounds = [
+				f"P0: for<'p> FnMut(&'p mut G0) -> ::core::pin::Pin<::std::boxed::Box<dyn ::core::future::Future<Output = {output}> + 'p>>",
+			]
+		}
 		// **A step whose lambda pauses and fails hands its failure on**
 		// (ADR-loop-failure-v2 D1, ADR-233 D1, #3047): from the first such
 		// step, the state's items are results in that lambda's channel, and
@@ -7310,12 +7328,16 @@ impl EmitState {
 		}
 		let pulled = if over == 1 {
 			"match self.__nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }"
+		} else if over == 2 && pulls_kept {
+			"match (self.__nikaia_pull)(&mut self.__nikaia_sequence).await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }"
 		} else if over == 2 {
 			"match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }"
 		} else if owned {
 			"match self.__nikaia_sequence.next().await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		} else if streamed {
 			"match self.__nikaia_sequence.next_line().await { None => break, Some(Ok(__nikaia_line)) => Ok(__nikaia_line.parts().0), Some(Err(__nikaia_error)) => Err(__nikaia_error) }"
+		} else if pulls_kept {
+			"match (self.__nikaia_pull)(&mut self.__nikaia_sequence).await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		} else {
 			"match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		}
@@ -7374,6 +7396,9 @@ impl EmitState {
 			if !owned {
 				out.push(".in_pool(2)")
 			}
+		} else if pulls_kept {
+			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
+			out.push(", |__nikaia_kept| ::std::boxed::Box::pin(__nikaia_kept.next())")
 		} else {
 			out.push("{ let mut __nikaia_kept = ")
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
