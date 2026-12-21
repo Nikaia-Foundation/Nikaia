@@ -1284,7 +1284,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let before_table = toml_said("[package]\nname = \"x\"\nauthors = []\n\n[build]\n");
     if !(before_table == "error: the field `version` is missing at line 5, column 1") { nikaia_std::abort::assertion_failed("assert(before_table == \"error: the field `version` is missing at line 5, column 1\")", None, &[("before_table", (&&nikaia_std::abort::Operand(&(before_table))).shown()), ]) };
     let twice = toml_said("[package]\nname = \"x\"\nname = \"y\"\nversion = \"1\"\nauthors = []\n");
-    if !(twice == "error: the field `name` is given twice at line 6, column 1") { nikaia_std::abort::assertion_failed("assert(twice == \"error: the field `name` is given twice at line 6, column 1\")", None, &[("twice", (&&nikaia_std::abort::Operand(&(twice))).shown()), ]) };
+    if !(twice == "error: the field `name` is given twice at line 3, column 1") { nikaia_std::abort::assertion_failed("assert(twice == \"error: the field `name` is given twice at line 3, column 1\")", None, &[("twice", (&&nikaia_std::abort::Operand(&(twice))).shown()), ]) };
     let unknown_key = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\nlicense = \"MIT\"\n");
     if !(unknown_key == "error: the member `license` names no field at line 5, column 11") { nikaia_std::abort::assertion_failed("assert(unknown_key == \"error: the member `license` names no field at line 5, column 11\")", None, &[("unknown_key", (&&nikaia_std::abort::Operand(&(unknown_key))).shown()), ]) };
     let unknown_table = toml_said("[package]\nname = \"x\"\nversion = \"1\"\nauthors = []\n[tools]\n");
