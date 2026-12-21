@@ -1,0 +1,139 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 13918
+BACKUP ac7a3a5a and docs/briefs/sat-core pushed to drive-backup/sat-core
+SKIPPED #4442 waits for #4441
+SKIPPED #4443 waits for #4442
+QUEUED #4441 sat-core
+QUEUED-FLAG +#4441
+PIN 96d83623 kept before the next issue
+BINS ac7a3a5a9050 made
+builder done 5b8bd2e6 report /home/user/nikaia/docs/briefs/sat-core/issue-4441.md.report.md cost 3.573780400000001 turns 82
+FOUND issue-4441: Found: Peak memory: the proof log keeps every learned clause's literals for the whole run, 678.5 MiB = 50.2 % of bitvector's 1350.8 MiB peak...
+FOUND issue-4441: Found: Peak memory: the proof log keeps every learned clause's LRAT hints for the whole run, 580.0 MiB = 42.9 % of bitvector's peak, 286.4 M...
+FOUND issue-4441: Found: Learned clauses are long: SvSat::analyze (packages/logic/src/sv_sat.nika) learns the first-UIP clause with no minimization; at 30k co...
+FOUND issue-4441: Found: Instructions: SvSat::propagate_clauses (sv_sat.nika, with the assign it calls) takes 57.8/57.5/60.8 % of the search's instructions ov...
+FOUND issue-4441: Found: Instructions: SvSat::xor_propagate (sv_xor.nika) takes 12.8 % (inclusive) of the search's 8.74 G instructions on termination-analysis...
+FOUND issue-4441: Found: Instructions: sv_xor_gather (packages/logic/src/sv_xor.nika) takes 2.31 G = 13.9 % of the rod's run to 30k conflicts on hardware-veri...
+FOUND issue-4441: Found: Vec has no capacity() reader, no decision yet: `fn main() throws { let v: Vec[u32] = [1, 2, 3]; println(f"{v.capacity()}") }` gives `...
+FILED #4453 issue-4441
+FILED #4454 issue-4441
+FILED #4455 issue-4441
+FILED #4456 issue-4441
+FILED #4457 issue-4441
+FILED #4458 issue-4441
+FILED #4459 issue-4441
+COMMENT #4432 issue-4441
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 55897 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+PIN 96d83623 kept before the suite
+SUITE 5b8bd2e6 docs-only, no short checks
+BLAME develop red at 96d83623 run 50685687356 by (no commit of develop missing here)
+SUITE 5b8bd2e6 short checks green, develop red at 96d83623: pushed
+QUEUED 5b8bd2e6 on queue/sat-core, 1 reports
+RELEASE ROWS none
+SUITE 5b8bd2e6 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WATCH the driver 13918 has ended: started again
+STARTED 25061
+RESUME 5b8bd2e6 from drive-backup/sat-core: 0 commits, 0 lane files
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+QUEUED #4442 sat-core
+QUEUED-FLAG +#4442
+PIN 96d83623 kept before the next issue
+BINS 5b8bd2e61470 made
+builder done 5b8bd2e6 report /home/user/nikaia/docs/briefs/sat-core/issue-4442.md.report.md cost 0.24414660000000002 turns 4
+FOUND issue-4442: Found: #4442 depends on #4441, which is still open: the driver's comment on #4442 says it waits for #4441 (the baseline in `docs/solver-rese...
+FILED #4460 issue-4442
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+DROPPED #4442 waits for #4460
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 55828 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+PIN 96d83623 kept before the suite
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WATCH the driver 25061 has ended: started again
+STARTED 26099
+RESUME 5b8bd2e6 from drive-backup/sat-core: 0 commits, 1 lane files
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+QUEUED #4442 sat-core
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 55828 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+PIN 96d83623 kept before the suite
+ESCALATE CUT issue-4442.md: Result: blocked -> SUPERVISOR: the supervisor files or decides what `Found:` names and writes its `#M` under the report's `Needs:`; the driver then drops the brief and blocks the issue until `#M` is closed (drive.nika 5bb22f309)
+WAKE CUT read=docs/briefs/sat-core/issue-4442.md.report.md do=file or decide what `Found:` names and write its `#M` under the report's `Needs:`, then restart the driver, which drops the brief and blocks the issue until `#M` is closed (#1857): ESCALATE CUT issue-4442.md: Result: blocked -> SUPERVISOR: the supervisor files or decides what `Found:` names and writes its `#M` under the report's `Needs:`; the driver then drops the brief and blocks the issue until `#M` is closed (drive.nika 5bb22f309)
+WATCH the driver 26099 has ended: started again
+STARTED 26476
+RESUME 5b8bd2e6 from drive-backup/sat-core: 0 commits, 6 lane files
+BACKUP 5b8bd2e6 and docs/briefs/sat-core pushed to drive-backup/sat-core
+QUEUED-FLAG +#4442
+PIN 96d83623 kept before the next issue
+builder done 64c671fc report /home/user/nikaia/docs/briefs/sat-core/issue-4442.md.report.md cost 3.216976599999999 turns 78
+FOUND issue-4442: Found: The lowered propagate_clauses of packages/logic/src/sv_sat.nika (built by `nikaia test` in packages/logic, pin 96d83623) reads each w...
+FOUND issue-4442: Found: In the lowered propagate_clauses of packages/logic/src/sv_sat.nika the trail read right under `while self.head < self.trail.len() {` ...
+FILED #4465 issue-4442
+FILED #4466 issue-4442
+COMMENT #4441 issue-4442
+BACKUP 64c671fc and docs/briefs/sat-core pushed to drive-backup/sat-core
+BACKUP 64c671fc and docs/briefs/sat-core pushed to drive-backup/sat-core
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 54272 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+PIN 96d83623 kept before the suite
+SUITE 64c671fc red in the short checks, not pushed
+SUITE 64c671fc red short-checks
+BINS 64c671fc7cae made
+no issue for qa-task
+qa done 9d54041a report /home/user/nikaia/docs/briefs/sat-core/qa/qa-task.md.report.md cost 0.5988167999999999 turns 42
+SUITE 9d54041a pinned: 127 passed
+LOCAL warnings (3 .nika files)
+SUITE 9d54041a short checks green, develop green at 62226c42: pushed
+QUEUED 9d54041a on queue/sat-core, 4 reports
+RELEASE ROWS none
+SUITE 9d54041a queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WATCH the driver 26476 has ended: started again
+STARTED 32442
+RESUME 64c671fc from drive-backup/sat-core: 0 commits, 0 lane files
+BACKUP 9d54041a and docs/briefs/sat-core pushed to drive-backup/sat-core
+QUEUED #4443 sat-core
+QUEUED-FLAG +#4443
+PIN 96d83623 kept before the next issue
+BINS 9d54041ae678 made
+builder done 444b2a16 report /home/user/nikaia/docs/briefs/sat-core/issue-4443.md.report.md cost 4.197405399999999 turns 4
+COMMENT #4432 issue-4443
+BACKUP 444b2a16 and docs/briefs/sat-core pushed to drive-backup/sat-core
+BACKUP 444b2a16 and docs/briefs/sat-core pushed to drive-backup/sat-core
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 52744 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+PIN 96d83623 kept before the suite
+SUITE 444b2a16 pinned: 127 passed
+LOCAL warnings (7 .nika files)
+SUITE 444b2a16 short checks green, develop green at 62226c42: pushed
+QUEUED 444b2a16 on queue/sat-core, 8 reports
+RELEASE ROWS none
+SUITE 444b2a16 queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika 5bb22f309)
+WATCH the driver 32442 has ended: started again
+STARTED 1433
+RESUME 444b2a16 from drive-backup/sat-core: 0 commits, 0 lane files
+BACKUP 444b2a16 and docs/briefs/sat-core pushed to drive-backup/sat-core
+QUEUED #4466 sat-core
+QUEUED #4465 sat-core
+QUEUED-FLAG +#4466
+QUEUED-FLAG +#4465
+PIN 96d83623 kept before the next issue
+BINS 444b2a16f2b6 made
+builder done be709b2a report /home/user/nikaia/docs/briefs/sat-core/issue-4466.md.report.md cost 5.9536042 turns 135
+FOUND issue-4466: Found: In packages/logic, `SvSat.head` gets no found floor because `sv_pb.nika:521`, a method in `impl SvSat` in another file, writes `self....
+FOUND issue-4466: Found: In packages/logic, the inner store `self.watches[fl][j] = w` of propagate_clauses (sv_sat.nika:509, 521, 542, 551) lowers `[nikaia_st...
+FOUND issue-4466: Found: In packages/logic, every candidate rule of `SvSat` is lost in the constructor `sv_sat_book` (sv_sat.nika:179-238), even `every elemen...
+FILED #4480 issue-4466
+FILED #4481 issue-4466
+FILED #4482 issue-4466
+COMMENT #4432 issue-4466
+BACKUP be709b2a and docs/briefs/sat-core pushed to drive-backup/sat-core
