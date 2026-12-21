@@ -1,0 +1,31 @@
+// Known defect: An uncaught `io::read_line(within:)` leaves `task::TimedOut` out of the function's channel (#3745)
+//
+// std.contracts declares `io::read_line(within)` to throw `io::IoError` and
+// `task::TimedOut` (ADR-external-waits-v1 D4), so a `throws` function that
+// lets the call's errors pass, bare or through a guarded `catch` that throws
+// the rest on, has both in its channel.
+use std::cli
+use std::io
+use std::task
+use std::time
+
+fn first() -> String? throws {
+	return io::read_line(within: 30.seconds())
+}
+
+fn second() -> String? throws {
+	let quiet = cli::args().len() > 5
+	return io::read_line(within: 30.seconds()) catch {
+		match error {
+			task::TimedOut if quiet => null
+			else => throw error
+		}
+	}
+}
+
+fn main() throws {
+	let name = io::read_line(within: 30.seconds())
+	println(f"hello {name ?? "guest"}")
+	println(f"then {first() ?? "nobody"}")
+	println(f"last {second() ?? "nobody"}")
+}
