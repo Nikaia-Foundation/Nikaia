@@ -925,6 +925,10 @@ fn sqlite3_from_end_to_end() {
         "let mut slot: Option<sqlite3> = None;",
         // D4: text the library owns, copied by `std`.
         "foreign::CStr::maybe(sqlite3_column_text(",
+        // D15, D19: memory a handle owns, made a run of the length it is
+        // declared with.
+        "#[link_name = \"sqlite3_column_blob\"]",
+        "core::slice::from_raw_parts(address, length as usize)",
     ] {
         assert!(
             rust.contains(expected),
@@ -960,7 +964,7 @@ fn sqlite3_from_end_to_end() {
     let _ = std::fs::remove_dir_all(&copy);
     assert_eq!(
         String::from_utf8_lossy(&ran.stdout).trim(),
-        "opened 0\nprepared 0\nstepped 100\nhello, C",
+        "opened 0\nprepared 0\nstepped 100\nhello, C\nblob 3 bytes, first 1",
         "{}",
         String::from_utf8_lossy(&ran.stderr)
     );

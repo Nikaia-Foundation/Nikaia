@@ -18,12 +18,23 @@ signature = "(ref self) -> String"
 [fn."main"]
 throws = ["Refused", "io::IoError"]
 locks = true
+panics = true
 signature = "()"
 
 [fn."sqlite3_close"]
 sync = true
 locks = "?"
 signature = "(db: sqlite3) -> i32"
+
+[fn."sqlite3_column_blob"]
+sync = true
+locks = "?"
+signature = "(mut stmt: sqlite3_stmt, column: i32) -> Array[u8]? from stmt"
+
+[fn."sqlite3_column_bytes"]
+sync = true
+locks = "?"
+signature = "(ref stmt: sqlite3_stmt, column: i32) -> i32"
 
 [fn."sqlite3_column_text"]
 sync = true
