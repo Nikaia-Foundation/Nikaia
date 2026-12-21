@@ -15,6 +15,7 @@ fn main() throws {
 	let h = fn(a) { a + 1 }
 	println(twice(h))
 	println(h(2))
+	println(twice(fn(a) { h(a) * 2 }))
 	let x = h(5)
 	println(x)
 	let g = fn(a) { a * 2 }
