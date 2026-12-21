@@ -400,10 +400,10 @@ pub fn comptime_bundle_run_bundle[H: ComptimeBundleHost](
 	counting: bool,
 	host: ref H,
 ) -> ComptimeBundle throws {
-	if counting {
-		return comptime_bundle_recorded(ComptimeBundleFlavour::Run, host)
+	let flavour = if counting { ComptimeBundleFlavour::Run } else {
+		ComptimeBundleFlavour::RunPlain
 	}
-	return comptime_bundle_recorded(ComptimeBundleFlavour::RunPlain, host)
+	return comptime_bundle_recorded(flavour, host)
 }
 
 /// **A bundle, built once and then found from its record without starting

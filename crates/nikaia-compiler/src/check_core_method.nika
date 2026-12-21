@@ -1410,7 +1410,7 @@ fn check_core_method_called[H: CheckHost](
 						fails: fails.clone(),
 						resumes: resumes.clone(),
 						parallel: parallel,
-						shape: shape.clone(),
+						shape: shape,
 					}
 					state.facts.copied_walks.insert(id_of(expr) as i64)
 				}

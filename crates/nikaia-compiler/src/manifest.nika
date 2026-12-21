@@ -852,7 +852,7 @@ fn manifest_codegen(
 /// Cargo's `dev` default, opt-level 0.
 pub fn manifest_codegen_for(
 	manifest: ref ManifestFile,
-	target: ref String,
+	target: String,
 	release: bool,
 ) -> collections::BTreeMap[String, String] {
 	let written = manifest.codegen[target]?.clone() ?? collections::BTreeMap()

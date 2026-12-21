@@ -933,7 +933,7 @@ pub(crate) fn bounding_end_write<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
             let len = walk.arena.variable_node(n);
             let high = walk.arena.lt(v, len);
             let goal = walk.arena.and(vec![low, high]);
-            if bounding_proves(walk, facts, goal, &mut *ask) { below.insert(nikaia_std::block::Text::from(list.to_string())); }
+            if bounding_proves(walk, facts, goal, &mut *ask) { below.insert(list); }
         }
     } else {
         match value {

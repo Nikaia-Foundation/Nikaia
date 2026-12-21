@@ -240,8 +240,8 @@ pub async fn comptime_bundle_bundle<H: ComptimeBundleHost>(host: &H) -> Result<C
 }
 
 pub async fn comptime_bundle_run_bundle<H: ComptimeBundleHost>(counting: bool, host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
-    if counting { return Ok(comptime_bundle_recorded(&ComptimeBundleFlavour::Run, host).await?); }
-    Ok(comptime_bundle_recorded(&ComptimeBundleFlavour::RunPlain, host).await?)
+    let flavour = if counting { ComptimeBundleFlavour::Run } else { ComptimeBundleFlavour::RunPlain };
+    Ok(comptime_bundle_recorded(&flavour, host).await?)
 }
 
 pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &ComptimeBundleFlavour, host: &H) -> Result<ComptimeBundle, nikaia_std::error::Thrown<ComptimeBundleFailed>> {
@@ -351,8 +351,8 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple22298| {
-        let (name, rlib) = __nikaia_tuple22298;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple22290| {
+        let (name, rlib) = __nikaia_tuple22290;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
