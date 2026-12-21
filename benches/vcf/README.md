@@ -221,11 +221,12 @@ longer field no match, and the line falls to the next alternative. A
 same as nikaia-vcf, then reads the 100 records after it, at 527 MB peak RSS
 (nikaia-vcf 515 MB). From the file itself, without the pipe, a line over
 600 MiB reaches about 1 GB: still bounded, one window doubling higher. On the
-200,000 records above the output is unchanged, at 160042203 instructions
-against 154229250 without the bounds (+3.8 %). `keep:` costs nothing there.
-The cost is `max:`, a compare per field, which LLVM lays out so the path
-that matches runs about seven instructions more per field. Written as
+200,000 records above the output is unchanged, at 151208864 instructions
+against 149994821 without the bounds (+0.8 %, six instructions a record).
+`keep:` costs nothing there. The cost is `max:`, a compare per field; at the
+pin `40f67e9` LLVM kept the sink's `push` out of line beside it and the
+bounds cost 3.8 %, until winnow-grammar #94 inlined it. Written as
 `peek("#C") h:bytes(until(..; keep: CAP))`, the first alternative gave the
 rule's byte dispatch no first byte and was tried on every record, about
 39 instructions more each. With `"#C"` consumed, the head is `CAP - 2` bytes
-after it. 2026-12-21, the pin at `40f67e9`.
+after it. 2026-12-21, the pin at `f148143`.
