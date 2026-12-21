@@ -1,0 +1,26 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 14893
+BACKUP c0cb04ef and docs/briefs/quick pushed to drive-backup/quick
+SKIPPED #690 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1059 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1086 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1096 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1110 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1156 issue-check: no *Done when* (docs/issues.md I8)
+QUEUED #2625 quick
+QUEUED #2760 quick
+QUEUED #2762 quick
+QUEUED #2856 quick
+QUEUED #2904 quick
+QUEUED #3646 quick
+QUEUED #4084 quick
+QUEUED-FLAG +#2625
+QUEUED-FLAG +#2760
+QUEUED-FLAG +#2762
+QUEUED-FLAG +#2856
+QUEUED-FLAG +#2904
+QUEUED-FLAG +#3646
+QUEUED-FLAG +#4084
+MERGE skipped before the next issue: develop red at 902781a9
+BINS c0cb04ef45ca made
+builder done b65e7672 report /home/user/Nikaia/docs/briefs/quick/issue-2625.md.report.md cost 1.4228290000000001 turns 7
