@@ -220,7 +220,8 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// at most `steps` steps (none; `unknown (steps)` past it, #4085;
 /// `rows=0` is the plain CDCL search), learned clauses minimized unless
 /// `minimize=0` (#4436), symmetries broken within `sym` work (none,
-/// #4448); a `c EXPECT: sat` or `unsat` line is held against
+/// #4448), products of clauses replaced by fresh atoms within `bva` work
+/// (none, #4447); a `c EXPECT: sat` or `unsat` line is held against
 /// the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
@@ -230,6 +231,7 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut steps: i64 = 0
 	let mut minimize = true
 	let mut sym: i64 = 0
+	let mut bva: i64 = 0
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -250,6 +252,8 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 				minimize = value != 0
 			} else if name == "sym" {
 				sym = value
+			} else if name == "bva" {
+				bva = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -262,7 +266,18 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 			expect = (line.strip_prefix("c EXPECT: ") ?? "").trim().clone()
 		}
 	}
-	let out = sv_dimacs_line_set(source, budget, rows, gather, concat, steps, minimize, sym, stats)
+	let out = sv_dimacs_line_set(
+		source,
+		budget,
+		rows,
+		gather,
+		concat,
+		steps,
+		minimize,
+		sym,
+		bva,
+		stats,
+	)
 	if (out.starts_with("sat") && expect == "unsat")
 		|| (out.starts_with("unsat") && expect == "sat") {
 		return f"wrong (answered against the stated {expect}) " + out

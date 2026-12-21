@@ -186,7 +186,98 @@ impl SvReplay {
 				}
 				self.add_clause(lits.clone())
 			},
+			SvStep::Define(atom, flat, hints) => self.define(atom, flat, hints),
 		}
+	}
+
+	/// **A `Define` step's check** (ADR-solver-proof-rules-v1 D2): `atom` is
+	/// the next atom, so no entry names it yet; each clause of `flat` names
+	/// it once and known atoms besides; and each resolvent on it, of a
+	/// clause with its positive literal and one with its negative in that
+	/// order, is a tautology or holds every literal of the clause alive its
+	/// hint names (RAT on the fresh literal: every assignment of the other
+	/// atoms that holds the clauses alive extends to `atom`). It searches
+	/// nothing. The atom is pushed and the clauses added in their order.
+	fn define(ref mut self, atom: u32, flat: ref Vec[u32], hints: ref Vec[u32]) -> String {
+		let n = self.atoms.len()
+		if atom as i64 != n {
+			return f"atom {atom} is not fresh: the next atom is {n}"
+		}
+		let mut clauses: Vec[Vec[u32]] = []
+		let mut pos: Vec[Vec[u32]] = []
+		let mut neg: Vec[Vec[u32]] = []
+		let mut at = 0
+		while at < flat.len() {
+			let end = at + 1 + flat[at] as i64
+			if end > flat.len() {
+				return "the clauses are cut short"
+			}
+			let clause = flat[at + 1..<end].clone()
+			at = end
+			let mut sign: u32 = 2
+			let mut rest: Vec[u32] = []
+			for l in clause {
+				if l / 2 == atom && sign == 2 {
+					sign = l % 2
+				} else if l / 2 == atom {
+					return f"clause {clauses.len()} names atom {atom} twice"
+				} else if (l / 2) as i64 >= n {
+					return f"literal {l} names no atom"
+				} else {
+					rest.push(l)
+				}
+			}
+			if sign == 2 {
+				return f"clause {clauses.len()} does not name atom {atom}"
+			}
+			if sign == 0 {
+				pos.push(rest)
+			} else {
+				neg.push(rest)
+			}
+			clauses.push(clause)
+		}
+		if hints.len() != pos.len() * neg.len() {
+			return f"{hints.len()} hints for {pos.len() * neg.len()} resolvents"
+		}
+		let mut k = 0
+		for p in pos {
+			for q in neg {
+				let why = self.resolvent_why(p, q, hints[k])
+				if why != "" {
+					return f"resolvent {k}: {why}"
+				}
+				k += 1
+			}
+		}
+		self.atoms.push(SvAtom { row: sv_row_constant(0), rel: SvRel::Le })
+		for clause in clauses {
+			self.add_clause(clause.clone())
+		}
+		return ""
+	}
+
+	/// `""` where `p ∪ q` is a tautology or holds every literal of the
+	/// clause alive at entry `hint`, else why not.
+	fn resolvent_why(ref self, p: ref Vec[u32], q: ref Vec[u32], hint: u32) -> String {
+		for l in p {
+			if q.contains(l ^ 1) {
+				return ""
+			}
+		}
+		if hint as i64 >= self.entries.len() {
+			return f"hint {hint} is no earlier entry"
+		}
+		let clause = match self.entries[hint as i64] {
+			SvEntry::Clause(c) => c,
+			else => return f"hint {hint} is no clause alive",
+		}
+		for l in clause {
+			if !p.contains(l) && !q.contains(l) {
+				return f"hint {hint} holds literal {l}, which the resolvent does not"
+			}
+		}
+		return ""
 	}
 
 	/// XOR `k` of the query: its atoms known, ascending, each once.

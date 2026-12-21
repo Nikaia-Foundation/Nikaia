@@ -827,3 +827,32 @@ The off run's 14 against §7.2's 15 is set-covering at the limit. The sample
 holds few symmetric instances, so symmetry breaking stays off by default.
 Each file's run is recorded in `target/research/issue-4448-{off,on}.rec`,
 which are not committed.
+
+### 7.4 Bounded variable addition proved by Define steps (#4447)
+
+Measured 2026-12-21 on ef9d07d5 plus the change of #4447, uncommitted at the
+time of the run. `sv_bva.nika` runs SimpleBVA (Manthey, Heule and Biere,
+2012) once before the search, within a work budget. A product of clauses
+`(a_i ∨ R_k)` becomes `(y ∨ R_k)` and `(¬y ∨ a_i)` with a fresh atom `y`.
+The atom and its clauses enter the proof log as one `Define` step
+(`D<atom>/<clauses>/<hints>`, ADR-solver-proof-rules-v1 D2), and the
+replaced clauses follow as `Delete` steps. `sv_check` checks that the atom
+is the next one and checks RAT on `y`: each resolvent on `y` is a
+tautology, or its hint is a clause alive whose literals all lie in it. The
+rod setting `bva=N` switches it on with a budget of N steps. Without the
+setting, nothing changes.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only. Off: **13 solved**, 0 wrong, PAR-2 **108.8 s**.
+With `--settings bva=10000000`: **11 solved**, 0 wrong, PAR-2 **110.7 s**.
+Neither run disagrees with the database status. Only one of the unsat
+files gets definitions: multiplier-verification/03e852aa, with 160
+definitions that replace 6756 clauses by 3698. It is refuted in 1.5 s
+instead of 1.0 s, and `sv_check` accepts its proof. Of the files solved in
+both runs, hamiltonian/695d8f6a also gets definitions (75, replacing 1769
+clauses by 724) and slows from 1.9 s to 9.9 s. The files lost are
+at-least-two-sol/4ba2c1aa (29.7 s off) and scheduling/0e1d5620 (14.2 s
+off). The off run's 13 against §7.3's 14 is school-timetabling/1d18837c,
+solved there in 59.0 s, at the limit. On this sample, the smaller formula
+does not pay for the changed search, so BVA stays off by default. Each file's run is recorded in
+`target/research/issue-4447-{off,on}.rec`, which are not committed.

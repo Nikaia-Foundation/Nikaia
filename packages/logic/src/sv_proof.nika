@@ -204,6 +204,24 @@ pub enum SvStep {
 	/// D3): its literals, and the witness as pairs, an atom's positive
 	/// literal and its image, a literal or `SV_TRUE` / `SV_FALSE`.
 	Substitute(Vec[u32], Vec[u32]),
+	/// A fresh atom defined by clauses that name it (ADR-solver-proof-rules-v1
+	/// D2): the atom, which is the next one; its clauses, each its length
+	/// then its literals; and per resolvent on it, of a clause with its
+	/// positive literal and one with its negative in that order, the entry
+	/// alive that subsumes it. Its clauses are entries in their order.
+	Define(u32, Vec[u32], Vec[u32]),
+}
+
+/// How many clauses a `Define` step's `flat` holds: each its length, then
+/// its literals.
+fn sv_define_count(flat: ref Vec[u32]) -> i64 {
+	let mut n = 0
+	let mut at = 0
+	while at < flat.len() {
+		at += 1 + flat[at] as i64
+		n += 1
+	}
+	return n
 }
 
 /// A witness image: the constant true.
@@ -783,6 +801,13 @@ impl SvLog {
 		return self.add(SvStep::Substitute(lits, witness), 1)
 	}
 
+	/// The definition of the fresh atom `atom` by the `made` clauses of
+	/// `flat` (`SvStep::Define`): the id of the first, the others following.
+	fn define(ref mut self, atom: u32, flat: Vec[u32], hints: Vec[u32], made: u32) -> u32 {
+		self.atoms = atom + 1
+		return self.add(SvStep::Define(atom, flat, hints), made)
+	}
+
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
 	}
@@ -859,6 +884,7 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::XorClause(_, _) => "xor clause",
 		SvStep::XorGather(_, _, _) => "xor gather",
 		SvStep::Substitute(_, _) => "substitute",
+		SvStep::Define(_, _, _) => "define",
 	}
 }
 

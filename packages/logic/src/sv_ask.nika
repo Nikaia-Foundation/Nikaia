@@ -255,6 +255,7 @@ fn sv_step_text(step: ref SvStep) -> String {
 			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
 		},
 		SvStep::Substitute(lits, witness) => f"u{sv_u32s_text(lits)}/{sv_u32s_text(witness)}",
+		SvStep::Define(atom, flat, hints) => f"D{atom}/{sv_u32s_text(flat)}/{sv_u32s_text(hints)}",
 	}
 }
 
@@ -311,7 +312,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "D"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -391,6 +392,13 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 		return SvStep::Substitute(
 			sv_u32s_of(fields[0]) ?? return null,
 			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "D" && fields.len() == 3 {
+		return SvStep::Define(
+			sv_u32_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+			sv_u32s_of(fields[2]) ?? return null,
 		)
 	}
 	if kind == "G" && fields.len() == 3 {

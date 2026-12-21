@@ -444,14 +444,35 @@ pub fn sv_sat_xor_sym(
 	concat: i64,
 	sym: i64,
 ) -> SvSat? sync {
+	return sv_sat_xor_bva(query, max_rows, gather, concat, sym, 0)
+}
+
+/// `sv_sat_xor_sym` replacing, before the search, the products of clauses
+/// bounded variable addition finds within `bva` work by fresh atoms (`0`:
+/// none; #4447), each a `Define` step and the deletions of the clauses it
+/// replaces, logged after the inputs, the symmetry breaks and the XORs
+/// gathered from them, so that those read the query's clauses.
+pub fn sv_sat_xor_bva(
+	query: ref SvQuery,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	sym: i64,
+	bva: i64,
+) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
-	let mut s = sv_sat(log.atoms, log)
+	let plan = sv_bva(query.clauses, query.atoms.len(), bva)
+	let fresh = plan.defs.len().checked_u32() ?? return null
+	let atoms = log.atoms.checked_add(fresh) ?? return null
+	let mut s = sv_sat(atoms, log)
 	let mut clause_entry: Vec[u32] = []
 	let mut c: u32 = 0
 	for clause in query.clauses {
 		let id = s.book.log.input(c)
 		clause_entry.push(id)
-		s.add_input(clause, id)
+		if fresh == 0 {
+			s.add_input(clause, id)
+		}
 		c += 1
 	}
 	if sym > 0 {
@@ -480,6 +501,33 @@ pub fn sv_sat_xor_sym(
 		xors.push(SvXor { vars: g.vars, odd: g.odd })
 		s.gauss.spelled.push(true)
 		s.gauss.stats.gathered += 1
+	}
+	if fresh > 0 {
+		for def in plan.defs {
+			let mut hints: Vec[u32] = []
+			for h in def.hints {
+				hints.push(clause_entry[h])
+			}
+			let first = s.book.log.define(def.atom, def.flat.clone(), hints, def.made)
+			let mut k: u32 = 0
+			while k < def.made {
+				clause_entry.push(first + k)
+				k += 1
+			}
+			s.stats.defined += 1
+			s.stats.replaced += def.replaced.len()
+			s.stats.added += def.made as i64
+			for r in def.replaced {
+				s.book.log.delete(clause_entry[r])
+			}
+		}
+		let mut at = 0
+		while at < plan.clauses.len() {
+			if plan.alive[at] {
+				s.add_input(plan.clauses[at], clause_entry[at])
+			}
+			at += 1
+		}
 	}
 	if concat > 0 {
 		s.gauss.concat = concat
