@@ -2172,6 +2172,27 @@ fn check_core_stmt_let[H: CheckHost](
 					}
 				} else {
 					bound = found.clone()
+					// **A `let` over arms that are views and values made there
+					// is the view** (#4427, ADR-277 D17): the made ones are lent
+					// where they stand.
+					if !mutable
+						&& !moved_out
+						&& names.len() == 1
+						&& shape.len() == 0
+						&& state.views_and_made_arms_bound(world, value) {
+						match found {
+							Ty::Named { name: n, args: a, view: v } => {
+								if !v {
+									bound = Ty::Named {
+										name: n.clone(),
+										args: a.clone(),
+										view: true,
+									}
+								}
+							},
+							else => {},
+						}
+					}
 					// **A `let mut` of a view of a value that copies holds the
 					// value** (ADR-387 D1): `let mut share = b` over a `ref B`
 					// is `*b` below, as the typed `let mut share: B = b` is, so
