@@ -830,6 +830,9 @@ struct FbWalk {
 	dead: collections::BTreeSet[String],
 	lowered: collections::BTreeSet[String],
 	sites: collections::BTreeMap[String, Vec[i64]],
+	/// The structs whose field of each name the walk grows, "" where it does
+	/// not know the struct.
+	types: collections::BTreeMap[String, collections::BTreeSet[String]],
 	stack: Vec[i64],
 	reached: collections::BTreeSet[i64],
 	broken: bool,
@@ -939,6 +942,7 @@ fn fb_new_walk() -> FbWalk {
 		dead: collections::BTreeSet(),
 		lowered: collections::BTreeSet(),
 		sites: collections::BTreeMap(),
+		types: collections::BTreeMap(),
 		stack: [],
 		reached: collections::BTreeSet(),
 		broken: false,
@@ -951,6 +955,7 @@ fn fb_new_walk() -> FbWalk {
 fn fb_new_merge() -> FbMerge {
 	return FbMerge {
 		sites: collections::BTreeMap(),
+		types: collections::BTreeMap(),
 		bad: collections::BTreeSet(),
 		reached: collections::BTreeSet(),
 		broken: false,
@@ -1011,7 +1016,8 @@ impl FbWalk {
 		self.dead.insert(field)
 	}
 
-	fn grow(ref mut self, field: String, amount: u64, negative: bool) {
+	fn grow(ref mut self, ty: String, field: String, amount: u64, negative: bool) {
+		self.types.entry(field.clone()).or_insert(collections::BTreeSet()).insert(ty)
 		if negative && amount > 0 {
 			self.lowered.insert(field.clone())
 		}
@@ -1204,7 +1210,7 @@ impl FbWalk {
 						kind = 2
 					}
 				}
-				self.write(ix, target, kind, value, stmt.span.start as i64, here)
+				self.write(ix, target, kind, value, env, stmt.span.start as i64, here)
 			},
 			else => {},
 		}
@@ -1295,10 +1301,27 @@ impl FbWalk {
 		target: ref Expr,
 		kind: i64,
 		value: ref Expr,
+		env: ref collections::BTreeMap[String, FbTy],
 		at: i64,
 		looped: bool,
 	) {
 		let field = fb_field_name(ix.words, target) ?? return
+		// The struct of a field of a name the walk knows the type of.
+		let mut ty: String = ""
+		match target {
+			Expr::Field { base, .. } => {
+				match base {
+					Expr::Variable(v, _) => {
+						let held = env.get(ix.text(v))
+						if held != null {
+							ty = (held ?? return).name.clone()
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
 		let mut amount = fb_literal_amount(value)
 		let mut lowers = false
 		if amount != null {
@@ -1319,7 +1342,7 @@ impl FbWalk {
 		if (kind == 1 || kind == 2) && amount != null && !looped {
 			let stated = amount ?? return
 			{
-				self.grow(field.clone(), stated.amount, lowers)
+				self.grow(ty, field.clone(), stated.amount, lowers)
 				match target {
 					Expr::Field { base, .. } => {
 						match base {
@@ -1458,7 +1481,12 @@ impl FbWalk {
 					}
 					if amount != null && !looped {
 						let stated = amount ?? return
-						self.grow(field.name.clone(), stated.amount, stated.negative || lowers)
+						self.grow(
+							ty.clone(),
+							field.name.clone(),
+							stated.amount,
+							stated.negative || lowers,
+						)
 					} else {
 						self.poison(field.name.clone())
 					}
@@ -1528,6 +1556,8 @@ impl FbWalk {
 /// What the walk of a merge found.
 struct FbMerge {
 	sites: collections::BTreeMap[String, Vec[i64]],
+	/// The struct whose field each summed name is.
+	types: collections::BTreeMap[String, collections::BTreeSet[String]],
 	bad: collections::BTreeSet[String],
 	reached: collections::BTreeSet[i64],
 	broken: bool,
@@ -1590,6 +1620,10 @@ impl FbMerge {
 					self.bad.insert(name.clone())
 				}
 				summed.insert(name.clone())
+				self.types
+					.entry(name.clone())
+					.or_insert(collections::BTreeSet())
+					.insert(owner.name.clone())
 				let mut here = fb_vec_of(self.sites, name)
 				here.push(stmt.span.start as i64)
 				self.sites.insert(name, here)
@@ -1834,12 +1868,81 @@ fn fb_fold_owner(at: i64) -> i64 {
 
 pub struct FbUses {
 	names: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// Who writes or lends a field, keyed `Type::field` where the walk knows
+	/// the struct it belongs to and `::field` where it does not (#4421).
 	touches: collections::BTreeMap[String, collections::BTreeSet[i64]],
+	/// While a fold's step is walked: its accumulator's parameter, where the
+	/// step never binds it again, and the accumulator's struct; else "".
+	acc_name: String,
+	acc_ty: String,
 }
 
 impl FbUses {
-	fn touch(ref mut self, field: String, owner: i64) {
-		self.touches.entry(field).or_insert(collections::BTreeSet()).insert(owner)
+	fn touch(ref mut self, ty: String, field: String, owner: i64) {
+		self.touches.entry(fb_key(ty, field)).or_insert(collections::BTreeSet()).insert(owner)
+	}
+
+	/// Who touches the field `field` of the struct `ty`: those that name the
+	/// struct, and those whose struct the walk does not know.
+	fn touching(ref self, ty: String, field: String) -> collections::BTreeSet[i64] {
+		let mut out = self.touches.get(fb_key(ty, field))?.clone()
+			?? collections::BTreeSet()
+		out.extend(self.touches.get(fb_key("", field))?.clone() ?? collections::BTreeSet())
+		return out
+	}
+
+	/// Who touches the field `field` of any of the structs `types`; all who
+	/// touch a field of that name where one of them is "", a struct the fold's
+	/// walk does not know.
+	fn touching_any(
+		ref self,
+		types: ref collections::BTreeSet[String],
+		field: String,
+	) -> collections::BTreeSet[i64] {
+		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		if types.contains("") {
+			let tail = fb_key("", field)
+			for (key, owners) in self.touches {
+				if key.ends_with(tail) {
+					out.extend(owners.clone())
+				}
+			}
+			return out
+		}
+		for ty in types {
+			out.extend(self.touching(ty, field))
+		}
+		return out
+	}
+
+	/// The struct whose field `target` is, where the walk knows it: a field of
+	/// `self` in a method of a struct of the program, or of a fold's
+	/// accumulator in its step; else "".
+	fn struct_of(ref self, ix: ref FbIndex, target: ref Expr, owner: i64) -> String {
+		let base = match target {
+			Expr::Field { base, .. } => base,
+			Expr::SafeField { base, .. } => base,
+			else => return "",
+		}
+		if self.acc_name != "" && fb_named(ix.words, base, self.acc_name) {
+			return self.acc_ty.clone()
+		}
+		if !fb_named(ix.words, base, "self") {
+			return ""
+		}
+		return self.struct_of_self(ix, owner)
+	}
+
+	/// The struct the method `owner` is one of belongs to, where it is a
+	/// struct of the program; else "".
+	fn struct_of_self(ref self, ix: ref FbIndex, owner: i64) -> String {
+		let fun = ix.fns.get(owner) ?? return ""
+		let held = fun.owner ?? return ""
+		let ty = held.name.clone()
+		if !ix.structs.contains_key(ty) {
+			return ""
+		}
+		return ty
 	}
 
 	fn name(ref mut self, owner: i64, text: String) {
@@ -1874,7 +1977,22 @@ impl FbUses {
 			},
 			Pattern::Fold(spec) => {
 				self.expression(host, ix, spec.init, owner)
+				match spec.step {
+					Expr::Closure { params, body, .. } => {
+						let acc = fb_acc_name(ix.words, spec.init) ?? ""
+						if params.len() == 2 && ix.structs.contains_key(acc) {
+							let named = ix.text(params[0])
+							if !fb_rebinds(ix, body, named) {
+								self.acc_name = named
+								self.acc_ty = acc
+							}
+						}
+					},
+					else => {},
+				}
 				self.expression(host, ix, spec.step, owner)
+				self.acc_name = ""
+				self.acc_ty = ""
 				if spec.merge != null {
 					self.expression(host, ix, spec.merge ?? return, owner)
 				}
@@ -1889,7 +2007,8 @@ impl FbUses {
 				Stmt::Assign { target, .. } => {
 					let name = fb_field_name(ix.words, target)
 					if name != null {
-						self.touch(name ?? return, owner)
+						let ty = self.struct_of(ix, target, owner)
+						self.touch(ty, name ?? return, owner)
 					}
 				},
 				else => {},
@@ -1967,13 +2086,16 @@ impl FbUses {
 			Expr::StructLit { name, .. } => {
 				let written = ix.text(name)
 				for f in ix.whole_fields(written.clone()) {
-					self.touch(f.name.clone(), owner)
+					self.touch(written.clone(), f.name.clone(), owner)
 				}
 				if written == "Self" {
-					for (_, fields) in ix.structs {
-						for f in fields {
-							if fb_is_whole(f.ty.name.clone()) {
-								self.touch(f.name.clone(), owner)
+					let me = self.struct_of_self(ix, owner)
+					for (ty, fields) in ix.structs {
+						if me == "" || me == ty {
+							for f in fields {
+								if fb_is_whole(f.ty.name.clone()) {
+									self.touch(ty.clone(), f.name.clone(), owner)
+								}
 							}
 						}
 					}
@@ -1981,14 +2103,15 @@ impl FbUses {
 			},
 			Expr::With { fields, .. } => {
 				for f in fields {
-					self.touch(ix.text(f.name), owner)
+					self.touch("", ix.text(f.name), owner)
 				}
 			},
 			Expr::Unary { op, expr: inner, .. } => {
 				if op == UnaryOp::Ref {
 					let name = fb_field_name(ix.words, inner)
 					if name != null {
-						self.touch(name ?? return, owner)
+						let ty = self.struct_of(ix, inner, owner)
+						self.touch(ty, name ?? return, owner)
 					}
 				}
 			},
@@ -1999,14 +2122,20 @@ impl FbUses {
 		for i in 0..<handed.len() {
 			let name = fb_field_name(ix.words, handed[i]) ?? continue
 			if !fb_kept_by(ix, callees, i) {
-				self.touch(name, owner)
+				let ty = self.struct_of(ix, handed[i], owner)
+				self.touch(ty, name, owner)
 			}
 		}
 	}
 }
 
 pub fn fb_uses[H: FbHost](host: ref H, ix: ref FbIndex, source: ref FbSource) -> FbUses {
-	let mut uses = FbUses { names: collections::BTreeMap(), touches: collections::BTreeMap() }
+	let mut uses = FbUses {
+		names: collections::BTreeMap(),
+		touches: collections::BTreeMap(),
+		acc_name: "",
+		acc_ty: "",
+	}
 	for item in source.program.items {
 		let at = item.span.start as i64
 		match item.node {
@@ -2327,7 +2456,15 @@ pub fn fb_fold_counters[H: FbHost](
 		if merge.bad.contains(field) {
 			continue
 		}
-		let owners = uses.touches.get(field)?.clone() ?? collections::BTreeSet()
+		// The walks follow the step into methods of other structs (a
+		// `Stats` in the accumulator's map): each struct whose field of
+		// this name they grow is asked who else touches it.
+		let mut types: collections::BTreeSet[String] = collections::BTreeSet()
+		types.insert(acc.name.clone())
+		types.extend(step.types.get(field)?.clone() ?? collections::BTreeSet())
+		types.extend(init.types.get(field)?.clone() ?? collections::BTreeSet())
+		types.extend(merge.types.get(field)?.clone() ?? collections::BTreeSet())
+		let owners = uses.touching_any(types, field)
 		let mut alone = true
 		for owner in owners {
 			let only = if owner >= 0 { region.contains(owner) && !outside.contains(owner) } else {

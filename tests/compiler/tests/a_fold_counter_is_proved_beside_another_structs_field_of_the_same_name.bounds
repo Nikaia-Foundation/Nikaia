@@ -1,0 +1,3 @@
+bounds in tests/a_fold_counter_is_proved_beside_another_structs_field_of_the_same_name.nika: 0 indexes, 0 proved; 2 operations, 1 proved
+    11  acc.total += 4       proved
+    24  self.total += level  checked: a parameter no precondition bounds, of a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
