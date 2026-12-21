@@ -54,27 +54,27 @@ together	n-body	cpp	c	2000	95	2000	95	950	3
 # n-body round 3: cpp speed c
 # n-body round 3 pairs, c on 0-1: cpp speed
 # case	variant	mode	round	slot	start	wall	user	system	cpus	partner
-n-body	speed	solo	0	0	4	500	450	25	0-1	
-n-body	c	solo	0	1	16	400	360	20	0-1	
-n-body	cpp	solo	0	2	20	800	720	40	0-1	
-n-body	c	pair	0	0	42	400	360	20	0-1	speed
-n-body	speed	pair	0	0	42	520	468	26	2-3	c
-n-body	c	pair	0	1	443	400	360	20	0-1	cpp
-n-body	cpp	pair	0	1	443	800	720	40	2-3	c
-n-body	speed	solo	1	0	541	520	468	26	2-3	
-n-body	c	solo	1	1	548	400	360	20	2-3	
-n-body	cpp	solo	1	2	553	810	729	40	2-3	
-n-body	c	pair	1	0	570	420	378	21	2-3	speed
-n-body	speed	pair	1	0	570	900	810	45	0-1	c
-n-body	c	pair	1	1	656	420	378	21	2-3	cpp
-n-body	cpp	pair	1	1	656	800	720	40	0-1	c
-n-body	cpp	solo	2	0	727	790	711	39	0-1	
-n-body	speed	solo	2	1	735	480	432	24	0-1	
-n-body	c	solo	2	2	739	400	360	20	0-1	
-n-body	c	pair	2	0	747	400	360	20	0-1	cpp
-n-body	cpp	pair	2	0	747	820	738	41	2-3	c
-n-body	c	pair	2	1	816	400	360	20	0-1	speed
-n-body	speed	pair	2	1	816	500	450	25	2-3	c
+n-body	speed	solo	0	0	0	500	450	25	0-1	
+n-body	c	solo	0	1	500	400	360	20	0-1	
+n-body	cpp	solo	0	2	900	800	720	40	0-1	
+n-body	c	pair	0	0	1700	400	360	20	0-1	speed
+n-body	speed	pair	0	0	1700	520	468	26	2-3	c
+n-body	c	pair	0	1	2220	400	360	20	0-1	cpp
+n-body	cpp	pair	0	1	2220	800	720	40	2-3	c
+n-body	speed	solo	1	0	3020	520	468	26	2-3	
+n-body	c	solo	1	1	3540	400	360	20	2-3	
+n-body	cpp	solo	1	2	3940	810	729	40	2-3	
+n-body	c	pair	1	0	4750	420	378	21	2-3	speed
+n-body	speed	pair	1	0	4750	900	810	45	0-1	c
+n-body	c	pair	1	1	5650	420	378	21	2-3	cpp
+n-body	cpp	pair	1	1	5650	800	720	40	0-1	c
+n-body	cpp	solo	2	0	6450	790	711	39	0-1	
+n-body	speed	solo	2	1	7240	480	432	24	0-1	
+n-body	c	solo	2	2	7720	400	360	20	0-1	
+n-body	c	pair	2	0	8120	400	360	20	0-1	cpp
+n-body	cpp	pair	2	0	8120	820	738	41	2-3	c
+n-body	c	pair	2	1	8940	400	360	20	0-1	speed
+n-body	speed	pair	2	1	8940	500	450	25	2-3	c
 the estimates, read again from the samples:
 estimate	n-body	speed	c	1250	50	1250	50	1200	0	1250	50	1200	0	950	3
 estimate	n-body	c	c	1000	0	1000	0	1000	0	1000	0	1000	0	950	3

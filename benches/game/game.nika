@@ -52,7 +52,7 @@
 // partner`, micros, the user and system time from the child's `rusage`) and
 // prints an `estimate` row per program beside the ratio rows: (a) the ratio
 // of medians, (b) the median of each round's ratio to the reference (the
-// program of the least median) of that round, (c) the ratio of the fastest
+// program of the least median, or the one `--reference` names) of that round, (c) the ratio of the fastest
 // runs, (b) and (c) again from user+system time, and the cores the program
 // kept busy, each with its spread (`estimates`). `--together` runs, after
 // each round, the reference (`--reference VARIANT`, else `rust`) and each
@@ -1459,8 +1459,10 @@ fn cores(all: Vec[Sample], variant: String, mode: String) -> i64 {
 // variant reference a a-spread b b-spread c c-spread b-cpu b-cpu-spread
 // c-cpu c-cpu-spread cores runs` per program, and, where the samples hold
 // pairs, a row `together case variant reference ratio spread cpu-ratio
-// cpu-spread cores pairs` per program but the pairs' reference.
-fn estimates(text: String, case: String) -> String {
+// cpu-spread cores pairs` per program but the pairs' reference. The
+// reference of the single runs is `named` where it ran, so runs whose least
+// median falls on another program compare alike; else that program.
+fn estimates(text: String, case: String, named: String) -> String {
 	let all = samples_of(text, case)
 	let mut variants: Vec[String] = []
 	let mut pairs: Vec[String] = []
@@ -1481,6 +1483,7 @@ fn estimates(text: String, case: String) -> String {
 			least = m
 		}
 	}
+	if variants.contains(named) { reference = named.clone() }
 	let mut out = String()
 	let walls = times_of(all, reference, false)
 	let cpus = times_of(all, reference, true)
@@ -1708,6 +1711,8 @@ fn time_tsv(
 		eprintln(f"# {game.name}: no {named} to pair with, --together left out")
 	}
 	let began = time::now()
+	// A dry run's start offsets are the sum of its made-up walls.
+	let mut dry_at = 0
 	for round in 0..<runs {
 		let mut i = order.len() - 1
 		while i > 0 {
@@ -1733,7 +1738,7 @@ fn time_tsv(
 			if round > 0 && samples[k].len() > 0 && samples[k][0] > slow { continue }
 			said.push_str(f" {timed[k].variant}")
 			let p = timed[k].program
-			let start = began.elapsed().in_micros()
+			let start = if dry { dry_at } else { began.elapsed().in_micros() }
 			let r = run_one(
 				run_script(p, args, cpus),
 				dry,
@@ -1744,6 +1749,7 @@ fn time_tsv(
 				process::exit(1)
 			}
 			samples[k].push(r.wall)
+			dry_at += r.wall
 			let at = if cpus.is_empty() { "all" } else { cpus.clone() }
 			kept.push_str(
 				f"{game.name}\t{timed[k].variant}\tsolo\t{round}\t{slot}\t{start}\t{r.wall}\t{r.user}\t{r.system}\t{at}\t\n",
@@ -1759,7 +1765,7 @@ fn time_tsv(
 			if samples[k].len() > 0 && samples[k][0] > slow { continue }
 			if samples[reference].len() > 0 && samples[reference][0] > slow { continue }
 			paired.push_str(f" {timed[k].variant}")
-			let start = began.elapsed().in_micros()
+			let start = if dry { dry_at } else { began.elapsed().in_micros() }
 			let a = run_script(timed[reference].program, args, mine)
 			let b = run_script(timed[k].program, args, other)
 			let a_dry = sample_of(
@@ -1774,6 +1780,7 @@ fn time_tsv(
 			let two = async(detached) fn { run_one(b, dry, b_dry) }
 			let first = one.join()
 			let second = two.join()
+			dry_at += if first.wall > second.wall { first.wall } else { second.wall }
 			kept.push_str(pair_line(
 				game.name,
 				timed[reference].variant,
@@ -1817,7 +1824,7 @@ fn time_tsv(
 		out.push_str(f"game\t{game.name}\ttime-full\t{timed.len()}\t{runs}\n")
 	}
 	if clock.samples || clock.together {
-		out.push_str(estimates(kept, game.name))
+		out.push_str(estimates(kept, game.name, clock.reference))
 	}
 	return TimeRun { rows: out, samples: kept }
 }
@@ -1956,7 +1963,7 @@ fn main() throws {
 			}
 		}
 		for case in cases {
-			print(estimates(kept, case))
+			print(estimates(kept, case, reference))
 		}
 		return
 	}
