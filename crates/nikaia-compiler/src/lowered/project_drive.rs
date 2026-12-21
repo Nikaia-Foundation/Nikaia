@@ -902,7 +902,7 @@ pub(crate) async fn project_drive_cargo_kani<H: ProjectDriveHost>(host: &H, carg
     let build = nikaia_std::index::or(nikaia_std::fs::path::parent(&(manifest)), || here.into());
     let target = nikaia_std::fs::path::join(&(build), std::path::Path::new(&("kani-target")));
     let crate_manifest = project_drive_kani_crate(host, &build, members, rust).await?;
-    let args: Vec<String> = vec![String::from("kani"), String::from("--manifest-path"), nikaia_std::fs::path::to_text(&(crate_manifest))?, String::from("--target-dir"), nikaia_std::fs::path::to_text(&(target))?, String::from("--output-format"), String::from("terse"), String::from("-Z"), String::from("function-contracts"), String::from("-Z"), String::from("loop-contracts"), String::from("-Z"), String::from("stubbing")];
+    let args: Vec<String> = vec![String::from("kani"), format!("--manifest-path={}", nikaia_std::fs::path::to_text(&(crate_manifest))?), format!("--target-dir={}", nikaia_std::fs::path::to_text(&(target))?), String::from("--output-format"), String::from("terse"), String::from("-Z"), String::from("function-contracts"), String::from("-Z"), String::from("loop-contracts"), String::from("-Z"), String::from("stubbing")];
     let mut unset = cargo.unset.copy_owned(); #[allow(clippy::redundant_locals)] let args = args;
     for name in ["RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "NIKAIA_RUSTC_WRAPPER"] { unset.push(nikaia_std::block::Text::from(name.to_string())); }
     let ran = match process::run(&project_drive_cargo_program(), args, &nikaia_std::fs::path::display(&(host.where_tools_start())), vec![], unset, false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {

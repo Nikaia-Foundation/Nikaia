@@ -6194,7 +6194,7 @@ fn decide_source(
 				plan.opaque_puts.insert(at.clone())
 			}
 			if ty.ends_with("?") {
-				plan.optional_puts.insert(at.clone())
+				plan.optional_puts.insert(at)
 			}
 		}
 		Source::Call { at, callee, .. } => {

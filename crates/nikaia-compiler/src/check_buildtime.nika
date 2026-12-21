@@ -324,7 +324,7 @@ impl CheckState {
 	fn fields_declared_once(
 		ref mut self,
 		world: ref CheckWorld,
-		owner: ref String,
+		owner: String,
 		fields: ref Vec[FieldDef],
 	) sync {
 		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
