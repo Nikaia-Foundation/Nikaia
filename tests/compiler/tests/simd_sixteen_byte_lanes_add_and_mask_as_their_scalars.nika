@@ -1,0 +1,99 @@
+// Sixteen lanes of one byte add, subtract and mask in one register
+// (`byte_blocks::lanes16`, #4418): each lanewise op answers what the scalars
+// answer, wrapping and saturating at 0 and 255, and `& | ^ !` on a vector and `& | !` on a mask keep each lane's
+// bits as they do one by one.
+use std::simd
+
+// The lanes of `v` against the scalars' answers: `same` or the first lane
+// that differs.
+fn agree(name: String, v: simd::Fixed[u8, 16], want: Array[u8, 16]) -> String {
+	for i in 0..<16 {
+		if v.lane(i) != want[i] {
+			return f"{name}: lane {i} is {v.lane(i)}, the scalar {want[i]}"
+		}
+	}
+	return f"{name}: same"
+}
+
+// The lanes where `m` holds, as `0 3 15`.
+fn held(m: simd::Mask[u8, 16]) -> String {
+	let mut out = ""
+	for p in m.positions() {
+		out = out + f"{p} "
+	}
+	return out.trim_end().clone()
+}
+
+fn main() throws {
+	let left: Array[u8, 16] = [0, 1, 127, 128, 200, 255, 255, 7, 128, 0, 129, 254, 3, 3, 90, 255]
+	let right: Array[u8, 16] = [0, 2, 128, 127, 200, 0, 255, 9, 255, 255, 128, 255, 2, 4, 90, 254]
+	let a: simd::Fixed[u8, 16] = simd::Fixed::from(left)
+	let b: simd::Fixed[u8, 16] = simd::Fixed::from(right)
+	let mut add: Array[u8, 16] = [0; 16]
+	let mut sub: Array[u8, 16] = [0; 16]
+	let mut add_held: Array[u8, 16] = [0; 16]
+	let mut sub_held: Array[u8, 16] = [0; 16]
+	let mut and: Array[u8, 16] = [0; 16]
+	let mut or: Array[u8, 16] = [0; 16]
+	let mut xor: Array[u8, 16] = [0; 16]
+	let mut not: Array[u8, 16] = [0; 16]
+	for i in 0..<16 {
+		add[i] = left[i].wrapping_add(right[i])
+		sub[i] = left[i].wrapping_sub(right[i])
+		add_held[i] = left[i].saturating_add(right[i])
+		sub_held[i] = left[i].saturating_sub(right[i])
+		and[i] = left[i] & right[i]
+		or[i] = left[i] | right[i]
+		xor[i] = left[i] ^ right[i]
+		not[i] = !left[i]
+	}
+	println(agree("wrapping_add", a.wrapping_add(b), add))
+	println(agree("wrapping_sub", a.wrapping_sub(b), sub))
+	println(agree("saturating_add", a.saturating_add(b), add_held))
+	println(agree("saturating_sub", a.saturating_sub(b), sub_held))
+	println(agree("and", a & b, and))
+	println(agree("or", a | b, or))
+	println(agree("xor", a ^ b, xor))
+	println(agree("not", !a, not))
+
+	// Masks combine lane by lane too.
+	let lt = a.lt(b)
+	let gt = a.gt(b)
+	println(f"lt {held(lt)}")
+	println(f"gt {held(gt)}")
+	println(f"lt or gt {held(lt | gt)}")
+	println(f"lt and not gt {held(lt & !gt)}")
+	println(f"not lt or gt {held(!(lt | gt))}")
+
+	// A vector a loop carries through `wrapping_sub` and `&` keeps its lanes.
+	let ramp: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	let low: simd::Fixed[u8, 16] = simd::splat(15)
+	let mut v = ramp
+	let mut w: Array[u8, 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+	for _ in 0..<37 {
+		v = ramp.lookup(v.wrapping_sub(ramp) & low)
+		let mut next: Array[u8, 16] = [0; 16]
+		for i in 0..<16 {
+			next[i] = (w[i].wrapping_sub(i as u8)) & 15
+		}
+		w = next
+	}
+	println(agree("carried", v, w))
+}

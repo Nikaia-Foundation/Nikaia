@@ -56,6 +56,10 @@ pub struct BoundsContext {
 	/// [`CheckFacts::simd_loads`]: a vector's load, by the called path's
 	/// node, with the bytes it reads (minus the most, for a `Lanes`).
 	pub simd_loads: collections::BTreeMap[i64, i64],
+	/// [`CheckFacts::simd_lanes`]: a lane read of a byte vector whose lanes
+	/// the checker proved at most `c`, by the method call's node, with `c`
+	/// (ADR-377 D10, #4299).
+	pub simd_lanes: collections::BTreeMap[i64, i64],
 	/// Every shift whose count is not a literal, by the byte its operator
 	/// starts at, with the shifted value's type (ADR-prover-walk-v1 D6).
 	pub shifts: collections::BTreeMap[i64, String],
@@ -73,8 +77,10 @@ pub struct BoundsContext {
 	pub negations: collections::BTreeMap[i64, String],
 	/// **Every narrowing conversion between two whole numbers**, by its
 	/// operand's node (ADR-285 D12, #3638): each converts without its check
-	/// where the operand is proved inside the destination's range.
-	pub conversions: collections::BTreeSet[i64],
+	/// where the operand is proved inside the destination's range. The lane
+	/// type of an `i64` splatted into `i8`, `u16` or `i16` lanes (ADR-377 D7,
+	/// #4372), empty for a cast.
+	pub conversions: collections::BTreeMap[i64, String],
 	pub classes: collections::BTreeMap[String, Range],
 	/// A text binding's length by name (`x:digit{1,2}` is `1..=2`), and the
 	/// code of each of its characters (`48..=57`).
@@ -847,7 +853,14 @@ fn bounds_aggressive(
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 ) -> BoundsProven {
 	let mut walk = bounding_new(args, body, nonnegative, context, program, words)
-	return bounds_rounds(walk, args, body, context, program, words, ask)
+	let mut proven = bounds_rounds(walk, args, body, context, program, words, ask)
+	// **A check that is its loop's only exit with a constant count stays**
+	// (ADR-prover-checks-v2 D11, #4355): proved, it is not handed out as
+	// proved, so it keeps the exit the code generator unrolls the loop on.
+	for (key, _) in loop_exit_checks(args, body, words) {
+		proven.indices.remove(key)
+	}
+	return proven
 }
 
 /// **D7's rounds over one body**, with `walk` made for it.
@@ -905,6 +918,12 @@ fn bounds_rounds_settled(
 	let mut settled = false
 	if !walk.shape.roots.is_empty() {
 		walk.collecting = true
+		// **A local `Array`'s literal is its first candidate** (#4342): the
+		// first pass reads its items within it, so a write that only moves
+		// them keeps it; the rounds below keep it only where it holds.
+		for (key, seed) in walk.shape.seeds {
+			walk.assumed.insert(key.clone(), seed)
+		}
 		for _round in 0..<2 {
 			bounding_pass(walk, args, body, context, program, words, ask)
 			walk.assumed = bounding_found(walk)
@@ -2095,7 +2114,21 @@ fn bounding_write(
 		else => {},
 	}
 	bounding_end_write(walk, key, value, facts, context, program, words, ask)
-	let range = bounding_range(walk, value, facts, context, program, words, ask)
+	let mut range = bounding_range(walk, value, facts, context, program, words, ask)
+	// **A write that moves one of the list's own items** (`perm[i] =
+	// perm[i + 1]`, #4342) lies within what is assumed of them: the
+	// induction step the rounds of D1 check.
+	let own: Range? = match value {
+		Expr::Index { base, .. } => if (elements_key(walk.shape, base, words) ?? "") == key {
+			bounding_assumed(walk, key)
+		} else {
+			null
+		},
+		else => null,
+	}
+	if own != null {
+		range = (range ?? Range::open()).meet(own ?? Range::open())
+	}
 	if range != null {
 		bounding_join(walk, key, range ?? Range::open())
 		return
@@ -4034,6 +4067,12 @@ fn bounding_range_shaped(
 			}
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
+			// **A lane read of a vector proved at most `c` is a number from 0
+			// to `c`** (ADR-377 D10, #4299): the checker's proof.
+			let lane_most: i64? = context.simd_lanes[node_key(expr)]
+			if lane_most != null {
+				return Range { lo: 0, hi: lane_most }
+			}
 			if args.is_empty() {
 				let name = words.resolve(method)
 				if name == "len" {
@@ -6673,15 +6712,50 @@ fn bounding_conversion(
 	if walk.collecting || context.conversions.is_empty() {
 		return
 	}
-	let (operand, ty) = match expr {
-		Expr::Cast { expr: inner, ty, .. } => (inner, ty),
-		else => return,
+	// **An `i64` splatted into lanes of a type only lanes have** (ADR-377
+	// D7, #4372) is converted as a cast to the lane type is.
+	match expr {
+		Expr::Cast { expr: inner, ty, .. } => {
+			if ty.generics.is_empty() && context.conversions.contains_key(node_key(inner)) {
+				let into = words.resolve(ty.name).clone()
+				bounding_conversion_into(walk, inner, into, facts, context, program, words, ask)
+			}
+		},
+		Expr::Call { args, .. } => {
+			if args.len() == 1 {
+				let lane = context.conversions.get(node_key(args[0])) ?? return
+				if !lane.is_empty() {
+					let into = lane.clone()
+					bounding_conversion_into(
+						walk,
+						args[0],
+						into,
+						facts,
+						context,
+						program,
+						words,
+						ask,
+					)
+				}
+			}
+		},
+		else => {},
 	}
+}
+
+/// Whether `operand` is proved inside the range of the whole number type
+/// `into`, for [`bounding_conversion`].
+fn bounding_conversion_into(
+	mut walk: BoundsWalk,
+	operand: ref Expr,
+	into: String,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
 	let node = node_key(operand)
-	if !context.conversions.contains(node) || !ty.generics.is_empty() {
-		return
-	}
-	let into = words.resolve(ty.name)
 	let range = Range::of_type(into) ?? return
 	let term = bounding_lin(walk, operand, facts, context, program, words) ?? return
 	let lo = (range.lo ?? return).max(0 - solvable())
@@ -13846,6 +13920,19 @@ fn bounding_let(
 				ask,
 			),
 			Expr::Call { .. } => bounding_call_root(walk, name, value, context, words),
+			// **A copy of a local `Array`** (#4342): its values are the
+			// copied root's, within what is assumed of them.
+			Expr::Variable(..) => {
+				let copied: Range? = match elements_key(walk.shape, value, words) {
+					null => null,
+					key => bounding_assumed(walk, key),
+				}
+				if copied != null {
+					bounding_join(walk, name, copied ?? Range::open())
+				} else {
+					walk.poisoned.insert(name)
+				}
+			},
 			else => {},
 		}
 	}

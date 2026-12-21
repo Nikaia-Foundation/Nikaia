@@ -1,0 +1,22 @@
+// A `let mut` byte vector whose bound rests on another `let mut` vector
+// loses it where that one is assigned a value not proved below the lanes:
+// the lookup by it is `NK1298` as for any unproved index (ADR-377 D10,
+// #4417).
+use std::simd
+
+fn spoiled(table: simd::Fixed[u8, 16], raw: simd::Fixed[u8, 16]) -> u8 sync {
+    let mut flip: simd::Fixed[u8, 16] = simd::splat(1)
+    let mut first: simd::Fixed[u8, 16] = simd::splat(0)
+    let mut sum: u8 = 0
+    for _ in 0..<2 {
+        sum = sum | table.lookup(first).lane(0)
+        first = flip.lookup(first)
+        flip = raw
+    }
+    return sum
+}
+
+fn main() throws {
+    let table: simd::Fixed[u8, 16] = simd::splat(1)
+    println(spoiled(table, table))
+}

@@ -48,10 +48,13 @@ pub enum FactViewed {
 	Plain,
 }
 
-/// A cast that narrows.
+/// A cast that narrows. `IntoLanes` is no cast but an `i64` splatted into
+/// lanes of a type only lanes have (`i8`, `u16`, `i16`), named here, and
+/// converted as an integer cast is (ADR-377 D7, #4372).
 pub enum FactNarrowing {
 	Integer,
 	FromFloat,
+	IntoLanes(String),
 }
 
 /// What a lambda that pauses is rewritten to: the word, as a function, a lent
@@ -457,6 +460,10 @@ pub struct CheckFacts {
 	/// `Lanes` reads on any CPU level where its count is the build's. A
 	/// store (D14), three arguments to a load's two, by the bytes it writes.
 	pub simd_loads: collections::BTreeMap[i64, i64],
+	/// **A lane read of a byte vector whose lanes are proved at most `c`**
+	/// (ADR-377 D10, #4299), by the method call's node, with `c`: the bounds
+	/// walk reads it as a number from 0 to `c`.
+	pub simd_lanes: collections::BTreeMap[i64, i64],
 	/// **`raw::alloc` and `raw::free`** (ADR-pointers-v1 D7), by the node of
 	/// the called path: the name, which the emitter writes around the call
 	/// as the allocation or the release of the block and its header. Also
@@ -1704,6 +1711,7 @@ impl CheckFacts {
 			bound_at: collections::BTreeMap(),
 			declared_at: collections::BTreeMap(),
 			simd_loads: collections::BTreeMap(),
+			simd_lanes: collections::BTreeMap(),
 			raw_calls: collections::BTreeMap(),
 			static_runs: collections::BTreeMap(),
 			raw_methods: collections::BTreeMap(),

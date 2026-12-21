@@ -24,13 +24,11 @@ game	fannkuch-redux	rust-safe	1000000	1000
 game	fannkuch-redux	c	1000000	1000
 game	fannkuch-redux	cpp	1000000	1000
 game	fannkuch-redux	speed	2000000	2000
-game	fannkuch-redux	speed-unsafe	2000000	2000
 game	fannkuch-redux	size:rust	100	0
 game	fannkuch-redux	size:rust-safe	100	0
 game	fannkuch-redux	size:c	100	0
 game	fannkuch-redux	size:cpp	100	0
 game	fannkuch-redux	size:speed	100	0
-game	fannkuch-redux	size:speed-unsafe	100	0
 game	binary-trees	rust	1000000	1000
 game	binary-trees	c	1000000	1000
 game	binary-trees	cpp	1000000	1000
@@ -119,13 +117,11 @@ game	fannkuch-redux	c	42000	42
 game	fannkuch-redux	cpp	70000	70
 game	fannkuch-redux	rust-safe	1000000	1000
 game	fannkuch-redux	speed	2000000	2000
-game	fannkuch-redux	speed-unsafe	2000000	2000
 game	fannkuch-redux	size:rust	100	0
 game	fannkuch-redux	size:rust-safe	100	0
 game	fannkuch-redux	size:c	100	0
 game	fannkuch-redux	size:cpp	100	0
 game	fannkuch-redux	size:speed	100	0
-game	fannkuch-redux	size:speed-unsafe	100	0
 game	binary-trees	rust	12000	12
 game	binary-trees	c	36000	36
 game	binary-trees	cpp	60000	60

@@ -4315,6 +4315,15 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, keep fm: LgAnswer) -> SvDriven"
 
+[fn."sv_ask_engine"]
+sync = true
+locks = "?"
+panics = true
+places = true
+reaches = ["readiness", "tasks", "timers"]
+views = ["arena: borrowed", "facts: borrowed", "budget: borrowed"]
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvEngineRun"
+
 [fn."sv_ask_fm_kind"]
 sync = "inferred"
 locks = "?"

@@ -2103,6 +2103,7 @@ fn check_core_call_named_call[H: CheckHost](
 		}
 		state.text_literal(world, lane, args[0], true)
 		check_core_splat_lane_marked(state, made, args[0])
+		check_core_splat_narrowed(state, world, lane, args[0], found)
 	}
 	// **A load is read as the cut it reads** (ADR-377 D3): a candidate for a
 	// proof, as a word read is (ADR-320 D12).
@@ -2669,6 +2670,36 @@ fn check_core_tuple[H: CheckHost](
 	return Ty::Tuple(found)
 }
 
+/// **An `i64` splatted into lanes of a type only lanes have** (ADR-377 D7,
+/// #4372): `simd::splat(i)` into `i8`, `u16` or `i16` lanes converts `i` as
+/// a narrowing cast does, without its check where the prover keeps it in the
+/// lane type's range. An open number takes the lane's type instead.
+fn check_core_splat_narrowed(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	lane: ref Ty,
+	arg: ref Expr,
+	found: ref Vec[Ty],
+) sync {
+	let lane_name = match lane {
+		Ty::Named { name, .. } => name.clone(),
+		else => return,
+	}
+	if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" {
+		return
+	}
+	if found.len() != 1 || state.open_numbers_in(world, arg).len() > 0 {
+		return
+	}
+	let given = match found[0] {
+		Ty::Named { name, .. } => name == "i64",
+		else => false,
+	}
+	if given {
+		state.facts.narrowing_casts.insert(id_of(arg) as i64, FactNarrowing::IntoLanes(lane_name))
+	}
+}
+
 /// **A whole number written out is a number of the lane's type** (#3082):
 /// `simd::splat(0x80808080)` for `u32` lanes is a `u32`, not the `i64` a
 /// literal beyond `i32` would be on its own.
@@ -2691,8 +2722,16 @@ fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Ex
 		Expr::LitInt { negative, .. } => !negative,
 		else => false,
 	}
-	if written_out
-		&& (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") {
+	// `i8`, `u16` and `i16` lanes too (ADR-377 D7, #4372): `simd::splat(300)`
+	// into `i8` lanes is `NK1116`, as `let x: u8 = 300` is.
+	let marked = lane_name == "u8"
+		|| lane_name == "u32"
+		|| lane_name == "u64"
+		|| lane_name == "i64"
+		|| lane_name == "i8"
+		|| lane_name == "u16"
+		|| lane_name == "i16"
+	if written_out && marked {
 		state.facts.unsigned_literals.insert(id_of(arg) as i64, lane_name)
 	}
 }

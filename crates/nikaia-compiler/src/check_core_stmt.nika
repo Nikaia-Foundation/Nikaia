@@ -2981,12 +2981,20 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	local.open_number = open
 	// **What a `let` says of a byte vector's lanes proves a lookup's index**
-	// (ADR-377 D10): a name bound once to a proved vector, or to a list of them.
-	if !mutable
-		&& names.len() == 1
+	// (ADR-377 D10): a name bound to a proved vector, or to a list of them; a
+	// `let mut` one keeps it where its block's assignments do (#4299,
+	// `lanes_of_a_mut`).
+	if names.len() == 1
 		&& shape.len() == 0
 		&& (check_simd_kind(local.ty) == "Fixed" || check_simd_element(local.ty) != null) {
-		local.lanes_at_most = state.lanes_at_most(world, value)
+		let mut resting: Vec[i64] = []
+		local.lanes_at_most = state.lanes_at_most_resting(world, value, resting)
+		if resting.len() > 0 {
+			state.flow.lanes_rests.insert(local.id, resting)
+		}
+		if !mutable {
+			state.lanes_bound(world, value, local.id, local.ty)
+		}
 	}
 	local.literal = literal
 	local.without_mut = without_mut
@@ -5681,15 +5689,12 @@ fn check_core_stmt[H: CheckHost](
 			bounds,
 			span,
 		),
-		Stmt::Assign { target, op, value, .. } => check_core_stmt_assign(
-			state,
-			world,
-			host,
-			target,
-			op,
-			value,
-			span,
-		),
+		Stmt::Assign { target, op, value, .. } => {
+			let changes_from = state.flow.changes_bound.len() as i64
+			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
+			state.lanes_assigned(world, target, op, value, changes_from)
+			assigned
+		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
 		Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => check_core_stmt_for(
 			state,
@@ -6358,6 +6363,14 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		match stmt.node {
+			Stmt::Let { names, shape, mutable, .. } => if mutable
+				&& names.len() == 1
+				&& shape.len() == 0 {
+				state.lanes_of_a_mut(world, block, at, world.words.resolve(names[0]))
+			},
+			else => {},
+		}
 		if joins {
 			state.flow.async_group = group
 			state.flow.async_group_frame = group_frame
@@ -6446,6 +6459,7 @@ fn check_core_block[H: CheckHost](
 	state.a_text_without_room(world, block)
 	state.copies_of_a_run(world, block)
 	state.a_collect_only_reread(world, block)
+	state.lanes_settled()
 	state.scope.pop()
 	return tail
 }

@@ -906,9 +906,13 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_list_repeat<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, count: &Expr, span: &Span) -> Ty {
     let wanted: Option<Ty> = check_core_args_array_element((state.flow.lambda_expected).as_ref());
+    let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     state.flow.lambda_expected = None;
     let inner_array = wanted.is_some() && is_a_list_literal(value);
-    if inner_array { state.flow.lambda_expected = wanted; }
+    if inner_array { state.flow.lambda_expected = wanted; } else { state.flow.lambda_expected = check_simd_wanted(world, value, (check_simd_element((declared).as_ref())).as_ref()); }
     let element = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
     check_core_expr(state, world, host, count, span);
