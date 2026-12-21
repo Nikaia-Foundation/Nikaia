@@ -2598,12 +2598,6 @@ panics = true
 touches = []
 signature = "(ref self, id: i64, mut seen: collections::BTreeSet[i64], mut names: collections::BTreeSet[String])"
 
-[fn."SvSmtReader::reads_both"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref self, a: i64, b: i64, mut seen: collections::BTreeSet[i64], mut names: collections::BTreeSet[String])"
-
 [fn."SvSmtReader::symbol"]
 sync = "inferred"
 panics = true
@@ -6811,6 +6805,12 @@ panics = true
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref SvCnf, a: i64) -> bool"
+
+[fn."sv_pushed_both"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut stack: Vec[i64], a: i64, b: i64)"
 
 [fn."sv_random"]
 sync = "inferred"
