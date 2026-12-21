@@ -537,13 +537,29 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			return
 		}
 	}
-	// A map's read is `NK1102`'s, which says what it views.
+	// A map's read is `NK1102`'s, which says what it views. A list's element
+	// that is an option (`v[j]` out of `v: ref Vec[String?]`, #3741) is the
+	// list's as any element is.
 	let nullable = match ty {
 		Ty::Nullable(_) => true,
 		else => false,
 	}
-	if element && nullable {
+	let a_list_element = match value {
+		Expr::Index { base, .. } => state.facts.list_indices.contains(id_of(base) as i64),
+		else => false,
+	}
+	if element && nullable && !a_list_element {
 		return
+	}
+	// An option of an element that copies is copied out.
+	if a_list_element && nullable {
+		let held: Ty = match ty {
+			Ty::Nullable(inner) => inner.clone(),
+			else => ty.clone(),
+		}
+		if !state.takes_away(world, held) || state.copied(world, held) {
+			return
+		}
 	}
 	// **`s.bytes` handed back is copied** (ADR-320 D11), not given away.
 	if state.a_text_bytes_view(world, value) {

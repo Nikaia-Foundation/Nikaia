@@ -275,7 +275,18 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
         if text || ty.is_a_view() || held.is_a_view() || state.copied(world, &held) || in_package { return; }
     }
     let nullable = matches!(ty, Ty::Nullable(_));
-    if element && nullable { return; }
+    let a_list_element = match value {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); state.facts.list_indices.contains(&(id_of(base) as i64)) },
+        _ => false,
+    };
+    if element && nullable && !a_list_element { return; }
+    if a_list_element && nullable {
+        let held: Ty = match ty {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            _ => ty.clone(),
+        };
+        if !state.takes_away(world, &held) || state.copied(world, &held) { return; }
+    }
     if state.a_text_bytes_view(world, value) { return; }
     if !handed_back && state.facts.bytes_cuts.contains(&node_key(value)) { return; }
     let notes: Vec<String> = vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, path, ty.shown())];
