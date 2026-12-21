@@ -1484,11 +1484,14 @@ fn bp_item_ranges(
 	for rule in def.rules {
 		let name = words.resolve(rule.name).clone()
 		let mut held: collections::BTreeMap[String, Range] = collections::BTreeMap()
-		let whole = ranges.get(name)
-		if whole != null {
-			held.insert("", (whole ?? continue).clone())
-			items.insert(f"{owner}.{name}", held)
-			continue
+		match ranges.get(name) {
+			null => {},
+			whole => {
+				let mut one: collections::BTreeMap[String, Range] = collections::BTreeMap()
+				one.insert("", Range { lo: whole.lo, hi: whole.hi })
+				items.insert(f"{owner}.{name}", one)
+				continue
+			},
 		}
 		let ty = rule.ret_type ?? continue
 		if !rule.generics.is_empty()
@@ -1536,7 +1539,7 @@ fn bp_item_ranges(
 /// no generics.
 fn bp_whole_fields(
 	program: ref Program,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[String] {
 	let mut out: Vec[String] = []

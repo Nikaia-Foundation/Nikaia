@@ -201,7 +201,7 @@ crates/nikaia-compiler/src/cli_commands.nika NK1308 5
 crates/nikaia-compiler/src/comptime_bundle.nika NK1261 19
 crates/nikaia-compiler/src/comptime_bundle.nika NK1308 57
 crates/nikaia-compiler/src/comptime_driver.nika NK1261 18
-crates/nikaia-compiler/src/comptime_driver.nika NK1308 11
+crates/nikaia-compiler/src/comptime_driver.nika NK1308 10
 crates/nikaia-compiler/src/comptime_tree.nika NK1261 20
 crates/nikaia-compiler/src/comptime_tree.nika NK1308 1
 crates/nikaia-compiler/src/comptime_tree.nika NK1350 3

@@ -688,11 +688,14 @@ pub(crate) fn bp_item_ranges(def: &GrammarDef, rules: &collections::BTreeSet<Str
     for rule in def.rules.iter() {
         let name = nikaia_std::block::Text::from(words.resolve(rule.name).to_string());
         let mut held: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
-        let whole = ranges.get(nikaia_std::index::as_text(&name));
-        if whole.is_some() {
-            held.insert(String::from(""), match whole { Some(__nikaia_value) => __nikaia_value, None => continue }.clone());
-            items.insert(format!("{}.{}", owner, name), held);
-            continue;
+        match ranges.get(nikaia_std::index::as_text(&name)) {
+            None => { },
+            Some(whole) => {
+                let mut one: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
+                one.insert(String::from(""), Range { lo: whole.lo, hi: whole.hi });
+                items.insert(format!("{}.{}", owner, name), one);
+                continue;
+            },
         }
         let ty = match rule.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !rule.generics.is_empty() || ty.is_nullable || !ty.generics.is_empty() || rule.alts.is_empty() { continue; }
