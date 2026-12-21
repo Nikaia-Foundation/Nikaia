@@ -1,0 +1,14 @@
+// Known defect: The Tseitin encoder overflows the thread's stack on a wide adder (#4502)
+// The QF_BV script that adds two 20 000-bit variables (a copy of
+// pspace/ndist.b.20000, `tests/smtlib/bv_pspace_ndist_b_20000.smt2`, status
+// sat) is put into clauses and answered: its blasted ripple adder is a
+// chain of gates tens of thousands deep, which `SvTseitin::lit` encoded
+// with a call per gate until the thread's stack overflowed.
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/bv_pspace_ndist_b_20000.smt2", root)
+	println(logic::sv_line_stats(source, "new:cases=1099511627776", false))
+}
