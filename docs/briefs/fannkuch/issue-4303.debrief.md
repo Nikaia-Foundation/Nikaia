@@ -1,0 +1,11 @@
+1. **Most time:** the wall-clock time of the `game.nika` runs (about 1 minute for the count, a few minutes for `--time`). The one surprise was the x86-64 path at 204.7. Finding the cause (a `memmove` call that appeared once the rotation's reads were proven) took 3 builds counted by hand.
+2. **Looked up:** where each block starts. A probe showed that block b starts from the first n items rotated left b times, and that this is not `TURN[n-1]`. I also looked up the `par_iter().fold` syntax with `syntax.nika`, and how `game.nika` builds a program (manifest, `RUSTFLAGS`, `--cpu`) so I could count x86-64 by hand.
+3. **Checks:** output at n 1-4, 7, 10 and 11 on both CPU levels; `game.nika` counted twice; `--time` once; callgrind at x86-64 three times (new, the one-thread original, the fix); `nikaia fmt`; pre-push. Wasted: the first `game.nika` count, which had to be rerun after the x86-64 fix.
+4. **Change:** the issue asks for an x86-64 figure, but `game.nika` counts only x86-64-v3. The brief should give the hand-count command for x86-64.
+5. **What the issue lacked:**
+   - `knowledge: Benchmarks Game | game.nika counts Nikaia only at x86-64-v3; an x86-64 figure is a hand build of game's manifest with --cpu=x86-64, then callgrind`.
+   - `knowledge: Benchmarks Game | block b of fannkuch's count order starts from the first n items rotated left b times, not from TURN[n-1] applied b times`.
+6. Fact: Benchmarks Game | A proof that drops the checks in a short `Array[u8, 16]` copy loop can let LLVM turn it into a libc `memmove` call: about 29 instructions a call, so count again after any change to a bound.
+7. Fact: Benchmarks Game | `speed.nika` with par_iter blocks, n 10: 69.6 instructions a permutation at x86-64-v3 (game.nika), 171.9 at x86-64 (623,904,122 Ir; one thread 617,734,085 = 170.2), 2026-12-20, commit 5db88c83.
+   Fact: Benchmarks Game | Hand count at x86-64: copy `target/game-bench/fannkuch-redux-safe/{nikaia.toml,runtime.toml}` and the source as `src/main.nika`, run `RUSTFLAGS='-C overflow-checks=off' nikaia build --cpu=x86-64`, then `NIKAIA_RUNTIME_CONFIG=runtime.toml valgrind --tool=callgrind target/nikaia/bin/game 10` and divide by 3,628,800.
+   Fact: Benchmarks Game | `--time fannkuch-redux`, 4 cores, 5 rounds, 2026-12-20, 5db88c83: C #6 1000, Rust #6 1547, g++ #6 1677, speed 2120, Rust #4 2481, Go 4348.
