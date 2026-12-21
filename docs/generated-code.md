@@ -84,8 +84,8 @@ glue of each `main`), which carry a site or a platform call. The casts
 | `index::get` on a `List` | 10 / 89 | 10 / 59 (`&l[at(i)]`) | **+30** |
 | `index::set` on a `Vec` | 10 / 67 | 10 / 51; emitted since #3807, recounted 52 at 0, 3 unchanged | +16, **replaced** |
 | `index::set` on a `List` | 10 / 74 | 10 / 60; emitted since #3807, recounted 58 at 0, 3 unchanged | +14, **replaced** |
-| `index::or` on `Option<i64>` | 7 / 46.3 | 7 / 36.7 | +10 |
-| `index::or` to a view | 9 / 98 | 9 / 82 | +16 |
+| `index::or` on `Option<i64>` | 7 / 46.3 | 7 / 36.7 | +10; since #3771 `Or` is `#[inline(always)]` and a `match`, -10 at 0 in a one-file kernel (51.3 to 41.3 against plain 33.3, 2026-12-21), 3 unchanged |
+| `index::or` to a view | 9 / 98 | 9 / 82 | +16; since #3771 -31 at 0 in the one-file kernel (84 to 53 against plain 46.3), 3 unchanged |
 | `num::value` | 1.75 / 53 | 1.75 / 41; a lent loop binding emits `*x` since #3808, recounted -11 at 0 (152.6 to 141.6 M over 10^6 turns), 3 unchanged (21.08 M) | +12, **replaced** at the loop binding |
 | `index::as_text` | 5 / 66 | merged / 58 | +8 |
 | `count::of` | 8 / 23 | 5 / 19 (no check) | +4, the check |
@@ -126,7 +126,7 @@ index, and the cuts and copies half of the checked form.
 | `index::get`, a map's key, a cut, a fixed array | keep | a map answers `T?`; a cut goes through `at(a..)`; a fixed array's constant index past the end is a rustc build error (`unconditional_panic`), the language's is a stop at run time |
 | `index::set`, a list's write | **replaced** | `(xs)[i] = v` (#3807, "An indexed write to a list is Rust's own `xs[i] = v`"), -16 / -17 `Ir` a write at 0 (68 to 52 on a `Vec`, 75 to 58 on a `List`, 2026-12-14), the same at 3; on the read's fact (`list_indices`) |
 | `index::set`, a map's key, a fixed array | keep | as the read's |
-| `index::or` | keep, fact missing (#3808) | +10 to +16 at 0; a `match` needs the option's Rust type (owned, `&T` copied, a view, `EitherText`, a block's `Text`, a stream's `Held`), and the checker names only the language's `T?`, so no fact exists to emit it from |
+| `index::or` | keep, fact missing (#3808); **inlined** (#3771) | +10 to +16 at 0 before #3771, which inlines the helper and its `Or` and writes each as a `match`, so the call chain (`or`, `Or::or`, `copied`, `unwrap_or_else`) that a program's opt-level 0 instantiated is gone and what is left is the fallback's closure; a `match` needs the option's Rust type (owned, `&T` copied, a view, `EitherText`, a block's `Text`, a stream's `Held`), and the checker names only the language's `T?`, so no fact exists to emit it from |
 | `num::value`, a lent loop binding | **replaced** | `let x = *x;` (#3808), -11 `Ir` a turn at 0, the same at 3; the checker marks the binding only where the walk lends (`copied_loop_bindings`), so the item is `&T`; it also gave rustc back an open list's element type |
 | `num::value`, a compared number, a jump read, a tuple's part | keep, fact missing (#3808) | `compared_numbers` stands where the type is open (#531), `copied_jump_reads` matches any `.get` (a declared one answers an owned `T?`), a lent tuple's part may be `&&T` |
 | `index::as_text` | keep, fact missing (#3808) | +8 at 0; the plain form needs the text's Rust type, and the checker reads a mixed text as `String` (ADR-text-representation-v2 D15), so `String`, `&str`, `&String` and `EitherText` look alike at emit |
