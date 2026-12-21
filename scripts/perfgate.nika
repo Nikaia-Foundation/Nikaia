@@ -239,10 +239,10 @@ fn split_env(command: String) -> Vec[String] throws {
 			&& !w.starts_with("-")
 			&& !w.starts_with("{")
 			&& !w.starts_with("/") {
-				env_words.push(w.clone())
-			} else {
-				run.push(w.clone())
-			}
+			env_words.push(w.clone())
+		} else {
+			run.push(w.clone())
+		}
 	}
 	return [env_words.join(" "), run.join(" ")]
 }
@@ -258,7 +258,9 @@ fn counter(perf: bool, tool: String, out: String) -> String {
 
 // The instructions a counter wrote for `out`, summed, and how many counts it
 // summed: `[sum, counts]`; no count when one says it could not count (`<not
-// supported>`, `<not counted>`).
+// supported>`, `<not counted>`). Callgrind writes each file's count twice,
+// as `summary:` and as `totals:`; only `summary:` is summed (the gate summed
+// both until 2026-12-21, and its x86 counts were twice the instructions).
 fn summed(perf: bool, out: String) -> Vec[i64] throws {
 	let mut sum = 0
 	let mut files = 0
@@ -274,7 +276,7 @@ fn summed(perf: bool, out: String) -> Vec[i64] throws {
 		}
 		return [sum, files]
 	}
-	let totals = sh(f"cat {out}.*.callgrind 2>/dev/null | grep -E '^(totals|summary):'").stdout
+	let totals = sh(f"cat {out}.*.callgrind 2>/dev/null | grep -E '^summary:'").stdout
 	for line in totals.split("\n") {
 		let fields: Vec[String] = line.split_whitespace().collect()
 		if fields.len() < 2 { continue }
