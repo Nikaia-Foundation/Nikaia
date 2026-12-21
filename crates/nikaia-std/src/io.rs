@@ -519,7 +519,7 @@ fn out_window_full(data: &[u8], newline: bool) -> Option<Result<(), IoError>> {
 
 /// A failed write's error: the stream's name and what the operating system
 /// said, `standard output: Broken pipe (os error 32)`.
-pub(crate) fn print_error(error: std::io::Error, what: &str) -> IoError {
+pub(crate) fn print_error(error: impl std::fmt::Display, what: &str) -> IoError {
     IoError::Other(format!("{what}: {error}"))
 }
 
@@ -659,9 +659,9 @@ struct Buf {
     whole_start: usize,
     /// A failure at a point that is no call of the program, thrown by this
     /// thread's next `print`, `println` or `flush` (D6).
-    kept: Option<std::io::Error>,
+    kept: Option<WriteError>,
     /// A failed write while the call in progress spilled, thrown at its end.
-    failed: Option<std::io::Error>,
+    failed: Option<WriteError>,
 }
 
 /// [`Buf::state`]: inside a call; still set when its thread finds it outside
@@ -914,7 +914,7 @@ type Descriptor = KaniOut;
 /// `std`'s Rust wrote with `print!` keeps its place, then the descriptor is
 /// copied.
 #[cfg(not(any(kani, all(target_arch = "wasm32", target_os = "unknown"))))]
-fn descriptor_taken() -> std::io::Result<Descriptor> {
+fn descriptor_taken() -> Result<Descriptor, WriteError> {
     let out = std::io::stdout();
     let _ = std::io::Write::flush(&mut out.lock());
     stdout_file(&out)
@@ -926,7 +926,7 @@ fn descriptor_taken() -> std::io::Result<Descriptor> {
 /// arbitrary ([`KaniOut`]). Rust's own handle is not reached: Kani unwinds
 /// its lazy start and its lock.
 #[cfg(kani)]
-fn descriptor_taken() -> std::io::Result<Descriptor> {
+fn descriptor_taken() -> Result<Descriptor, WriteError> {
     Ok(KaniOut)
 }
 
@@ -944,6 +944,39 @@ fn stdout_file(_out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
+/// **Standard output's write error**, named once: what [`Fd::write`] gives
+/// and the buffer code keeps (D6) and throws through [`print_error`].
+#[cfg(not(kani))]
+type WriteError = std::io::Error;
+
+/// The `cfg(kani)` arm of [`WriteError`] (ADR-proof-kani-v1 D4 amendment 9,
+/// ADR-platform-layer-v1): a plain message, no payload behind a pointer.
+/// CBMC cannot rule out the `Custom` branch of `io::Error`'s packed
+/// representation, and its drop alone costs the verdict.
+#[cfg(kani)]
+#[derive(Debug)]
+struct WriteError(&'static str);
+
+#[cfg(kani)]
+impl std::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+/// A write error with a message of `std`'s own (`"formatter error"`,
+/// `"lost failure"`).
+#[cfg(not(kani))]
+fn write_error(message: &'static str) -> WriteError {
+    std::io::Error::other(message)
+}
+
+/// The `cfg(kani)` arm of [`write_error`] (ADR-proof-kani-v1 D4 amendment 9).
+#[cfg(kani)]
+fn write_error(message: &'static str) -> WriteError {
+    WriteError(message)
+}
+
 /// **Standard output under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendments 7
 /// and 8): the descriptor, taken without a platform call; what a write to it
 /// gives is decided in [`Fd::write`]'s `cfg(kani)` arm.
@@ -955,7 +988,7 @@ impl Fd {
     /// The descriptor, taken at the first write; `Auto` decided then (D1).
     /// A target without descriptors (`wasm32-unknown-unknown`) has none to
     /// take: `Unsupported`.
-    fn file(&mut self) -> std::io::Result<&mut Descriptor> {
+    fn file(&mut self) -> Result<&mut Descriptor, WriteError> {
         if self.file.is_none() {
             by_line();
             self.file = Some(descriptor_taken()?);
@@ -969,7 +1002,7 @@ impl Fd {
     /// The pieces, in order, in as few `writev` calls as the system takes;
     /// nothing to write is no call.
     #[cfg(not(kani))]
-    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
+    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> Result<(), WriteError> {
         use std::io::Write;
         let file = self.file()?;
         if pieces.iter().all(|piece| piece.is_empty()) {
@@ -988,12 +1021,12 @@ impl Fd {
         Ok(())
     }
 
-    /// The `cfg(kani)` arm of `write` (ADR-proof-kani-v1 D4 amendment 8,
-    /// ADR-platform-layer-v1): all pieces written or a simple `io::Error`,
-    /// arbitrary; no partial count, no retry loop. Nothing to write is no
-    /// call.
+    /// The `cfg(kani)` arm of `write` (ADR-proof-kani-v1 D4 amendments 8
+    /// and 9, ADR-platform-layer-v1): all pieces written or a plain
+    /// [`WriteError`], arbitrary; no partial count, no retry loop. Nothing to
+    /// write is no call.
     #[cfg(kani)]
-    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
+    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> Result<(), WriteError> {
         self.file()?;
         if pieces.iter().all(|piece| piece.is_empty()) {
             return Ok(());
@@ -1001,7 +1034,7 @@ impl Fd {
         if kani::any() {
             Ok(())
         } else {
-            Err(std::io::ErrorKind::Other.into())
+            Err(write_error("other error"))
         }
     }
 }
@@ -1014,7 +1047,7 @@ impl Fd {
 impl Fd {
     /// The pieces, in order, each handed to the host; nothing to write is no
     /// call.
-    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
+    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> Result<(), WriteError> {
         by_line();
         for piece in pieces {
             host_write(host_io::STDOUT, piece);
@@ -1087,7 +1120,7 @@ impl Buf {
     }
 
     /// The failure kept (D6), taken.
-    fn kept_taken(&mut self) -> Option<std::io::Error> {
+    fn kept_taken(&mut self) -> Option<WriteError> {
         self.state &= !KEPT;
         self.kept.take()
     }
@@ -1107,7 +1140,7 @@ impl Buf {
     /// What lies before the unit in progress, written in one `write` under
     /// the descriptor's lock; gone afterwards whether or not it failed, so a
     /// failure is thrown once and not again at every point.
-    fn empty(&mut self, id: usize) -> std::io::Result<()> {
+    fn empty(&mut self, id: usize) -> Result<(), WriteError> {
         let cut = self.cut();
         if cut == 0 {
             return Ok(());
@@ -1140,7 +1173,7 @@ impl Buf {
     /// writes through to its end, the buffer and the piece in one `writev`.
     #[cold]
     #[inline(never)]
-    fn spill(&mut self, id: usize, data: &[u8]) -> std::io::Result<()> {
+    fn spill(&mut self, id: usize, data: &[u8]) -> Result<(), WriteError> {
         // The thread's first print: the buffer's memory taken. A piece that
         // fits the capacity, but not yet the length ([`Room`]), goes in as
         // [`Buffered::put`] would put it.
@@ -1188,7 +1221,7 @@ impl Buf {
 
     /// **The end of a unit** (D5.2-D5.4): one that wrote through writes the
     /// rest and lets the descriptor go; by line, the buffer is emptied.
-    fn unit_ended(&mut self, id: usize) -> std::io::Result<()> {
+    fn unit_ended(&mut self, id: usize) -> Result<(), WriteError> {
         if self.holding() {
             let mut fd = fd(id);
             let wrote = fd.write([self.bytes.text()]);
@@ -1341,7 +1374,7 @@ fn out_thrown() -> IoError {
     MINE.try_with(|mine| mine.thrown.take())
         .ok()
         .flatten()
-        .unwrap_or_else(|| print_error(std::io::Error::other("lost failure"), STDOUT))
+        .unwrap_or_else(|| print_error(write_error("lost failure"), STDOUT))
 }
 
 /// A call's failure, kept for [`out_thrown`].
@@ -1427,10 +1460,7 @@ fn out_unusual(mine: &Mine, buf: &mut Buf) -> Option<IoError> {
 fn out_unbuffered(what: impl Fill, newline: bool) -> Result<(), IoError> {
     let mut text = Staged(Vec::new());
     if what.fill(&mut text).is_err() {
-        return Err(print_error(
-            std::io::Error::other("formatter error"),
-            STDOUT,
-        ));
+        return Err(print_error(write_error("formatter error"), STDOUT));
     }
     if newline {
         text.0.push(b'\n');
@@ -1466,7 +1496,7 @@ fn out_ended_call(mine: &Mine, buf: &mut Buf, formatted: std::fmt::Result) -> Re
             if !buf.holding() {
                 buf.bytes.truncate(buf.call_start);
             }
-            Err(std::io::Error::other("formatter error"))
+            Err(write_error("formatter error"))
         }
         (Ok(()), None) => Ok(()),
     };
@@ -1486,10 +1516,7 @@ fn out_ended_call(mine: &Mine, buf: &mut Buf, formatted: std::fmt::Result) -> Re
 fn out_nested(mine: &Mine, what: impl Fill, newline: bool) -> Result<(), IoError> {
     let mut text = Staged(Vec::new());
     if what.fill(&mut text).is_err() {
-        return Err(print_error(
-            std::io::Error::other("formatter error"),
-            STDOUT,
-        ));
+        return Err(print_error(write_error("formatter error"), STDOUT));
     }
     if newline {
         text.0.push(b'\n');
@@ -1564,7 +1591,7 @@ pub(crate) fn out_thread_ended() {
 }
 
 /// A failure of a thread that ended, thrown at the program's end (D6).
-static ENDED: crate::rt::sync::Mutex<Option<std::io::Error>> = crate::rt::sync::Mutex::new(None);
+static ENDED: crate::rt::sync::Mutex<Option<WriteError>> = crate::rt::sync::Mutex::new(None);
 
 /// **`io::stdout().flush()`** (D2): the calling thread's buffer, written now;
 /// a failure kept from a point is thrown first. The platform write under the
