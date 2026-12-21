@@ -467,6 +467,12 @@ pub enum Command {
         /// search walks up from there to the nearest `nikaia.toml`.
         #[arg(long)]
         project: Option<PathBuf>,
+        /// Build the program's own code optimised: with the target's
+        /// `[build.<target>]` table, or at `opt-level = 3` where the project
+        /// has none (Part III 13.2, #4243). Without it, a project without a
+        /// table builds quickly and runs slowly, at opt-level 0.
+        #[arg(long)]
+        release: bool,
     },
     /// Build the project with the crates resolved afresh, and record them in
     /// `nikaia.lock` (ADR-021 §5).
@@ -512,6 +518,12 @@ pub enum Command {
         /// One `.nika` file to compile and run instead of the project here.
         #[arg(value_name = "FILE")]
         file: Option<PathBuf>,
+        /// Build the program's own code optimised: with the target's
+        /// `[build.<target>]` table, or at `opt-level = 3` where the project
+        /// has none (Part III 13.2, #4243). Without it, a project without a
+        /// table builds quickly and runs slowly, at opt-level 0.
+        #[arg(long)]
+        release: bool,
         #[arg(last = true)]
         args: Vec<String>,
     },
@@ -826,8 +838,12 @@ fn describe(crate_name: &str, project: Option<PathBuf>) -> Result<i32> {
 
 /// `nikaia build` and `nikaia run` (Part III 13.2).
 fn project_command(args: &Cli, command: &Command) -> Result<i32> {
+    let release = matches!(
+        command,
+        Command::Build { release: true, .. } | Command::Run { release: true, .. }
+    );
     let (subcommand, directory, program_args) = match command {
-        Command::Build { project } => ("build", project.clone(), Vec::new()),
+        Command::Build { project, .. } => ("build", project.clone(), Vec::new()),
         Command::Update { project } => ("update", project.clone(), Vec::new()),
         Command::Bind {
             language,
@@ -868,6 +884,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             project: None,
             file: Some(file),
             args: program_args,
+            ..
         } => {
             // **Run again unchanged, the program runs at once** (#2421):
             // nothing is read, checked or lowered.
@@ -877,7 +894,10 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                     args.target.as_deref(),
                     args.no_cache,
                     args.allow_read_from_list.as_deref(),
-                    &|settings| command_line_settings(args, settings),
+                    &|settings| {
+                        settings.words.release = release;
+                        command_line_settings(args, settings)
+                    },
                     program_args,
                 )
             {
@@ -888,7 +908,10 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
                 args.target.as_deref(),
                 args.no_cache,
                 args.allow_read_from_list.as_deref(),
-                &|settings| command_line_settings(args, settings),
+                &|settings| {
+                    settings.words.release = release;
+                    command_line_settings(args, settings)
+                },
             )?;
             return drive(args, &project, "run", program_args);
         }
@@ -990,6 +1013,7 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         .sinks(args.raw_sinks.as_deref(), &args.allow)?;
     project.settings.environment(args.environment.as_deref())?;
     project.settings.kani(args.kani);
+    project.settings.words.release = release;
     drive(args, &project, subcommand, &program_args)
 }
 

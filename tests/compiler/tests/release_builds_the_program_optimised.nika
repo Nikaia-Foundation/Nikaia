@@ -1,0 +1,77 @@
+// #4243 (Part III 13.2, 13.3): `--release` builds the program's own code
+// optimised. A file outside any project runs with it; a project without a
+// `[build.<target>]` table is built at `opt-level = 3`, one with a table by
+// that table, and a build without the switch writes no `opt-level`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn quiet() -> Vec[(String, String)] {
+	return [("RUST_BACKTRACE", "0"), ("CARGO_TERM_COLOR", "never")]
+}
+
+// The `opt-level` lines of the generated root manifest's `[profile.dev]`,
+// before the tables of single packages.
+fn profile(dir: String) -> String throws {
+	let tables = process::run(
+		"sed",
+		["-n", "/^\\[profile.dev\\]/,/^$/p", "target/nikaia/build/Cargo.toml"]; dir: dir,
+	)
+	let mut out = ""
+	for line in tables.stdout.lines() {
+		if line.starts_with("opt-level") {
+			out = out + line + "\n"
+		}
+	}
+	return if out.is_empty() { "no opt-level\n" } else { out }
+}
+
+fn build(dir: String, words: Vec[String]) -> String throws {
+	let built = process::run(toolchain(), words; dir: dir, env: quiet())
+	if built.code != 0 {
+		eprintln(built.stderr)
+	}
+	return f"exit {built.code}: {profile(dir)}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let program = "fn main() throws {\n\tprintln(\"built\")\n}\n"
+
+	// A single file, outside any project.
+	fs::write("f.nika", tmp, program)
+	let ran = process::run(toolchain(), ["run", "--release", "f.nika"]; dir: tmp.path().to_text(), env: quiet())
+	print(f"file: {ran.stdout}")
+	println(f"exit {ran.code}")
+
+	// A project without a table.
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	let p = tmp.join("p")
+	let at = p.path().to_text()
+	fs::write("nikaia.toml", p, "[package]\nname = \"plain\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, program)
+	print(f"plain build: {build(at, ["build"])}")
+	print(f"release build: {build(at, ["build", "--release"])}")
+	let run = process::run(toolchain(), ["run", "--release"]; dir: at, env: quiet())
+	print(f"release run: {run.stdout}")
+
+	// A project whose table says otherwise keeps its table.
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/q/src"])
+	let q = tmp.join("q")
+	fs::write(
+		"nikaia.toml",
+		q,
+		"[package]\nname = \"sized\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = \"s\"\n",
+	)
+	fs::write("src/main.nika", q, program)
+	print(f"table, release build: {build(q.path().to_text(), ["build", "--release"])}")
+}

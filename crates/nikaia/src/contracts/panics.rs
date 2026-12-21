@@ -98,6 +98,10 @@ pub fn infer(
         .map(|at| walked_as.get(at).copied().flatten().unwrap_or(units[at]))
         .collect();
     let own: &Ledger = ledger;
+    // **The package's ledger hashed once for every unit's question** (#4224):
+    // each unit's question hashes only what it published before it.
+    let own_hashed = std::sync::OnceLock::new();
+    let own_hashed = || Some(own_hashed.get_or_init(|| crate::bounds::LedgerHashed::of(own)));
     // Read here: the workers below do not see this thread's build.
     let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
@@ -141,6 +145,7 @@ pub fn infer(
                 &beside,
                 summed,
                 &[&published, own, library],
+                own_hashed(),
                 book_written,
             )
         });
@@ -215,6 +220,7 @@ pub fn infer(
                     &beside_of(at),
                     summed_of(at),
                     &[&published, own, library],
+                    own_hashed(),
                     book_written,
                 )
             })

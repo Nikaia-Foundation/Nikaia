@@ -42,6 +42,7 @@ pub struct ProjectWords {
     pub bind_features: Option<Vec<String>>,
     pub cpu: Option<String>,
     pub kani: bool,
+    pub release: bool,
 }
 
 pub fn refuted_claims(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
@@ -269,7 +270,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false })
+    Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<&str>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {

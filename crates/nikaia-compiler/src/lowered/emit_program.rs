@@ -229,15 +229,18 @@ impl EmitState {
                 passing.push(String::from("{}"));
             }
         }
-        let entry = self.entry_point(world, host.overlaps_user_code(), host.task_view(), &channel, &types, &passing);
+        let plain = !self.as_a_module() && !host.skip_free_at_exit() && host.counts_heap() && !emit_entry_counts_outside(&self.own_contracts);
+        let entry = self.entry_point(world, host.overlaps_user_code(), host.task_view(), plain, &channel, &types, &passing);
         if entry.is_empty() { return; }
         out.push(&entry);
         if self.as_a_module() { return; }
-        if host.skip_free_at_exit() { out.push(&emit_program_allocator()); } else if host.counts_heap() { out.push(&format!("\n{}\n", EMIT_PROGRAM_COUNTING_HEAP)); }
+        if host.skip_free_at_exit() { out.push(&emit_program_allocator()); } else if plain { out.push(&format!("\n{}\n", EMIT_PROGRAM_PLAIN_HEAP)); } else if host.counts_heap() { out.push(&format!("\n{}\n", EMIT_PROGRAM_COUNTING_HEAP)); }
     }
 }
 
 pub const EMIT_PROGRAM_COUNTING_HEAP: &str = "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;";
+
+pub const EMIT_PROGRAM_PLAIN_HEAP: &str = "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Classes = nikaia_std::block::Classes;";
 
 pub const EMIT_PROGRAM_RECURSION_LIMIT: &str = "#![recursion_limit = \"512\"]\n";
 
