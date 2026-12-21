@@ -2886,6 +2886,13 @@ panics = true
 places = true
 signature = "(ref mut self, formula: logic::LgFormula) -> bool?"
 
+[fn."logic::SvTseitin::assert_parts"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed"]
+signature = "(ref mut self, arena: ref logic::TermArena, id: i64, holds: bool, mut why: logic::LgWhy) -> Vec[i64]?"
+
 [fn."logic::SvTseitin::atom"]
 sync = "inferred"
 keeps = ["row"]
@@ -2914,6 +2921,13 @@ places = true
 views = ["arena: borrowed", "items: borrowed"]
 signature = "(ref mut self, arena: ref logic::TermArena, items: ref Vec[i64], mut why: logic::LgWhy) -> i64?"
 
+[fn."logic::SvTseitin::equivalence_pending"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed", "items: borrowed"]
+signature = "(ref self, arena: ref logic::TermArena, items: ref Vec[i64]) -> i64"
+
 [fn."logic::SvTseitin::euf_atom"]
 sync = "inferred"
 panics = true
@@ -2934,7 +2948,21 @@ places = true
 touches = []
 signature = "(ref mut self, parts: logic::SvParts) -> i64?"
 
+[fn."logic::SvTseitin::known"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(ref self, arena: ref logic::TermArena, id: i64) -> i64"
+
 [fn."logic::SvTseitin::lit"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed"]
+signature = "(ref mut self, arena: ref logic::TermArena, id: i64, mut why: logic::LgWhy) -> i64?"
+
+[fn."logic::SvTseitin::lit_here"]
 sync = "inferred"
 panics = true
 places = true
@@ -2954,6 +2982,13 @@ panics = true
 places = true
 views = ["arena: borrowed"]
 signature = "(ref mut self, arena: ref logic::TermArena, id: i64, mut why: logic::LgWhy) -> logic::SvParts?"
+
+[fn."logic::SvTseitin::pending"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(ref self, arena: ref logic::TermArena, id: i64) -> i64"
 
 [fn."logic::SvTseitin::real"]
 sync = "inferred"
@@ -3205,12 +3240,6 @@ panics = true
 touches = []
 signature = "(ref self, a: i64, b: i64, mut stack: Vec[i64])"
 
-[fn."logic::TermArena::both_variables"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64])"
-
 [fn."logic::TermArena::both_variables_tree"]
 sync = "inferred"
 panics = true
@@ -3436,6 +3465,12 @@ panics = true
 touches = []
 signature = "(ref mut self, keep node: logic::SolverTerm) -> i64"
 
+[fn."logic::TermArena::push_below"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, id: i64, mut todo: Vec[i64])"
+
 [fn."logic::TermArena::quot"]
 pub = true
 sync = true
@@ -3641,6 +3676,13 @@ panics = true
 touches = []
 views = ["arena: borrowed", "values: borrowed"]
 signature = "(arena: ref logic::TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut known: collections::BTreeMap[i64, bool]) -> bool?"
+
+[fn."logic::lg_bool_pending"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["parts: borrowed", "known: borrowed"]
+signature = "(parts: ref Vec[i64], known: ref collections::BTreeMap[i64, bool], mut todo: Vec[i64]) -> bool"
 
 [fn."logic::lg_bool_tree"]
 sync = "inferred"
@@ -5216,6 +5258,13 @@ panics = true
 places = true
 views = ["name: borrowed", "arena: borrowed"]
 signature = "(name: String, arena: ref logic::TermArena, facts: Vec[i64], goal: i64) -> String"
+
+[fn."logic::sv_cnf_unnegated"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref logic::TermArena, id: i64) -> i64"
 
 [fn."logic::sv_column_cost"]
 sync = "inferred"
