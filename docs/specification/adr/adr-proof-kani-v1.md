@@ -303,6 +303,31 @@ build. A step is bounded only by `u64` overflow, which the arm rules out by
 saturating; a gate whose decision needs a particular pace is a finding, not
 something this arm hides.
 
+**Amendment 7 (supervisor, 2026-12-21, from #4495 and #4511).** A harness
+that prints reaches stdout's buffer and its platform calls, and none of them
+gives a verdict under Kani 0.68: CBMC's simplifier overflows its stack on the
+copy that grows the 64 KiB buffer (`OUT_SIZE`, `Room::grown_to` from
+`Buf::spill` in io.rs), and the calls after it (`isatty` in
+`by_line_decided`, `fcntl` in `stdout_file`, then `write`) are foreign
+functions Kani does not model. Under `cfg(kani)` stdout therefore takes three
+platform arms (ADR-platform-layer-v1), each with no decision in it:
+
+* `OUT_SIZE` is 1024. The size of the buffer is no part of any contract
+  (D5 amendment 1 bounds what a harness unwinds, not what a program
+  writes); only when bytes reach the descriptor changes, and every split of
+  the output into writes is one a real machine may also show. Amendment 3
+  already refused a 64 KiB object as too costly.
+* Whether stdout is a terminal is `kani::any()`. Both answers are open, so
+  line buffering and block buffering are each checked: an
+  over-approximation, as amendment 6 is for the clock.
+* The descriptor copy and the write are one primitive whose result is
+  arbitrary: all of the bytes written, a part of them (the count is any
+  value up to the length), or an `io::Error`. The caller's handling of each
+  is checked; none of them is assumed away.
+
+Without `cfg(kani)` io.rs is unchanged (D1). A verdict that needs a
+particular answer of these arms is a finding, not something the arm hides.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
