@@ -144,6 +144,12 @@ pub struct Codegen {
 	// In a grammar with a `#[stream]` rule, unless `WINNOW_GRAMMAR_EDGES`
 	// asks for one tracked copy of everything.
 	pub dual: bool,
+	// Whether every rule is generic over its context (`__WgC`, a `Ctx`;
+	// `ctx_ty`): in a grammar with a `#[stream]` rule, whose steps a stream
+	// lends its context to. Not the same as `dual`: `WINNOW_GRAMMAR_EDGES`
+	// makes one copy of such a grammar, still generic, as its stream steps
+	// are.
+	pub generic_ctx: bool,
 	// The rules the tracked copy of a `dual` grammar holds: the stream
 	// rules, what they reach, and the grammar's own `WS`. A rule no stream
 	// reaches is only ever parsed in memory and gets no tracked copy.
@@ -262,7 +268,7 @@ impl Codegen {
 	// and out. Any other grammar holds it, `ParseContext<__WgS>`, so that
 	// its extern rules keep taking a `ParseInput`.
 	pub fn ctx_ty(ref self) -> Vec[Tok] {
-		if self.dual {
+		if self.generic_ctx {
 			return q("__WgC", [])
 		}
 		return q("::winnow_grammar::ParseContext<__WgS>", [])
@@ -271,7 +277,7 @@ impl Codegen {
 	// A rule's generic parameter for its state and context, with `bound`
 	// (the grammar's `state_bound`, or nothing) on the user state.
 	pub fn ctx_param(ref self, bound: ref Vec[Tok]) -> Vec[Tok] {
-		if self.dual {
+		if self.generic_ctx {
 			let emits = self.emits_bound()
 			let rule = self.current_rule
 			let shelves = self.shelves_bound(rule)
@@ -289,7 +295,7 @@ impl Codegen {
 	fn compute_emit_bounds(ref self) -> collections::HashMap[String, Vec[Vec[Tok]]] {
 		let mut bounds: collections::HashMap[String, Vec[Vec[Tok]]] = collections::HashMap()
 		let mut keys: collections::HashMap[String, Vec[String]] = collections::HashMap()
-		if !self.dual {
+		if !self.generic_ctx {
 			return bounds
 		}
 		let mut emitting: collections::HashSet[String] = collections::HashSet()
@@ -397,7 +403,7 @@ impl Codegen {
 	// `_state` is the `ParseContext` itself and keeps nothing.
 	fn compute_shelve_rules(ref self) -> collections::HashSet[String] {
 		let mut out: collections::HashSet[String] = collections::HashSet()
-		if !self.dual {
+		if !self.generic_ctx {
 			return out
 		}
 		let mut shelving: collections::HashSet[String] = collections::HashSet()
@@ -480,7 +486,8 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		user_rules.insert(r.name.clone())
 	}
 	let all_edges = env::var("WINNOW_GRAMMAR_EDGES") != null
-	let dual = streams.any() && !all_edges
+	let generic_ctx = streams.any()
+	let dual = generic_ctx && !all_edges
 	let mut tracked_rules: collections::HashSet[String] = collections::HashSet()
 	if dual {
 		let mut roots: Vec[String] = []
@@ -521,6 +528,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		emit_bounds: collections::HashMap(),
 		shelve_rules: collections::HashSet(),
 		dual: dual,
+		generic_ctx: generic_ctx,
 		tracked_rules: tracked_rules,
 		edge_k: edge_k,
 		reach: reach,
