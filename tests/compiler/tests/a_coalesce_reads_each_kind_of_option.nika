@@ -1,0 +1,48 @@
+// `??` reads each kind of option the language below hands it (#3771):
+// `index::or` matches the option in place, and every `Or` form answers
+// the value or its fallback as before.
+
+use std::collections
+
+fn made(n: i64) -> String {
+	let mut s = String()
+	s.push_str("t")
+	s.push_str(f"{n}")
+	return s
+}
+
+fn maybe(n: i64) -> i64? {
+	if n > 0 {
+		return n
+	}
+	return null
+}
+
+fn main() throws {
+	// An owned number.
+	println(f"{maybe(3) ?? -1} {maybe(0) ?? -1}")
+	// A list's optional numbers, read in a walk and by index.
+	let xs: Vec[i64?] = [1, null, 3]
+	let mut sum = 0
+	for x in xs {
+		sum += x ?? 10
+	}
+	println(f"{sum} {xs[1] ?? 7} {xs[2] ?? 7}")
+	// A map's number, read.
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert(made(1), 5)
+	println(f"{m.get(made(1)) ?? 0} {m.get(made(2)) ?? 0}")
+	// A map's text, read, beside a literal.
+	let mut t: collections::HashMap[String, String] = collections::HashMap()
+	t.insert(made(1), made(9))
+	println(f"{t.get(made(1)) ?? "none"} {t.get(made(2)) ?? "none"}")
+	// A list's optional text beside a literal.
+	let ys: Vec[String?] = [made(4), null]
+	println(f"{ys[0] ?? "none"} {ys[1] ?? "none"}")
+	// A map's tuple that holds text beside a tuple of literals.
+	let mut p: collections::HashMap[String, (String, i64)] = collections::HashMap()
+	p.insert(made(1), (made(8), 8))
+	let (s, n) = p.get(made(1)) ?? ("", 0)
+	let (u, k) = p.get(made(2)) ?? ("-", 0)
+	println(f"{s} {n} {u} {k}")
+}
