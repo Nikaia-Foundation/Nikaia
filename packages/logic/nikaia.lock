@@ -5,10 +5,10 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
+toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
 
 [units."src/main.nika"]
-source = "b708b58299112e41633d4bfbe41c9e80b2297007ff944d8db84b7f67f3409e16"
+source = "f3975a6be5c062a848b09b954f3cfa4a73db25b8db8e93942f89a9335743cf2e"
 
 [[dependencies]]
 name = "ahash"
@@ -931,7 +931,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=da60154#da601549d6386dd65d985dc10407d2faad2a63f0"
 dependencies = [
  "ahash",
  "lasso",
@@ -947,7 +947,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=da60154#da601549d6386dd65d985dc10407d2faad2a63f0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -958,7 +958,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=9562bd0#9562bd0186492e3656ad39293e970f957be1c319"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=da60154#da601549d6386dd65d985dc10407d2faad2a63f0"
 dependencies = [
  "proc-macro2",
  "quote",

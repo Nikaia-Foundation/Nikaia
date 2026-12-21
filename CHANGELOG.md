@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1798] — 2026-12-21
+
+**Builders' changes (#2379, #3548, #4243)**
+- Programs that start no child task, pass no `admission:` strategy and read no `std::mem` count run on plain `Classes` without counting (ADR-327 D9 as amended, #4244), 5.9 % fewer instructions on an allocation-heavy probe; `nikaia run` links a plain bundle for them; the counting allocator costs 13 Ir per allocation and 6 per free, down from 17 and 12.
+- `Counting` counts in the thread's tally only; a block in place takes its share of what was counted when it leaves its thread or its count is read, so an allocation no longer reads the block in place (ADR-327 D9, D10).
+- none (perf of dec{a,b} came with the winnow-grammar pin 81fa09b65; it can be named there: "Grammar `dec[iN](digit{a,b})`, b <= 4, reads without a branch on its digit count: examples/1brc.nika -5.0 Ir and -0.24 mispredicts a row")
+- `--release` for `nikaia run` and `nikaia build` - builds the program's own code with the target's `[build.<target>]` table, or at `opt-level = 3` where there is none, a single file outside a project included; the guide's command-line page explains fast builds.
+- The prover allocates less (#4256): `TermArena` keeps its nodes' variable numbers in one list, and a question's normal form writes all its facts into one text. `check` of a small program makes 9.9 % fewer allocator calls and 1.7 % fewer instructions, and `scripts/gate.nika` 5.3 % fewer calls. Also fixed: `iter().all`/`any` over a `ref Array[i64]` parameter or result no longer stops at NK1343.
+- `xs.iter().all(f)` / `any(f)` over an `Array[i64]` parameter or a `ref Array[i64]` result no longer stops at NK1343: `Array::iter`'s item, unbound on a run, is the run's element, read out of the view (ADR-231 D1).
+- The prover's `TermArena` holds the variable numbers of all its nodes in one list with an offset per node, not a list per node: `check` of `byteset_every_search_is_the_byte_by_byte_one.nika` makes 5.4 % fewer allocator calls (5,189,298 to 4,907,244) and 1.1 % fewer instructions; `variable_ids` hands back a run (`ref Array[i64]`).
+- `lg_normal_of` writes the shape and the text of every fact into one text and sorts and deduplicates them as byte ranges of it, not as two texts per fact: `check` of `byteset_every_search_is_the_byte_by_byte_one.nika` makes 4.7 % fewer allocator calls (4,907,244 to 4,677,552).
+
 ## [0.0.1797] — 2026-12-20
 
 **Builders' changes (#4280, #4361)**

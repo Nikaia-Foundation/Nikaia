@@ -1,0 +1,38 @@
+// **`dec[iN](digit{a,b})` with `b` at most 4 reads its digits without a
+// branch on their count** (#3548): where `b` bytes are left, the optional
+// digits are counted, not branched on; a field at the input's end takes
+// the digit-by-digit path. Both must give the same numbers, and a field
+// with too few or too many digits must still fail.
+use std::text
+
+grammar G {
+	entry rule tenths -> i32 =
+		neg:"-"? whole:dec[i32](digit{1,2}) "." frac:digit eof
+		-> {
+			let value = whole * 10 + text::digit_value(frac)
+			if neg != null { -value } else { value }
+		}
+	// The field is the last thing in the input: fewer than `b` bytes follow.
+	entry rule last -> i32 = n:dec[i32](digit{1,2}) eof -> { n }
+	// The field is followed by more bytes than `b`: the word path, with
+	// a non-digit right after the digits.
+	entry rule pair -> i32 = a:dec[i32](digit{1,2}) ";" b:dec[i32](digit{1,2}) ";;;;" eof -> {
+		a * 100 + b
+	}
+	entry rule four -> i16 = n:dec[i16](digit{2,4}) ";;;;" eof -> { n }
+}
+
+fn main() throws {
+	for s in ["0.0", "-9.9", "99.9", "-99.9", "5.0", "-0.1", "12.3", "123.0", ".5", "1.", "-.5", "1,5"] {
+		println(f"tenths {s} -> {G::tenths(s) catch { -99999 }}")
+	}
+	for s in ["0", "7", "42", "", "123", "4x"] {
+		println(f"last {s} -> {G::last(s) catch { -99999 }}")
+	}
+	for s in ["1;2;;;;", "12;34;;;;", "9;99;;;;", "123;4;;;;"] {
+		println(f"pair {s} -> {G::pair(s) catch { -99999 }}")
+	}
+	for s in ["12;;;;", "123;;;;", "9999;;;;", "0007;;;;", "1;;;;", "12345;;;;"] {
+		println(f"four {s} -> {G::four(s) catch { -1 }}")
+	}
+}

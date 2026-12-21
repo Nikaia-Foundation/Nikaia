@@ -264,18 +264,14 @@ impl Manifest {
         &self.file.libraries
     }
 
-    /// The codegen table for one machine, empty where the manifest is silent.
-    pub fn codegen_for(&self, target: &str) -> BTreeMap<String, toml::Value> {
-        self.file
-            .codegen
-            .get(target)
-            .map(|table| {
-                table
-                    .iter()
-                    .map(|(key, text)| (key.clone(), value_of(text)))
-                    .collect()
-            })
-            .unwrap_or_default()
+    /// The codegen table a build for one machine uses, under `--release`
+    /// (`release`) or not: `manifest_codegen_for`'s, as values. Empty where
+    /// the manifest is silent and the build is no release.
+    pub fn codegen_for(&self, target: &str, release: bool) -> BTreeMap<String, toml::Value> {
+        decide::manifest_codegen_for(&self.file, target, release)
+            .iter()
+            .map(|(key, text)| (key.clone(), value_of(text)))
+            .collect()
     }
 
     /// The effective value: the flag if one was given, else the manifest, else
@@ -415,7 +411,7 @@ mod tests {
         let manifest = Manifest::parse("[build.x86_64-linux]\ncodegen-units = 1\n")
             .expect("one unit is a count");
         assert_eq!(
-            manifest.codegen_for("x86_64-linux")["codegen-units"].as_integer(),
+            manifest.codegen_for("x86_64-linux", false)["codegen-units"].as_integer(),
             Some(1)
         );
         for written in ["0", "\"16\"", "1.5", "-3"] {

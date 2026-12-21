@@ -148,7 +148,6 @@ signature = "(mut r: Reader) -> String"
 pub = true
 sync = true
 panics = false
-places = true
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref Value) -> String"
@@ -172,7 +171,6 @@ signature = "(keep e: Error, step: String) -> Error"
 [fn."write_string"]
 sync = "inferred"
 panics = false
-places = true
 touches = []
 views = ["s: borrowed"]
 signature = "(s: String, mut out: String)"
@@ -180,7 +178,6 @@ signature = "(s: String, mut out: String)"
 [fn."write_value"]
 sync = "inferred"
 panics = false
-places = true
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref Value, mut out: String)"

@@ -1,0 +1,21 @@
+// A program that starts no child task and reads no count runs on plain
+// `Classes` and counts nothing outside its blocks (ADR-327 D9 as amended,
+// #4244, #4245): a shared value set again and again, far more in all than
+// any budget, while it holds one list of 32 KB at a time, is never over its
+// budget, though no free is counted against it (#2379).
+fn rows(n: i64, from: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 0..<n {
+		xs.push(from + i)
+	}
+	return xs
+}
+
+fn main() throws {
+	let cell = SharedMut(rows(1, 0))
+	for k in 0..<3000 {
+		cell.set(rows(4000, k))
+	}
+	let last = cell.access fn(xs) { xs[0] }
+	println(f"last: {last}")
+}
