@@ -8825,8 +8825,21 @@ pub(crate) fn hb_type_may_be_a_view(t: &Type, words: &winnow_grammar::InternerCo
     if t.is_nullable || t.is_tuple || t.is_slice || t.is_mut || (*t.code).is_some() || t.count.is_some() || t.either || t.lasting { return false; }
     let name = words.resolve(t.name);
     if plain.contains(nikaia_std::index::as_text(&name)) { return false; }
+    if hb_a_copied_fixed_array(t, words, plain) { return false; }
     let refused = vec!["String", "str", "char", "int", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
     !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn hb_a_copied_fixed_array(t: &Type, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>) -> bool {
+    if t.is_view || t.is_nullable || t.is_tuple || t.is_slice || (*t.code).is_some() || t.generics.len() != 2 || unsafe { nikaia_std::proven::read(&t.generics, (1) as usize) }.count.is_none() || words.resolve(t.name) != "Array" { return false; }
+    let element = unsafe { nikaia_std::proven::read(&t.generics, (0) as usize) };
+    if element.is_view || element.is_nullable || element.is_tuple || element.is_slice || element.is_mut || (*element.code).is_some() || element.count.is_some() { return false; }
+    if hb_a_copied_fixed_array(element, words, plain) { return true; }
+    let name = words.resolve(element.name);
+    if !element.generics.is_empty() { return false; }
+    if plain.contains(nikaia_std::index::as_text(&name)) { return true; }
+    let copied = vec!["char", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match copied.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 #[inline(always)]
