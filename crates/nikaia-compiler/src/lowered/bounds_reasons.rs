@@ -4,7 +4,7 @@
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Block, holders: &collections::BTreeMap<i64, i64>, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
     let shape = match base {
-        Expr::Index { .. } => list_of_lists(),
+        Expr::Index { .. } => if element_name(base, words).is_none() { list_of_lists() } else { site_shape(base, index) },
         _ => site_shape(base, index),
     };
     if shape != unbounded() { return shape; }

@@ -827,3 +827,171 @@ The off run's 14 against §7.2's 15 is set-covering at the limit. The sample
 holds few symmetric instances, so symmetry breaking stays off by default.
 Each file's run is recorded in `target/research/issue-4448-{off,on}.rec`,
 which are not committed.
+
+### 7.4 Where our memory and instructions go, on three files (#4441)
+
+Measured 2026-12-20 on `develop` ac7a3a5a9 (`packages/logic` as of
+1ab648b33), the rod built by `nikaia run scripts/solver.nika -- build` with
+the SAT lane's pinned compiler (96d83623), kissat `rel-4.0.5` from
+`target/kissat`. The three files are the families' one file each in the
+sample: `bitvector/9b5f767e`, `hardware-verification/d672bdbc` and
+`termination-analysis/ad9eb96b`; kissat answers unsat on all three.
+
+**The phases.** A CNF file's path is reading (`sv_dimacs_read`), the setup
+(`sv_sat_xor_tuned`: the log, the clause arena and watches, the XOR
+gathering and Gauss-Jordan setup) and the search (`SvSat::solve`).
+`sv_pre` and `sv_elim` are not on it: only the SMT path calls them
+(`sv_smt.nika`, `sv_theory.nika`). Ours' peaks are the process's own
+`VmHWM` after each phase, read by a driver over a scratch copy of the
+package that calls the three phases in turn (the rod's settings: rows 300,
+gather 5, concat 12) and is not committed; the search runs to the conflicts
+the rod reaches in about 60 s on this machine. kissat's are its own
+`maximum-resident-set-size`, run from a shell, with `--conflicts=0` (read,
+before the first conflict) and to its answer.
+
+| file | conflicts at 60 s (ours) | after reading | after the setup | search to 60 s | kissat before the first conflict | kissat at its answer (conflicts) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 450,000 | 5.6 MiB | 15.5 MiB | 1350.8 MiB | 9.2 MiB | 15.7 MiB (451,616) |
+| hardware-verification | 880,000 | 20.1 MiB | 78.9 MiB | 1433.7 MiB | 22.9 MiB | 28.2 MiB (519,363) |
+| termination-analysis | 650,000 | 3.8 MiB | 6.9 MiB | 546.4 MiB | 5.0 MiB | 8.0 MiB (34,100) |
+
+**What the search's peak holds.** The bytes of each part at the end of the
+same runs, counted as lengths times element size (Nikaia's `Vec` has no
+`capacity()` to read; the part a list's room ahead never touched is not
+resident), as a share of the peak:
+
+| part | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| proof log, learned clauses' literals (`SvSteps.words`) | 678.5 MiB, 50.2 % | 1002.5 MiB, 69.9 % | 255.9 MiB, 46.8 % |
+| proof log, learned clauses' hints (`SvSteps.words`) | 580.0 MiB, 42.9 % | 286.4 MiB, 20.0 % | 217.7 MiB, 39.8 % |
+| proof log, the rest (other steps' words, `starts`, `kinds`, `walk`) | 18.5 MiB, 1.4 % | 42.0 MiB, 2.9 % | 25.9 MiB, 4.7 % |
+| clause arena and `learnts` | 21.1 MiB, 1.6 % | 26.8 MiB, 1.9 % | 9.4 MiB, 1.7 % |
+| watch lists (`watch_clause`, `watch_blocker`) | 2.2 MiB, 0.2 % | 6.8 MiB, 0.5 % | 1.0 MiB, 0.2 % |
+| per-variable arrays | 0.7 MiB, 0.1 % | 0.9 MiB, 0.1 % | 0.2 MiB, 0.0 % |
+| Gauss-Jordan state | 0.6 MiB, 0.0 % | 0.8 MiB, 0.1 % | 0.2 MiB, 0.0 % |
+| the query's clauses | 1.2 MiB, 0.1 % | 10.4 MiB, 0.7 % | 0.4 MiB, 0.1 % |
+
+The log keeps every learned clause's literals and hints for the whole run;
+the arena keeps only the clauses the reductions leave. A learned clause
+averages 395, 299 and 103 literals over the 60 s, and 338, 85 and 88 hints.
+At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
+kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
+average): `SvSat::analyze` learns the first-UIP clause with no minimization.
+
+**Instructions.** Both under `valgrind --tool=callgrind --branch-sim=yes`
+to 30,000 conflicts (ours `--stats xor:budget=30000` with
+`io-method = "blocking"`, kissat `-n --conflicts=30000`), a number kissat
+reaches on each file before it answers. Ours' search is `SvSat::solve`
+inclusive; kissat's is its whole run less a `--conflicts=0` run, so it
+holds its inprocessing (probing, vivification, sweeping). Both count a
+propagation as a trail literal propagated; kissat's count holds its probing
+propagations too, and its default build does not split them out. Its
+propagate functions are the self cost of `kissat_search_propagate`,
+`kissat_probing_propagate` and `kissat_propagate_beyond_conflicts`.
+
+| file | ours: search Ir | propagations | Ir per propagation | `propagate_clauses` (inclusive) | its Ir per propagation | `learn_conflict` (inclusive) | kissat: search Ir | propagations | Ir per propagation | propagate functions (self) | their Ir per propagation |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 12.48 G | 21,710,511 | 575 | 57.8 % | 332 | 35.7 % | 13.34 G | 11,774,698 | 1133 | 26.6 % | 302 |
+| hardware-verification | 13.42 G | 20,674,736 | 649 | 57.5 % | 373 | 30.9 % | 18.60 G | 32,233,920 | 577 | 31.2 % | 180 |
+| termination-analysis | 8.74 G | 11,333,594 | 772 | 60.8 % | 469 | 24.0 % | 6.36 G | 6,467,729 | 983 | 49.1 % | 483 |
+
+Per conflict ours spends about as much as kissat (416 k, 447 k and 291 k
+instructions against 445 k, 620 k and 212 k), and propagation per propagated
+literal is within 10 % of kissat's on two files and twice it on
+hardware-verification. On bitvector ours reaches in 60 s (450,000 conflicts)
+the conflicts kissat answers in (451,616) and does not answer: the gap there
+is what a conflict learns, not what it costs. On termination-analysis
+`xor_propagate` takes 12.8 % of the search (inclusive). Outside the search,
+`sv_xor_gather` takes 2.31 G instructions on hardware-verification (13.9 %
+of that run to 30,000 conflicts; the whole read and setup takes 0.3 s
+natively) and gathers no XOR: it keys each clause by text in two
+`BTreeMap[String, u32]`.
+
+**One watch list per literal, binary clauses first (#4442).** Measured
+2026-12-20 on a49feede3 the same way (the rod rebuilt by `solver.nika --
+build` with the pinned compiler, `--stats xor:budget=30000`, callgrind
+`--branch-sim=yes`): `watch_clause` and `watch_blocker` became one list of
+`SvWatch { clause, blocker }` per literal (one load per entry, no clone in
+the lowered `propagate_clauses`), and binary clauses a list of their own,
+walked first with no arena read. The search order changes with it, so the
+propagations to 30,000 conflicts differ from the table above.
+
+| file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 11.71 G | 22,460,327 | 522 (575) | 51.9 % | 271 (332) | 41.6 % |
+| hardware-verification | 12.93 G | 22,415,415 | 577 (649) | 51.2 % | 295 (373) | 40.2 % |
+| termination-analysis | 7.45 G | 10,955,664 | 680 (772) | 55.2 % | 375 (469) | 27.3 % |
+
+Clause propagation per propagated literal falls by 18 %, 21 % and 20 %,
+and is now below kissat's on bitvector (302) and termination-analysis
+(483); on hardware-verification it is still 1.6 times kissat's 180.
+
+**The replacement watch search resumed, and one byte per literal (#4443).**
+Measured 2026-12-21 the same way, against 9d54041ae (the figures of the
+table above, measured again: the same counts). Two changes, each measured
+alone:
+
+* *The search for a replacement watch resumes where the last one found
+  one* and wraps to the third literal (Gent, JAIR 2013), its place a word
+  in front of each clause's header. It reads fewer words in
+  `propagate_clauses` on all three files (51.7, 64.3 and 79.1 data reads
+  per propagation, from 59.0, 70.4 and 81.9) but changes the search, and
+  its instructions per propagation fall on one file and rise on two. A
+  variant that resumes only in clauses of more than ten literals was no
+  better (273, 298 and 409 in `propagate_clauses`). Not kept: the package's
+  recorded searches change with it, and one query
+  (`a_c_inference_query_is_refuted_with_its_model_checked`) then runs out
+  of its case budget.
+
+  | file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | bitvector | 12.05 G | 24,126,265 | 500 (522) | 51.2 % | 263 (271) | 39.0 % |
+  | hardware-verification | 12.60 G | 21,896,004 | 575 (577) | 41.8 % | 301 (295) | 30.6 % |
+  | termination-analysis | 7.59 G | 10,953,235 | 693 (680) | 56.0 % | 394 (375) | 25.5 % |
+
+* *The assignment is one `u8` per literal* (`2` true, `0` false, `1`
+  open; Part I has no `i8`), so `lit_value(l)` is one load less one, with
+  no sign test; it was an `i64` per variable. The search is the same (the
+  same decisions and propagations), and clause propagation per propagated
+  literal falls by 12 %, 16 % and 14 %:
+
+  | file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | bitvector | 11.15 G | 22,460,327 | 497 (522) | 46.3 % | 237 (271) | 43.9 % |
+  | hardware-verification | 12.04 G | 22,415,415 | 537 (577) | 36.5 % | 247 (295) | 35.4 % |
+  | termination-analysis | 6.96 G | 10,955,664 | 636 (680) | 49.7 % | 321 (375) | 30.0 % |
+
+  `propagate_clauses` is now below kissat's 302 and 483 on bitvector and
+  termination-analysis by a fifth and a third, and 1.4 times kissat's 180
+  on hardware-verification. Its bounds checks left (`check --bounds`) are
+  each one a decision leaves: `lit_value`'s index (a parameter,
+  ADR-prover-found-facts-v1 D11; a literal read out of the mixed arena), the trail's
+  `self.trail[self.head]` (no found floor of `head`, which `backjump` sets
+  from `limits`, ADR-369 D4), the arena's header and literal reads (a value
+  read out of a list, #797, #798; the search's counter, ADR-prover-loops-v1
+  D13) and the watch lists' inner lengths (#385).
+
+**The XOR gathering keyed by numbers (#4473).** Measured 2026-12-21 against
+0058ae6da with the pinned compiler (73dea255), the rod built by `solver.nika
+-- build`, callgrind to 30,000 conflicts as above; `sv_xor_gather`
+inclusive. `sv_xor_gather` and `sv_xor_subsumer` build no `String`: a clause's
+atoms (or literals) hash to the wrapping sum of a mix of each, which needs no
+sorting, into a `HashMap[u64, u32]` holding a hash's first entry, with a list
+of the next entry per hash and each hit compared against the clause it names.
+A first pass counts clauses per hash of their atoms in a `Vec[u8]`; a clause
+whose count is below what a group of its size needs (2 and 2^(k-2)) is not
+grouped, the short clauses are indexed only when a group survives and only
+over that group's atoms, and no sorted copy of a clause is kept. The search
+is the same on all three files (the same decisions, propagations and log
+steps; termination-analysis gathers the same 854 XORs).
+
+| file | before | after | share of the run, before | after |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 255,775,058 | 4,424,285 | 2.22 % | 0.04 % |
+| hardware-verification | 2,300,316,038 | 90,990,985 | 15.15 % | 0.70 % |
+| termination-analysis | 77,891,461 | 7,167,627 | 1.10 % | 0.10 % |
+
+A first try keyed the maps by a `Vec[u32]` of the sorted atoms or literals
+(`HashMap[Vec[u32], u32]`): 7.7 M, 269.7 M and 15.1 M. On
+hardware-verification 12,279 groups survive the count and gather no XOR, and
+the 344 k key lists allocated and freed then took most of it.

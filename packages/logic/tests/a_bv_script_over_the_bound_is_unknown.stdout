@@ -1,4 +1,4 @@
 one constant of 1 000 001 bits: unknown (overflow) 0
 two of 400 000 bits and their equality: unknown (overflow) 0
 a literal wider than i64: unknown (overflow) 0
-eight bits: refuted 1/walk
+eight bits: refuted 3

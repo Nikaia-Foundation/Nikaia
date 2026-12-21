@@ -14,10 +14,12 @@
 //   keeps its checked index into the per-variable lists: a literal read from
 //   a mixed arena. Splitting it into a literal list and a header list cost
 //   instructions on the rod (callgrind, #3420), so the arena stays one list.
-// * **Watch lists** per literal hold the clauses watching it, each entry a
-//   clause and a *blocking literal*: where that literal is true the clause is
-//   not read. A binary clause carries its other literal as the blocker and
-//   the high bit in its name, so it is never read from the arena.
+// * **Watch lists**: one list per literal of the clauses watching it, each
+//   entry an `SvWatch` holding the clause and a *blocking literal* (one load,
+//   no clone): where that literal is true the clause is not read. Binary
+//   clauses have a list of their own per literal, the entry's blocker the
+//   other literal, walked before the long clauses and never read from the
+//   arena. `rewatch` builds both again from the arena.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
 //   to the second highest level of the learned clause, VSIDS activity in a
 //   heap with saved phases, restarts by the Luby sequence.
@@ -61,6 +63,13 @@ pub struct SvSatStats {
 	breaks: i64,
 }
 
+/// One entry of a watch list: the clause watching the literal and its
+/// blocking literal. Two `u32`, so it is `Copy` and read in one load.
+struct SvWatch {
+	clause: u32,
+	blocker: u32,
+}
+
 /// What one conflict's analysis learned: the clause (its asserting literal
 /// first, a literal of the backjump level second), its hints, the level it
 /// jumps back to and its glue.
@@ -94,14 +103,20 @@ pub struct SvSat {
 	/// The words of deleted clauses still in the arena.
 	wasted: i64,
 	learnts: Vec[u32],
-	/// Per literal: the clauses watching it, and their blocking literals.
-	watch_clause: Vec[Vec[u32]],
-	watch_blocker: Vec[Vec[u32]],
-	/// Per variable: `1` true, `-1` false, `0` open; its level; the clause
-	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`),
-	/// `sv_pb_reason() - k` where constraint `k` did (`sv_pb.nika`), or
-	/// `-1`; the log entry of its unit clause at level zero or `-1`.
-	value: Vec[i64],
+	/// Per literal: the clauses of three or more literals watching it, each
+	/// with its blocking literal, and the binary clauses holding it, each
+	/// with its other literal.
+	watches: Vec[Vec[SvWatch]],
+	binaries: Vec[Vec[SvWatch]],
+	/// Per literal, one byte: `2` true, `0` false, `1` open, so that
+	/// `lit_value(l)` is one load less one (a `u8`: Part I has no `i8`).
+	/// Read and written only through `lit_value`, `var_value`, `is_open`,
+	/// `set_value`, `backjump` and `var_count`.
+	value: Vec[u8],
+	/// Per variable: its level; the clause that implied it, `-2 - r`
+	/// where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where
+	/// constraint `k` did (`sv_pb.nika`), or `-1`; the log entry of its
+	/// unit clause at level zero or `-1`.
 	level: Vec[i64],
 	reason: Vec[i64],
 	unit: Vec[i64],
@@ -208,8 +223,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		arena: [],
 		wasted: 0,
 		learnts: [],
-		watch_clause: [],
-		watch_blocker: [],
+		watches: [],
+		binaries: [],
 		value: [],
 		level: [],
 		reason: [],
@@ -231,11 +246,12 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 	}
 	let mut v: u32 = 0
 	while v < vars {
-		s.watch_clause.push([])
-		s.watch_clause.push([])
-		s.watch_blocker.push([])
-		s.watch_blocker.push([])
-		s.value.push(0)
+		s.watches.push([])
+		s.binaries.push([])
+		s.watches.push([])
+		s.binaries.push([])
+		s.value.push(1)
+		s.value.push(1)
 		s.level.push(0)
 		s.reason.push(-1)
 		s.unit.push(-1)
@@ -268,8 +284,29 @@ fn sv_sat_of(query: ref SvQuery) -> SvSat? {
 impl SvSat {
 	/// `1` where literal `l` is true, `-1` where false, `0` where open.
 	fn lit_value(ref self, l: u32) -> i64 {
-		let v = self.value[sv_sat_var(l)]
-		return if l % 2 == 0 { v } else { -v }
+		return self.value[l as i64] as i64 - 1
+	}
+
+	/// `1` where variable `v` is true, `-1` where false, `0` where open.
+	fn var_value(ref self, v: i64) -> i64 {
+		return self.value[v * 2] as i64 - 1
+	}
+
+	/// Whether variable `v` is open.
+	fn is_open(ref self, v: i64) -> bool {
+		return self.value[v * 2] == 1
+	}
+
+	/// Makes variable `v` true where `truth`, else false, and nothing
+	/// else: no trail, no level, no reason (`assign` does those).
+	fn set_value(ref mut self, v: i64, truth: bool) {
+		self.value[v * 2] = if truth { 2 } else { 0 }
+		self.value[v * 2 + 1] = if truth { 0 } else { 2 }
+	}
+
+	/// The number of variables.
+	fn var_count(ref self) -> i64 {
+		return self.value.len() / 2
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -281,8 +318,8 @@ impl SvSat {
 	/// Per variable, whether it is true; an open variable counts as false.
 	pub fn model(ref self) -> Vec[bool] sync {
 		let mut out: Vec[bool] = []
-		for v in self.value {
-			out.push(v > 0)
+		for v in 0..<self.var_count() {
+			out.push(self.var_value(v) > 0)
 		}
 		return out
 	}
@@ -364,17 +401,19 @@ impl SvSat {
 		return c
 	}
 
-	/// Watches the first two literals of clause `c`.
+	/// Watches the first two literals of clause `c`: a binary clause in the
+	/// binary lists, each literal with the other one.
 	fn watch(ref mut self, c: u32) {
 		let at = c as i64
 		let a = self.arena[at + 3]
 		let b = self.arena[at + 4]
-		// A binary clause is named with the high bit: 0x80000000.
-		let name = if self.arena[at] == 2 { c | 2147483648 } else { c }
-		self.watch_clause[a as i64].push(name)
-		self.watch_blocker[a as i64].push(b)
-		self.watch_clause[b as i64].push(name)
-		self.watch_blocker[b as i64].push(a)
+		if self.arena[at] == 2 {
+			self.binaries[a as i64].push(SvWatch { clause: c, blocker: b })
+			self.binaries[b as i64].push(SvWatch { clause: c, blocker: a })
+			return
+		}
+		self.watches[a as i64].push(SvWatch { clause: c, blocker: b })
+		self.watches[b as i64].push(SvWatch { clause: c, blocker: a })
 	}
 
 	/// The log entry of clause `c`.
@@ -386,7 +425,7 @@ impl SvSat {
 	/// `-1`). At level zero its unit clause is learned from the reason.
 	fn assign(ref mut self, l: u32, reason: i64) {
 		let v = sv_sat_var(l)
-		self.value[v] = if l % 2 == 0 { 1 } else { -1 }
+		self.set_value(v, l % 2 == 0)
 		self.level[v] = self.decision_level()
 		self.reason[v] = reason
 		self.pb.pos[v] = self.trail.len()
@@ -411,7 +450,7 @@ impl SvSat {
 	/// Makes `l` true at level zero, its unit clause entry `id` of the log.
 	fn assign_unit(ref mut self, l: u32, id: u32) {
 		let v = sv_sat_var(l)
-		if self.value[v] != 0 {
+		if !self.is_open(v) {
 			if self.lit_value(l) < 0 {
 				// Its negation is a unit already: the two make the empty
 				// clause.
@@ -463,8 +502,8 @@ impl SvSat {
 		return -1
 	}
 
-	/// Propagates the trail through the clauses; the conflicting clause, or
-	/// `-1`.
+	/// Propagates the trail through the clauses, each literal's binary
+	/// clauses first; the conflicting clause, or `-1`.
 	fn propagate_clauses(ref mut self) -> i64 {
 		while self.head < self.trail.len() {
 			let p = self.trail[self.head]
@@ -472,43 +511,43 @@ impl SvSat {
 			self.stats.propagations += 1
 			let f = p ^ 1
 			let fl = f as i64
-			let n = self.watch_clause[fl].len()
+			// The binary clauses: the other literal, never the arena.
+			let m = self.binaries[fl].len()
+			let mut b = 0
+			while b < m {
+				let w = self.binaries[fl][b]
+				b += 1
+				let other = self.lit_value(w.blocker)
+				if other > 0 {
+					continue
+				}
+				if other < 0 {
+					self.head = self.trail.len()
+					return w.clause as i64
+				}
+				self.assign(w.blocker, w.clause as i64)
+			}
+			let n = self.watches[fl].len()
 			let mut i = 0
 			let mut j = 0
 			let mut conflict: i64 = -1
 			while i < n {
-				let name = self.watch_clause[fl][i]
-				let blocker = self.watch_blocker[fl][i]
+				let w = self.watches[fl][i]
 				i += 1
-				if self.lit_value(blocker) > 0 {
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = blocker
+				if self.lit_value(w.blocker) > 0 {
+					self.watches[fl][j] = w
 					j += 1
 					continue
 				}
-				if name >= 2147483648 {
-					// Binary: the blocker is the other literal.
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = blocker
-					j += 1
-					let c = (name - 2147483648) as i64
-					if self.lit_value(blocker) < 0 {
-						conflict = c
-						break
-					}
-					self.assign(blocker, c)
-					continue
-				}
-				let c = name as i64
+				let c = w.clause as i64
 				let at = c + 3
 				if self.arena[at] == f {
 					self.arena[at] = self.arena[at + 1]
 					self.arena[at + 1] = f
 				}
 				let first = self.arena[at]
-				if first != blocker && self.lit_value(first) > 0 {
-					self.watch_clause[fl][j] = name
-					self.watch_blocker[fl][j] = first
+				if first != w.blocker && self.lit_value(first) > 0 {
+					self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
 					j += 1
 					continue
 				}
@@ -520,8 +559,7 @@ impl SvSat {
 					if self.lit_value(l) >= 0 {
 						self.arena[at + 1] = l
 						self.arena[at + k] = f
-						self.watch_clause[l as i64].push(name)
-						self.watch_blocker[l as i64].push(first)
+						self.watches[l as i64].push(SvWatch { clause: w.clause, blocker: first })
 						moved = true
 						break
 					}
@@ -530,8 +568,7 @@ impl SvSat {
 				if moved {
 					continue
 				}
-				self.watch_clause[fl][j] = name
-				self.watch_blocker[fl][j] = first
+				self.watches[fl][j] = SvWatch { clause: w.clause, blocker: first }
 				j += 1
 				if self.lit_value(first) < 0 {
 					conflict = c
@@ -540,13 +577,11 @@ impl SvSat {
 				self.assign(first, c)
 			}
 			while i < n {
-				self.watch_clause[fl][j] = self.watch_clause[fl][i]
-				self.watch_blocker[fl][j] = self.watch_blocker[fl][i]
+				self.watches[fl][j] = self.watches[fl][i]
 				i += 1
 				j += 1
 			}
-			self.watch_clause[fl].truncate(j)
-			self.watch_blocker[fl].truncate(j)
+			self.watches[fl].truncate(j)
 			if conflict >= 0 {
 				self.head = self.trail.len()
 				return conflict
@@ -782,7 +817,8 @@ impl SvSat {
 		while at >= start {
 			let l = self.trail[at]
 			let v = sv_sat_var(l)
-			self.value[v] = 0
+			self.value[v * 2] = 1
+			self.value[v * 2 + 1] = 1
 			self.reason[v] = -1
 			self.phase[v] = l % 2 == 0
 			if self.place[v] < 0 {
@@ -942,7 +978,7 @@ impl SvSat {
 
 	/// Whether `l`'s variable is one of the solver's.
 	fn knows(ref self, l: u32) -> bool {
-		return sv_sat_var(l) < self.value.len()
+		return sv_sat_var(l) < self.var_count()
 	}
 
 	/// A decision: a new level, `l` true on it.
@@ -1056,7 +1092,7 @@ impl SvSat {
 	fn pick(ref mut self) -> u32? {
 		while self.heap.len() > 0 {
 			let v = self.heap_pop()
-			if self.value[v as i64] == 0 {
+			if self.is_open(v as i64) {
 				return if self.phase[v as i64] { v << 1 } else { (v << 1) | 1 }
 			}
 		}
@@ -1146,9 +1182,9 @@ impl SvSat {
 	/// Builds every watch list again from the live clauses.
 	fn rewatch(ref mut self) {
 		let mut l = 0
-		while l < self.watch_clause.len() {
-			self.watch_clause[l].truncate(0)
-			self.watch_blocker[l].truncate(0)
+		while l < self.watches.len() {
+			self.watches[l].truncate(0)
+			self.binaries[l].truncate(0)
 			l += 1
 		}
 		let mut c: i64 = 0
@@ -1439,9 +1475,10 @@ test "pigeonhole 4-into-3 is unsat and its log is accepted" {
 	assert(out == expected.join("\n") + "\n")
 }
 
-/// Deciding -x0 implies x1, x2, x3 and falsifies the fourth clause: the
-/// unit x0 is learned through the whole chain; at level zero it implies x4
-/// and x5, and the last clause is the empty clause's conflict.
+/// Deciding -x0 implies x1 and x2; the binary fourth clause, walked first,
+/// implies -x3 and the third clause is the conflict: the unit x0 is learned
+/// through the whole chain; at level zero it implies x4 and x5, and the last
+/// clause is the empty clause's conflict.
 test "a unit learned through a hint chain four clauses long is replayed" {
 	let chain = sv_sat_test_query(6, [
 		[sv_sat_test_pos(0), sv_sat_test_pos(1)],
@@ -1469,7 +1506,7 @@ test "a unit learned through a hint chain four clauses long is replayed" {
 	out = out + f"  sv_check: {sv_sat_test_verdict(chain, s.book.log.steps)}\n"
 	let expected = [
 		"chain: unsat",
-		"  learn [x0] by hints [0 1 2 3]",
+		"  learn [x0] by hints [0 1 3 2]",
 		"  learn [x4] by hints [7 4]",
 		"  learn [x5] by hints [8 5]",
 		"  learn [] by hints [8 9 6]",

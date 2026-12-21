@@ -372,6 +372,22 @@ fn rules_candidates(
 		every_field.insert(owner.clone(), all)
 	}
 	let mut quiet = frame_context(context.around.clone(), context.std_receivers, context.simd_loads)
+	// **A method of such a type in a file beside** (#4466): what it writes
+	// of its receiver's fields is in that file's `changed`, and drops them
+	// above (`lost`), so a call of it here changes only what it takes `mut`
+	// besides its receiver. Written whole, its receiver dropped every rule
+	// of the type wherever one of its methods called one in another file.
+	for other in beside {
+		for (key, frame) in other.frames {
+			let at = key.find("::") ?? continue
+			if !lists.contains_key(key.before(at.start)) {
+				continue
+			}
+			let mut kept = frame.clone()
+			kept.values.remove("#self")
+			quiet.around.frames.insert(key.clone(), kept)
+		}
+	}
 	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut results: Vec[(String, String)] = []
 	for item in program.items {

@@ -476,7 +476,7 @@ impl CheckState {
         let c = match world.own.functions.get(nikaia_std::index::as_text(&current)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut at: i64 = 0;
-        while at < signature.params.len() as i64 {
+        while ((at) as usize) < signature.params.len() {
             if unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0 == name {
                 return match &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1 {
                     Ty::Named { name: n, args, .. } => args.is_empty() && n == "Bytes" && !nikaia_std::list::contains(&signature.mutable, &name) && !keeps_its_bytes(c, at),
