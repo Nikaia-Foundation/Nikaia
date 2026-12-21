@@ -142,9 +142,9 @@ pub use moved_task;
 /// calls it inside `unsafe`, at an index its proof covers, and nowhere else.
 pub use proven_index as proven;
 /// **A thread's task queue lent to a stand-in while the thread blocks**
-/// (ADR-blocking-calls-v1 D1, #4402): the generated `main` writes `unsafe {
-/// nikaia_std::stand_in::Licence::granted() }` once, as the licence passed to
-/// [`rt::exec::licensed`], and nowhere else.
+/// (ADR-blocking-calls-v1 D1, #4402): the generated `main` calls
+/// [`rt::exec::licensed_by_main`] once, which grants the licence here, so the
+/// emitted program writes no `unsafe` of its own (ADR-378).
 pub use stand_in;
 /// `std::time`: its platform half is Rust (`time_platform.rs`), its clocks
 /// Nikaia (`time.nika`, lowered to `time.rs`, ADR-steps-v1 D7, D9).

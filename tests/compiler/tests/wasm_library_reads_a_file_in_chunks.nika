@@ -180,7 +180,7 @@ fn host() -> String {
 fn data() -> String {
 	let mut out = "##fileformat=VCFv4.3\n##source=wasm_library_reads_a_file_in_chunks\n"
 	out = out + "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
-	for i in 1..300 {
+	for i in 1..<301 {
 		let mut line = if i % 7 == 0 {
 			f"chr1\t{i}\t."
 		} else {
