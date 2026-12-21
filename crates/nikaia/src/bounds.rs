@@ -1130,8 +1130,9 @@ fn proven_run(
                 })
                 .or_insert((at, known));
         },
-        &mut || {
-            let (sites, below) = crate::fold_bound::proven_counters(parsed, &facts.arithmetic);
+        &mut |handed| {
+            let (sites, below) =
+                crate::fold_bound::proven_counters(parsed, &facts.arithmetic, handed);
             fold_below.borrow_mut().extend(below);
             sites
         },

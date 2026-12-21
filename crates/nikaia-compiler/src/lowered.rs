@@ -3727,7 +3727,7 @@ pub mod fold {
 }
 pub mod fold_bound {
     #[allow(unused_imports)]
-    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbUses, fb_uses, fb_whole_changes_itself, FbProved, fb_fold_counters, fb_index};
+    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbGiven, FbUses, fb_uses, fb_whole_changes_itself, FbProved, fb_fold_counters, fb_index};
 }
 pub mod foreign {
     #[allow(unused_imports)]
@@ -4178,4 +4178,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a26a9e69dc14074556b9be2777345be02cef7409c1f3f105677fbfb53eb073a8";
+pub const LOWERED_DIGEST: &str = "7e98256a080e854e6103c65356fbc577e0f75d437078048bfcd0f479707b6e1d";

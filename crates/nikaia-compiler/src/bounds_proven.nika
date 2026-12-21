@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.6"
+pub comptime WALK_VERSION: ref String = "10.7"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -143,7 +143,7 @@ pub fn bounds_proven(
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
-	folded: fn() -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> collections::BTreeSet[i64] sync,
 ) -> BoundsAllProven {
 	// **A trial where a type has no rules in the book** (ADR-369 D4 as
 	// amended on 2026-12-16): a search from every candidate asks what a
@@ -249,7 +249,7 @@ fn bp_proven_run(
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
-	folded: fn() -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]]) -> collections::BTreeSet[i64] sync,
 ) -> BpProvenRun {
 	let mut out = BoundsAllProven {
 		indices: collections::BTreeSet(),
@@ -499,6 +499,7 @@ fn bp_proven_run(
 	// A grammar's walks search from every candidate: what they keep is not
 	// in the book.
 	context.around.rule_phase = "grammar"
+	let mut handed: collections::BTreeMap[String, collections::BTreeMap[String, FbGiven]] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -507,6 +508,10 @@ fn bp_proven_run(
 					rules.insert(words.resolve(rule.name).clone())
 				}
 				let ranges = bp_rule_ranges(def, rules, context, program, words, ask)
+				handed.insert(
+					words.resolve(def.name).clone(),
+					bp_rule_values(def, rules, ranges, words),
+				)
 				for rule in def.rules {
 					let function = words.resolve(rule.name).clone()
 					let at = rule.span.start as i64
@@ -539,8 +544,9 @@ fn bp_proven_run(
 			else => {},
 		}
 	}
-	// **A fold's counters, proved from the input's length** (ADR-367 D3).
-	for at in folded() {
+	// **A fold's counters, proved from the input's length** (ADR-367 D3),
+	// and from what each rule is proved to hand back.
+	for at in folded(handed) {
 		out.arithmetic.insert(at)
 	}
 	return BpProvenRun { out: out, seen: seen, unseeded: unseeded, work: work }
@@ -1449,6 +1455,78 @@ fn bp_rule_ranges(
 		}
 		if !added {
 			break
+		}
+	}
+	return out
+}
+
+/// **What each rule of a grammar hands back, as far as the walk proves it**
+/// (ADR-367 D3): its interval (`bp_rule_ranges`), and for a rule whose every
+/// action is a struct literal, the interval of each field written from a
+/// binding with one, in every alternative.
+fn bp_rule_values(
+	def: ref GrammarDef,
+	rules: ref collections::BTreeSet[String],
+	ranges: ref collections::BTreeMap[String, Range],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, FbGiven] {
+	let mut out: collections::BTreeMap[String, FbGiven] = collections::BTreeMap()
+	for rule in def.rules {
+		let name = words.resolve(rule.name).clone()
+		let mut fields: collections::BTreeMap[String, Range]? = null
+		for alt in rule.alts {
+			let mut here: collections::BTreeMap[String, Range] = collections::BTreeMap()
+			if alt.action == null {
+				fields = collections::BTreeMap()
+				break
+			}
+			let action = alt.action ?? break
+			if action.stmts.len() == 1 {
+				match action.stmts[0].node {
+					Stmt::Expr(value) => {
+						match value {
+							Expr::StructLit { fields: written, .. } => {
+								let mut found = bm_empty()
+								bm_matched(words, rules, alt.pattern.node, found)
+								let given = bp_given(found, ranges)
+								for init in written {
+									let field = words.resolve(init.name).clone()
+									let mut bound = field.clone()
+									if init.value != null {
+										let value = init.value ?? continue
+										match value {
+											Expr::Variable(held, _) => {
+												bound = words.resolve(held).clone()
+											},
+											else => continue,
+										}
+									}
+									let range = given.get(bound) ?? continue
+									here.insert(field, range.clone())
+								}
+							},
+							else => {},
+						}
+					},
+					else => {},
+				}
+			}
+			fields = match fields {
+				null => here,
+				before => {
+					let mut both: collections::BTreeMap[String, Range] = collections::BTreeMap()
+					for (field, range) in before {
+						let other = here.get(field) ?? continue
+						both.insert(field.clone(), range.join(other))
+					}
+					both
+				},
+			}
+		}
+		let range = ranges.get(name)?.clone()
+		let kept = fields ?? collections::BTreeMap()
+		if range != null || !kept.is_empty() {
+			out.insert(name, FbGiven { range: range, fields: kept })
 		}
 	}
 	return out

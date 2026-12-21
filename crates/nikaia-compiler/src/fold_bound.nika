@@ -218,8 +218,8 @@ impl FbWidths {
 						|| called == "char"
 						|| called == "alpha1"
 						|| called == "multispace1" {
-							return 1
-						}
+						return 1
+					}
 					if called == "frame_end" {
 						return boundary
 					}
@@ -835,6 +835,102 @@ struct FbWalk {
 	broken: bool,
 	lambdas: collections::BTreeMap[i64, FbLambda],
 	called: collections::BTreeSet[i64],
+	/// The names of the function walked now that hold a folded rule's
+	/// result, or a part of it, with the range it is proved within (D3).
+	given: collections::BTreeMap[String, FbGiven],
+}
+
+/// **What a value is proved within** (ADR-367 D3): a whole number's range, and
+/// the ranges of the fields of a struct a rule's action builds.
+pub struct FbGiven {
+	pub range: Range?,
+	pub fields: collections::BTreeMap[String, Range],
+}
+
+fn fb_no_given() -> collections::BTreeMap[String, FbGiven] {
+	return collections::BTreeMap()
+}
+
+/// The most a value in `range` is away from zero, `max(|lo|, |hi|)`; none
+/// where a side is open.
+fn fb_magnitude(range: ref Range) -> u64? {
+	let lo = range.lo ?? return null
+	let hi = range.hi ?? return null
+	let mut low: u64 = 0
+	if lo < 0 {
+		low = ((-(lo + 1)) as u64) + 1
+	}
+	let mut high: u64 = 0
+	if hi > 0 {
+		high = hi as u64
+	}
+	return low.max(high)
+}
+
+/// Whether every value of `range` is one of the whole-number type `ty`'s, so
+/// that a cast to it keeps the value.
+fn fb_holds(range: ref Range, ty: String) -> bool {
+	let room = fb_range(ty) ?? return false
+	let lo = range.lo ?? return false
+	let hi = range.hi ?? return false
+	if lo < 0 && ((-(lo + 1)) as u64) + 1 > room.below {
+		return false
+	}
+	if hi > 0 && hi as u64 > room.above {
+		return false
+	}
+	return true
+}
+
+/// Whether `body` binds `name` again or assigns it: a `let`, a `for`, a
+/// lambda's parameter, an assignment or a pattern. A given name then may
+/// stand for another value where it is read.
+fn fb_rebinds(ix: ref FbIndex, body: ref Block, name: String) -> bool {
+	for s in nonnegative_rebound(body) {
+		if ix.text(s) == name {
+			return true
+		}
+	}
+	return pattern_binds(body, name, ix.words)
+}
+
+/// What the parameters of the function at `at` are given by a call whose
+/// positional arguments are `args`; `written` is whether a method's receiver
+/// stands first among them (a path call, `Acc::add(acc, r)`).
+fn fb_handed(
+	walk: ref FbWalk,
+	ix: ref FbIndex,
+	at: i64,
+	args: ref Vec[Expr],
+	written: bool,
+) -> collections::BTreeMap[String, FbGiven] {
+	let mut out = fb_no_given()
+	if walk.given.is_empty() {
+		return out
+	}
+	let fun = ix.fns.get(at) ?? return out
+	let skip: i64 = if fun.has_receiver && written { 1 } else { 0 }
+	if args.len() != fun.args.len() + skip {
+		return out
+	}
+	for i in skip..<args.len() {
+		let held = walk.given_of(ix, args[i]) ?? continue
+		out.insert(ix.text(fun.args[i - skip].name), held)
+	}
+	return out
+}
+
+/// A range's magnitude as the amount a field starts at or grows by.
+fn fb_range_amount(range: ref Range?) -> FbAmount? {
+	let r = range ?? return null
+	let k = fb_magnitude(r) ?? return null
+	return FbAmount { amount: k, negative: false }
+}
+
+/// Whether a value of `range` may be below zero.
+fn fb_range_lowers(range: ref Range?) -> bool {
+	let r = range ?? return false
+	return (r.lo ?? -1) < 0
 }
 
 fn fb_new_walk() -> FbWalk {
@@ -848,6 +944,7 @@ fn fb_new_walk() -> FbWalk {
 		broken: false,
 		lambdas: collections::BTreeMap(),
 		called: collections::BTreeSet(),
+		given: collections::BTreeMap(),
 	}
 }
 
@@ -930,7 +1027,15 @@ impl FbWalk {
 		self.k.insert(field, after ?? 0)
 	}
 
-	fn function[H: FbHost](ref mut self, host: ref H, ix: ref FbIndex, at: i64, looped: bool) {
+	/// The function at `at`, its parameters `given` what the call hands them.
+	fn function[H: FbHost](
+		ref mut self,
+		host: ref H,
+		ix: ref FbIndex,
+		at: i64,
+		looped: bool,
+		given: collections::BTreeMap[String, FbGiven],
+	) {
 		if self.stack.contains(at) {
 			self.broken = true
 			return
@@ -938,6 +1043,14 @@ impl FbWalk {
 		let fun = ix.fns.get(at) ?? return
 		self.reached.insert(at)
 		self.stack.push(at)
+		let mut kept = fb_no_given()
+		for (name, held) in given {
+			if !fb_rebinds(ix, fun.body, name) {
+				kept.insert(name.clone(), held.clone())
+			}
+		}
+		let outer = self.given.clone()
+		self.given = kept
 		let mut env: collections::BTreeMap[String, FbTy] = collections::BTreeMap()
 		if fun.has_receiver && fun.owner != null {
 			env.insert("self", (fun.owner ?? return).clone())
@@ -946,7 +1059,45 @@ impl FbWalk {
 			env.insert(ix.text(arg.name), FbTy::of(ix.words, arg.ty))
 		}
 		self.block(host, ix, fun.body, env, looped)
+		self.given = outer
 		self.stack.pop()
+	}
+
+	/// **The range a folded rule's result proves `value` within** (D3): a
+	/// given name, a field of a given struct, or a cast of one to a type that
+	/// holds every value of its range.
+	fn given_range(ref self, ix: ref FbIndex, value: ref Expr) -> Range? {
+		match value {
+			Expr::Variable(name, _) => return self.given.get(ix.text(name))?.range?.clone(),
+			Expr::Field { base, name, .. } => {
+				match base {
+					Expr::Variable(held, _) => {
+						let whole = self.given.get(ix.text(held)) ?? return null
+						return whole.fields.get(ix.text(name))?.clone()
+					},
+					else => return null,
+				}
+			},
+			Expr::Cast { expr, ty, .. } => {
+				let inner = self.given_range(ix, expr) ?? return null
+				if fb_holds(inner, FbTy::of(ix.words, ty).name) {
+					return inner
+				}
+				return null
+			},
+			else => return null,
+		}
+	}
+
+	/// What an argument hands a parameter: a given name as it is, else the
+	/// range of its value.
+	fn given_of(ref self, ix: ref FbIndex, value: ref Expr) -> FbGiven? {
+		match value {
+			Expr::Variable(name, _) => return self.given.get(ix.text(name))?.clone(),
+			else => {},
+		}
+		let range = self.given_range(ix, value) ?? return null
+		return FbGiven { range: range, fields: collections::BTreeMap() }
 	}
 
 	fn type_of(
@@ -1004,8 +1155,8 @@ impl FbWalk {
 					|| name == "or_insert"
 					|| name == "or_insert_with"
 					|| name == "or_default" {
-						return self.entry_value(ix, receiver, env)
-					}
+					return self.entry_value(ix, receiver, env)
+				}
 				return null
 			},
 			else => return null,
@@ -1148,11 +1299,26 @@ impl FbWalk {
 		looped: bool,
 	) {
 		let field = fb_field_name(ix.words, target) ?? return
-		let amount = fb_literal_amount(value)
+		let mut amount = fb_literal_amount(value)
+		let mut lowers = false
+		if amount != null {
+			lowers = (amount ?? return).negative != (kind == 2)
+		} else {
+			// A folded rule's result proved within `lo..=hi` grows the field
+			// by at most `max(|lo|, |hi|)` (D3).
+			let range = self.given_range(ix, value)
+			if range != null {
+				let r = range ?? return
+				let k = fb_magnitude(r)
+				if k != null {
+					amount = FbAmount { amount: k ?? return, negative: false }
+					lowers = if kind == 2 { (r.hi ?? 0) > 0 } else { (r.lo ?? 0) < 0 }
+				}
+			}
+		}
 		if (kind == 1 || kind == 2) && amount != null && !looped {
 			let stated = amount ?? return
 			{
-				let lowers = stated.negative != (kind == 2)
 				self.grow(field.clone(), stated.amount, lowers)
 				match target {
 					Expr::Field { base, .. } => {
@@ -1217,7 +1383,8 @@ impl FbWalk {
 				let callees = ix.callees(func)
 				self.arguments(ix, args, callees)
 				for at in callees {
-					self.function(host, ix, at, looped)
+					let handed = fb_handed(self, ix, at, args, true)
+					self.function(host, ix, at, looped, handed)
 				}
 			},
 			Expr::Variable(name, _) => {
@@ -1228,7 +1395,7 @@ impl FbWalk {
 					return
 				}
 				for at in ix.callees(expr) {
-					self.function(host, ix, at, true)
+					self.function(host, ix, at, true, fb_no_given())
 				}
 			},
 			Expr::Path(..) => {
@@ -1236,7 +1403,7 @@ impl FbWalk {
 					return
 				}
 				for at in ix.callees(expr) {
-					self.function(host, ix, at, true)
+					self.function(host, ix, at, true, fb_no_given())
 				}
 			},
 			Expr::Closure { body, .. } => {
@@ -1266,11 +1433,23 @@ impl FbWalk {
 				for field in ix.whole_fields(ty) {
 					let mut amount: FbAmount? = null
 					let mut written = false
+					let mut lowers = false
 					for init in fields {
 						if ix.text(init.name) == field.name {
 							written = true
 							if init.value != null {
-								amount = fb_literal_amount(init.value ?? return)
+								let value = init.value ?? return
+								amount = fb_literal_amount(value)
+								if amount == null {
+									let range = self.given_range(ix, value)
+									amount = fb_range_amount(range)
+									lowers = fb_range_lowers(range)
+								}
+							} else {
+								// `Stats { first }`: the name the field is called.
+								let held = self.given.get(field.name)?.range?.clone()
+								amount = fb_range_amount(held)
+								lowers = fb_range_lowers(held)
 							}
 						}
 					}
@@ -1279,7 +1458,7 @@ impl FbWalk {
 					}
 					if amount != null && !looped {
 						let stated = amount ?? return
-						self.grow(field.name.clone(), stated.amount, stated.negative)
+						self.grow(field.name.clone(), stated.amount, stated.negative || lowers)
 					} else {
 						self.poison(field.name.clone())
 					}
@@ -1336,7 +1515,8 @@ impl FbWalk {
 		let callees = ix.methods_of(self.type_of(ix, receiver, env), name)
 		self.arguments(ix, args, callees)
 		for at in callees {
-			self.function(host, ix, at, looped)
+			let handed = fb_handed(self, ix, at, args, false)
+			self.function(host, ix, at, looped, handed)
 		}
 	}
 }
@@ -1450,8 +1630,8 @@ impl FbMerge {
 								if fb_named(ix.words, into, "self")
 									&& fb_named(ix.words, from, other)
 									&& ix.text(read) == field {
-										return field
-									}
+									return field
+								}
 								return null
 							},
 							else => return null,
@@ -1621,8 +1801,8 @@ impl FbMerge {
 						let handed = fb_unref(args[0])
 						if !fb_named(ix.words, receiver, into)
 							|| !fb_named(ix.words, handed, value) {
-								return false
-							}
+							return false
+						}
 						if map.args.len() < 2 {
 							return false
 						}
@@ -1989,6 +2169,9 @@ fn fb_length_below(k: u64, start: u64, room: u64, width: u64) -> u64? {
 /// length. `known` is whether the input is held whole before the parse (D2);
 /// `arithmetic` is the checker's table of the `+`, `-` and `*` by their
 /// statements' first bytes, with the whole-number type of both sides.
+/// `rules` is what the grammar's rules hand back, as far as the walk proves
+/// it: a step that adds the folded rule's result grows a counter by what that
+/// result is proved within (D3).
 pub fn fb_fold_counters[H: FbHost](
 	host: ref H,
 	ix: ref FbIndex,
@@ -1999,6 +2182,7 @@ pub fn fb_fold_counters[H: FbHost](
 	spec: ref FoldSpec,
 	known: bool,
 	arithmetic: ref collections::BTreeMap[i64, String],
+	rules: ref collections::BTreeMap[String, FbGiven],
 ) -> FbProved {
 	let none = fb_nothing_proved()
 	let words = ix.words
@@ -2026,7 +2210,7 @@ pub fn fb_fold_counters[H: FbHost](
 				return none
 			}
 			for at in starts {
-				init.function(host, ix, at, false)
+				init.function(host, ix, at, false, fb_no_given())
 			}
 		},
 		else => {
@@ -2035,6 +2219,8 @@ pub fn fb_fold_counters[H: FbHost](
 		},
 	}
 	let mut step = fb_new_walk()
+	// What each step is handed: the folded rule's result.
+	let folded = rules.get(words.resolve(spec.rule))?.clone()
 	match spec.step {
 		Expr::Closure { params, body, .. } => {
 			if params.len() != 2 {
@@ -2042,6 +2228,10 @@ pub fn fb_fold_counters[H: FbHost](
 			}
 			let mut env: collections::BTreeMap[String, FbTy] = collections::BTreeMap()
 			env.insert(ix.text(params[0]), acc.clone())
+			let value = ix.text(params[1])
+			if folded != null && !fb_rebinds(ix, body, value) {
+				step.given.insert(value, folded ?? return none)
+			}
 			step.block(host, ix, body, env, false)
 		},
 		Expr::Path(..) => {
@@ -2050,7 +2240,15 @@ pub fn fb_fold_counters[H: FbHost](
 				return none
 			}
 			for at in callees {
-				step.function(host, ix, at, false)
+				// `fn step(acc, r)`, or `Acc::add`, whose `self` is the
+				// accumulator: the result is the last parameter of two.
+				let mut handed = fb_no_given()
+				let fun = ix.fns.get(at) ?? return none
+				let first: i64 = if fun.has_receiver { 0 } else { 1 }
+				if folded != null && fun.args.len() == first + 1 {
+					handed.insert(ix.text(fun.args[first].name), folded?.clone() ?? return none)
+				}
+				step.function(host, ix, at, false, handed)
 			}
 		},
 		else => return none,
