@@ -75,7 +75,7 @@ pub(crate) fn sv_pb_steps() -> i64 { 400 }
 impl SvSat {
     pub(crate) fn pb_setup(&mut self, encoded: &SvEncoded, cuts: bool) {
         if encoded.pb_lits.is_empty() { return; }
-        let lits = unsafe { nikaia_std::proven::mul::<i64>(self.value.len() as i64, 2) };
+        let lits = unsafe { nikaia_std::proven::mul::<i64>(self.var_count(), 2) };
         for _ in 0..lits {
             self.pb.occ.push(vec![]);
             self.pb.occ_k.push(vec![]);
@@ -502,7 +502,7 @@ impl SvSat {
     }
     pub(crate) fn pb_reason(&mut self, v: i64) -> i64 {
         let k = sv_pb_reason() - *(&self.reason[nikaia_std::index::at(v)]);
-        let l = if *(&self.value[nikaia_std::index::at(v)]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        let l = if self.var_value(v) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let name = self.pb_clause(k, l, *(&self.pb.pos[nikaia_std::index::at(v)]));
         { let __nikaia_stored = name; (self.reason)[nikaia_std::index::at(v)] = __nikaia_stored; }
         name

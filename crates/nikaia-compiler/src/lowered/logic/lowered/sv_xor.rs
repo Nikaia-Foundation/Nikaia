@@ -394,7 +394,7 @@ pub(crate) fn sv_xor_count(mask: i64) -> i64 {
 
 impl SvSat {
     pub(crate) fn xor_setup(&mut self, xors: &[SvXor], entries: &[u32]) {
-        let nvars = self.value.len() as i64;
+        let nvars = self.var_count();
         while (self.gauss.var_in.len() as i64) < nvars {
             self.gauss.var_in.push(vec![]);
             self.gauss.col_tmp.push(-1);
@@ -521,7 +521,7 @@ impl SvSat {
         let m0 = *(&self.gauss.c_mask0[(c) as usize]);
         let mut col: i64 = 0;
         while col < *(&self.gauss.c_cols[(c) as usize]) {
-            let v = *(&self.value[nikaia_std::index::at(*(&self.gauss.comp_var[nikaia_std::index::at(col0 + col)]) as i64)]);
+            let v = self.var_value(*(&self.gauss.comp_var[nikaia_std::index::at(col0 + col)]) as i64);
             if v != 0 {
                 let bit = sv_xor_bit(col);
                 { let __nikaia_stored = *(&self.gauss.unset[nikaia_std::index::at(m0 + col / 64)]) & (bit ^ 18446744073709551615u64); unsafe { nikaia_std::proven::write(&mut self.gauss.unset, (m0 + col / 64) as usize, __nikaia_stored) }; }
@@ -872,7 +872,7 @@ impl SvSat {
         let cat = *(&self.gauss.comb_at[(r) as usize]);
         let span = sv_xor_span(&self.gauss.bits, at, *(&self.gauss.c_words[nikaia_std::index::at(c)]));
         let cspan = sv_xor_span(&self.gauss.comb, cat, *(&self.gauss.c_cwords[nikaia_std::index::at(c)]));
-        let w = ((col) as u64 / 64).cast_signed();
+        let w = col / 64;
         let bit = sv_xor_bit(col);
         let mut s = row0;
         while s < unsafe { nikaia_std::proven::add::<i64>(row0, rows) } {
@@ -1030,7 +1030,7 @@ impl SvSat {
         }
         if open == 0 { return self.xor_full(r, parity); }
         let col0 = *(&self.gauss.c_col0[nikaia_std::index::at(c)]);
-        if *(&self.value[nikaia_std::index::at(*(&self.gauss.t1[(r) as usize]) as i64)]) != 0 {
+        if !self.is_open(*(&self.gauss.t1[(r) as usize]) as i64) {
             let y = *(&self.gauss.opens[0]);
             self.gauss.stats.pivots += 1;
             self.xor_clear_column(r, y);
@@ -1041,7 +1041,7 @@ impl SvSat {
         let basic = *unsafe { nikaia_std::proven::read(&self.gauss.t1, (r) as usize) };
         if open == 1 { return self.xor_imply(r, basic, parity); }
         let t2 = *(&self.gauss.t2[(r) as usize]);
-        if t2 != basic && *(&self.value[nikaia_std::index::at(t2 as i64)]) == 0 { return -1; }
+        if t2 != basic && self.is_open(t2 as i64) { return -1; }
         let mut i: i64 = 0;
         while ((i) as usize) < self.gauss.opens.len() {
             let var = *(&self.gauss.comp_var[nikaia_std::index::at(col0 + *unsafe { nikaia_std::proven::read(&self.gauss.opens, (i) as usize) })]);
@@ -1064,7 +1064,7 @@ impl SvSat {
         let mut i: i64 = 0;
         while i < n {
             let v = *(&self.gauss.plain[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, i) })]);
-            let x = *(&self.value[nikaia_std::index::at(v as i64)]);
+            let x = self.var_value(v as i64);
             if x == 0 {
                 open += 1;
                 if self.gauss.opens.len() < 3 { self.gauss.opens.push(v as i64); }
@@ -1077,8 +1077,8 @@ impl SvSat {
         let b = u32::try_from(*(&self.gauss.opens[1])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
         let t1 = *(&self.gauss.t1[(r) as usize]);
         let t2 = *(&self.gauss.t2[(r) as usize]);
-        let t1_open = t1 != t2 && *(&self.value[nikaia_std::index::at(t1 as i64)]) == 0;
-        let t2_open = t1 != t2 && *(&self.value[nikaia_std::index::at(t2 as i64)]) == 0;
+        let t1_open = t1 != t2 && self.is_open(t1 as i64);
+        let t2_open = t1 != t2 && self.is_open(t2 as i64);
         if t1_open && t2_open { return -1; }
         let keep = if t1_open { t1 } else if t2_open { t2 } else { a };
         let other = if keep != a { a } else { b };
@@ -1152,7 +1152,7 @@ impl SvSat {
     }
     pub(crate) fn xor_reason(&mut self, v: i64) -> i64 {
         let r = -2 - *(&self.reason[nikaia_std::index::at(v)]);
-        let l = if *(&self.value[nikaia_std::index::at(v)]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        let l = if self.var_value(v) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let mut lits: Vec<u32> = vec![l];
         for q in self.xor_false_lits(r, v) { lits.push(q); }
         let e = self.xor_row_entry(r);
@@ -1203,7 +1203,7 @@ impl SvSat {
         keys.reserve_in(vars.iter().size_hint().0, nikaia_std::block::place::Block); for v in vars.iter() {
             let v = *v;
             if (v as i64) == skip { continue; }
-            let l = if *(&self.value[nikaia_std::index::at(v as i64)]) > 0 { v << 1 | 1u32 } else { v << 1 };
+            let l = if self.var_value(v as i64) > 0 { v << 1 | 1u32 } else { v << 1 };
             keys.push_in((1073741824 - *(&self.level[nikaia_std::index::at(v as i64)])) * 4294967296i64 + l as i64, nikaia_std::block::place::Block);
         }
         keys.sort();
@@ -1229,7 +1229,7 @@ impl SvSat {
     }
     pub(crate) fn xor_concat(&mut self, xors: &mut Vec<SvXor>, entries: &mut Vec<u32>, clauses: &[Vec<u32>]) {
         let limit = self.gauss.concat;
-        let nvars = self.value.len() as i64;
+        let nvars = self.var_count();
         let mut held: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut queued: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut out: Vec<bool> = vec![];
@@ -1371,13 +1371,13 @@ impl SvSat {
         let mut at = self.gauss.elim_var.len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            let v = *unsafe { nikaia_std::proven::read(&self.gauss.elim_var, (at) as usize) } as i64;
+            let v = *(&self.gauss.elim_var[nikaia_std::index::at(at)]) as i64;
             let mut parity = false;
             for w in (&self.gauss.elim[nikaia_std::index::at(at)]).vars.iter() {
                 let w = *w;
-                if (w as i64) != v && *(&self.value[nikaia_std::index::at(w as i64)]) > 0 { parity = !parity; }
+                if (w as i64) != v && self.var_value(w as i64) > 0 { parity = !parity; }
             }
-            { let __nikaia_stored = if parity != unsafe { nikaia_std::proven::read(&self.gauss.elim, (at) as usize) }.odd { 1 } else { -1 }; (self.value)[nikaia_std::index::at(v)] = __nikaia_stored; }
+            self.set_value(v, parity != unsafe { nikaia_std::proven::read(&self.gauss.elim, (at) as usize) }.odd);
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1387,7 +1387,7 @@ impl SvSat {
             let mut parity = false;
             for v in x.vars.iter() {
                 let v = *v;
-                if *(&self.value[nikaia_std::index::at(v as i64)]) > 0 { parity = !parity; }
+                if self.var_value(v as i64) > 0 { parity = !parity; }
             }
             if parity != x.odd { return false; }
         }
