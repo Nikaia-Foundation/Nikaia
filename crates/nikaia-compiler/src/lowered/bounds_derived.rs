@@ -1606,6 +1606,10 @@ pub(crate) fn derived_note(around: &mut Around, walked: &BoundsProven) -> Option
         } else { around.derived.answers.insert(node, proved.copy_owned()); }
     }
     around.derived.walked += 1;
+    derived_enter(around)
+}
+
+pub(crate) fn derived_enter(around: &mut Around) -> Option<i64> {
     if around.derived.walked >= around.derived.order.len() as i64 { return None; }
     let next = *(&around.derived.order[nikaia_std::index::at(around.derived.walked)]);
     for (_, function) in around.derived.functions.iter() {

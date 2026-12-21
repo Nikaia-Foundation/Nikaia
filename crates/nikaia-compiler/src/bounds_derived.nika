@@ -3121,6 +3121,14 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 		}
 	}
 	around.derived.walked += 1
+	return derived_enter(around)
+}
+
+/// **The entry of the body walked next** (ADR-prover-graph-v1 D4): the claims
+/// every call site proved or, where none was answered yet, assumes. Also
+/// given before the first walk, to the body first in order, which no walk
+/// before it enters (a callee only another file calls, #1402).
+fn derived_enter(mut around: Around) -> i64? {
 	if around.derived.walked >= around.derived.order.len() {
 		return null
 	}

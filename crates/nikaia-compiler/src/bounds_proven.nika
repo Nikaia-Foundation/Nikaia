@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "11.0"
+pub comptime WALK_VERSION: ref String = "12.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -353,6 +353,9 @@ fn bp_proven_run(
 	let mut parts: collections::BTreeMap[i64, BoundsAllProven] = collections::BTreeMap()
 	// The rules of each type each body's walk started from, by its place.
 	let mut used: collections::BTreeMap[i64, collections::BTreeMap[String, collections::BTreeSet[String]]] = collections::BTreeMap()
+	// The body first in order is entered before any walk (a callee only
+	// another file calls has no walk before it to enter it).
+	derived_enter(context.around)
 	for k in order {
 		let item = bodies[k]
 		match item.node {
