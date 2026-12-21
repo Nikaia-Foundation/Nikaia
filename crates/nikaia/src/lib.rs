@@ -17,6 +17,7 @@
     clippy::manual_ok_err,
     clippy::needless_borrow,
     clippy::redundant_closure,
+    clippy::type_complexity,
     clippy::unnecessary_unwrap
 )]
 

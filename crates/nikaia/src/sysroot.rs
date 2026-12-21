@@ -984,6 +984,13 @@ fn lower_package_in_book(
     // What the manifest says is part of each file's key: the described
     // ledger is read, not compiled into this binary (#1976).
     let said = format!("{}{}", manifest.within_std, manifest.described_text()?);
+    // **The check reads a dependency in `own` only** (#4564), as a project's
+    // does (`project::foreign_library`): a package's type its ledger says
+    // copies is not a type `std` copies, and the package lowered its own
+    // methods lending it (`a_ledger_copies` reads `library`), so a caller
+    // seeing it in `library` handed `Provenance` where `&Provenance` was
+    // asked. The inference reads it in `library`, as `modules.nika` does.
+    let checking_library = library.clone();
     for (name, ledger) in &ledgers {
         library.absorb(Some(name), ledger.clone());
     }
@@ -1183,11 +1190,11 @@ fn lower_package_in_book(
             unit,
             &beside,
             &own,
-            &library,
+            &checking_library,
             &packages,
             manifest.within_std,
             facts
-                .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &library))
+                .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &checking_library))
                 .as_ref(),
         );
         let refusals: Vec<&crate::check::Finding> = checked
