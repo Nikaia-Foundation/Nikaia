@@ -10,8 +10,11 @@ The runtime that the generated parsers call is not here: it goes into
 std does not need it.
 
 It was written as a port of the macro (keywan-ghadami/winnow-grammar#85, at
-831e1c2) and moved here by #4133. For every grammar of the crate (291 of
-291) it writes the same Rust as the macro.
+831e1c2), moved here by #4133 and brought up to winnow-grammar e3ae08f by
+#4532 (a run of fields is one `rt::fields` scan, an error's positions are
+the context's, `WINNOW_GRAMMAR_EDGES` keeps a stream grammar generic over
+its context). For every grammar of the crate (293 of 293) it writes the
+same Rust as the macro.
 
 ## How a grammar is written
 
@@ -58,10 +61,10 @@ name an error uses for what was expected. The notation is winnow-grammar's
 | `winnow-grammar-model/src/parser.rs` (the DSL, read through `syn`) | `src/parser.nika`, over the tokens of `src/rust.nika` |
 | `winnow-grammar-model/src/model.rs`, `model/backend.rs` | `src/model.nika`, `src/builtins.nika` |
 | `analysis.rs`, `first_bytes.rs`, `frame.rs`, `stream.rs`, `validator.rs` | `src/analysis.nika`, `first_bytes.nika`, `frame.nika`, `streams.nika`, `validator.nika` |
-| `winnow-grammar-macros/src/codegen/{mod,rule,expr,variants,edge,fixed,stream}.rs` | `src/codegen.nika`, `codegen_rule.nika`, `codegen_expr.nika`, `codegen_variants.nika`, `codegen_edge.nika`, `codegen_fixed.nika`, `codegen_stream.nika` |
+| `winnow-grammar-macros/src/codegen/{mod,rule,expr,variants,edge,fixed,fields,stream}.rs` | `src/codegen.nika`, `codegen_rule.nika`, `codegen_expr.nika`, `codegen_variants.nika`, `codegen_edge.nika`, `codegen_fixed.nika`, `codegen_fields.nika`, `codegen_stream.nika` |
 | `quote!`, `syn`'s printing, `proc_macro`'s `to_string` | `q`, `ty_toks`, `expr_toks`, `display`, `rustc_display` in `src/codegen.nika` |
 
-The package has about 15,000 lines of Nikaia, against about 14,500 lines of
+The package has about 16,000 lines of Nikaia, against about 14,900 lines of
 Rust in the files it replaces.
 
 ## Running it
@@ -74,7 +77,7 @@ nikaia run -- expand WG/tests/values_test.rs     # each grammar! of the file as 
 nikaia run -- check  examples/recursion.grammar  # each grammar! read and checked: the macro's error, or nothing
 nikaia run -- show   examples/calc.grammar       # each grammar! as the reader read it, written back
 nikaia run -- transplant WG/tests/args.rs        # the file with each grammar! replaced by its expansion
-nikaia test                                      # tests/: show, check and expand on the examples
+nikaia test                                      # tests/: show, check and expand on the examples and a field run
 ./compare.sh WG                                  # every grammar! of the crate, this package against the macro
 ./transplant.sh WG                               # the crate's tests on this package's Rust
 ```
@@ -88,7 +91,7 @@ error: Indirect left recursion detected (unsupported): a -> b -> a
 ## How it is checked
 
 **`compare.sh`** takes every file of `tests/`, `tests/ui/`, `benches/` and
-`examples/` that holds a `grammar!`: 120 files with 291 grammars. 63 of
+`examples/` that holds a `grammar!`: 122 files with 293 grammars. 63 of
 them are in `tests/ui`, and the macro refuses 54 of those. For each grammar
 it compares:
 
@@ -104,8 +107,12 @@ as `` `super :: plain(x, flow)` ``, which no program outside rustc does.
 `oracle/` holds the same generator outside rustc, for a quick look at one
 file (`oracle expand FILE.rs`).
 
-Result: **291 of 291 grammars the same, 120 of 120 files the same in
-`check`**.
+Result: **293 of 293 grammars the same, 122 of 122 files the same in
+`check`** (winnow-grammar e3ae08f). The grammar of `tests/field_run_test.rs`
+is written inside a `macro_rules!` (`grammar $name`), which neither side
+reads; written out for its two inputs into a copy of the crate, its two
+grammars are the same too, with `WINNOW_GRAMMAR_EDGES=1` as well, and
+`tests/expand_fields` expands a field run.
 
 **`transplant.sh`** copies the crate and replaces each `grammar!` in its
 tests, benches and examples with the port's Rust. A grammar the macro

@@ -392,6 +392,26 @@ impl Codegen {
 		for p in patterns {
 			shapes.push(self.fixed_element(p, true))
 		}
+		// A run of fields is one scan (Nikaia #4532), and its separators are
+		// no part of a run matched by index.
+		let mut fields: Vec[(i64, i64)] = []
+		let mut i = 0
+		while i < patterns.len() {
+			match self.field_run(patterns, i, true) {
+				n => {
+					fields.push((i, n))
+					let mut k = i
+					while k < i + 2 * n {
+						shapes[k] = null
+						k += 1
+					}
+					i += 2 * n
+					continue
+				}
+				null => {}
+			}
+			i += 1
+		}
 		let runs = fixed_runs(shapes)
 		if runs.len() == 0 {
 			return null
@@ -399,8 +419,17 @@ impl Codegen {
 		let mut steps: Vec[Tok] = []
 		let mut in_cut = in_cut_in
 		let mut next_run = 0
-		let mut i = 0
+		let mut next_fields = 0
+		i = 0
 		while i < patterns.len() {
+			if next_fields < fields.len() && fields[next_fields].0 == i {
+				let a = fields[next_fields].0
+				let n = fields[next_fields].1
+				next_fields += 1
+				append(steps, self.field_run_steps(patterns, a, n, in_cut))
+				i += 2 * n
+				continue
+			}
 			if next_run < runs.len() && runs[next_run].0 == i {
 				let a = runs[next_run].0
 				let z = runs[next_run].1

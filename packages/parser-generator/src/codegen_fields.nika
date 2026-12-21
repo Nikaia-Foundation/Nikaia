@@ -1,0 +1,277 @@
+// A run of fields fused into one scan (Nikaia #4532).
+// `winnow-grammar-macros/src/codegen/fields.rs`.
+//
+// `F "\t" F "\t" F "\t"`, with `F = until("\t" | "\n" | eof)`, is three
+// scans, three literals and, in a stream, six edges: each `until` starts a
+// search of its own over a field of a few bytes. Where the until's value is
+// not used and the literal after it is one of the single bytes it stops at,
+// the run is one call of `rt::fields`, which counts the separators with the
+// set's searcher (ADR 24 §12b) and stops early at any other byte of the set
+// or at the end. A run that does not hold all its fields is parsed on as
+// written, from the start of the field the scan stopped in: it fails where
+// and how the unfused run does, because it *is* the unfused run there.
+//
+// In a stream (ADR 27 §3) the run is one edge. A field the scan consumed
+// lies before the position the run, or the unfused rest of it, ends at, so
+// whatever its own edge would have noted, the run's edge notes too: an
+// `rt::edge` around the run notes a success within `k` bytes of the end,
+// and a scan that reached the end of the window stopped short of `n`
+// fields, so the unfused rest parses the last field and its edge notes it.
+
+// What makes a field and its separator one unit of a run: the bytes the
+// field's `until` stops at, sorted, and the separator. Two units with the
+// same key consume the same bytes wherever the scan finds them - a field it
+// consumed ends at `sep` and holds none of `stops` - whatever rule or
+// inline `until` writes them, so they may share a scan.
+struct FieldUnit {
+	stops: Vec[i64],
+	sep: i64,
+}
+
+impl FieldUnit {
+	fn same(ref self, other: ref FieldUnit) -> bool {
+		return self.sep == other.sep && self.stops == other.stops
+	}
+}
+
+impl Codegen {
+	// The bytes a field stops at: `until(S)` with nothing bound, or a call
+	// of a rule of the grammar whose one alternative is that and whose
+	// action is empty, when every needle of `S` is one byte and there are
+	// two or three of them - what `rt::FindBytes2` / `rt::FindBytes3`
+	// search. `line_ending` stops at `\n`: a field the scan consumes ends at
+	// the separator, and a `\r` before it is no line ending.
+	fn field_stops(mut self, p: ref ModelPattern) -> Vec[i64]? {
+		match p {
+			ModelPattern::Until(binding, pattern) => {
+				if binding != null {
+					return null
+				}
+				return self.stops_of(pattern)
+			}
+			ModelPattern::RuleCall(binding, path, generics, args) => {
+				if binding != null || generics.len() > 0 || args.len() > 0 {
+					return null
+				}
+				let name = path_get_ident(path) ?? return null
+				if !self.user_rules.contains(name) {
+					return null
+				}
+				let mut found: Rule? = null
+				for r in self.grammar_.rules {
+					if r.name == name {
+						found = r.clone()
+						break
+					}
+				}
+				let rule = found ?? return null
+				if rule.variants.len() != 1 {
+					return null
+				}
+				let variant = rule.variants[0]
+				// Only a plain rule is looked through. (A `#[frame]` or
+				// `#[stream]` rule cannot be a bare `until` today; an
+				// attribute added later is not looked through unseen.)
+				if rule.params.len() > 0
+					|| !generics_empty(rule.generics)
+					|| rule.label != null
+					|| variant.label != null
+					|| variant.with_span
+					|| variant.action.len() > 0 {
+					return null
+				}
+				for a in rule.attrs {
+					if !attr_is(a, "doc") {
+						return null
+					}
+				}
+				if variant.pattern.len() != 1 {
+					return null
+				}
+				match variant.pattern[0] {
+					ModelPattern::Until(b, pattern) => {
+						if b != null {
+							return null
+						}
+						// A `frame_end` in the rule is the rule's boundary,
+						// which the frame check resolves per rule: resolved
+						// here as the rule's own code resolves it, not as the
+						// caller's.
+						let caller = self.current_boundary
+						self.current_boundary = self.frames.boundary_for(name)
+						let stops = self.stops_of(pattern)
+						self.current_boundary = caller
+						return stops
+					}
+					else => return null
+				}
+			}
+			else => return null
+		}
+	}
+
+	// The bytes of a scan set of two or three single bytes, sorted.
+	fn stops_of(ref self, terminator: ref ModelPattern) -> Vec[i64]? {
+		let set = self.scan_terminator(terminator) ?? return null
+		let needles = set.needles()
+		if set.class != null || needles < 2 || needles > 3 {
+			return null
+		}
+		let mut stops: Vec[i64] = []
+		for l in set.lits {
+			let bytes = l.bytes
+			if bytes.len() != 1 {
+				return null
+			}
+			stops.push(bytes[0] as i64)
+		}
+		if set.line_ending && !stops.contains(10) {
+			stops.push(10)
+		}
+		stops.sort()
+		let mut kept: Vec[i64] = []
+		for b in stops {
+			if !kept.contains(b) {
+				kept.push(b)
+			}
+		}
+		stops = kept
+		if stops.len() < 2 || stops.len() > 3 {
+			return null
+		}
+		return stops
+	}
+
+	// The unit at `patterns[i..]`: a field and its separator.
+	fn field_unit(mut self, patterns: ref Vec[ModelPattern], i: i64) -> FieldUnit? {
+		if i + 1 >= patterns.len() {
+			return null
+		}
+		let stops = self.field_stops(patterns[i]) ?? return null
+		let sep = field_sep(stops, patterns[i + 1]) ?? return null
+		return FieldUnit { stops: stops, sep: sep }
+	}
+
+	// How many fields a run fused at `patterns[at..]` holds: at least two
+	// pairs of a field and its separator, all stopping at the same bytes
+	// and ended by the same one. `null` where there is no such run, and in
+	// a syntactic sequence, whose whitespace skips between the elements
+	// the scan would pass over.
+	pub fn field_run(mut self, patterns: ref Vec[ModelPattern], at: i64, is_lexical: bool) -> i64? {
+		if !is_lexical {
+			return null
+		}
+		let first = self.field_unit(patterns, at) ?? return null
+		let mut n = 1
+		while true {
+			match self.field_unit(patterns, at + 2 * n) {
+				u => if u.same(first) {
+					n += 1
+					continue
+				}
+				null => {}
+			}
+			break
+		}
+		if n >= 2 {
+			return n
+		}
+		return null
+	}
+
+	// The statements of a run of `n` fields at `patterns[at..]`, as
+	// `field_run` found it: the fused scan, then the pairs as written for
+	// the fields it did not find - in a loop where they are all the same,
+	// one by one where they are not.
+	pub fn field_run_steps(
+		mut self,
+		patterns: ref Vec[ModelPattern],
+		at: i64,
+		n: i64,
+		in_cut: bool,
+	) -> Vec[Tok] {
+		let input = ident(self.input_ident)
+		let rts = self.rts()
+		let unit = self.field_unit(patterns, at) ?? return []
+		let mut find = q("::winnow_grammar::rt::FindBytes3", [])
+		if unit.stops.len() == 2 {
+			find = q("::winnow_grammar::rt::FindBytes2", [])
+		}
+		let mut stop_lits: Vec[Vec[Tok]] = []
+		for b in unit.stops {
+			stop_lits.push(u8_lit(b))
+		}
+		let scan = q("
+			{
+				static FIND: #find = #find::new(#stops);
+				#rts::fields(&FIND, #sep, #n)
+			}
+		", [("find", find), ("stops", joined(stop_lits, ",")), ("rts", rts), ("sep", u8_lit(unit.sep)), ("n", usize_lit(n))])
+		let scan_e = self.edge(scan, null)
+		let found = ident("__wg_fields")
+		let mut units: Vec[Vec[Tok]] = []
+		let mut k = 0
+		while k < n {
+			let field = self.generate_step(patterns[at + 2 * k], in_cut, true)
+			let sep = self.generate_step(patterns[at + 2 * k + 1], in_cut, true)
+			units.push(concat(field, sep))
+			k += 1
+		}
+		let first = display(units[0])
+		let mut all_same = true
+		for u in units {
+			if display(u) != first {
+				all_same = false
+			}
+		}
+		let mut rest: Vec[Tok] = []
+		if all_same {
+			rest = q("
+				for _ in #found..#n {
+					#unit
+				}
+			", [("found", found.clone()), ("n", usize_lit(n)), ("unit", units[0].clone())])
+		} else {
+			// Unit `k` is still to be parsed where fewer than `k + 1` were
+			// found.
+			let mut j = 0
+			for u in units {
+				append(
+					rest,
+					q(
+						"if #found < #after { #unit }",
+						[
+							("found", found.clone()),
+							("after", usize_lit(j + 1)),
+							("unit", u.clone()),
+						],
+					),
+				)
+				j += 1
+			}
+		}
+		return q("
+			let #found: usize = #scan.parse_next(#input)?;
+			#rest
+		", [("found", found), ("scan", scan_e), ("input", input), ("rest", rest)])
+	}
+}
+
+// The separator after a field that stops at `stops`: an unbound literal of
+// one byte that is one of them.
+fn field_sep(stops: ref Vec[i64], p: ref ModelPattern) -> i64? {
+	match p {
+		ModelPattern::Lit(binding, lit) => {
+			if binding != null {
+				return null
+			}
+			let text = str_or_char_value(lit) ?? return null
+			let bytes = text.bytes
+			if bytes.len() == 1 && stops.contains(bytes[0] as i64) {
+				return bytes[0] as i64
+			}
+			return null
+		}
+		else => return null
+	}
+}

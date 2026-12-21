@@ -237,23 +237,23 @@ pub fn replace_type(ty: ref Vec[Tok], subst: ref collections::HashMap[String, Ve
 // scan can *find* rather than *try* at every position. See
 // `Codegen::scan_terminator` for what qualifies and
 // `Codegen::generate_skip_to` for the parser it becomes.
-struct ScanSet {
+pub struct ScanSet {
 	// String and char literals, deduplicated. `"\n"` is folded into
 	// `line_ending` when both are present.
-	lits: Vec[String],
+	pub lits: Vec[String],
 	// The built-in `line_ending`: `\n`, with one look back for `\r`.
-	line_ending: bool,
+	pub line_ending: bool,
 	// An ASCII class built-in (`digit`, `hex_digit`, `alpha1`, ...), as the
 	// constant of `ascii::AsciiClass`: the scan stops at its first byte.
 	// Only alone - a class with a literal beside it is no scan set.
-	class: String?,
+	pub class: String?,
 }
 
 impl ScanSet {
 	// How many distinct byte strings the scan has to look for. The one-pass
 	// scan handles up to three (`memchr3` over the first bytes, then a
 	// check); more than that takes the position-by-position path.
-	fn needles(ref self) -> i64 {
+	pub fn needles(ref self) -> i64 {
 		let mut n = self.lits.len()
 		if self.line_ending {
 			n += 1
@@ -568,6 +568,16 @@ impl Codegen {
 
 		let mut i = 0
 		while i < patterns.len() {
+			// A run of fields is one scan (Nikaia #4532); only in a lexical
+			// sequence, so there is no skip inside it.
+			match self.field_run(patterns, i, is_lexical) {
+				n => {
+					append(steps, self.field_run_steps(patterns, i, n, in_cut))
+					i += 2 * n
+					continue
+				}
+				null => {}
+			}
 			let p = patterns[i]
 			// The skip in front of `=>` comes before the commitment; every
 			// skip after it is under the cut (`rt::skip_trivia_cut`).
@@ -802,7 +812,7 @@ impl Codegen {
 	// the grammar's own under one of those names is that rule, not the
 	// built-in - the same precedence `generate_rule_call_parser` gives it -
 	// and takes the slow path.
-	fn scan_terminator(ref self, pattern: ref ModelPattern) -> ScanSet? {
+	pub fn scan_terminator(ref self, pattern: ref ModelPattern) -> ScanSet? {
 		return self.scan_set_of([pattern.clone()])
 	}
 
@@ -2127,6 +2137,26 @@ impl Codegen {
 		let mut i = 0
 		while i < seq.len() {
 			let p = seq[i]
+			// A run of fields is one scan (Nikaia #4532), where nobody reads
+			// the values it would have yielded: one parser in the place of
+			// the run's elements.
+			if discard && !bound {
+				match self.field_run(seq, i, is_lexical) {
+					n => {
+						let input = ident(self.input_ident)
+						let steps = self.field_run_steps(seq, i, n, in_cut)
+						parsers.push(q("
+							(|#input: &mut #input_ty| -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
+								#steps
+								::core::result::Result::Ok(())
+							})
+						", [("input", input), ("input_ty", input_ty.clone()), ("steps", steps)]))
+						i += 2 * n
+						continue
+					}
+					null => {}
+				}
+			}
 			if is_cut(p) {
 				in_cut = true
 				if i > 0 && !is_lexical {
