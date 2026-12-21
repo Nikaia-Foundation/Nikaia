@@ -1087,7 +1087,7 @@ fn bounds_fields(
 				}
 			}
 			next.insert(key.clone(), met)
-			narrowed.insert(key.clone(), times + 1)
+			narrowed.insert(key.clone(), times.checked_add(1) ?? times)
 			changed = true
 		}
 		context.around.field_bounds = next
