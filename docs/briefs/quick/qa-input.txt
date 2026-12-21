@@ -1,0 +1,80 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/quick/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia test --std
+test runtime::byte_lines::an_input_that_ends_in_a_newline_has_no_line_after_it ... ok
+test runtime::byte_lines::a_line_of_its_cap_is_a_line_and_one_byte_more_is_over ... ok
+test runtime::env::a_child_s_environment_names_compare_without_case_on_windows ... ok
+test runtime::env::a_later_pair_of_a_name_replaces_an_earlier_one_and_clear_drops_all_inherited ... ok
+test runtime::file_lines::a_line_gets_its_newline ... ok
+test runtime::grammar_ascii::the_word_scan_agrees_with_the_byte_definition_everywhere ... ok
+test runtime::grammar_ascii::a_short_input_is_scanned_by_the_tail_and_agrees ... ok
+test runtime::grammar_ascii::a_class_never_stops_inside_a_scalar ... ok
+test runtime::grammar_ascii::the_wide_continuation_decodes_only_where_it_must ... ok
+test runtime::grammar_ascii::the_wide_continuation_agrees_with_a_scalar_walk ... ok
+test runtime::grammar_ascii::the_complement_scan_agrees_with_the_byte_definition_everywhere ... ok
+test runtime::grammar_ascii::the_complement_never_stops_inside_a_scalar ... ok
+test runtime::grammar_span::a_byte_offset_names_a_line_and_a_column ... ok
+test runtime::grammar_span::a_span_slices_the_source_and_names_a_place ... ok
+test runtime::grammar_span::columns_count_scalars_not_bytes ... ok
+test runtime::grammar_span::an_offset_past_the_end_is_clamped ... ok
+test runtime::grammar_span::line_and_caret ... ok
+test runtime::grammar_span::tabs_are_reproduced ... ok
+test runtime::grammar_span::multibyte_characters_count_once ... ok
+test runtime::grammar_span::a_long_line_is_windowed_around_the_caret ... ok
+test runtime::grammar_span::a_long_line_is_not_scrolled_when_the_caret_is_at_its_start ... ok
+test runtime::grammar_span::end_of_input_points_past_the_last_character ... ok
+test runtime::grammar_span::carriage_return_is_not_printed ... ok
+test runtime::grammar_span::the_caret_stops_at_the_end_of_the_line ... ok
+test runtime::grammar_span::a_span_underlines_what_it_covers ... ok
+test runtime::grammar_span::a_span_across_lines_stops_at_the_first ... ok
+test runtime::hash::a_text_key_s_words_give_its_hash_and_its_compare ... ok
+test runtime::hash::the_same_key_hashes_the_same_way ... ok
+test runtime::hash::the_order_of_the_bytes_matters ... ok
+test runtime::hash::every_length_is_covered ... ok
+test runtime::hash::a_repeated_byte_at_every_length_differs ... ok
+test runtime::hash::hash_bytes_is_the_one_copied ... ok
+test runtime::hash::strided_integers_spread_over_the_low_bits ... ok
+test runtime::hash::it_spreads_the_keys_of_an_aggregation ... ok
+test runtime::ip_address::an_ipv6_address_is_written_as_rfc_5952_says ... ok
+test runtime::ip_address::an_ipv6_address_is_read_in_each_form_rfc_4291_writes ... ok
+test runtime::ip_address::what_is_no_address_is_refused ... ok
+test runtime::ip_address::a_mask_keeps_the_first_bits ... ok
+test runtime::net::an_address_is_read_as_its_host_and_its_port ... ok
+test runtime::net::an_address_without_a_port_or_with_one_out_of_range_is_refused ... ok
+test runtime::net::an_address_reads_back_as_it_is_written ... ok
+test runtime::raw_sinks::escaped_text_becomes_markup ... ok
+test runtime::raw_sinks::an_operand_starts_with_neither_a_dash_nor_a_slash ... ok
+test runtime::raw_sinks::a_shell_is_known_by_its_base_name ... ok
+test runtime::raw_sinks::a_runner_s_program_stands_after_its_options ... ok
+test runtime::restart_policy::the_default_policy_grows_and_gives_up ... ok
+test runtime::restart_policy::a_healthy_run_starts_a_new_cycle ... ok
+test runtime::run_config::nothing_written_is_the_documented_defaults ... ok
+test runtime::run_config::a_duration_takes_seconds_thousandths_and_minutes ... ok
+test runtime::run_config::the_pool_s_size_is_user_pool_one_where_nothing_may_run_beside_the_program ... ok
+test runtime::run_config::the_file_knows_four_keys_and_no_others ... ok
+test runtime::run_config::the_description_names_the_mechanism_that_was_chosen ... ok
+test runtime::run_config::an_idle_pool_does_not_wake_itself ... ok
+test runtime::run_config::the_calling_thread_is_never_an_io_worker ... ok
+test runtime::run_config::there_is_one_runtime_and_it_is_already_running ... ok
+test runtime::task_view::a_waiting_task_stands_under_its_starter ... ok
+test runtime::text_float::a_float_word_is_read_in_any_case_and_nothing_else_is_one ... ok
+test runtime::text_lines::the_lines_of_a_text_are_rust_s_str_lines ... ok
+test runtime::text_lines::the_lines_of_a_text_from_the_back ... ok
+test result: FAILED. 255 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+f5b044e40 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+62573841e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b65e7672a grammar: a members field given twice fails at the second key, not at the list's end
+c0cb04ef4 supervisor: the quick lane takes small, decision-free ready issues no lane holds
+
+Briefs and reports of this batch (docs/briefs/quick/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/quick/issue-2625.md
+/home/user/Nikaia/docs/briefs/quick/issue-2625.md.report.md
+/home/user/Nikaia/docs/briefs/quick/issue-2760.md
+/home/user/Nikaia/docs/briefs/quick/issue-2760.md.report.md
