@@ -13,11 +13,12 @@
 //! ([`Frame`]); while it waits for its own children it gives its places back
 //! and takes them again before it goes on (D38).
 
+use crate::rt::Moment;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{Admission, Decision, Load};
 
@@ -58,10 +59,10 @@ pub fn admitted_sent(strategy: impl Admission + Send + 'static) -> Box<dyn Admis
 /// names (D51 rule 5). Its block is in place already, empty, and takes the
 /// decision's budget before the body runs (ADR-327 D15).
 pub async fn admission_first(mut strategy: Box<dyn Admission + Send>) {
-    let mut since = Instant::now();
-    let mut again: Option<Instant> = None;
+    let mut since = crate::rt::now();
+    let mut again: Option<Moment> = None;
     std::future::poll_fn(|cx| {
-        let now = Instant::now();
+        let now = crate::rt::now();
         if let Some(at) = again
             && now < at
         {
@@ -86,9 +87,9 @@ pub async fn admission_first(mut strategy: Box<dyn Admission + Send>) {
 /// **A strategy that started none is asked again** (ADR-async-v7 D51 rule
 /// 5): at `at`, the time its decision named, the clock armed for it as a
 /// `sleep` arms it ([`crate::rt::timer`]); without one, at the next round.
-fn ask_again(cx: &std::task::Context<'_>, at: Option<Instant>) {
+fn ask_again(cx: &std::task::Context<'_>, at: Option<Moment>) {
     match at {
-        Some(at) => crate::rt::timer::wake_at(at),
+        Some(at) => crate::rt::wake_at(cx, at),
         None => cx.waker().wake_by_ref(),
     }
 }
@@ -250,7 +251,7 @@ struct GateState {
     /// Where the last decision's time starts: the clock as the gate read it
     /// at that decision, or at the first task's start before any; `elapsed`
     /// runs from here to the next decision, which reads the clock (D51).
-    since: Option<Instant>,
+    since: Option<Moment>,
     /// The starts the last decision gave, which bound D49's queue (D51).
     granted: i64,
     /// Whether the last decision started none: the task that asked is asked
@@ -259,7 +260,7 @@ struct GateState {
     withheld: bool,
     /// **When a decision that started none asked to be asked again** (D51
     /// rule 5): not asked before, unless a task of the gate ends first.
-    again_at: Option<Instant>,
+    again_at: Option<Moment>,
 }
 
 impl GateState {
@@ -281,7 +282,7 @@ impl GateState {
     }
 
     /// A task of the gate started at `at`.
-    fn started(&mut self, at: Instant) {
+    fn started(&mut self, at: Moment) {
         self.started = self.started.saturating_add(1);
         self.since.get_or_insert(at);
     }
@@ -292,7 +293,7 @@ impl GateState {
     }
 
     /// A task of the gate that started at `from` ended at `at`.
-    fn ended(&mut self, from: Instant, at: Instant) {
+    fn ended(&mut self, from: Moment, at: Moment) {
         let took = at.saturating_duration_since(from);
         self.ended = self.ended.saturating_add(1);
         self.again_at = None;
@@ -310,7 +311,7 @@ impl GateState {
         load.shortest = self.shortest.take().unwrap_or(Duration::ZERO);
         load.started = std::mem::take(&mut self.started);
         load.halted_first = std::mem::take(&mut self.halted_first);
-        let now = Instant::now();
+        let now = crate::rt::now();
         if let Some(since) = self.since {
             load.elapsed = now.saturating_duration_since(since);
         }
@@ -418,13 +419,13 @@ impl Gate {
 
     /// **A task of the gate started now**, at `at`: the clock read once for
     /// every gate it starts under (D51).
-    fn started(&self, at: Instant) {
+    fn started(&self, at: Moment) {
         self.with_state(|state| state.started(at));
     }
 
     /// **A task ended**: `ended` holds its start and end, counted for the
     /// strategy (D51); its place, where `give` says it holds one, is freed.
-    fn task_ended(&self, from: Instant, at: Instant, give: bool) {
+    fn task_ended(&self, from: Moment, at: Moment, give: bool) {
         if give {
             self.give_place_ended(Some((from, at)));
         } else {
@@ -432,7 +433,7 @@ impl Gate {
         }
     }
 
-    fn give_place_ended(&self, ended: Option<(Instant, Instant)>) {
+    fn give_place_ended(&self, ended: Option<(Moment, Moment)>) {
         let wanting = self.with_state(|state| {
             if let Some((from, at)) = ended {
                 state.ended(from, at);
@@ -487,7 +488,7 @@ impl Gate {
     /// its crash; taken where the task starts.
     pub fn occupy(&self) -> Placed<'_> {
         self.claim();
-        let started = Instant::now();
+        let started = crate::rt::now();
         self.started(started);
         Placed {
             gate: self,
@@ -597,7 +598,7 @@ fn room_in(
         // Not asked again before the time its last decision named (D51
         // rule 5), unless a task of the gate ended since.
         if let Some(at) = state.again_at
-            && Instant::now() < at
+            && crate::rt::now() < at
         {
             state.withheld = true;
             return false;
@@ -645,7 +646,7 @@ impl Admitting {
     /// **Whether the next task may start now**, as [`Gate::room`]: where it
     /// may, it is counted as running, started now, and the start returned
     /// for [`Admitting::ended`].
-    pub fn start(&mut self) -> Option<Instant> {
+    pub fn start(&mut self) -> Option<Moment> {
         let admission = &mut self.admission;
         if !room_in(&mut self.state, self.limit, 1, |load| {
             admission.decide(load)
@@ -653,7 +654,7 @@ impl Admitting {
             return None;
         }
         self.state.running += 1;
-        let at = Instant::now();
+        let at = crate::rt::now();
         self.state.started(at);
         Some(at)
     }
@@ -676,8 +677,8 @@ impl Admitting {
 
     /// **A task that started at `from` ended now**: its place is free, and
     /// the strategy sees it (D51).
-    pub fn ended(&mut self, from: Instant) {
-        self.state.ended(from, Instant::now());
+    pub fn ended(&mut self, from: Moment) {
+        self.state.ended(from, crate::rt::now());
         self.state.running = self.state.running.saturating_sub(1);
     }
 }
@@ -687,12 +688,12 @@ impl Admitting {
 pub struct Placed<'a> {
     gate: &'a Gate,
     /// Where the task started, for the strategy (D51).
-    started: Instant,
+    started: Moment,
 }
 
 impl Drop for Placed<'_> {
     fn drop(&mut self) {
-        self.gate.task_ended(self.started, Instant::now(), true);
+        self.gate.task_ended(self.started, crate::rt::now(), true);
     }
 }
 
@@ -712,7 +713,7 @@ pub struct Frame {
     gates: Vec<Gate>,
     holds: AtomicBool,
     /// Where the task started, for its gates' strategies (D51).
-    started: Instant,
+    started: Moment,
 }
 
 thread_local! {
@@ -724,7 +725,7 @@ impl Frame {
     // A frame holding a plain gate never leaves its thread (`carried`).
     #[allow(clippy::arc_with_non_send_sync)]
     fn holding(gates: Vec<Gate>) -> Arc<Frame> {
-        let started = Instant::now();
+        let started = crate::rt::now();
         for gate in &gates {
             gate.claim();
             gate.started(started);
@@ -790,7 +791,7 @@ impl Drop for Frame {
     /// (D51), and gets its place back where it still holds one.
     fn drop(&mut self) {
         let held = self.holds.swap(false, Ordering::AcqRel);
-        let at = Instant::now();
+        let at = crate::rt::now();
         for gate in &self.gates {
             gate.task_ended(self.started, at, held);
         }
@@ -893,11 +894,11 @@ pub struct Waiting<'x> {
     /// **Where the time a task's own strategy is shown starts** (D51,
     /// #3709): the group's open, then each decision of such a strategy;
     /// `elapsed` runs from here to the next, which reads the clock.
-    since: std::cell::Cell<Instant>,
+    since: std::cell::Cell<Moment>,
     /// **When a task's own strategy that started none asked to be asked
     /// again** (D51 rule 5): not asked before, unless a task of the group
     /// ends first.
-    own_again: std::cell::Cell<Option<Instant>>,
+    own_again: std::cell::Cell<Option<Moment>>,
 }
 
 /// **A task of the group**: the cell of its rest, and the strategy of its
@@ -929,7 +930,7 @@ impl<'x> Waiting<'x> {
             pending: std::cell::Cell::new(false),
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
-            since: std::cell::Cell::new(Instant::now()),
+            since: std::cell::Cell::new(crate::rt::now()),
             own_again: std::cell::Cell::new(None),
         }
     }
@@ -951,7 +952,7 @@ impl<'x> Waiting<'x> {
             pending: std::cell::Cell::new(false),
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
-            since: std::cell::Cell::new(Instant::now()),
+            since: std::cell::Cell::new(crate::rt::now()),
             own_again: std::cell::Cell::new(None),
         }
     }
@@ -971,7 +972,7 @@ impl<'x> Waiting<'x> {
             pending: std::cell::Cell::new(false),
             crashes: std::cell::Cell::new(super::group::crashes()),
             admitting: RefCell::new(None),
-            since: std::cell::Cell::new(Instant::now()),
+            since: std::cell::Cell::new(crate::rt::now()),
             own_again: std::cell::Cell::new(None),
         }
     }
@@ -1094,7 +1095,7 @@ impl<'x> Waiting<'x> {
     /// since the last decision of such a strategy, which this one takes.
     fn own_load(&self, waiting: i64) -> Load {
         let mut load = load_of(self.running_members(), waiting);
-        let now = Instant::now();
+        let now = crate::rt::now();
         load.elapsed = now.saturating_duration_since(self.since.replace(now));
         load
     }
@@ -1109,7 +1110,7 @@ impl<'x> Waiting<'x> {
         };
         if !forced
             && let Some(at) = self.own_again.get()
-            && Instant::now() < at
+            && crate::rt::now() < at
         {
             return false;
         }

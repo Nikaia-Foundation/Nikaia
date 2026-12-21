@@ -487,6 +487,77 @@ pub(crate) const fn kept<T>(value: T) -> Kept<T> {
     std::mem::ManuallyDrop::new(value)
 }
 
+/// **A moment of the task gate's clock** (ADR-proof-kani-v1 D4 amendment 6,
+/// ADR-platform-layer-v1: the clock is a platform primitive, no decision in
+/// it). Without `cfg(kani)` it is `std::time::Instant` itself (D1: the Rust
+/// stays the same).
+#[cfg(not(kani))]
+pub type Moment = std::time::Instant;
+
+/// The `cfg(kani)` arm of [`Moment`]: nanoseconds of a per-thread count
+/// ([`now`]). It offers only what the gate uses of `Instant`.
+#[cfg(kani)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Moment(u64);
+
+#[cfg(kani)]
+impl Moment {
+    /// The time from `earlier` to `self`, zero where `earlier` is later.
+    pub fn saturating_duration_since(self, earlier: Moment) -> std::time::Duration {
+        std::time::Duration::from_nanos(self.0.saturating_sub(earlier.0))
+    }
+
+    /// `self` plus `span`, `None` past the count's end.
+    pub fn checked_add(self, span: std::time::Duration) -> Option<Moment> {
+        let nanos = u64::try_from(span.as_nanos()).ok()?;
+        self.0.checked_add(nanos).map(Moment)
+    }
+}
+
+/// **The task gate's clock now** (amendment 6). Without `cfg(kani)` it is
+/// `Instant::now()` (D1).
+#[cfg(not(kani))]
+#[inline(always)]
+pub fn now() -> Moment {
+    std::time::Instant::now()
+}
+
+#[cfg(kani)]
+thread_local! {
+    /// The last moment [`now`] handed out on this thread.
+    static KANI_CLOCK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The `cfg(kani)` arm of [`now`]: Kani has no `clock_gettime`, so each read
+/// advances this thread's count by an arbitrary non-negative step
+/// (`kani::any`, saturating). Time never runs backwards, as `Instant`
+/// promises, and every pace is open: the gate is checked for each one.
+#[cfg(kani)]
+pub fn now() -> Moment {
+    let step: u64 = kani::any();
+    KANI_CLOCK.with(|clock| {
+        let at = clock.get().saturating_add(step);
+        clock.set(at);
+        Moment(at)
+    })
+}
+
+/// **`cx` is polled again no later than `at`** (amendment 6): without
+/// `cfg(kani)` the clock is armed as a `sleep` arms it ([`timer::wake_at`]).
+#[cfg(not(kani))]
+#[inline(always)]
+pub(crate) fn wake_at(_cx: &std::task::Context<'_>, at: Moment) {
+    timer::wake_at(at);
+}
+
+/// The `cfg(kani)` arm of [`wake_at`]: the timer counts in `Instant`s, so
+/// `cx` is woken for the next round, and the clock's open step may reach
+/// `at` by then or not.
+#[cfg(kani)]
+pub(crate) fn wake_at(cx: &std::task::Context<'_>, _at: Moment) {
+    cx.waker().wake_by_ref();
+}
+
 /// **`main`'s body, and standard output emptied when a panic leaves it**
 /// (ADR-output-buffering-v1 D3.5, "on every end"; ADR-platform-layer-v1:
 /// the unwind is a platform primitive, no decision in it).
