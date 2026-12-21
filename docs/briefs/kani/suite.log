@@ -1,0 +1,8 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 2 more than the census in 299 files counted
+  tests/compiler/tests/kani_driver_takes_an_absolute_project.nika NK1350: 1, the census says 0
+    tests/compiler/tests/kani_driver_takes_an_absolute_project.nika:57  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tools/kani.nika NK1308: 1, the census says 0
+    tools/kani.nika:332  NK1308  `project.clone()` reaches the root `fs::Root::Dir(project.clone())` of `fs::read_dir`, a directory a stranger may have chosen, and it comes from outside the program.
+fix each new warning; never add it to the census
