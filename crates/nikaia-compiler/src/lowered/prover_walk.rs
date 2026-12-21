@@ -3474,6 +3474,7 @@ pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &
     let first = written_of(part);
     let source = outside_source(part, &scope.tainted, &scope.sources, words, library, &walk.state, &mut *holes_of);
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![outside_note(&first, (source).as_deref())];
+    let root = joined_root_name(&first); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     let mut help: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if sink.kind == "markup" {
         notes.push(String::from("Markup from outside can carry a script that runs in the page of whoever opens it."));
@@ -3483,10 +3484,10 @@ pub(crate) fn raw_sink_finding(walk: &mut ProverWalk, sink: &ParamSink, shown: &
         help = format!("Hand it to the statement as a value, a hole `:name` in the text and `{}` under `\"name\"` in `execute`'s `parameters`; or, where it names a table or a column, check it where it arrives: `throw BadInput({}) if !db::is_identifier({})`, after which it is proved. If the program means to send SQL from outside, `untrusted-sql = true` under `[allow]` in the manifest builds it.", first, first, first);
     } else if sink.kind == "option" {
         notes.push(String::from("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` before it ends only the `-` options."));
-        help = format!("Check it where it arrives: `if !process::is_operand({}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {}` or as the path of a root it is joined under (`dir.join({}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, first, first);
+        help = format!("Check it where it arrives: `if !process::is_operand({}) {{ process::exit(2) }}` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `\"./\" + {}` or as the path of a root it is joined under (`{}.join({}).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, first, root, first);
     } else if sink.kind == "options" || sink.kind == "element" {
         notes.push(String::from("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` in it ends only the `-` options."));
-        help = format!("Push into `{}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first);
+        help = format!("Push into `{}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`{}.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.", first, root);
     } else {
         notes.push(String::from("No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file."));
         help = String::from("Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var(\"EDITOR\") ?? \"\" { \"vim\" => \"vim\", \"nano\" => \"nano\", else => \"vi\", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.");
@@ -7244,5 +7245,13 @@ pub(crate) fn prover_mutable_fields(walk: &mut ProverWalk, scope: &mut ProverSco
             _ => { },
         }
     }
+}
+
+pub(crate) fn joined_root_name(written: &str) -> String {
+    let words: Vec<String> = written.split(|c: scalar| { !(c.is_alphanumeric() || c == '_') }).map(|w| { nikaia_std::block::Text::from(w.to_string()) }).collect::<Vec<_>>();
+    for name in ["root", "base", "top"] { if !nikaia_std::list::contains(&words, &name) { return nikaia_std::block::Text::from(name.to_string()); } }
+    let mut at = 2;
+    while nikaia_std::list::contains(&words, &format!("root{}", at)) { at += 1; }
+    format!("root{}", at)
 }
 
