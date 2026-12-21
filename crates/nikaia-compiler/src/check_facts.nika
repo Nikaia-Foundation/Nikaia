@@ -657,7 +657,8 @@ pub struct CheckFacts {
 	/// (`names::received_reads`).
 	pub async_received: collections::BTreeSet[i64],
 	/// **`m.get(k)` on a map**, by the call: an `Option<&T>` below already,
-	/// so a nullable view it is lent to opens nothing.
+	/// so a nullable view it is lent to opens nothing. A list's `get`, and its
+	/// `first()` or `last()` of an element that does not copy, too (#4563).
 	pub map_gets: collections::BTreeSet[i64],
 	pub copied_reads: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
