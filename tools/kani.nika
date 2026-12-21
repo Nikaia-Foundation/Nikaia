@@ -329,8 +329,7 @@ fn main() throws {
 	}
 	let mut all: Vec[String] = asked
 	if all.is_empty() {
-		for entry in fs::read_dir("tests", fs::Root::Dir(project.clone())) {
-			let file = entry.display()
+		for file in process::run("ls", ["tests"]; dir: project.clone()).stdout.lines() {
 			match file.strip_suffix(".nika") {
 				null => {},
 				name => all.push(name.clone()),

@@ -54,7 +54,7 @@ fn main() throws {
 		"#!/bin/sh\nif [ \"$1\" != kani ] || command -v cargo-kani >/dev/null; then exec cargo \"$@\"; fi\ngen=\"$(dirname \"$3\")/program_test/src/program_test.rs\"\nharness=$(grep -o 'fn __nikaia_kani_[a-z_]*' \"$gen\" | head -1 | cut -c4-)\necho \"Checking harness $harness...\"\necho 'VERIFICATION:- SUCCESSFUL'\n",
 	)
 	process::run("chmod", ["+x", f"{dir}/cargo.sh"])
-	let relative = kani(dir.clone(), "p")
+	let relative = kani(dir, "p")
 	let absolute = kani(dir.clone(), f"{dir}/p")
 	println(f"exit {absolute.code}")
 	print(absolute.stdout)
