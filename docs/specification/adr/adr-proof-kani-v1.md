@@ -513,6 +513,33 @@ starts it. It has two legs:
 The CI on `develop` stays as it is. Kani's nightly toolchain checks and
 builds nothing that ships (ADR-001 D1, as Miri does).
 
+#### Amendment 1 (owner's direction, 2026-12-21): the compiler is the measure
+
+The owner measures the mode on the compiler, not on the tests: how many of
+the facts the prover proved in our own compiler Kani confirms. Three changes
+follow.
+
+1. **The compiler's lowering has the mode.** `lower-std` takes the same
+   switch as `nikaia test --kani` (D1). It writes the compiler's, `std`'s
+   and the driver's lowered crates, with D2's invariants, D3's contracts and
+   D6's harnesses, into a directory of its own, never into the tree's
+   `lowered/`. Without the switch the lowered files stay byte-identical (D1).
+   What the compiler uses that Kani cannot build (`par_iter`, rayon) takes
+   D6 amendment 3's sequential arm under `cfg(kani)`.
+2. **A third leg in the `main` run.** After the tests' leg, the run checks
+   the compiler's Kani crates, harness by harness. A harness ends in one of
+   five counts: *confirmed* (Kani verifies it), *refuted* (Kani shows a
+   counterexample; D8), *not built* (the crate or harness does not compile;
+   a defect of the mode), *aborted* (out of memory or out of time; a D8
+   cost finding), or the function has *no harness* (a proved fact the mode
+   writes no harness for). The run prints the five counts and the share
+   confirmed of all proved facts. That share is the figure the lane reports.
+3. **Each harness has a time cap**, as it has a memory cap (`tools/kani.nika`).
+   A harness past the cap is *aborted*, named, and the run goes on. One
+   harness that never ends must not take a shard's runner down with it (the
+   2026-12-21 run lost 11 of 16 shards to the job timeout this way). The cap
+   is set in `tools/kani.nika` and applies to both legs.
+
 ### D8 — what fails is a prover defect
 
 A failed invariant, contract or proved check (ADR-prover-checks-v2 D14) in
