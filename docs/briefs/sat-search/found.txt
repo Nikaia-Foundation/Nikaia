@@ -1,0 +1,7 @@
+issue-4434: Found: Tuning (no decision yet): the length of the later modes is my own choice, round^2 times the ticks of the first focused mode, not taken from kissat's source. Probe: `nikaia run scripts/solver.nika -- compare --sat --timeout 60 --jobs 3 --files target/satcomp` gives 25 solved at eacf3a6f9. A test of that growth (constant, linear, kissat's) on this sample settles it; the place is `switch_mode` in `packages/logic/src/sv_sat.nika`.
+issue-4434: Found: Regression on one file: `compare --sat --timeout 60 --files target/satcomp/crafted-cec/0876c518e5653369e20fb1ee0bb8db40.cnf` answers sat in 36847 ms at 47e13fdfc (one mode) and times out at 61015 ms at eacf3a6f9 (two modes). It should stay solved. The cause is unknown; suspected are the glue restarts in focused mode or `target` decisions in `pick`.
+issue-4434: Found: Rephasing has no local walk (kissat's W) in this run: the cycle is O I B F B, with no figure yet on whether a walk would help. Probe: the `rephases N` count on the stats line of `sv_dimacs_line_limited(..., true)`. The place is `rephase` in `packages/logic/src/sv_sat.nika`.
+issue-4434: filed #4470
+issue-4434: filed #4471
+issue-4434: filed #4472
+issue-4436: comment #4074
