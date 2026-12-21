@@ -59,9 +59,33 @@ pub fn of<T: ?Sized>() -> TypeId {
 }
 
 /// Whether `A` and `B` are one type, lifetimes aside.
+#[cfg(not(kani))]
 #[inline(always)]
 pub fn same<A: ?Sized, B: ?Sized>() -> bool {
     of::<A>() == of::<B>()
+}
+
+/// Whether `A` and `B` are one type, lifetimes aside: under Kani, the two
+/// ids compared as the pointers they are made of. `TypeId`'s `==` reads them
+/// as one `u128`, an address cast CBMC cannot fold, so every branch on a
+/// key's type stayed open and a map of `i64` keys unwound the long-text
+/// compare (#2732). Equal pointers are equal bits, so the answer is the same.
+#[cfg(kani)]
+#[inline(always)]
+pub fn same<A: ?Sized, B: ?Sized>() -> bool {
+    // Kani proves 64-bit targets, where the id is two pointers; `transmute`
+    // refuses any other size when compiling.
+    type Parts = [*const (); 2];
+    // SAFETY: a `TypeId` is 16 bytes of initialised data, an array of
+    // pointers (`core::any::TypeId`'s field), and no pointer read is followed.
+    let (a, b) = unsafe {
+        (
+            core::mem::transmute::<TypeId, Parts>(of::<A>()),
+            core::mem::transmute::<TypeId, Parts>(of::<B>()),
+        )
+    };
+    // Lane by lane, not the slice `==`, whose loop Kani would unwind.
+    a[0] == b[0] && a[1] == b[1]
 }
 
 /// Whether `T` is one of the text types [`bytes`] reads.

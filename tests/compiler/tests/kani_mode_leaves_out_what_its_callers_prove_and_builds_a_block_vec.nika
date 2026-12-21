@@ -3,8 +3,9 @@
 // `Vec`** (#4038): a function whose appends are proved from its caller's
 // room (ADR-prover-checks-v2 D13) writes through its parameter: its
 // contract names its frame (#4121) and its harness checks it. One whose sites rest on a precondition the prover derived from
-// its calls (ADR-prover-found-facts-v1 D11) is harnessed by that contract
-// (#2725). A parameter of the program's `Vec` is built from Kani's `std`
+// its calls (ADR-prover-found-facts-v1 D11) has that contract (#2725) and no
+// frame, so its plain harness assumes it (ADR-proof-kani-v1 D6 amendment 1,
+// #4359). A parameter of the program's `Vec` is built from Kani's `std`
 // `Vec` through its `From`.
 use std::env
 use std::fs

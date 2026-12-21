@@ -60,7 +60,8 @@ thread_local! {
     static LOCAL_ORPHANS: RefCell<Vec<Parked<Work>>> = const { RefCell::new(Vec::new()) };
 }
 
-static SENT_ORPHANS: std::sync::Mutex<Vec<Parked<SendWork>>> = std::sync::Mutex::new(Vec::new());
+static SENT_ORPHANS: crate::rt::sync::Mutex<Vec<Parked<SendWork>>> =
+    crate::rt::sync::Mutex::new(Vec::new());
 
 /// **A cleanup that can pause** (Part I 6.4): what `impl Cleanup for T` lowers
 /// to, at `user-pool = 1`.
@@ -601,11 +602,12 @@ impl<W: Future<Output = Result<(), String>> + Unpin> Parked<W> {
 /// **The orphans started and not finished**, by a number of their own and what
 /// they clean up: what an expired `cleanup-deadline` names
 /// ([ADR-297](../../../docs/specification/adr/adr-297.md) D5).
-static RUNNING: std::sync::Mutex<Vec<(u64, String)>> = std::sync::Mutex::new(Vec::new());
+static RUNNING: crate::rt::sync::Mutex<Vec<(u64, String)>> =
+    crate::rt::sync::Mutex::new(Vec::new());
 
 static NUMBERED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn running() -> std::sync::MutexGuard<'static, Vec<(u64, String)>> {
+fn running() -> crate::rt::sync::MutexGuard<'static, Vec<(u64, String)>> {
     RUNNING.lock().unwrap_or_else(|e| e.into_inner())
 }
 

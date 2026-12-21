@@ -7,8 +7,9 @@
 //! new one starts - a call may pause for as long as its work does, and a pool
 //! of fixed size would make the next call wait for it.
 
+use crate::rt::sync::Mutex;
+use std::sync::OnceLock;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// One call, as the library hands it over.

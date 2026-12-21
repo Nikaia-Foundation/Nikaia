@@ -18,6 +18,11 @@ test = false
 # false`, which the orchestrator writes into the generated manifest from the
 # `[build]` key. It is a Cargo feature because the check lives in this crate,
 # and a switch the compiler acts on has to reach the crate the code is in.
+# `cfg(kani)` holds under `cargo kani` (ADR-proof-kani-v1 D4): `rt::caught`
+# runs its body directly there, since Kani compiles no `catch_unwind`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [features]
 default = ["reentrancy-check", "async-io"]
 reentrancy-check = []
@@ -88,6 +93,9 @@ moved-task = { path = "../unsafe/moved-task" }
 # A thread's task queue lent to a stand-in while the thread is blocked in a
 # call (ADR-blocking-calls-v1 D1, #4402).
 stand-in = { path = "../unsafe/stand-in" }
+# The runtime's locks under `cfg(kani)`: a value behind a flag, never waited
+# on, since no second thread runs (ADR-proof-kani-v1 D4 amendment 10, #4558).
+single-lock = { path = "../unsafe/single-lock" }
 # Which bytes of a block belong to a set, at the build's vector width
 # (ADR-375 D1): `bytes::ByteSet`'s searches.
 byte-blocks = { path = "../unsafe/byte-blocks" }

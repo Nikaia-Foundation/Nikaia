@@ -1,13 +1,16 @@
 // **Kani mode writes a function's contract** (#2725, ADR-proof-kani-v1
 // D3): each precondition the checker asks of `pick`'s callers, and each the
 // prover derived for `inc` from its calls (ADR-prover-found-facts-v1 D11),
-// becomes a `kani::requires`, `bounded`'s proved result a `kani::ensures`,
-// and the harness checks the contract (`kani::proof_for_contract`) and
-// takes the other contracted functions by theirs (`kani::stub_verified`).
+// becomes a `kani::requires`, `bounded`'s proved result a `kani::ensures`.
+// None of them writes through a parameter, so each has no frame and its
+// harness is a plain `kani::proof` that assumes the `requires` and asserts
+// the `ensures` on the result itself, and no harness takes another
+// function by its contract (ADR-proof-kani-v1 D6 amendment 1, #4359).
 // A claim with no Rust spelling (`halved`'s ensures, a division) is left
 // out, and a line says so.
-// `NIKAIA_KANI_WEAKEN=pick`, a test hook, drops `pick`'s `requires`, which
-// `cargo kani` then refuses: the index is no longer in range.
+// `NIKAIA_KANI_WEAKEN=pick`, a test hook, drops `pick`'s `requires` and
+// its harness's assumptions, which `cargo kani` then refuses: the index is
+// no longer in range.
 use std::env
 use std::fs
 use std::process
@@ -49,6 +52,8 @@ fn print_contracts(rust: String) throws {
 			|| line.contains("kani::ensures")
 			|| line.starts_with("#[kani::proof")
 			|| line.starts_with("#[kani::stub_verified")
+			|| line.contains("kani::assume(")
+			|| line.contains("assert!(")
 			|| line.starts_with("// no contract:") {
 			println(line)
 		}

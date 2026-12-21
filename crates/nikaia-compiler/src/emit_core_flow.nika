@@ -1803,35 +1803,40 @@ impl EmitState {
 			}
 			let bind = bound_here && !pooled
 			let result = self.rust_result()
+			let async_ret = f" -> {result}<_, {boxed}>"
+			let async_head = self.emit_async_head(async_ret)
+			let async_shut = self.emit_async_shut(async_ret)
+			let plain_head = self.emit_async_head("")
+			let plain_shut = self.emit_async_shut("")
 			let crashed = ".map(|ended| ended.map_err(nikaia_std::task::OrCrash::Failed)).unwrap_or_else(|crash| Err(nikaia_std::task::OrCrash::Crashed(*crash.downcast().expect(\"a crash\"))))"
 			if held_fell && bind {
-				out.push(f"{deadline}.bound(async {{ nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"{deadline}.bound(async {{ nikaia_std::task::fell_paused({plain_head}Ok(({async_head}{{ let __nikaia_value = ")
 			} else if held_fell && fell == "paused" {
-				out.push(f"nikaia_std::task::fell_paused(async || Ok((async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"nikaia_std::task::fell_paused({plain_head}Ok(({async_head}{{ let __nikaia_value = ")
 			} else if held_fell {
 				out.push(f"nikaia_std::task::fell(|| Ok((|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
 			} else if bind && fell_here {
-				out.push(f"{deadline}.bound(nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"{deadline}.bound(nikaia_std::task::fell_paused({async_head}{{ let __nikaia_value = ")
 			} else if bind {
 				out.push(f"{deadline}.bound(async {{ let __nikaia_value = ")
 			} else if fell == "paused" {
-				out.push(f"nikaia_std::task::fell_paused(async || -> {result}<_, {boxed}> {{ let __nikaia_value = ")
+				out.push(f"nikaia_std::task::fell_paused({async_head}{{ let __nikaia_value = ")
 			} else {
 				out.push(f"nikaia_std::task::fell(|| -> {result}<_, {boxed}> {{ let __nikaia_value = ")
 			}
 			out.append(block)
 			if held_fell && bind {
-				out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed} }}).await")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut})().await){plain_shut}).await{crashed} }}).await")
 			} else if held_fell && fell == "paused" {
-				out.push(f"; Ok(__nikaia_value) }})().await)).await{crashed}")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut})().await){plain_shut}).await{crashed}")
 			} else if held_fell {
 				out.push(f"; Ok(__nikaia_value) }})())){crashed}")
 			} else if bind && fell_here {
-				out.push("; Ok(__nikaia_value) })).await")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut})).await")
 			} else if bind {
 				out.push(f"; Ok::<_, {boxed}>(__nikaia_value) }}).await")
 			} else if fell == "paused" {
-				out.push("; Ok(__nikaia_value) }).await")
+				out.push(f"; Ok(__nikaia_value) }}{async_shut}).await")
 			} else {
 				out.push("; Ok(__nikaia_value) })")
 			}
