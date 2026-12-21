@@ -1,0 +1,9 @@
+1. The run was short, so there was no big cost. The most time went on two things. One was reading the long NK1350 warning noise in `qa-input.txt`. The other was the stale `target/fast/nikaia`, which predated HEAD and needed a build before any test or probe could be trusted.
+2. The brief says `docs/briefs/bugs/qa-input.txt`, but its Core fact says `priority/…`, so I had to `ls` for the right path. The brief could also have said which script fails to compile. The `pre_push_*` tests print only `exit 1`, and running `nikaia run scripts/pre-push.nika` by hand showed the NK2105 immediately.
+3. Checks that paid off: running `pre-push.nika` directly, then the three `pre_push_*` tests. I also ran `cd tests/compiler && nikaia build`, which showed the `derived red` lines were already stale. No `cargo fmt`, clippy, or `pre-push` on staged files, because only a `.nika` script changed and I did not stage it first. That is a gap: I skipped the staged pre-push run before committing.
+4. Add to the QA brief: "when a `pre_push_*` test prints a bare `exit 1`, run `nikaia run scripts/pre-push.nika` by hand first; a compile error in the script is the usual cause." Also put the right input path in the brief.
+5. `complete`. The input named the failing tests and listed the unpushed commits, which was enough to pin the cause to 45c263b8d.
+6. Fact: Scripts | A `pre_push_*` / `gate` test whose output is only `exit 1` means the script itself failed to compile (for example NK2105); run `nikaia run scripts/pre-push.nika` directly to see the error.
+   Fact: Scripts | `fs::Root::Dir(x)` keeps `x`, so a `String` parameter used in it and again by the caller needs `x.clone()` there (NK2105).
+   Fact: Core | The `derived red` lines in a QA input can be stale; `cd tests/compiler && nikaia build` and check `git status` before treating them as a cause.
+7. Fact: none
