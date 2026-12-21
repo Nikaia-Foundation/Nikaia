@@ -46,6 +46,18 @@
 // `--versions` prints those versions. `--timings FILE` takes the times
 // (`case variant micros ...`) from FILE, for the test of the rows.
 //
+// Which timing a burst of foreign load bends least is measured with three
+// more options (#4549, for the rule of #4535). `--samples FILE` writes every
+// run to FILE (problem, program, round, slot, start, wall, user and system
+// micros, mode, cores) and prints, after the rows, three estimates a program
+// with their interquartile range: the ratio of the medians, the median of
+// each round's ratio to the reference (the least median), the ratio of the
+// fastest runs, and the last two from user plus system time. `--together`
+// runs every program pinned to a half of the cores (`taskset`), the halves
+// swapped every round, and then the reference and each other program started
+// at once on the two halves, the estimate being the median of the pairs'
+// ratios. `--n N` runs a problem that takes its size as its argument at N.
+//
 // `$NIKAIA` names the compiler; else the `nikaia` on the path, else a release
 // build of the repository's own.
 //
@@ -1302,6 +1314,88 @@ fn median(samples: Vec[i64]) -> i64 {
 	return (sorted[n / 2 - 1] + sorted[n / 2]) / 2
 }
 
+// What `--time` is asked beyond its rows (#4549): every run kept (`--samples
+// FILE`) with the estimates, and the pairs started at once (`--together`).
+struct TimeAsk {
+	samples: bool,
+	together: bool,
+}
+
+// What `--time` gives of a problem: its rows, every run (`problem program
+// round slot start wall user system mode cores`, the times in
+// microseconds, `start` after the problem's first run, `mode` `alone` or
+// `together:PARTNER`, `cores` the `taskset` list or `all`) and the
+// estimates, each line beginning with `# `.
+struct TimeRun {
+	rows: String,
+	samples: String,
+	estimates: String,
+}
+
+// The spread of `values`: their interquartile range, the quartiles taken
+// at the nearest rank.
+fn spread(values: Vec[i64]) -> i64 {
+	let mut sorted = values.clone()
+	sorted.sort()
+	let n = sorted.len()
+	if n == 0 { return 0 }
+	let mut high = 3 * n / 4
+	if high >= n { high = n - 1 }
+	return sorted[high] - sorted[n / 4]
+}
+
+// `part` of `whole` in thousandths, rounded.
+fn thousandths(part: i64, whole: i64) -> i64 {
+	let mut base = whole
+	if base <= 0 { base = 1 }
+	return (part * 1000 + base / 2) / base
+}
+
+// Estimate (a): the ratio of the medians, its spread the program's
+// interquartile range over the reference's median.
+fn medians_ratio(times: Vec[i64], reference: Vec[i64]) -> String {
+	let base = median(reference)
+	return f"{thousandths(median(times), base)} [{thousandths(spread(times), base)}]"
+}
+
+// Estimate (b): the median over the rounds of each round's ratio to the
+// reference's run of that round, with its interquartile range.
+fn rounds_ratio(times: Vec[i64], reference: Vec[i64]) -> String {
+	let mut ratios: Vec[i64] = []
+	for i in 0..<times.len() {
+		if i < reference.len() {
+			ratios.push(thousandths(times[i], reference[i]))
+		}
+	}
+	return f"{median(ratios)} [{spread(ratios)}]"
+}
+
+// Estimate (c): the ratio of the fastest runs, its spread the
+// interquartile range of the ratios of the k-th fastest of each over the
+// faster half of the runs.
+fn fastest_ratio(times: Vec[i64], reference: Vec[i64]) -> String {
+	let mut ours = times.clone()
+	ours.sort()
+	let mut theirs = reference.clone()
+	theirs.sort()
+	let mut n = ours.len()
+	if theirs.len() < n { n = theirs.len() }
+	if n == 0 { return "0 [0]" }
+	let mut ratios: Vec[i64] = []
+	for k in 0..<(n + 1) / 2 {
+		ratios.push(thousandths(ours[k], theirs[k]))
+	}
+	return f"{ratios[0]} [{spread(ratios)}]"
+}
+
+// A run of `p` that ended other than well stops the time mode.
+fn ended(p: Program, args: String, o: process::Output) throws {
+	if o.code != 0 {
+		println(f"FAIL: {p.bin} {args} exits {o.code}:\n{o.stderr}")
+		process::exit(1)
+	}
+}
+
 // The dry run's sample: round `round` of `variant` from `timings` (`case
 // variant micros micros ...`, tab-separated), else a fixed one.
 fn sample_of(timings: String, case: String, variant: String, round: i64, rank: i64) -> i64 {
@@ -1324,7 +1418,9 @@ fn sample_of(timings: String, case: String, variant: String, round: i64, rank: i
 // microseconds run once. A row per program: `game case time:VARIANT ratio
 // runs`, the ratio of its median wall time to the least median, in
 // thousandths (1000 = the fastest). A full run adds `game case time-full
-// programs runs`. The schedule goes to standard error.
+// programs runs`. The schedule goes to standard error. Every run is kept in
+// `samples` and the estimates of `estimates` drawn from them where `ask`
+// asks for them, and `--together` runs the pairs (#4549).
 fn time_tsv(
 	nikaia: String,
 	repo: String,
@@ -1336,7 +1432,8 @@ fn time_tsv(
 	seed: i64,
 	timings: String,
 	dry: bool,
-) -> String throws {
+	ask: TimeAsk,
+) -> TimeRun throws {
 	let mut wanted: Vec[String] = []
 	if !is_full {
 		wanted = chosen(full, game.name)
@@ -1396,13 +1493,36 @@ fn time_tsv(
 		same_output(work, programs, args)
 	}
 	let mut samples: Vec[Vec[i64]] = []
+	let mut cpu: Vec[Vec[i64]] = []
 	for _ in timed {
 		samples.push([])
+		cpu.push([])
 	}
 	let mut order: Vec[i64] = []
 	for i in 0..<timed.len() {
 		order.push(i)
 	}
+	// `--together` pins every run to a half of the cores, the halves
+	// swapped every round, so a program that sizes its threads by the cores
+	// it may use gets the same count alone and in a pair.
+	let mut halves: Vec[String] = []
+	if ask.together {
+		let mut cores = 4
+		if !dry {
+			cores = text::parse_i64(sh("nproc").stdout.trim()) ?? 1
+		}
+		if cores < 2 {
+			println(f"--together needs two cores, {cores} here")
+			process::exit(1)
+		}
+		halves.push(f"0-{cores / 2 - 1}")
+		halves.push(f"{cores / 2}-{cores - 1}")
+	}
+	let mut kept = String()
+	// The start of each run after the problem's first; a dry run's clock
+	// moves by its samples alone, so its schedule is the same every time.
+	let first = time::now()
+	let mut clock = 0
 	let slow = 60000000
 	let mut state = seed
 	for round in 0..<runs {
@@ -1413,39 +1533,151 @@ fn time_tsv(
 			i -= 1
 		}
 		let mut said = f"# {game.name} round {round + 1}:"
+		let mut slot = 0
 		for k in order {
 			if round > 0 && samples[k].len() > 0 && samples[k][0] > slow { continue }
 			said.push_str(f" {timed[k].variant}")
+			let mut cores = String()
+			let mut pin = String()
+			if ask.together {
+				cores.push_str(halves[round % 2])
+				pin = f"taskset -c {cores} "
+			} else {
+				cores.push_str("all")
+			}
+			let mut start = clock
+			if !dry { start = first.elapsed().in_micros() }
 			let mut took = sample_of(timings, game.name, timed[k].variant, round, k)
+			let mut user = took - took / 10
+			let mut system = took / 20
 			if !dry {
 				let p = timed[k].program
 				let began = time::now()
-				let r = sh(f"{p.env}{p.bin} {args} > /dev/null")
+				let r = sh(f"{p.env}{pin}{p.bin} {args} > /dev/null")
 				took = began.elapsed().in_micros()
 				if r.code != 0 {
 					println(f"FAIL: {p.bin} {args} exits {r.code}:\n{r.stderr}")
 					process::exit(1)
 				}
+				user = r.user_time.in_micros()
+				system = r.system_time.in_micros()
 			}
+			clock += took
 			samples[k].push(took)
+			cpu[k].push(user + system)
+			kept.push_str(f"{game.name}\t{timed[k].variant}\t{round + 1}\t{slot + 1}\t{start}\t{took}\t{user}\t{system}\talone\t{cores}\n")
+			slot += 1
 		}
 		eprintln(said)
 	}
 	let mut medians: Vec[i64] = []
 	let mut least = 0
+	let mut reference = 0
 	for s in samples {
 		let m = median(s)
+		if least == 0 || m < least {
+			least = m
+			reference = medians.len()
+		}
 		medians.push(m)
-		if least == 0 || m < least { least = m }
 	}
 	if least <= 0 { least = 1 }
-	let mut out = String()
+	let mut out = TimeRun { rows: String(), samples: String(), estimates: String() }
 	for i in 0..<timed.len() {
 		let ratio = (medians[i] * 1000 + least / 2) / least
-		out.push_str(f"game\t{game.name}\ttime:{timed[i].variant}\t{ratio}\t{samples[i].len()}\n")
+		out.rows.push_str(f"game\t{game.name}\ttime:{timed[i].variant}\t{ratio}\t{samples[i].len()}\n")
 	}
 	if is_full {
-		out.push_str(f"game\t{game.name}\ttime-full\t{timed.len()}\t{runs}\n")
+		out.rows.push_str(f"game\t{game.name}\ttime-full\t{timed.len()}\t{runs}\n")
+	}
+	// The pairs: the reference beside each other program, started at once,
+	// a round being every pair once in a shuffled order.
+	let mut pairs: Vec[Vec[i64]] = []
+	for _ in timed {
+		pairs.push([])
+	}
+	if ask.together {
+		let r = timed[reference].clone()
+		for round in 0..<runs {
+			let mut i = order.len() - 1
+			while i > 0 {
+				state = next_random(state)
+				order.swap(i, state % (i + 1))
+				i -= 1
+			}
+			let mut said = f"# {game.name} together {round + 1}:"
+			let mut slot = 0
+			for k in order {
+				if k == reference || samples[k][0] > slow { continue }
+				said.push_str(f" {timed[k].variant}")
+				let left = halves[round % 2]
+				let right = halves[(round + 1) % 2]
+				let mut start = clock
+				if !dry { start = first.elapsed().in_micros() }
+				let mut times = [
+					sample_of(timings, game.name, f"{r.variant}@together", round, reference),
+					sample_of(timings, game.name, f"{timed[k].variant}@together", round, k),
+				]
+				let mut users = [times[0] - times[0] / 10, times[1] - times[1] / 10]
+				let mut systems = [times[0] / 20, times[1] / 20]
+				if !dry {
+					let a = r.program.clone()
+					let b = timed[k].program.clone()
+					let mut ca = process::spawn(
+						"sh",
+						["-c", f"set -e\n{a.env}taskset -c {left} {a.bin} {args} > /dev/null"],
+					)
+					let mut cb = process::spawn(
+						"sh",
+						["-c", f"set -e\n{b.env}taskset -c {right} {b.bin} {args} > /dev/null"],
+					)
+					let ha = async(detached) fn { ca.wait() }
+					let hb = async(detached) fn { cb.wait() }
+					let oa = ha.join()
+					let ob = hb.join()
+					ended(a, args, oa)
+					ended(b, args, ob)
+					times = [oa.elapsed.in_micros(), ob.elapsed.in_micros()]
+					users = [oa.user_time.in_micros(), ob.user_time.in_micros()]
+					systems = [oa.system_time.in_micros(), ob.system_time.in_micros()]
+				}
+				let mut base = times[0]
+				if base <= 0 { base = 1 }
+				clock += times[0] + times[1]
+				pairs[k].push((times[1] * 1000 + base / 2) / base)
+				kept.push_str(f"{game.name}\t{r.variant}\t{round + 1}\t{slot + 1}\t{start}\t{times[0]}\t{users[0]}\t{systems[0]}\ttogether:{timed[k].variant}\t{left}\n")
+				kept.push_str(f"{game.name}\t{timed[k].variant}\t{round + 1}\t{slot + 1}\t{start}\t{times[1]}\t{users[1]}\t{systems[1]}\ttogether:{r.variant}\t{right}\n")
+				slot += 1
+			}
+			eprintln(said)
+		}
+	}
+	if ask.samples {
+		out.samples = kept
+		let mut cores = "every run on all cores"
+		if ask.together {
+			cores = f"every run pinned to cores {halves[0]} or {halves[1]}, swapped every round"
+		}
+		out.estimates.push_str(f"# {game.name} against {timed[reference].variant}, thousandths [interquartile range], {cores}:\n")
+		out.estimates.push_str("# program\tmedians\trounds\tfastest\trounds-cpu\tfastest-cpu\ttogether\n")
+		for i in 0..<timed.len() {
+			let mut line = f"# {timed[i].variant}"
+			line.push_str(f"\t{medians_ratio(samples[i], samples[reference])}")
+			line.push_str(f"\t{rounds_ratio(samples[i], samples[reference])}")
+			line.push_str(f"\t{fastest_ratio(samples[i], samples[reference])}")
+			line.push_str(f"\t{rounds_ratio(cpu[i], cpu[reference])}")
+			line.push_str(f"\t{fastest_ratio(cpu[i], cpu[reference])}")
+			if !ask.together {
+				line.push_str("\t-")
+			} else if i == reference {
+				line.push_str("\t1000 [0]")
+			} else if pairs[i].len() == 0 {
+				line.push_str("\t-")
+			} else {
+				line.push_str(f"\t{median(pairs[i])} [{spread(pairs[i])}]")
+			}
+			out.estimates.push_str(f"{line}\n")
+		}
 	}
 	return out
 }
@@ -1501,6 +1733,9 @@ fn main() throws {
 	let mut last = String()
 	let mut now = String()
 	let mut asked = false
+	let mut samples = String()
+	let mut together = false
+	let mut size = String()
 	let mut i = 1
 	while i < words.len() {
 		if words[i] == "--tsv" {
@@ -1509,6 +1744,14 @@ fn main() throws {
 			dry = true
 		} else if words[i] == "--time" {
 			timed = true
+		} else if words[i] == "--together" {
+			together = true
+		} else if words[i] == "--samples" && i + 1 < words.len() {
+			i += 1
+			samples = words[i].clone()
+		} else if words[i] == "--n" && i + 1 < words.len() {
+			i += 1
+			size = words[i].clone()
 		} else if words[i] == "--full" {
 			is_full = true
 		} else if words[i] == "--full-due" {
@@ -1581,11 +1824,27 @@ fn main() throws {
 			nikaia = toolchain(repo)
 			must(f"mkdir -p {work}/bin {work}/out", "mkdir")
 		}
+		let ask = TimeAsk { samples: !samples.is_empty(), together: together }
+		let mut kept = "problem\tprogram\tround\tslot\tstart\twall\tuser\tsystem\tmode\tcores\n"
 		for game in games() {
 			if !only.is_empty() && game.name != only && !game.name.starts_with(f"{only}-") {
 				continue
 			}
-			print(time_tsv(nikaia, repo, work, game, full, is_full, runs, seed, given, dry))
+			let mut sized = game.clone()
+			if !size.is_empty() {
+				if game.input.is_empty() && !game.args.is_empty() {
+					sized.args = size.clone()
+				} else {
+					eprintln(f"# {game.name} reads its input: --n {size} left out")
+				}
+			}
+			let r = time_tsv(nikaia, repo, work, sized, full, is_full, runs, seed, given, dry, ask)
+			print(r.rows)
+			print(r.estimates)
+			kept.push_str(r.samples)
+		}
+		if !samples.is_empty() {
+			fs::write(samples, fs::Root::Dir("."), kept)
 		}
 		return
 	}

@@ -37,6 +37,62 @@ game	spectral-norm	time:python	1800	1
 game	spectral-norm	time:speed	1900	1
 # seed 7
 # spectral-norm round 1: java cpp rust c go speed rust-safe python csharp ada
+every run of n-body kept, with the estimates and the pairs:
+game	n-body	time:c	1000	5
+game	n-body	time:cpp	280000	5
+game	n-body	time:speed	1275	5
+# n-body against c, thousandths [interquartile range], every run pinned to cores 0-1 or 2-3, swapped every round:
+# program	medians	rounds	fastest	rounds-cpu	fastest-cpu	together
+# c	1000 [0]	1000 [0]	1000 [0]	1000 [0]	1000 [0]	1000 [0]
+# cpp	280000 [5000]	277500 [5000]	275000 [5000]	277500 [5000]	275000 [5000]	276543 [8452]
+# speed	1275 [50]	1250 [75]	1200 [75]	1250 [74]	1200 [74]	1268 [53]
+# seed 7
+# n-body round 1: speed c cpp
+# n-body round 2: speed c cpp
+# n-body round 3: cpp speed c
+# n-body round 4: cpp speed c
+# n-body round 5: c cpp speed
+# n-body together 1: speed cpp
+# n-body together 2: speed cpp
+# n-body together 3: speed cpp
+# n-body together 4: speed cpp
+# n-body together 5: cpp speed
+problem	program	round	slot	start	wall	user	system	mode	cores
+n-body	speed	1	1	0	500	450	25	alone	0-1
+n-body	c	1	2	500	400	360	20	alone	0-1
+n-body	cpp	1	3	900	110000	99000	5500	alone	0-1
+n-body	speed	2	1	110900	520	468	26	alone	2-3
+n-body	c	2	2	111420	400	360	20	alone	2-3
+n-body	cpp	2	3	111820	111000	99900	5550	alone	2-3
+n-body	cpp	3	1	222820	112000	100800	5600	alone	0-1
+n-body	speed	3	2	334820	480	432	24	alone	0-1
+n-body	c	3	3	335300	400	360	20	alone	0-1
+n-body	cpp	4	1	335700	113000	101700	5650	alone	2-3
+n-body	speed	4	2	448700	510	459	25	alone	2-3
+n-body	c	4	3	449210	400	360	20	alone	2-3
+n-body	c	5	1	449610	900	810	45	alone	0-1
+n-body	cpp	5	2	450510	114000	102600	5700	alone	0-1
+n-body	speed	5	3	564510	530	477	26	alone	0-1
+n-body	c	1	1	565040	410	369	20	together:speed	0-1
+n-body	speed	1	1	565040	520	468	26	together:c	2-3
+n-body	c	1	2	565970	410	369	20	together:cpp	0-1
+n-body	cpp	1	2	565970	110000	99000	5500	together:c	2-3
+n-body	c	2	1	676380	400	360	20	together:speed	2-3
+n-body	speed	2	1	676380	530	477	26	together:c	0-1
+n-body	c	2	2	677310	400	360	20	together:cpp	2-3
+n-body	cpp	2	2	677310	111000	99900	5550	together:c	0-1
+n-body	c	3	1	788710	405	365	20	together:speed	0-1
+n-body	speed	3	1	788710	500	450	25	together:c	2-3
+n-body	c	3	2	789615	405	365	20	together:cpp	0-1
+n-body	cpp	3	2	789615	112000	100800	5600	together:c	2-3
+n-body	c	4	1	902020	420	378	21	together:speed	2-3
+n-body	speed	4	1	902020	510	459	25	together:c	0-1
+n-body	c	4	2	902950	420	378	21	together:cpp	2-3
+n-body	cpp	4	2	902950	113000	101700	5650	together:c	0-1
+n-body	c	5	1	1016370	400	360	20	together:cpp	0-1
+n-body	cpp	5	1	1016370	114000	102600	5700	together:c	2-3
+n-body	c	5	2	1130770	400	360	20	together:speed	0-1
+n-body	speed	5	2	1130770	515	464	25	together:c	2-3
 is today's run a full one:
 nightly
 full: the compilers changed since 2026-12-01: rustc 1.97 -> rustc 1.98
