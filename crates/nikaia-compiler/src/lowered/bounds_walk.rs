@@ -10493,7 +10493,7 @@ pub(crate) fn bounding_returns_settle(context: &mut BoundsContext, found: collec
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ReturnsWalked {
-    pub(crate) asked: BoundsReturns,
+    pub(crate) goals: ReturnsGoals,
     pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
     pub(crate) rules: Vec<BoundsRule>,
     pub(crate) returned: Option<collections::BTreeSet<i64>>,
@@ -10506,6 +10506,22 @@ pub(crate) struct ReturnsWalked {
     pub(crate) scaled: collections::BTreeSet<i64>,
     pub(crate) at_most: collections::BTreeSet<i64>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ReturnsGoals {
+    pub(crate) each: bool,
+    pub(crate) params: Vec<String>,
+    pub(crate) scalars: Vec<String>,
+    pub(crate) lens: Vec<String>,
+    pub(crate) scaled_lens: Vec<String>,
+    pub(crate) tops: Vec<String>,
+    pub(crate) listing: bool,
+    pub(crate) ranging: bool,
+    pub(crate) field: String,
+    pub(crate) scale: i64,
+}
+
+pub(crate) fn bounding_returns_goals<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, each: bool) -> ReturnsGoals { ReturnsGoals { each, params: walk.return_params.copy_owned(), scalars: walk.return_scalars.copy_owned(), lens: walk.return_lens.copy_owned(), scaled_lens: walk.return_scaled_lens.copy_owned(), tops: walk.return_tops.copy_owned(), listing: walk.return_each, ranging: walk.return_ranging, field: nikaia_std::block::Text::from(walk.return_field.to_string()), scale: walk.return_scale } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ReturnsMeasured {
@@ -10521,23 +10537,6 @@ pub(crate) struct ReturnsMeasured {
     pub(crate) filled: collections::BTreeSet<String>,
     pub(crate) fixed: collections::BTreeMap<String, i64>,
     pub(crate) guards: collections::BTreeSet<i64>,
-}
-
-pub(crate) fn bounding_returns_asked(wanted: &BoundsReturns) -> BoundsReturns {
-    let mut asked = wanted.clone();
-    asked.pending = false;
-    asked.range = None;
-    asked.under = collections::BTreeSet::new();
-    asked.sized = collections::BTreeSet::new();
-    asked.measures = vec![];
-    asked.lengths = collections::BTreeMap::new();
-    asked.reaches = collections::BTreeMap::new();
-    asked.listed = collections::BTreeSet::new();
-    asked.alike = collections::BTreeSet::new();
-    asked.filled = collections::BTreeSet::new();
-    asked.fixed = collections::BTreeMap::new();
-    asked.guards = collections::BTreeSet::new();
-    asked
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -10600,11 +10599,11 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                 let reads = rules_returns_read(body, &context, words);
                 let rules = walk.rules.copy_owned();
                 let fresh = context.trace.is_empty();
-                let asked = bounding_returns_asked(wanted);
+                let goals = bounding_returns_goals(&walk, wanted.each);
                 let mut seen: Option<ReturnsWalked> = None;
                 if fresh && walked.contains_key(nikaia_std::index::as_text(&key)) {
                     let got = match walked.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if got.asked == asked && got.reads == reads && got.rules == rules { seen = Some(got.clone()); }
+                    if got.goals == goals && got.reads == reads && got.rules == rules { seen = Some(got.clone()); }
                 }
                 if seen.is_none() {
                     let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, args, body, &context, program, words, &mut *ask);
@@ -10614,7 +10613,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                     for k in nikaia_std::index::or(match proven.returned.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
-                    }, || collections::BTreeSet::new().into()) { if wanted.below.contains(&k) && walk.axioms.contains_key(nikaia_std::index::as_text(&(length_of((&walk.return_params[nikaia_std::index::at(k)]))))) { sized_seen.insert(k); } }
+                    }, || collections::BTreeSet::new().into()) { if walk.axioms.contains_key(nikaia_std::index::as_text(&(length_of((&walk.return_params[nikaia_std::index::at(k)]))))) { sized_seen.insert(k); } }
                     let mut range_seen: Option<Range> = None;
                     if wanted.each && returned { range_seen = bounding_returned_range(&walk); }
                     if !wanted.each && !walk.return_unranged && !walk.return_lost && !seek_block(body, &Seek::Unvisited(walk.return_seen.copy_owned()), words) {
@@ -10624,7 +10623,7 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
                         };
                     }
                     let related = !wanted.each && !walk.return_lost && !seek_block(body, &Seek::Unvisited(walk.return_seen.copy_owned()), words);
-                    let made = ReturnsWalked { asked, reads: reads.copy_owned(), rules: rules.copy_owned(), returned: match proven.returned.as_ref() {
+                    let made = ReturnsWalked { goals, reads: reads.copy_owned(), rules: rules.copy_owned(), returned: match proven.returned.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, sized: sized_seen, range: range_seen, related, at_least: nikaia_std::index::or(match walk.return_at_least.as_ref() {
