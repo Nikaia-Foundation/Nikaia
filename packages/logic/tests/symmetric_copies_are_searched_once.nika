@@ -1,0 +1,59 @@
+// #4448: a clause kept by a witness substitution (`Substitute`,
+// ADR-solver-proof-rules-v1 D3) is accepted where the formula with the
+// clause's negation implies each clause's image under the witness, and
+// rejected with its reason where not; the SAT core's symmetry breaking
+// (`sym=WORK`) logs its clauses so, and refutes a pigeonhole with a proof
+// `sv_check` accepts.
+use logic
+use std::text
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// The number after `name ` in a stats line, or -1.
+fn counter(line: String, name: String) -> i64 {
+	let at = line.find(name + " ") ?? return -1
+	let rest = line.after(at.end)
+	let digits = match rest.find(",") {
+		null => rest,
+		cut => rest.before((cut ?? return -1).start),
+	}
+	return text::parse_i64(digits.trim()) ?? -1
+}
+
+fn main() throws {
+	// Two pigeons, one hole: `¬x1` holds by the swap of x1 and x2, whose
+	// image `¬x2` follows from x1 by `¬x1 ∨ ¬x2`.
+	let two = "p cnf 2 3\n1 0\n2 0\n-1 -2 0\n"
+	println(f"swap witness: {logic::sv_dimacs_check(two, "sv:i0,i1,i2,u1/0.2.2.0,l/3.0")}")
+	// `x1 ∨ x2`, `¬x1 ∨ x3`: the swap of x1 and x2 maps `¬x1` to `¬x2`,
+	// which does not follow from x1.
+	let open = "p cnf 3 2\n1 2 0\n-1 3 0\n"
+	println(f"wrong witness: {logic::sv_dimacs_check(open, "sv:i0,i1,u1/0.2.2.0")}")
+	println(f"witness naming x1 twice: {logic::sv_dimacs_check(open, "sv:i0,i1,u1/0.2.0.4")}")
+	println(f"witness on an odd literal: {logic::sv_dimacs_check(open, "sv:i0,i1,u1/1.2")}")
+	let off = logic::sv_line_stats(pigeons(5, 4), "xor:rows=0", true)
+	let small = logic::sv_line_stats(pigeons(5, 4), "xor:rows=0,sym=100000000", true)
+	println(f"pigeonhole 5-into-4, symmetry broken: {small.lines().next() ?? ""}, fewer conflicts than without: {counter(small, "conflicts") < counter(off, "conflicts")}")
+	for n in [10, 12] {
+		let on = logic::sv_line_stats(pigeons(n, n - 1), "xor:rows=0,sym=100000000", true)
+		println(f"pigeonhole {n}-into-{n - 1}, symmetry broken: {on.lines().next() ?? ""}, under 5000 conflicts: {counter(on, "conflicts") < 5000}, symmetry breaks over {n}: {counter(on, "symmetry breaks") > n}")
+	}
+}

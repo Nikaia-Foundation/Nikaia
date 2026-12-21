@@ -250,7 +250,13 @@ fn sv_gauss() -> SvGauss {
 /// walk: an XOR, then every unseen XOR that shares one of its variables.
 /// `occurs[v]` lists the XORs that name variable `v`; `seen_var` and
 /// `seen_xor` mark what earlier walks took.
-fn sv_xor_walk(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Vec[bool], mut seen_xor: Vec[bool], first: u32) -> Vec[u32] {
+fn sv_xor_walk(
+	xors: ref Vec[SvXor],
+	occurs: ref Vec[Vec[u32]],
+	mut seen_var: Vec[bool],
+	mut seen_xor: Vec[bool],
+	first: u32,
+) -> Vec[u32] {
 	let mut order: Vec[u32] = [first]
 	seen_xor[first] = true
 	let mut head = 0
@@ -283,7 +289,12 @@ fn sv_xor_walk(xors: ref Vec[SvXor], occurs: ref Vec[Vec[u32]], mut seen_var: Ve
 /// the distinct variables, and the columns of all blocks together (a
 /// variable counted once per block it occurs in). `last` is `-1` for every
 /// variable, and is again on return.
-fn sv_xor_overlap(xors: ref Vec[SvXor], order: ref Vec[u32], block: i64, mut last: Vec[i64]) -> Vec[i64] {
+fn sv_xor_overlap(
+	xors: ref Vec[SvXor],
+	order: ref Vec[u32],
+	block: i64,
+	mut last: Vec[i64],
+) -> Vec[i64] {
 	let mut vars = 0
 	let mut cols = 0
 	let mut i = 0
@@ -310,7 +321,12 @@ fn sv_xor_overlap(xors: ref Vec[SvXor], order: ref Vec[u32], block: i64, mut las
 }
 
 /// Clears the marks a walk set on the XORs `order` and their variables.
-fn sv_xor_unsee(xors: ref Vec[SvXor], order: ref Vec[u32], mut seen_var: Vec[bool], mut seen_xor: Vec[bool]) {
+fn sv_xor_unsee(
+	xors: ref Vec[SvXor],
+	order: ref Vec[u32],
+	mut seen_var: Vec[bool],
+	mut seen_xor: Vec[bool],
+) {
 	for x in order {
 		seen_xor[x] = false
 		for v in xors[x].vars {
@@ -337,7 +353,15 @@ fn sv_xor_root(mut parent: Vec[i64], v: i64) -> i64 {
 }
 
 /// `table[to + x] = table[from + x] ^ src[at + x]` for `x` in `lo..<hi`.
-fn sv_xor_table_row(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], at: i64, lo: i64, hi: i64) {
+fn sv_xor_table_row(
+	mut table: Vec[u64],
+	to: i64,
+	from: i64,
+	src: ref Vec[u64],
+	at: i64,
+	lo: i64,
+	hi: i64,
+) {
 	let mut x = lo
 	while x < hi {
 		table[to + x] = table[from + x] ^ src[at + x]
@@ -347,7 +371,14 @@ fn sv_xor_table_row(mut table: Vec[u64], to: i64, from: i64, src: ref Vec[u64], 
 
 /// `dst[at + x] ^= table[a + x] ^ table[b + x] ^ table[c + x] ^ table[d + x]`
 /// for `x` in `lo..<hi`: one read and write of `dst` for four tabled sums.
-fn sv_xor_add_words4(mut dst: Vec[u64], at: i64, table: ref Vec[u64], f: ref Vec[i64], lo: i64, hi: i64) {
+fn sv_xor_add_words4(
+	mut dst: Vec[u64],
+	at: i64,
+	table: ref Vec[u64],
+	f: ref Vec[i64],
+	lo: i64,
+	hi: i64,
+) {
 	let a = f[0]
 	let b = f[1]
 	let c = f[2]
@@ -394,7 +425,25 @@ pub fn sv_sat_xor_with(query: ref SvQuery, max_rows: i64, gather: i64) -> SvSat?
 /// clause names and that occurs in one XOR, or in two whose concatenation
 /// has at most `concat` variables (`0`: none; ADR-solver-xor-v1,
 /// *Concatenation*). A model sets them after the search.
-pub fn sv_sat_xor_tuned(query: ref SvQuery, max_rows: i64, gather: i64, concat: i64) -> SvSat? sync {
+pub fn sv_sat_xor_tuned(
+	query: ref SvQuery,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+) -> SvSat? sync {
+	return sv_sat_xor_sym(query, max_rows, gather, concat, 0)
+}
+
+/// `sv_sat_xor_tuned` adding, after the inputs, the symmetry breaking
+/// clauses `sv_sym_breaks` finds within `sym` work (`0`: none; #4448),
+/// each a `Substitute` step.
+pub fn sv_sat_xor_sym(
+	query: ref SvQuery,
+	max_rows: i64,
+	gather: i64,
+	concat: i64,
+	sym: i64,
+) -> SvSat? sync {
 	let log = sv_log(query) ?? return null
 	let mut s = sv_sat(log.atoms, log)
 	let mut clause_entry: Vec[u32] = []
@@ -404,6 +453,13 @@ pub fn sv_sat_xor_tuned(query: ref SvQuery, max_rows: i64, gather: i64, concat: 
 		clause_entry.push(id)
 		s.add_input(clause, id)
 		c += 1
+	}
+	if sym > 0 {
+		for b in sv_sym_breaks(query, sym, 4 * query.atoms.len() + 16) {
+			let id = s.book.log.substitute(b.lits.clone(), b.witness)
+			s.add_input(b.lits, id)
+			s.stats.breaks += 1
+		}
 	}
 	s.gauss.max_rows = max_rows
 	let mut xors: Vec[SvXor] = []
@@ -607,7 +663,11 @@ fn sv_xor_odd(mask: i64) -> bool {
 /// the atoms it names as a mask]`, or `[]` where there is none. The clause
 /// that assignment falsifies negates exactly its true atoms; one of its
 /// sub-clauses is looked up, the shortest first.
-fn sv_xor_subsumer(short_of: ref collections::BTreeMap[String, u32], vars: ref Vec[u32], mask: i64) -> Vec[i64] {
+fn sv_xor_subsumer(
+	short_of: ref collections::BTreeMap[String, u32],
+	vars: ref Vec[u32],
+	mask: i64,
+) -> Vec[i64] {
 	let k = vars.len()
 	let all: i64 = (1 << k) - 1
 	let mut size = 1
@@ -1083,7 +1143,13 @@ impl SvSat {
 	/// `sv_xor_table_pivots()` rows of component `c` reduced to pivot rows of one another, their rows
 	/// in `prow` and pivot columns in `pcol`; a row left empty is dropped (and
 	/// refutes where it is odd). Hands back the row after the block.
-	fn xor_block_pivots(ref mut self, c: i64, r0: i64, mut prow: Vec[i64], mut pcol: Vec[i64]) -> i64 {
+	fn xor_block_pivots(
+		ref mut self,
+		c: i64,
+		r0: i64,
+		mut prow: Vec[i64],
+		mut pcol: Vec[i64],
+	) -> i64 {
 		let end = self.gauss.c_row0[c] + self.gauss.c_rows[c]
 		let mut r = r0
 		while r < end && prow.len() < sv_xor_table_pivots() {
@@ -1156,7 +1222,13 @@ impl SvSat {
 	/// combination) and their parities in `tpar`, over the words they span;
 	/// hands back that span: `[lo, hi, clo, chi]`. Entry `256 * g` is never
 	/// written and stays the empty sum.
-	fn xor_block_table(ref self, c: i64, prow: ref Vec[i64], mut table: Vec[u64], mut tpar: Vec[bool]) -> Vec[i64] {
+	fn xor_block_table(
+		ref self,
+		c: i64,
+		prow: ref Vec[i64],
+		mut table: Vec[u64],
+		mut tpar: Vec[bool],
+	) -> Vec[i64] {
 		let words = self.gauss.c_words[c]
 		let tw = words + self.gauss.c_cwords[c]
 		let span = self.xor_block_span(c, prow)
@@ -1169,8 +1241,24 @@ impl SvSat {
 				let prev = base + (i & (i - 1))
 				let q = prow[8 * g + i.trailing_zeros() as i64]
 				let to = base + i
-				sv_xor_table_row(table, to * tw, prev * tw, self.gauss.bits, self.gauss.bits_at[q], span[0], span[1])
-				sv_xor_table_row(table, to * tw + words, prev * tw + words, self.gauss.comb, self.gauss.comb_at[q], span[2], span[3])
+				sv_xor_table_row(
+					table,
+					to * tw,
+					prev * tw,
+					self.gauss.bits,
+					self.gauss.bits_at[q],
+					span[0],
+					span[1],
+				)
+				sv_xor_table_row(
+					table,
+					to * tw + words,
+					prev * tw + words,
+					self.gauss.comb,
+					self.gauss.comb_at[q],
+					span[2],
+					span[3],
+				)
 				tpar[to] = tpar[prev] != self.gauss.odd[q]
 				i += 1
 			}
@@ -1227,11 +1315,25 @@ impl SvSat {
 						}
 						g += 1
 					}
-					sv_xor_add_words4(self.gauss.bits, self.gauss.bits_at[s], table, f, span[0], span[1])
+					sv_xor_add_words4(
+						self.gauss.bits,
+						self.gauss.bits_at[s],
+						table,
+						f,
+						span[0],
+						span[1],
+					)
 					for g in 0..<4 {
 						f[g] = f[g] + words
 					}
-					sv_xor_add_words4(self.gauss.comb, self.gauss.comb_at[s], table, f, span[2], span[3])
+					sv_xor_add_words4(
+						self.gauss.comb,
+						self.gauss.comb_at[s],
+						table,
+						f,
+						span[2],
+						span[3],
+					)
 					self.gauss.entry[s] = -1
 					self.gauss.full_level[s] = -1
 					self.gauss.stats.row_ops += 1
@@ -1827,7 +1929,12 @@ impl SvSat {
 	/// in the log as the sum of their entries. `xors` and `entries` keep
 	/// what is left; each variable taken out is recorded with the XOR that
 	/// sets it, and leaves the decision heap.
-	fn xor_concat(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]]) {
+	fn xor_concat(
+		ref mut self,
+		mut xors: Vec[SvXor],
+		mut entries: Vec[u32],
+		clauses: ref Vec[Vec[u32]],
+	) {
 		let limit = self.gauss.concat
 		let nvars = self.value.len()
 		let mut held: Vec[bool] = []

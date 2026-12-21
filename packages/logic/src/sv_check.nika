@@ -15,6 +15,7 @@
 // rule that would push it past needs a record.
 
 use std::bigint
+use std::collections
 
 /// A bound `row REL 0`. The literals it assumes are found by walking the
 /// steps that made it (`SvAssumes`), only where a lemma needs them (#2012).
@@ -178,6 +179,13 @@ impl SvReplay {
 			},
 			SvStep::XorClause(lits, ids) => self.xor_clause(lits, ids),
 			SvStep::XorGather(vars, odd, ids) => self.xor_gather(vars, odd, ids),
+			SvStep::Substitute(lits, witness) => {
+				let why = sv_substitute_why(self.atoms, self.entries, lits, witness)
+				if why != "" {
+					return why
+				}
+				self.add_clause(lits.clone())
+			},
 		}
 	}
 
@@ -893,7 +901,187 @@ impl SvReplay {
 	}
 }
 
-/// Makes literal `l` true.
+/// **A `Substitute` step's check** (ADR-solver-proof-rules-v1 D3): `""`
+/// where, with every literal of `lits` false, each clause alive in `entries`
+/// and `lits` itself hold under `witness`, else why not. An image holds
+/// where a literal of it is true there, where it is a clause alive, or where
+/// unit propagation over the clauses alive refutes its negation. The witness
+/// maps atoms without a row (pure Boolean ones) to literals or constants,
+/// each atom once, and touches no XOR alive.
+fn sv_substitute_why(
+	atoms: ref Vec[SvAtom],
+	entries: ref Vec[SvEntry],
+	lits: ref Vec[u32],
+	witness: ref Vec[u32],
+) -> String {
+	let n = atoms.len()
+	for l in lits {
+		if (l / 2) as i64 >= n {
+			return f"literal {l} names no atom"
+		}
+	}
+	if witness.len() % 2 != 0 {
+		return "the witness has an odd length"
+	}
+	let mut image: Vec[u32] = []
+	let mut l: u32 = 0
+	while (l / 2) as i64 < n {
+		image.push(l)
+		l += 1
+	}
+	let mut mapped: Vec[bool] = [false; n]
+	let mut i = 0
+	while i < witness.len() {
+		let key = witness[i]
+		let to = witness[i + 1]
+		i += 2
+		let a = (key / 2) as i64
+		if key % 2 != 0 || a >= n {
+			return f"witness key {key} is no atom's positive literal"
+		}
+		if mapped[a] {
+			return f"atom {a} is mapped twice"
+		}
+		if to != SV_TRUE && to != SV_FALSE && (to / 2) as i64 >= n {
+			return f"witness image {to} names no atom"
+		}
+		for b in [a, if to < SV_FALSE { (to / 2) as i64 } else { a }] {
+			if atoms[b].row.cols.len() > 0 {
+				return f"atom {b} is no Boolean atom"
+			}
+		}
+		mapped[a] = true
+		image[key as i64] = to
+		image[(key + 1) as i64] = if to == SV_TRUE { SV_FALSE } else if to == SV_FALSE {
+			SV_TRUE
+		} else {
+			to ^ 1
+		}
+	}
+	let mut value: Vec[i64] = [0; n]
+	for l in lits {
+		if sv_value(value, l) > 0 {
+			// A tautology.
+			return ""
+		}
+		sv_assign(value, l ^ 1)
+	}
+	let mut alive: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	let mut at = 0
+	while at < entries.len() {
+		match entries[at] {
+			SvEntry::Clause(c) => {
+				let mut sorted = c.clone()
+				sorted.sort()
+				sorted.dedup()
+				alive.insert(sorted)
+			},
+			SvEntry::Xor(vars, _) => {
+				for v in vars {
+					if mapped[v as i64] {
+						return f"the witness touches xor entry {at}"
+					}
+				}
+			},
+			else => {},
+		}
+		at += 1
+	}
+	at = 0
+	while at <= entries.len() {
+		let clause = if at < entries.len() {
+			match entries[at] {
+				SvEntry::Clause(c) => c,
+				else => {
+					at += 1
+					continue
+				},
+			}
+		} else {
+			lits
+		}
+		let mut full: Vec[u32] = []
+		let mut holds = false
+		for l in clause {
+			let m = image[l as i64]
+			if m == SV_TRUE || (m != SV_FALSE && sv_value(value, m) > 0) {
+				holds = true
+				break
+			}
+			if m != SV_FALSE {
+				full.push(m)
+			}
+		}
+		if !holds {
+			full.sort()
+			full.dedup()
+			let mut k = 1
+			while k < full.len() && !holds {
+				holds = full[k - 1] == (full[k] ^ 1)
+				k += 1
+			}
+		}
+		if !holds && !alive.contains(full) && !sv_refutes(entries, value, full) {
+			let what = if at < entries.len() { f"entry {at}" } else { "the clause" }
+			return f"the image of {what} does not follow"
+		}
+		at += 1
+	}
+	return ""
+}
+
+/// Whether unit propagation over the clauses of `entries`, from `value` and
+/// every literal of `lits` false, reaches a conflict; `value` is as it was
+/// afterwards.
+fn sv_refutes(entries: ref Vec[SvEntry], mut value: Vec[i64], lits: ref Vec[u32]) -> bool {
+	let mut touched: Vec[u32] = []
+	for l in lits {
+		if sv_value(value, l) == 0 {
+			sv_assign(value, l ^ 1)
+			touched.push(l)
+		}
+	}
+	let mut conflict = false
+	let mut changed = true
+	while changed && !conflict {
+		changed = false
+		for entry in entries {
+			let clause = match entry {
+				SvEntry::Clause(c) => c,
+				else => continue,
+			}
+			let mut open: u32 = SV_FALSE
+			let mut count = 0
+			let mut holds = false
+			for l in clause {
+				let v = sv_value(value, l)
+				if v > 0 {
+					holds = true
+					break
+				}
+				if v == 0 {
+					open = l
+					count += 1
+				}
+			}
+			if holds || count > 1 {
+				continue
+			}
+			if count == 0 {
+				conflict = true
+				break
+			}
+			sv_assign(value, open)
+			touched.push(open)
+			changed = true
+		}
+	}
+	for l in touched {
+		value[(l / 2) as i64] = 0
+	}
+	return conflict
+}
+
 /// Unit propagation of `hints` from the negation of `lits` (RUP): `""`
 /// where it ends in a conflict, else why not. Every literal assigned in
 /// `value` is added to `touched`.
@@ -939,6 +1127,7 @@ fn sv_unit_chain(
 	return "the hints end without a conflict"
 }
 
+/// Makes literal `l` true.
 fn sv_assign(mut value: Vec[i64], l: u32) {
 	let at = (l / 2) as i64
 	value[at] = if l % 2 == 0 { 1 } else { -1 }

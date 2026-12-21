@@ -13,7 +13,7 @@
 //   nikaia run scripts/solver.nika -- sample DIR OUT [N]
 //   nikaia run scripts/solver.nika -- compare [--timeout S] [--instructions] [--tsv] [--runs FILE] [--record FILE] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- fetch-sat [DIR]
-//   nikaia run scripts/solver.nika -- compare --sat [--timeout S] [--jobs N] [--runs FILE] [--record FILE] --files DIR|FILE...
+//   nikaia run scripts/solver.nika -- compare --sat [--timeout S] [--jobs N] [--runs FILE] [--record FILE] [--settings S] --files DIR|FILE...
 //   nikaia run scripts/solver.nika -- build
 //
 // A target of `run`, `compare` or `oracle` is a whole path: one that does
@@ -2448,8 +2448,14 @@ fn solver_sat_command(
 	exe: String,
 	path: String,
 	timeout: i64,
+	settings: String,
 ) -> (String, Vec[String]) {
-	if solver == "ours" { return (f"{bin}", ["xor:budget=1000000000000", path]) }
+	if solver == "ours" {
+		let engine = if settings == "" { "xor:budget=1000000000000" } else {
+			f"xor:budget=1000000000000,{settings}"
+		}
+		return (f"{bin}", [engine, path])
+	}
 	if solver == "kissat" { return (f"{exe}", ["-q", "-n", f"--time={timeout}", path]) }
 	return (f"{exe}", ["-q", "-n", "-t", f"{timeout}", path])
 }
@@ -2481,9 +2487,10 @@ fn solver_sat_one(
 	exe: String,
 	path: String,
 	timeout: i64,
+	settings: String,
 ) -> SolverRun throws {
 	if !process::is_operand(path) { process::exit(2) }
-	let (cmd, args) = solver_sat_command(solver, bin, exe, path, timeout)
+	let (cmd, args) = solver_sat_command(solver, bin, exe, path, timeout, settings)
 	let out = process::run(cmd, args; within: (timeout + 1).seconds())
 	let millis = out.elapsed.in_millis() as i64
 	let kib = out.max_rss_kib ?? -1
@@ -2507,12 +2514,20 @@ fn solver_sat_row(
 	bin: String,
 	recorded: ref Vec[SolverRecorded],
 	timeout: i64,
+	settings: String,
 ) -> Vec[SolverRun] throws {
 	let mut row: Vec[SolverRun] = []
 	for k in 0..<solvers.len() {
 		let kept = solver_find_recorded(recorded, solvers[k], path)
 		let r = match kept {
-			null => solver_sat_one(solvers[k], bin, exes[k], path.clone(), timeout),
+			null => solver_sat_one(
+				solvers[k],
+				bin,
+				exes[k],
+				path.clone(),
+				timeout,
+				settings,
+			),
 			run => run,
 		}
 		row.push(r)
@@ -2521,8 +2536,9 @@ fn solver_sat_row(
 }
 
 // `compare --sat [--timeout S] [--jobs N] [--files] [--runs FILE] [--record
-// FILE] DIR|FILE...` (#4071): the `.cnf` files of the targets answered by
-// ours, kissat and CaDiCaL (`$KISSAT`, `$CADICAL` or `PATH`), each under the
+// FILE] [--settings S] DIR|FILE...` (#4071): the `.cnf` files of the targets
+// answered by ours (its rod `xor` engine with the settings `S` added, such as
+// `sym=1000000`, #4448), kissat and CaDiCaL (`$KISSAT`, `$CADICAL` or `PATH`), each under the
 // same wall-clock limit (default 60 s), N files at once (default 1), each
 // solver on one core. The rows are `compare`'s: per directory and solver
 // solved, wrong against the status, timeouts, other unknowns, PAR-2 and the
@@ -2531,6 +2547,7 @@ fn solver_sat_row(
 // answers are not checked, only held against the status and each other.
 fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
 	let mut timeout = 60
+	let mut settings = String()
 	let mut jobs = 1
 	let mut per_file = false
 	let mut runs_from = String()
@@ -2551,6 +2568,11 @@ fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
 		}
 		if a == "--runs" && i + 1 < args.len() {
 			runs_from = args[i + 1].clone()
+			i += 2
+			continue
+		}
+		if a == "--settings" && i + 1 < args.len() {
+			settings = args[i + 1].clone()
 			i += 2
 			continue
 		}
@@ -2597,7 +2619,7 @@ fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
 	let floor = process::run("true", []).max_rss_kib ?? -1
 	println(f"limit {timeout} s per file and solver, {jobs} files at once, memory floor {floor / 1024} MiB (the runner's own)")
 	let runs: Vec[Vec[SolverRun]] = files.par_iter(limit: jobs).map fn(entry) {
-		solver_sat_row(entry.1, solvers, exes, bin, recorded, timeout)
+		solver_sat_row(entry.1, solvers, exes, bin, recorded, timeout, settings)
 	}.collect()
 	let mut statuses: Vec[String] = []
 	let mut groups: Vec[String] = []

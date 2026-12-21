@@ -796,3 +796,34 @@ maximum-constraint-partition, purdom-instances, school-timetabling,
 set-covering), two lose theirs (crafted-cec and random-csp now time out at
 60 s), and the rest solve what they solved. Each file's run is recorded in
 `target/research/issue-4436-sat.rec`, which is not committed.
+
+### 7.3 Symmetry breaking proved by substitution (#4448)
+
+Measured 2026-12-21 on 7c3d351f plus the change of #4448, uncommitted at the
+time of the run. `sv_sym.nika` finds generators of a CNF's symmetry group
+by colour refinement with a work budget. Each breaking clause enters the
+proof log as a `Substitute` step (`u<lits>/<witness>`, ADR-solver-proof-rules-v1
+D3), and `sv_check` checks it. The rod setting `sym=N` switches it on with a
+budget of N steps. Without the setting, nothing changes. Pigeonhole, rod
+`xor:budget=1000000000000,sym=100000000`, unsat, each proof accepted by
+`sv_check`:
+
+| file | time | conflicts | breaks |
+| :--- | ---: | ---: | ---: |
+| 10 into 9 | 114 ms | 91 | 38 |
+| 12 into 11 | 338 ms | 2291 | 49 |
+
+Without the setting, the same rod binary refutes 10 into 9 in 12.5 s with
+228 682 conflicts and gives no answer on 12 into 11 within 60 s.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only. Off: **14 solved**, 0 wrong, PAR-2 **108.2 s**.
+With `--settings sym=100000000`: **13 solved**, 0 wrong, PAR-2 **109.0 s**.
+Neither run disagrees with the database status. Only one of the 14 solved
+files gets breaks (scheduling, 13 breaks; solved in both runs). The file lost
+is school-timetabling/1d18837c: it gets no break and took 59.0 s without
+symmetry breaking, so the symmetry search's own cost pushes it past the limit.
+The off run's 14 against §7.2's 15 is set-covering at the limit. The sample
+holds few symmetric instances, so symmetry breaking stays off by default.
+Each file's run is recorded in `target/research/issue-4448-{off,on}.rec`,
+which are not committed.

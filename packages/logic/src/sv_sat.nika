@@ -57,6 +57,8 @@ pub struct SvSatStats {
 	/// and those minimization took out (#4436).
 	learned_lits: i64,
 	minimized: i64,
+	/// Symmetry breaking clauses added before the search (#4448).
+	breaks: i64,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -196,6 +198,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			compactions: 0,
 			learned_lits: 0,
 			minimized: 0,
+			breaks: 0,
 		},
 		refuted: false,
 		reduce_first: 2000,

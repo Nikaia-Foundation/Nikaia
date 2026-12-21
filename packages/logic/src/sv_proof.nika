@@ -200,7 +200,17 @@ pub enum SvStep {
 	XorSum(Vec[u32]),
 	XorClause(Vec[u32], Vec[u32]),
 	XorGather(Vec[u32], bool, Vec[u32]),
+	/// A clause kept by a witness substitution (ADR-solver-proof-rules-v1
+	/// D3): its literals, and the witness as pairs, an atom's positive
+	/// literal and its image, a literal or `SV_TRUE` / `SV_FALSE`.
+	Substitute(Vec[u32], Vec[u32]),
 }
+
+/// A witness image: the constant true.
+pub comptime SV_TRUE: u32 = 4294967295
+
+/// A witness image: the constant false.
+pub comptime SV_FALSE: u32 = 4294967294
 
 /// **The steps of a log, flat** (#4085): one list of numbers holds the
 /// literals, hints and ids of every step, one after another, instead of a
@@ -769,6 +779,10 @@ impl SvLog {
 		return self.add(SvStep::XorGather(vars, odd, ids), 1)
 	}
 
+	fn substitute(ref mut self, lits: Vec[u32], witness: Vec[u32]) -> u32 {
+		return self.add(SvStep::Substitute(lits, witness), 1)
+	}
+
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
 	}
@@ -844,6 +858,7 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::XorSum(_) => "xor sum",
 		SvStep::XorClause(_, _) => "xor clause",
 		SvStep::XorGather(_, _, _) => "xor gather",
+		SvStep::Substitute(_, _) => "substitute",
 	}
 }
 

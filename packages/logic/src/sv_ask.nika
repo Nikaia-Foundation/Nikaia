@@ -24,6 +24,7 @@
 //
 //     i<id>  l<lits>/<hints>  d<id>  f<lits>/<srcs>/<ks>/<k>  c<srcs>/<ks>
 //     r<entry>/<d>  s<row>/<row>  x<row>/<m>/<entry>  F<lits>/<srcs>/<ks>/<k>
+//     u<lits>/<witness>
 //
 // `F` is a Farkas lemma whose multipliers do not fit `i64` (#2749), each in
 // `BigInt::to_text`'s decimal text.
@@ -253,6 +254,7 @@ fn sv_step_text(step: ref SvStep) -> String {
 			let parity = if odd { 1 } else { 0 }
 			f"G{sv_u32s_text(vars)}/{parity}/{sv_u32s_text(ids)}"
 		},
+		SvStep::Substitute(lits, witness) => f"u{sv_u32s_text(lits)}/{sv_u32s_text(witness)}",
 	}
 }
 
@@ -309,7 +311,7 @@ pub fn sv_log_of(text: ref String) -> Vec[SvStep]? sync {
 }
 
 fn sv_step_of(word: ref String) -> SvStep? {
-	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G"] {
+	for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u"] {
 		let rest = word.strip_prefix(letter) ?? continue
 		let fields: Vec[ref String] = rest.split("/").collect()
 		return sv_step_from(letter, fields)
@@ -381,6 +383,12 @@ fn sv_step_from(kind: ref String, fields: ref Vec[ref String]) -> SvStep? {
 	}
 	if kind == "C" && fields.len() == 2 {
 		return SvStep::XorClause(
+			sv_u32s_of(fields[0]) ?? return null,
+			sv_u32s_of(fields[1]) ?? return null,
+		)
+	}
+	if kind == "u" && fields.len() == 2 {
+		return SvStep::Substitute(
 			sv_u32s_of(fields[0]) ?? return null,
 			sv_u32s_of(fields[1]) ?? return null,
 		)
