@@ -1,8 +1,8 @@
 pigeonhole 6-into-5, no limit: unsat
-stats: decisions 204, propagations 1717, conflicts 152, restarts 1, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 254; learned 173, learned literals 932, minimized literals 151
+stats: decisions 627, propagations 2703, conflicts 163, restarts 72, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 265; learned 184, learned literals 1042, minimized literals 127
 the same, at most 20000 steps: unsat
 the same, at most 100 steps: unknown (steps)
-stats: decisions 36, propagations 224, conflicts 20, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 101; learned 20, learned literals 160, minimized literals 12
+stats: decisions 36, propagations 224, conflicts 20, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 101; learned 20, learned literals 160, minimized literals 12
 the rod's xor:rows=0,steps=100: unknown (steps)
 the rod's xor:rows=0,steps=20000: unsat
 the rod's xor:steps=x: unknown (settings steps=x)

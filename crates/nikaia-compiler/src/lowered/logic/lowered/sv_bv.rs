@@ -214,7 +214,7 @@ impl SvSmtReader {
         let w = a.len() as i64;
         let mut product = self.bv_zero(w);
         for i in 0..w {
-            if self.truth(*(&b[nikaia_std::index::at(i)])) == 0 { continue; }
+            if self.truth(*(&b[(i) as usize])) == 0 { continue; }
             let mut row = self.bv_zero(i);
             for j in 0..unsafe { nikaia_std::proven::sub::<i64>(w, i) } { row.push(self.bv_and(&vec![*unsafe { nikaia_std::proven::read(&a, (j) as usize) }, *unsafe { nikaia_std::proven::read(&b, (i) as usize) }])); }
             product = self.bv_adder(&product, &row, false);
@@ -410,7 +410,7 @@ impl SvSmtReader {
                 Some(ref why) => { return SvGot::Failed(why.clone()); },
             }
             let mut bits: Vec<i64> = vec![];
-            for i in 0..w { bits.push(self.bv_not(*(&unsafe { nikaia_std::proven::read(&words, (0) as usize) }[(i) as usize]))); }
+            for i in 0..w { bits.push(self.bv_not(*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&words, (0) as usize), (i) as usize) })); }
             return SvGot::Val(SvVal::Bv(bits));
         }
         let chained = (op == "bvand" || op == "bvor" || op == "bvxor") && n >= 2;

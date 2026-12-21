@@ -78,10 +78,18 @@ pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     let status = sv_status(source);
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut defs: Vec<SvNl> = vec![];
-    let script = match sv_smtlib_script(source) {
+    let mut bv = sv_bv_kept_none();
+    let mut apps: Vec<SvUfTerm> = vec![];
+    let mut unames: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut arrays: collections::BTreeMap<String, SvArraySort> = collections::BTreeMap::new();
+    let script = match sv_smtlib_script_euf(source) {
         SvSmtRead::Script(ref s, ref sorts) => {
             reals = sorts.reals.copy_owned();
             defs = sorts.nl.copy_owned();
+            bv = sorts.bv.clone();
+            apps = sorts.apps.copy_owned();
+            unames = sorts.unames.copy_owned();
+            arrays = sorts.arrays.copy_owned();
             s.clone()
         },
         SvSmtRead::Failed(SvReadWhy::Overflow(_)) => { return String::from("unknown (overflow) 0"); },
@@ -93,13 +101,20 @@ pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     let budget = lg_budget();
     let base = sv_engine_name(engine);
     let settings = sv_engine_settings(engine);
+    if !bv.assertions.is_empty() && !defs.is_empty() { return String::from("unknown (theory) 0"); }
+    let euf = base == "new" || base == "new-fm" || base == "new-simplex";
+    if (!apps.is_empty() || !arrays.is_empty()) && (!euf || !defs.is_empty()) { return String::from("unknown (theory) 0"); }
+    if !apps.is_empty() || !arrays.is_empty() { return sv_euf_line(&arena, &script.assertions, goal, &budget, &status, &sv_new_theory(&base), &reals, settings, &apps, &unames, &arrays); }
     if (base == "new" || base == "new-fm" || base == "new-simplex") && !defs.is_empty() { return sv_nl_line(&arena, &script.assertions, goal, &budget, &status, &sv_new_theory(&base), &reals, settings, &defs); }
-    if base == "new" || base == "new-fm" || base == "new-simplex" { return sv_new_line(&arena, &script.assertions, goal, &budget, &status, sv_new_theory(&base), &reals, settings, stats); }
+    if base == "new" || base == "new-fm" || base == "new-simplex" { return sv_new_line(&arena, &script.assertions, goal, &budget, &status, sv_new_theory(&base), &reals, settings, stats, &bv); }
     if !reals.is_empty() || !defs.is_empty() { return String::from("unknown (theory) 0"); }
     let run = sv_fm_check(&arena, &script.assertions, goal, &budget);
     let answer = match run.answer {
         LgAnswer::Proved { ref certificate } => { if lg_verify(&arena, &script.assertions, goal, certificate).is_some() { String::from("wrong (certificate rejected)") } else if status == "sat" { String::from("wrong (proved, status sat)") } else { String::from("proved") } },
-        LgAnswer::Refuted { ref model } => { if !lg_verify_model(&arena, &script.assertions, goal, model) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        LgAnswer::Refuted { ref model } => {
+            let words = sv_bv_verdict(&bv, &model.values);
+            if !lg_verify_model(&arena, &script.assertions, goal, model) { String::from("wrong (model rejected)") } else if words != "" { words } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") }
+        },
         LgAnswer::Unknown { why } => sv_unknown(&why),
     };
     format!("{} {}", answer, run.work)
@@ -111,12 +126,14 @@ pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
     let mut gather: i64 = 5;
     let mut concat: i64 = 12;
     let mut steps: i64 = 0;
+    let mut minimize = true;
+    let mut sym: i64 = 0;
     if settings != "" {
         for item in settings.split(',') {
             let at = match nikaia_std::text::find_first(&item, &"=") { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {})", settings) };
             let value = match text::parse_i64({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&item, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {})", settings) };
             let name = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&item, 0, __nikaia_at) } };
-            if name == "rows" { rows = value; } else if name == "budget" { budget = value; } else if name == "gather" { gather = value; } else if name == "concat" { concat = value; } else if name == "steps" { steps = value; } else { return format!("unknown (settings {})", settings); }
+            if name == "rows" { rows = value; } else if name == "budget" { budget = value; } else if name == "gather" { gather = value; } else if name == "concat" { concat = value; } else if name == "steps" { steps = value; } else if name == "minimize" { minimize = value != 0; } else if name == "sym" { sym = value; } else { return format!("unknown (settings {})", settings); }
         }
     }
     let mut expect: String = String::from("");
@@ -124,21 +141,49 @@ pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
         let line = raw.trim();
         if line.starts_with("c EXPECT: ") { expect = nikaia_std::block::Text::from(nikaia_std::index::or(line.strip_prefix("c EXPECT: "), || "").trim().to_string()); }
     }
-    let out = sv_dimacs_line_limited(source, budget, rows, gather, concat, steps, stats);
+    let out = sv_dimacs_line_set(source, budget, rows, gather, concat, steps, minimize, sym, stats);
     if out.starts_with("sat") && expect == "unsat" || out.starts_with("unsat") && expect == "sat" { return nikaia_std::block::Text::from(nikaia_std::concat::plus(format!("wrong (answered against the stated {}) ", expect), ::core::convert::AsRef::<str>::as_ref(&*out))); }
     out
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: String, reals: &collections::BTreeSet<String>, settings: &str, stats: bool) -> String {
+pub(crate) fn sv_euf_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>, arrays: &collections::BTreeMap<String, SvArraySort>) -> String {
+    let done = match sv_euf_engine(arena, facts, goal, budget, theory, reals, &nikaia_std::block::Text::from(settings.to_string()), apps, unames, arrays) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let run = &done.run;
+    if done.why == "budget" { return format!("unknown (combination, budget) {}", run.work); }
+    let answer = match &run.driven {
+        SvDriven::Proved(_, steps) => {
+            let mut scratch = arena.clone();
+            let mut why = lg_why();
+            let ar = match sv_array_facts(&mut scratch, facts, &done.lemmas, apps, arrays, unames) { Some(__nikaia_value) => __nikaia_value, None => return format!("wrong (lemma rejected) {}", run.work) };
+            let all = match sv_euf_facts(&mut scratch, &ar.facts, &done.pairs) { Some(__nikaia_value) => __nikaia_value, None => return format!("wrong (query not re-derived) {}", run.work) };
+            let cnf = match sv_cnf_euf(&scratch, &all, goal, reals, &ar.apps, &ar.unames, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return format!("wrong (query not re-derived) {}", run.work) };
+            let verdict = sv_check(&cnf.query, steps);
+            if !verdict.ok { format!("wrong (log rejected at {}: {})", verdict.step, verdict.reason) } else if status == "sat" { String::from("wrong (proved, status sat)") } else { String::from("proved") }
+        },
+        SvDriven::Answer(LgAnswer::Refuted { model }) => { if !lg_verify_model(arena, facts, goal, model) || !sv_uf_terms_hold(apps, model) || !sv_array_holds(apps, arrays, model) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(why),
+        _ => String::from("unknown"),
+    };
+    format!("{} {}", answer, run.work)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: String, reals: &collections::BTreeSet<String>, settings: &str, stats: bool, bv: &SvBvKept) -> String {
     let run = match sv_smt_engine_set(arena, facts, goal, budget, theory, reals, settings) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let answer = match run.driven {
         SvDriven::Proved(ref query, ref steps) => {
             let verdict = sv_check(query, steps);
             if !verdict.ok { format!("wrong (log rejected at {}: {})", verdict.step, verdict.reason) } else if status == "sat" { String::from("wrong (proved, status sat)") } else { String::from("proved") }
         },
-        SvDriven::Answer(LgAnswer::Refuted { ref model }) => { if !lg_verify_model(arena, facts, goal, model) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
-        SvDriven::RealModel(ref values) => { if !sv_real_model_holds(arena, facts, goal, values) { String::from("wrong (model rejected)") } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") } },
+        SvDriven::Answer(LgAnswer::Refuted { ref model }) => {
+            let words = sv_bv_verdict(bv, &model.values);
+            if !lg_verify_model(arena, facts, goal, model) { String::from("wrong (model rejected)") } else if words != "" { words } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") }
+        },
+        SvDriven::RealModel(ref values) => {
+            let words = sv_bv_verdict(bv, &sv_bv_real_bits(values));
+            if !sv_real_model_holds(arena, facts, goal, values) { String::from("wrong (model rejected)") } else if words != "" { words } else if status == "unsat" { String::from("wrong (refuted, status unsat)") } else { String::from("refuted") }
+        },
         SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(&why),
         SvDriven::Answer(_) => String::from("unknown"),
     };
@@ -151,8 +196,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_10766 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_10766) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_14721 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_14721) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }

@@ -430,7 +430,7 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
                 let old = nikaia_std::index::or(was, || Range::open());
                 met = old.meet(&bound);
                 if met == old { continue; }
-        }
+            }
             next.insert(nikaia_std::block::Text::from(key.to_string()), met);
             narrowed.insert(nikaia_std::block::Text::from(key.to_string()), times + 1);
             changed = true;
@@ -967,7 +967,7 @@ pub(crate) fn bounding_end_write<__S0: nikaia_std::hash::Seed>(walk: &mut Bounds
             for n in walk.arena.variable_ids(fact) {
                 let n = *n;
                 numbers.insert(n);
-        }
+            }
         }
         let mut read: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(numbers.len() as i64));
         read.reserve(numbers.iter().size_hint().0); for n in numbers.iter() {
@@ -2946,11 +2946,11 @@ pub(crate) fn bounding_forget_parts<__S0: nikaia_std::hash::Seed>(walk: &mut Bou
 
 #[inline(always)]
 pub(crate) fn bounding_parts_touched<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, fact: i64, name: &str, length: &str, room: &str, earlier: &str, under: &str) -> bool {
-        for n in walk.arena.variable_ids(fact) {
-            let n = *n;
-            let v = walk.arena.variable_name(n);
+    for n in walk.arena.variable_ids(fact) {
+        let n = *n;
+        let v = walk.arena.variable_name(n);
         if (v.starts_with(AsRef::<str>::as_ref(under)) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(v)), AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() })) && v != length && v != room && !v.starts_with(AsRef::<str>::as_ref(earlier)) && !v.contains('@') { return true; }
-        }
+    }
     false
 }
 

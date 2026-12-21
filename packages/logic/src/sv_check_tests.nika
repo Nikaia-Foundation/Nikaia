@@ -48,7 +48,14 @@ fn sv_check_test_units(atoms: Vec[SvAtom], columns: u32) -> SvQuery {
 		clauses.push([sv_check_test_pos(a)])
 		a += 1
 	}
-	return SvQuery { atoms: atoms, clauses: clauses, columns: columns, reals: [], xors: [] }
+	return SvQuery {
+		atoms: atoms,
+		clauses: clauses,
+		columns: columns,
+		reals: [],
+		xors: [],
+		apps: [],
+	}
 }
 
 fn sv_check_test_report(name: String, query: ref SvQuery, log: ref SvLog) -> String {
@@ -73,6 +80,7 @@ fn sv_check_test_clauses() -> SvQuery {
 		columns: 2,
 		reals: [],
 		xors: [],
+		apps: [],
 	}
 }
 

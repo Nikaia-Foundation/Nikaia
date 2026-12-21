@@ -2016,7 +2016,7 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 	let expected = [
 		"choice under steps: refuted 1/walk",
 		"dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024",
-		"choice: refuted 1/walk; refuted 1/walk; refuted 5",
+		"choice: refuted 5; refuted 1/walk; refuted 5",
 		"unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre",
 		"walk: refuted 2/walk; unknown (cases) 1024/walk",
 		"search: unknown (cases) 1024; proved 0/pre",

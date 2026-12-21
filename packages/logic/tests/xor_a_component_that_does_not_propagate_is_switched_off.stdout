@@ -1,4 +1,4 @@
 7 pigeons, chain as clauses: unsat
-stats: decisions 975, propagations 9232, conflicts 788, restarts 5, reductions 0; xor: gathered 42, eliminated 0, dense rows 42, plain rows 0, pivots 1, row additions 861, implied 0, conflicts 0; log steps 1151; learned 808, learned literals 8122, minimized literals 1715; xor switched off: 1 of 1 dense components, 1140 checks, 0 propagated or conflicted
+stats: decisions 3582, propagations 14177, conflicts 788, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 42, eliminated 0, dense rows 42, plain rows 0, pivots 1, row additions 861, implied 0, conflicts 0; log steps 1155; learned 812, learned literals 8457, minimized literals 1427
 7 pigeons, chain as x lines: unsat
-stats: decisions 975, propagations 9232, conflicts 788, restarts 5, reductions 0; xor: gathered 0, eliminated 0, dense rows 42, plain rows 0, pivots 1, row additions 861, implied 0, conflicts 0; log steps 983; learned 808, learned literals 8122, minimized literals 1715
+stats: decisions 3582, propagations 14177, conflicts 788, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 42, plain rows 0, pivots 1, row additions 861, implied 0, conflicts 0; log steps 987; learned 812, learned literals 8457, minimized literals 1427

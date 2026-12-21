@@ -1,12 +1,12 @@
 pigeonhole 7-into-6, minimization off: unsat
-stats: decisions 1028, propagations 9998, conflicts 825, restarts 6, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 989; learned 856, learned literals 10589, minimized literals 0
+stats: decisions 3338, propagations 13347, conflicts 710, restarts 223, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 871; learned 738, learned literals 8842, minimized literals 0
 pigeonhole 7-into-6, minimization on: unsat
-stats: decisions 975, propagations 9232, conflicts 788, restarts 5, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 941; learned 808, learned literals 8122, minimized literals 1715
+stats: decisions 3582, propagations 14177, conflicts 788, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 945; learned 812, learned literals 8457, minimized literals 1427
 pigeonhole 7-into-6: same answer true, minimized literals off 0, on more than none true
 pigeonhole 7-into-6: fewer literals per learned clause true
 random 3-SAT, 120 variables, 516 clauses, minimization off: unsat
-stats: decisions 787, propagations 16425, conflicts 644, restarts 5, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1208; learned 692, learned literals 5557, minimized literals 0
+stats: decisions 819, propagations 19482, conflicts 725, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1310; learned 794, learned literals 6515, minimized literals 0
 random 3-SAT, 120 variables, 516 clauses, minimization on: unsat
-stats: decisions 815, propagations 17124, conflicts 649, restarts 5, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1201; learned 685, learned literals 4274, minimized literals 1297
+stats: decisions 797, propagations 18076, conflicts 667, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1226; learned 710, learned literals 4194, minimized literals 1475
 random 3-SAT, 120 variables, 516 clauses: same answer true, minimized literals off 0, on more than none true
 random 3-SAT, 120 variables, 516 clauses: fewer literals per learned clause true

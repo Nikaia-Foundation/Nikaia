@@ -46,7 +46,7 @@ pub(crate) fn sv_pre_elim_for(book: &SvBook, trail: &[u32]) -> Option<SvPreElim>
     Some(elim.clone())
 }
 
-pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { a >= cnf.definition.len() as i64 || !*(&cnf.definition[nikaia_std::index::at(a)]) }
+pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { ((a) as usize) >= cnf.definition.len() || !*unsafe { nikaia_std::proven::read(&cnf.definition, (a) as usize) } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvPreSide {
@@ -137,7 +137,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
             a += 1;
             continue;
         }
-        let width = (&book.atoms[nikaia_std::index::at(a)]).row.cols.len() as i64;
+        let width = (&book.atoms[(a) as usize]).row.cols.len() as i64;
         let at = match u32::try_from(a).ok() { Some(__nikaia_value) => __nikaia_value, None => return out };
         for negated in [false, true] {
             let l = sv_lit(at, negated);

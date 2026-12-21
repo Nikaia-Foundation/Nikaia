@@ -39,11 +39,13 @@ pub struct SvSmtStats {
     pub(crate) fallbacks: i64,
     pub(crate) clause_reasons: i64,
     pub(crate) too_large: i64,
+    pub(crate) pb_reasons: i64,
     pub(crate) hints: i64,
     pub(crate) eliminations: i64,
+    pub(crate) pivots: i64,
 }
 
-pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0, hints: 0, eliminations: 0 } }
+pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0, pb_reasons: 0, hints: 0, eliminations: 0, pivots: 0 } }
 
 pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
     let mut text = format!("conflicts {}, theory conflicts {}, lemmas {} (repeated {}), decisions {}, restarts {}", st.conflicts, st.theory_conflicts, st.lemmas, st.repeated, st.decisions, st.restarts);
@@ -52,8 +54,9 @@ pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
         if st.resumed > 0 { text = format!("{}, resumed in BigInt", text); }
     }
     if st.xors > 0 { text = format!("{}, xors {} (propagations {}, conflicts {})", text, st.xors, st.xor_propagations, st.xor_conflicts); }
-    if st.pb > 0 { text = format!("{}, pseudo-Boolean {} (conflicts {}, visits {}, cuts {} ({} deleted), fallbacks {}: {} at a clause's literal, {} too large)", text, st.pb, st.pb_conflicts, st.pb_visits, st.cuts, st.cuts_deleted, st.fallbacks, st.clause_reasons, st.too_large); }
+    if st.pb > 0 { text = format!("{}, pseudo-Boolean {} (conflicts {}, visits {}, cuts {} ({} deleted), fallbacks {}: {} at a clause's literal, {} too large, reason clauses {})", text, st.pb, st.pb_conflicts, st.pb_visits, st.cuts, st.cuts_deleted, st.fallbacks, st.clause_reasons, st.too_large, st.pb_reasons); }
     if st.eliminations > 0 { text = format!("{}, eliminations {}", text, st.eliminations); }
+    if st.pivots > 0 { text = format!("{}, pivots {}", text, st.pivots); }
     text
 }
 
@@ -462,18 +465,29 @@ pub(crate) fn sv_smt_engine(arena: &TermArena, facts: &[i64], goal: i64, budget:
     sv_smt_engine_sorted(arena, facts, goal, budget, theory, &none)
 }
 
-pub(crate) fn sv_smt_engine_sorted(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>) -> SvEngineRun { nikaia_std::index::or(sv_smt_engine_set(arena, facts, goal, budget, theory, reals, ""), || sv_engine_unknown(LgUnknown::NoContradiction, 0).into()) }
+pub(crate) fn sv_smt_engine_sorted(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>) -> SvEngineRun { nikaia_std::index::or(sv_smt_engine_set(arena, facts, goal, budget, theory, reals, "table=false"), || sv_engine_unknown(LgUnknown::NoContradiction, 0).into()) }
 
 pub(crate) fn sv_smt_engine_set(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>, settings: &str) -> Option<SvEngineRun> {
+    let none: Vec<SvUfTerm> = vec![];
+    let unames: collections::BTreeSet<String> = collections::BTreeSet::new();
+    sv_smt_engine_euf(arena, facts, goal, budget, theory, reals, settings, &none, &unames)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_smt_engine_euf(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, theory: String, reals: &collections::BTreeSet<String>, settings: &str, apps: &[SvUfTerm], unames: &collections::BTreeSet<String>) -> Option<SvEngineRun> {
     let mut base = sv_params();
     if !sv_params_set_all(&mut base, &nikaia_std::block::Text::from(settings.to_string())) { return None; }
     let mut why = lg_why();
-    let read = sv_cnf_sorted(arena, facts, goal, reals, &mut why);
+    let read = sv_cnf_euf(arena, facts, goal, reals, apps, unames, &mut why);
     if read.is_none() { return Some(sv_engine_unknown(why.unknown.clone(), 0)); }
     let cnf = match read { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut p = sv_strategy_pick(&sv_features(&cnf), &base);
     sv_params_set_all(&mut p, settings);
     if theory != "both" { p.theory = theory; }
+    if !cnf.query.apps.is_empty() {
+        p.stages = String::from("search");
+        p.walk_after = false;
+    }
     Some(sv_strategy_run(arena, facts, goal, budget, &cnf, &p))
 }
 
@@ -509,6 +523,8 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     let theory = &p.theory;
     let real = !cnf.query.reals.is_empty();
     if real && theory == "fm" { return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0); }
+    let apps = !cnf.query.apps.is_empty();
+    if apps && real { return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0); }
     let mut book = match sv_book(&cnf.query) { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::Overflow, 0) };
     book.log.limit = p.steps;
     let mut ids: Vec<u32> = vec![];
@@ -519,7 +535,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     }
     let mut pre = sv_pre_none();
     let mut kept = false;
-    if p.pre {
+    if p.pre && !apps {
         match memo.kept {
             None => { },
             Some(ref had) => {
@@ -531,13 +547,13 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
             },
         }
     }
-    let fast = if p.fast && !kept { sv_fast(&mut book, cnf, &ids) } else { sv_fast_skip() };
+    let fast = if p.fast && !kept && !apps { sv_fast(&mut book, cnf, &ids) } else { sv_fast_skip() };
     match fast.end {
         SvFastEnd::Unsat => { return SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none(), hints: String::from("") }; },
         SvFastEnd::Sat(ref values) => { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)), work: fast.work, path: nikaia_std::block::Text::from(fast.path.to_string()), carried: vec![], stats: sv_smt_stats_none(), hints: String::from("") }; },
         SvFastEnd::Skip => { },
     }
-    if p.pre && !kept {
+    if p.pre && !kept && !apps {
         pre = sv_pre(&mut book, cnf, &ids);
         memo.eliminations += book.eliminations;
         book.eliminations = 0;
@@ -550,12 +566,12 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     let mut unit_ids: Vec<u32> = vec![];
     let mut known: Vec<u32> = vec![];
     if !sv_smt_congruences(cnf, &ids, &mut book, &mut units, &mut unit_ids, &mut known) { return sv_engine_unknown(LgUnknown::Overflow, 0); }
-    let lattice = if p.lattice && !real { sv_lattice(&mut book, &cnf.query) } else { sv_lattice_none() };
+    let lattice = if p.lattice && !real && !apps { sv_lattice(&mut book, &cnf.query) } else { sv_lattice_none() };
     known.reserve_in(lattice.facts.iter().size_hint().0, nikaia_std::block::place::Outside); for f in lattice.facts.iter() {
         let f = *f;
         known.push_in(f, nikaia_std::block::place::Outside);
     }
-    let encoded = if p.encode && lattice.columns.is_empty() { match sv_encode(&mut book, cnf, p.encode_width, p.encode_per_row, p.encode_total, p.pb != "off") { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::Overflow, 0) } } else { sv_encoded_none() };
+    let encoded = if p.encode && !apps && lattice.columns.is_empty() { match sv_encode(&mut book, cnf, p.encode_width, p.encode_per_row, p.encode_total, p.pb != "off", p.pb == "clauses") { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::Overflow, 0) } } else { sv_encoded_none() };
     let vars = match u32::try_from(book.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::Overflow, 0) };
     let mut theory_atom: Vec<bool> = vec![];
     let mut a: i64 = 0;
@@ -578,6 +594,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     for clause in encoded.clauses.iter() { sat.add_input(&clause.lits, clause.id); }
     sat.pb.watch_from = p.pb_watch;
     sat.pb_setup(&encoded, p.pb == "cuts" || p.pb == "through");
+    sat.minimize = sat.pb.whole;
     if p.reduce_first > 0 {
         sat.reduce_first = p.reduce_first;
         sat.next_reduce = p.reduce_first;
@@ -593,6 +610,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
         }
         entries.push(sat.book.log.xor_gather(g.vars.copy_owned(), g.odd, gathered));
         xors.push(SvXor { vars: g.vars, odd: g.odd });
+        sat.gauss.spelled.push(true);
         sat.gauss.stats.gathered += 1;
     }
     if !xors.is_empty() {
@@ -608,25 +626,25 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
         let mut sx = sv_strategy_simplex(cnf.names.copy_owned(), p);
         sx.reals = cnf.query.reals.copy_owned();
         sv_smt_run(sx, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget)
-    } else if theory == "fm" { sv_smt_run(sv_theory(cnf.names.copy_owned()), sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) } else if theory == "simplex" {
+    } else if theory == "fm" && apps { sv_smt_run(sv_uf(sv_theory(cnf.names.copy_owned()), &cnf.query, &cnf.names), sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) } else if theory == "fm" { sv_smt_run(sv_theory(cnf.names.copy_owned()), sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) } else if theory == "simplex" {
         let mut sx = sv_strategy_simplex(cnf.names.copy_owned(), p);
         sx.lattice = lattice.columns.copy_owned();
-        sv_smt_run(sx, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget)
-    } else if live.on {
-        let mut both = sv_both(cnf.names.copy_owned());
-        both.simplex = sv_strategy_simplex(cnf.names.copy_owned(), p);
-        both.simplex.lattice = lattice.columns.copy_owned();
-        both.simplex.pausing = true;
-        let mut s = match sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, &known, budget) { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0) };
-        let end = sv_smt_search(&mut s);
-        let ended = sv_smt_ended(&mut s, &end, cnf, arena, facts, goal);
-        if sv_live_goes_on(&end) { live.smt.push(s); }
-        ended
+        if apps { sv_smt_run(sv_uf(sx, &cnf.query, &cnf.names), sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) } else if live.on {
+            let mut both = sv_both(cnf.names.copy_owned());
+            both.simplex = sv_strategy_simplex(cnf.names.copy_owned(), p);
+            both.simplex.lattice = lattice.columns.copy_owned();
+            both.simplex.pausing = true;
+            let mut s = match sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, &known, budget) { Some(__nikaia_value) => __nikaia_value, None => return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0) };
+            let end = sv_smt_search(&mut s);
+            let ended = sv_smt_ended(&mut s, &end, cnf, arena, facts, goal);
+            if sv_live_goes_on(&end) { live.smt.push(s); }
+            ended
+        } else { sv_smt_run(sx, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) }
     } else {
         let mut both = sv_both(cnf.names.copy_owned());
         both.simplex = sv_strategy_simplex(cnf.names.copy_owned(), p);
         both.simplex.lattice = lattice.columns.copy_owned();
-        sv_smt_run(both, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget)
+        if apps { sv_smt_run(sv_uf(both, &cnf.query, &cnf.names), sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) } else { sv_smt_run(both, sat, theory_atom, hints, hint_at, hinted, &known, cnf, arena, facts, goal, budget) }
     };
     memo.eliminations += run.stats.eliminations;
     run.path = sv_strategy_path(&shown, &sv_encoded_shown(&encoded));
@@ -642,6 +660,24 @@ pub(crate) fn sv_smt_xor_rows() -> i64 { 4096 }
 pub(crate) fn sv_smt_pre_shown(pre: &SvPre) -> String {
     if pre.lemmas.is_empty() && pre.fixed == 0 { return String::from(""); }
     format!("pre:l{}f{}", pre.lemmas.len() as i64, pre.fixed)
+}
+
+pub(crate) fn sv_smt_bits(cnf: &SvCnf, sat: &SvSat) -> collections::BTreeMap<String, i64> {
+    let mut bits: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    let mut a: i64 = 0;
+    while ((a) as usize) < cnf.query.atoms.len() && ((a) as usize) < cnf.definition.len() {
+        let row = &unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row;
+        if *unsafe { nikaia_std::proven::read(&cnf.definition, (a) as usize) } && row.cols.len() == 1 {
+            let name = (&cnf.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (0) as usize) } as i64)]);
+            if name.starts_with("|sv!|p:") {
+                let holds = sat.holds(sv_lit(u32::try_from(a).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), false));
+                let v: i64 = if (row.constant <= 0) == holds { 0 } else { 1 };
+                bits.insert(nikaia_std::block::Text::from(name.to_string()), v);
+            }
+        }
+        a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
+    }
+    bits
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -666,12 +702,24 @@ pub(crate) fn sv_smt_start<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, h
 
 pub(crate) fn sv_smt_ended<T: SvTh>(s: &mut SvSmt<T>, end: &SvSmtEnd, cnf: &SvCnf, arena: &TermArena, facts: &[i64], goal: i64) -> SvEngineRun {
     let log = sv_hints_text(&s.hints);
-    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large, hints: s.hinted, eliminations: s.sat.book.eliminations };
+    let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large, pb_reasons: s.sat.pb.stats.reasons, hints: s.hinted, eliminations: s.sat.book.eliminations, pivots: s.th.pivots() };
     match end {
         SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) },
         SvSmtEnd::Sat => {
-            if cnf.query.reals.is_empty() { return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &s.th.model())), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) }; }
-            let values = s.th.real_values();
+            let bits = sv_smt_bits(cnf, &s.sat);
+            if cnf.query.reals.is_empty() {
+                let mut model = s.th.model();
+                for (name, v) in bits.iter() {
+                    let v = *v;
+                    model.insert(nikaia_std::block::Text::from(name.to_string()), v);
+                }
+                return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &model)), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) };
+            }
+            let mut values = s.th.real_values();
+            for (name, v) in bits.iter() {
+                let v = *v;
+                values.insert(nikaia_std::block::Text::from(name.to_string()), sv_int(v));
+            }
             if !sv_real_model_holds(arena, facts, goal, &values) {
                 let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent);
                 none.stats = stats.clone();
@@ -825,7 +873,7 @@ pub(crate) fn sv_smt_test_lines(files: &[(String, String)]) -> String {
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let files: Vec<(String, String)> = vec![(String::from("bits-20"), sv_smt_test_family(20, 1, 21, "unsat", "")), (String::from("bits-sat"), sv_smt_test_family(12, 1, 5, "sat", "(assert (<= (+ x1 x2 x3) 1))\n(assert (>= (+ x4 x5) 2))\n"))];
     let out = sv_smt_test_lines(&files);
-    let expected = vec!["bits-20.smt2: simplex proved 384; fm proved 402; both proved 384", "  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18", "bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69", "  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3"];
+    let expected = vec!["bits-20.smt2: simplex proved 384; fm proved 402; both proved 384", "  stats: conflicts 19, theory conflicts 19, lemmas 41 (repeated 0), decisions 325, restarts 0, eliminations 18, pivots 20", "bits-sat.smt2: simplex refuted 69; fm refuted 72; both refuted 69", "  stats: conflicts 10, theory conflicts 2, lemmas 34 (repeated 0), decisions 26, restarts 0, eliminations 3, pivots 11"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -833,7 +881,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let files: Vec<(String, String)> = vec![(String::from("threes-10"), sv_smt_test_family(10, 3, 16, "unsat", "")), (String::from("branch-depth"), String::from("(set-logic QF_LIA)\n(set-info :status sat)\n(declare-fun x () Int)\n(declare-fun x6 () Int)\n(declare-fun x4 () Int)\n(assert (and (= 0 (+ x6 1 (* 2 x4))) (= 0 (+ (* x 51725) (* x6 241)))))\n(check-sat)\n")), (String::from("bounds"), String::from("(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(declare-const y Int)\n(assert (or (< x 0) (> x 10)))\n(assert (<= 0 x 10))\n(assert (= y (+ x 1)))\n(check-sat)\n"))];
     let out = sv_smt_test_lines(&files);
-    let expected = vec!["threes-10.smt2: simplex proved 23; fm proved 1; both proved 23", "  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1", "branch-depth.smt2: simplex refuted 2/lineality+pre:l2f4; fm refuted 2/lineality+pre:l2f4; both refuted 2/lineality+pre:l2f4", "  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1", "bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0", "  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1"];
+    let expected = vec!["threes-10.smt2: simplex proved 23; fm proved 1; both proved 23", "  stats: conflicts 0, theory conflicts 1, lemmas 1 (repeated 0), decisions 0, restarts 0, eliminations 1, pivots 11", "branch-depth.smt2: simplex refuted 2/lineality+pre:l2f4; fm refuted 2/lineality+pre:l2f4; both refuted 2/lineality+pre:l2f4", "  stats: conflicts 0, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1", "bounds.smt2: simplex proved 0/pre:l2f0; fm proved 0/pre:l2f0; both proved 0/pre:l2f0", "  stats: conflicts 1, theory conflicts 0, lemmas 0 (repeated 0), decisions 0, restarts 0, eliminations 1"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

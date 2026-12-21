@@ -567,10 +567,10 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     }
     let mut params = CxParams { rust_params: rust_params.copy_owned(), c_params: c_params.copy_owned(), checks: nikaia_std::block::Text::from(checks.to_string()), call_args: call_args.copy_owned() };
     let mut position: i64 = 0;
-    while position < entry.arg_names.len() as i64 {
+    while ((position) as usize) < entry.arg_names.len() {
         let param = unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) };
         let local = cx_escaped(param);
-        let ty = (&entry.arg_types[nikaia_std::index::at(position)]);
+        let ty = (&entry.arg_types[(position) as usize]);
         let taken = match cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, &format!("parameter `{}`", param))), &"cx_wrapper")) };
         cx_parameter(ctx, contracts, &key, position, param, &local, &taken, &mut params, &mut build.crossing);
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };

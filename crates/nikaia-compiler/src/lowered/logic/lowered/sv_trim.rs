@@ -224,6 +224,7 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
             return sv_trim_mark_ids(ids, need, made);
         },
         SvStep::XorGather(_, _, ids) => { return sv_trim_mark_ids(ids, need, made); },
+        SvStep::Substitute(_, _) => { return false; },
         SvStep::EufClause(lits) => { return sv_trim_mark_lits(lits, atom_need); },
         _ => { },
     }

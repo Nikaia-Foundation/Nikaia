@@ -215,6 +215,7 @@ impl<T: SvTh> SvTh for SvUf<T> {
     fn real_values(&self) -> collections::BTreeMap<String, SvRat> { sv_rat_values(&self.values) }
     fn shared(&self) -> Vec<u32> { self.inner.shared() }
     fn pivots(&self) -> i64 { self.inner.pivots() }
+    fn stop_after(&mut self, n: i64) { self.inner.stop_after(n); }
     fn overflows(&self) -> i64 { self.inner.overflows() }
     fn resumed(&self) -> i64 { self.inner.resumed() }
 }

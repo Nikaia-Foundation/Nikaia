@@ -1712,7 +1712,7 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", random, s, 100000)
 	let expected = [
 		"random 3-SAT, 150 variables, 600 clauses: sat",
-		"  work: decisions 256, propagations 6555, conflicts 211, learned 211, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 320, propagations 7421, conflicts 241, learned 241, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 		"  model: 600 of 600 clauses true",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -1723,14 +1723,14 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let made = sv_sat_of(six)
 	assert(made != null)
 	let mut small = made ?? return
-	small.reduce_first = 40
-	small.reduce_step = 20
+	small.reduce_first = 20
+	small.reduce_step = 10
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 892, propagations 3403, conflicts 215, learned 239, deleted 119, restarts 80, reductions 3, compactions 1, mode switches 0, stable restarts 0, rephases 0",
-		"  log: 439 steps, longest hint chain 24",
-		"  sv_check: accepted (439 steps)",
+		"  work: decisions 277, propagations 2405, conflicts 207, learned 230, deleted 148, restarts 5, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
+		"  log: 459 steps, longest hint chain 22",
+		"  sv_check: accepted (459 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1773,7 +1773,7 @@ test "a search stopped by its budget answers unknown" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
-		"  work: decisions 84, propagations 598, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

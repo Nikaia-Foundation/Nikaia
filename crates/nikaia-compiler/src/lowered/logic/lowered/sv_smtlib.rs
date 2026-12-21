@@ -577,7 +577,7 @@ impl SvSmtReader {
             if seen.contains(&at) { continue; }
             seen.insert(at);
             match self.arena.at(at) {
-            SolverTerm::Var(ref name) => { names.insert(nikaia_std::block::Text::from(name.to_string())); },
+                SolverTerm::Var(ref name) => { names.insert(nikaia_std::block::Text::from(name.to_string())); },
                 SolverTerm::Neg(a) => { stack.push(a); },
                 SolverTerm::Not(a) => { stack.push(a); },
                 SolverTerm::Quot(a, _) => { stack.push(a); },
@@ -590,21 +590,21 @@ impl SvSmtReader {
                 SolverTerm::Gt(a, b) => { sv_pushed_both(&mut stack, a, b); },
                 SolverTerm::Eq(a, b) => { sv_pushed_both(&mut stack, a, b); },
                 SolverTerm::Ne(a, b) => { sv_pushed_both(&mut stack, a, b); },
-            SolverTerm::And(ref parts) => {
+                SolverTerm::And(ref parts) => {
                     stack.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = *part;
+                        let part = *part;
                         stack.push(part);
-                }
-            },
-            SolverTerm::Or(ref parts) => {
+                    }
+                },
+                SolverTerm::Or(ref parts) => {
                     stack.reserve(parts.iter().size_hint().0); for part in parts.iter() {
-                    let part = *part;
+                        let part = *part;
                         stack.push(part);
-                }
-            },
-            _ => { },
+                    }
+                },
+                _ => { },
+            }
         }
-    }
     }
     pub(crate) fn definitions(&mut self, facts: &[i64]) -> Option<SvReadWhy> {
         let mut seen: collections::BTreeSet<i64> = collections::BTreeSet::new();

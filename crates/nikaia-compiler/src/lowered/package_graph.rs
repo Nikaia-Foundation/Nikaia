@@ -46,14 +46,14 @@ pub(crate) struct GraphScan {
 
 pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], library: &Ledger) -> BoundsGraph {
     let mut declared = GraphDeclared { lists: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), item_types: collections::BTreeMap::new(), owners: collections::BTreeMap::new(), params: collections::BTreeMap::new(), returns: collections::BTreeMap::new(), results: collections::BTreeSet::new(), twice: collections::BTreeSet::new() };
-    for file in 0..programs.len() as i64 { for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() { graph_declare(&item.node, "", *(&words[nikaia_std::index::at(file)]), &mut declared); } }
+    for file in 0..programs.len() as i64 { for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() { graph_declare(&item.node, "", *(&words[(file) as usize]), &mut declared); } }
     let mut scan = GraphScan { graph: BoundsGraph { places: vec![], fixed: vec![], programs: vec![], files: vec![], ports: vec![], readers: vec![], index: collections::BTreeMap::new() }, program: 0, at: 0, self_type: String::from(""), result: String::from(""), typed: collections::BTreeMap::new(), done: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
             match &item.node {
-                Item::Fn { .. } => { graph_function(item, "", file, *(&words[nikaia_std::index::at(file)]), &declared, library, &mut scan); },
+                Item::Fn { .. } => { graph_function(item, "", file, *(&words[(file) as usize]), &declared, library, &mut scan); },
                 Item::Impl { target, methods, .. } => {
-                    let owner = graph_last((*(&words[nikaia_std::index::at(file)])).resolve(target.name));
+                    let owner = graph_last((*(&words[(file) as usize])).resolve(target.name));
                     for method in methods.iter() { graph_function(method, &owner, file, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &declared, library, &mut scan); }
                 },
                 _ => { },

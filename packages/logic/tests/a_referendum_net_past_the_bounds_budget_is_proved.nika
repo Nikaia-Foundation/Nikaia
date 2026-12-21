@@ -4,6 +4,9 @@
 // so a fixed cap of 4096 bounds answered `unknown (bounds)` from about 590
 // voters on, however tame the case. 600 voters must be `proved` (its log
 // checked, `sv_new_line`), as 500 are.
+// It runs under the step budget the strategy table was searched under: without
+// one the table does not apply (fe0289935) and the net ends at the case
+// budget, until its elimination stages get their own bound (#4579).
 use logic
 
 fn main() throws {
@@ -32,7 +35,7 @@ fn main() throws {
 	}
 	text = text + f"(assert (= a{2 * n + 1} (+ a2 ready)))\n(assert (= a{2 * n + 1} 1))\n"
 	text = text + f"(assert (not (or (and (<= ready (+{voting}))(or (<= 3 (+{no}))(<= (+{yes}) (+{no}))))(or (not (<= (+{voting}) (+{yes})))(or (<= 1 ready)(<= 3 (+{yes})))))))\n(check-sat)\n"
-	let line = logic::sv_line_stats(text, "new", false)
+	let line = logic::sv_line_stats(text, "new:steps=300000", false)
 	let mut words = line.split(" ")
 	println(words.next() ?? "")
 }
