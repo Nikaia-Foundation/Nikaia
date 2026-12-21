@@ -1,0 +1,30 @@
+STARTED 12557
+BACKUP 47e13fdf and docs/briefs/sat-search pushed to drive-backup/sat-search
+SKIPPED #4435 waits for #4434
+SKIPPED #4437 waits for #4435
+SKIPPED #4436 waits for #4434
+SKIPPED #4438 waits for #4437
+SKIPPED #4439 waits for #4438, #4435
+SKIPPED #4440 waits for #4436, #4439
+QUEUED #4434 sat-search
+QUEUED-FLAG +#4434
+MERGE skipped before the next issue: develop red at 96d83623
+BINS 47e13fdfc0bb made
+builder done 9aca16de report /home/user/nikaia/docs/briefs/sat-search/issue-4434.md.report.md cost 3.7048568000000004 turns 12
+FOUND issue-4434: Found: Tuning (no decision yet): the length of the later modes is my own choice, round^2 times the ticks of the first focused mode, not take...
+FOUND issue-4434: Found: Regression on one file: `compare --sat --timeout 60 --files target/satcomp/crafted-cec/0876c518e5653369e20fb1ee0bb8db40.cnf` answers ...
+FOUND issue-4434: Found: Rephasing has no local walk (kissat's W) in this run: the cycle is O I B F B, with no figure yet on whether a walk would help. Probe:...
+FILED #4470 issue-4434
+FILED #4471 issue-4434
+FILED #4472 issue-4434
+BACKUP 9aca16de and docs/briefs/sat-search pushed to drive-backup/sat-search
+BACKUP 9aca16de and docs/briefs/sat-search pushed to drive-backup/sat-search
+QUEUED #4436 sat-search
+WATCH the driver 12557 runs: watched
+CLEANUP after the ledgers freed 1314 MB, 53137 MB free: target/ledger-target/fast/incremental 1464 MB, 0 stale sandboxes
+MERGE timing build 52s, round 1 build 1s, lower-std 225s, round 2 build 89s, lower-std 208s, badges 1s, ledgers 232s, total 809s
+MERGE 94d4aaec regenerated crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/fix.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_dimacs.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_sat.rs crates/nikaia-compiler/src/nikaia.proofs benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.proofs packages/logic/rod/nikaia.contracts packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 94d4aaec pulled 1 commits
+BINS 94d4aaecbc9e made
+builder done ff1d9e90 report /home/user/nikaia/docs/briefs/sat-search/issue-4436.md.report.md cost 3.567716800000001 turns 12
+COMMENT #4074 issue-4436
