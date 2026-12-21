@@ -995,3 +995,41 @@ A first try keyed the maps by a `Vec[u32]` of the sorted atoms or literals
 (`HashMap[Vec[u32], u32]`): 7.7 M, 269.7 M and 15.1 M. On
 hardware-verification 12,279 groups survive the count and gather no XOR, and
 the 344 k key lists allocated and freed then took most of it.
+
+### 7.5 The search's two modes (#4434)
+
+Measured 2026-12-21, ours only (kissat
+and CaDiCaL not on the path, so their columns above stand), the same 128
+files, limit and three at once: `develop` 47e13fdfc, the row the modes start
+from (14 solved; commits after 731a2548 had raised it from 11), against
+eacf3a6f9, which adds the focused mode (restarts on glue), the stable mode
+(Luby restarts in units of 1024 conflicts, target phases) and rephasing in
+it, with kissat's defaults. No wrong answer in either run: every unsat's log
+replayed by `sv_check`, every sat's model evaluated.
+
+| run | solved | wrong | PAR-2 | peak MiB (median of files) |
+| :--- | ---: | ---: | ---: | ---: |
+| 731a2548 (the table above) | 11 | 0 | 110.7 s | 1974 (542) |
+| 47e13fdfc, one mode | 14 | 0 | 108.8 s | 2699 (502) |
+| eacf3a6f9, two modes | **25** | 0 | 100.5 s | 2464 (470) |
+
+The families that moved (solved, PAR-2; 47e13fdfc, then eacf3a6f9):
+
+| family | files | one mode | two modes |
+| :--- | ---: | ---: | ---: |
+| cryptography-simon | 2 | 0, 120.0 s | 2, 5.9 s |
+| polynomial-multiplication | 2 | 0, 120.0 s | 2, 7.6 s |
+| purdom-instances | 2 | 0, 120.0 s | 2, 35.6 s |
+| multiplier-verification | 2 | 1, 60.3 s | 2, 29.7 s |
+| ktf | 1 | 0, 120.0 s | 1, 15.9 s |
+| random-modularity | 1 | 0, 120.0 s | 1, 21.9 s |
+| erdos-discrepancy | 1 | 0, 120.0 s | 1, 58.3 s |
+| influence-maximization | 2 | 0, 120.0 s | 1, 78.4 s |
+| set-covering | 2 | 0, 120.0 s | 1, 81.5 s |
+| crafted-cec | 2 | 1, 78.4 s | 0, 120.0 s |
+
+Twelve files gained, one lost. PAR-2 is wall time, one run per file: two
+gained files end near the limit (erdos-discrepancy 58 s, the second
+multiplier-verification 59 s) and may go either way on another run; the
+other ten are solved in 1 to 43 s. The lost crafted-cec file took 37 s with
+one mode, far from the limit: likely a real loss of the new search.

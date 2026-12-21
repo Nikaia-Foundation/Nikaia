@@ -980,6 +980,10 @@ own driver run:
   preprocessing, against kissat (#4432, #4433); search heuristics and
   inprocessing are the sat-search lane's (#4074), a shared layout change is
   agreed with it first.
+* **SAT search lane, `docs/briefs/sat-search/`** (solver lane, 2026-12-20):
+  the issues labelled `sat-search`: the search of the SAT core (#4074):
+  modes and phases, minimisation, inprocessing in `sv_inproc.nika`,
+  chronological backtracking; propagation and the arena stay sat-core's.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose

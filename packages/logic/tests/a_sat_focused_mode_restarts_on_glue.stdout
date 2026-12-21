@@ -1,0 +1,6 @@
+pigeonhole 7-into-6: unsat
+stats: decisions 3338, propagations 13347, conflicts 710, restarts 223, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 871
+random 3-SAT 100/426 seed 2: unsat
+stats: decisions 1112, propagations 12784, conflicts 524, restarts 68, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 992
+random 3-SAT 100/426 seed 5: sat
+stats: decisions 237, propagations 3764, conflicts 153, restarts 4, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 579

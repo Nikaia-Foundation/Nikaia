@@ -97,7 +97,7 @@ pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: 
     if stats {
         let a = s.stats;
         let g = s.gauss.stats;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.steps.len() as i64)));
     }
     out
 }
