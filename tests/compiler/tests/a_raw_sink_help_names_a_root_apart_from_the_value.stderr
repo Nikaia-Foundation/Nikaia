@@ -1,0 +1,20 @@
+warning[NK1308]: `root` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+   --> tests/a_raw_sink_help_names_a_root_apart_from_the_value.nika:10:5
+    |
+ 10 |     process::run("ls", [root])
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `root` is a parameter of the `pub` function `list_root`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Check it where it arrives: `if !process::is_operand(root) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + root` or as the path of a root it is joined under (`base.join(root).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `root` reaches the arguments of `process::run`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_raw_sink_help_names_a_root_apart_from_the_value.nika:14:5
+    |
+ 14 |     process::run("ls", root)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `root` is a parameter of the `pub` function `list_all`: a caller the compiler cannot see chooses the value, so nothing here says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `root` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`base.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.

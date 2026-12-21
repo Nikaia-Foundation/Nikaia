@@ -3,10 +3,13 @@
 //     nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT
 //
 // REPORT is `<brief>.report.md` with `Files:` (paths, space-separated) and
-// `Commit:` (subject), plus `Changelog:`, and optionally `Body:` (one paragraph after the subject), `Fixes: #N[, #M]` or
-// `Part: #N`. Refuses when a listed file is unchanged. Adds exactly the listed
+// `Commit:` (subject), plus `Changelog:`, and optionally `Body:` (one paragraph after the subject) and any
+// number of `Fixes: #N[, #M]` and `Part: #N` lines (#3646). REPORT lies below
+// the working directory or below the temporary directory (`$TMPDIR`, else
+// `/tmp`, where a session's scratchpad is); a path elsewhere is refused with
+// that rule. Refuses when a listed file is unchanged. Adds exactly the listed
 // files, commits with the subject,
-// `Changelog:`, `Fixes #N` / `Part of #N` and the lines under `Attribution:` at
+// `Changelog:`, a `Fixes #N` / `Part of #N` line per report line and the lines under `Attribution:` at
 // the end of the report (the agent's own trailer lines),
 // and leaves the commit local: it writes `Pushed: local <sha>` into the report
 // and prints `committed <sha8> local` (owner, 2026-10-31: the driver runs the
@@ -75,6 +78,7 @@
 // merge commit with the private index's tree, which drops the merged side.
 
 use std::cli
+use std::env
 use std::fs
 use std::hash
 use std::process
@@ -111,13 +115,16 @@ fn commit_message(report: String) -> String throws {
     if body != "" && body != "none" { msg = msg + f"\n\n{body}" }
     let changelog = commit_field(report, "Changelog:")
     if changelog != "" && changelog != "none" { msg = msg + f"\n\nChangelog: {changelog}" }
-    let fixes = commit_field(report, "Fixes:")
-    let part = commit_field(report, "Part:")
-    if fixes != "" {
-        msg = msg + f"\n\nFixes {fixes}"
-    } else if part != "" {
-        msg = msg + f"\n\nPart of {part}"
+    // Every `Fixes:` and `Part:` line, in the report's order, one line each
+    // (#3646: a commit can finish one issue and be part of another).
+    let mut refs: Vec[String] = []
+    for line in report.split("\n") {
+        let fixes = (line.strip_prefix("Fixes:") ?? "").trim()
+        let part = (line.strip_prefix("Part:") ?? "").trim()
+        if fixes != "" && fixes != "none" { refs.push(f"Fixes {fixes}") }
+        if part != "" && part != "none" { refs.push(f"Part of {part}") }
     }
+    if refs.len() > 0 { msg = msg + "\n\n" + refs.join("\n") }
     let who = commit_attribution(report)
     if who != "" { msg = msg + f"\n\n{who}" }
     return msg
@@ -307,15 +314,15 @@ fn commit_lowered(private: String, listed: Vec[String]) -> String throws {
     return ""
 }
 
-fn commit_put_pushed(path: String, text: String, sha: String) throws {
-    commit_put_field(path, text, "Pushed:", sha)
+fn commit_put_pushed(root: ref fs::Root, path: String, text: String, sha: String) throws {
+    commit_put_field(root, path, text, "Pushed:", sha)
 }
 
 // Writes `KEY VALUE` into the report at PATH (text TEXT): in place of its
 // `KEY` line, else after its last line.
 // A new field goes right before `Attribution:`, which stays the report's last
 // field with only its trailer lines below it (#2173).
-fn commit_put_field(path: String, text: String, key: String, value: String) throws {
+fn commit_put_field(root: ref fs::Root, path: String, text: String, key: String, value: String) throws {
     let mut out: Vec[String] = []
     let mut done = false
     for line in text.trim_end().split("\n") {
@@ -332,7 +339,7 @@ fn commit_put_field(path: String, text: String, key: String, value: String) thro
         }
     }
     if !done { out.push(f"{key} {value}") }
-    fs::write(path, fs::Root::Dir("."), out.join("\n") + "\n")
+    fs::write(path, root, out.join("\n") + "\n")
 }
 
 // The digest of the listed files as they are (#1918): each `Files:` path
@@ -392,6 +399,28 @@ fn commit_merging() -> String throws {
     return ""
 }
 
+// Where a report may lie (#3646): below the working directory (the
+// repository, `docs/briefs/`), or below the system's temporary directory
+// (`$TMPDIR`, else `/tmp`), where a session's scratchpad is. Each root is
+// checked at the call (ADR-108 D3), so a path that leaves it is refused.
+fn commit_tmp() -> String {
+    let tmp = env::var("TMPDIR") ?? ""
+    if tmp == "" { return "/tmp" }
+    return tmp.trim_end_matches("/").clone()
+}
+
+fn commit_where_reports() -> String {
+    return f"a REPORT lies below the working directory (docs/briefs/...) or below the temporary directory {commit_tmp()} (a session's scratchpad)"
+}
+
+// The root REPORT is read and written under: the temporary directory for a
+// path that starts with it, else the working directory.
+fn commit_report_root(path: String) -> fs::Root {
+    let tmp = commit_tmp()
+    if path.starts_with(f"{tmp}/") { return fs::Root::Dir(tmp) }
+    return fs::Root::Dir(".")
+}
+
 fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
@@ -409,9 +438,15 @@ fn main() throws {
     }
     if path == "" {
         println("usage: nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT")
+        println(commit_where_reports())
         process::exit(2)
     }
-    let report = fs::read_to_string(path, fs::Root::Dir("."))
+    let place = commit_report_root(path)
+    let report = fs::read_to_string(path, place) catch {
+        println(f"REFUSED: cannot read the report {path}: {error.message()}")
+        println(commit_where_reports())
+        process::exit(1)
+    }
     let mut files: Vec[String] = []
     // A listed path reaches git as an argument, so one that reads as an
     // option is refused (ADR-raw-sinks-1 D18).
@@ -443,7 +478,7 @@ fn main() throws {
         process::exit(1)
     }
     if earlier != "" {
-        if !dry { commit_put_pushed(path, report, f"local {earlier}") }
+        if !dry { commit_put_pushed(place, path, report, f"local {earlier}") }
         println(f"already committed {commit_git(["rev-parse", "--short=8", earlier.clone()])} local")
         return
     }
@@ -464,7 +499,7 @@ fn main() throws {
             println("hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):")
             for h in hunks { println(h) }
         }
-        commit_put_field(path, report, "Reviewed:", reviewed)
+        commit_put_field(place, path, report, "Reviewed:", reviewed)
         if files.len() > 0 { println(f"git add {files.join(" ")}") }
         if partial.len() > 0 { println(f"staged hunks of {partial.join(" ")}") }
         if others.len() > 0 { println(f"left staged, not committed: {others.join(" ")}") }
@@ -530,12 +565,12 @@ fn main() throws {
     let sha = commit_git(["rev-parse", "HEAD"])
     let short = commit_git(["rev-parse", "--short=8", "HEAD"])
     if !push {
-        commit_put_pushed(path, report, f"local {sha}")
+        commit_put_pushed(place, path, report, f"local {sha}")
         println(f"committed {short} local")
         return
     }
     let pushed = process::command("git", ["push", "origin", "HEAD:develop"]).run().ok
-    commit_put_pushed(path, report, if pushed { sha.clone() } else { "rejected" })
+    commit_put_pushed(place, path, report, if pushed { sha.clone() } else { "rejected" })
     if !pushed { println(f"PUSH REJECTED {sha}") }
     println(f"committed {short} {if pushed { "pushed" } else { "rejected" }}")
 }
