@@ -1,0 +1,13 @@
+1. **Most turns:** proving that the Kani crate compiles. I tried two paths that showed nothing. A hand `block_on(__nikaia_main())` harness over the whole generated crate crashes kani-compiler (intrinsics.rs:243, the I32 assertion) with the old binary and the new one. `tools/kani.nika` on a program reports 0 harnesses, so it proves nothing. Only a standalone crate with the generated chain block pasted in settled it.
+2. **Looked up:** how a chain over a stream is spelled (`over` values 0/1/2, `streamed`, the `__NikaiaChain` generics), and that the stream's type is an unnameable local struct with only its own `next`. That second point forced the boxed-future pull, and the brief could have said it in one sentence.
+3. **Checks:** `lower-std` cycle and fixpoint, the two new tests with `--both-settings`, a fails-before run on the old binary, clippy, fmt, staged pre-push, commit dry run, and the standalone old/new `cargo kani` comparison (the useful one). Wasted: the whole-crate Kani harness, the `tools/kani.nika` run, and a full CBMC run that was stopped at its time limit (codegen alone was enough).
+4. **One change:** a Kani brief that asks "compiles under kani-compiler" should say how to show it: paste the generated block into a standalone crate, then run `cargo kani --only-codegen`.
+5. **Issue gaps:**
+   - `broke I5`: the *Done when* asks for a `nikaia test --kani` crate that compiles under Kani, but that program has no harness reaching the chain, so the check passes in every case.
+   - `knowledge: Lowering | the stream type of an io::lines chain is an unnameable local struct with only its own async next, so generated code can only reach next through a closure`.
+6. Facts:
+   - `Fact: Core | under kani-compiler 0.68, a block_on(__nikaia_main()) harness over a whole nikaia crate crashes at intrinsics.rs:243 (I32 assertion) whatever the change; check one construct in a standalone crate instead`
+   - `Fact: Core | tools/kani.nika on a test program without #[kani::proof] reports "proved: 0 harnesses", which shows nothing`
+7. Topic facts:
+   - `Fact: Kani mode | emit_stream_state in crates/nikaia-compiler/src/emit_core_calls.nika (about 7035-7420) writes the stream chains; pulls_kept (self.kani != null && !streamed && over != 1) picks the __nikaia_pull spelling (2026-12-21, 30d37d28)`
+   - `Fact: Kani mode | standalone check, 2026-12-21 at 30d37d28: cargo kani on a crate with the generated chain gives FIXME(async_closures) for the old async closure puller; the new P0 pull compiles through codegen to CBMC, and the full CBMC run went past 20 min, so use --only-codegen`
