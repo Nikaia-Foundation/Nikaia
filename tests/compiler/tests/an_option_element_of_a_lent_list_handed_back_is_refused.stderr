@@ -1,0 +1,17 @@
+error[NK1131]: You can't give away `v[…]` here: `v` is only borrowed.
+  --> tests/an_option_element_of_a_lent_list_handed_back_is_refused.nika:5:2
+   |
+ 5 | 	return v[0]
+   |  ^^^^^^^^^^^
+   |
+   = note: `v` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `v[…]` is a `String?`. Giving it away would take a piece out of something this function doesn't own.
+   = help: Write `v[…].clone()` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.
+error[NK1131]: You can't give away `v[…]` here: `v` is only borrowed.
+  --> tests/an_option_element_of_a_lent_list_handed_back_is_refused.nika:9:30
+   |
+ 9 | 	return if b { null } else { v[1] }
+   |                              ^^^^
+   |
+   = note: `v` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `v[…]` is a `String?`. Giving it away would take a piece out of something this function doesn't own.
+   = help: Write `v[…].clone()` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.
+2 type errors
