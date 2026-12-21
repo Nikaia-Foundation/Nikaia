@@ -1,0 +1,13 @@
+1. **Most time:** waiting on the two build and `lower-std` cycles (about 10 minutes each) and the three callgrind builds of fannkuch. Working out where the report's reason for a checked site comes from also took turns. The reasons are computed syntactically in `bounds_reasons.nika`, and the Rust adapter builds `BoundsReportFacts`, so a rule with its own reason must also be syntactic, or it needs Rust plumbing.
+2. **Looked up:** how `proven.indices` leaves the walk (`bounds_aggressive` → `bounds_rounds_settled`); how the report keys a site (`node_key(base)`) and where it gets the reason (`blocked_index`); how `Type` writes `Array[T, N]` (`generics[1].count`); game.nika's manifest; and the `.bounds` file format. The 4342 and 4349 reports supplied the build recipe and the figures.
+3. **Checks:** `$NIKAIA_OLD lower-std` (it caught the `.to_string()` NK1301 refusals), the build cycle plus the fixpoint check, `check --bounds --search-unproved`, `test --known`, `--both-settings`, the fails-before run, clippy, pre-push, and four callgrind counts. Wasted: the HEAD count at x86-64-v3, since the HEAD commit message already gave 69.6.
+4. **One change:** a decision on a performance issue should name the existing measured form to build (here "keep flip[i]'s check as written, 170.2"). I spent no turns on it, but the preferred form, a real `break` exit, had already been measured as not unrolling in #4349's report.
+5. **What the issue lacked:**
+   - `wrong I7`: the decision's preferred form, the bound kept as a real loop exit, cannot give the unroll; #4349 measured `if i >= 16 { break }` at 793.3M.
+   - `knowledge: Ledger and bounds proofs | A bounds-report reason is computed syntactically in bounds_reasons.nika from the AST, and BoundsReportFacts is built in Rust (crates/nikaia/src/bounds_report.rs), so a new walk rule with its own reason needs a predicate the report can recompute.`
+6. **Traps:**
+   - Fact: Ledger and bounds proofs | `nikaia test --bless` does not write a `NAME.bounds`; write it from `check --bounds tests/NAME.nika` without the " - proven checks: …" suffix.
+   - Fact: Core | `words.resolve(x).to_string()` is NK1301 in a compiler `.nika`; use `.clone()` for an owned `String`.
+7. **Next builder in this area:**
+   - Fact: Ledger and bounds proofs | `loop_exit_checks` (bounds_reasons.nika), applied in `bounds_aggressive` (bounds_walk.nika), keeps the first `xs[a]` of a fixed `Array` in `while a < b` with `a` rising and `b` falling (ADR-prover-checks-v2 D11, #4355).
+   - Fact: Benchmarks Game | fannkuch_bytes x86-64, n 10, 2026-12-20: HEAD 9566ac047 658,807,070 Ir (181.5); ba07f1d8 617,734,105 (170.2); x86-64-v3 252,524,649 → 252,524,715 (69.6).
