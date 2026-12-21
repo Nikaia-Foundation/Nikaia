@@ -1,0 +1,36 @@
+// A blocking call lets the waiting group's tasks run (ADR-blocking-calls-v1
+// D1, #4483): while `main` sits 300 ms in a C call, the task of `main`'s own
+// group whose 10 ms sleep ended runs on the stand-in, which `main` lends its
+// line to with its queue, so `tick` prints before `slept`. The second task
+// borrows a local of `main`, which `main` reads after the call. Run as a
+// child with `nikaia run` at `user-pool = 1` and at `user-pool = 2` in the
+// runtime config named by `NIKAIA_RUNTIME_CONFIG` (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("one.toml", tmp, "user-pool = 1\n")
+	fs::write("two.toml", tmp, "user-pool = 2\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::time\n\nextern {\n\tfn usleep(us: u32) -> i32\n}\n\nfn tick() -> i64 throws {\n\ttime::sleep(10.millis())\n\tprintln(\"tick\")\n\treturn 1\n}\n\nfn seen(names: ref Vec[String]) -> i64 throws {\n\ttime::sleep(10.millis())\n\tprintln(f\"task saw {names.len()}\")\n\treturn names.len()\n}\n\nfn main() throws {\n\tlet t = async tick()\n\tunsafe {\n\t\tusleep(300000)\n\t}\n\tprintln(\"slept\")\n\tprintln(f\"joined {t}\")\n\tlet names = [\"a\", \"b\"]\n\tlet u = async seen(names)\n\tunsafe {\n\t\tusleep(300000)\n\t}\n\tprintln(f\"main saw {names.len()}\")\n\tprintln(f\"joined {u}\")\n}\n",
+	)
+	for pool in ["one", "two"] {
+		let out = process::run(
+			toolchain(),
+			["run", "child.nika"]; dir: tmp.path().to_text(),
+			env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml")],
+		)
+		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim().replace("\n", " ")}")
+		if out.code != 0 { eprintln(out.stderr) }
+	}
+}

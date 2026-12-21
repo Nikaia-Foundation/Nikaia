@@ -865,8 +865,16 @@ Every program may use more than one core: there is one build, and `user-pool` in
 
 ### 11.1. Implicit Pausing and the Scheduler
 The syntax is identical at every number of workers. A function definition carries no `async` keyword.
-* **At one worker:** functions yield on I/O events, cooperatively, on the program's own thread; no worker thread starts.
+* **At one worker:** functions yield on I/O events, cooperatively, on the program's own thread; no worker thread starts for the user's tasks. A stand-in thread (below) may start while a call blocks.
 * **At more than one:** the runtime runs tasks on a pool of worker threads; `user-pool` in the runtime configuration sets their number, and the pool starts at the first spawn that needs it.
+
+**A call that blocks its thread stays a direct call.** A call into the operating system or into C that waits (a file call, a call through `extern`) holds its thread until it returns; it is not a suspension point. While it blocks, the runtime may hand the thread's other ready tasks to a **stand-in thread**, which runs them until the blocked call returns and hands them back at their next suspension point. The rules:
+* At most one thread runs a thread's tasks at a time. The handover happens only at a suspension point or where a blocking call starts, never in the middle of other code.
+* A thread that has a door open (12.2) is never stood in for, and neither is a task driven by a stepper (12.7).
+* A task that called a `thread_bound` foreign function (Part III 15.1) stays on its thread; while that thread blocks, it waits.
+* When the runtime looks, how long a call must block before a stand-in takes over, and whether the stand-in thread is kept for later, belong to the runtime and are not part of the language.
+
+On a target without threads (Part III 17.2), a call that would block is a suspension point instead; the contract says which calls that are on which target (Part III 13.5).
 
 User code is written in direct style: nothing marks where it pauses. The compiler places the suspension points. `await` is not a word of the language, and `async` never marks a function: it starts a task (Part I 8.1.2).
 

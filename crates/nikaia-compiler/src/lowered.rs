@@ -353,6 +353,28 @@ mod cexport_python_lowered {
 pub use cexport_python_lowered::*;
 
 #[allow(unsafe_code)]
+mod cexport_wasm_js_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/cexport_wasm_js.rs");
+}
+#[allow(unused_imports)]
+pub use cexport_wasm_js_lowered::*;
+
+#[allow(unsafe_code)]
+mod cexport_wasm_js_text_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/cexport_wasm_js_text.rs");
+}
+#[allow(unused_imports)]
+pub use cexport_wasm_js_text_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_access_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2454,17 +2476,6 @@ mod order_lowered {
 pub use order_lowered::*;
 
 #[allow(unsafe_code)]
-mod package_graph_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
-    include!("lowered/package_graph.rs");
-}
-#[allow(unused_imports)]
-pub use package_graph_lowered::*;
-
-#[allow(unsafe_code)]
 mod package_plan_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3231,7 +3242,7 @@ pub mod bounds_body {
 }
 pub mod bounds_derived {
     #[allow(unused_imports)]
-    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, bounds_offered, derived_standing, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
+    pub use super::{DerivedClaim, DerivedFunction, DerivedGrowth, Derived, bounds_offered, derived_taken, derived_waves, derived_asks, derived_floored_params, DerivedCount, DerivedCounted};
 }
 pub mod bounds_frame {
     #[allow(unused_imports)]
@@ -3247,7 +3258,7 @@ pub mod bounds_matched {
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bp_comptimes_read};
+    pub use super::{WALK_VERSION, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bp_comptimes_read};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -3308,6 +3319,11 @@ pub mod cexport_python {
     #[allow(unused_imports)]
     pub use super::{CxPython};
 }
+pub mod cexport_wasm_js {
+    #[allow(unused_imports)]
+    pub use super::{CxJsBack, CxWasmJs};
+}
+pub mod cexport_wasm_js_text {}
 pub mod check_access {
     #[allow(unused_imports)]
     pub use super::{check_access_inside_std, check_access_in_own_tests};
@@ -3533,7 +3549,7 @@ pub mod check_words {
 pub mod claim_names {}
 pub mod cli_commands {
     #[allow(unused_imports)]
-    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal};
+    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
 }
 pub mod comptime_bundle {
     #[allow(unused_imports)]
@@ -3594,7 +3610,7 @@ pub mod dump {
 pub mod emit_below {}
 pub mod emit_build {
     #[allow(unused_imports)]
-    pub use super::{ReentrancyCheck, TaskView, emit_build_parallelism, Target, BoundsChecks, OverflowChecks};
+    pub use super::{ReentrancyCheck, TaskView, emit_build_parallelism, Target, target_levels, BoundsChecks, OverflowChecks};
 }
 pub mod emit_calls {}
 pub mod emit_contracts {
@@ -3764,7 +3780,7 @@ pub mod keeps {
 pub mod leaves {}
 pub mod ledger {
     #[allow(unused_imports)]
-    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell};
+    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, ledger_paused_on, ledger_pauses_on_any, ledger_level_without_pause, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell};
 }
 pub mod ledger_defaults {
     #[allow(unused_imports)]
@@ -3838,13 +3854,9 @@ pub mod order {
     #[allow(unused_imports)]
     pub use super::{Operation, Accounted, Verdict, verdict, verdict_beside, meeting_status, race_level, streams_in_any_order, group_verdict, group_of, named_by_binding, bound_owner, accounted, OneCall, task_report, par_report, ParSite, ParPause, par_sites, par_sites_checked};
 }
-pub mod package_graph {
-    #[allow(unused_imports)]
-    pub use super::{BoundsGraph, GraphPort, bounds_graph, bounds_graph_trace};
-}
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_package_plan, bounds_package_handed, bounds_package_taken};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4178,4 +4190,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0121cc5ee98bb1fb872272e33fac9e63eca4c0ac24c1feb33ca3b3b53c5f9250";
+pub const LOWERED_DIGEST: &str = "cff12ea1eced5f1dc7a0e1b76a38d553b7f4ee6b89c1feb6c182e5954ae69706";

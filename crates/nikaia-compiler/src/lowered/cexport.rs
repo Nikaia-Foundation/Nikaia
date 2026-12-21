@@ -10,6 +10,8 @@ pub struct CxExported {
     pub python: String,
     pub node: String,
     pub java: String,
+    pub js: String,
+    pub dts: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -21,6 +23,7 @@ pub struct CxCtx {
     pub prefix: String,
     pub upper: String,
     pub user_code: String,
+    pub module: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,6 +36,7 @@ pub struct CxBuild {
     pub python: CxPython,
     pub node: CxNode,
     pub java: CxJava,
+    pub wasm_js: CxWasmJs,
 }
 
 pub(crate) fn cx_sum_name(members: &[String]) -> String {
@@ -180,14 +184,14 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
             { use ::core::fmt::Write as _; let _ = constants.write_fmt(format_args!("#define {}_E_{} {} /* {}{} */\n", upper, code.constant, code.number, what, errno)); };
         }
     }
-    let ctx = CxCtx { plains: plains.copy_owned(), handles: handles.copy_owned(), records: records.copy_owned(), codes: codes.copy_owned(), prefix: nikaia_std::block::Text::from(prefix.to_string()), upper: nikaia_std::block::Text::from(upper.to_string()), user_code: nikaia_std::block::Text::from(user_code.to_string()) };
+    let ctx = CxCtx { plains: plains.copy_owned(), handles: handles.copy_owned(), records: records.copy_owned(), codes, prefix: nikaia_std::block::Text::from(prefix.to_string()), upper: nikaia_std::block::Text::from(upper.to_string()), user_code, module };
     let mut symbols: collections::BTreeSet<String> = collections::BTreeSet::new();
     for own in ["last_error", "init", "shutdown", "set_allocator", "alloc_fn", "free_fn"] { symbols.insert(format!("{}_{}", prefix, own)); }
     if module {
         symbols.insert(format!("{}_alloc", prefix));
         symbols.insert(format!("{}_free", prefix));
     }
-    let mut build = CxBuild { rust, declarations: String::from(""), crossing, symbols, any_pause: false, python: CxPython::empty(), node: CxNode::empty(), java: CxJava::empty() };
+    let mut build = CxBuild { rust, declarations: String::from(""), crossing, symbols, any_pause: false, python: CxPython::empty(), node: CxNode::empty(), java: CxJava::empty(), wasm_js: CxWasmJs::empty() };
     let mut at: i64 = 0;
     while at < handles.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
@@ -203,6 +207,11 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     if build.any_pause {
         for own in ["cancel", "op_free"] { cx_claim(&mut build.symbols, &format!("{}_{}", prefix, own), own)?; }
         build.rust.push_str(&cx_ticket(prefix));
+        if module {
+            cx_claim(&mut build.symbols, &format!("{}_wake", prefix), "wake")?;
+            cx_claim(&mut build.symbols, &format!("{}_io_done", prefix), "io_done")?;
+            build.rust.push_str(&cx_hosted(prefix));
+        }
         build.declarations.push_str(&format!("\n/* An _async call's ticket: cancel it at its next pause point, free it after done (ADR-284 D19). */\nint {}_cancel({}_op *op);\nint {}_op_free({}_op *op);\n", prefix, prefix, prefix, prefix));
     }
     let mut types: String = String::from("");
@@ -210,7 +219,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     at = 0;
     while at < handles.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
-            let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name.to_string());
+            let name = &unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name;
             { use ::core::fmt::Write as _; let _ = types.write_fmt(format_args!("typedef struct {}_{} {}_{};\n\n", prefix, name, prefix, name)); };
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -236,8 +245,17 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let python = build.python.module(package, prefix, &ctx, &held, build.any_pause);
     let node = build.node.module(package, prefix, &ctx, &held);
     let java = build.java.module(package, prefix, &ctx, &held);
+    let mut js: String = String::from("");
+    let mut dts: String = String::from("");
+    if module {
+        let (made_js, made_dts) = build.wasm_js.module(package, prefix, &ctx, &held);
+        js = made_js;
+        dts = made_dts;
+        let backs = build.wasm_js.rust();
+        build.rust.push_str(&backs);
+    }
     if build.declarations.is_empty() { return Ok(None); }
-    Ok(Some(CxExported { rust: build.rust, header, python, node, java }))
+    Ok(Some(CxExported { rust: build.rust, header, python, node, java, js, dts }))
 }
 
 #[inline(always)]
@@ -363,11 +381,15 @@ pub(crate) fn cx_module_buffers(prefix: &str) -> String { format!("\n/// A buffe
 pub(crate) fn cx_library_functions(prefix: &str, user_code: &str, module: bool) -> String {
     let mut out: String = format!("\n/// This thread's last failure, with its site, into the caller's buffer (ADR-284 D7).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_last_error(out: *mut u8, cap: usize, written: *mut usize) -> std::ffi::c_int {{\n    __NIKAIA_LAST_ERROR.with(|last| {{\n        // SAFETY: the C caller hands `cap` bytes at `out` and a place for the length, or NULL (ADR-284 D6).\n        unsafe {{ nikaia_std::c_boundary::hand_back(last.borrow().as_bytes(), out, cap, written) }}\n    }})\n}}\n", prefix);
     if module { out.push_str(&cx_module_buffers(prefix)); } else { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n/// Hands what the library holds to the caller's allocator: before `init` and\n/// before any other call, or it is `E_ARGUMENT` (ADR-284 D6, D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_set_allocator(alloc: Option<nikaia_std::c_boundary::Alloc>, free: Option<nikaia_std::c_boundary::Free>, ctx: *mut std::ffi::c_void) -> std::ffi::c_int {{\n    __NIKAIA_HEAP.set(alloc, free, ctx)\n}}\n", prefix)); }; }
-    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n", prefix, user_code, prefix, user_code)); };
+    let mut reported: &'static str = "";
+    if module { reported = "    nikaia_std::abort::report_to_the_caller(__NIKAIA_PLACES, __nikaia_failed);\n"; }
+    { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n/// Starts the library, and starts it again after `shutdown`, which is what\n/// clears a panic's poison (ADR-284 D8, D10). Idempotent, from any thread.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_init() -> std::ffi::c_int {{\n    __NIKAIA_HEAP.settle();\n{}    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{});\n    if __NIKAIA_STOPPED.load(std::sync::atomic::Ordering::SeqCst) {{\n        __NIKAIA_POISONED.store(false, std::sync::atomic::Ordering::SeqCst);\n        __NIKAIA_STOPPED.store(false, std::sync::atomic::Ordering::SeqCst);\n    }}\n    0\n}}\n\n/// Stops the library: every call after it is `E_NOT_RUNNING` until `init`. What is\n/// still running is drained within `cleanup-deadline`, and what is left is `E_CLEANUP`\n/// - the process goes on (ADR-284 D10).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_shutdown() -> std::ffi::c_int {{\n    __NIKAIA_STOPPED.store(true, std::sync::atomic::Ordering::SeqCst);\n    let left = nikaia_std::rt::start(nikaia_std::rt::UserCode::{}).drain();\n    if left > 0 {{\n        __nikaia_failed(format!(\"{{left}} cleanups did not finish within the cleanup deadline\"));\n        return -6;\n    }}\n    0\n}}\n", prefix, reported, user_code, prefix, user_code)); };
     out
 }
 
 pub(crate) fn cx_ticket(prefix: &str) -> String { format!("\n/// An `_async` call's ticket (ADR-284 D19).\n#[derive(Default)]\npub struct __NikaiaTicket {{\n    cancelled: std::sync::atomic::AtomicBool,\n    done: std::sync::atomic::AtomicBool,\n    waker: std::sync::Mutex<Option<std::task::Waker>>,\n}}\n\nimpl __NikaiaTicket {{\n    fn cancel(&self) {{\n        self.cancelled.store(true, std::sync::atomic::Ordering::SeqCst);\n        let waker = self.waker.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();\n        if let Some(waker) = waker {{\n            waker.wake();\n        }}\n    }}\n}}\n\nstd::thread_local! {{\n    /// The ticket of the `_async` call this library thread runs.\n    static __NIKAIA_TICKET: std::cell::RefCell<Option<std::sync::Arc<__NikaiaTicket>>> = const {{ std::cell::RefCell::new(None) }};\n}}\n\n/// `work`, or `None` once its ticket is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable<T>(work: impl std::future::Future<Output = T>) -> Option<T> {{\n    let ticket = __NIKAIA_TICKET.with(|current| current.borrow().clone());\n    let mut work = std::pin::pin!(work);\n    std::future::poll_fn(|context| {{\n        if let Some(ticket) = &ticket {{\n            *ticket.waker.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(context.waker().clone());\n            if ticket.cancelled.load(std::sync::atomic::Ordering::SeqCst) {{\n                return std::task::Poll::Ready(None);\n            }}\n        }}\n        work.as_mut().poll(context).map(Some)\n    }})\n    .await\n}}\n\n/// Cancels an `_async` call at its next pause point; after `done`, or twice, it is `OK` (ADR-284 D19).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_cancel(op: *const nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>) -> std::ffi::c_int {{\n    // SAFETY: the C caller hands a ticket this library made and has not freed, or NULL (ADR-284 D19).\n    match unsafe {{ nikaia_std::c_boundary::shared(op) }} {{\n        Ok(ticket) => {{\n            ticket.cancel();\n            0\n        }}\n        Err(status) => status,\n    }}\n}}\n\n/// Frees a ticket after `done`; before it, `E_ARGUMENT`, and the ticket is kept (ADR-284 D19).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_op_free(op: *mut nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>) -> std::ffi::c_int {{\n    if op.is_null() {{\n        return 0;\n    }}\n    // SAFETY: as `cancel`'s.\n    let finished = match unsafe {{ nikaia_std::c_boundary::shared(op) }} {{\n        Ok(ticket) => ticket.done.load(std::sync::atomic::Ordering::SeqCst),\n        Err(status) => return status,\n    }};\n    if !finished {{\n        return -1;\n    }}\n    // SAFETY: the C caller uses the ticket no more (ADR-284 D19).\n    unsafe {{ nikaia_std::c_boundary::free(op) }}\n}}\n", prefix, prefix) }
+
+pub(crate) fn cx_hosted(prefix: &str) -> String { format!("\n/// `work`, or `None` once `ticket` is cancelled: at the next pause point (ADR-284 D19).\nasync fn __nikaia_cancellable_by<T>(ticket: std::sync::Arc<__NikaiaTicket>, work: impl std::future::Future<Output = T>) -> Option<T> {{\n    __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket));\n    __nikaia_cancellable(work).await\n}}\n\n#[cfg(target_arch = \"wasm32\")]\n#[link(wasm_import_module = \"nikaia\")]\nunsafe extern \"C\" {{\n    /// A pausing call's `done`: the `.js` settles the Promise `ctx` names (#4292, ADR-284 D24).\n    fn __nikaia_done(status: std::ffi::c_int, ctx: *mut std::ffi::c_void);\n}}\n\n/// The address of `__nikaia_done`, which the `.js` hands a pausing call as its `done` (#4292).\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn __nikaia_done_at() -> usize {{\n    __nikaia_done as *const () as usize\n}}\n\n/// Polls every paused call again: the host's timer `id` fired, or (0) a cancel wants its call to see it (#4292, ADR-284 D25).\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_wake(id: std::ffi::c_int) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    nikaia_std::rt::hosted::wake(id);\n    0\n}}\n\n/// A file read or written by the host is done (#4338): `status` 0 or a WASI errno; a read's\n/// `len` bytes at `at`, from `{}_alloc(len, 1)`, are the module's from here. Polls every paused call again.\n#[cfg(target_arch = \"wasm32\")]\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}_io_done(id: std::ffi::c_int, status: std::ffi::c_int, at: *mut u8, len: usize) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let bytes = match at.is_null() {{\n        true => std::vec::Vec::new(),\n        // SAFETY: the `.js` hands `at` from `{}_alloc(len, 1)`, filled, and never again: that is the\n        // global allocator's `Layout::from_size_align(len.max(1), 1)`, a `Vec<u8>`'s of capacity `len.max(1)` (#4338).\n        false => unsafe {{ std::vec::Vec::from_raw_parts(at, len, len.max(1)) }},\n    }};\n    nikaia_std::rt::hosted::io_done(id, status, bytes);\n    0\n}}\n\n/// A buffer or a list a pausing call hands back (#4337, ADR-284 D23): copied\n/// into memory from `{}_alloc`, its offset into `at` and its count into\n/// `len`; the `.js` reads it in `done` and gives it back to `{}_free`.\n#[allow(dead_code)]\nfn __nikaia_hand_over<T: Copy>(values: &[T], at: *mut i32, len: *mut i32) -> std::ffi::c_int {{\n    if at.is_null() {{\n        // SAFETY: the `.js` hands a place for one `i32`, kept until `done`, or NULL (#4337).\n        unsafe {{ nikaia_std::c_boundary::put(len, values.len() as i32) }};\n        return 0;\n    }}\n    let size = std::mem::size_of_val(values);\n    let made = {}_alloc(size, std::mem::align_of::<T>());\n    if made.is_null() {{\n        __nikaia_failed(format!(\"the library could not hand out {{size}} bytes\"));\n        return -1;\n    }}\n    // SAFETY: `made` is fresh room for `size` bytes at `T`'s alignment (ADR-284 D23).\n    unsafe {{ std::ptr::copy_nonoverlapping(values.as_ptr().cast::<u8>(), made, size) }};\n    // SAFETY: the `.js` hands two places for one `i32` each, kept until `done` (#4337).\n    unsafe {{\n        nikaia_std::c_boundary::put(at, made as usize as i32);\n        nikaia_std::c_boundary::put(len, values.len() as i32);\n    }}\n    0\n}}\n", prefix, prefix, prefix, prefix, prefix, prefix, prefix) }
 
 #[inline(always)]
 pub(crate) fn cx_arms(raising: &CxRaising) -> String {
@@ -425,12 +447,12 @@ pub(crate) fn cx_handed_back_out(out: &CxOut, ctx: &CxCtx) -> String {
         CxOut::Handle(_) => String::from("Ok(value) => {\n            if !out.is_null() {\n                // SAFETY: the C caller hands a place for one handle (ADR-284 D7).\n                unsafe { nikaia_std::c_boundary::put(out, nikaia_std::c_boundary::handle(value)) };\n            }\n            0\n        }"),
         CxOut::Records(at) => {
             let at = *at;
-            let name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
+            let name = &(&ctx.records[nikaia_std::index::at(at)]).name;
             format!("Ok(value) => {{\n            let values: Vec<__nikaia_c_{}> = value.into_iter().map(__nikaia_c_{}::from_nikaia).collect();\n            // SAFETY: the C caller hands room for `cap` structs at `out` and a place for the count, or NULL (ADR-284 D16).\n            unsafe {{ nikaia_std::c_boundary::hand_back_run(&values, out, cap, written) }}\n        }}", name, name)
         },
         CxOut::Record(at) => {
             let at = *at;
-            let name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
+            let name = &(&ctx.records[nikaia_std::index::at(at)]).name;
             format!("Ok(value) => {{\n            // SAFETY: the C caller hands a place for one value, or NULL (ADR-284 D7).\n            unsafe {{ nikaia_std::c_boundary::put(out, __nikaia_c_{}::from_nikaia(value)) }};\n            0\n        }}", name)
         },
         CxOut::AbsentHandle(_) => String::from("Ok(value) => {\n            if !out.is_null() {\n                let made = value.map_or(std::ptr::null_mut(), nikaia_std::c_boundary::handle);\n                // SAFETY: the C caller hands a place for one handle (ADR-284 D7).\n                unsafe { nikaia_std::c_boundary::put(out, made) };\n            }\n            0\n        }"),
@@ -440,9 +462,26 @@ pub(crate) fn cx_handed_back_out(out: &CxOut, ctx: &CxCtx) -> String {
         },
         CxOut::AbsentRecord(at) => {
             let at = *at;
-            let name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
+            let name = &(&ctx.records[nikaia_std::index::at(at)]).name;
             format!("Ok(value) => {{\n            let held = value.is_some();\n            if let Some(value) = value {{\n                // SAFETY: the C caller hands a place for one value, or NULL (ADR-284 D7).\n                unsafe {{ nikaia_std::c_boundary::put(out, __nikaia_c_{}::from_nikaia(value)) }};\n            }}\n            // SAFETY: the C caller hands a place for the flag, or NULL (ADR-284 D30).\n            unsafe {{ nikaia_std::c_boundary::put(present, held) }};\n            0\n        }}", name)
         },
+    }
+}
+
+pub(crate) fn cx_handed_over(out: &CxOut) -> bool { matches!(out, CxOut::Buffer | CxOut::Records(_)) }
+
+pub(crate) fn cx_handed_back_over(result: &CxResult, ctx: &CxCtx) -> String {
+    match result {
+        CxResult::Made(out) => match out {
+            CxOut::Buffer => String::from("Ok(value) => {\n            // The `.js` reads the bytes in `done` and frees them (#4337, ADR-284 D23).\n            __nikaia_hand_over(AsRef::<[u8]>::as_ref(&value), __nikaia_out_at, __nikaia_out_len)\n        }"),
+            CxOut::Records(at) => {
+                let at = *at;
+                let name = &(&ctx.records[nikaia_std::index::at(at)]).name;
+                format!("Ok(value) => {{\n            let values: Vec<__nikaia_c_{}> = value.into_iter().map(__nikaia_c_{}::from_nikaia).collect();\n            // The `.js` reads the structs in `done` and frees them (#4337, ADR-284 D16, D23).\n            __nikaia_hand_over(&values, __nikaia_out_at, __nikaia_out_len)\n        }}", name, name)
+            },
+            _ => cx_handed_back_out(out, ctx),
+        },
+        _ => cx_handed_back(result, ctx),
     }
 }
 
@@ -455,7 +494,7 @@ pub(crate) struct CxParams {
 }
 
 pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, contracts: &Ledger, entry: &CxEntry, build: &mut CxBuild) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {
-    let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
+    let prefix = &ctx.prefix;
     let written = entry.written();
     let key = entry.key();
     let mut pauses = false;
@@ -529,11 +568,11 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     let mut params = CxParams { rust_params: rust_params.copy_owned(), c_params: c_params.copy_owned(), checks: nikaia_std::block::Text::from(checks.to_string()), call_args: call_args.copy_owned() };
     let mut position: i64 = 0;
     while position < entry.arg_names.len() as i64 {
-        let param = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) }).to_string());
-        let local = cx_escaped(&param);
-        let ty = (*(&entry.arg_types[nikaia_std::index::at(position)])).clone();
-        let taken = match cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, &format!("parameter `{}`", param))), &"cx_wrapper")) };
-        cx_parameter(ctx, contracts, &key, position, &param, &local, &taken, &mut params, &mut build.crossing);
+        let param = unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) };
+        let local = cx_escaped(param);
+        let ty = (&entry.arg_types[nikaia_std::index::at(position)]);
+        let taken = match cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, &format!("parameter `{}`", param))), &"cx_wrapper")) };
+        cx_parameter(ctx, contracts, &key, position, param, &local, &taken, &mut params, &mut build.crossing);
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
     }
     rust_params = params.rust_params.copy_owned();
@@ -547,7 +586,12 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
             if entry.getter { what = String::from("field's type"); }
             return Err(nikaia_std::error::throwing(CxRefused::Because(cx_not_yet(&written, &what)), &"cx_wrapper"));
         },
-        CxResult::Made(ref out) => { cx_out_params(out, ctx, &mut rust_params, &mut c_params, &mut build.crossing); },
+        CxResult::Made(ref out) => {
+            if pauses && ctx.module && cx_handed_over(out) {
+                rust_params.push(String::from("__nikaia_out_at: *mut i32, __nikaia_out_len: *mut i32"));
+                c_params.push(String::from("int32_t *at, int32_t *len"));
+            } else { cx_out_params(out, ctx, &mut rust_params, &mut c_params, &mut build.crossing); }
+        },
         CxResult::Nothing => { },
     }
     let name = cx_escaped(&entry.name);
@@ -568,8 +612,10 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     let args_text = nikaia_std::block::Text::from(call_args.join(", "));
     let mut call = cx_call_text(entry, &owner_text, &name, &args_text, variant_of, &variant_pattern);
     if by_value && exclusive { call = format!("{{ let __nikaia_result = {}; // SAFETY: as the read above; the struct is written back as the method left it (ADR-284 D16).\nunsafe {{ nikaia_std::c_boundary::put(__nikaia_at, __nikaia_c_{}::from_nikaia(__nikaia_self)) }}; __nikaia_result }}", call, owner_text); }
+    let polled = nikaia_std::block::Text::from(call.to_string());
     if pauses { call = format!("{{ let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{}); nikaia_std::rt::exec::block_on(__nikaia_cancellable({})) }}", ctx.user_code, call); }
     let mut handed_back = cx_handed_back(&result, ctx);
+    if pauses && ctx.module { handed_back = cx_handed_back_over(&result, ctx); }
     let mut failed: String = String::from("");
     if !thrown.is_empty() {
         let matched = cx_matched(&thrown);
@@ -578,9 +624,11 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     }
     let mut ran = format!("match std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {}))", call);
     if pauses { ran = format!("let __nikaia_ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {}));\n    let __nikaia_ran = match __nikaia_ran {{\n        Ok(Some(value)) => Ok(value),\n        Ok(None) => {{\n            __nikaia_failed(String::from(\"the call was cancelled\"));\n            return -7;\n        }}\n        Err(panic) => Err(panic),\n    }};\n    match __nikaia_ran", call); }
-    build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{}    {} {{\n        {}{}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n", symbol, nikaia_std::block::Text::from(rust_params.join(", ")), checks, ran, handed_back, failed));
+    let hosted = pauses && ctx.module;
+    let returning = if ctx.module { "    let _returning = nikaia_std::rt::hosted::Returning;\n" } else { "" };
+    if !hosted { build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n{}{}    {} {{\n        {}{}\n        Err(_) => {{\n            __NIKAIA_POISONED.store(true, std::sync::atomic::Ordering::SeqCst);\n            __nikaia_failed(String::from(\"the library panicked; it answers E_PANICKED until shutdown and init have run\"));\n            -4\n        }}\n    }}\n}}\n", symbol, nikaia_std::block::Text::from(rust_params.join(", ")), returning, checks, ran, handed_back, failed)); }
     let c_text = if c_params.is_empty() { String::from("void") } else { nikaia_std::block::Text::from(c_params.join(", ")) };
-    build.declarations.push_str(&format!("int {}({});\n", symbol, c_text));
+    if !hosted { build.declarations.push_str(&format!("int {}({});\n", symbol, c_text)); }
     let mut text_out = false;
     let returns = match entry.ret_type.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -593,15 +641,16 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
     build.python.entry(words, ctx, entry, &symbol, text_out, pauses);
     build.node.entry(words, ctx, entry, &symbol, text_out, pauses);
     build.java.entry(words, ctx, entry, &symbol, text_out);
+    build.wasm_js.entry(words, ctx, entry, &symbol, text_out, pauses);
     if pauses {
         build.any_pause = true;
         let names = cx_parameter_names(&rust_params);
         let forwarded = nikaia_std::block::Text::from(names.join(", "));
-        #[allow(unused_mut)] let mut async_params = rust_params.copy_owned();
+        #[allow(unused_mut)] let mut async_params = rust_params;
         async_params.push(String::from("__nikaia_done: Option<extern \"C\" fn(std::ffi::c_int, *mut std::ffi::c_void)>, __nikaia_done_ctx: *mut std::ffi::c_void, __nikaia_op: *mut *mut nikaia_std::c_boundary::Handle<std::sync::Arc<__NikaiaTicket>>"));
         let async_symbol = format!("{}_async", symbol); #[allow(unused_mut, clippy::redundant_locals)] let mut async_params = async_params;
         cx_claim(&mut build.symbols, &async_symbol, &written)?;
-        build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let Some(__nikaia_done) = __nikaia_done else {{ return -1; }};\n    let ticket = std::sync::Arc::new(__NikaiaTicket::default());\n    if !__nikaia_op.is_null() {{\n        // SAFETY: the C caller hands a place for one ticket (ADR-284 D19).\n        unsafe {{ nikaia_std::c_boundary::put(__nikaia_op, nikaia_std::c_boundary::handle(ticket.clone())) }};\n    }}\n    // SAFETY: the C caller keeps what it handed this call, and `done`'s context, until `done` (ADR-284 D9).\n    let sent = unsafe {{ nikaia_std::c_boundary::sent(({}, __nikaia_done_ctx)) }};\n    // A library thread, kept for the next call (`rt::library`).\n    nikaia_std::rt::library::run(std::boxed::Box::new(move || {{\n        let ({}, __nikaia_done_ctx) = sent.into_inner();\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket.clone()));\n        let status = {}({});\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = None);\n        ticket.done.store(true, std::sync::atomic::Ordering::SeqCst);\n        __nikaia_done(status, __nikaia_done_ctx);\n    }}));\n    0\n}}\n", async_symbol, nikaia_std::block::Text::from(async_params.join(", ")), forwarded, forwarded, symbol, forwarded));
+        if hosted { build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let Some(__nikaia_done) = __nikaia_done else {{ return -1; }};\n{}    let ticket = std::sync::Arc::new(__NikaiaTicket::default());\n    if !__nikaia_op.is_null() {{\n        // SAFETY: the caller hands a place for one ticket (ADR-284 D19).\n        unsafe {{ nikaia_std::c_boundary::put(__nikaia_op, nikaia_std::c_boundary::handle(ticket.clone())) }};\n    }}\n    let _ = nikaia_std::rt::start(nikaia_std::rt::UserCode::{});\n    nikaia_std::rt::hosted::spawn(async move {{\n        let __nikaia_ran = __nikaia_cancellable_by(ticket.clone(), {}).await;\n        let status: std::ffi::c_int = match __nikaia_ran {{\n            None => {{\n                __nikaia_failed(String::from(\"the call was cancelled\"));\n                -7\n            }}\n            // A panic traps the module (ADR-284 D35): what comes here returned.\n            Some(__nikaia_value) => match Ok::<_, ()>(__nikaia_value) {{\n                {}{}\n                Err(()) => -4,\n            }},\n        }};\n        ticket.done.store(true, std::sync::atomic::Ordering::SeqCst);\n        __nikaia_done(status, __nikaia_done_ctx);\n    }});\n    0\n}}\n", async_symbol, nikaia_std::block::Text::from(async_params.join(", ")), checks, ctx.user_code, polled, handed_back, failed)); } else { build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    let Some(__nikaia_done) = __nikaia_done else {{ return -1; }};\n    let ticket = std::sync::Arc::new(__NikaiaTicket::default());\n    if !__nikaia_op.is_null() {{\n        // SAFETY: the C caller hands a place for one ticket (ADR-284 D19).\n        unsafe {{ nikaia_std::c_boundary::put(__nikaia_op, nikaia_std::c_boundary::handle(ticket.clone())) }};\n    }}\n    // SAFETY: the C caller keeps what it handed this call, and `done`'s context, until `done` (ADR-284 D9).\n    let sent = unsafe {{ nikaia_std::c_boundary::sent(({}, __nikaia_done_ctx)) }};\n    // A library thread, kept for the next call (`rt::library`).\n    nikaia_std::rt::library::run(std::boxed::Box::new(move || {{\n        let ({}, __nikaia_done_ctx) = sent.into_inner();\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = Some(ticket.clone()));\n        let status = {}({});\n        __NIKAIA_TICKET.with(|current| *current.borrow_mut() = None);\n        ticket.done.store(true, std::sync::atomic::Ordering::SeqCst);\n        __nikaia_done(status, __nikaia_done_ctx);\n    }}));\n    0\n}}\n", async_symbol, nikaia_std::block::Text::from(async_params.join(", ")), forwarded, forwarded, symbol, forwarded)); }
         let mut c_async: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         if c_text != "void" { c_async.push_in(c_text, nikaia_std::block::place::Block); }
         c_async.push_in(format!("void (*done)(int status, void *ctx), void *ctx, {}_op **op", prefix), nikaia_std::block::place::Block);
@@ -611,7 +660,7 @@ pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, c
 }
 
 pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<String>, c_params: &mut Vec<String>, crossing: &mut Vec<bool>) {
-    let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
+    let prefix = &ctx.prefix;
     match out {
         CxOut::Value(shape) => {
             rust_params.push(format!("out: *mut {}", shape.rust));
@@ -629,25 +678,25 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
         },
         CxOut::Handle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(at)]).name.to_string());
+            let ty = &(&ctx.handles[nikaia_std::index::at(at)]).name;
             rust_params.push(format!("out: *mut *mut nikaia_std::c_boundary::Handle<{}>", ty));
             c_params.push(format!("{}_{} **out", prefix, ty));
         },
         CxOut::Records(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(at)]).name;
             rust_params.push(format!("out: *mut __nikaia_c_{}, cap: usize, written: *mut usize", ty));
             c_params.push(format!("{}_{} *out, size_t cap, size_t *written", prefix, ty));
         },
         CxOut::Record(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(at)]).name;
             rust_params.push(format!("out: *mut __nikaia_c_{}", ty));
             c_params.push(format!("{}_{} *out", prefix, ty));
         },
         CxOut::AbsentHandle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(at)]).name.to_string());
+            let ty = &(&ctx.handles[nikaia_std::index::at(at)]).name;
             rust_params.push(format!("out: *mut *mut nikaia_std::c_boundary::Handle<{}>", ty));
             c_params.push(format!("{}_{} **out", prefix, ty));
         },
@@ -657,7 +706,7 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
         },
         CxOut::AbsentRecord(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(at)]).name;
             rust_params.push(format!("out: *mut __nikaia_c_{}, present: *mut bool", ty));
             c_params.push(format!("{}_{} *out, bool *present", prefix, ty));
         },
@@ -717,7 +766,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
                             passed.push_in(format!("{} as u32", name), nikaia_std::block::place::Block);
                         } else {
                             closure_params.push_in(format!("{}: {}", name, shape.rust), nikaia_std::block::place::Block);
-                            passed.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
+                            passed.push_in(name, nikaia_std::block::place::Block);
                         }
                     },
                     CxLent::Choice(which) => {
@@ -761,7 +810,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Records { record, whole } => {
             let record = *record; let whole = *whole;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
+            let ty = &(&ctx.records[nikaia_std::index::at(record)]).name;
             params.rust_params.push(format!("{}: *const __nikaia_c_{}, {}_len: usize", local, ty, local));
             params.c_params.push(format!("const {}_{} *{}, size_t {}_len", prefix, ty, param, param));
             params.checks.push_str(&format!("    // SAFETY: the C caller keeps `{}_len` structs at `{}` for the call (ADR-284 D16).\n    let Some({}) = (unsafe {{ nikaia_std::c_boundary::run({}, {}_len) }}) else {{ return -1; }};\n    let Some({}) = {}.iter().map(|one| one.into_nikaia()).collect::<Option<Vec<{}>>>() else {{ return -1; }};\n", param, param, local, local, local, local, local, ty));
@@ -769,7 +818,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Record(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string());
+            let ty = &(&ctx.records[(at) as usize]).name;
             params.rust_params.push(format!("{}: __nikaia_c_{}", local, ty));
             params.c_params.push(format!("{}_{} {}", prefix, ty, param));
             params.checks.push_str(&format!("    let Some({}) = {}.into_nikaia() else {{ return -1; }};\n", local, local));
@@ -783,7 +832,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::AbsentHandle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[(at) as usize]).name.to_string());
+            let ty = &(&ctx.handles[(at) as usize]).name;
             params.rust_params.push(format!("{}: *const nikaia_std::c_boundary::Handle<{}>", local, ty));
             params.c_params.push(format!("const {}_{} *{}", prefix, ty, param));
             params.checks.push_str(&format!("    let {} = match {}.is_null() {{\n        true => None,\n        // SAFETY: the C caller hands a handle this library made and has not freed (ADR-284 D5).\n        false => match unsafe {{ nikaia_std::c_boundary::shared({}) }} {{ Ok(held) => Some(held), Err(status) => return __nikaia_refused(status) }},\n    }};\n", local, local, local));
@@ -791,7 +840,7 @@ pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position:
         },
         CxIn::Handle(at) => {
             let at = *at;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[(at) as usize]).name.to_string());
+            let ty = &(&ctx.handles[(at) as usize]).name;
             params.rust_params.push(format!("{}: *const nikaia_std::c_boundary::Handle<{}>", local, ty));
             params.c_params.push(format!("const {}_{} *{}", prefix, ty, param));
             params.checks.push_str(&format!("    // SAFETY: the C caller hands a handle this library made and has not freed, or NULL (ADR-284 D5).\n    let {} = match unsafe {{ nikaia_std::c_boundary::shared({}) }} {{ Ok(held) => held, Err(status) => return __nikaia_refused(status) }};\n", local, local));
