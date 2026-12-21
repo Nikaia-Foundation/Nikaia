@@ -2884,7 +2884,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let exe = drive_abs(bin)
 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
 	if failed != "" { return failed }
-	let ran = process::run(exe, ["test", "--filter", "solver_", "--filter", "prover_"]; dir: "tests/compiler", env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").envs([("NIKAIA_CACHE_LIMIT", "2G")]).run()
 	let out = ran.stdout + ran.stderr
 	if !ran.ok {
 		if out.trim() == "" { return f"nikaia test --filter solver_ --filter prover_ in tests/compiler exited with code {ran.code}" }
@@ -3054,14 +3054,14 @@ fn drive_handover(dir: String) -> bool throws {
 	if why == "" {
 		let target = drive_abs(drive_tree_target())
 		let tests = drive_watched()
-		let watched = process::run(
+		let watched = process::command(
 			"sh",
 			["-c", f"cd '{wt}' && CARGO_TARGET_DIR='{target}' cargo test -q --color never --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
-		)
+		).run()
 		if !watched.ok { why = "cargo test --test it (the watched tests)\n" + drive_tail(watched.stdout + watched.stderr, 30) }
 	}
 	if why == "" {
-		let std = process::run("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"])
+		let std = process::command("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"]).run()
 		if !std.ok { why = "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 30) }
 	}
 	if why == "" {
@@ -7983,7 +7983,7 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 	let mut args: Vec[String] = ["log", "--format=commit-on-lane %H%n%B", "--grep=^Fixes ", "--grep=^Reopens "]
 	let queue = f"origin/queue/{drive_queue_lane(dir)}"
 	let mut tips = 0
-	if process::run("git", ["rev-parse", "--verify", "-q", queue + "^{commit}"]).ok {
+	if process::command("git", ["rev-parse", "--verify", "-q", queue + "^{commit}"]).run().ok {
 		args.push(queue)
 		tips = tips + 1
 	}
@@ -7993,7 +7993,7 @@ fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)
 	}
 	if tips == 0 { return out }
 	args.push("^origin/develop")
-	let got = process::run("git", args)
+	let got = process::command("git", args).run()
 	if !got.ok { return out }
 	let mut sha = String()
 	let mut decided: Vec[String] = []

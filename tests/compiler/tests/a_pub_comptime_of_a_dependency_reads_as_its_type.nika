@@ -19,10 +19,10 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run(
+	process::command(
 		"mkdir",
 		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
-	)
+	).run()
 	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"lib/src/main.nika",
@@ -39,11 +39,9 @@ fn main() throws {
 		tmp,
 		"use lib\n\nfn main() throws {\n\tlet s: String = lib::RESULT.clone()\n\tprintln(s)\n\tprintln(lib::LIMIT + 3)\n\tprintln(lib::SMALL + 1)\n\tif s == lib::RESULT {\n\t\tprintln(\"same\")\n\t}\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run"]; dir: tmp.join("app").path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["run"]).dir(tmp.join("app").path().to_text()).envs([("RUST_BACKTRACE", "0")]).run()
 	println(out.stdout.trim())
 	for line in out.stderr.lines() {
 		if line.starts_with("error") {

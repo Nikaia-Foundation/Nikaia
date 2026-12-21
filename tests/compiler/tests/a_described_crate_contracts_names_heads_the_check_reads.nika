@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 
 fn check(tmp: ref fs::Root, main: String) throws {
     fs::write("app/src/main.nika", tmp, main)
-    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     print(out.stdout)
     print(out.stderr.replace(tmp.path().to_text(), "TMP"))
     println(f"exit {out.code}")
@@ -23,7 +23,7 @@ fn check(tmp: ref fs::Root, main: String) throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\ndescribed = \"crate.contracts\"\n")
     fs::write("app/crate.contracts", tmp, "version = 2\ntoolchain = \"described\"\ninference = \"described\"\n\n[fn.\"words::twice\"]\npub = false\npanics = false\nsync = true\ntouches = []\nthrows = []\nsignature = \"(n: i64) -> i64\"\n")
     check(tmp, "fn main() throws {\n    let n: i64 = words::twice(2)\n    println(n)\n}\n")

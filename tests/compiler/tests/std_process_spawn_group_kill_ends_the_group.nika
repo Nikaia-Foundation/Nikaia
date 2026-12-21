@@ -1,4 +1,4 @@
-// `process::spawn(group: true)` starts the child in its own process group,
+// `process::command(..).group(true).spawn()` starts the child in its own process group,
 // and `kill` then ends the whole group: a grandchild the shell started in the
 // background ends with it. Without `group:` only the shell ends and the
 // grandchild runs on. `wait_timeout(d)` hands back `null` while the child
@@ -10,7 +10,7 @@ use std::time
 
 /// Whether the process `pid` still runs: `ps` names it, and not as a zombie.
 fn runs(pid: i64) -> bool throws {
-	let seen = process::run("ps", ["-o", "stat=", "-p", f"{pid}"]).stdout.trim()
+	let seen = process::command("ps", ["-o", "stat=", "-p", f"{pid}"]).run().stdout.trim()
 	return !seen.is_empty() && !seen.starts_with("Z")
 }
 
@@ -30,13 +30,9 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
 
-	let mut grouped = process::spawn(
+	let mut grouped = process::command(
 		"sh",
-		["-c", "sleep 300 & echo $! > grouped; wait"]; dir: dir,
-		stdout: process::Stream::Discarded,
-		stderr: process::Stream::Discarded,
-		group: true,
-	)
+		["-c", "sleep 300 & echo $! > grouped; wait"]).dir(dir).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).group(true).spawn()
 	let inner = grandchild(tmp, "grouped")
 	println(f"grouped, before: {grouped.wait_timeout(20.millis()) ?? 99}, grandchild runs {runs(inner)}")
 	grouped.kill()
@@ -44,17 +40,14 @@ fn main() throws {
 	time::sleep(50.millis())
 	println(f"grouped, killed: {code ?? 99}, grandchild runs {runs(inner)}")
 
-	let mut alone = process::spawn(
+	let mut alone = process::command(
 		"sh",
-		["-c", "sleep 300 & echo $! > alone; wait"]; dir: dir,
-		stdout: process::Stream::Discarded,
-		stderr: process::Stream::Discarded,
-	)
+		["-c", "sleep 300 & echo $! > alone; wait"]).dir(dir).stdout(process::Stream::Discarded).stderr(process::Stream::Discarded).spawn()
 	let left = grandchild(tmp, "alone")
 	alone.kill()
 	println(f"alone, killed: {alone.wait_timeout(10.seconds()) ?? 99}, grandchild runs {runs(left)}")
-	process::run("kill", ["-9", f"{left}"])
+	process::command("kill", ["-9", f"{left}"]).run()
 
-	let mut quick = process::spawn("sh", ["-c", "exit 3"]; group: true)
+	let mut quick = process::command("sh", ["-c", "exit 3"]).group(true).spawn()
 	println(f"quick: {quick.wait_timeout(10.seconds()) ?? 99}")
 }

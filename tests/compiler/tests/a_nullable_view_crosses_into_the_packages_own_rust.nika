@@ -20,7 +20,7 @@ fn main() throws {
 	let repo = root()
 	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
-	process::run("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()])
+	process::command("cp", ["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()]).run()
 	let demo = tmp.join("demo")
 	let rust = fs::read_to_string("rust/words.rs", demo)
 	let sum: String = "\n/// The sum of a pair, or -1 where there is none.\npub(crate) fn sum(p: Option<&crate::native::Pair>) -> i64 {\n    p.map_or(-1, |p| p.a + p.b)\n}\n"
@@ -28,10 +28,10 @@ fn main() throws {
 	let contracts = fs::read_to_string("contracts/crate.contracts", demo)
 	let entry: String = "\n[fn.\"words::sum\"]\npub = false\nsync = true\ntouches = []\nlocks = false\nthreads = false\nsignature = \"(p: ref Pair?) -> i64\"\n"
 	fs::write("contracts/crate.contracts", demo, f"{contracts}{entry}")
-	let hash = process::run(
+	let hash = process::command(
 		"sh",
 		["-c", f"sha256sum {tmp.path().to_text()}/demo/rust/words.rs | cut -d' ' -f1"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	fs::write(
 		"contracts/crate.derived",
 		demo,
@@ -43,11 +43,9 @@ fn main() throws {
 	let tested: String = "\n/// Two numbers.\npub struct Pair {\n    pub a: i64,\n    pub b: i64,\n}\n\ntest \"a nullable view crosses into the package's own Rust\" {\n    let p: Pair? = Pair { a: 1, b: 2 }\n    assert(words::sum(null) == -1)\n    assert(words::sum(p) == 3)\n}\n"
 	fs::write("src/demo.nika", demo, f"{source}{tested}")
 	fs::write("src/main.nika", demo, "// The entry of the package.\n")
-	let done = process::run(
+	let done = process::command(
 		nikaia,
-		["test"]; dir: f"{tmp.path().to_text()}/demo",
-		env: [("CARGO_TERM_COLOR", "never")],
-	)
+		["test"]).dir(f"{tmp.path().to_text()}/demo").envs([("CARGO_TERM_COLOR", "never")]).run()
 	println(f"exit {done.code}")
 	let text = f"{done.stdout}{done.stderr}".replace(tmp.path().to_text(), "TMP")
 	for line in text.lines() {
