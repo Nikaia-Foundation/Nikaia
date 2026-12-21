@@ -1,0 +1,143 @@
+/// A library for `wasm32-unknown` prints (#4380, ADR-284 D36,
+/// ADR-output-buffering-v1): the runtime's buffer writes standard output and
+/// standard error through the import `env.nikaia_write`, and the `.js` hands
+/// the text to `load`'s `stdout` / `stderr` as it comes, or to `console.log` /
+/// `console.error` a line per call. Standard output arrives before standard
+/// error; a line not yet ended is written when its call returns, or when a
+/// pausing call's Promise settles. An entry point that reads standard input
+/// is still refused with `NK1404`. Where node or the target is missing, the
+/// test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"use std::time",
+		"",
+		"pub extern fn greet(name: ref String) throws {",
+		"\tprintln(f\"hello {name}\")",
+		"\teprintln(f\"greeted {name}\")",
+		"}",
+		"",
+		"pub extern fn bare() throws {",
+		"\tprint(\"a\")",
+		"}",
+		"",
+		"pub extern fn later() throws {",
+		"\tprint(\"b\")",
+		"\ttime::sleep(1.millis())",
+		"\tprint(\"c\")",
+		"}",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as pr from './target/nikaia/c-library/pr.js';",
+		"const bytes = await readFile('target/nikaia/c-library/pr.wasm');",
+		"const m = new WebAssembly.Module(bytes);",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name).sort().join(' '));",
+		"const said = [];",
+		"await pr.load(bytes, { stdout: (text) => said.push(['stdout', text]), stderr: (text) => said.push(['stderr', text]) });",
+		"pr.greet('ada');",
+		"console.log('collected: ' + JSON.stringify(said));",
+		"const log = console.log;",
+		"const error = console.error;",
+		"const seen = [];",
+		"console.log = (...args) => seen.push('log ' + JSON.stringify(args));",
+		"console.error = (...args) => seen.push('error ' + JSON.stringify(args));",
+		"await pr.load(bytes);",
+		"pr.greet('ada');",
+		"pr.bare();",
+		"seen.push('bare returned');",
+		"const waiting = pr.later();",
+		"seen.push('later paused');",
+		"await waiting;",
+		"seen.push('later settled');",
+		"console.log = log;",
+		"console.error = error;",
+		"for (const one of seen) console.log(one);",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"pr\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let made = process::run(nikaia, ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {made.code}")
+	if made.code != 0 {
+		println(made.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+	// Standard input stays refused, naming `stdin` and the call.
+	let other = fs::scratch()
+	let at = other.path().to_text()
+	process::run("mkdir", ["-p", f"{at}/src"])
+	fs::write(
+		"nikaia.toml",
+		other,
+		"[package]\nname = \"asks\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write(
+		"src/main.nika",
+		other,
+		"use std::io\n\npub extern fn ask() -> String throws {\n\treturn io::read_line() ?? \"\"\n}\n",
+	)
+	let checked = process::run(
+		nikaia,
+		["check", "src/main.nika"]; dir: at,
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	println(f"stdin: exit {checked.code}")
+	for line in checked.stderr.lines() {
+		if line.starts_with("error")
+			|| line.contains("= help")
+			|| line.contains("= note")
+			|| line.contains("-->") {
+			println(line.trim().replace(at, "DIR"))
+		}
+	}
+}

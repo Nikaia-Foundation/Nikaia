@@ -1,0 +1,10 @@
+build: exit 0
+imports: env.nikaia_io env.nikaia_monotonic env.nikaia_random env.nikaia_timer nikaia.__nikaia_done
+read: hello
+appended: hello, world
+bytes: 12
+replaced: new
+missing: ENOENT
+outside: CK_E_IO_OUTSIDE
+asked of the storage: 0
+stored: notes / a.txt

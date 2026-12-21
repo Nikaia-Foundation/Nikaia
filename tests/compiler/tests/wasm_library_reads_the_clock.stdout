@@ -1,0 +1,4 @@
+build: exit 0
+imports: env.nikaia_monotonic function env.nikaia_random function env.nikaia_wall function
+took: 500500
+second reading not earlier: true

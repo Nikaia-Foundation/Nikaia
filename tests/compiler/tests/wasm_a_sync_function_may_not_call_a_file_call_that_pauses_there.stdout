@@ -1,0 +1,9 @@
+exit 1
+error[NK2202]: `bytes_of` is `sync`, and `fs::metadata` can pause on `wasm32-unknown`.
+--> src/main.nika:4:9
+= note: A `sync` function promises that it never pauses and does no I/O.
+= note: `fs::metadata` is `sync` in `std`, except on `wasm32-unknown`, which has one thread and a host that answers it later.
+= help: Call `fs::metadata` before the `sync` part and hand its result in.
+= help: Or build for `wasm32-unknown-v2`, where it does not pause.
+exit 0
+exit 0

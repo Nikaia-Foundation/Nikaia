@@ -1094,10 +1094,12 @@ fn check_core_call_described[H: CheckHost](
 	let given = check_core_call_from_given(state, world, host, contract, args)
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)
-	state.a_call_that_may_pause(
+	state.a_call_that_may_pause_on(
 		name,
 		!contract.sync_claim.is_sync(),
 		contract.sync_claim.is_unpromised(),
+		contract.pauses_here,
+		ledger_level_without_pause(contract) ?? "",
 		span,
 	)
 	state.a_pausing_call_in_an_action(name, contract, span)

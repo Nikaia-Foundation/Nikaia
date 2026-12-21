@@ -1,6 +1,8 @@
 /// A c-library for `wasm32-unknown` is `<package>.wasm`, a module a host
-/// instantiates with no imports. It exports the package's entry points, the
-/// library's lifecycle, and `_alloc` / `_free` over its heap, through which
+/// instantiates with one import, `env.nikaia_random`, its source of random
+/// bytes (#276). It exports the package's entry points, getrandom's
+/// custom backend `__getrandom_v03_custom` behind that import, the library's
+/// lifecycle, and `_alloc` / `_free` over its heap, through which
 /// the host hands its buffers in (ADR-284 D22, D23, #4149). Node calls
 /// `count_lines` and `greet` through them. Where node or the target is
 /// missing, the test says so in one line.
@@ -29,9 +31,10 @@ fn host() -> String {
 	let lines: Vec[String] = [
 		"const fs = require('fs');",
 		"const m = new WebAssembly.Module(fs.readFileSync(process.argv[2]));",
-		"console.log('imports: ' + WebAssembly.Module.imports(m).length);",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name + ' ' + i.kind).join(' '));",
 		"console.log('exports: ' + WebAssembly.Module.exports(m).map(e => e.name).sort().join(' '));",
-		"const x = new WebAssembly.Instance(m, {}).exports;",
+		"const random = (p, n) => { require('crypto').getRandomValues(new Uint8Array(x.memory.buffer, p, n)); };",
+		"const x = new WebAssembly.Instance(m, { env: { nikaia_random: random } }).exports;",
 		"console.log('init: ' + x.vcfcheck_init());",
 		"const put = bytes => { const p = x.vcfcheck_alloc(bytes.length, 1); new Uint8Array(x.memory.buffer, p, bytes.length).set(bytes); return p; };",
 		"const data = new TextEncoder().encode(['a', 'b', 'c', ''].join(String.fromCharCode(10)));",

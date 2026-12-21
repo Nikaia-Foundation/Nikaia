@@ -1,0 +1,107 @@
+/// A library for `wasm32-unknown` exports an entry point that pauses (#4292,
+/// ADR-284 D24, D25): in the `.js` it is a function that returns a Promise.
+/// Its `_async` form runs the call on the calling thread until `time::sleep`
+/// pauses it; the runtime asks the host for a timer through the import
+/// `env.nikaia_timer`, the `.js` answers with `setTimeout` and the export
+/// `<prefix>_wake`, and the import `nikaia.__nikaia_done` settles the
+/// Promise. Node loads the module through the `.js`: `await later(41)` is
+/// 42 after its sleep, two calls started together both resolve, and a call
+/// whose `AbortSignal` fires rejects with `E_CANCELLED`. Where node or the
+/// target is missing, the test says so in one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"use std::time",
+		"",
+		"pub extern fn later(n: i64) -> i64 {",
+		"\ttime::sleep(5.millis())",
+		"\treturn n + 1",
+		"}",
+		"",
+		"pub extern fn slow(n: i64) -> i64 {",
+		"\ttime::sleep(1000.millis())",
+		"\treturn n",
+		"}",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as ck from './target/nikaia/c-library/ck.js';",
+		"const bytes = await readFile('target/nikaia/c-library/ck.wasm');",
+		"const m = new WebAssembly.Module(bytes);",
+		"console.log('imports: ' + WebAssembly.Module.imports(m).map(i => i.module + '.' + i.name + ' ' + i.kind).sort().join(' '));",
+		"await ck.load(bytes);",
+		"const started = performance.now();",
+		"const promised = ck.later(41);",
+		"console.log('a promise: ' + (promised instanceof Promise));",
+		"console.log('later: ' + await promised);",
+		"console.log('waited: ' + (performance.now() - started >= 4));",
+		"const both = await Promise.all([ck.later(1), ck.later(2)]);",
+		"console.log('both: ' + both.join(' '));",
+		"const stop = new AbortController();",
+		"const aborted = ck.slow(7, { signal: stop.signal });",
+		"setTimeout(() => stop.abort(), 20);",
+		"try {",
+		"  console.log('slow: resolved ' + await aborted);",
+		"} catch (error) {",
+		"  console.log('slow: ' + error.code);",
+		"}",
+		"console.log('after: ' + await ck.later(9));",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"ck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}
