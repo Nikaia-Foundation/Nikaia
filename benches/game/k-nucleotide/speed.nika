@@ -27,12 +27,15 @@ fn section_three(input: String) -> Vec[u64] sync {
 	return codes
 }
 
-// Every fragment of length `k`, by its code, and how often it occurs.
+// Every fragment of length `k`, by its code, and how often it occurs. The map
+// holds room ahead for every key it can meet, at most `4^k` codes and one per
+// position, so it never grows while it counts.
 fn count(codes: Vec[u64], k: i64) -> collections::HashMap[u64, i64] sync {
-	let mut counts: collections::HashMap[u64, i64] = collections::HashMap()
 	if k < 1 || codes.len() < k {
-		return counts
+		return collections::HashMap()
 	}
+	let room = (codes.len() - k + 1).min(1 << (2 * k))
+	let mut counts: collections::HashMap[u64, i64] = collections::HashMap(capacity: room)
 	let mask: u64 = (1 << (2 * k as u64)) - 1
 	let mut key: u64 = 0
 	for i in 0..<k - 1 {
