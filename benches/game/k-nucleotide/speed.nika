@@ -12,17 +12,15 @@
 use std::io
 use std::collections
 
-// The two-bit codes of the section whose header starts with `THREE`.
+// The two-bit codes of the lines after the header `>THREE`, found with one
+// search, to the end of the input.
 fn section_three(input: String) -> Vec[u64] sync {
 	let mut codes: Vec[u64] = []
-	for section in input.split(">") {
-		if section.starts_with("THREE") {
-			for line in section.lines().skip(1) {
-				for b in line.bytes {
-					codes.push(((b >> 1) & 3) as u64)
-				}
-			}
-		}
+	let header = input.find(">THREE") ?? return codes
+	let rest = input.after(header.end)
+	let end = rest.find("\n") ?? return codes
+	for line in rest.after(end.end).lines() {
+		codes.extend(line.bytes.iter().map(fn (b) { ((b >> 1) & 3) as u64 }))
 	}
 	return codes
 }
