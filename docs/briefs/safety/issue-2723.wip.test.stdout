@@ -1,0 +1,61 @@
+-- sh -c with outside text
+exit 0
+warning[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- /bin/bash
+exit 0
+warning[NK1308]: `name` reaches an argument of `/bin/bash`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- env sh -c
+exit 0
+warning[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- sudo -u root sh -c
+exit 0
+warning[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- timeout -s KILL 5 sh -c
+exit 0
+warning[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- env -S runs a command line
+exit 0
+warning[NK1308]: `name` reaches an argument of `env`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- an option the table does not know
+exit 0
+warning[NK1308]: `name` reaches an argument of `env`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- env git passes
+exit 0
+-- python3 -c
+exit 0
+warning[NK1308]: `name` reaches an argument of `python3`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- sh -ec
+exit 0
+warning[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- a match of literals
+exit 0
+warning[NK1308]: `name` reaches an argument of `zsh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:10:5
+-- CMD.EXE
+exit 0
+warning[NK1308]: `name` reaches an argument of `CMD.EXE`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- sh -c with a literal text
+exit 0
+-- a program that is no shell
+exit 0
+-- [allow] untrusted-shell
+exit 0
+-- --raw-sinks=error refuses
+exit 1
+error[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> src/main.nika:6:5
+-- warn throws where it runs
+exit 101
+warning[NK1308]: `name` reaches an argument of `sh`, which runs it as code, and it comes from outside the program.
+--> TMP/src/main.nika:6:5
+--> TMP/src/main.nika:6:5
