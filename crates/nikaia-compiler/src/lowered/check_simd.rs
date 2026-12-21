@@ -212,6 +212,21 @@ pub(crate) fn check_simd_a_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_simd_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> String {
+    let parts = match func {
+        Expr::Path(parts, _) => parts,
+        _ => return String::new(),
+    };
+    let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
+        let part = *part;
+        written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
+    }
+    nikaia_std::block::Text::from(written.join("::"))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_simd_wanted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: Option<&Ty>) -> Option<Ty> {
     let ty: Ty = match match want {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -460,10 +475,97 @@ impl CheckState {
         if path == "simd::splat" && args.len() == 1 { return check_simd_constant(unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
         if path == "simd::select" && args.len() == 3 {
             let a: i64 = match self.lanes_at_most_resting(world, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, resting) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            match self.lanes_below_a_split(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (2) as usize) }, resting) {
+                None => { },
+                Some(below) => { return Some(if a > below { a } else { below }); },
+            }
             let b: i64 = match self.lanes_at_most_resting(world, unsafe { nikaia_std::proven::read(&args, (2) as usize) }, resting) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(if a > b { a } else { b });
         }
         None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn lanes_below_a_split(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, mask: &Expr, kept: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
+        let local: CheckLocal = match kept {
+            Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+            _ => return None,
+        };
+        let split: (i64, i64) = match self.flow.lanes_split.get(&local.id).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let at: i64 = match mask {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if world.words.resolve(method) != "ge" || args.len() != 1 { return None; }
+                let compared: CheckLocal = match receiver {
+                    Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+                    _ => return None,
+                };
+                if compared.id != local.id { return None; }
+                match self.lanes_splat_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }
+            },
+            _ => return None,
+        };
+        if at > split.1 { return None; }
+        match self.flow.lanes_rests.get(&local.id) {
+            None => { },
+            Some(rests) => { resting.extend(rests.iter().cloned()); },
+        }
+        Some(if at - 1 < split.0 { at - 1 } else { split.0 })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn lanes_splat_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
+        match value {
+            Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); if args.len() == 1 && check_simd_path(world, func) == "simd::splat" { check_simd_constant(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let local: CheckLocal = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                self.flow.lanes_splat.get(&local.id).copied()
+            },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn lanes_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, id: i64, ty: &Ty) {
+        if check_simd_kind(ty) != "Fixed" { return; }
+        let lane = check_simd_lane_of(ty);
+        let span: i64 = match &*lane {
+            "u8" => 256,
+            "u16" => 65536,
+            "u32" => 4294967296i64,
+            _ => return,
+        };
+        match self.lanes_splat_of(world, value) {
+            None => { },
+            Some(found) => {
+                self.flow.lanes_splat.insert(id, found);
+                return;
+            },
+        }
+        match value {
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if world.words.resolve(method) != "wrapping_sub" || args.len() != 1 { return; }
+                let mut resting: Vec<i64> = vec![];
+                let top: i64 = match self.lanes_at_most_resting(world, receiver, &mut resting) { Some(__nikaia_value) => __nikaia_value, None => return };
+                let taken: i64 = match self.lanes_at_most_resting(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &mut resting) { Some(__nikaia_value) => __nikaia_value, None => return };
+                if top >= span || taken >= span { return; }
+                self.flow.lanes_split.insert(id, (top, span - taken));
+                if !resting.is_empty() {
+                    let mut rests: Vec<i64> = nikaia_std::index::or(match self.flow.lanes_rests.get(&id) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    for other in resting.iter() {
+                        let other = *other;
+                        if !rests.contains(&other) { rests.push(other); }
+                    }
+                    self.flow.lanes_rests.insert(id, rests);
+                }
+            },
+            _ => { },
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

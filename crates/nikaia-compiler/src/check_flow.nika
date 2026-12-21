@@ -697,6 +697,12 @@ pub struct CheckFlow {
 	/// **The `let mut` vectors a binding's lane bound rests on** (D10,
 	/// #4299), by the binding: what a use of it rests on too.
 	pub lanes_rests: collections::BTreeMap[i64, Vec[i64]],
+	/// **A `let` of a byte vector's `x.wrapping_sub(y)`** (D10, #4462), by
+	/// the binding: the most of its lanes that did not wrap, and the least
+	/// of those that did (`lanes_bound`).
+	pub lanes_split: collections::BTreeMap[i64, (i64, i64)],
+	/// **A `let` of a `simd::splat(c)`** (D10, #4462), by the binding: `c`.
+	pub lanes_splat: collections::BTreeMap[i64, i64],
 	/// **The first binding from outside a lambda that its body changed**,
 	/// by the lambda's node, until a use keeps the lambda (#2047).
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
@@ -951,6 +957,8 @@ impl CheckFlow {
 			lanes_kept: collections::BTreeSet(),
 			lanes_pending: [],
 			lanes_rests: collections::BTreeMap(),
+			lanes_split: collections::BTreeMap(),
+			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],

@@ -259,6 +259,20 @@ fn check_simd_a_call(world: ref CheckWorld, value: ref Expr) -> bool sync {
 	}
 }
 
+/// **The path a call names**, its parts joined by `::` (`simd::splat`);
+/// empty where the callee is no path.
+fn check_simd_path(world: ref CheckWorld, func: ref Expr) -> String sync {
+	let parts = match func {
+		Expr::Path(parts, _) => parts,
+		else => return String(),
+	}
+	let mut written: Vec[String] = []
+	for part in parts {
+		written.push(world.words.resolve(part).clone())
+	}
+	return written.join("::")
+}
+
 /// **The type a constructor of `std::simd` takes where it stands** (D3):
 /// `want` where it is a vector or a mask, else nothing - a field's, a
 /// parameter's, an assigned place's or a result's declared type. A list
@@ -700,10 +714,128 @@ impl CheckState {
 		}
 		if path == "simd::select" && args.len() == 3 {
 			let a: i64 = self.lanes_at_most_resting(world, args[1], resting) ?? return null
+			match self.lanes_below_a_split(world, args[0], args[2], resting) {
+				null => {},
+				below => return if a > below { a } else { below },
+			}
 			let b: i64 = self.lanes_at_most_resting(world, args[2], resting) ?? return null
 			return if a > b { a } else { b }
 		}
 		return null
+	}
+
+	/// **`simd::select(v.ge(simd::splat(c)), p, v)` keeps `v` only below `c`**
+	/// (D10, #4462): where `v` is a `let` of `x.wrapping_sub(y)`, its lanes
+	/// lie in `0..=x`'s bound or at or above `y`'s wrapped bound
+	/// (`lanes_split`), and a `c` at or below the upper part leaves the
+	/// select only lanes of the lower part, each below `c`. The most of
+	/// `v`'s lanes it keeps, resting on what `v`'s parts rest on; nothing
+	/// where the mask, `v` or `c` is not of this form, or `c` is above the
+	/// upper part's least.
+	fn lanes_below_a_split(
+		ref self,
+		world: ref CheckWorld,
+		mask: ref Expr,
+		kept: ref Expr,
+		mut resting: Vec[i64],
+	) -> i64? sync {
+		let local: CheckLocal = match kept {
+			Expr::Variable(name, _) => self.binding(world.words.resolve(name)) ?? return null,
+			else => return null,
+		}
+		let split: (i64, i64) = self.flow.lanes_split.get(local.id) ?? return null
+		let at: i64 = match mask {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if world.words.resolve(method) != "ge" || args.len() != 1 {
+					return null
+				}
+				let compared: CheckLocal = match receiver {
+					Expr::Variable(name, _) => self.binding(world.words.resolve(name))
+						?? return null,
+					else => return null,
+				}
+				if compared.id != local.id {
+					return null
+				}
+				self.lanes_splat_of(world, args[0]) ?? return null
+			},
+			else => return null,
+		}
+		if at > split.1 {
+			return null
+		}
+		match self.flow.lanes_rests.get(local.id) {
+			null => {},
+			rests => resting.extend(rests.clone()),
+		}
+		return if at - 1 < split.0 { at - 1 } else { split.0 }
+	}
+
+	/// **The one value every lane of a `simd::splat(c)` holds**, written
+	/// there or through a `let` bound to it (`lanes_bound`); nothing else.
+	fn lanes_splat_of(ref self, world: ref CheckWorld, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Call { func, args, .. } => if args.len() == 1
+				&& check_simd_path(world, func) == "simd::splat" {
+				check_simd_constant(args[0])
+			} else {
+				null
+			},
+			Expr::Variable(name, _) => {
+				let local: CheckLocal = self.binding(world.words.resolve(name)) ?? return null
+				self.flow.lanes_splat.get(local.id)
+			},
+			else => null,
+		}
+	}
+
+	/// **What a `let` (not `let mut`) of an unsigned byte, `u16` or `u32`
+	/// vector says of its lanes beyond their most** (D10, #4462): a
+	/// `simd::splat(c)` holds `c` in every lane (`lanes_splat`), and
+	/// `x.wrapping_sub(y)` of two proved vectors holds `0..=x` where it did
+	/// not wrap and `2^bits - y..` where it did (`lanes_split`).
+	fn lanes_bound(ref mut self, world: ref CheckWorld, value: ref Expr, id: i64, ty: ref Ty) sync {
+		if check_simd_kind(ty) != "Fixed" {
+			return
+		}
+		let lane = check_simd_lane_of(ty)
+		let span: i64 = match lane {
+			"u8" => 256,
+			"u16" => 65536,
+			"u32" => 4294967296,
+			else => return,
+		}
+		match self.lanes_splat_of(world, value) {
+			null => {},
+			found => {
+				self.flow.lanes_splat.insert(id, found)
+				return
+			},
+		}
+		match value {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if world.words.resolve(method) != "wrapping_sub" || args.len() != 1 {
+					return
+				}
+				let mut resting: Vec[i64] = []
+				let top: i64 = self.lanes_at_most_resting(world, receiver, resting) ?? return
+				let taken: i64 = self.lanes_at_most_resting(world, args[0], resting) ?? return
+				if top >= span || taken >= span {
+					return
+				}
+				self.flow.lanes_split.insert(id, (top, span - taken))
+				if resting.len() > 0 {
+					let mut rests: Vec[i64] = self.flow.lanes_rests.get(id)?.clone() ?? []
+					for other in resting {
+						if !rests.contains(other) {
+							rests.push(other)
+						}
+					}
+					self.flow.lanes_rests.insert(id, rests)
+				}
+			},
+			else => {},
+		}
 	}
 
 	/// The most of every item's lanes, each a constant or a vector this

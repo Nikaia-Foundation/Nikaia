@@ -1664,6 +1664,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let mut resting: Vec<i64> = vec![];
         local.lanes_at_most = state.lanes_at_most_resting(world, value, &mut resting);
         if !resting.is_empty() { state.flow.lanes_rests.insert(local.id, resting); }
+        if !mutable { state.lanes_bound(world, value, local.id, &local.ty); }
     }
     local.literal = literal;
     local.without_mut = without_mut;
