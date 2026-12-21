@@ -4,10 +4,13 @@
 // `len(a) == len(b)`, since `more` grew `a` alone (twice, so the lines stay
 // where they are); the second version keeps the rule, which the search from
 // the book's set does not find again (ADR-369 D4 as amended on 2026-12-16:
-// only `--search-unproved` or new candidates do). Before the fix a trace,
-// even of line 1 outside every body, walked afresh and proved `self.b[i]`,
-// and one inside `sum` searched the rules again from every candidate and
-// proved it too.
+// only `--search-unproved` or new candidates do), but the cheap tier does:
+// it decides that `more` keeps the rule without a search, as every walk
+// decides it again (ADR-prover-graph-v1 D6 as amended, #4428), so
+// `self.b[i]` is proved, traced or not (D8: a run may prove more). Before
+// the fix of #4340 a trace, even of line 1 outside every body, walked
+// afresh, and one inside `sum` searched the rules again from every
+// candidate, so the verdicts differed.
 use std::env
 use std::fs
 use std::process

@@ -1,6 +1,6 @@
 first version built: 0
-bounds in src/main.nika: 1 indexes, 0 proved; 1 operations, 0 proved - proven checks: indexes remove, operations remove
+bounds in src/main.nika: 1 indexes, 1 proved; 1 operations, 0 proved - proven checks: indexes remove, operations remove
 20  s + self.b[i]  checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
-20  self.b[i]      checked: the length of another list, which bounds the loop and not this index (#388)
+20  self.b[i]      proved
 traced outside every body, the same: true
 traced inside sum, the same: true
