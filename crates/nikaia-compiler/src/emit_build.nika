@@ -97,6 +97,17 @@ pub enum Target {
 	Rust(i64),
 }
 
+/// **The levels of a target** (ADR-blocking-calls-v1 D5), by their names: a
+/// level is the target on a host that offers more. `wasm32-unknown-v2` is
+/// `wasm32-unknown` with JavaScript Promise Integration. None for any other
+/// target.
+pub fn target_levels(name: String) -> Vec[String] sync {
+	if name == "wasm32-unknown" {
+		return ["wasm32-unknown-v2"]
+	}
+	return []
+}
+
 /// Every target with a short name, in the order a refusal lists them.
 fn emit_build_targets() -> Vec[Target] sync {
 	return [Target::X86_64Linux, Target::Aarch64Linux, Target::Wasm32Unknown]
@@ -145,7 +156,7 @@ impl Target {
 	}
 
 	/// The word a manifest and `--target` use for it.
-	pub fn name(self) -> ref String sync {
+	pub fn name(self) -> String sync {
 		return match self {
 			Target::X86_64Linux => "x86_64-linux",
 			Target::Aarch64Linux => "aarch64-linux",
@@ -155,7 +166,7 @@ impl Target {
 	}
 
 	/// The triple handed to the backend: Cargo's `--target`.
-	pub fn triple(self) -> ref String sync {
+	pub fn triple(self) -> String sync {
 		return match self {
 			Target::X86_64Linux => "x86_64-unknown-linux-gnu",
 			Target::Aarch64Linux => "aarch64-unknown-linux-gnu",
@@ -572,7 +583,7 @@ impl BoundsChecks {
 		}
 	}
 
-	pub fn name(self) -> ref String sync {
+	pub fn name(self) -> String sync {
 		return match self {
 			BoundsChecks::Kept => "keep",
 			BoundsChecks::Removed => "remove",
@@ -599,7 +610,7 @@ impl OverflowChecks {
 		}
 	}
 
-	pub fn name(self) -> ref String sync {
+	pub fn name(self) -> String sync {
 		return match self {
 			OverflowChecks::Kept => "keep",
 			OverflowChecks::Removed => "remove",

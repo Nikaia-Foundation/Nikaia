@@ -6285,6 +6285,8 @@ fn check_core_block[H: CheckHost](
 					unpromised: null,
 					before_walk: "Start the tasks before the walk and pass their values in, or walk with `iter()`, whose lambda may pause.",
 					before_door: "Start the tasks before taking the lock and pass their values in.",
+					here: "",
+					level: "",
 				},
 				block.stmts[0].span,
 			)

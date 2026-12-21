@@ -130,7 +130,7 @@ grammar LedgerValue {
 // What a quoted string holds (`\n` is a line break, and a `\` before any
 // other character is that character), with what a refusal starts with:
 // the line, where it is known.
-fn unquote_at(value: ref String, at: ref String) -> String throws {
+fn unquote_at(value: String, at: String) -> String throws {
 	// The quotes are one byte each, so what is between them is a view of the
 	// value itself: no grammar is entered for a value this short.
 	if value.bytes.len() < 2 || !value.starts_with("\"") || !value.ends_with("\"") {
@@ -147,7 +147,7 @@ pub fn list(value: ref String) -> Vec[String] throws {
 }
 
 // `list`, with what a refusal starts with.
-fn list_at(value: ref String, at: ref String) -> Vec[String] throws {
+fn list_at(value: ref String, at: String) -> Vec[String] throws {
 	// `[]` is most lists a ledger writes, and says nothing to read.
 	if value == "[]" {
 		return []
@@ -164,7 +164,7 @@ fn list_at(value: ref String, at: ref String) -> Vec[String] throws {
 
 // A quoted string's text as it means it: most have no `\` and are copied as
 // they stand.
-fn unescaped(inside: ref String) -> String {
+fn unescaped(inside: String) -> String {
 	if !inside.contains("\\") {
 		return inside.clone()
 	}
@@ -233,6 +233,7 @@ pub fn read(written: ref String) -> Ledger throws {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
+					ledger_pauses_on_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -278,6 +279,7 @@ pub fn read(written: ref String) -> Ledger throws {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
+					ledger_pauses_on_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -347,10 +349,11 @@ pub fn read(written: ref String) -> Ledger throws {
 	if section == Section::Function {
 		ledger_borrows_in_order(function)
 		ledger_step_errors(function)
+		ledger_pauses_on_checked(function, current)
 		ledger.functions.insert(current.clone(), function)
 	}
 	if section == Section::Kind {
-		ledger.types.insert(current.clone(), a_type)
+		ledger.types.insert(current, a_type)
 	}
 	// **A trait's methods are the `fn` entries the file carries** under
 	// `Trait::method`, after the whole file, because a `[trait.…]` table may
@@ -406,7 +409,7 @@ fn ledger_twins_linked(mut ledger: Ledger) {
 }
 
 // The header's three keys.
-fn header(mut ledger: Ledger, key: ref String, value: ref String, n: i64) throws {
+fn header(mut ledger: Ledger, key: String, value: String, n: i64) throws {
 	if key == "version" {
 		let number = text::parse_i64(value) ?? -1
 		if number < 0 {
@@ -427,7 +430,7 @@ fn header(mut ledger: Ledger, key: ref String, value: ref String, n: i64) throws
 
 // `[impl."A for T"]`: the trait `A`, and `T`, which answers for it (ADR-295
 // D1).
-fn implemented(name: ref String, n: i64) -> (String, String) throws {
+fn implemented(name: String, n: i64) -> (String, String) throws {
 	let (_, rest) = impl_key_brackets(name)
 	let c: Vec[scalar] = rest.scalars.collect()
 	let at = find_text(c, 0, " for ")
@@ -443,7 +446,7 @@ fn implemented(name: ref String, n: i64) -> (String, String) throws {
 /// **An `impl` key's own brackets and the rest** (ADR-rust-traits-v1 D4):
 /// `[T] Store[T] for Shelf` is `(["T"], "Store[T] for Shelf")`; a key without
 /// them is no names and itself.
-pub fn impl_key_brackets(written: ref String) -> (Vec[String], String) {
+pub fn impl_key_brackets(written: String) -> (Vec[String], String) {
 	if !written.starts_with("[") {
 		return ([], written.clone())
 	}
@@ -481,8 +484,8 @@ fn trait_params_of(value: ref String, n: i64) -> Vec[(String, Vec[String])] thro
 // One key of a `[fn."…"]` table.
 fn function_key(
 	mut entry: FnContract,
-	name: ref String,
-	key: ref String,
+	name: String,
+	key: String,
 	value: ref String,
 	n: i64,
 ) throws {
@@ -502,6 +505,11 @@ fn function_key(
 		entry.twin_of = unquoted(value, n)
 	} else if key == "sync" {
 		entry.sync_claim = sync_of(value, n)
+	} else if key == "pauses-on" {
+		// **The targets on which `sync = true` does not hold**
+		// (ADR-blocking-calls-v1 D4): read as not `sync` for a build for one
+		// of them (`ledger_paused_on`).
+		entry.pauses_on = entries(value, n)
 	} else if key == "throws" {
 		// `"throws(f)"`: the lambda decides (#2692), as `sync`'s twin says.
 		let through = throws_through(value)
@@ -514,7 +522,7 @@ fn function_key(
 		let written = unquoted(value, n)
 		entry.borrows = borrows_of(written, n)
 		if written.contains(":") {
-			entry.returns = written.clone()
+			entry.returns = written
 		}
 	} else if key == "signature" {
 		// **Read back from Nikaia's spelling** (ADR-251 D4): the receiver says
@@ -595,7 +603,7 @@ fn function_key(
 		if by != "name" && by != "prefix" {
 			throw Refused::Because(f"line {n}: `provenance_by` is `name` or `prefix`, not `{by}`")
 		}
-		entry.provenance_by = by.clone()
+		entry.provenance_by = by
 	} else if key == "views" {
 		let mut views: Vec[Held] = []
 		for held in entries(value, n) {
@@ -659,7 +667,7 @@ fn function_key(
 }
 
 // One key of a `[type."…"]` table.
-fn type_key(mut entry: TypeContract, key: ref String, value: ref String, n: i64) throws {
+fn type_key(mut entry: TypeContract, key: String, value: ref String, n: i64) throws {
 	if key == "pub" {
 		entry.public = value == "true"
 	} else if key == "crosses" {
@@ -758,7 +766,7 @@ fn type_key(mut entry: TypeContract, key: ref String, value: ref String, n: i64)
 }
 
 // A quoted value, with the line a refusal names.
-fn unquoted(value: ref String, n: i64) -> String throws {
+fn unquoted(value: String, n: i64) -> String throws {
 	return unquote_at(value, f"line {n}: ")
 }
 
@@ -767,10 +775,55 @@ fn entries(value: ref String, n: i64) -> Vec[String] throws {
 	return list_at(value, f"line {n}: ")
 }
 
+/// **`pauses-on` narrows a `sync = true`** (ADR-blocking-calls-v1 D4): on an
+/// entry that promises nothing, or promises it through its lambda or its body,
+/// it contradicts what the entry says, and the file is refused as for any
+/// other such pair.
+fn ledger_pauses_on_checked(entry: ref FnContract, name: String) throws {
+	if entry.pauses_on.is_empty() || entry.sync_claim == Sync::Asserted {
+		return
+	}
+	throw Refused::Because(f"`{name}`: `pauses-on` names the targets on which a `sync = true` does not hold, and this entry does not say `sync = true`")
+}
+
+/// **`std`'s ledger as a build for `target` reads it** (ADR-blocking-calls-v1
+/// D4): an entry whose `pauses-on` names the target is not `sync` there, and
+/// keeps the target, which the refusals name (D6). A level is named like a
+/// target (D5), so `wasm32-unknown` does not cover `wasm32-unknown-v2`. A
+/// function inferred from such an entry follows, since a ledger is the
+/// ledger of one build.
+pub fn ledger_paused_on(mut ledger: Ledger, target: String) {
+	for (_, mut contract) in ledger.functions {
+		if contract.pauses_on.contains(target) {
+			contract.sync_claim = Sync::No
+			contract.pauses_here = target.clone()
+		}
+	}
+}
+
+/// **Whether a ledger has an entry that pauses on `target`**
+/// (ADR-blocking-calls-v1 D4): where none has, a build for it reads the
+/// ledger as it is.
+pub fn ledger_pauses_on_any(ledger: ref Ledger, target: String) -> bool {
+	return ledger.functions.values().any(fn(contract) { contract.pauses_on.contains(target) })
+}
+
+/// **A level of the build's target on which `contract` does not pause**
+/// (ADR-blocking-calls-v1 D5, D6): the second way out a refusal names.
+/// `null` where the entry pauses on no target of this build, or on every
+/// level of it.
+pub fn ledger_level_without_pause(contract: ref FnContract) -> String? {
+	if contract.pauses_here.is_empty() {
+		return null
+	}
+	let levels = target_levels(contract.pauses_here)
+	return levels.iter().find(fn(level) { !contract.pauses_on.contains(level) })?.clone()
+}
+
 /// `sync = true` is a promise the source made, `"inferred"` one the body
 /// implies, `"sync(f)"` one its lambda decides. `false` is what leaving the
 /// key out says, and a file that writes it is not refused for saying so.
-fn sync_of(value: ref String, n: i64) -> Sync throws {
+fn sync_of(value: String, n: i64) -> Sync throws {
 	if value == "true" {
 		return Sync::Asserted
 	}
@@ -807,7 +860,7 @@ fn throws_of(value: ref String, n: i64) -> Vec[String] throws {
 /// **`"throws(f)"`: a lambda parameter decides** (#2692), the twin of
 /// `"sync(f)"` (ADR-288 D15): the names inside, comma-separated; empty for
 /// any other value, which `throws_of` reads.
-fn throws_through(value: ref String) -> Vec[String] {
+fn throws_through(value: String) -> Vec[String] {
 	let mut names: Vec[String] = []
 	if !value.starts_with("\"throws(") || !value.ends_with(")\"") {
 		return names
@@ -878,7 +931,7 @@ fn ledger_borrows_in_order(mut entry: FnContract) {
 
 // `left: from a, right: from b` (Part III 13.5, ADR-views-v5 D10), or a whole
 // `from a | b`: every parameter any view names, in the order first named.
-fn borrows_of(value: ref String, n: i64) -> Vec[String] throws {
+fn borrows_of(value: String, n: i64) -> Vec[String] throws {
 	let sources = returns_sources(value)
 		?? throw Refused::Because(
 			f"line {n}: expected `from a | b` or `path: from a | b`, found `{value}`",
@@ -898,7 +951,7 @@ fn borrows_of(value: ref String, n: i64) -> Vec[String] throws {
 /// `left: from a | b, right: from b` gives each path with its parameters in
 /// the order written, a whole `from a | b` the empty path. Null where a part
 /// is not so spelled.
-pub fn returns_sources(value: ref String) -> Vec[(String, Vec[String])]? sync {
+pub fn returns_sources(value: String) -> Vec[(String, Vec[String])]? sync {
 	let mut out: Vec[(String, Vec[String])] = []
 	for part in value.split(",") {
 		let pieces: Vec[ref String] = part.split(":").collect()
@@ -927,7 +980,7 @@ pub fn returns_sources(value: ref String) -> Vec[(String, Vec[String])]? sync {
 	return out
 }
 
-fn provenance_of(value: ref String, n: i64) -> Provenance throws {
+fn provenance_of(value: String, n: i64) -> Provenance throws {
 	if value == "trusted" {
 		return Provenance::Trusted
 	}
@@ -939,7 +992,7 @@ fn provenance_of(value: ref String, n: i64) -> Provenance throws {
 
 /// **A touch read back from its text**: `resource read`, `kind(parameter)
 /// write`, `stdout line` for whole lines only (ADR-races-v1 D1), `kind('name') write` for a resource the body named (#1354).
-pub fn touch_of(written: ref String) -> Touch throws {
+pub fn touch_of(written: String) -> Touch throws {
 	let whole = written.trim()
 	let c: Vec[scalar] = whole.scalars.collect()
 	let space = find_last(c, ' ')
@@ -997,7 +1050,7 @@ pub fn touch_of(written: ref String) -> Touch throws {
 }
 
 /// `position: borrowed` or `position: tethered`, or nothing.
-fn held_of(written: ref String) -> Held? {
+fn held_of(written: String) -> Held? {
 	let c: Vec[scalar] = written.scalars.collect()
 	let colon = find_last(c, ':')
 	if colon < 0 {
@@ -1012,7 +1065,7 @@ fn held_of(written: ref String) -> Held? {
 }
 
 /// `a | b: plain`, or nothing where no member or no count is written.
-pub fn class_of(written: ref String) -> Class? {
+pub fn class_of(written: String) -> Class? {
 	let c: Vec[scalar] = written.scalars.collect()
 	let colon = find_last(c, ':')
 	if colon < 0 {
@@ -1037,7 +1090,7 @@ pub fn class_of(written: ref String) -> Class? {
 }
 
 /// A variant back from `Name`, `Name(A, B)` or `Name { a: A }`.
-pub fn variant_of(written: ref String) -> VariantContract {
+pub fn variant_of(written: String) -> VariantContract {
 	let whole = written.trim()
 	let c: Vec[scalar] = whole.scalars.collect()
 	let paren = find(c, 0, '(')
@@ -1103,7 +1156,7 @@ pub fn variant_of(written: ref String) -> VariantContract {
 // A field back from `pub name: T`. `pub ` is optional, so a ledger written
 // before the word existed reads as a type with no public fields, which is the
 // fail-closed reading (ADR-010 D1).
-fn field_of(written: ref String) -> FieldContract {
+fn field_of(written: String) -> FieldContract {
 	let mut field: String = written.trim().clone()
 	let mut public = false
 	if field.starts_with("pub ") {
@@ -1115,7 +1168,7 @@ fn field_of(written: ref String) -> FieldContract {
 	let colon = find(c, 0, ':')
 	if colon < 0 {
 		return FieldContract {
-			name: field.clone(),
+			name: field,
 			ty: Ty::Unknown,
 			public: public,
 			default: "",
@@ -1181,15 +1234,15 @@ enum Piece {
 
 /// One entry of the bracket list: a type variable, and its bounds.
 struct Declared {
-	name: ref String,
+	name: String,
 	traits: Vec[ref String],
 }
 
 /// An option after the `;` (Kap 5.1): `name: T = value`.
 struct Setting {
-	name: ref String,
-	ty: ref String,
-	default: ref String,
+	name: String,
+	ty: String,
+	default: String,
 }
 
 /// A signature taken apart, every piece a view of its text.
@@ -1197,7 +1250,7 @@ struct Signed {
 	declared: Vec[Declared],
 	parts: Vec[Piece],
 	settings: Vec[Setting],
-	result: ref String?,
+	result: String?,
 }
 
 // **A signature, read by a grammar** (0.0.297): the file's spelling
@@ -1307,7 +1360,7 @@ grammar SignatureText {
 /// **A signature read back from either spelling**, with what the file's
 /// spelling says beside it: the receiver as the type `key` is on, a bracket
 /// list's names as variables, and where the result points.
-fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
+fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	let parts = SignatureText::signature(written) catch {
 		throw Refused::Because(f"a signature is `[T](a: A; o: O = v) -> R`, found `{written}`")
 	}
@@ -1440,7 +1493,7 @@ fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
 }
 
 /// Whether `ty` names the type variable `name` anywhere inside.
-fn a_variable_in(ty: ref Ty, name: ref String) -> bool {
+fn a_variable_in(ty: ref Ty, name: String) -> bool {
 	return match ty {
 		Ty::Var { name: written, .. } => written == name,
 		Ty::Named { args, .. } => args.iter().any(fn(arg) { a_variable_in(arg, name) }),
@@ -1457,7 +1510,7 @@ fn a_variable_in(ty: ref Ty, name: ref String) -> bool {
 }
 
 // A type read back, with the bracket list's names as variables.
-fn typed(written: ref String, variables: ref collections::BTreeSet[String]) -> Ty {
+fn typed(written: String, variables: ref collections::BTreeSet[String]) -> Ty {
 	let ty = parse(written)
 	if variables.len() == 0 {
 		return ty
@@ -1496,7 +1549,7 @@ fn pointed_into(result: ref String, order: ref Vec[String]) -> Vec[String] {
 	return borrows
 }
 
-fn a_bound(name: ref String, traits: Vec[String]) -> (String, Vec[String]) {
+fn a_bound(name: String, traits: Vec[String]) -> (String, Vec[String]) {
 	return (name.clone(), traits)
 }
 
@@ -1507,7 +1560,7 @@ fn a_receiver() -> String {
 
 // The type an entry's receiver is when it is written `self`: what stands
 // before the last `::` of its key.
-fn owner_of(key: ref String) -> String? {
+fn owner_of(key: String) -> String? {
 	let c: Vec[scalar] = key.scalars.collect()
 	let mut last = -1
 	for at in 0..<c.len() {
@@ -1543,7 +1596,7 @@ fn find_last(c: ref Array[scalar], target: scalar) -> i64 {
 }
 
 // Where `word` first stands at or after `from`, or -1.
-fn find_text(c: ref Array[scalar], from: i64, word: ref String) -> i64 {
+fn find_text(c: ref Array[scalar], from: i64, word: String) -> i64 {
 	let w: Vec[scalar] = word.scalars.collect()
 	if w.len() == 0 || c.len() < w.len() {
 		return -1
@@ -1572,13 +1625,13 @@ fn slice(c: ref Array[scalar], from: i64, to: i64) -> String {
 }
 
 // `written` from its `front`th character on.
-fn from_char(written: ref String, front: i64) -> String {
+fn from_char(written: String, front: i64) -> String {
 	let c: Vec[scalar] = written.scalars.collect()
 	return slice(c, front, c.len())
 }
 
 // `written` after `prefix`, or nothing where it does not start with it.
-fn after_prefix(written: ref String, prefix: ref String) -> String? {
+fn after_prefix(written: String, prefix: String) -> String? {
 	if !written.starts_with(prefix) {
 		return null
 	}
@@ -1587,7 +1640,7 @@ fn after_prefix(written: ref String, prefix: ref String) -> String? {
 }
 
 // `written` with every `last` at its end taken off.
-fn without_last(written: ref String, last: scalar) -> String {
+fn without_last(written: String, last: scalar) -> String {
 	let c: Vec[scalar] = written.scalars.collect()
 	let mut end = c.len()
 	while end > 0 && c[end - 1] == last {
@@ -1597,12 +1650,12 @@ fn without_last(written: ref String, last: scalar) -> String {
 }
 
 // A parameter and its type, read.
-fn a_param(name: ref String, ty: Ty) -> (String, Ty) {
+fn a_param(name: String, ty: Ty) -> (String, Ty) {
 	return (name.clone(), ty)
 }
 
 // `written` trimmed, as text of its own.
-fn trimmed(written: ref String) -> String {
+fn trimmed(written: String) -> String {
 	return written.trim().clone()
 }
 
@@ -1640,8 +1693,8 @@ pub struct Spelled {
 /// The compiler's signature text, `key`'s entry, into the file's spelling.
 /// Text that is not a signature stays as it is, and says neither fact.
 pub fn spell(
-	text: ref String,
-	key: ref String,
+	text: String,
+	key: String,
 	borrows: ref Vec[String],
 	keeps: ref Vec[String],
 	mutates: bool,
@@ -1762,7 +1815,7 @@ pub fn spell(
 // result, which `T from a | b` says; null where the view is a part of it
 // (`Seq[ref T]`, `(String, ref T)`), a changing one, or a function type, whose
 // own `from` a trailing one would read as.
-fn whole_view(result: ref String) -> String? {
+fn whole_view(result: String) -> String? {
 	let c: Vec[scalar] = result.scalars.collect()
 	let starts = word_starts(result, "ref")
 	if starts.len() != 1 || trimmed(slice(c, 0, starts[0])) != "->" {
@@ -1780,7 +1833,7 @@ fn whole_view(result: ref String) -> String? {
 
 // The compiler's `ref(a | b) T` for the file's `T from a | b` (ADR-views-v5
 // D10, D14); any other result as it is written.
-fn from_as_pointed(result: ref String) -> String {
+fn from_as_pointed(result: String) -> String {
 	let text = trimmed(result)
 	if text.starts_with("fn(") || text.starts_with("fn (") {
 		return text
@@ -1810,7 +1863,7 @@ fn from_as_pointed(result: ref String) -> String {
 }
 
 // Where the last ` from ` outside a bracket stands, or -1.
-fn top_level_from(text: ref String) -> i64 {
+fn top_level_from(text: String) -> i64 {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut depth = 0
 	let mut found = -1
@@ -1829,7 +1882,7 @@ fn top_level_from(text: ref String) -> i64 {
 }
 
 // The name of a parameter written `name: T` or `mut name: T`.
-fn parameter_name(part: ref String) -> String {
+fn parameter_name(part: String) -> String {
 	let mut rest = trimmed(part)
 	while rest.starts_with("mut ") {
 		rest = from_char(rest, 4)
@@ -1843,12 +1896,12 @@ fn parameter_name(part: ref String) -> String {
 }
 
 // What is not a signature, kept as it is.
-fn as_written(text: ref String) -> Spelled {
+fn as_written(text: String) -> Spelled {
 	return Spelled { text: text.clone(), borrows_said: false, mutates_said: false }
 }
 
 // The receiver, `written` as the compiler keeps it, as the source writes it.
-fn receiver(written: ref String, key: ref String, mutates: bool) -> String {
+fn receiver(written: String, key: String, mutates: bool) -> String {
 	let has_owner = owner_of(key) != null
 	let owner = owner_of(key) ?? ""
 	let viewed = after_prefix(written, "ref ")
@@ -1868,7 +1921,7 @@ fn receiver(written: ref String, key: ref String, mutates: bool) -> String {
 }
 
 // `name: T` or `mut name: T`, and not a bare type - which may hold a `::`.
-fn is_named(part: ref String) -> bool {
+fn is_named(part: String) -> bool {
 	let mut rest = trimmed(part)
 	while rest.starts_with("mut ") {
 		rest = from_char(rest, 4)
@@ -1919,7 +1972,7 @@ fn top_level_semicolon(c: ref Array[scalar]) -> i64 {
 }
 
 // Where `word` stands in `text` as a word of its own, followed by a blank.
-fn word_starts(text: ref String, word: ref String) -> Vec[i64] {
+fn word_starts(text: String, word: String) -> Vec[i64] {
 	let c: Vec[scalar] = text.scalars.collect()
 	let w: Vec[scalar] = word.scalars.collect()
 	let mut starts: Vec[i64] = []
@@ -1936,7 +1989,7 @@ fn word_starts(text: ref String, word: ref String) -> Vec[i64] {
 }
 
 // Every `ref ` in `text`, written `by ` instead.
-fn replace_ref(text: ref String, by: ref String) -> String {
+fn replace_ref(text: String, by: String) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut out: String = ""
 	let mut from = 0
@@ -1950,7 +2003,7 @@ fn replace_ref(text: ref String, by: ref String) -> String {
 }
 
 // Every `$T` in `text`, by name, in the order each first appears.
-fn variables(text: ref String) -> Vec[String] {
+fn variables(text: String) -> Vec[String] {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut out: Vec[String] = []
 	for at in 0..<c.len() {
@@ -1974,7 +2027,7 @@ fn variables(text: ref String) -> Vec[String] {
 }
 
 // `parts` with `between` between each two.
-fn joined_by(parts: ref Vec[String], between: ref String) -> String {
+fn joined_by(parts: ref Vec[String], between: String) -> String {
 	let mut out: String = ""
 	for k in 0..<parts.len() {
 		if k > 0 {
@@ -1986,8 +2039,8 @@ fn joined_by(parts: ref Vec[String], between: ref String) -> String {
 }
 
 // `text` without its `$`s.
-fn without_dollars(text: ref String) -> String {
-	let mut out: String = ""
+fn without_dollars(text: String) -> String {
+	let mut out: String = String(capacity: text.bytes.len())
 	for c in text.scalars {
 		if c != '$' {
 			out.push(c)
@@ -1997,7 +2050,7 @@ fn without_dollars(text: ref String) -> String {
 }
 
 // `written` with the blanks at its front taken off.
-fn trimmed_start(written: ref String) -> String {
+fn trimmed_start(written: String) -> String {
 	return written.trim_start().clone()
 }
 

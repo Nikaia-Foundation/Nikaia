@@ -57,6 +57,13 @@ pub enum Target {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn target_levels(name: &str) -> Vec<String> {
+    if name == "wasm32-unknown" { return vec![String::from("wasm32-unknown-v2")]; }
+    vec![]
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn emit_build_targets() -> Vec<Target> { vec![Target::X86_64Linux, Target::Aarch64Linux, Target::Wasm32Unknown] }
 
 impl Target {
@@ -165,10 +172,10 @@ impl BoundsChecks {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn name(&self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            BoundsChecks::Kept => "keep",
-            BoundsChecks::Removed => "remove",
+            BoundsChecks::Kept => String::from("keep"),
+            BoundsChecks::Removed => String::from("remove"),
         }
     }
 }
@@ -191,10 +198,10 @@ impl OverflowChecks {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn name(&self) -> &'static str {
+    pub fn name(self) -> String {
         match self {
-            OverflowChecks::Kept => "keep",
-            OverflowChecks::Removed => "remove",
+            OverflowChecks::Kept => String::from("keep"),
+            OverflowChecks::Removed => String::from("remove"),
         }
     }
 }

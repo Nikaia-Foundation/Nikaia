@@ -27,3 +27,61 @@ impl Clock for Real {
     async fn sleep(&self, span: time::Duration) { time::sleep(span).await; }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct HostInstant {
+    at: time::Duration,
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+fn host_span(millis: f64) -> time::Duration {
+    if !(millis > 0.0) { return 0i32.micros(); }
+    ((millis * 1000.0) as i64).micros()
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn host_since_epoch() -> time::Duration { host_span(time::host_wall()) }
+
+impl HostInstant {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn now() -> HostInstant { HostInstant { at: host_span(time::host_monotonic()) } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn elapsed(&self) -> time::Duration { HostInstant::now().span_from(self) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn span_from(&self, earlier: &HostInstant) -> time::Duration {
+        if self.at < earlier.at { return 0i32.micros(); }
+        nikaia_std::time::SpanMinus::minus(self.at, earlier.at)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn plus(&self, span: time::Duration) -> HostInstant { HostInstant { at: nikaia_std::time::SpanPlus::plus(self.at, span) } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn minus(&self, span: time::Duration) -> HostInstant {
+        if span > self.at { panic(format!("an instant is before the clock's start: {} µs before it", span.in_micros())); }
+        HostInstant { at: nikaia_std::time::SpanMinus::minus(self.at, span) }
+    }
+}
+
+impl HostInstant {
+    pub fn eq(&self, other: &HostInstant) -> bool { self.at == other.at }
+}
+impl PartialEq for HostInstant {
+    fn eq(&self, other: &Self) -> bool { HostInstant::eq(self, other) }
+}
+impl Eq for HostInstant {}
+
+impl HostInstant {
+    pub fn compare(&self, other: &HostInstant) -> Ordering { std::cmp::Ord::cmp(&self.at, &other.at) }
+}
+impl PartialOrd for HostInstant {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(std::cmp::Ord::cmp(self, other)) }
+}
+impl Ord for HostInstant {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering { HostInstant::compare(self, other) }
+}
+
