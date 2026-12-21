@@ -1,0 +1,11 @@
+1. **What cost the most:** two full `lower-std` + build cycles. The second one was only needed because `nikaia fmt` rewrote about 1,200 unrelated lines, which I then undid by hand. Also one test round lost to a test written in the issue's form ("fails on any rustc warning"), which passed on the unfixed compiler.
+2. **What I had to look up:** that every crate root allows `unused_unsafe` (`EMIT_PROGRAM_GLOB_SHADOWING`, 56c9edfcf); where the emitter opens its own `unsafe` (`EmitOut.open_unsafe`); and how the sibling test `a_proved_read_in_a_proved_index_is_one_unsafe` counts blocks in the lowered text.
+3. **Checks:** first test run (wasted, it could not fail), lowering the probe (decisive), two cycles (one wasted on fmt churn), the related program tests, six `it` modules, clippy, fmt, pre-push expectations. Clippy over everything was probably not needed for a generated-only Rust diff.
+4. **One change to builder.md:** before `nikaia fmt`, check `git diff --stat`; if fmt touches far more than your lines, restore HEAD's text and reapply your edit, never format the whole file in a fix commit.
+5. **What the issue lacked:**
+   - `wrong I3`: "Today: rustc warns" no longer held after 56c9edfcf; the crate allows `unused_unsafe`.
+   - `wrong I3`: the *To build* test ("fails on any rustc warning") could not fail; it has to count `unsafe {` in the `nikaia lower` output.
+   - `knowledge: Core | the emitter's walk state (EmitWalk) follows into every buffer it makes, an EmitOut field does not, so context that must cross buffers belongs on the walk.`
+6. Fact: Core | Program crates allow `unused_unsafe` and `unused_parens` (ADR-pointers-v1 D2), so a test for a needless `unsafe` or bracket counts it in `nikaia lower -o p.rs` output, as `a_proved_read_in_a_proved_index_is_one_unsafe` does.
+   Fact: Core | Several emitter `.nika` files at HEAD (emit_core_calls, emit_core_flow, emit_core_reads, emit_expr) are not in `nikaia fmt`'s current style (2026-12-19, 53ad3b8f8): fmt re-indents multi-line `&&` conditions over about 1,200 lines.
+7. Fact: Emitter | `unsafe` nesting is `EmitWalk.in_program_unsafe` (the program's blocks) plus `EmitOut.unsafe_depth` (the emitter's own), checked in `open_unsafe(outer)`/`close_unsafe(outer)` in emit_out.nika; the issue's probe lowers to 8 `unsafe {` before and 2 after (2026-12-19, 8568b340).

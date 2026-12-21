@@ -1,0 +1,255 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+-   derived red
+-   tests/compiler/src/list_beside_caller.nika: hashes otherwise than recorded
+-   run `cd tests/compiler && nikaia build` and stage the ledgers it writes (tests/compiler/nikaia.derived is stale)
+    exit 1
+  a new source of tests/compiler staged:
+-   lowered-digest skipped
+-   derived red
+-   tests/compiler/src/added.nika: not in [sources]
+-   run `cd tests/compiler && nikaia build` and stage the ledgers it writes (tests/compiler/nikaia.derived is stale)
+    exit 1
+warning[NK1350]: `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:78:19
+    |
+ 78 | \tlet objects = sh(repo.clone(), "realpath $(git rev-parse --git-path objects)")
+    |                   ^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:84:3
+    |
+ 84 | \t\tdir.clone(),
+    |   ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:87:5
+    |
+ 87 | \tsh(dir.clone(), "echo note >> README.md; git add README.md")
+    |     ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:89:16
+    |
+ 89 | \tprintln(steps(nikaia.clone(), work))
+    |                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:90:5
+    |
+ 90 | \tsh(dir.clone(), f"echo '// a comment' >> {tool}; git add {tool}")
+    |     ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:92:16
+    |
+ 92 | \tprintln(steps(nikaia.clone(), work))
+    |                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:93:5
+    |
+ 93 | \tsh(dir.clone(), f"echo '// a comment' >> {lowered}; git add {lowered}")
+    |     ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:95:16
+    |
+ 95 | \tprintln(steps(nikaia.clone(), work))
+    |                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_generated.nika:97:3
+    |
+ 97 | \t\tdir.clone(),
+    |   ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/pre_push_generated.nika:101:16
+     |
+ 101 | \tprintln(steps(nikaia.clone(), work))
+     |                ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/pre_push_generated.nika:103:3
+     |
+ 103 | \t\tdir.clone(),
+     |   ^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+
+--- program "pre_push_staged_only" (tests/pre_push_staged_only.nika)
+standard output (- expected, + printed):
+  unstaged tools move, a docs file staged:
++   exit 1
+-   index green
+-   fmt green
+-   adr-refs green
+-   badges green
+-   version green
+-   exit 0
+  the tools move staged:
+-   index green
+-   fmt green
+-   adr-refs green
+-   badges red
+-   version red
+-   lowered-digest green
+    exit 1
+  the tools move staged, a builder's run:
++   exit 1
+-   index green
+-   fmt green
+-   adr-refs green
+-   badges stale (the driver's)
+-   version green
+-   lowered-digest green
+-   exit 0
+
+--- program "pre_push_walk_version" (tests/pre_push_walk_version.nika)
+standard output (- expected, + printed):
+  a docs file staged:
++   exit 1
+-   walk-version skipped
+-   exit 0
+  a walk file staged, its version as it was:
+-   walk-version red
+-   the walk's files changed (crates/nikaia-compiler/src/bounds_walk.nika), WALK_VERSION did not
+-   raise x in crates/nikaia-compiler/src/bounds_proven.nika where a kept walk may hold what is not so, y where the walk only proves more
+    exit 1
+  a walk file staged with its version raised:
++   exit 1
+-   walk-version green
+-   exit 0
+warning[NK1350]: `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:54:19
+    |
+ 54 | \tlet objects = sh(repo.clone(), "realpath $(git rev-parse --git-path objects)")
+    |                   ^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:60:3
+    |
+ 60 | \t\tdir.clone(),
+    |   ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:63:5
+    |
+ 63 | \tsh(dir.clone(), "echo note >> README.md; git add README.md")
+    |     ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:65:16
+    |
+ 65 | \tprintln(steps(nikaia.clone(), work))
+    |                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:66:5
+    |
+ 66 | \tsh(dir.clone(), f"echo '// a comment' >> {walk}; git add {walk}")
+    |     ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:68:16
+    |
+ 68 | \tprintln(steps(nikaia.clone(), work))
+    |                ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/pre_push_walk_version.nika:70:3
+    |
+ 70 | \t\tdir.clone(),
+    |   ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+
+test result: FAILED. 74 passed; 5 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+45c263b8d No new Nikaia warning: drop redundant ref and clone, give cargo its paths as --opt=value, guard gate and pre-push inputs
+db15937a0 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+36f09f003 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2bab6a91f NK2104: keep SharedMut::any_order where a callee writes the lock it is handed (ADR-races-v1 D4)
+3c0a2cecb Known defect: SharedMut::any_order is lost where a callee writes the lock it is handed
+286a732d7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+27dc7b96f A wait_until beside the task that writes its lock is no race (ADR-281 D39)
+a40c9cdac Known defect: wait_until beside the task that writes its lock draws NK2104
+2ed4ca06c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+305fa1d35 A fold's counter grows by what the folded rule is proved within (ADR-367 D3)
+ed8eabeda Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+956951e9c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e4531ee5a A kept fn type that takes code with a text parameter lowers without a second for<'call>
+669178527 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+db151303d A lambda handed for code with a nullable result wraps its plain ends in Some (Part I 2.3)
+1283eec70 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0d2597e0f A thrown struct's text is its own: a view of a lent value stored in it is refused in the checker, not by rustc (#2659)
+a21c9e229 A function type's keep column is checked: a lambda keeping a lent code parameter is refused (ADR-views-v5 D2)
+9792110af Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+eccb52506 An instant difference takes a Duration method directly: pin it with a test
+35f237930 NK1302 is not drawn for an outside index the bounds walk proves (ADR-prover-refusals-v1 D9)
+8f683ff89 Known defect: NK1302 refuses an outside index the bounds walk proves (#3629)
+08dd455ef Merge remote-tracking branch 'origin/develop' into develop
+88ac98d63 Prover D11 proposes 0 <= x for a parameter shifted right by a positive literal
+c26579151 Known defect: a parameter shifted right by a literal proposes no derived 0 <= x
+725ebb8ac NK1308 follows outside data into process::run through a list a private function fills from a list parameter
+acdd10dba Known defect: NK1308 is missed when outside data reaches process::run through a list a private function fills
+c02cd7667 An optional buffer a call hands back is kept where the result views it; a call result that borrows its argument is no buffer
+eb3ec0967 known defect: an owned `String?` call result the returned value views is not kept (#3598)
+9832c489e a lambda that says `mut b` handed to a program's own `fn(Box)` is NK1102, as the reverse is, instead of reaching rustc
+6bdfb8563 Admission keeps the machine's figures: read once per 1024 asks and before a refusal, not at every start
+969b5a6a4 ledgers: regenerate for the tree under test
+d8e4b0a49 a `@stream` grammar over an `io::Stream` that uses `here` or `span(p)` reads bytes too: `here` is a u32 offset, `span(p)` a byte span
+6fdaa4168 grammar `here` consumes nothing in a lexical rule: its template rule is upper case, so it skips no whitespace at its start
+cda009c84 bounds walk: a value taken out of an optional keeps the facts of what it holds, and only where it holds one
+055a87d31 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+202895a78 logic: pin LassoRanker Fig1 4-piece past the old whole-query big_budget
+5645cc981 ADR-prover-method-facts-v1: a method that is one expression is its expression, fields included
+3e6d90559 Refuse a field or a variant declared twice in the checker (NK1315, NK1317)
+cd21c4cd0 Merge remote-tracking branch 'origin/develop' into develop
+ac6d7bac0 emit: par walks joined by a list, an if or a match are nested rayon Eithers
+bc0325dfc checker: a sequence a list's get, first, last or iter() lends is not used up (NK2702)
+
+Briefs and reports of this batch (docs/briefs/bugs/unpushed.txt, untracked working files):
+docs/briefs/bugs/qa/qa-task.md
+docs/briefs/bugs/qa/qa-task.md.report.md
