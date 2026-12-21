@@ -990,14 +990,14 @@ fn check_function_grammar[H: CheckHost](
 		for option in rule.config {
 			// **A build option's name is the compiler's** (ADR-grammar-variants-v1
 			// D5): an option of the grammar called so could not be told from
-			// it at the call.
+			// it at the call; `item_cap:` bounds a stream's items (ADR-grammar-typed-read-v2 D15).
 			let option_name = world.words.resolve(option.name).clone()
-			if option_name == "positions" || option_name == "words" {
+			if option_name == "positions" || option_name == "words" || option_name == "item_cap" {
 				state.findings.push(check_refusal(
 					"NK1410",
 					option.default_span,
 					f"The rule `{world.words.resolve(rule.name)}` declares an option `{option_name}`, which is the name of a build option of every entry.",
-					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10), so a call could not say which of the two it sets."],
+					[f"`{option_name}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15), so a call could not say which of the two it sets."],
 					"Give the option another name.",
 				))
 			}
