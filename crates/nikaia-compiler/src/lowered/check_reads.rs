@@ -84,6 +84,19 @@ impl CheckState {
             _ => { },
         }
         let node = id_of(value) as i64;
+        if self.flow.list_ends.contains(&node) {
+            let inner = match want {
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+                _ => return,
+            };
+            if a_view_or_views(&inner) || inner.is_unknown() { return; }
+            if self.copied(world, &inner) || !self.takes_away(world, &inner) {
+                let added = self.facts.copied_reads.insert(node);
+                return;
+            }
+            self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a list's `first` or `last` is a view of what the list keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
+            return;
+        }
         if !self.flow.map_read_sites.contains(&node) || self.facts.copied_walks.contains(&node) { return; }
         let inner = match want {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },

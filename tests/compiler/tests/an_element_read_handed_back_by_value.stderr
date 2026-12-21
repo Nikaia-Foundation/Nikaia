@@ -30,6 +30,14 @@ error[NK1131]: You can't give away `path.last()` here: it is an element of `path
     |
     = note: `path.last()` reads an element `path` keeps, and what `path` keeps is lent, whether `path` is owned here or borrowed. Giving it away by value would take it out of `path`, and Nikaia never copies behind your back.
     = help: Write `path.last()?.clone()` for a copy.
+error[NK1102]: This keeps a `Sym?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/an_element_read_handed_back_by_value.nika:24:2
+    |
+ 24 | 	return path.last()
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
 error[NK1131]: You can't give away `s` here: it is an element of `m`, which keeps it.
    --> tests/an_element_read_handed_back_by_value.nika:29:2
     |
@@ -46,4 +54,4 @@ error[NK1131]: You can't give away `s` here: it is an element of `v`, which keep
     |
     = note: `v.last()` reads an element `v` keeps, and what `v` keeps is lent, whether `v` is owned here or borrowed. Giving it away by value would take it out of `v`, and Nikaia never copies behind your back.
     = help: Write `v.last()?.clone()` for a copy.
-6 type errors
+7 type errors

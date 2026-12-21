@@ -1511,6 +1511,12 @@ fn check_core_method_called[H: CheckHost](
 			|| state.a_tuple_of_copies(world, element)
 			|| (element.is_a_view() && is_text_type(element)) {
 			let added = state.facts.copied_reads.insert(id_of(expr) as i64)
+		} else {
+			// **One that does not copy is a list's end all the same**
+			// (#4563): kept as a `T?` of its own it is refused, as a
+			// `get`'s is, and lent to a nullable view it opens nothing.
+			let ended = state.flow.list_ends.insert(id_of(expr) as i64)
+			let lent = state.facts.map_gets.insert(id_of(expr) as i64)
 		}
 	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
 		match value {
@@ -1531,6 +1537,9 @@ fn check_core_method_called[H: CheckHost](
 						let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
 					} else if key != "Vec::get" {
 						let ended = state.flow.list_ends.insert(id_of(expr) as i64)
+						// **An `Option<&T>` below, as the list's `get`**
+						// (#4563): a nullable view it is lent to opens nothing.
+						state.facts.map_gets.insert(id_of(expr) as i64)
 					}
 			},
 			else => {},
