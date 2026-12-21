@@ -2149,7 +2149,7 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	if fs::exists(drive_ledgers_failed(), drive_here()) {
 		return "nikaia run scripts/ledgers.nika -- --refresh\n" + fs::read_to_string(drive_ledgers_failed(), drive_here())
 	}
-	if fs::exists(drive_work_log(), drive_here()) {
+	if drive_work_touched(paths) && fs::exists(drive_work_log(), drive_here()) {
 		drive_log("LOCAL workgate")
 		let work = process::run("sh", ["-c", f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()} 2>&1"])
 		// Exit 2 is a log with no line (every build came from a cache): no
@@ -2193,6 +2193,23 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain\n" + drive_tail(perf.stdout + perf.stderr, 60) }
 	}
 	return ""
+}
+
+// Whether PATHS can change the bounds prover's work: the compiler, std or a
+// proved project (the ledger directories of scripts/ledgers.nika). The
+// refresh's log sums every pass over every directory that builds a package
+// (the solver's files are proved again under `packages/logic/rod`), so it
+// is larger than the single measurement `benches/work.baseline` holds from
+// CI: a batch that touched none of these has no work to judge, and CI's
+// ledgers shard judges the rest.
+fn drive_work_touched(paths: ref Vec[String]) -> bool {
+	for p in paths {
+		if p.starts_with("crates/") || p.starts_with("packages/") || p.starts_with("examples/") { return true }
+		if p.starts_with("tests/language/") || p.starts_with("tests/build-time/") { return true }
+		if p.starts_with("tests/compiler/src/") || p.starts_with("tests/page-examples/") { return true }
+		if p.starts_with("benches/lowering/") { return true }
+	}
+	return false
 }
 
 // Whether PATHS touch the prover: its compiler files (`bounds*`, `prove*`,
