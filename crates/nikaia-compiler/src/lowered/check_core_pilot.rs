@@ -46,6 +46,12 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
                     let given = check_core_expr(state, world, host, &c.value, span);
                     state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("winnow_grammar::InternerContext"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { format!("The table `words` is `{}`, but `{}` takes a `ref {}`.", was, key, wanted) });
                 }
+                if !found && option == "positions" {
+                    found = true;
+                    let given = check_core_expr(state, world, host, &c.value, span);
+                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("winnow_grammar::Positions"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { format!("The option `positions` is `{}`, but `{}` takes `{}`.", was, key, wanted) });
+                    if !grammar_a_stream_entry_named(world, key) { state.findings.push(check_refusal("NK1411", span, format!("`{}` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.", key), vec![String::from("`positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `winnow_grammar::Positions` yet.")], Some(String::from("Leave `positions:` out here, or call a `@stream` entry.")))); }
+                }
                 if !found { state.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, option), vec![String::from("An entry's options are what its rule declares after its `;`.")], Some(String::from("Name an option the rule declares.")))); }
             }
             let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { world.words.resolve(c.name) == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
