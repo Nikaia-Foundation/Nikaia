@@ -1,0 +1,62 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+  crates/nikaia-compiler/src/cexport.nika NK1261: 35, the census says 34
+    crates/nikaia-compiler/src/cexport.nika:84  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:84  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:84  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:103  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:113  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:130  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:130  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:136  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:145  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:145  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:145  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:450  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:461  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:470  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:470  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:528  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:535  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:598  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:602  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:602  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:619  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:627  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1038  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1038  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1038  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1217  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1217  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1217  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/cexport.nika:1217  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/cexport.nika NK1350: 22, the census says 21
+    crates/nikaia-compiler/src/cexport.nika:329  NK1350  This `.clone()` is the last use of `codes`: it copies `codes` only to drop it.
+    crates/nikaia-compiler/src/cexport.nika:332  NK1350  This `.clone()` is the last use of `user_code`: it copies `user_code` only to drop it.
+    crates/nikaia-compiler/src/cexport.nika:396  NK1350  `name` is a copy of a part of `handles` that is only read: nothing changes `handles` while `name` is in use.
+    crates/nikaia-compiler/src/cexport.nika:689  NK1350  `name` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `name` is in use.
+    crates/nikaia-compiler/src/cexport.nika:693  NK1350  `name` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `name` is in use.
+    crates/nikaia-compiler/src/cexport.nika:704  NK1350  `name` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `name` is in use.
+    crates/nikaia-compiler/src/cexport.nika:729  NK1350  `name` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `name` is in use.
+    crates/nikaia-compiler/src/cexport.nika:755  NK1350  `prefix` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `prefix` is in use.
+    crates/nikaia-compiler/src/cexport.nika:845  NK1350  `param` is a copy of a part of `entry` that is only read: nothing changes `entry` while `param` is in use.
+    crates/nikaia-compiler/src/cexport.nika:847  NK1350  `ty` is a copy of a part of `entry` that is only read: nothing changes `entry` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:959  NK1350  This `.clone()` is the last use of `rust_params`: it copies `rust_params` only to drop it.
+    crates/nikaia-compiler/src/cexport.nika:989  NK1350  `prefix` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `prefix` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1005  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1010  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1015  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1020  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1029  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1119  NK1350  This `.clone()` is the last use of `name`: it copies `name` only to drop it.
+    crates/nikaia-compiler/src/cexport.nika:1167  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1180  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1199  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+    crates/nikaia-compiler/src/cexport.nika:1206  NK1350  `ty` is a copy of a part of `ctx` that is only read: nothing changes `ctx` while `ty` is in use.
+fix each new warning; never add it to the census
