@@ -285,6 +285,24 @@ thread-locals. Without `cfg(kani)` the Rust stays the same (D1). Once a Kani
 release compiles std's `catch_unwind`, this arm is dropped with the pin
 raised.
 
+**Amendment 6 (supervisor, 2026-12-21, from #4494).** A task gate reads the
+clock (`Instant::now` in task/gate.rs: a task's start and end, the next
+time to ask again), and Kani 0.68 has no model of `clock_gettime`. Under
+`cfg(kani)` the clock is therefore the platform layer's arm
+(ADR-platform-layer-v1): one primitive, `rt::now()`, hands back a moment of
+the runtime's own `Moment` type, which is `std::time::Instant` without
+`cfg(kani)` (D1: the Rust stays the same) and under it a count of
+nanoseconds kept per thread. Each read adds an arbitrary non-negative step
+(`kani::any`) to the last value, so time never runs backwards, as `Instant`
+promises, and every other value is open. That is an over-approximation, not
+an assumption: the gate is checked for every pace of the clock a real
+machine could show, which includes the real one. `Moment` offers only what
+the gate uses of `Instant` (`duration_since`, comparison, adding a
+`Duration`), and the gate's code names `Moment` and `rt::now()` in every
+build. A step is bounded only by `u64` overflow, which the arm rules out by
+saturating; a gate whose decision needs a particular pace is a finding, not
+something this arm hides.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
