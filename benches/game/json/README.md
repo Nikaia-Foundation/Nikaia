@@ -54,6 +54,21 @@ the instructions with checks off over serde_json's.
 The small input is mostly the start of the process: serde_json counts 0.52
 million instructions on it and Nikaia 0.62 million.
 
+Of that start, the dynamic loader binds the symbols a binary imports, each
+looked up at every start. On 2026-12-21 (#4515; `--cpu=x86-64-v3`, checks
+off, callgrind with an empty environment), Nikaia imported 77 symbols and
+serde_json 70; with `task-block`'s `mmap` bound to `mmap64` and `isatty`
+asked through `rustix`, Nikaia imports 75. The loader counts 151,088
+instructions for Nikaia before, 149,250 after, and 145,812 for serde_json;
+the whole small run 397,015 before, 395,871 after, and 395,737 for
+serde_json. The six symbols left over serde_json's come from Rust's `std`
+as the runtime uses it: `exit`, `clock_gettime`, `sched_yield` (its
+channels), `pthread_detach` (a dropped thread handle), and
+`_Unwind_GetCFA` with `_Unwind_FindEnclosingFunction` (`Backtrace`); serde_json
+imports `getrandom`, which Nikaia does not. `game.nika -- json-small` after
+the change, Nikaia 0.0.1800, rustc 1.100.1: 509.1 instructions a byte
+against serde_json's 506.8, 1.00.
+
 ## Where json was behind
 
 When it was first counted (Nikaia 0.0.1403, serde_json 1.0.149), json
