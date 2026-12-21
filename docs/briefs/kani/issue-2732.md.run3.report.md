@@ -1,0 +1,21 @@
+Result: partial
+Files: crates/unsafe/task-block/src/lib.rs crates/unsafe/text-key/src/lib.rs crates/unsafe/text-key/README.md
+Commit: Kani: two loops a map harness could not bound, now loop-free (task-block's refilter, text-key's type test)
+Body: Measured on the `bumped` probe (an i64 map, two inserts, a for loop), unwind 17, Kani 0.68.0, 2026-12-20: task-block `Block::refilter`'s `admit` loop (`for n in first..=last`, its bound an address) took 3840 of the unwinding lines; it is now one rotate of a run of bits, the same filter (checked exhaustively against the old loop), in every build. Under `cfg(kani)`, text-key's `same` compares the two `TypeId`s as their two pointers: `TypeId ==` reads them as one `u128`, an address cast CBMC cannot fold, so every key-type branch stayed open and an i64 key unwound `long_eq` (runtime hash.rs:107, 192 turns); `same_long_key::<i64>` now has no loop to unwind (it had 32). text-key's 5 Kani proofs still pass.
+Part: #2732
+Tests: task-block cargo test 30/30; text-key cargo test 4/4 and cargo kani 5/5 SUCCESSFUL; clippy -D warnings in both crates clean; cargo build --profile fast -p nikaia ok; scripts/check-unsafe-crates.sh: cargo-miri not installed (the same as the last run), its non-Miri tests pass.
+Gate: green
+Deviation: the To build item 3 test (`bumped`) is not committed: its harness still does not finish (killed at 25 min, unwind 9), for the reason in the Found line below.
+Found: CBMC folds no read of a heap object over 64 bytes (`--max-field-sensitivity-array-size`, default 64), and task-block carves every allocation from a 64 KiB segment, so no map read folds and the table's group probe `loop` (runtime/lowered/table.rs:267, in find_or_insert) unrolls to the bound with 17 `positions` turns a group, as do task-block's chain walks (lib.rs 892-899). Probe, a lib crate `tid` run with `cargo kani` on Kani 0.68.0: `fn spin(n: usize) -> usize { let mut s = 0; for i in 0..n { s += i; } s }` `fn heap_at(size: usize, off: usize) { let n: usize = kani::any(); let p = unsafe { std::alloc::alloc(std::alloc::Layout::from_size_align(size, 16).unwrap()) }; assert!(!p.is_null()); let c = unsafe { p.add(off) }; unsafe { core::ptr::write_bytes(c, 255u8, 20) }; let x = unsafe { *c.add(3) }; if x == 5 { assert!(spin(n) < 1000); } }` `#[kani::proof] #[kani::unwind(6)] fn h_64() { heap_at(64, 8) }` `#[kani::proof] #[kani::unwind(6)] fn h_65() { heap_at(65, 8) }`: h_64 unwinds no `spin`, h_65 unwinds it (the dead branch stays open); with `-Z unstable-options --cbmc-args --max-field-sensitivity-array-size 65536`, `heap_at(65536, 8)` folds but takes 331 s alone. A bare table shows it too: `map_table_with_capacity::<(i64,i64), Block>(1)` then `find_or_insert::<Block>(0x123456789abcdef0, &mut |_| false, &mut |_| 0)` is killed at 240 s at unwind 18. No decision yet: which spelling makes arena memory something CBMC tracks (per-allocation objects for task-block under `cfg(kani)`, narrowing what Kani checks as the ADR-proof-kani-v1 D4 amendments do, or a raised field-sensitivity limit with its cost) is not settled by ADR-proof-kani-v1.
+Issue: wrong I7: the cost is not the simd lane loop (a group test folds in 7-10 s on a stack array), but task-block's address loop (fixed here), TypeId equality (fixed here), and CBMC's 64-element field-sensitivity limit against 64 KiB segments (open).
+Friction: the default `cargo kani` output already prints every unwinding line, which made profiling easy; an `Undetermined` count at a low unwind looked like a pass at first.
+Changelog: Kani: task-block's refilter and text-key's type test no longer hold loops that CBMC cannot bound.
+Disk: target/nikaia-project-tests 1.7G, / 27G free of 252G; new cache entry over 100 MB: rlib/4f5e82b2 393 MB; scratch /tmp/claude/issue-2732 (2.9G) deleted
+Reviewed: 336b950481f45c482c431e65d5e9d4b545d1b11f29c4d8c4955c9f08685e786c
+Pushed: local 59fb2ee4cb9e55af6065097a2f12bce1440087e7
+Supervisor: 2026-12-20: accepted; the Found is decided (ADR-proof-kani-v1 D4 amendment 3, e65a47c77) and filed as #4328, #2732's bound and test wait for it.
+Needs: #4328
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhejHSW9Jcz2yNowjhH
+Needs: #4328
