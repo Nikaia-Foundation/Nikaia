@@ -2,7 +2,7 @@
 //! #558, C-6): the checker's core crosses from Nikaia code into Rust and back
 //! at every `expr`, and each crossing is a frame. The binary starts on the
 //! main thread's 8 MB stack and asks for no more; its lowering runs on one
-//! worker thread even where it is the only one (`sysroot::in_parallel`),
+//! worker thread even where it is the only one (`in_parallel_deep`),
 //! since the emitter's frames alone take 8 KB a level of a method chain.
 //!
 //! The shapes are the ones the parser takes: nested calls, nested lists, a

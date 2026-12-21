@@ -1278,7 +1278,7 @@ fn lower_package_in_book(
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     // On the book's copies, merged after (ADR-270 D4).
-    let results = crate::proofs::in_parallel(&order, threads, lower_one);
+    let results = crate::proofs::in_parallel_deep(&order, threads, true, lower_one);
     timer.lap("files");
 
     // **Every refused file is said, in file order** (#1508): each was checked
@@ -1478,10 +1478,25 @@ impl std::fmt::Display for Package {
 /// **`work` for each of `order`, on every core, the answers in index order**
 /// (#667): `order` says which index is started first and nothing else. The
 /// threads are `threads`, else `NIKAIA_LOWER_THREADS` where it is set, else
-/// one per core; at one, the work runs on one thread of the same stack.
+/// one per core; at one, the work runs on the calling thread.
 pub(crate) fn in_parallel<T: Send>(
     order: &[usize],
     threads: Option<usize>,
+    work: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
+    in_parallel_deep(order, threads, false, work)
+}
+
+/// **[`in_parallel`], where one worker may run on a thread of the big stack
+/// too** (`deep`): the emitter takes 8 KB a level of a method chain, and the
+/// main thread's 8 MB ends at about 950 links (`check_deep_nesting`), so a
+/// lowering asks for it. A check does not: its work on a thread of its own
+/// allocates on one thread and frees on another, 4 to 6 % more instructions
+/// on `check --bounds` (`check.gate`, `check.chain` of `perf.baseline`).
+pub(crate) fn in_parallel_deep<T: Send>(
+    order: &[usize],
+    threads: Option<usize>,
+    deep: bool,
     work: impl Fn(usize) -> T + Sync,
 ) -> Vec<T> {
     // The checker and the emitter recurse as deep as the code they walk.
@@ -1495,9 +1510,9 @@ pub(crate) fn in_parallel<T: Send>(
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .clamp(1, order.len().max(1));
     let mut done: Vec<(usize, T)> = match threads {
-        // One worker still runs on a thread of its own: the main thread's 8 MB
-        // is less than a method chain of 1,000 links takes in the emitter
-        // (`check_deep_nesting`), the same depth the other workers get.
+        1 if !deep => order.iter().map(|at| (*at, work(*at))).collect(),
+        // One worker of a lowering still runs on a thread of its own, the
+        // same depth the other workers get.
         1 => std::thread::scope(|scope| {
             std::thread::Builder::new()
                 .stack_size(STACK)

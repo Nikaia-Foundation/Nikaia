@@ -1155,7 +1155,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         let order: Vec<usize> = (0..units.len()).collect();
         let (program, beside) = (self.program, &self.beside);
         let (build, reads) = (self.build, self.reads);
-        let done = crate::proofs::in_parallel(&order, None, |k| {
+        let done = crate::proofs::in_parallel_deep(&order, None, true, |k| {
             let (at, entry) = units[k];
             unit_body(
                 program,
