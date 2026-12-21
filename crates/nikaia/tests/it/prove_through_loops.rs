@@ -48,6 +48,30 @@ fn main() throws {
 }
 ";
 
+/// A binary search: its index `xs[mid]` rests on `0 <= lo <= hi <= xs.len()`,
+/// which only the loop's invariant gives. D10's masked slot no longer serves
+/// here: the bounds walk proves `xs[at]` itself, and what it decides is not
+/// searched or written to the book (ADR-prover-graph-v1 D6, #4428).
+const SEARCHED: &str = "fn find(xs: ref Vec[i64], t: i64) -> i64 sync {
+    let mut lo: i64 = 0
+    let mut hi = xs.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if xs[mid] < t {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    return lo
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 3, 4, 7, 9]
+    println(f\"{find(xs, 5)}\")
+}
+";
+
 const ALL_ON: &str = "proven-bounds-checks:remove,proven-overflow-checks:remove";
 
 fn nikaia(dir: &Path, args: &[&str]) -> Output {
@@ -143,7 +167,7 @@ fn the_invariant_through_a_loop_is_kept_in_nikaia_proofs() {
         ),
     )
     .expect("a manifest");
-    std::fs::write(dir.join("src/main.nika"), PROBED).expect("a source");
+    std::fs::write(dir.join("src/main.nika"), SEARCHED).expect("a source");
     let first = nikaia(&dir, &["build", "--no-cache"]);
     assert!(
         first.status.success(),

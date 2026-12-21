@@ -185,7 +185,14 @@ pub fn cli_commands_lowered_std(std_dir: &std::path::Path, changed: &[fs::Path])
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn cli_commands_bind_refusal(language: &str) -> Option<String> {
-    if language == "python" || language == "node" || language == "java" { return None; }
-    Some(format!("`nikaia bind {}` is not built: `python`, `node` and `java` are (ADR-284 D26, D28, D34). JavaScript in a browser is served by the WebAssembly build, which is not built yet.", language))
+    if language == "python" || language == "node" || language == "java" || language == "js" { return None; }
+    Some(format!("`nikaia bind {}` is not built: `python`, `node`, `java` and `js` are (ADR-284 D26, D28, D34).", language))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn cli_commands_bind_target_refusal(language: &str, triple: &str) -> Option<String> {
+    if language != "js" || triple == Target::Wasm32Unknown.triple() { return None; }
+    Some(format!("`nikaia bind js` writes the `.js` and `.d.ts` of a WebAssembly library, and this build is for `{}`: set `target = \"wasm32-unknown\"` in `[build]`, or pass `--target wasm32-unknown` (ADR-284 D22, D26). A native library is bound for node by `nikaia bind node` (D28).", triple))
 }
 

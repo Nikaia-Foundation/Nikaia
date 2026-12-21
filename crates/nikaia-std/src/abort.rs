@@ -231,6 +231,30 @@ pub fn report_in_nikaia_terms(table: impl Into<Places>) {
     }));
 }
 
+/// Install the hook a library inside a WebAssembly module panics through
+/// (ADR-284 D35): a panic there traps, and nothing is left to unwind into a
+/// status, so the hook hands `keep` what it said, with its `.nika` site where
+/// `table` knows it, before the trap. `keep` is the library's own
+/// `last_error` (a platform primitive, ADR-platform-layer-v1); the host's
+/// binding reads it once the trap reached it.
+pub fn report_to_the_caller(table: impl Into<Places>, keep: fn(crate::block::Text)) {
+    let table = table.into();
+    std::panic::set_hook(Box::new(move |info| {
+        let at = info.location();
+        let said = said(info);
+        let said = at
+            .and_then(|at| proved(&table, at.file(), at.line(), at.column()))
+            .and_then(|what| crate::runtime::proof_failed(what, &said))
+            .map(|named| format!("{named}"))
+            .unwrap_or(said);
+        let told = match at.and_then(|at| find(&table, at.file(), at.line())) {
+            Some((file, line)) => format!("{file}:{line}: the library stopped: {said}"),
+            None => format!("the library stopped: {said}"),
+        };
+        keep(crate::block::Text::from(told));
+    }));
+}
+
 /// The `.nika` file and line for line `generated` of the generated file
 /// `file`: in the table of the package that file is, else in the program's.
 pub(crate) fn find(places: &Places, file: &str, generated: u32) -> Option<(&'static str, u32)> {

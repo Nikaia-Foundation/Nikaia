@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1800] — 2026-12-21
+
+**Builders' changes (#2207, #276, #4150, #4239, #4291, #4292, #4337, #4338, #4380, #4403, #4461, #4483)**
+- `nikaia bind js` writes the WebAssembly library's `<package>.js` and `<package>.d.ts` beside its `.wasm` (ADR-284 D26); on a build for another machine it is refused, naming `target = "wasm32-unknown"`.
+- On `wasm32-unknown` a `HashMap`'s keyed hasher takes its keys from the host's `crypto.getRandomValues` once per instance instead of Rust's fixed `RandomState` keys (ADR-010 D5); every WebAssembly library imports `env.nikaia_random`, named in Part III 15.3.
+- A WebAssembly library comes with `<package>.js` and `<package>.d.ts` — `nikaia build` for `wasm32-unknown` with `artifact = "c-library"` writes an ES module a page or Node imports: `await vcfcheck.load(fetch("vcfcheck.wasm")); vcfcheck.greet("Ren")`; statuses throw with the header's code, a trap throws `E_PANICKED` with its .nika site and poisons until `shutdown()`/`init()`.
+- A WebAssembly library's .js takes a JavaScript function for a callback | An entry point with a fn(...) -> bool sync or fn(...) sync parameter now builds on wasm32. The .js calls the JavaScript function once per item, with the item decoded, and passes its answer back. A throw ends the call. The .d.ts declares the function type.
+- WebAssembly: a library reads the clock. time::now, elapsed, since and Instant arithmetic work in a wasm32-unknown library through the host imports env.nikaia_monotonic (performance.now()) and env.nikaia_wall (Date.now()), which the generated .js supplies; a module that reads no clock imports neither.
+- WebAssembly libraries: a pausing entry point is a Promise. | A `wasm32-unknown` library's entry point that pauses (`time::sleep`) no longer draws NK1404: its JavaScript function returns a Promise, takes `{ signal }` to cancel it, and its sleeps wait on the host's `setTimeout` through the new import `env.nikaia_timer`.
+- WebAssembly: an async entry point can now hand back a String, Bytes or a list of records. The module allocates the result, and the .js copies and frees it when the Promise settles.
+- WebAssembly libraries read and write whole files (fs::read, fs::read_to_string, fs::write) in the browser's OPFS through env.nikaia_io, or in the storage load(source, { storage }) is given. NK1404 now names the call that reaches what is not built, and refuses it even through a parameter path or a helper function.
+- WebAssembly libraries print: print/println reach console.log, eprint/eprintln console.error, a line at a time, or the stdout/stderr functions given to load(); standard input stays refused (NK1404).
+- A blocking call lets the thread's detached tasks run: fs's disk calls and every extern call are marked (ADR-blocking-calls-v1 D1), and while one blocks, a stand-in thread runs the thread's ready tasks after 20 µs; no stand-in while a door is open, nor for a stepper's queue.
+- Sync per target: a `sync` function that calls a file call is refused with NK2202 on `wasm32-unknown`, which names the target and suggests `wasm32-unknown-v2` (ADR-blocking-calls-v1 D4, D6).
+- Tests: a WebAssembly library runs in headless Chromium: the web-library guide's VCF checker counts a dropped file as natively, and fs::read/fs::write work over the browser's real OPFS
+- A blocking call lets the group's tasks run: while main's line sits in a C call, the stand-in also polls the due tasks of the line's gated group (and the groups around it) and starts the waiting ones, so a task of main's own group runs during the call; no stand-in still while a door is open.
+
 ## [0.0.1799] — 2026-12-21
 
 **Builders' changes (#386, #4041, #4042, #4340, #4428)**
