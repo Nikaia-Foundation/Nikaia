@@ -390,6 +390,29 @@ measured cut, and that is again a D8 finding with its measurement. That
 report is `print_error`'s `format!`, `out_ended`'s `eprintln!` of the
 thrown error's `Debug` and `process::exit`.
 
+**Amendment 11 (supervisor, 2026-12-21, from #4560 and #4561).** With the
+locks single-threaded (cf6eea488), both probes still run CBMC out of memory,
+each on a new cost from Rust std. Two more platform arms follow amendment 10's
+rule, and each is measured before it is committed:
+
+1. **A thrown error carries no trace under `cfg(kani)`.** `Thrown`'s
+   `trace: Option<Backtrace>` (error.rs) brings in the drop glue of
+   `std::backtrace`'s frames and symbols (#4561, 747 s), although Kani never
+   captures a trace. Under `cfg(kani)` the field's type is an empty type with
+   the same uses, so no trace is printed. `NIKAIA_TRACE` is an output switch,
+   not a property the check needs. `not(kani)` is unchanged (D1).
+2. **The gate's due ids are sorted by a plain insertion sort under
+   `cfg(kani)`.** `pump_due` (task/gate.rs) sorts and dedups a `Vec<u64>`, and
+   `slice::sort_unstable`'s smallsort, quicksort and heapsort paths cost the
+   verdict (#4560, 1508 s). For `u64` an insertion sort gives the same order,
+   and stability does not matter between equal integers. Under `cfg(kani)` the
+   arm is that loop followed by `dedup`; `not(kani)` keeps `sort_unstable`
+   (D1). The loop is unwound to the run's bound (D5).
+
+If a probe still runs out of memory after these arms, the cost it names next
+is again a D8 finding with its measurement. The next suspect already named for
+#4561 is the buffer's `memchr` and `Vec` growth in `Buf::spill`.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
