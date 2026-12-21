@@ -201,7 +201,7 @@ fn expectations_source(path: String) -> bool {
 // that gains a line. A `.stdout` holds the program's own output.
 fn expectations_tests(copy: String) -> Vec[String] throws {
     let mut out: Vec[String] = []
-    for name in fs::read_dir("tests/compiler/tests", fs::Root::Dir(copy)) {
+    for name in fs::read_dir("tests/compiler/tests", fs::Root::Dir(copy.clone())) {
         let file = name.display()
         let stem = file.strip_suffix(".stderr") ?? file.strip_suffix(".stops") ?? ""
         if stem != "" && process::is_operand(stem) && !out.contains(stem) { out.push(stem.clone()) }
