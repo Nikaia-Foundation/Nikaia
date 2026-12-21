@@ -32,6 +32,7 @@ pub struct ProjectWords {
     pub unproved_checks: String,
     pub raw_sinks: String,
     pub environment: String,
+    pub link: String,
     pub allow: Vec<String>,
     pub trust: Vec<String>,
     pub races: Vec<String>,
@@ -77,6 +78,13 @@ pub fn environment(word: String) -> Result<String, nikaia_std::error::Thrown<Pro
     Ok(match &*word {
         "operator" | "untrusted" => word,
         _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`environment` is `operator` or `untrusted`, not `{}`. `operator` takes the environment as the operator's, but for the names a CGI host fills; `untrusted` takes every variable as data from outside, for a program meant to run setuid or whose environment a less trusted party sets.", word)), &"environment")),
+    })
+}
+
+pub fn link_word(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+    Ok(match &*word {
+        "static" | "dynamic" => word,
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`link` is `static` or `dynamic`, not `{}`. `static` links the program's C runtime into it, so it starts without the loader; `dynamic` links it against the system's shared libc, for a C library that has no static archive or a name service the static libc cannot load.", word)), &"link_word")),
     })
 }
 
@@ -241,6 +249,8 @@ pub(crate) const PROJECT_SETTINGS_RAW_SINKS_VAR: &str = "NIKAIA_RAW_SINKS";
 
 pub(crate) const PROJECT_SETTINGS_ENVIRONMENT_VAR: &str = "NIKAIA_ENVIRONMENT";
 
+pub(crate) const PROJECT_SETTINGS_LINK_VAR: &str = "NIKAIA_LINK";
+
 pub(crate) const PROJECT_SETTINGS_TRUST_VAR: &str = "NIKAIA_TRUST";
 
 pub(crate) const PROJECT_SETTINGS_RACES_VAR: &str = "NIKAIA_RACES";
@@ -270,7 +280,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     let raw_sinks = raw_sinks(sinks)?;
     let environment = environment(environment_word)?;
     let artifact = artifact(made)?;
-    Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
+    Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link: String::from("static"), allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
 }
 
 pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<String>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
@@ -290,7 +300,10 @@ pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String,
     let made = manifest("artifact", "program");
     let named = nikaia_std::block::Text::from(nikaia_std::index::or(package, || "program").replace('-', "_"));
     let symbol_prefix = manifest("symbol-prefix", &named);
-    Ok(project_settings_checked(target, reentrancy_check, task_view, optimization, proven_checks, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, None)?)
+    let linked = manifest("link", "static");
+    let mut words = project_settings_checked(target, reentrancy_check, task_view, optimization, proven_checks, refuted, unproved, checks, sinks, environment, made, symbol_prefix, false, None)?;
+    words.link = link_word(linked)?;
+    Ok(words)
 }
 
 pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, host: &H) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
@@ -311,6 +324,7 @@ pub fn project_settings_from_env<H: ProjectSettingsHost>(default_target: &str, h
     let cpu: Option<String> = if level.is_empty() { None } else { Some(level) };
     #[allow(unused_mut)] let mut words = project_settings_checked(target, reentrancy_check, task_view, optimization, proven_checks, refuted, unproved, checks, sinks, environment, made, symbol_prefix, tests, cpu)?;
     words.kani = host.env_var(PROJECT_SETTINGS_KANI_VAR).is_some();
+    words.link = link_word(nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_LINK_VAR), || "static".into()))?;
     let trusted = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_TRUST_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
     if !trusted.is_empty() { words.trust = trusted.split("\u{1f}").map(|f| { nikaia_std::block::Text::from(f.to_string()) }).collect::<Vec<_>>(); }
     let levels = nikaia_std::index::or(host.env_var(PROJECT_SETTINGS_RACES_VAR), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut words = words;
@@ -436,7 +450,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
 }
 
 pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_TASK_VIEW_VAR.to_string()), nikaia_std::block::Text::from(words.task_view.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.proven_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
+    let mut env: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(PROJECT_SETTINGS_TARGET_VAR.to_string()), nikaia_std::block::Text::from(words.target.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REENTRANCY_VAR.to_string()), nikaia_std::block::Text::from(words.reentrancy_check.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_TASK_VIEW_VAR.to_string()), nikaia_std::block::Text::from(words.task_view.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_OPTIMIZATION_VAR.to_string()), nikaia_std::block::Text::from(words.optimization.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.proven_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_REFUTED_VAR.to_string()), nikaia_std::block::Text::from(words.refuted_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_claims.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_UNPROVED_CHECKS_VAR.to_string()), nikaia_std::block::Text::from(words.unproved_checks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_RAW_SINKS_VAR.to_string()), nikaia_std::block::Text::from(words.raw_sinks.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ENVIRONMENT_VAR.to_string()), nikaia_std::block::Text::from(words.environment.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_LINK_VAR.to_string()), nikaia_std::block::Text::from(words.link.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_ARTIFACT_VAR.to_string()), nikaia_std::block::Text::from(words.artifact.to_string())), (nikaia_std::block::Text::from(PROJECT_SETTINGS_PREFIX_VAR.to_string()), nikaia_std::block::Text::from(words.symbol_prefix.to_string()))];
     if !words.trust.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TRUST_VAR.to_string()), nikaia_std::block::Text::from(words.trust.join("\u{1f}")))); }
     if !words.races.is_empty() { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_RACES_VAR.to_string()), nikaia_std::block::Text::from(words.races.join("\u{1f}")))); }
     if words.tests { env.push((nikaia_std::block::Text::from(PROJECT_SETTINGS_TESTS_VAR.to_string()), String::from("1"))); }

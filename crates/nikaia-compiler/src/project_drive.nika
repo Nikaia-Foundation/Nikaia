@@ -523,7 +523,15 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// is built in is shared and outlives an edit to the compiler, so this
 	// line is what makes the program's crates stale after one - and only
 	// them, not `std` and what is under it, which the compiler never wrote.
-	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{host.compiler()}\n"
+	// **And how the C runtime is linked** (ADR-static-link-v1 D3): a
+	// changed `[build] link` relinks the program.
+	let mut linked: String = "static"
+	for (key, value) in host.settings_env() {
+		if key == "NIKAIA_LINK" {
+			linked = value
+		}
+	}
+	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{linked}\n{host.compiler()}\n"
 	host.write_if_changed(switches, switched)
 
 	// **Before Cargo is handed anything** (ADR-288 D27): its own answer
@@ -2336,7 +2344,7 @@ pub fn project_drive_ran_write(
 /// one only the built program reads while it runs: `NIKAIA_TEST_DIR`, a
 /// directory of its own `nikaia test` gives each test (`fs::scratch`), would
 /// build every script a test runs once per test.
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 54] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 55] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BUILD_ARTIFACT",
 	"NIKAIA_BUILD_TARGET",
@@ -2354,6 +2362,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 54] = [
 	"NIKAIA_FETCHED",
 	"NIKAIA_GEN_DIR",
 	"NIKAIA_HOST_TRIPLE",
+	"NIKAIA_LINK",
 	"NIKAIA_LINK_FLAGS",
 	"NIKAIA_LOWER_CACHE_SALT",
 	"NIKAIA_LOWER_THREADS",
@@ -2638,6 +2647,19 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 			},
 		}
 	}
+	// **A program that names no C library links its C runtime statically**
+	// (ADR-static-link-v1 D1): the loader's start, about 200,000
+	// instructions, is gone; a program that names one keeps the system's
+	// shared libc for now (#4581 builds D2's archive lookup), and so does a
+	// program whose manifest says `[build] link = "dynamic"` (D3).
+	if project_drive_static_libc(
+		a_program,
+		args,
+		env::var("NIKAIA_LINK_FLAGS"),
+		env::var("NIKAIA_LINK"),
+	) {
+		host.push_arg("-Ctarget-feature=+crt-static")
+	}
 	// **The program's lints capped, and only the program's**
 	// (`NIKAIA_CAP_LINTS`, e.g. `allow`): a build that lowers a program it
 	// knows to warn (the solver's, `scripts/solver.nika`, about 140 functions
@@ -2731,6 +2753,41 @@ fn project_drive_rustc_store[H: ProjectDriveWrapperHost](
 		within: within,
 		sources: fs::Root::Dir(gen_dir),
 	}
+}
+
+/// **Whether this `rustc` run links the C runtime statically**
+/// (ADR-static-link-v1 D1): only a program, only when its packages name
+/// no C library (`link_flags`, ADR-324 D3), and only for a `linux-gnu`
+/// target, where `crt-static` makes a static position-independent program.
+/// A program naming one links dynamically until D2's archive lookup is
+/// built (#4581); one whose `[build] link` is `dynamic` (`link`, D3)
+/// always does.
+/// The flag goes to the program alone: `rustc` reads it when it links, and a
+/// library crate's fingerprint stays as it was (#1956).
+fn project_drive_static_libc(
+	a_program: bool,
+	args: ref Vec[String],
+	link_flags: String?,
+	link: String?,
+) -> bool {
+	if !a_program || (link ?? "static") == "dynamic" {
+		return false
+	}
+	let names_a_library = match link_flags {
+		null => false,
+		said => said.split("\x1f").any(fn(f) { f != "" }),
+	}
+	if names_a_library {
+		return false
+	}
+	let mut k = 0
+	while k + 1 < args.len() {
+		if args[k] == "--target" {
+			return args[k + 1].ends_with("-linux-gnu")
+		}
+		k += 1
+	}
+	return false
 }
 
 /// **What `rustc` writes for `args`**: the `--out-dir` and the names of
