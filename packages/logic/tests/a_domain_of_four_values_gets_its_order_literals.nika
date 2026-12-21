@@ -2,12 +2,13 @@
 // encode it; with `encode=true` each column gets the order literals
 // `x <= 0`, `x <= 1`, `x <= 2`, each exclusive of its negation's atom and
 // implying the next (#4018, `sv_encode.nika`): three literals and five
-// axioms a column. The row itself is left to the simplex; the log of both
-// searches is checked.
+// axioms a column. The rows themselves are left to the simplex; the log of
+// both searches is checked. They stand in a clause: a unit row the presolve's
+// bound propagation would refute alone (`x + y >= 7` bounds `y >= 4`, #4235).
 use logic
 
 fn main() throws {
-	let text = "(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= 0 x 3))\n(assert (<= 0 y 3))\n(assert (>= (+ x y) 7))\n(check-sat)\n"
+	let text = "(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= 0 x 3))\n(assert (<= 0 y 3))\n(assert (or (>= (+ x y) 7) (<= (+ x y) (- 1))))\n(check-sat)\n"
 	println(f"picked: {logic::sv_line_stats(text, "new:table=false", false)}")
 	println(f"encode=true: {logic::sv_line_stats(text, "new:encode=true,table=false", false)}")
 }

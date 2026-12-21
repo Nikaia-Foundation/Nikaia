@@ -216,6 +216,10 @@ pub trait SvTh {
 	/// `pivots()`: the simplex pivots run so far, never falling; the
 	/// search's budget counts their growth across a check (#2048).
 	fn pivots(ref self) -> i64 sync
+	/// `stop_after(n)`: a check stops, `Unknown(TooManyCases)`, once
+	/// `pivots()` reaches `n`; the search sets it before each check from
+	/// the share it has left, so a check spends no more than that (#4089).
+	fn stop_after(ref mut self, n: i64) sync
 	/// `overflows()`: the steps that left `i64`; `resumed()`: how often
 	/// the query went on past it in `BigInt` (#2707).
 	fn overflows(ref self) -> i64 sync
@@ -359,18 +363,33 @@ impl SvTh for SvTheory {
 		// nothing of it otherwise (#2377).
 		let mark = book.mark()
 		let mut solved: Vec[SvSolved] = []
-		if self.exact {
-			let done = sv_eliminate(held, solved, book)
-			match done {
-				SvChecked::Consistent => {},
-				SvChecked::Conflict(_) => {
-					return done
-				},
-				else => {
-					book.rewind(mark)
-					return done
-				},
-			}
+		// A trail of the unit clauses alone was eliminated by the
+		// preprocessing already: its result is taken (#4286).
+		let reused = if self.exact && self.facts.len() == 0 {
+			sv_pre_elim_for(book, self.trail)
+		} else {
+			null
+		}
+		match reused {
+			null => {
+				if self.exact {
+					let done = sv_eliminate(held, solved, book)
+					match done {
+						SvChecked::Consistent => {},
+						SvChecked::Conflict(_) => {
+							return done
+						},
+						else => {
+							book.rewind(mark)
+							return done
+						},
+					}
+				}
+			},
+			elim => {
+				held = elim.held
+				solved = elim.solved
+			},
 		}
 		let mut lins: Vec[LgLin] = []
 		for h in held {
@@ -424,6 +443,9 @@ impl SvTh for SvTheory {
 	fn pivots(ref self) -> i64 {
 		return 0
 	}
+
+	/// `stop_after(n)`: nothing, Fourier-Motzkin does not pivot.
+	fn stop_after(ref mut self, n: i64) {}
 
 	/// `overflows()`, `resumed()`: Fourier-Motzkin has no stage past `i64`.
 	fn overflows(ref self) -> i64 {
@@ -658,7 +680,7 @@ test "a check that refutes nothing leaves the log and the bounds as they were" {
 	let out = sv_theory_test_rewound()
 	let expected = [
 		"check: consistent, log 4 to 4 steps, 0 bounds",
-		"check: conflict [1, 3, 5, 7]",
+		"check: conflict [1, 5, 7]",
 		"log: checked",
 	]
 	assert(out == expected.join("\n") + "\n")

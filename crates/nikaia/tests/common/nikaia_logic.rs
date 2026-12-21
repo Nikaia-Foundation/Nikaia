@@ -5,7 +5,6 @@
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia_compiler::logic::logic_alethe::lg_alethe_of;
 use nikaia_compiler::logic::logic_lia::LgBudget;
 use nikaia_compiler::logic::logic_normal::{
     LgNormal, lg_certificate_of, lg_certificate_text, lg_model_of, lg_model_text, lg_normal_of,
@@ -195,20 +194,6 @@ pub mod smtlib {
                 assertions: script.assertions,
             }),
             LgRead::Failed(why) => Err(why),
-        }
-    }
-}
-
-pub mod alethe {
-    use super::*;
-
-    pub fn write(query: &Query<'_>) -> Option<String> {
-        let budget = Budget::default();
-        match FourierMotzkin.check(query, &budget) {
-            Answer::Proved { certificate } => {
-                lg_alethe_of(&query.arena.0, query.facts, query.goal, &certificate)
-            }
-            _ => None,
         }
     }
 }

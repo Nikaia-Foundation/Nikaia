@@ -4,6 +4,15 @@ short checks: pinned
 == pinned, compiler too
 before an issue: PIN 01234567 kept
 short checks: full
+== pinned, solver tests and a brief
+before an issue: PIN 01234567 kept
+short checks: pinned
+== pinned, std too
+before an issue: PIN 01234567 kept
+short checks: full
+== pinned, a Cargo lock too
+before an issue: PIN 01234567 kept
+short checks: full
 == pinned, documentation only
 before an issue: PIN 01234567 kept
 short checks: docs
@@ -14,8 +23,8 @@ short checks: full
 before an issue: merge origin/develop
 short checks: docs
 == pinned tests green
-SUITE <sha8> pinned: 3 passed
-compiler runs: test in logic
+SUITE <sha8> pinned: 6 passed
+compiler runs: test in logic test --filter solver_ --filter prover_ in compiler
 compilers built: 0
 == pinned tests red
 PIN tests red

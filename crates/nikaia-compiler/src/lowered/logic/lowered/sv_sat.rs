@@ -18,6 +18,12 @@ pub struct SvSatStats {
     pub(crate) restarts: i64,
     pub(crate) reductions: i64,
     pub(crate) compactions: i64,
+    pub(crate) learned_lits: i64,
+    pub(crate) minimized: i64,
+    pub(crate) breaks: i64,
+    pub(crate) defined: i64,
+    pub(crate) replaced: i64,
+    pub(crate) added: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -36,6 +42,7 @@ pub struct SvSat {
     pub(crate) reduce_first: i64,
     pub(crate) reduce_step: i64,
     pub(crate) restart_unit: i64,
+    pub(crate) minimize: bool,
     pub(crate) arena: Vec<u32>,
     pub(crate) wasted: i64,
     pub(crate) learnts: Vec<u32>,
@@ -55,10 +62,13 @@ pub struct SvSat {
     pub(crate) place: Vec<i64>,
     pub(crate) phase: Vec<bool>,
     pub(crate) seen: Vec<bool>,
+    pub(crate) poison: Vec<bool>,
     pub(crate) next_reduce: i64,
     pub gauss: SvGauss,
     pub pb: SvPb,
 }
+
+pub(crate) fn sv_sat_minimize_depth() -> i64 { 1000 }
 
 pub(crate) fn sv_sat_var(l: u32) -> i64 { (l >> 1) as i64 }
 
@@ -86,10 +96,10 @@ pub(crate) fn sv_luby(i: i64) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![] }) }
+pub fn sv_sat(vars: u32, log: SvLog) -> SvSat { sv_sat_book(vars, SvBook { log, atoms: vec![], bounds: collections::BTreeMap::new(), pre: collections::BTreeMap::new(), reals: vec![], elim: None, eliminations: 0 }) }
 
 pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
-    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, arena: vec![], wasted: 0, learnts: vec![], watch_clause: vec![], watch_blocker: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], seen: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };
+    let mut s = SvSat { book, stats: SvSatStats { decisions: 0, propagations: 0, conflicts: 0, learned: 0, deleted: 0, restarts: 0, reductions: 0, compactions: 0, learned_lits: 0, minimized: 0, breaks: 0, defined: 0, replaced: 0, added: 0 }, refuted: false, reduce_first: 2000, reduce_step: 300, restart_unit: 100, minimize: true, arena: vec![], wasted: 0, learnts: vec![], watch_clause: vec![], watch_blocker: vec![], value: vec![], level: vec![], reason: vec![], unit: vec![], trail: vec![], limits: vec![], head: 0, undone: 0, activity: vec![], bump: 65536, heap: vec![], place: vec![], phase: vec![], seen: vec![], poison: vec![], next_reduce: 2000, gauss: sv_gauss(), pb: sv_pb() };
     let mut v: u32 = 0u32;
     while v < vars {
         s.watch_clause.push(vec![]);
@@ -104,6 +114,7 @@ pub(crate) fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
         s.place.push(-1);
         s.phase.push(false);
         s.seen.push(false);
+        s.poison.push(false);
         s.pb.pos.push(0);
         s.heap_insert(v);
         v = unsafe { nikaia_std::proven::add::<u32>(v, 1) };
@@ -354,7 +365,7 @@ impl SvSat {
     pub(crate) fn analyze(&mut self, conflict: i64) -> SvLearned {
         let current = self.decision_level();
         let mut lits: Vec<u32> = vec![0u32];
-        let mut zero: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut zero: Vec<i64> = vec![];
         let mut chain: Vec<u32> = nikaia_std::block::List::from_array_in([self.clause_id(conflict)], nikaia_std::block::place::Block);
         let mut path = 0;
         let mut p: u32 = 0u32;
@@ -372,7 +383,7 @@ impl SvSat {
                 if *(&self.seen[nikaia_std::index::at(v)]) { continue; }
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.seen, (v) as usize, __nikaia_stored) }; }
                 if *(&self.level[nikaia_std::index::at(v)]) == 0 {
-                    zero.push_in(v, nikaia_std::block::place::Block);
+                    zero.push(v);
                     continue;
                 }
                 self.bump_var(v);
@@ -391,11 +402,44 @@ impl SvSat {
             resolving = true;
         }
         { let __nikaia_stored = p ^ 1u32; unsafe { nikaia_std::proven::write(&mut lits, (0) as usize, __nikaia_stored) }; }
+        let mut levels_seen: i64 = 0;
+        let mut i: i64 = 1;
+        while ((i) as usize) < lits.len() {
+            levels_seen = levels_seen | 1 << *(&self.level[nikaia_std::index::at(sv_sat_var(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) }))]) % 63;
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        let mut removed: Vec<i64> = vec![];
+        let mut poisoned: Vec<i64> = vec![];
+        let mut kept: Vec<u32> = vec![*unsafe { nikaia_std::proven::read(&lits, (0) as usize) }];
+        i = 1;
+        while ((i) as usize) < lits.len() {
+            let q = *unsafe { nikaia_std::proven::read(&lits, (i) as usize) };
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            if !self.minimize || *(&self.reason[nikaia_std::index::at(sv_sat_var(q))]) < 0 || !self.redundant(sv_sat_var(q), levels_seen, &mut zero, &mut removed, &mut poisoned) { kept.push(q); } else { removed.push(sv_sat_var(q)); }
+        }
+        for v in poisoned.iter() {
+            let v = *v;
+            { let __nikaia_stored = false; (self.poison)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        }
+        self.stats.minimized += unsafe { nikaia_std::proven::sub::<i64>(lits.len() as i64, kept.len() as i64) };
+        if (kept.len() as i64) < lits.len() as i64 { lits = kept; }
+        self.stats.learned_lits += lits.len() as i64;
         let mut hints: Vec<u32> = vec![];
         hints.reserve(zero.iter().size_hint().0); for v in zero.iter() {
             let v = *v;
             hints.push(u32::try_from(*(&self.unit[nikaia_std::index::at(v)])).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             { let __nikaia_stored = false; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        }
+        let mut keys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        keys.reserve_in(removed.iter().size_hint().0, nikaia_std::block::place::Block); for v in removed.iter() {
+            let v = *v;
+            keys.push_in(*(&self.pb.pos[nikaia_std::index::at(v)]) * 4294967296i64 + v, nikaia_std::block::place::Block);
+            { let __nikaia_stored = false; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        }
+        keys.sort();
+        hints.reserve(keys.iter().size_hint().0); for key in keys.iter() {
+            let key = *key;
+            hints.push(self.clause_id(*(&self.reason[nikaia_std::index::at(key % 4294967296i64)])));
         }
         let mut r = unsafe { nikaia_std::proven::sub::<i64>(chain.len() as i64, 1) };
         while r >= 0 {
@@ -404,7 +448,7 @@ impl SvSat {
         }
         let mut back: i64 = 0;
         let mut levels: Vec<i64> = nikaia_std::block::List::from_array_in([current], nikaia_std::block::place::Block);
-        let mut i: i64 = 1;
+        i = 1;
         while ((i) as usize) < lits.len() {
             let v = sv_sat_var(*unsafe { nikaia_std::proven::read(&lits, (i) as usize) });
             { let __nikaia_stored = false; (self.seen)[nikaia_std::index::at(v)] = __nikaia_stored; }
@@ -419,6 +463,54 @@ impl SvSat {
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         SvLearned { lits, hints, level: back, glue: levels.len() as i64 }
+    }
+    pub(crate) fn redundant(&mut self, v: i64, levels: i64, zero: &mut Vec<i64>, removed: &mut Vec<i64>, poisoned: &mut Vec<i64>) -> bool {
+        let current = self.decision_level();
+        let mut path: Vec<i64> = nikaia_std::block::List::from_array_in([v], nikaia_std::block::place::Block);
+        let mut next: Vec<i64> = nikaia_std::block::List::from_array_in([0], nikaia_std::block::place::Block);
+        while !path.is_empty() {
+            let top = unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) };
+            let u = *unsafe { nikaia_std::proven::read(&path, (top) as usize) };
+            let c = *(&self.reason[nikaia_std::index::at(u)]);
+            let size = *(&self.arena[nikaia_std::index::at(c)]) as i64;
+            let mut k = *unsafe { nikaia_std::proven::read(&next, (top) as usize) };
+            let mut deeper: i64 = -1;
+            while k < size {
+                let w = sv_sat_var(*(&self.arena[nikaia_std::index::at(c + 3 + k)]));
+                k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+                if w == u || *(&self.seen[nikaia_std::index::at(w)]) { continue; }
+                if *(&self.level[nikaia_std::index::at(w)]) == 0 {
+                    { let __nikaia_stored = true; (self.seen)[nikaia_std::index::at(w)] = __nikaia_stored; }
+                    zero.push(w);
+                    continue;
+                }
+                if *(&self.poison[nikaia_std::index::at(w)]) || *(&self.reason[nikaia_std::index::at(w)]) < 0 || *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } >= current || levels & 1 << *unsafe { nikaia_std::proven::read(&self.level, (w) as usize) } % 63 == 0 || (path.len() as i64) >= sv_sat_minimize_depth() {
+                    for a in path.iter() {
+                        let a = *a;
+                        if !*(&self.poison[nikaia_std::index::at(a)]) {
+                            { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut self.poison, (a) as usize, __nikaia_stored) }; }
+                            poisoned.push(a);
+                        }
+                    }
+                    return false;
+                }
+                deeper = w;
+                break;
+            }
+            if deeper >= 0 {
+                { let __nikaia_stored = k; unsafe { nikaia_std::proven::write(&mut next, (top) as usize, __nikaia_stored) }; }
+                path.push_in(deeper, nikaia_std::block::place::Block);
+                next.push_in(0, nikaia_std::block::place::Block);
+            } else {
+                path.truncate(nikaia_std::count::of(top));
+                next.truncate(nikaia_std::count::of(top));
+                if u != v {
+                    { let __nikaia_stored = true; (self.seen)[nikaia_std::index::at(u)] = __nikaia_stored; }
+                    removed.push(u);
+                }
+            }
+        }
+        true
     }
     pub(crate) fn backjump(&mut self, target: i64) {
         if self.decision_level() <= target { return; }
@@ -476,6 +568,7 @@ impl SvSat {
             restart += 1;
             self.stats.restarts += 1;
             if !self.gauss.later.is_empty() { self.xor_build_later(); }
+            self.xor_judge();
             if self.stats.conflicts >= self.next_reduce { self.reduce(); } else if (self.gauss.reasons.len() as i64) > self.gauss.keep_reasons {
                 self.xor_purge();
                 if self.wasted * 2 > self.arena.len() as i64 { self.compact(); }
@@ -524,7 +617,7 @@ impl SvSat {
         let id = self.book.log.learn(learned.lits.copy_owned(), learned.hints);
         self.stats.learned += 1;
         if learned.lits.len() == 1 { self.assign_unit(*unsafe { nikaia_std::proven::read(&learned.lits, (0) as usize) }, id); } else {
-            let first = *unsafe { nikaia_std::proven::read(&learned.lits, (0) as usize) };
+            let first = *(&learned.lits[0]);
             let c = self.attach(&learned.lits, id, learned.glue, true);
             self.assign(first, c as i64);
         }
@@ -943,7 +1036,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut s = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", &random, &mut s, 100000);
-    let expected = vec!["random 3-SAT, 150 variables, 600 clauses: sat", "  work: decisions 990, propagations 24221, conflicts 785, learned 785, deleted 0, restarts 5, reductions 0, compactions 0", "  model: 600 of 600 clauses true"];
+    let expected = vec!["random 3-SAT, 150 variables, 600 clauses: sat", "  work: decisions 280, propagations 5968, conflicts 199, learned 199, deleted 0, restarts 1, reductions 0, compactions 0", "  model: 600 of 600 clauses true"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -953,11 +1046,11 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let made = sv_sat_of(&six);
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut small = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-    small.reduce_first = 60;
-    small.reduce_step = 20;
+    small.reduce_first = 40;
+    small.reduce_step = 10;
     small.restart_unit = 20;
     let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", &six, &mut small, 1000000);
-    let expected = vec!["pigeonhole 6-into-5, reduced and compacted: unsat", "  work: decisions 291, propagations 2345, conflicts 203, learned 226, deleted 85, restarts 6, reductions 2, compactions 1", "  log: 392 steps, longest hint chain 21", "  sv_check: accepted (392 steps)"];
+    let expected = vec!["pigeonhole 6-into-5, reduced and compacted: unsat", "  work: decisions 280, propagations 2506, conflicts 207, learned 233, deleted 102, restarts 6, reductions 3, compactions 1", "  log: 416 steps, longest hint chain 24", "  sv_check: accepted (416 steps)"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -995,7 +1088,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut s = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", &seven, &mut s, 50);
-    let expected = vec!["pigeonhole 7-into-6 within 50 conflicts: unknown", "  work: decisions 84, propagations 598, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0"];
+    let expected = vec!["pigeonhole 7-into-6 within 50 conflicts: unknown", "  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

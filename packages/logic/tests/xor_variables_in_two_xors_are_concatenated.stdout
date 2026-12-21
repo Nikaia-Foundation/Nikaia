@@ -1,27 +1,27 @@
 chain of 200, odd closing: sat
-stats: decisions 1, propagations 1, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 199, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 399
+stats: decisions 1, propagations 1, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 199, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 399; learned 0, learned literals 0, minimized literals 0
 chain of 200, even closing: unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 199, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 400
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 199, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 400; learned 1, learned literals 0, minimized literals 0
 chain of 201, even closing: sat
-stats: decisions 1, propagations 1, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 200, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 401
+stats: decisions 1, propagations 1, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 200, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 401; learned 0, learned literals 0, minimized literals 0
 chain of 200, odd closing, no elimination: sat
-stats: decisions 1, propagations 1, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 199, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 399
+stats: decisions 1, propagations 1, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 199, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 399; learned 0, learned literals 0, minimized literals 0
 planted 120 variables, 100 XORs of 4, 60 clauses: sat
-stats: decisions 188, propagations 4676, conflicts 155, restarts 1, reductions 0; xor: gathered 0, eliminated 6, dense rows 94, plain rows 0, pivots 198, row additions 11448, implied 7912, conflicts 73; log steps 1153
+stats: decisions 767, propagations 20363, conflicts 673, restarts 5, reductions 0; xor: gathered 0, eliminated 6, dense rows 94, plain rows 0, pivots 961, row additions 46770, implied 28556, conflicts 276; log steps 4343; learned 2514, learned literals 7471, minimized literals 2093
 the same, no concatenation: sat
-stats: decisions 177, propagations 4557, conflicts 149, restarts 1, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 236, row additions 14055, implied 8027, conflicts 60; log steps 1128
+stats: decisions 138, propagations 3482, conflicts 108, restarts 1, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 174, row additions 11086, implied 5973, conflicts 51; log steps 898; learned 450, learned literals 1341, minimized literals 175
 the same, no elimination: sat
-stats: decisions 190, propagations 4382, conflicts 149, restarts 1, reductions 0; xor: gathered 0, eliminated 6, dense rows 0, plain rows 94, pivots 0, row additions 0, implied 1798, conflicts 48; log steps 1390
+stats: decisions 188, propagations 4371, conflicts 146, restarts 1, reductions 0; xor: gathered 0, eliminated 6, dense rows 0, plain rows 94, pivots 0, row additions 0, implied 1750, conflicts 43; log steps 1358; learned 1194, learned literals 3368, minimized literals 296
 planted 400 variables, 200 XORs of 3, no clause: sat
-stats: decisions 200, propagations 200, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 200, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 276
+stats: decisions 200, propagations 200, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 200, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 276; learned 0, learned literals 0, minimized literals 0
 planted, a contradicting triangle added: unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 30, dense rows 28, plain rows 0, pivots 0, row additions 246, implied 0, conflicts 0; log steps 85
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 30, dense rows 28, plain rows 0, pivots 0, row additions 246, implied 0, conflicts 0; log steps 85; learned 1, learned literals 0, minimized literals 0
 the same, no elimination: unsat
-stats: decisions 22, propagations 122, conflicts 20, restarts 0, reductions 0; xor: gathered 0, eliminated 30, dense rows 0, plain rows 33, pivots 0, row additions 0, implied 213, conflicts 19; log steps 319
+stats: decisions 22, propagations 122, conflicts 20, restarts 0, reductions 0; xor: gathered 0, eliminated 30, dense rows 0, plain rows 33, pivots 0, row additions 0, implied 213, conflicts 19; log steps 319; learned 236, learned literals 68, minimized literals 13
 a lone XOR beside a clause: sat
-stats: decisions 1, propagations 2, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 1, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 2
+stats: decisions 1, propagations 2, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 1, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 2; learned 0, learned literals 0, minimized literals 0
 two XORs of 6 sharing one free variable, limit 4: sat
-stats: decisions 8, propagations 11, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 2, plain rows 0, pivots 7, row additions 2, implied 1, conflicts 0; log steps 4
+stats: decisions 8, propagations 11, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 2, plain rows 0, pivots 7, row additions 2, implied 1, conflicts 0; log steps 4; learned 0, learned literals 0, minimized literals 0
 the same, limit 10: sat
-stats: decisions 8, propagations 10, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 1, dense rows 1, plain rows 0, pivots 7, row additions 0, implied 0, conflicts 0; log steps 5
+stats: decisions 8, propagations 10, conflicts 0, restarts 0, reductions 0; xor: gathered 0, eliminated 1, dense rows 1, plain rows 0, pivots 7, row additions 0, implied 0, conflicts 0; log steps 5; learned 0, learned literals 0, minimized literals 0
 an empty odd XOR: unsat

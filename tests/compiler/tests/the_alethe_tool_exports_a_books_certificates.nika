@@ -2,7 +2,7 @@
 // `NIKAIA_DUMP_QUERIES` writes them (each script naming its key in the book
 // in a comment), and a book; for each question the book proves with an `R`
 // or `S` certificate it writes `<hex>.alethe` beside the script, and counts.
-// Without `carcara` on PATH nothing is checked: `valid 0`. A question the
+// With `NIKAIA_CARCARA` naming no program nothing is checked: `valid 0`. A question the
 // book does not prove, or proves with a certificate the script does not
 // check, is not exported. The tool is copied to a scratch package beside the
 // package `logic` it writes with.
@@ -34,13 +34,38 @@ fn main() throws {
 	fs::write("src/main.nika", tmp, fs::read_to_string("src/main.nika", tool))
 	// A refutation with an integer tightening, a split, and a question whose
 	// certificate names an atom its script does not hold.
-	fs::write("dump/aa.smt2", tmp, "(set-logic QF_LIA)\n(set-info :status unsat)\n; nikaia.proofs key K1\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= 1 (* 2 x)))\n(assert (< (+ x y) 1))\n(assert (= y 0))\n(assert (not false))\n(check-sat)\n")
-	fs::write("dump/bb.smt2", tmp, "(set-logic QF_LIA)\n(set-info :status unsat)\n; nikaia.proofs key K2\n(declare-const x Int)\n(assert (or (= x 1) (= x 3)))\n(assert (not (not (= x 2))))\n(check-sat)\n")
-	fs::write("dump/cc.smt2", tmp, "(set-logic QF_LIA)\n(set-info :status unsat)\n; nikaia.proofs key K3\n(declare-const x Int)\n(assert (not (< x 0)))\n(check-sat)\n")
-	fs::write("dump/dd.smt2", tmp, "(set-logic QF_LIA)\n; nikaia.proofs key K4\n(declare-const x Int)\n(assert (not (< x 0)))\n(check-sat)\n")
-	fs::write("book", tmp, "# nikaia.proofs 2\n# a comment\nK1 proved R(h0,t0,h1,h3,c2:1:1:1,c4:1:3:1)\nK2 proved S0[R(h7,h0,c1:1:0:1)|R(h6,h3,c0:1:1:1)]\nK3 proved R(h5)\nK4 unknown fourier-motzkin-2\n")
+	fs::write(
+		"dump/aa.smt2",
+		tmp,
+		"(set-logic QF_LIA)\n(set-info :status unsat)\n; nikaia.proofs key K1\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= 1 (* 2 x)))\n(assert (< (+ x y) 1))\n(assert (= y 0))\n(assert (not false))\n(check-sat)\n",
+	)
+	fs::write(
+		"dump/bb.smt2",
+		tmp,
+		"(set-logic QF_LIA)\n(set-info :status unsat)\n; nikaia.proofs key K2\n(declare-const x Int)\n(assert (or (= x 1) (= x 3)))\n(assert (not (not (= x 2))))\n(check-sat)\n",
+	)
+	fs::write(
+		"dump/cc.smt2",
+		tmp,
+		"(set-logic QF_LIA)\n(set-info :status unsat)\n; nikaia.proofs key K3\n(declare-const x Int)\n(assert (not (< x 0)))\n(check-sat)\n",
+	)
+	fs::write(
+		"dump/dd.smt2",
+		tmp,
+		"(set-logic QF_LIA)\n; nikaia.proofs key K4\n(declare-const x Int)\n(assert (not (< x 0)))\n(check-sat)\n",
+	)
+	fs::write(
+		"book",
+		tmp,
+		"# nikaia.proofs 2\n# a comment\nK1 proved R(h0,t0,h1,h3,c2:1:1:1,c4:1:3:1)\nK2 proved S0[R(h7,h0,c1:1:0:1)|R(h6,h3,c0:1:1:1)]\nK3 proved R(h5)\nK4 unknown fourier-motzkin-2\n",
+	)
 	let dir = tmp.path().display() ?? ""
-	let out = process::run(nikaia, ["run", "--", f"{dir}/dump", f"{dir}/book"]; dir: dir, env_remove: ["NIKAIA_DUMP_QUERIES"])
+	let out = process::run(
+		nikaia,
+		["run", "--", f"{dir}/dump", f"{dir}/book"]; dir: dir,
+		env: [("NIKAIA_CARCARA", "carcara-not-installed")],
+		env_remove: ["NIKAIA_DUMP_QUERIES"],
+	)
 	println(f"exit {out.code}")
 	print(out.stdout)
 	for name in ["aa", "bb", "cc", "dd"] {

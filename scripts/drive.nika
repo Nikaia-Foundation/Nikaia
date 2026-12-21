@@ -24,7 +24,9 @@
 // <area> empty, skipped`); every area empty escalates. Before each cycle the open
 // issues labelled `ready` and the area's name, without `wip`, are appended to
 // DIR/batch.txt as `#N` (`QUEUED #N <area>`, drive_queue; one a commit on
-// develop already `Fixes`: `SKIPPED #N fixed on develop`). Every issue a
+// develop already `Fixes`: `SKIPPED #N fixed on develop`; a wait on an issue
+// whose `Fixes` is on the lane's own queue or HEAD is met: `MET #M on
+// queue/<lane> (<sha8>)`, drive_met_on_queue, #4277). Every issue a
 // batch holds without a run yet carries the label `queued` beside `ready`
 // (`QUEUED-FLAG +#N`); the label goes when no batch holds it any more or a
 // run sets `wip` (`QUEUED-FLAG -#N`, drive_queued_sync). A run on issue N
@@ -42,7 +44,7 @@
 // `--focus-next FILE [SKIPPED...]`, `--focus-log DIR AREA BRIEF...` (the
 // block's comment), `--focus-issue FILE NAME|DIR...`, `--blocks DIR`,
 // `--found DIR BRIEF` (drive_found), `--queue-add N...` (drive_queue_add, BATCH on stdin),
-// `--fixed-in N...` (drive_fixed_in) and `--closes-in` (drive_closes_in), LOG on stdin, `--queue-trust LIST` (drive_untrusted_lines, each with its comment), `--queue-plan LIST [OPEN...]`
+// `--fixed-in N...` (drive_fixed_in) and `--closes-in` (drive_closes_in), LOG on stdin, `--queue-trust LIST` (drive_untrusted_lines, each with its comment), `--queue-met DIR N...` (drive_met_on_queue, the waits lane DIR's own line meets), `--queue-plan LIST [OPEN...]`
 // (drive_queue_plan: LIST in drive_queue's `=== #N ===` record form, OPEN the
 // dependencies taken as open), `--queue-check LIST [OPEN...]` (the same with
 // the form check, scripts/issue-check.nika, OPEN the issues taken as open,
@@ -2397,6 +2399,19 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 		+ drive_tail(out.stdout + out.stderr, 60)
 }
 
+// The watched tests of `it` (drive_watch_tests), also run at a pinned lane's
+// handover (drive_handover, #4278).
+fn drive_watched() -> Vec[String] {
+	return [
+		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
+		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
+		"typecheck::no_program_in_the_repository_has_a_type_error",
+		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
+		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
+		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
+	]
+}
+
 // What CI checks on develop, run before the push (owner, 2026-12-20: develop
 // went red seven times in two days for gates this check did not run; the
 // six watched tests of 2026-12-05 missed the range spelling guard and
@@ -2796,32 +2811,35 @@ fn drive_pin_say(dry: bool, dir: String) throws {
 	let bin = drive_pin_binary(dir)
 	drive_say(
 		dry,
-		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin)} first on PATH and a brief section on testing under the pin; a change only in {package}/ and documentation is short-checked by nikaia test in {package} with {bin} alone (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs solver_ and prover_ before the integration",
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
 	)
 }
 
-// True when every path lies in PACKAGE or is documentation
-// (drive_docs_path), and at least one lies in PACKAGE.
-fn drive_package_only(package: String, paths: Vec[String]) -> bool {
+// True when the PATHS of a pinned lane leave the compiler alone (#4278,
+// owner, 2026-12-20): none lies in `crates/` or `std/` or is a Cargo manifest
+// or lock, and there is one. Its package has no lowered output in `crates/`.
+fn drive_pin_scope(paths: Vec[String]) -> bool {
 	let mut any = false
 	for p in paths {
 		if p == "" { continue }
-		if p.starts_with(package + "/") {
-			any = true
-		} else if !drive_docs_path(p) {
-			return false
+		if p.starts_with("crates/") || p.starts_with("std/") { return false }
+		for name in ["Cargo.toml", "Cargo.lock"] {
+			if p == name || p.ends_with("/" + name) { return false }
 		}
+		any = true
 	}
 	return any
 }
 
 // The short checks the unpushed PATHS of lane DIR need (drive_launch):
-// `docs` (documentation alone), `pinned` (a pinned lane whose change lies in
-// its package and documentation alone: the package's tests with the pin,
-// #4192), `scripts` (helper scripts alone, drive_scripts_only) or `full`.
+// `docs` (documentation alone), `pinned` (a pinned lane whose change leaves
+// the compiler alone, drive_pin_scope: the package's tests and the compiler's
+// `solver_` and `prover_` tests with the pin, #4192, #4278; the compiler-wide
+// checks run at the handover), `scripts` (helper scripts alone,
+// drive_scripts_only) or `full`.
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
-	if drive_pinned(dir) && drive_package_only(drive_pin_package(dir), paths) { return "pinned" }
+	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
 }
@@ -2853,18 +2871,30 @@ fn drive_package_tests(exe: String, package: String) -> (String, String) throws 
 	return ("", drive_passed(out))
 }
 
-// The short checks of a pinned lane DIR whose change lies in its package
-// (#4192): `nikaia test` inside the package with the pinned compiler, nothing
-// else, logged `SUITE <sha8> pinned: N passed` for SHA. Red: the output,
-// else "".
+// The short checks of a pinned lane DIR whose change leaves the compiler
+// alone (#4192, #4278): `nikaia test` inside the package and the compiler
+// tests whose name starts with `solver_` or `prover_`, both with the pinned
+// compiler, nothing else, logged `SUITE <sha8> pinned: N passed` for SHA
+// (both counts added). Red: the output, else "".
 fn drive_pin_tests(dir: String, sha: String) -> String throws {
 	let bin = drive_pin_binary(dir)
 	if !process::command("test", ["-x", bin.clone()]).run().ok {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}
-	let (failed, passed) = drive_package_tests(drive_abs(bin), drive_pin_package(dir))
+	let exe = drive_abs(bin)
+	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
 	if failed != "" { return failed }
-	drive_log(f"SUITE {drive_short(sha)} pinned: {passed} passed")
+	let ran = process::run(exe, ["test", "--filter", "solver_", "--filter", "prover_"]; dir: "tests/compiler", env: [("NIKAIA_CACHE_LIMIT", "2G")])
+	let out = ran.stdout + ran.stderr
+	if !ran.ok {
+		if out.trim() == "" { return f"nikaia test --filter solver_ --filter prover_ in tests/compiler exited with code {ran.code}" }
+		return out
+	}
+	let more = drive_passed(out)
+	let a = text::parse_i64(passed) ?? -1
+	let b = text::parse_i64(more) ?? -1
+	let total = if a < 0 || b < 0 { f"{passed} + {more}" } else { f"{a + b}" }
+	drive_log(f"SUITE {drive_short(sha)} pinned: {total} passed")
 	return ""
 }
 
@@ -2972,8 +3002,10 @@ fn drive_repin(dir: String) -> bool throws {
 // integration, under the merge lock, HEAD's committed tree is built in the
 // tree worktree (drive_tree_exe), std lowered there until the lowered files
 // settle (each round a build and a `lower-std`, at most three), and the
-// compiler's `solver_` and `prover_` tests run there with it: the prover
-// tests see a solver change only at integration. Logs `HANDOVER <sha8>
+// checks a pinned landing leaves out run there with it (#4278: the watched
+// tests of `it`, `nikaia test --std`, `lowered_digest_names_its_set`), with
+// the compiler's `solver_` and `prover_` tests: the prover tests see a solver
+// change only at integration. Logs `HANDOVER <sha8>
 // green` or `HANDOVER <sha8> red: <why>` with the failing tests. True when
 // green.
 fn drive_handover(dir: String) -> bool throws {
@@ -3017,12 +3049,27 @@ fn drive_handover(dir: String) -> bool throws {
 			why = "the build of the lowered files\n" + drive_tail(built.stdout + built.stderr, 30)
 		}
 	}
+	// What the pinned landing leaves out (#4278): the watched tests of `it`
+	// (drive_watched), `nikaia test --std` and the lowered digest, on HEAD.
+	if why == "" {
+		let target = drive_abs(drive_tree_target())
+		let tests = drive_watched()
+		let watched = process::run(
+			"sh",
+			["-c", f"cd '{wt}' && CARGO_TARGET_DIR='{target}' cargo test -q --color never --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
+		)
+		if !watched.ok { why = "cargo test --test it (the watched tests)\n" + drive_tail(watched.stdout + watched.stderr, 30) }
+	}
+	if why == "" {
+		let std = process::run("sh", ["-c", f"cd '{wt}' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --std 2>&1"])
+		if !std.ok { why = "nikaia test --std\n" + drive_tail(std.stdout + std.stderr, 30) }
+	}
 	if why == "" {
 		let ran = process::command(
 			"sh",
 			[
 				"-c",
-				f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ 2>&1",
+				f"cd '{wt}/tests/compiler' && NIKAIA_SYSROOT='{wt}/crates' NIKAIA_CACHE_LIMIT=2G '{exe}' test --filter solver_ --filter prover_ --filter lowered_digest_names_its_set 2>&1",
 			],
 		).run()
 		if !ran.ok {
@@ -7855,7 +7902,7 @@ fn drive_queue_prune(dir: String) throws {
 			for m in waits.clone() {
 				if m != n && drive_issue_open(m) { held.push(m) }
 			}
-			held = drive_not_fixed_on_develop(held)
+			held = drive_not_met_on_queue(dir, drive_not_fixed_on_develop(held))
 			let line = drive_waits_line(n, held.clone(), held.clone())
 			if line != "" {
 				drive_report_aside(dir, f"{name}.md", held)
@@ -7891,7 +7938,7 @@ fn drive_queue_prune(dir: String) throws {
 				if drive_issue_open(m) { open.push(m) }
 			}
 		}
-		open = drive_not_fixed_on_develop(open)
+		open = drive_not_met_on_queue(dir, drive_not_fixed_on_develop(open))
 		let line = drive_waits_line(n, open.clone(), open)
 		if line != "" {
 			blocked.push(tag)
@@ -7918,6 +7965,77 @@ fn drive_queue_prune(dir: String) throws {
 	for (n, tag) in waiting.iter().zip(waiting_tags.iter()) {
 		if fixed.contains(n.clone()) { drive_log(f"DROPPED {tag} fixed on develop") }
 	}
+}
+
+// The waits among NUMBERS that lane DIR's own line already meets (#4277;
+// owner, 2026-12-20, option A): an issue counts as done for its lane once its
+// fixing commit is on the lane's queue, so a dependant in the same lane runs
+// without waiting a whole integration round for develop. Met is a wait whose
+// `Fixes #M` line (drive_fixed_in, a newer `Reopens #M` takes it back) is in
+// a commit reachable from `origin/queue/<lane>` (drive_queue_lane) or, outside
+// the integrator, from HEAD, and not from `origin/develop`; another lane's
+// `queue/<other>` meets nothing until the red lane integrates it, and the
+// integrator's HEAD holds the queues it merges, so it counts only its own ref.
+// The pairs of the number and the sha8 of the commit that fixes it.
+fn drive_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[(String, String)] throws {
+	let mut out: Vec[(String, String)] = []
+	if numbers.len() == 0 { return out }
+	let mut args: Vec[String] = ["log", "--format=commit-on-lane %H%n%B", "--grep=^Fixes ", "--grep=^Reopens "]
+	let queue = f"origin/queue/{drive_queue_lane(dir)}"
+	let mut tips = 0
+	if process::run("git", ["rev-parse", "--verify", "-q", queue + "^{commit}"]).ok {
+		args.push(queue)
+		tips = tips + 1
+	}
+	if !drive_integrates() {
+		args.push("HEAD")
+		tips = tips + 1
+	}
+	if tips == 0 { return out }
+	args.push("^origin/develop")
+	let got = process::run("git", args)
+	if !got.ok { return out }
+	let mut sha = String()
+	let mut decided: Vec[String] = []
+	for l in got.stdout.split("\n") {
+		let line = l.trim().clone()
+		if line.starts_with("commit-on-lane ") {
+			sha = drive_short((line.strip_prefix("commit-on-lane ") ?? "").clone())
+			continue
+		}
+		let fixes = line.starts_with("Fixes ")
+		if !fixes && !line.starts_with("Reopens ") { continue }
+		for w in line.replace(",", " ").split(" ") {
+			let n = (w.trim().strip_prefix("#") ?? "").clone()
+			if n == "" || decided.contains(n.clone()) { continue }
+			decided.push(n.clone())
+			if fixes && numbers.contains(n.clone()) { out.push((n, sha.clone())) }
+		}
+	}
+	return out
+}
+
+// NUMBERS without the waits lane DIR's own queue meets (drive_met_on_queue),
+// logging `MET #M on queue/<lane> (<sha8>)` for each, once per batch log: M
+// stays open until its commit reaches develop, where the driver closes it.
+fn drive_not_met_on_queue(dir: String, numbers: Vec[String]) -> Vec[String] throws {
+	let met = drive_met_on_queue(dir, numbers)
+	if met.len() == 0 { return numbers }
+	let lane = drive_queue_lane(dir)
+	let log = drive_log_path()
+	let mut logged = String()
+	if log != "" { logged = drive_read(log) }
+	let mut done: Vec[String] = []
+	for (m, sha) in met {
+		done.push(m.clone())
+		let line = f"MET #{m} on queue/{lane} ({sha})"
+		if !logged.contains(line.clone()) { drive_log(line) }
+	}
+	let mut out: Vec[String] = []
+	for m in numbers {
+		if !done.contains(m.clone()) { out.push(m.clone()) }
+	}
+	return out
 }
 
 // NUMBERS without those a commit on `develop` finishes (drive_fixed_on_develop):
@@ -8625,7 +8743,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 			if !waits.contains(m.clone()) && drive_issue_open(m) { waits.push(m) }
 		}
 	}
-	waits = drive_not_fixed_on_develop(waits)
+	waits = drive_not_met_on_queue(dir, drive_not_fixed_on_develop(waits))
 	let fixed = drive_fixed_on_develop(open)
 	let mut numbers: Vec[String] = []
 	let bodies: Vec[(String, String)] = drive_queue_records(list)
@@ -9353,6 +9471,14 @@ fn main() throws {
 		println(drive_fixed_in(drive_stdin(), numbers).join(" "))
 		return
 	}
+	if args.len() >= 3 && args[1] == "--queue-met" {
+		let mut numbers: Vec[String] = []
+		for k in 3..<args.len() { numbers.push(args[k].clone()) }
+		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+			println(f"MET #{m} on queue/{drive_queue_lane(args[2].clone())} ({sha})")
+		}
+		return
+	}
 	if args.len() == 3 && args[1] == "--queue-trust" {
 		let list = drive_read(args[2])
 		for line in drive_untrusted_lines(list) {
@@ -9662,7 +9788,8 @@ fn main() throws {
 		return
 	}
 	// The pin of a lane (#4192): `--repin DIR` renews it, `--handover DIR`
-	// runs the compiler's solver_ and prover_ tests on HEAD (exit 1 when red);
+	// runs the watched tests, `test --std`, the lowered digest and the
+	// compiler's solver_ and prover_ tests on HEAD (exit 1 when red, #4278);
 	// for tests, `--pin-choice DIR` prints for the paths on standard input
 	// what the lane does before an issue (`PIN <sha8> kept` or `merge
 	// origin/develop`) and which short checks they get (drive_short_kind),

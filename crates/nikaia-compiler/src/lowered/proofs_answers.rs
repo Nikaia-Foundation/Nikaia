@@ -793,7 +793,8 @@ pub(crate) fn proofs_dump(normal: &logic::LgNormal, asked: &ProofsAsked) { nikai
     };
     let script = logic::lg_smtlib_write(&normal.arena, &normal.facts, normal.goal);
     let mut text = nikaia_std::block::Text::from(script.to_string());
-    let logic = "(set-logic QF_LIA)\n";
+    let mut logic = "(set-logic QF_LIA)\n";
+    if script.starts_with("(set-logic QF_ALIA)\n") { logic = "(set-logic QF_ALIA)\n"; }
     let rest = script.strip_prefix(AsRef::<str>::as_ref(logic));
     let named = format!("; nikaia.proofs key {}\n", proofs_key(&normal.text()));
     if rest.is_some() {

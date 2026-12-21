@@ -1,0 +1,80 @@
+// #4436: the SAT core minimizes each learned clause recursively (a literal
+// whose reason's literals are all in the clause or themselves so implied
+// leaves it, the walks cached by `poison` and `removable` marks). The
+// answers and `sv_check`'s replay of the proof log stay as they were with
+// minimization off, and the learned clauses hold fewer literals.
+use logic
+use std::text
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+    let mut clauses: Vec[String] = []
+    for i in 0..<p {
+        let mut line = ""
+        for j in 0..<h {
+            line = line + f"{i * h + j + 1} "
+        }
+        clauses.push(line + "0")
+    }
+    for j in 0..<h {
+        for a in 0..<p {
+            for b in (a + 1)..<p {
+                clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+            }
+        }
+    }
+    return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `m` random clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> String {
+    let mut state = seed
+    let mut clauses: Vec[String] = []
+    for _ in 0..<m {
+        let mut vars: Vec[i64] = []
+        let mut line = ""
+        while vars.len() < 3 {
+            state = (state * 1103515245 + 12345) % 2147483648
+            let v = (state / 65536) % n + 1
+            if vars.contains(v) {
+                continue
+            }
+            vars.push(v)
+            state = (state * 1103515245 + 12345) % 2147483648
+            line = line + (if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " })
+        }
+        clauses.push(line + "0")
+    }
+    return f"p cnf {n} {m}\n" + clauses.join("\n") + "\n"
+}
+
+// The number after `name ` in a stats line, or -1.
+fn counter(line: String, name: String) -> i64 {
+    let at = line.find(name + " ") ?? return -1
+    let rest = line.after(at.end)
+    let digits = match rest.find(",") {
+        null => rest,
+        cut => rest.before((cut ?? return -1).start),
+    }
+    return text::parse_i64(digits.trim()) ?? -1
+}
+
+fn compare(name: String, source: String) throws {
+    let off = logic::sv_line_stats(source, "xor:rows=0,minimize=0", true)
+    let on = logic::sv_line_stats(source, "xor:rows=0", true)
+    println(f"{name}, minimization off: {off}")
+    println(f"{name}, minimization on: {on}")
+    let off_answer = off.lines().next() ?? ""
+    let on_answer = on.lines().next() ?? ""
+    let off_lits = counter(off, "learned literals")
+    let on_lits = counter(on, "learned literals")
+    let off_learned = counter(off, "learned")
+    let on_learned = counter(on, "learned")
+    println(f"{name}: same answer {off_answer == on_answer}, minimized literals off {counter(off, "minimized literals")}, on more than none {counter(on, "minimized literals") > 0}")
+    println(f"{name}: fewer literals per learned clause {on_lits * off_learned < off_lits * on_learned}")
+}
+
+fn main() throws {
+    compare("pigeonhole 7-into-6", pigeons(7, 6))
+    compare("random 3-SAT, 120 variables, 516 clauses", random3(120, 516, 4436))
+}

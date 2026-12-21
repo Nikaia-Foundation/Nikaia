@@ -251,21 +251,27 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 	return f"{answer} {run.work}"
 }
 
-/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N]` (ADR-solver-xor-v1): a DIMACS
+/// `xor[:rows=N,budget=N,gather=N,concat=N,steps=N,minimize=N]` (ADR-solver-xor-v1): a DIMACS
 /// CNF file with XOR lines, solved by the SAT core with its XORs and those
 /// of up to `gather` atoms (5) its clauses spell out, the variables no
 /// clause names taken out by concatenating XORs of up to `concat`
 /// variables (12), the components of at most `rows` XORs (300)
 /// eliminated, within `budget` conflicts (10 000 000) and a proof log of
 /// at most `steps` steps (none; `unknown (steps)` past it, #4085;
-/// `rows=0` is the plain CDCL search); a `c EXPECT: sat` or `unsat` line is
-/// held against the answer.
+/// `rows=0` is the plain CDCL search), learned clauses minimized unless
+/// `minimize=0` (#4436), symmetries broken within `sym` work (none,
+/// #4448), products of clauses replaced by fresh atoms within `bva` work
+/// (none, #4447); a `c EXPECT: sat` or `unsat` line is held against
+/// the answer.
 fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
 	let mut budget: i64 = 10000000
 	let mut gather: i64 = 5
 	let mut concat: i64 = 12
 	let mut steps: i64 = 0
+	let mut minimize = true
+	let mut sym: i64 = 0
+	let mut bva: i64 = 0
 	if settings != "" {
 		for item in settings.split(",") {
 			let at = item.find("=") ?? return f"unknown (settings {settings})"
@@ -282,6 +288,12 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 				concat = value
 			} else if name == "steps" {
 				steps = value
+			} else if name == "minimize" {
+				minimize = value != 0
+			} else if name == "sym" {
+				sym = value
+			} else if name == "bva" {
+				bva = value
 			} else {
 				return f"unknown (settings {settings})"
 			}
@@ -294,7 +306,18 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 			expect = (line.strip_prefix("c EXPECT: ") ?? "").trim().clone()
 		}
 	}
-	let out = sv_dimacs_line_limited(source, budget, rows, gather, concat, steps, stats)
+	let out = sv_dimacs_line_set(
+		source,
+		budget,
+		rows,
+		gather,
+		concat,
+		steps,
+		minimize,
+		sym,
+		bva,
+		stats,
+	)
 	if (out.starts_with("sat") && expect == "unsat")
 		|| (out.starts_with("unsat") && expect == "sat") {
 		return f"wrong (answered against the stated {expect}) " + out

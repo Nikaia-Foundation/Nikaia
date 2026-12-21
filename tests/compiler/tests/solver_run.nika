@@ -6,7 +6,11 @@
 // files, the preprocessing's, and the files that must be refused (#2258):
 // each `refused` and solved; and two sums of fractions whose cross products
 // leave `i64` while the reduced sum fits (#2013), and two seeds files whose
-// simplex rows leave `i64` while the reduced row fits (#2307).
+// simplex rows leave `i64` while the reduced row fits (#2307). The exact
+// seeds files end unknown within the build-time 1024 cases since no theory
+// check spends past its share (#4089), so each runs again alone under its
+// budget in `solver_run.budgets.txt`, which lists the budgets of all 67
+// unbd-sage and cut_lemma seed files; sage2's line pins its spend.
 use std::env
 use std::fs
 use std::process
@@ -34,12 +38,33 @@ fn main() throws {
 	for args in [["run", "--engine", "fm", "tests/solver/smoke"], ["run", "--engine", "fm", "--summary", "tests/solver/stress"], ["run", "tests/solver/smoke"], ["run", "tests/solver/pre"], ["run", "tests/solver/malformed"], ["run", "tests/solver/exact"]] {
 		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--"]
 		for a in args { all.push(a.clone()) }
-		let out = process::command(nikaia, all.clone()).dir(repo).run()
-		println(out.stdout.trim())
-		// A failed inner run names its cause in the diff (#1305).
-		if !out.ok || !out.stderr.trim().is_empty() {
-			println(f"inner run `nikaia {all.join(" ")}` exited {out.code}, stderr:")
-			if out.stderr.trim().is_empty() { println("(empty)") } else { println(out.stderr.trim()) }
-		}
+		shown(nikaia, all, repo)
+	}
+	// The seeds files of the repository under their budgets (#4089).
+	let budgets = fs::read_to_string(
+		"tests/compiler/tests/solver_run.budgets.txt",
+		fs::Root::Dir(repo.clone()),
+	)
+	for line in budgets.lines() {
+		let mut parts: Vec[String] = []
+		for part in line.split(" ") { parts.push(part) }
+		if parts.len() != 2 || !parts[1].starts_with("tests/") { continue }
+		let cases = parts[0].clone()
+		if !process::is_operand(cases) { process::exit(2) }
+		let file = "./" + parts[1]
+		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--", "run", "--cases"]
+		all.push(cases)
+		all.push(file)
+		shown(nikaia, all, repo)
+	}
+}
+
+// The inner run's output; a failed one names its cause in the diff (#1305).
+fn shown(nikaia: String, all: Vec[String], repo: String) throws {
+	let out = process::command(nikaia, all.clone()).dir(repo.clone()).run()
+	println(out.stdout.trim())
+	if !out.ok || !out.stderr.trim().is_empty() {
+		println(f"inner run `nikaia {all.join(" ")}` exited {out.code}, stderr:")
+		if out.stderr.trim().is_empty() { println("(empty)") } else { println(out.stderr.trim()) }
 	}
 }
