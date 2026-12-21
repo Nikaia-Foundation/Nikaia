@@ -10944,6 +10944,18 @@ sync = true
 touches = []
 signature = "(self: ref winnow_grammar::InternerContext, symbol: winnow_grammar::Symbol) -> ref(self) String"
 
+# **What an error's position says** (ADR-grammar-variants-v1 D3): the build
+# option `positions:` of a grammar entry. `Lines`, the default, names the line
+# and column; `Offsets` the byte offset and column, for which a stream counts
+# no newlines. The engine's own `winnow_grammar::Positions`.
+[type."winnow_grammar::Positions"]
+pub = true
+crosses = true
+compares = true
+equates = true
+copies = true
+variants = ["Lines", "Offsets"]
+
 # An interned name: the compiler's tree holds one wherever the source wrote a
 # name. A `Copy` handle of one `u32`, compared as that number.
 [type."winnow_grammar::Symbol"]
