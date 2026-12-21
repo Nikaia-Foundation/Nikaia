@@ -1,0 +1,10 @@
+/home/user/nikaia/docs/briefs/sat-core/issue-4441.md 7894384 82 7712222 134112 47890
+/home/user/nikaia/docs/briefs/sat-core/issue-4442.md 148693 4 122773 24890 1022
+/home/user/nikaia/docs/briefs/sat-core/issue-4442.md 7317674 78 7152043 126971 38510
+/home/user/nikaia/docs/briefs/sat-core/qa/qa-task.md 2308980 42 2231648 66166 11082
+/home/user/nikaia/docs/briefs/sat-core/issue-4443.md 651126 4 642543 4276 4299
+/home/user/nikaia/docs/briefs/sat-core/issue-4466.md 15515338 135 15256661 188923 69492
+/home/user/nikaia/docs/briefs/sat-core/issue-4465.md 21881162 166 21604681 205375 70792
+/home/user/nikaia/docs/briefs/sat-core/issue-4473.md 4882918 66 4748363 96997 37432
+/home/user/nikaia/docs/briefs/sat-core/issue-4480.md 1122623 19 1054812 59486 8287
+/home/user/nikaia/docs/briefs/sat-core/issue-4482.md 1154764 6 1143670 6370 4712
