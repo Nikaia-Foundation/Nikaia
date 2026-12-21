@@ -1113,6 +1113,7 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 	let mut sites: Vec[String] = []
 	let mut sends = false
 	let mut once = false
+	let mut many = false
 	for edge in cycle {
 		let step = wait_order_step(edge)
 		labels.push(CheckLabel {
@@ -1124,6 +1125,8 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 		steps.push(step)
 		if tasks.contains(edge.task) {
 			once = true
+		} else if tasks.len() > 0 {
+			many = true
 		}
 		tasks.push(edge.task)
 		if edge.to.starts_with("space:") {
@@ -1135,9 +1138,27 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 			sites.push(site.clone())
 		}
 	}
-	let mut ways: Vec[String] = [
-		"drop the end before the wait (move the wait after its last use)",
-	]
+	let drop = "drop the end before the wait (move the wait after its last use)"
+	// One task waiting on the one channel it feeds (a crawler and its own
+	// queue): it owes the data it waits for, so `try_send` cannot help, and
+	// the ways out are the two of D5.
+	if sites.len() == 1 && !many && wait_order_all_on_channels(cycle) {
+		state.findings.push(CheckFinding {
+			severity: CheckSeverity::Error,
+			span: cycle[0].span,
+			code: "NK2720",
+			message: f"These tasks can wait on each other in a circle: {steps.join("; ")}.",
+			notes: [
+				"A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.",
+				"A task that sends on the channel it waits on owes that channel its data: once the channel is empty it waits for a send only it could make, with `send` or `try_send` (ADR-wait-order-v1 D5).",
+			],
+			help: f"Ways out: keep the frontier in a local list instead of a channel; have workers send what they find to one collector task that holds the channel's only sender and drops it when nothing is left; {drop}.",
+			labels,
+			edit: null,
+		})
+		return
+	}
+	let mut ways: Vec[String] = [drop]
 	let mut rest: Vec[String] = []
 	let merge = "merge the channels into one channel of an enum"
 	if sites.len() > 1 {
@@ -1179,6 +1200,16 @@ fn wait_order_report_cycle(mut state: CheckState, cycle: ref Vec[WaitOrderEdge])
 		labels,
 		edit: null,
 	})
+}
+
+/// Whether every wait of a cycle is on a channel's data or room.
+fn wait_order_all_on_channels(cycle: ref Vec[WaitOrderEdge]) -> bool sync {
+	for edge in cycle {
+		if !edge.to.starts_with("data:") && !edge.to.starts_with("space:") {
+			return false
+		}
+	}
+	return true
 }
 
 /// `NK2722`: no arm of the race written at `at` keeps the order (D6).

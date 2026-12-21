@@ -5,5 +5,6 @@ error[NK2720]: These tasks can wait on each other in a circle: `main` waits on r
    |  ^^^^^^^^^^^^^ `main` waits on room in `links` while it holds `queue`
    |
    = note: A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.
-   = help: Ways out: drop the end before the wait (move the wait after its last use); use `try_send` on one edge; merge the channels into one channel of an enum; return the result through `join` instead of a channel; start the work as a task of its own.
+   = note: A task that sends on the channel it waits on owes that channel its data: once the channel is empty it waits for a send only it could make, with `send` or `try_send` (ADR-wait-order-v1 D5).
+   = help: Ways out: keep the frontier in a local list instead of a channel; have workers send what they find to one collector task that holds the channel's only sender and drops it when nothing is left; drop the end before the wait (move the wait after its last use).
 1 other error
