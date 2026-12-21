@@ -1478,7 +1478,7 @@ impl std::fmt::Display for Package {
 /// **`work` for each of `order`, on every core, the answers in index order**
 /// (#667): `order` says which index is started first and nothing else. The
 /// threads are `threads`, else `NIKAIA_LOWER_THREADS` where it is set, else
-/// one per core; at one, the work runs on the calling thread.
+/// one per core; at one, the work runs on one thread of the same stack.
 pub(crate) fn in_parallel<T: Send>(
     order: &[usize],
     threads: Option<usize>,
@@ -1495,7 +1495,17 @@ pub(crate) fn in_parallel<T: Send>(
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .clamp(1, order.len().max(1));
     let mut done: Vec<(usize, T)> = match threads {
-        1 => order.iter().map(|at| (*at, work(*at))).collect(),
+        // One worker still runs on a thread of its own: the main thread's 8 MB
+        // is less than a method chain of 1,000 links takes in the emitter
+        // (`check_deep_nesting`), the same depth the other workers get.
+        1 => std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn_scoped(scope, || order.iter().map(|at| (*at, work(*at))).collect())
+                .expect("a thread to lower on")
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        }),
         _ => {
             let next = std::sync::atomic::AtomicUsize::new(0);
             let take = || {
