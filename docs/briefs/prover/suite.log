@@ -1,0 +1,62 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    crates/nikaia-compiler/src/bounds_walk.nika:17793  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:17869  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:17951  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19441  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19494  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19494  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19730  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19874  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19928  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19953  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19953  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:19994  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20031  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20084  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20114  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20114  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20147  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20147  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/bounds_walk.nika:20147  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/bounds_walk.nika NK1350: 20, the census says 18
+    crates/nikaia-compiler/src/bounds_walk.nika:912  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:928  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:933  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:972  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:1081  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:1214  NK1350  This `.clone()` is the last use of `reads`: it copies `reads` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:1215  NK1350  This `.clone()` is the last use of `rules`: it copies `rules` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:1230  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:1232  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:1244  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:2009  NK1350  `bound` is a `Range`, which copies by itself: `.clone()` makes nothing new.
+    crates/nikaia-compiler/src/bounds_walk.nika:4055  NK1350  `ty` is a copy of a part of `context` that is only read: nothing changes `context` while `ty` is in use.
+    crates/nikaia-compiler/src/bounds_walk.nika:6365  NK1350  `ty` is a copy of a part of `context` that is only read: nothing changes `context` while `ty` is in use.
+    crates/nikaia-compiler/src/bounds_walk.nika:9923  NK1350  This `.clone()` is the last use of `proven`: it copies `proven` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:9924  NK1350  This `.clone()` is the last use of `written`: it copies `written` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:9925  NK1350  This `.clone()` is the last use of `poisoned`: it copies `poisoned` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:15978  NK1350  This `.clone()` is the last use of `name`: it copies `name` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:18832  NK1350  This `.clone()` is the last use of `reads`: it copies `reads` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:18833  NK1350  This `.clone()` is the last use of `rules`: it copies `rules` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:18917  NK1350  This `.clone()` is the last use of `key`: it copies `key` only to drop it.
+  crates/nikaia-compiler/src/package_graph.nika NK1261: 11, the census says 0
+    crates/nikaia-compiler/src/package_graph.nika:166  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:226  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:235  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:235  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:248  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:248  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:263  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:311  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:368  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:566  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/package_graph.nika:590  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/package_graph.nika NK1350: 2, the census says 0
+    crates/nikaia-compiler/src/package_graph.nika:186  NK1350  This `.clone()` is the last use of `key`: it copies `key` only to drop it.
+    crates/nikaia-compiler/src/package_graph.nika:299  NK1350  This `.clone()` is the last use of `joined`: it copies `joined` only to drop it.
+  tests/compiler/tests/a_walk_kept_by_another_walker_leaves_the_book_whole.nika NK1111: 1, the census says 0
+    tests/compiler/tests/a_walk_kept_by_another_walker_leaves_the_book_whole.nika:25  NK1111  `{ print }` here is plain text now; it used to insert a value.
+  tests/compiler/tests/a_walk_kept_by_another_walker_leaves_the_book_whole.nika NK1350: 1, the census says 0
+    tests/compiler/tests/a_walk_kept_by_another_walker_leaves_the_book_whole.nika:62  NK1350  This `.clone()` is the last use of `env`: it copies `env` only to drop it.
+fix each new warning; never add it to the census
