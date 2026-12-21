@@ -197,9 +197,10 @@ fn code_as_read(names: ref winnow_grammar::InternerContext, ty: ref Type) -> Typ
 /// says, one per parameter (ADR-views-v5 D2, #2428).
 fn code_spelled(names: ref winnow_grammar::InternerContext, ty: ref Type) -> CodeNames {
 	let code = ty.code ?? return CodeNames::none()
-	let keeps: Vec[bool] = (0..<ty.generics.len()).map(fn(at) {
-		at < code.param_keeps.len() && code.param_keeps[at]
-	}).collect()
+	let mut keeps: Vec[bool] = []
+	for at in 0..<ty.generics.len() {
+		keeps.push(at < code.param_keeps.len() && code.param_keeps[at])
+	}
 	let mut from: Vec[String] = []
 	for source in code.result_from {
 		from.push(names.resolve(source).clone())

@@ -915,7 +915,8 @@ fn fb_growth_of(range: ref Range) -> FbGrowth? {
 	let hi = range.hi ?? return null
 	let mut amount: u64 = 0
 	if lo < 0 {
-		amount = ((-(lo + 1)) as u64) + 1
+		let below = (lo + 1).checked_neg() ?? return null
+		amount = (below as u64).checked_add(1) ?? return null
 	}
 	if hi > 0 && hi as u64 > amount {
 		amount = hi as u64
@@ -1210,10 +1211,9 @@ impl FbWalk {
 				}
 				let lo = range.lo ?? return null
 				let hi = range.hi ?? return null
-				if lo == -9223372036854775807 - 1 {
-					return null
-				}
-				return Range { lo: -hi, hi: -lo }
+				let low = hi.checked_neg() ?? return null
+				let high = lo.checked_neg() ?? return null
+				return Range { lo: low, hi: high }
 			},
 			Expr::Cast { expr: inner, ty, .. } => {
 				let range = self.range_of(ix, inner) ?? return null
@@ -1574,6 +1574,9 @@ impl FbWalk {
 				self.arguments(ix, args, callees)
 				self.handed(ix, args, callees)
 				for i in 0..<callees.len() {
+					if i >= given.len() {
+						break
+					}
 					self.function_given(host, ix, callees[i], looped, given[i])
 				}
 			},
@@ -1702,6 +1705,9 @@ impl FbWalk {
 		self.arguments(ix, args, callees)
 		self.handed(ix, args, callees)
 		for i in 0..<callees.len() {
+			if i >= given.len() {
+				break
+			}
 			self.function_given(host, ix, callees[i], looped, given[i])
 		}
 	}

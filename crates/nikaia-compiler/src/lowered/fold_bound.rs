@@ -628,7 +628,10 @@ pub(crate) fn fb_growth_of(range: &Range) -> Option<FbGrowth> {
     let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
     let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut amount: u64 = 0u64;
-    if lo < 0 { amount = -(unsafe { nikaia_std::proven::add::<i64>(lo, 1) }) as u64 + 1u64; }
+    if lo < 0 {
+        let below = match (unsafe { nikaia_std::proven::add::<i64>(lo, 1) }).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None };
+        amount = match (u64::try_from(below).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).checked_add(1u64) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    }
     if hi > 0 && (hi as u64) > amount { amount = hi as u64; }
     Some(FbGrowth { amount, below: lo < 0, above: hi > 0 })
 }
@@ -830,8 +833,9 @@ impl FbWalk {
                 if *op != UnaryOp::Neg { return None; }
                 let lo = match range.lo { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let hi = match range.hi { Some(__nikaia_value) => __nikaia_value, None => return None };
-                if lo == -9223372036854775807i64 - 1i64 { return None; }
-                return Some(Range { lo: Some(-hi), hi: Some(-lo) });
+                let low = match hi.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let high = match lo.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                return Some(Range { lo: Some(low), hi: Some(high) });
             },
             Expr::Cast { expr: inner, ty, .. } => {
                 let inner = nikaia_std::boxed::open(inner);
@@ -1057,7 +1061,10 @@ impl FbWalk {
                 }
                 self.arguments(ix, args, &callees);
                 self.handed(ix, args, &callees);
-                for i in 0..callees.len() as i64 { self.function_given(host, ix, *unsafe { nikaia_std::proven::read(&callees, (i) as usize) }, looped, unsafe { nikaia_std::proven::read(&given, (i) as usize) }); }
+                for i in 0..callees.len() as i64 {
+                    if ((i) as usize) >= given.len() { break; }
+                    self.function_given(host, ix, *unsafe { nikaia_std::proven::read(&callees, (i) as usize) }, looped, unsafe { nikaia_std::proven::read(&given, (i) as usize) });
+                }
             },
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -1147,7 +1154,10 @@ impl FbWalk {
         }
         self.arguments(ix, args, &callees);
         self.handed(ix, args, &callees);
-        for i in 0..callees.len() as i64 { self.function_given(host, ix, *unsafe { nikaia_std::proven::read(&callees, (i) as usize) }, looped, unsafe { nikaia_std::proven::read(&given, (i) as usize) }); }
+        for i in 0..callees.len() as i64 {
+            if ((i) as usize) >= given.len() { break; }
+            self.function_given(host, ix, *unsafe { nikaia_std::proven::read(&callees, (i) as usize) }, looped, unsafe { nikaia_std::proven::read(&given, (i) as usize) });
+        }
     }
 }
 
