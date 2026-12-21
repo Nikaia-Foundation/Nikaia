@@ -1,5 +1,4 @@
-// Known defect: An uncaught `io::read_line(within:)` leaves `task::TimedOut` out of the function's channel (#3745)
-//
+// **An uncaught `io::read_line(within:)` passes its `task::TimedOut` on** (#3745):
 // std.contracts declares `io::read_line(within)` to throw `io::IoError` and
 // `task::TimedOut` (ADR-external-waits-v1 D4), so a `throws` function that
 // lets the call's errors pass, bare or through a guarded `catch` that throws
