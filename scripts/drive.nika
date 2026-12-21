@@ -2110,7 +2110,9 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 // six watched tests of 2026-12-05 missed the range spelling guard and
 // witness_door, nothing ran the ratchets). Every short check runs: every
 // test of `it` but the heavy ones CI deals to shards of their own
-// (drive_heavy_tests; about 8 minutes on four cores), `nikaia test --std`,
+// (drive_heavy_tests; about 8 minutes on four cores), the unit tests of
+// crate nikaia (`--lib`, as CI's it-0 shard runs them; they went red on
+// 902781a9 and no short check ran them), `nikaia test --std`,
 // the compiler test `lowered_digest_names_its_set`, the ledger refresh's
 // verdict (drive_ledgers_refresh_on: a failed refresh is red, as CI's
 // `ledgers.nika -- --check` is), the work gate on the work that refresh
@@ -2134,6 +2136,9 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
 	)
 	if !out.ok { return "cargo test --test it\n" + drive_tail(out.stdout + out.stderr, 60) }
+	drive_log("LOCAL unit tests of nikaia")
+	let unit = process::run("sh", ["-c", "cargo test -q --profile fast -p nikaia --lib 2>&1"])
+	if !unit.ok { return "cargo test -p nikaia --lib\n" + drive_tail(unit.stdout + unit.stderr, 60) }
 	let exe = drive_exe()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::run("sh", ["-c", f"'{exe}' test --std 2>&1"])
