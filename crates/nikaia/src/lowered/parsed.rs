@@ -3,61 +3,7 @@
 
 // use compiler
 #[allow(unused_imports)]
-use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
-
-#[derive(Debug)]
-pub struct Parsed {
-    pub program: compiler::Program,
-    pub interner: winnow_grammar::InternerContext,
-    pub aliases: collections::BTreeMap<String, String>,
-    pub text_tiers: Vec<String>,
-    pub text_views: collections::BTreeSet<String>,
-    pub package: Option<String>,
-    pub package_root: Option<fs::Path>,
-    pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
-    pub viewed_arms: collections::BTreeSet<i64>,
-    pub given_pushes: collections::BTreeSet<i64>,
-    pub grown_lets: collections::BTreeSet<i64>,
-    pub refused_moves: collections::BTreeMap<i64, compiler::TierRefusal>,
-    pub(crate) holes: nikaia_std::lock::Crossing<collections::BTreeMap<(u32, String), compiler::Expr>>,
-    pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
-    pub(crate) bounds_beside: lock::Once<compiler::BoundsBeside>,
-    pub(crate) next_id: nikaia_std::lock::Crossing<u32>,
-    pub expr_spans: collections::BTreeMap<u32, compiler::Span>,
-    pub weights: collections::BTreeMap<i64, bool>,
-    pub comments: Vec<compiler::Span>,
-    pub dumped_source: Option<String>,
-}
-
-impl Parsed {
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn bounds_beside(&self) -> &compiler::BoundsBeside { self.bounds_beside.get(|| { compiler::bounds_beside(&self.program, &self.interner) }) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn span_of(&self, id: u32) -> Option<compiler::Span> { compiler::parsed_span_of(&self.expr_spans, id) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn kept_function_text(&self, func: &compiler::Expr) -> String { compiler::parsed_kept_function_text(func, &self.interner) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn cached_holes(&self) -> collections::BTreeMap<(u32, String), compiler::Expr> { self.holes.access(|holes| { holes.copy_owned() }) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)> { self.kept_calls.access(|calls| { calls.copy_owned() }) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn text(&self, sym: winnow_grammar::Symbol) -> &str { self.interner.resolve(sym) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_> { compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: (self.package).as_deref(), spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights } }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn written_ty(&self, ty: &compiler::Type) -> compiler::Ty { compiler::written_ty(&self.interner, &self.aliases, ty) }
-}
+use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, EmitSeedsHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, KeepsHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -72,3 +18,27 @@ pub(crate) fn parsed_or_null(source: &str) -> Option<parser::Parsed> {
     }
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let a = compiler::Provenance::Trusted;
+    let b = trust_of(2);
+    let direct = a.join(&b);
+    let folded = vec![1i64, 2i64].iter().copied().map(|n| { trust_of(n) }).fold(compiler::Provenance::Trusted, |all, one| { all.join(&one) });
+    if !(folded == direct) { nikaia_std::abort::assertion_failed("assert(folded == direct)", None, &[("folded", (&&nikaia_std::abort::Operand(&(folded))).shown()), ("direct", (&&nikaia_std::abort::Operand(&(direct))).shown()), ]) };
+    if !(direct == compiler::Provenance::Untrusted) { nikaia_std::abort::assertion_failed("assert(direct == compiler::Provenance::Untrusted)", None, &[("direct", (&&nikaia_std::abort::Operand(&(direct))).shown()), ("compiler::Provenance::Untrusted", (&&nikaia_std::abort::Operand(&(compiler::Provenance::Untrusted))).shown()), ]) };
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn trust_of(n: i64) -> compiler::Provenance {
+    if n > 1 { return compiler::Provenance::Untrusted; }
+    compiler::Provenance::Trusted
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn parsed_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("parsed::a_compiler_method_s_lent_parameter_is_lent_from_this_crate", __nikaia_test_0),
+    ]
+}
