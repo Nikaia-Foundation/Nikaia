@@ -613,7 +613,7 @@ pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWor
     for i in 0..types.len() as i64 {
         let nullable = matches!(*unsafe { nikaia_std::proven::read(&types, (i) as usize) }, Ty::Nullable(_));
         let mut covered = false;
-        if nullable && check_core_flow_a_bare_name(&state, world, (&parts[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) {
+        if nullable && check_core_flow_a_bare_name(&state, world, (&parts[(i) as usize]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) {
             let mut before: i64 = 0;
             while before < at && !covered {
                 let arm = unsafe { nikaia_std::proven::read(&arms, (before) as usize) };
@@ -622,7 +622,7 @@ pub(crate) fn check_core_flow_set_tuple(state: &mut CheckState, world: &CheckWor
                 let earlier: Vec<MatchPattern> = match check_core_flow_tuple_parts(&arm.pattern, count) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 covered = check_core_flow_covers_null_at(&state, world, &earlier, &parts, i, &types);
             }
-        } else if nullable && check_core_flow_a_value_part(&state, world, (&parts[nikaia_std::index::at(i)]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
+        } else if nullable && check_core_flow_a_value_part(&state, world, (&parts[(i) as usize]), unsafe { nikaia_std::proven::read(&types, (i) as usize) }) { covered = true; }
         if covered {
             set.push(i);
             narrowed.push(check_core_flow_inside(unsafe { nikaia_std::proven::read(&types, (i) as usize) }));

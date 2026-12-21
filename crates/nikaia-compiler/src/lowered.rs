@@ -3636,7 +3636,7 @@ pub mod emit_kinds {
 }
 pub mod emit_locals {
     #[allow(unused_imports)]
-    pub use super::{nonnegative_locals, nonnegative_rebound};
+    pub use super::{nonnegative_locals, nonnegative_rebound, handed_mut};
 }
 pub mod emit_misc {
     #[allow(unused_imports)]
@@ -4163,4 +4163,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "2e92de8b6b7d7c4dd89e474cf1e4ed175545a33a2f602f6edd1290828a1da71b";
+pub const LOWERED_DIGEST: &str = "3fcf45cd0ca71863e70f070a67f45659369e3b894ebf30e6911bf19a2707057e";

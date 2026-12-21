@@ -818,7 +818,7 @@ pub(crate) fn check_core_call_on_listed_texts(state: &mut CheckState, world: &Ch
                     if (gave.len() as i64) != held.len() as i64 { return; }
                     let mut parts: Vec<Ty> = vec![];
                     let mut p: i64 = 0;
-                    while p < held.len() as i64 {
+                    while ((p) as usize) < held.len() {
                         if check_core_args_plain_name(unsafe { nikaia_std::proven::read(&gave, (p) as usize) }) == "String" && check_core_args_plain_name(unsafe { nikaia_std::proven::read(&held, (p) as usize) }) != "String" {
                             built.push_in(p, nikaia_std::block::place::Block);
                             parts.push(text.clone());

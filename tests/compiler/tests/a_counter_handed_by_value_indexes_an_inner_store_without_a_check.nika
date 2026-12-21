@@ -5,7 +5,9 @@
 // argument handed to a `mut` parameter can (Part I 6.5). The inner store
 // `ws[fl][j] = w`, whose length the walk does not know, then still converts
 // `j` without `index::at`, as the read `xs[i]` does; a `mut` parameter's
-// argument keeps the check.
+// argument keeps the check. The walk is fresh and the lowering uncached: a
+// walk kept from before the fix still holds (ADR-prover-loops-v1 D19), and
+// proves less.
 use std::env
 use std::fs
 use std::process
@@ -25,7 +27,7 @@ fn main() throws {
     )
     let lowered = process::run(
         "sh",
-        ["-c", "\"$0\" lower p.nika", toolchain()]; dir: tmp.path().to_text(),
+        ["-c", "NIKAIA_FRESH_WALKS=1 \"$0\" lower --no-cache p.nika", toolchain()]; dir: tmp.path().to_text(),
     )
     println(f"lower exit {lowered.code}")
     let rust = fs::read_to_string("p.rs", tmp)

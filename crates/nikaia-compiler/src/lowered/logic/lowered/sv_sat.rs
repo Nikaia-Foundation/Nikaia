@@ -302,7 +302,7 @@ impl SvSat {
                 let w = *(&unsafe { nikaia_std::proven::read(&self.watches, (fl) as usize) }[(i) as usize]);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 if self.lit_value(w.blocker) > 0 {
-                    { let __nikaia_stored = w; ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[nikaia_std::index::at(j)] = __nikaia_stored; }
+                    { let __nikaia_stored = w; ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[(j) as usize] = __nikaia_stored; }
                     j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                     continue;
                 }
@@ -314,7 +314,7 @@ impl SvSat {
                 }
                 let first = *unsafe { nikaia_std::proven::read(&self.arena, (at) as usize) };
                 if first != w.blocker && self.lit_value(first) > 0 {
-                    { let __nikaia_stored = SvWatch { clause: w.clause, blocker: first }; ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[nikaia_std::index::at(j)] = __nikaia_stored; }
+                    { let __nikaia_stored = SvWatch { clause: w.clause, blocker: first }; ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[(j) as usize] = __nikaia_stored; }
                     j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                     continue;
                 }
@@ -333,7 +333,7 @@ impl SvSat {
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
                 if moved { continue; }
-                { let __nikaia_stored = SvWatch { clause: w.clause, blocker: first }; ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[nikaia_std::index::at(j)] = __nikaia_stored; }
+                { let __nikaia_stored = SvWatch { clause: w.clause, blocker: first }; ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[(j) as usize] = __nikaia_stored; }
                 j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                 if self.lit_value(first) < 0 {
                     conflict = c;
@@ -342,7 +342,7 @@ impl SvSat {
                 self.assign(first, c);
             }
             while i < n {
-                { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&self.watches, (fl) as usize) }[(i) as usize]); ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[nikaia_std::index::at(j)] = __nikaia_stored; }
+                { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&self.watches, (fl) as usize) }[(i) as usize]); ((*unsafe { nikaia_std::proven::slot(&mut self.watches, (fl) as usize) }))[(j) as usize] = __nikaia_stored; }
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 j += 1;
             }

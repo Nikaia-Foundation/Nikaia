@@ -95,7 +95,7 @@ pub(crate) fn sv_unit_column(r: &SvRow, uses: &[i64]) -> Option<u32> {
 
 pub(crate) fn sv_substitute(held: &mut Vec<SvHeld>, lo: i64, hi: i64, x: u32, s: i64, book: &mut SvBook) -> bool {
     let mut i: i64 = 0;
-    while i < held.len() as i64 {
+    while ((i) as usize) < held.len() {
         let b = sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x);
         if i != lo && i != hi && b != 0 {
             let same = b > 0;
@@ -108,7 +108,7 @@ pub(crate) fn sv_substitute(held: &mut Vec<SvHeld>, lo: i64, hi: i64, x: u32, s:
     let mut at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut made: Vec<SvHeld> = nikaia_std::block::list(nikaia_std::block::place::Block);
     i = 0;
-    while i < held.len() as i64 {
+    while ((i) as usize) < held.len() {
         let b = sv_row_coef(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, x);
         if i != lo && i != hi && b != 0 {
             let same = b > 0;
@@ -218,7 +218,7 @@ pub(crate) fn sv_reduce_step(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>,
         square_over.push_in(false, nikaia_std::block::place::Block);
     }
     let mut r: i64 = 0;
-    while r < held.len() as i64 {
+    while ((r) as usize) < held.len() {
         let mut t: i64 = 0;
         while ((t) as usize) < unsafe { nikaia_std::proven::read(&held, (r) as usize) }.row.cols.len() {
             let p = *(&place[nikaia_std::index::at(*(&unsafe { nikaia_std::proven::read(&held, (r) as usize) }.row.cols[(t) as usize]) as i64)]);

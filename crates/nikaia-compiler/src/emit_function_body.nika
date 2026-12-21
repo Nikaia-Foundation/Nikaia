@@ -164,7 +164,7 @@ impl EmitState {
 		let known = host.known_nonnegative(body)
 		match known {
 			null => {
-				for symbol in nonnegative_locals(body) {
+				for symbol in nonnegative_locals(body, handed_mut(self.facts)) {
 					locals.insert(emit_text(world, symbol))
 				}
 			},

@@ -1334,7 +1334,7 @@ pub(crate) fn parameter_name(part: &str) -> String {
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
-    while end < c.len() as i64 && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    while ((end) as usize) < c.len() && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     slice(&c, 0, end)
 }
 
@@ -1359,7 +1359,7 @@ pub(crate) fn is_named(part: &str) -> bool {
     while rest.starts_with("mut ") { rest = from_char(&rest, 4); }
     let c: Vec<scalar> = nikaia_std::list::scalars(rest.chars());
     let mut end: i64 = 0;
-    while end < c.len() as i64 && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    while ((end) as usize) < c.len() && is_word_char(*unsafe { nikaia_std::proven::read(&c, (end) as usize) }) { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     if end == 0 || !(is_lower(*unsafe { nikaia_std::proven::read(&c, (0) as usize) }) || *unsafe { nikaia_std::proven::read(&c, (0) as usize) } == '_') { return false; }
     let after = trimmed_start(&slice(&c, end, c.len() as i64));
     after.starts_with(':') && !after.starts_with("::")

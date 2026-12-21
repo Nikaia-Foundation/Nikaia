@@ -31,6 +31,10 @@ pub struct BoundsContext {
 	/// Signed values put where an unsigned type is stated, by node: each is
 	/// taken without a conversion where it is proved `>= 0` (ADR-285 D32).
 	pub nonnegative: collections::BTreeSet[i64],
+	/// The arguments handed to a `mut` parameter, by node (`handed_mut`,
+	/// #4481): a local handed elsewhere stays a counter that is never
+	/// negative; `null` where they are not known, and every argument counts.
+	pub handed: collections::BTreeSet[i64]?,
 	/// The `char`s converted to a whole number, by node: each such
 	/// conversion is a code in `0..=0x10FFFF` (ADR-prover-stated-facts-v1 D2).
 	pub char_codes: collections::BTreeSet[i64],
@@ -1873,7 +1877,7 @@ fn bounds_action_range(
 	let mut walk = bounding_new(
 		none,
 		body,
-		bp_names(nonnegative_locals(body), words),
+		bp_names(nonnegative_locals(body, null), words),
 		context,
 		program,
 		words,
@@ -18433,7 +18437,7 @@ fn bounding_returns_round(
 				let mut walk = bounding_new(
 					args,
 					body,
-					bp_names(nonnegative_locals(body), words),
+					bp_names(nonnegative_locals(body, context.handed), words),
 					context,
 					program,
 					words,
@@ -18659,7 +18663,7 @@ fn bounding_returns_round(
 						let mut measuring = bounding_new(
 							args,
 							body,
-							bp_names(nonnegative_locals(body), words),
+							bp_names(nonnegative_locals(body, context.handed), words),
 							context,
 							program,
 							words,
@@ -18727,7 +18731,7 @@ fn bounding_returns_round(
 							let mut plain = bounding_new(
 								args,
 								body,
-								bp_names(nonnegative_locals(body), words),
+								bp_names(nonnegative_locals(body, context.handed), words),
 								context,
 								program,
 								words,

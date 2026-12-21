@@ -1496,14 +1496,14 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     }
     let pieces: Vec<Vec<ComptimePiece>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |u| { host.unit_pieces(u) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let kept = comptime_reach_kept(&pieces);
-    for at in 0..units.len() as i64 { host.keep_items(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }, (&kept[nikaia_std::index::at(at)])); }
+    for at in 0..units.len() as i64 { host.keep_items(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }, (&kept[(at) as usize])); }
     let mut reached: Vec<i64> = vec![];
     let mut entry: i64 = 0;
     for at in 0..units.len() as i64 {
         if at == here {
             entry = reached.len() as i64;
             reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) });
-        } else if at < pieces.len() as i64 && comptime_unit_carries(unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }, unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
+        } else if ((at) as usize) < pieces.len() && comptime_unit_carries(unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }, unsafe { nikaia_std::proven::read(&kept, (at) as usize) }) { reached.push(*unsafe { nikaia_std::proven::read(&units, (at) as usize) }); }
     }
     let unit_refs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match reached.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u) == home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let derived = host.derived(&unit_refs, &packages);

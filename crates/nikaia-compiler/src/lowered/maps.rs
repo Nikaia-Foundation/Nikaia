@@ -1298,7 +1298,7 @@ pub(crate) fn mp_pass(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<Str
                 Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
                     let is_public = *is_public; let name = *name;
                     if receiver.is_some() || name.is_none() { continue; }
-                    let fname = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
+                    let fname = nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                     if !is_public && !reached.contains(nikaia_std::index::as_text(&fname)) { continue; }
                     let mut params: Vec<MpParam> = vec![];
                     params.reserve(args.iter().size_hint().0); for a in args.iter() { params.push(MpParam { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&held.words, (u) as usize) }).resolve(a.name).to_string()), ty: a.ty.clone() }); }
@@ -1307,7 +1307,7 @@ pub(crate) fn mp_pass(held: &MpHeld<'_, '_>, structs: &collections::BTreeMap<Str
                 },
                 Item::Impl { target, methods, trait_name, .. } => {
                     let trait_name = *trait_name;
-                    let target_name = nikaia_std::block::Text::from((*(&held.words[nikaia_std::index::at(u)])).resolve(target.name).to_string());
+                    let target_name = nikaia_std::block::Text::from((*(&held.words[(u) as usize])).resolve(target.name).to_string());
                     for method in methods.iter() {
                         match &method.node {
                             Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {

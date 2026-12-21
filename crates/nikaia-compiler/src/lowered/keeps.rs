@@ -726,7 +726,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
                 _ => vec![],
             };
             for at in 0..args.len() as i64 {
-                if at < lends.len() as i64 && *unsafe { nikaia_std::proven::read(&lends, (at) as usize) } { continue; }
+                if ((at) as usize) < lends.len() && *unsafe { nikaia_std::proven::read(&lends, (at) as usize) } { continue; }
                 if !a_position_the_result_points_into((callee).as_deref(), at, own, library) { keep_argument(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, (callee).as_deref(), at, interner, &mut *holes_of, context, own, library, walk); }
             }
             for setting in config.iter() { keep_option(setting, (callee).as_deref(), interner, context, own, library, walk); }
@@ -868,7 +868,7 @@ pub(crate) fn keep_method_arguments(receiver: &Expr, args: &[Expr], method: &str
     if code.is_some() {
         let params: Vec<Ty> = nikaia_std::index::or(code, || vec![].into());
         for k in 0..args.len() as i64 {
-            if k < params.len() as i64 && ((*unsafe { nikaia_std::proven::read(&params, (k) as usize) }).is_a_view() || lent_mut(unsafe { nikaia_std::proven::read(&params, (k) as usize) }).is_some()) { continue; }
+            if ((k) as usize) < params.len() && ((*unsafe { nikaia_std::proven::read(&params, (k) as usize) }).is_a_view() || lent_mut(unsafe { nikaia_std::proven::read(&params, (k) as usize) }).is_some()) { continue; }
             for name in keeps_handed(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, interner, context, own, library, &walk) { walk.uses.kept.insert(nikaia_std::block::Text::from(name.to_string())); }
         }
         return;
@@ -2401,7 +2401,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
             for a in args.iter() {
                 if (*a.ty.code).is_none() { continue; }
                 let mut each: Vec<bool> = vec![];
-                for at in 0..a.ty.generics.len() as i64 { each.push((&a.ty.generics[nikaia_std::index::at(at)]).is_view || code_lends_at(view.words, &a.ty, at)); }
+                for at in 0..a.ty.generics.len() as i64 { each.push((&a.ty.generics[(at) as usize]).is_view || code_lends_at(view.words, &a.ty, at)); }
                 code_lends.insert(view.text(a.name), each);
             }
             let mut context = KeepsBody { parameters: parameters.copy_owned(), lent, fields, returns_a_view, hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(move |a| { view.text(a.name) }).collect(), literals_lend, view };

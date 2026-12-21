@@ -660,8 +660,8 @@ impl SvSat {
             c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
         }
         let mut d: i64 = 0;
-        while d < self.gauss.c_col0.len() as i64 {
-            if *(&self.gauss.c_dense[nikaia_std::index::at(d)]) { self.xor_take_assigned(d); }
+        while ((d) as usize) < self.gauss.c_col0.len() {
+            if *(&self.gauss.c_dense[(d) as usize]) { self.xor_take_assigned(d); }
             d = unsafe { nikaia_std::proven::add::<i64>(d, 1) };
         }
         let mut r: i64 = 0;
