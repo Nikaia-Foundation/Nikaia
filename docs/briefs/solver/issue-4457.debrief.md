@@ -1,0 +1,13 @@
+1. **What cost the most.** Tuning the switch-off rule. First it was 10 000 checks counted per check, then 1000, then a warm-up from the first restart, and finally judging at restarts. Each step needed a rod rebuild and a callgrind run, because `off_after` is no rod setting. I found the SMT regression late: for most of the tuning I ran only `--filter xor_`, not the whole package. The `xor chains over formulas` test lives in `sv_smt.nika`, not in `tests/`.
+2. **What I looked up.** Where the restart loop is (`sv_sat.nika` around line 795) and that the CDCL(T) engine never restarts. That gathered XORs can't meet concat, because concat takes only variables no clause names. How to build a rod at `opt-level = 3` against a local `logic`. Where the satcomp files sit.
+3. **Checks.** Useful: the `xor`-filtered package tests, the whole package once, the five satcomp files old against new, three callgrind runs, the two-chain DIMACS probe, and the fails-before run against HEAD's package. Wasted: the first pigeonhole generator (solved in 7 conflicts) and a failed rod build loop. The 1000-without-warm-up callgrind was wasted as a result, but it did show that the hit rate needed a second look.
+4. **One change.** Tell the builder that `packages/logic/src/*.nika` holds inline `test` blocks touching the same code (e.g. the SMT `xor` test), so the first test run is `nikaia test --filter xor`, not `xor_`.
+5. **What the issue lacked.**
+   - `broke I5`: the start value of 10 000 checks cannot reach the 3 % of *Done when* on ad9eb96b. 55 of its 104 components never reach 10 000 checks; measured 5.49 %.
+   - `wrong I7`: "its XORs stay as clauses, so the answer does not change" did not hold for completeness. Rows judged early were switched off while still useful, and the SMT chains test went from proved to unknown.
+   - `broke I2`: "the three files of #4441" are named nowhere I could read.
+6. Fact: Core | A `logic` change touching XOR or SAT code also runs `nikaia test --filter xor` (inline tests in `sv_smt.nika`), not only the `xor_` programs.
+   Fact: Core | The CDCL(T) engine (`sv_smt.nika`) never restarts, so a search heuristic tied to restarts never fires there.
+7. Fact: Solver | Rod measurements use a scratch rod project (`[build.x86_64-linux] opt-level = 3`, `logic` path pointed at the checkout), run as `solver_rod --stats xor:budget=30000 FILE` under callgrind.
+   Fact: Solver | ad9eb96b to 30k conflicts, 2026-12-21, a51be4332: 8.48 G Ir in all, `xor_propagate` 2.39 % of `solve`; at 274a70451 it was 9.40 G and 10.94 %.
+   Fact: Solver | The two-chain DIMACS of 200 atoms (unsat only by parity) is the case where an early hit-rate judgement switches off rows still at work (15 % hit over the run, 0 in the first 1000 checks), 2026-12-21.
