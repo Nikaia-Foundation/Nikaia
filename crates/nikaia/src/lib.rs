@@ -15,7 +15,9 @@
 // allows them.
 #![allow(
     clippy::manual_ok_err,
+    clippy::manual_unwrap_or_default,
     clippy::needless_borrow,
+    clippy::needless_borrows_for_generic_args,
     clippy::redundant_closure,
     clippy::unnecessary_unwrap
 )]

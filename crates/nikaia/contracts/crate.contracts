@@ -67,7 +67,7 @@ panics = false
 sync = true
 touches = []
 throws = []
-signature = "(text: String) -> u64?"
+signature = "(text: ref String) -> u64?"
 
 # A size as a person reads it: `1.5 GiB`, `312 MiB`, `12 B`.
 [fn."orchestrator::cache::show_size"]
@@ -120,10 +120,22 @@ touches = ["file(dir) write"]
 throws = []
 signature = "(dir: ref fs::Path)"
 
-# Prunes the user cache to its limit once this process added an entry.
-[fn."orchestrator::cache::settle"]
+# The entries this process started since the last call, each once: what a
+# settle counts against the cache's size record (#4298).
+[fn."orchestrator::cache::take_added"]
 pub = false
+panics = false
 sync = true
-touches = ["env read", "file write"]
+touches = []
 throws = []
-signature = "()"
+signature = "() -> Vec[fs::Path]"
+
+# What the files under the directory `dir` come to, each file counted once
+# however many names it has; links are not followed.
+[fn."orchestrator::cache::size_of"]
+pub = false
+panics = false
+sync = true
+touches = ["file(dir) read"]
+throws = []
+signature = "(dir: ref fs::Path) -> u64"
