@@ -918,14 +918,30 @@ impl<T> FromIterator<T> for List<T> {
     }
 }
 
-/// Each element through the list's fallible growth: room for the
-/// iterator's lower bound first, as `Vec` does.
+/// Room for the iterator's lower bound first, as `Vec` does. **An iterator
+/// that says its length exactly goes through `std`'s `Vec::extend`** where the
+/// list's memory is the global allocator's: on stable Rust only `std` can
+/// write the elements of an iterator of trusted length (`TrustedLen`, a
+/// slice's iterator mapped) as one loop, which vectorizes. A `push` each
+/// checks the room each time: 10 instructions a byte in k-nucleotide's
+/// mapped byte loop, which `std`'s `extend` writes in about one (#4514).
+/// Every other iterator, and a list in a block, goes element by element
+/// through the list's fallible growth. The room for the exact length is made
+/// first, so `std`'s `Vec` grows only for an iterator that yields more than it
+/// said, as `Vec::extend` would.
 impl<T> Extend<T> for List<T> {
     #[inline]
     #[track_caller]
     fn extend<I: IntoIterator<Item = T>>(&mut self, items: I) {
         let items = items.into_iter();
-        self.reserve(items.size_hint().0);
+        let (lower, upper) = items.size_hint();
+        self.reserve(lower);
+        let vec = self.items_mut();
+        if upper == Some(lower) && vec.is_outside() {
+            // SAFETY: `is_outside`: its memory is the global allocator's.
+            unsafe { vec.with_std(|vec| vec.extend(items)) };
+            return;
+        }
         for item in items {
             self.push(item);
         }
