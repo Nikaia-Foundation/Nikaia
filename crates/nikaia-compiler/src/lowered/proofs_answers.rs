@@ -551,6 +551,14 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
             }
         }
     }
+    {
+        let cheap = proofs_cheap(t, normal, key);
+        if cheap.is_some() {
+            if walk { t.trail.remove(nikaia_std::index::as_text(&written)); }
+            logic::sv_count("book.cheap");
+            return nikaia_std::index::or(cheap, || ProofsAsked::Unknown);
+        }
+    };
     if recorded.is_none() {
         if (t.unrecorded.len() as i64) >= PROOFS_UNRECORDED { t.unrecorded.clear(); }
         t.unrecorded.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string()));
@@ -580,6 +588,19 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
         if book.beneath.entries.contains_key(nikaia_std::index::as_text(&key)) { book.dropped.insert(nikaia_std::block::Text::from(key.to_string())); }
     }
     found.asked
+}
+
+pub(crate) fn proofs_cheap(t: &mut ProofsThread, normal: &logic::LgNormal, key: &str) -> Option<ProofsAsked> {
+    let apart = format!("cheap {}", key);
+    let again = proofs_answered(&t, normal, &apart);
+    if again.is_some() { return std::convert::identity(again); }
+    let found = proofs_solved(normal, true);
+    match found.asked {
+        ProofsAsked::Unknown => { return None; },
+        _ => { },
+    }
+    proofs_remember(t, &apart, &found.asked, (found.entry).as_ref());
+    Some(found.asked)
 }
 
 pub(crate) fn proofs_answered(t: &ProofsThread, normal: &logic::LgNormal, key: &str) -> Option<ProofsAsked> {
@@ -857,8 +878,12 @@ pub(crate) fn proofs_entry_text(entry: &ProofsEntry) -> (String, String) {
     }
 }
 
-pub(crate) fn proofs_solve(normal: &logic::LgNormal) -> ProofsSearch {
-    let answer = match logic::sv_ask(&normal.arena, &normal.facts, normal.goal, &logic::lg_budget()) {
+pub(crate) fn proofs_solve(normal: &logic::LgNormal) -> ProofsSearch { proofs_solved(normal, false) }
+
+pub(crate) fn proofs_solved(normal: &logic::LgNormal, cheap: bool) -> ProofsSearch {
+    let budget = logic::lg_budget();
+    let driven = if cheap { logic::sv_ask_cheap(&normal.arena, &normal.facts, normal.goal, &budget) } else { logic::sv_ask(&normal.arena, &normal.facts, normal.goal, &budget) };
+    let answer = match driven {
         logic::SvDriven::Answer(answer) => answer,
         logic::SvDriven::Proved(_, ref steps) => {
             let trimmed = match logic::sv_log_trimmed(&normal.arena, &normal.facts, normal.goal, steps) { Some(__nikaia_value) => __nikaia_value, None => return ProofsSearch { asked: ProofsAsked::Rejected(String::from("the solver's proof did not trim, which is a fault of the compiler")), entry: None } };

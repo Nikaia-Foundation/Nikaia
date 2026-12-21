@@ -5634,7 +5634,8 @@ fn drive_backup(dir: String) throws {
 // drive_merge_lower), unless HEAD has it.
 // A report the supervisor renamed `NAME.run<k>.report.md` to re-queue its
 // brief stays renamed (#4041 was held again after each restart: the backup
-// brought its `NAME.report.md` back, drive_resume_renamed).
+// brought its `NAME.report.md` back, drive_resume_renamed), also when the
+// renamed copy carries the supervisor's line after the builder's.
 // Prints `RESUME SHA from BRANCH: N commits, M lane files`; nothing without
 // a backup branch.
 fn drive_resume(dir: String, lower: String, build: String, badges: String) throws {
@@ -5699,7 +5700,8 @@ fn drive_resume_renamed(tip: String, path: String) -> bool throws {
 	if !got.ok { return false }
 	let mut k = 1
 	while fs::exists(f"{stem}.run{k}.report.md", drive_here()) {
-		if drive_read(f"{stem}.run{k}.report.md") == got.stdout { return true }
+		// The supervisor appends its `Supervisor:` line after renaming.
+		if drive_read(f"{stem}.run{k}.report.md").starts_with(got.stdout) { return true }
 		k += 1
 	}
 	return false

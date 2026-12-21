@@ -492,10 +492,13 @@ pub enum Command {
     /// `python` writes `target/nikaia/c-library/<package>/__init__.py`, a
     /// `ctypes` module over the library beside it; `node` writes
     /// `target/nikaia/c-library/node/<package>.c` and a `binding.gyp`, an N-API
-    /// module the host's toolchain compiles. The library stays the one
+    /// module the host's toolchain compiles; `java` writes
+    /// `target/nikaia/c-library/java/<package>/<Package>.java`; `js` writes the
+    /// WebAssembly build's `<package>.js` and `<package>.d.ts` beside its
+    /// `.wasm`, for `target = "wasm32-unknown"`. The library stays the one
     /// artifact: a binding is generated source the host loads.
     Bind {
-        /// The language: `python` or `node`.
+        /// The language: `python`, `node`, `java` or `js`.
         #[arg(value_name = "LANGUAGE")]
         language: String,
         #[arg(long)]

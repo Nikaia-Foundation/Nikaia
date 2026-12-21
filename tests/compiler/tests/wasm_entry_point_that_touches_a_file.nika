@@ -1,0 +1,75 @@
+/// On `wasm32-unknown` an entry point reads and writes a whole file through
+/// the host, `fs::read`, `fs::read_to_string` and `fs::write`, and builds,
+/// whether the name is a literal or a parameter; every other call that
+/// touches `file` is refused with `NK1404`, naming the call, also where a
+/// parameter names the file and the column is unknown, and also through a
+/// function of the file (#4338, ADR-284 D36). Only the check runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn checked(nikaia: String, body: String) -> String throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"entries\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, body)
+	let ran = process::run(
+		nikaia,
+		["check", "src/main.nika"]; dir: dir,
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	// An error's lines, and none of a warning's.
+	let mut said: Vec[String] = [f"exit {ran.code}"]
+	let mut in_error = false
+	for line in ran.stderr.lines() {
+		if line.starts_with("error") {
+			in_error = true
+		} else if line.starts_with("warning") {
+			in_error = false
+		}
+		let shown = line.starts_with("error")
+			|| line.contains("= help")
+			|| line.contains("= note")
+			|| line.contains("-->")
+		if in_error && shown {
+			said.push(line.trim().replace(dir, "DIR"))
+		}
+	}
+	return said.join("\n")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	// Read and write, the name a parameter: builds.
+	println(checked(
+		nikaia,
+		"use std::fs\n\npub extern fn keep(name: ref String, text: ref String) throws {\n\tfs::write(name, fs::Root::Dir(\"notes\"), text; append: true)\n}\n\npub extern fn load_note(name: ref String) -> String throws {\n\treturn fs::read_to_string(name, fs::Root::Dir(\"notes\"))\n}\n",
+	))
+	// Read, the name a literal: builds.
+	println(checked(
+		nikaia,
+		"use std::fs\n\npub extern fn fixed() -> i64 throws {\n\treturn fs::read(\"a.bin\", fs::Root::Dir(\"notes\")).len()\n}\n",
+	))
+	// Another call that touches `file`, the name a parameter: refused, naming it.
+	println(checked(
+		nikaia,
+		"use std::fs\n\npub extern fn size(name: ref String) -> i64 throws {\n\treturn fs::metadata(name, fs::Root::Anywhere).len()\n}\n",
+	))
+	// Standard input through a function of the file, beside a write: refused, naming that call
+	// (standard output is the host's since #4380).
+	println(checked(
+		nikaia,
+		"use std::fs\nuse std::io\n\nfn asked() -> String {\n\treturn (io::read_line() catch { null }) ?? \"\"\n}\n\npub extern fn noted(name: ref String) throws {\n\tfs::write(name, fs::Root::Anywhere, asked())\n}\n",
+	))
+}

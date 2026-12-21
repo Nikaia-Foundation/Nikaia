@@ -115,8 +115,12 @@ program means, and you do not rewrite code to move between them.
 
 `x86_64-linux` by default, `aarch64-linux` too. The machine decides what the standard
 library can offer and what a crash does: an unwind where the machine unwinds, a trap
-where it traps. `wasm32-unknown` is accepted as a name, but a program for it is refused
-for now, and the compiler says what is missing.
+where it traps. `wasm32-unknown` builds a library: with `artifact = "c-library"` beside
+it, `nikaia build` writes `<package>.wasm` and a `<package>.js` with its `<package>.d.ts`,
+so a web page or a Node program calls `vcfcheck.greet("Ren")` after
+`await vcfcheck.load(fetch("vcfcheck.wasm"))`. A program (`fn main`) for it is refused
+for now, and the compiler says what is missing. [A library for a web
+page](web-library.md) builds one that checks a dropped file.
 
 ### `user-pool`: how much of *your* code runs at once
 
@@ -202,6 +206,7 @@ is answered as before.
 * [The prover](prover.md): what the compiler proves today, where it stops, and what is planned.
 * [The command line](command-line.md): `main`'s parameters, options, `--help`.
 * [Grammars and parsers](grammars.md): describing a text format and parsing it.
+* [A library for a web page](web-library.md): a WebAssembly checker fed a dropped file in chunks.
 * [Building with a chosen Rust version](rust-version.md): `rust-toolchain.toml`, `cargo +V`, the oldest supported Rust.
 * [Specification, Part I](../docs/specification/10-nikaia-light.md): the full rules.
 * [Specification, Part II](../docs/specification/20-nikaia-advance.md): concurrency,

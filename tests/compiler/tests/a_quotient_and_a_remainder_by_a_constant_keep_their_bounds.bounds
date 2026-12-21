@@ -1,0 +1,4 @@
+bounds in tests/a_quotient_and_a_remainder_by_a_constant_keep_their_bounds.nika: 2 indexes, 2 proved; 1 operations, 1 proved
+     9  n + 4      proved
+    10  xs[q]      proved
+    17  xs[n % 5]  proved

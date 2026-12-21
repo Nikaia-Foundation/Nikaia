@@ -366,6 +366,23 @@ fn a_value_nothing_shows_not_negative_is_refused() {
     assert!(asserted.is_empty(), "{asserted:#?}");
 }
 
+/// A widening only the solver's search settles: twelve numbers, each 1 or
+/// -1, sum to an even number, so a sum of at least -1 is at least 0. The
+/// cheap tier decides what Fourier-Motzkin does and writes nothing to the
+/// book (ADR-prover-graph-v1 D6, #4428); `NOT_NEGATIVE`'s `k >= 0` is that.
+const BY_PARITY: &str = "fn balance(x0: i64, x1: i64, x2: i64, x3: i64, x4: i64, x5: i64, x6: i64, x7: i64, x8: i64, x9: i64, x10: i64, x11: i64) -> u64 {\n\
+     \x20   let s = x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11\n\
+     \x20   if (x0 == 1 || x0 == -1) && (x1 == 1 || x1 == -1) && (x2 == 1 || x2 == -1) && (x3 == 1 || x3 == -1) && (x4 == 1 || x4 == -1) && (x5 == 1 || x5 == -1) && (x6 == 1 || x6 == -1) && (x7 == 1 || x7 == -1) && (x8 == 1 || x8 == -1) && (x9 == 1 || x9 == -1) && (x10 == 1 || x10 == -1) && (x11 == 1 || x11 == -1) && s >= -1 {\n\
+     \x20       let n: u64 = s\n\
+     \x20       return n\n\
+     \x20   }\n\
+     \x20   return 0\n\
+     }\n\
+     \n\
+     fn main() throws {\n\
+     \x20   println(f\"{balance(1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1)}\")\n\
+     }\n";
+
 /// **The answer is the recorded one** (#439 step 9, ADR-270 D4): a project
 /// build writes it into `nikaia.proofs`, and a `--locked` build reads it back.
 #[test]
@@ -377,7 +394,7 @@ fn the_answer_is_recorded_and_replayed() {
         "[package]\nname = \"wp\"\nversion = \"0.1.0\"\n",
     )
     .expect("a manifest");
-    std::fs::write(dir.join("src/main.nika"), NOT_NEGATIVE).expect("a source");
+    std::fs::write(dir.join("src/main.nika"), BY_PARITY).expect("a source");
     let build = |locked: bool| {
         let mut args = vec!["build", "--no-cache"];
         if locked {

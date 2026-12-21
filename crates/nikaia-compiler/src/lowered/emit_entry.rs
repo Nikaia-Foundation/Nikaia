@@ -61,6 +61,7 @@ impl EmitState {
         let enter: &'static str = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); ";
         if call_pauses(&self.own_contracts, "main") {
             let run: String = if task_view { format!("nikaia_std::task_view::main(&__NIKAIA_SITES, &nikaia_std::task_view::Place {{ call: \"main\", file: \"\", line: 0 }}, {}({}))", body, passed) } else { format!("{}({})", body, passed) };
+            text = format!("{}    nikaia_std::rt::exec::licensed_by_main();\n", text);
             text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}nikaia_std::rt::exec::block_on({}){} }});\n", text, returns, enter, run, closing);
         } else { text = format!("{}    let outcome = nikaia_std::rt::main_body(||{} {{ {}{}({}){} }});\n", text, returns, enter, body, passed, closing); }
         if exits { text = format!("{}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n", text); } else { text = format!("{}    nikaia_runtime.finish();\n    outcome\n}}\n", text); }
