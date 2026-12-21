@@ -1,0 +1,36 @@
+// Known defect: A counter handed to a call by value loses its never-negative index in an inner store (#4481)
+// A local that is only set to `0` and raised by `1` is never negative, and the
+// emitter writes an index by it as `(j) as usize` (`nonnegative_locals`). A
+// call that takes it by value, `ws[fl].truncate(j)`, cannot change it: only an
+// argument handed to a `mut` parameter can (Part I 6.5). The inner store
+// `ws[fl][j] = w`, whose length the walk does not know, then still converts
+// `j` without `index::at`, as the read `xs[i]` does; a `mut` parameter's
+// argument keeps the check.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    fs::write(
+        "p.nika",
+        tmp,
+        "fn bump(mut k: i64) {\n\tk -= 5\n}\n\nfn copy_in(mut ws: Vec[Vec[i64]], fl: i64, xs: ref Vec[i64]) -> i64 {\n\tlet mut i = 0\n\tlet mut j = 0\n\tlet mut m = 0\n\twhile i < xs.len() {\n\t\tlet w = xs[i]\n\t\ti += 1\n\t\tif w > 0 {\n\t\t\tws[fl][j] = w\n\t\t\tws[fl][m] = w\n\t\t\tj += 1\n\t\t}\n\t}\n\tws[fl].truncate(j)\n\tbump(m)\n\treturn j\n}\n\nfn main() throws {\n\tlet mut ws = [[0, 0, 0], [4]]\n\tprintln(copy_in(ws, 0, [5, -1, 6]))\n\tprintln(ws[0].len())\n}\n",
+    )
+    let lowered = process::run(
+        "sh",
+        ["-c", "\"$0\" lower p.nika", toolchain()]; dir: tmp.path().to_text(),
+    )
+    println(f"lower exit {lowered.code}")
+    let rust = fs::read_to_string("p.rs", tmp)
+    println(f"by value: {rust.contains("[(j) as usize]")}, checked: {rust.contains("index::at(j)")}")
+    println(f"by mut: {rust.contains("[(m) as usize]")}, checked: {rust.contains("index::at(m)")}")
+    let ran = process::run("sh", ["-c", "\"$0\" run p.nika", toolchain()]; dir: tmp.path().to_text())
+    print(ran.stdout)
+}
