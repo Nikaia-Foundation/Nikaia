@@ -1,0 +1,7 @@
+build: exit 0
+read: hello
+appended: hello, world
+bytes: 12
+replaced: new
+missing: ENOENT: no such file or directory: b.txt
+in the OPFS: notes/a.txt holds new

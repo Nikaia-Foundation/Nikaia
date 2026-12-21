@@ -2002,6 +2002,15 @@ pub struct FnContract {
 	/// What the entry claims about `sync` (Part II 12.1). `sync` is a word
 	/// this language reserves, so it cannot name the field.
 	pub sync_claim: Sync,
+	/// **The targets on which a `sync = true` does not hold**
+	/// (ADR-blocking-calls-v1 D4, D5): `pauses-on = ["wasm32-unknown"]`, a
+	/// target or a level by its name. Empty for every other entry.
+	pub pauses_on: Vec[String],
+	/// **The build's target, where it is one `pauses_on` names** (D4): the
+	/// entry was read as not `sync` for it, and a refusal says the callee
+	/// pauses on this target (D6). Set where a ledger is made for a build;
+	/// never written into a ledger. Empty everywhere else.
+	pub pauses_here: String,
 	/// What it may fail with: the error types that can leave it (Kap 7.1).
 	pub fails_with: Vec[String],
 	/// **The lambda parameters it fails through** (#2692): `throws =
@@ -2194,6 +2203,8 @@ impl FnContract {
 			rust_signature: "",
 			default_body: false,
 			sync_claim: Sync::No,
+			pauses_on: [],
+			pauses_here: "",
 			fails_with: [],
 			throws_from: [],
 			touches: [],

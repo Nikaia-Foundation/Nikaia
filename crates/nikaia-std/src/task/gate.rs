@@ -945,6 +945,19 @@ pub trait Line {
     /// Poll the running tasks, and start the waiting ones a place frees for,
     /// first in first out.
     fn pump(&self, cx: &mut std::task::Context<'_>);
+
+    /// **Whether a task of the group is left** that has not ended, here or
+    /// on a line around it: what a stand-in runs while the line blocks
+    /// (ADR-blocking-calls-v1 D1, #4483).
+    fn live(&self) -> bool {
+        false
+    }
+
+    /// The waker of the task the line was last pumped in, here or on a line
+    /// around it.
+    fn waker(&self) -> Option<std::task::Waker> {
+        None
+    }
 }
 
 /// **The tasks of a gated group, as its main line sees them** (D15, D18,
@@ -993,6 +1006,10 @@ pub struct Waiting<'x> {
     /// again** (D51 rule 5): not asked before, unless a task of the group
     /// ends first.
     own_again: std::cell::Cell<Option<Instant>>,
+    /// **The waker of the task the line was last pumped in**: a stand-in
+    /// that pumps the line while it blocks (#4483) polls its tasks with it,
+    /// so their wakes reach the line as at its own pause.
+    waker: RefCell<Option<std::task::Waker>>,
 }
 
 /// **A task of the group**: the cell of its rest, and the strategy of its
@@ -1026,6 +1043,7 @@ impl<'x> Waiting<'x> {
             admitting: RefCell::new(None),
             since: std::cell::Cell::new(Instant::now()),
             own_again: std::cell::Cell::new(None),
+            waker: RefCell::new(None),
         }
     }
 
@@ -1048,6 +1066,7 @@ impl<'x> Waiting<'x> {
             admitting: RefCell::new(None),
             since: std::cell::Cell::new(Instant::now()),
             own_again: std::cell::Cell::new(None),
+            waker: RefCell::new(None),
         }
     }
 
@@ -1068,6 +1087,7 @@ impl<'x> Waiting<'x> {
             admitting: RefCell::new(None),
             since: std::cell::Cell::new(Instant::now()),
             own_again: std::cell::Cell::new(None),
+            waker: RefCell::new(None),
         }
     }
 
@@ -1386,6 +1406,45 @@ impl Line for Waiting<'_> {
     fn pump(&self, cx: &mut std::task::Context<'_>) {
         self.pump_waiting(cx, false);
     }
+
+    fn live(&self) -> bool {
+        self.outer.is_some_and(|outer| outer.live())
+            || self
+                .members
+                .borrow()
+                .iter()
+                .flatten()
+                .filter_map(|member| member.cell.upgrade())
+                .any(|cell| !cell.ended())
+    }
+
+    fn waker(&self) -> Option<std::task::Waker> {
+        self.waker
+            .borrow()
+            .clone()
+            .or_else(|| self.outer.and_then(|outer| outer.waker()))
+    }
+}
+
+/// **The line pumped by the stand-in** while it blocks
+/// (ADR-blocking-calls-v1 D1, #4483): as at a pause of the line, with the
+/// waker of its task, or, where the line was not pumped yet, one that rings
+/// the bell the stand-in waits on.
+impl stand_in::Pump for Waiting<'_> {
+    fn pump(&self) -> bool {
+        let waker = Line::waker(self).unwrap_or_else(|| std::task::Waker::from(Arc::new(Bell)));
+        self.pump_waiting(&mut std::task::Context::from_waker(&waker), false);
+        Line::live(self)
+    }
+}
+
+/// A waker that rings the bell, which a thread waiting for any wake hears.
+struct Bell;
+
+impl std::task::Wake for Bell {
+    fn wake(self: Arc<Self>) {
+        crate::rt::ring_the_bell();
+    }
 }
 
 impl Waiting<'_> {
@@ -1393,6 +1452,12 @@ impl Waiting<'_> {
     /// the end of a block), so a task whose own strategy has not admitted
     /// it starts where none of the group runs (D15, D37).
     fn pump_waiting(&self, cx: &mut std::task::Context<'_>, waits: bool) {
+        {
+            let mut waker = self.waker.borrow_mut();
+            if !waker.as_ref().is_some_and(|w| w.will_wake(cx.waker())) {
+                *waker = Some(cx.waker().clone());
+            }
+        }
         if let Some(outer) = self.outer {
             outer.pump(cx);
         }

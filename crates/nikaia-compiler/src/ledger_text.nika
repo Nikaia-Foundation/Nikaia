@@ -246,6 +246,12 @@ fn function_text(name: ref String, contract: ref FnContract) -> String {
 		Sync::From(lambda) => out.push_str(f"sync = \"sync({lambda})\"\n"),
 		Sync::No => {},
 	}
+	// **The targets the promise does not hold on** (ADR-blocking-calls-v1
+	// D4), beside the `sync = true` it narrows; a ledger read for one of
+	// them has no promise left to narrow.
+	if contract.pauses_on.len() > 0 && contract.sync_claim == Sync::Asserted {
+		out.push_str(f"pauses-on = [{quoted_all(contract.pauses_on)}]\n")
+	}
 	if contract.fails_with.len() > 0 {
 		out.push_str(f"throws = {throws_text(contract.fails_with)}\n")
 	} else if contract.throws_from.len() > 0 {

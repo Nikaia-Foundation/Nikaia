@@ -1,0 +1,67 @@
+/// A file call that blocks its thread is `sync` on a threaded target and
+/// pauses on `wasm32-unknown` (`pauses-on` in `std.contracts`,
+/// ADR-blocking-calls-v1 D4): a `sync` function that calls `fs::metadata` is
+/// refused with `NK2202` built for `wasm32-unknown`, the message naming the
+/// target and the help both ways out (D6); built for this machine it passes,
+/// and on `wasm32-unknown` the same body without `sync` passes (#4403). Only
+/// the check runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn checked(nikaia: String, target: String, body: String) -> String throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		f"[package]\nname = \"entries\"\nversion = \"0.1.0\"\n{target}",
+	)
+	fs::write("src/main.nika", tmp, body)
+	let ran = process::run(
+		nikaia,
+		["check", "src/main.nika"]; dir: dir,
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	// An error's lines, and none of a warning's.
+	let mut said: Vec[String] = [f"exit {ran.code}"]
+	let mut in_error = false
+	for line in ran.stderr.lines() {
+		if line.starts_with("error") {
+			in_error = true
+		} else if line.starts_with("warning") {
+			in_error = false
+		}
+		let shown = line.starts_with("error")
+			|| line.contains("= help")
+			|| line.contains("= note")
+			|| line.contains("-->")
+		if in_error && shown {
+			said.push(line.trim().replace(dir, "DIR"))
+		}
+	}
+	return said.join("\n")
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let wasm = "\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n"
+	let sized = "use std::fs\n\npub fn bytes_of(name: ref String, root: ref fs::Root) -> i64 SYNCthrows {\n\treturn fs::metadata(name, root).len()\n}\n\npub extern fn answer() -> i64 {\n\treturn 42\n}\n"
+	// `sync` on `wasm32-unknown`: refused, naming the target.
+	println(checked(nikaia, wasm, sized.replace("SYNC", "sync ")))
+	// `sync` on this machine: passes.
+	println(checked(
+		nikaia,
+		"\n[build]\nartifact = \"c-library\"\n",
+		sized.replace("SYNC", "sync "),
+	))
+	// Without `sync` on `wasm32-unknown`: passes.
+	println(checked(nikaia, wasm, sized.replace("SYNC", "")))
+}
