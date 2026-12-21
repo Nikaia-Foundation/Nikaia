@@ -239,7 +239,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             element = true;
             in_an_element = true;
-            if handed_back && keeps && root != "self" && !state.lent_here(&root) {
+            if handed_back && keeps && root != "self" && !state.lent_here(&root) && state.binding(&root).is_some() {
                 let at: String = match index {
                     Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
