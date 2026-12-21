@@ -1,0 +1,15 @@
+1. **Most cost:** item 1. It took building the saved search position, two rod builds, three callgrind rounds (about 1.5 min each) and a full package run before the step-3 rule said revert. Its eight failed tests only showed up in that full run, which finished after I had already measured.
+2. **Looked up:** I had to find the measuring set-up myself. The three CNF paths under `target/satcomp/`, the rod's `--stats xor:budget=30000` form and the emitted Rust in `~/.cache/nikaia/solver/0/target/nikaia/gen/logic/logic.rs` all came from reading `solver.nika` and `solver-research.md` 7.1. The `i8` refusal (Part I, NK1135) and the package `derived` ledger rule I met by probing and through pre-push.
+3. **Checks:** useful were the package `nikaia test`, `nikaia check`, pre-push and the callgrind A/Bs. Re-measuring the baseline turned out wasted: it reproduced the #4442 table exactly. The threshold variant was a modest cost, and it settled the question.
+4. **Change:** the brief should run a whole-package test (or `--filter a_c_ --filter xor_`) right after any change that alters the search order, before measuring. Order-changing steps break recorded searches and case budgets.
+5. **What the issue lacked:**
+   - `wrong I7`: it took for granted that resuming lowers Ir per propagation. On two of the three files it raised Ir while cutting data reads.
+   - `broke I5`: the step-2 test, "package tests pass unchanged", cannot hold for item 1, which changes the search order.
+   - `knowledge: Core | Part I refuses i8, i16 and u16 (NK1135); a one-byte signed value is a u8 holding value+1`
+   - `rules-gap`: Done when asks for a Found line per bounds check, which conflicts with the #1892 rule that leaves gated sites out of Found.
+6. `Fact: Packages | A source change in packages/logic turns pre-push's derived check red until "cd packages/logic && nikaia build" rewrites nikaia.derived, nikaia.contracts and nikaia.proofs, which are committed with the source (not nikaia.lock).`
+7. **For the next builder in this area:**
+   - `Fact: Measuring | The three section 7.1 files are target/satcomp/{bitvector/9b5f767e…,hardware-verification/d672bdbc…,termination-analysis/ad9eb96b…}.cnf; run the rod (nikaia run scripts/solver.nika -- build) under callgrind with --stats xor:budget=30000 and NIKAIA_RUNTIME_CONFIG pointing at an io-method blocking file, all three in parallel in about 1.5 min.`
+   - `Fact: Measuring | One byte per literal (2026-12-21, 444b2a16f): propagate_clauses Ir per propagation 237/247/321 and search 497/537/636 on bitvector/hardware-verification/termination-analysis, same search as 9d54041ae.`
+   - `Fact: Measuring | The resumed replacement search (2026-12-21, measured on 9d54041ae plus the change, reverted) gave propagate_clauses 263/301/394 Ir per propagation against 271/295/375, with fewer data reads but more instructions on two files.`
+   - `Fact: Ledger and bounds proofs | check --bounds src/sv_sat.nika in a scratch copy of packages/logic (32 s, 2026-12-21, 444b2a16f) lists propagate_clauses' checked sites, each gated: D11, ADR-369 D4 for trail[self.head], #797/#798, D13, #385.`
