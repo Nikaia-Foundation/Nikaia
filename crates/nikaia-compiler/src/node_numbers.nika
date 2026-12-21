@@ -348,6 +348,8 @@ fn numbers_trait_method(method: TraitMethod, mut st: NodeNumbersState) -> TraitM
 		is_sync: method.is_sync,
 		can_throw: method.can_throw,
 		ret_of: method.ret_of,
+		ret_released: method.ret_released,
+		ret_grown: method.ret_grown,
 		ret_len: numbers_maybe_expr(method.ret_len, st),
 	}
 }

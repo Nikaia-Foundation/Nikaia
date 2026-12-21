@@ -1261,12 +1261,26 @@ grammar! {
 
         rule extern_member -> ExternMember =
             o:opaque_item -> { ExternMember::Opaque(o) }
-          | d:trait_method of:extern_result_of? len:extern_result_len? -> {
+          | d:trait_method of:extern_result_of? released:extern_result_released?
+                grown:extern_result_grown? len:extern_result_len? -> {
                 let mut d = d;
                 d.node.ret_of = of;
+                d.node.ret_released = released;
+                d.node.ret_grown = grown;
                 d.node.ret_len = len;
                 ExternMember::Declared(d)
             }
+
+        // **`-> Vec[u8]? released by sqlite3_free grown by sqlite3_realloc64
+        // len size`** (ADR-c-boundary-v2 D16, D18): memory the caller owns
+        // from the call on, the declaration of the same block that gives it
+        // back and the one that grows it. `grown` is not reserved, as
+        // `released` and `by` are not.
+        rule extern_result_released -> Symbol =
+            KW_RELEASED KW_BY name:NAME -> { name }
+
+        rule extern_result_grown -> Symbol =
+            KW_GROWN KW_BY name:NAME -> { name }
 
         // **`-> ref Array[u8]? of stmt len sqlite3_column_bytes(stmt, column)`**
         // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D15,
@@ -1454,6 +1468,8 @@ grammar! {
                     is_sync: sync,
                     can_throw: throws,
                     ret_of: None,
+                    ret_released: None,
+                    ret_grown: None,
                     ret_len: None,
                 }, Span::from(_span), d, a)
             }
@@ -5014,6 +5030,8 @@ grammar! {
         // (ADR-c-boundary-v2 D15, D19): not reserved, as the four above.
         rule KW_OF = "of" not(ident)
         rule KW_LEN = "len" not(ident)
+        // `grown by g` after an `extern` declaration's result (D18).
+        rule KW_GROWN = "grown" not(ident)
         // `extern(library: …)` (ADR-324 D2): a name everywhere else, as the
         // four above are.
         rule KW_LIBRARY = "library" not(ident)

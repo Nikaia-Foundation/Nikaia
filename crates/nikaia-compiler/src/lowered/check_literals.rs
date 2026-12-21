@@ -166,7 +166,85 @@ pub(crate) fn check_literals_declared_words(state: &mut CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_literals_a_whole_number(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
     let name = world.here.text(ty.name);
-    !ty.is_view && !ty.is_nullable && ty.generics.is_empty() && nikaia_std::list::contains(&vec!["i32", "i64", "u8", "u32", "u64", "int"], &name)
+    !ty.is_view && !ty.is_nullable && ty.generics.is_empty() && nikaia_std::list::contains(&vec!["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "int"], &name)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_literals_an_address(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    let name = world.here.text(ty.name);
+    !ty.is_view && ty.generics.len() == 1 && (name == "raw::PointerMut" || name == "raw::Pointer" || name == "PointerMut" || name == "Pointer")
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_literals_crosses_by_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    if ty.is_view || ty.is_nullable || !ty.generics.is_empty() { return false; }
+    let name = world.here.text(ty.name);
+    if nikaia_std::list::contains(&vec!["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "int", "f32", "f64", "float", "bool", "scalar"], &name) { return true; }
+    for item in world.here.items.iter() {
+        match &item.node {
+            Item::Struct { name: declared, is_public, is_extern, .. } => {
+                let declared = *declared; let is_extern = *is_extern; let is_public = *is_public;
+                if is_public && is_extern && world.here.text(declared) == name { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn check_literals_declaration_named(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], named: &str) -> Option<TraitMethod> {
+    for other in declarations.iter() { if world.here.text(other.node.name) == named { return Some(other.node.clone()); } }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, a_list: bool) -> bool {
+    let declaration = world.here.text(declared.node.name);
+    let mut misfit: Option<String> = None;
+    if !a_list { misfit = Some(nikaia_std::block::Text::from("`released by` and `grown by` are written after a result that is not a `Vec[T]`: they name how memory the caller owns is given back and grown.")); } else if declared.node.ret_of.is_some() { misfit = Some(nikaia_std::block::Text::from("`of` is written after a `Vec[T]` result: memory the caller owns is no view of a handle.")); } else if declared.node.ret_released.is_none() { misfit = Some(format!("`{}` hands back a `Vec[T]` without saying how its memory is given back: `released by` names the declaration that frees it.", declaration)); } else if declared.node.ret_len.is_none() { misfit = Some(format!("`{}` hands back a `Vec[T]` without saying how many elements it holds: `len` says where the length comes from.", declaration)); }
+    if misfit.is_none() {
+        let released = world.here.text(match declared.node.ret_released { Some(__nikaia_value) => __nikaia_value, None => return false });
+        match check_literals_declaration_named(world, declarations, &released) {
+            None => { misfit = Some(format!("`released by {}` names no declaration of this `extern` block.", released)); },
+            Some(found) => {
+                let release = found;
+                if release.args.len() != 1 || !check_literals_an_address(world, &unsafe { nikaia_std::proven::read(&release.args, (0) as usize) }.ty) { misfit = Some(format!("`{}` does not take one parameter, the address: `released by` names the declaration that frees the memory, as `free(p: raw::PointerMut[u8])` does.", released)); }
+            },
+        }
+    }
+    if misfit.is_none() && declared.node.ret_grown.is_some() {
+        let grown = world.here.text(match declared.node.ret_grown { Some(__nikaia_value) => __nikaia_value, None => return false });
+        match check_literals_declaration_named(world, declarations, &grown) {
+            None => { misfit = Some(format!("`grown by {}` names no declaration of this `extern` block.", grown)); },
+            Some(found) => {
+                let growth = found;
+                let mut fits = growth.args.len() == 2 && check_literals_an_address(world, &unsafe { nikaia_std::proven::read(&growth.args, (0) as usize) }.ty) && check_literals_a_whole_number(world, &unsafe { nikaia_std::proven::read(&growth.args, (1) as usize) }.ty);
+                match growth.ret_type {
+                    None => { fits = false; },
+                    Some(ref given) => { fits = fits && check_literals_an_address(world, &given); },
+                }
+                if !fits { misfit = Some(format!("`{}` does not take the address and a size in bytes and hand back the new address: `grown by` names the declaration that grows the memory, as `realloc(p: raw::PointerMut[u8]?, size: usize) -> raw::PointerMut[u8]?` does.", grown)); }
+            },
+        }
+    }
+    if misfit.is_some() {
+        state.findings.push(check_refusal("NK1408", &declared.span, nikaia_std::index::or(misfit, || "".into()), vec![String::from("A `Vec[T]?` result is memory the caller owns from the call on: `released by f` names the declaration of the same block that gives it back, `grown by g` the one that grows it, and `len` how many elements it holds (ADR-c-boundary-v2 D16, D18).")], Some(format!("Write `-> Vec[T]? released by f len n` on `{}`, `f` a declaration of the block that takes the address, or hand back a `raw::PointerMut[T]`.", declaration))));
+        return false;
+    }
+    let result = match match declared.node.ret_type.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let element = (&result.generics[0]);
+    if !check_literals_crosses_by_value(world, element) {
+        let written = written_type(world.words, element);
+        state.findings.push(check_refusal("NK1409", &declared.span, format!("`{}` hands back a list of `{}`, which C's memory can't hold.", declaration, written), vec![format!("A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `{}` read out of C's bytes would not be this language's value.", written)], Some(format!("Hand back a list of the bytes, `Vec[u8]?`, and build the `{}` values from them after the call.", written))));
+        return false;
+    }
+    true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -201,6 +279,21 @@ pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &Chec
             a_run = result.is_view && !result.is_mut && world.here.text(result.name) == "Array" && result.generics.len() == 1;
         },
     }
+    let mut a_list = false;
+    match &declared.node.ret_type {
+        None => { },
+        Some(given) => {
+            let result = given;
+            a_list = !result.is_view && world.here.text(result.name) == "Vec" && result.generics.len() == 1;
+        },
+    }
+    if a_list || declared.node.ret_released.is_some() || declared.node.ret_grown.is_some() {
+        if check_literals_owned_list(state, world, declarations, declared, a_list) {
+            let length = match declared.node.ret_len.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+            check_literals_length_source(state, world, releases, declarations, declared, length);
+        }
+        return;
+    }
     let mut misfit: Option<String> = None;
     let of = declared.node.ret_of;
     if of.is_some() {
@@ -212,7 +305,7 @@ pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &Chec
         }
     } else if a_run { misfit = Some(format!("`{}` hands back a `ref Array[T]` without saying whose memory it is: `of` names the handle parameter it is a view of.", declaration)); }
     if misfit.is_none() && a_run && declared.node.ret_len.is_none() { misfit = Some(format!("`{}` hands back a `ref Array[T]` without saying how many elements it holds: `len` says where the length comes from.", declaration)); }
-    if misfit.is_none() && !a_run && declared.node.ret_len.is_some() { misfit = Some(nikaia_std::block::Text::from("`len` is written after a result that is not a `ref Array[T]`: it says how many elements memory a C function hands back holds.")); }
+    if misfit.is_none() && !a_run && declared.node.ret_len.is_some() { misfit = Some(nikaia_std::block::Text::from("`len` is written after a result that is neither a `ref Array[T]` nor a `Vec[T]`: it says how many elements memory a C function hands back holds.")); }
     if misfit.is_some() {
         state.findings.push(check_refusal("NK1408", &declared.span, nikaia_std::index::or(misfit, || "".into()), vec![String::from("A `ref Array[T]?` result is memory the library keeps for a handle: `of h` names the handle parameter it is a view of, and `len` how many elements it holds (ADR-c-boundary-v2 D15, D19).")], Some(format!("Write `-> ref Array[T]? of h len n` on `{}`, `h` one of its handle parameters, or hand back a `raw::Pointer[T]` where the memory is no handle's.", declaration))));
         return;
@@ -223,7 +316,6 @@ pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, source: &Expr) {
     let declaration = world.here.text(declared.node.name);
     let shown = written_expression(world.words, source);

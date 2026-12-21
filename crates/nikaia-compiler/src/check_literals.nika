@@ -264,8 +264,8 @@ fn a_kind_by_name(name: ref String) -> String? sync {
 		|| name == "usize"
 		|| name == "f32"
 		|| name == "f64" {
-			return "a number"
-		}
+		return "a number"
+	}
 	if name == "str" || name == "String" {
 		return "text"
 	}
@@ -454,7 +454,163 @@ fn check_literals_a_whole_number(world: ref CheckWorld, ty: ref Type) -> bool sy
 	return !ty.is_view
 		&& !ty.is_nullable
 		&& ty.generics.is_empty()
-		&& ["i32", "i64", "u8", "u32", "u64", "int"].contains(name)
+		&& [
+			"i8",
+			"i16",
+			"i32",
+			"i64",
+			"u8",
+			"u16",
+			"u32",
+			"u64",
+			"isize",
+			"usize",
+			"int",
+		].contains(name)
+}
+
+/// Whether `ty` is a C address as `raw` writes one: `raw::PointerMut[T]` or
+/// `raw::Pointer[T]`, with or without `?`.
+fn check_literals_an_address(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	let name = world.here.text(ty.name)
+	return !ty.is_view
+		&& ty.generics.len() == 1
+		&& (name == "raw::PointerMut" || name == "raw::Pointer" || name == "PointerMut" || name == "Pointer")
+}
+
+/// Whether `ty` crosses the boundary by value, as an element of memory the
+/// caller owns must (ADR-c-boundary-v2 D16, Part III 15.1): a number,
+/// `bool`, `scalar` or a `pub extern struct` of the file.
+fn check_literals_crosses_by_value(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	if ty.is_view || ty.is_nullable || !ty.generics.is_empty() {
+		return false
+	}
+	let name = world.here.text(ty.name)
+	if [
+		"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "isize", "usize", "int", "f32",
+		"f64", "float", "bool", "scalar",
+	].contains(name) {
+		return true
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Struct { name: declared, is_public, is_extern, .. } => {
+				if is_public && is_extern && world.here.text(declared) == name {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// The declaration of the block named `named`, other than `declared`.
+fn check_literals_declaration_named(
+	world: ref CheckWorld,
+	declarations: ref Vec[Spanned[TraitMethod]],
+	named: ref String,
+) -> TraitMethod? {
+	for other in declarations {
+		if world.here.text(other.node.name) == named {
+			return other.node.clone()
+		}
+	}
+	return null
+}
+
+/// **The clauses of a `Vec[T]` result, memory the caller owns from the call
+/// on** (ADR-c-boundary-v2 D16, D18): `released by` and `len` on a `Vec[T]`
+/// result only, both written, each naming a declaration of the same block
+/// that takes the address (`grown by`'s a size in bytes too, handing back
+/// the new address or null), else `NK1408`; an element that does not cross
+/// by value is `NK1409`. Whether the length's source is checked next.
+fn check_literals_owned_list(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	declarations: ref Vec[Spanned[TraitMethod]],
+	declared: ref Spanned[TraitMethod],
+	a_list: bool,
+) -> bool sync {
+	let declaration = world.here.text(declared.node.name)
+	let mut misfit: String? = null
+	if !a_list {
+		misfit = f"`released by` and `grown by` are written after a result that is not a `Vec[T]`: they name how memory the caller owns is given back and grown."
+	} else if declared.node.ret_of != null {
+		misfit = f"`of` is written after a `Vec[T]` result: memory the caller owns is no view of a handle."
+	} else if declared.node.ret_released == null {
+		misfit = f"`{declaration}` hands back a `Vec[T]` without saying how its memory is given back: `released by` names the declaration that frees it."
+	} else if declared.node.ret_len == null {
+		misfit = f"`{declaration}` hands back a `Vec[T]` without saying how many elements it holds: `len` says where the length comes from."
+	}
+	if misfit == null {
+		let released = world.here.text(declared.node.ret_released ?? return false)
+		match check_literals_declaration_named(world, declarations, released) {
+			null => {
+				misfit = f"`released by {released}` names no declaration of this `extern` block."
+			},
+			found => {
+				let release = found ?? return false
+				if release.args.len() != 1
+					|| !check_literals_an_address(world, release.args[0].ty) {
+					misfit = f"`{released}` does not take one parameter, the address: `released by` names the declaration that frees the memory, as `free(p: raw::PointerMut[u8])` does."
+				}
+			},
+		}
+	}
+	if misfit == null && declared.node.ret_grown != null {
+		let grown = world.here.text(declared.node.ret_grown ?? return false)
+		match check_literals_declaration_named(world, declarations, grown) {
+			null => {
+				misfit = f"`grown by {grown}` names no declaration of this `extern` block."
+			},
+			found => {
+				let growth = found ?? return false
+				let mut fits = growth.args.len() == 2
+					&& check_literals_an_address(world, growth.args[0].ty)
+					&& check_literals_a_whole_number(world, growth.args[1].ty)
+				match growth.ret_type {
+					null => {
+						fits = false
+					},
+					given => {
+						fits = fits && check_literals_an_address(world, given ?? return false)
+					},
+				}
+				if !fits {
+					misfit = f"`{grown}` does not take the address and a size in bytes and hand back the new address: `grown by` names the declaration that grows the memory, as `realloc(p: raw::PointerMut[u8]?, size: usize) -> raw::PointerMut[u8]?` does."
+				}
+			},
+		}
+	}
+	if misfit != null {
+		state.findings.push(check_refusal(
+			"NK1408",
+			declared.span,
+			misfit ?? "",
+			[
+				"A `Vec[T]?` result is memory the caller owns from the call on: `released by f` names the declaration of the same block that gives it back, `grown by g` the one that grows it, and `len` how many elements it holds (ADR-c-boundary-v2 D16, D18).",
+			],
+			f"Write `-> Vec[T]? released by f len n` on `{declaration}`, `f` a declaration of the block that takes the address, or hand back a `raw::PointerMut[T]`.",
+		))
+		return false
+	}
+	let result = declared.node.ret_type?.clone() ?? return false
+	let element = result.generics[0]
+	if !check_literals_crosses_by_value(world, element) {
+		let written = written_type(world.words, element)
+		state.findings.push(check_refusal(
+			"NK1409",
+			declared.span,
+			f"`{declaration}` hands back a list of `{written}`, which C's memory can't hold.",
+			[
+				f"A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `{written}` read out of C's bytes would not be this language's value.",
+			],
+			f"Hand back a list of the bytes, `Vec[u8]?`, and build the `{written}` values from them after the call.",
+		))
+		return false
+	}
+	return true
 }
 
 /// Whether `arg` is a handle parameter: a handle of the file, or one with
@@ -504,6 +660,25 @@ fn check_literals_result_clauses(
 				&& result.generics.len() == 1
 		},
 	}
+	// **A `Vec[T]` result is memory the caller owns** (D16): its clauses are
+	// `check_literals_owned_list`'s.
+	let mut a_list = false
+	match declared.node.ret_type {
+		null => {},
+		given => {
+			let result = given ?? return
+			a_list = !result.is_view
+				&& world.here.text(result.name) == "Vec"
+				&& result.generics.len() == 1
+		},
+	}
+	if a_list || declared.node.ret_released != null || declared.node.ret_grown != null {
+		if check_literals_owned_list(state, world, declarations, declared, a_list) {
+			let length = declared.node.ret_len ?? return
+			check_literals_length_source(state, world, releases, declarations, declared, length)
+		}
+		return
+	}
 	let mut misfit: String? = null
 	let of = declared.node.ret_of
 	if of != null {
@@ -529,7 +704,7 @@ fn check_literals_result_clauses(
 		misfit = f"`{declaration}` hands back a `ref Array[T]` without saying how many elements it holds: `len` says where the length comes from."
 	}
 	if misfit == null && !a_run && declared.node.ret_len != null {
-		misfit = f"`len` is written after a result that is not a `ref Array[T]`: it says how many elements memory a C function hands back holds."
+		misfit = f"`len` is written after a result that is neither a `ref Array[T]` nor a `Vec[T]`: it says how many elements memory a C function hands back holds."
 	}
 	if misfit != null {
 		state.findings.push(check_refusal(

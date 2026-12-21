@@ -1,0 +1,10 @@
+error[NK2509]: `bytes` is a list in `calloc`'s memory, and the compiler can't follow it into `pub fn count`'s parameter `bytes`.
+   --> tests/a_c_owned_list_to_a_pub_parameter_is_refused.nika:18:19
+    |
+ 18 | 	println(f"{count(bytes)}")
+    |                   ^^^^^
+    |
+    = note: `calloc` hands back memory its caller owns, which `free` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).
+    = note: `count` is `pub`: its callers outside the package hand it lists the compiler never sees, so its parameter `bytes` can't give back C's memory where it ends.
+    = help: Write `bytes.clone()` to hand on a copy in this language's memory.
+1 list in C's memory the compiler can't follow

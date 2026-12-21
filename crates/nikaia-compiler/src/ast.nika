@@ -1333,6 +1333,14 @@ pub struct TraitMethod {
 	/// takes the handle `mut` ends. Written nowhere but after an `extern`
 	/// declaration's result; checked by `NK1408`.
 	pub ret_of: winnow_grammar::Symbol?,
+	/// **`released by sqlite3_free`**: the declaration of the same block that
+	/// gives back the memory an `extern` declaration's `Vec[T]` result hands
+	/// the caller (ADR-c-boundary-v2 D16). The list is in a place of that
+	/// declaration's own. Checked by `NK1408`.
+	pub ret_released: winnow_grammar::Symbol?,
+	/// **`grown by sqlite3_realloc64`**: the declaration that grows such a
+	/// list (D18); without it, a growing operation on it is `NK2510`.
+	pub ret_grown: winnow_grammar::Symbol?,
 	/// **`len sqlite3_column_bytes(stmt, column)`**: where the length of an
 	/// `extern` declaration's `ref Array[T]` result comes from (D15). Parsed
 	/// as any expression, so that the checker can say which four sources it

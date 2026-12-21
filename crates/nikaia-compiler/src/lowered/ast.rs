@@ -302,6 +302,8 @@ pub struct TraitMethod {
     pub is_sync: bool,
     pub can_throw: bool,
     pub ret_of: Option<winnow_grammar::Symbol>,
+    pub ret_released: Option<winnow_grammar::Symbol>,
+    pub ret_grown: Option<winnow_grammar::Symbol>,
     pub ret_len: Option<Expr>,
 }
 
