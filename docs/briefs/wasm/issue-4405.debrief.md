@@ -1,0 +1,7 @@
+1. **Most cost:** almost nothing; the run took 5 tool calls. The one judgement call: `git log -400 --grep='Fixes #4403'` found the fix, but the prompt lists #4403 as open. The rule says the prompt's state wins, so I reported blocked. Checking whether the fix had reached `origin/develop` took one more call.
+2. **Looked up:** whether the commit fixing #4403 was on develop or only queued. The prompt could have said "fix queued on `queue/wasm`, not on develop".
+3. **Checks run:** I read the brief, ran the git log grep, read the fix commit's message and ran `git branch -r --contains`. None were wasted. I skipped the issue's probe because the open dependency already settled the run.
+4. **One change:** the agent prompt's rule on dependencies should say what to do when a `Fixes #N` commit exists locally or in a queue but the prompt lists #N as open: the prompt's state wins, the run is blocked. Better still, the driver should not start a run whose `Needs #N` is fixed only in a queue ref.
+5. **What the issue lacked:** `rules-gap: the driver started #4405 while its Needs #4403 was open, with the fix sitting on queue/wasm; queuing should wait until the dependency closes on develop.`
+6. `Fact: Core | A dependency's 'Fixes #N' commit may be in the local checkout and on origin/queue/<lane> but not yet on origin/develop; the prompt's open state still means blocked (check with 'git branch -r --contains SHA').`
+7. `Fact: none`

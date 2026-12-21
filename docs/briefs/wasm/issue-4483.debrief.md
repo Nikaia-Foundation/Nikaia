@@ -1,0 +1,14 @@
+1. **Most turns:** the design, before compaction. I had to find out where the group's tasks live (`Waiting` in `task/gate.rs`, kept in the line's future, not in exec's queue) and where the blocked line's `Waiting` is in scope (only at the emitted call site, through `emit_async_line`). I also had to check that closures and task bodies clear `async_gates`, so no `&Waiting` gets captured. After that, my first test child joined `t` inside the `println` argument, so its output order showed nothing and I had to run it again.
+2. **Looked up:** the emitter site that marks blocking calls (`emit_core_calls.nika`, about line 1137) and `emit_async_line`. Also: `Rested::poll_in_place` updates its parent waker on each poll, `Alarm` rings the bell when woken from another thread, and a group task inside an `update` lambda is refused by design (NK2202/NK2203).
+3. **Checks run:** the probe on the unfixed binary; stand-in `cargo test` and miri; one build cycle (the fixpoint held); the new test and the door test; the new test against the unfixed binary (it failed, as it should); `rt_` (175 passed) and `task_` (105 passed); clippy; pre-push; 5 runs per pool for flakiness. Wasted: one miri run that went red only on the crate's `cargo fmt` check, and the `nikaia-std` unit-test filter, which ran 0 tests.
+4. **One change that saves the most:** the issue's *Limits* should name the emitter call site whenever the runtime needs a value only generated code has in scope. Without it, the file list and the only workable design disagree.
+5. **What the issue lacked:**
+   - The file limits leave out `emit_core_calls.nika`, which the fix needs: rules-gap.
+   - `knowledge: Lowering | The innermost Waiting of a gated main line is named by emit_async_line(walk.async_gates), which is "" in closures, task bodies and free tasks.`
+   - Item 3's "group task inside the door" is not writable: `async` inside `update` draws NK2202/NK2203. wrong I5 (as stated, the item cannot be built).
+6. Traps the next builder will meet:
+   - `Fact: Core | A test that checks print order must join a task in its own statement: a join inside a println argument runs before the print and hides the order.`
+   - `Fact: Core | Run cargo fmt inside a crate under crates/unsafe/ before check-unsafe-crates.sh, since the workspace-wide cargo fmt --all does not reach it and the script fails on fmt.`
+7. Work area facts:
+   - `Fact: Blocking calls | Key files: crates/unsafe/stand-in/src/lib.rs (Relay, lend_with, Pump), crates/nikaia-std/src/rt/exec.rs (blocking, blocking_in, stand_in_for), task/gate.rs (Waiting implements Pump), emit_core_calls.nika (the call mark).`
+   - `Fact: Blocking calls | The std::fs disk calls still call blocking() from std's Rust, so on a group's line they lend the queue but not the line (open since e6b66ed6, 2026-12-21).`
