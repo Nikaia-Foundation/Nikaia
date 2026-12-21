@@ -45,15 +45,16 @@ pub(crate) struct GraphScan {
 }
 
 pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], library: &Ledger) -> BoundsGraph {
+    if (words.len() as i64) != programs.len() as i64 { return graph_empty(); }
     let mut declared = GraphDeclared { lists: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), item_types: collections::BTreeMap::new(), owners: collections::BTreeMap::new(), params: collections::BTreeMap::new(), returns: collections::BTreeMap::new(), results: collections::BTreeSet::new(), twice: collections::BTreeSet::new() };
-    for file in 0..programs.len() as i64 { for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() { graph_declare(&item.node, "", *(&words[nikaia_std::index::at(file)]), &mut declared); } }
-    let mut scan = GraphScan { graph: BoundsGraph { places: vec![], fixed: vec![], programs: vec![], files: vec![], ports: vec![], readers: vec![], index: collections::BTreeMap::new() }, program: 0, at: 0, self_type: String::from(""), result: String::from(""), typed: collections::BTreeMap::new(), done: collections::BTreeSet::new() };
+    for file in 0..programs.len() as i64 { for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() { graph_declare(&item.node, "", *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &mut declared); } }
+    let mut scan = GraphScan { graph: graph_empty(), program: 0, at: 0, self_type: String::from(""), result: String::from(""), typed: collections::BTreeMap::new(), done: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
             match &item.node {
-                Item::Fn { .. } => { graph_function(item, "", file, *(&words[nikaia_std::index::at(file)]), &declared, library, &mut scan); },
+                Item::Fn { .. } => { graph_function(item, "", file, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &declared, library, &mut scan); },
                 Item::Impl { target, methods, .. } => {
-                    let owner = graph_last((*(&words[nikaia_std::index::at(file)])).resolve(target.name));
+                    let owner = graph_last((*unsafe { nikaia_std::proven::read(&words, (file) as usize) }).resolve(target.name));
                     for method in methods.iter() { graph_function(method, &owner, file, *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &declared, library, &mut scan); }
                 },
                 _ => { },
@@ -62,10 +63,12 @@ pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerCon
     }
     let mut readers: Vec<Vec<i64>> = vec![];
     readers.reserve(scan.graph.places.iter().size_hint().0); for _ in scan.graph.places.iter() { readers.push(vec![]); }
-    for port in scan.graph.ports.iter() { if port.input && !(*(&readers[nikaia_std::index::at(port.place)])).contains(&port.program) { readers[nikaia_std::index::at(port.place)].push(port.program); } }
+    for port in scan.graph.ports.iter() { if port.input && port.place >= 0 && port.place < readers.len() as i64 && !(*unsafe { nikaia_std::proven::read(&readers, (port.place) as usize) }).contains(&port.program) { (*unsafe { nikaia_std::proven::slot(&mut readers, (port.place) as usize) }).push(port.program); } }
     scan.graph.readers = readers;
     scan.graph
 }
+
+pub(crate) fn graph_empty() -> BoundsGraph { BoundsGraph { places: vec![], fixed: vec![], programs: vec![], files: vec![], ports: vec![], readers: vec![], index: collections::BTreeMap::new() } }
 
 pub(crate) fn graph_last(name: &str) -> String {
     let (_, last) = nikaia_std::index::or(name.rsplit_once("::"), || ("", name));
@@ -591,27 +594,29 @@ pub(crate) fn graph_published(func: &Expr, words: &winnow_grammar::InternerConte
 }
 
 pub fn bounds_graph_trace(graph: &BoundsGraph, file: i64, from: i64, to: i64) -> String {
+    if (graph.fixed.len() as i64) != graph.places.len() as i64 || (graph.readers.len() as i64) != graph.places.len() as i64 || (graph.files.len() as i64) != graph.programs.len() as i64 { return String::from(""); }
     let mut shown: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for port in graph.ports.iter() { if *(&graph.files[nikaia_std::index::at(port.program)]) == file && port.at >= from && port.at < to { shown.insert(port.place); } }
+    for port in graph.ports.iter() { if port.program >= 0 && port.program < graph.files.len() as i64 && *unsafe { nikaia_std::proven::read(&graph.files, (port.program) as usize) } == file && port.at >= from && port.at < to { shown.insert(port.place); } }
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    out.reserve_in(shown.iter().size_hint().0, nikaia_std::block::place::Block); for place in shown.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start(); let place = *place;
-        let mut head = format!("graph place {}", *(&graph.places[nikaia_std::index::at(place)]));
-        if !(*(&graph.fixed[nikaia_std::index::at(place)])).is_empty() { head = format!("{}, fixed: {}", head, *unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }); }
+    for place in 0..graph.places.len() as i64 {
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        if !shown.contains(&place) { continue; }
+        let mut head = format!("graph place {}", *unsafe { nikaia_std::proven::read(&graph.places, (place) as usize) });
+        if !(*unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }).is_empty() { head = format!("{}, fixed: {}", head, *unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }); }
         out.push_in(head, nikaia_std::block::place::Block);
         for port in graph.ports.iter() {
-            if port.place == place {
+            if port.place == place && port.program >= 0 && port.program < graph.programs.len() as i64 {
                 let way = match port.input {
                     true => "in",
                     false => "out",
                 };
-                out.push_in(format!("  port {} {}: {}", way, *(&graph.programs[nikaia_std::index::at(port.program)]), port.how), nikaia_std::block::place::Block);
+                out.push_in(format!("  port {} {}: {}", way, *unsafe { nikaia_std::proven::read(&graph.programs, (port.program) as usize) }, port.how), nikaia_std::block::place::Block);
             }
         }
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        names.reserve_in((*(&graph.readers[nikaia_std::index::at(place)])).iter().size_hint().0, nikaia_std::block::place::Block); for reader in (*(&graph.readers[nikaia_std::index::at(place)])).iter() {
+        for reader in (*unsafe { nikaia_std::proven::read(&graph.readers, (place) as usize) }).iter() {
             let reader = *reader;
-            names.push_in(nikaia_std::block::Text::from((*(&graph.programs[nikaia_std::index::at(reader)])).to_string()), nikaia_std::block::place::Block);
+            if reader >= 0 && reader < graph.programs.len() as i64 { names.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&graph.programs, (reader) as usize) }).to_string()), nikaia_std::block::place::Block); }
         }
         if names.is_empty() { out.push_in(String::from("  readers: none"), nikaia_std::block::place::Block); } else { out.push_in(format!("  readers: {}", nikaia_std::block::Text::from(names.join(", "))), nikaia_std::block::place::Block); }
     }
