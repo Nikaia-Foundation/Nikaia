@@ -1,0 +1,41 @@
+error[NK1400]: `keep: 0` is 0 bytes, and `keep:` is at least 1.
+  --> tests/an_until_bound_is_a_constant_of_one_kind.nika:8:9
+   |
+ 8 | 		"a" w:until(";"; keep: 0) ";" -> { w.clone() }
+   |         ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `max:` bounds a field at 0 bytes or more; `keep:` keeps at least 1, as a field kept with nothing of it is a field skipped (ADR-grammar-until-bound-v1).
+   = help: Give `keep:` at least 1.
+error[NK1109]: `until` has no option called `size`.
+  --> tests/an_until_bound_is_a_constant_of_one_kind.nika:9:11
+   |
+ 9 | 		| "b" w:until(";"; size: 4) ";" -> { w.clone() }
+   |           ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `until(t; max: n)` refuses a field longer than `n` bytes, `until(t; keep: n)` keeps its first `n` (ADR-grammar-until-bound-v1).
+   = help: Write `max:` or `keep:`.
+error[NK1109]: `until` takes one bound, `max:` or `keep:`, not both.
+   --> tests/an_until_bound_is_a_constant_of_one_kind.nika:10:11
+    |
+ 10 | 		| "c" w:until(";"; keep: 4, max: 9) ";" -> { w.clone() }
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `max:` refuses a longer field, `keep:` cuts it: a field is one or the other (ADR-grammar-until-bound-v1).
+    = help: Keep the one bound the field needs.
+error[NK1109]: `text` has no option called `max`.
+   --> tests/an_until_bound_is_a_constant_of_one_kind.nika:11:11
+    |
+ 11 | 		| "d" w:text("x"; max: 4) ";" -> { w.clone() }
+    |           ^^^^^^^^^^^^^^^^^
+    |
+    = note: Of the built-ins only `until` takes an option after its `;`: `max:` or `keep:` (ADR-grammar-until-bound-v1).
+    = help: Leave `; max: …` out of `text(…)`.
+error[NK1400]: `max: n` is not known when the grammar is compiled.
+   --> tests/an_until_bound_is_a_constant_of_one_kind.nika:12:24
+    |
+ 12 | 		| "e" n:count("x") w:until(";"; max: n) ";" -> { w.clone() }
+    |                        ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A field's bound is a constant, so the memory of the rule that reads it is a number the compiler knows (ADR-grammar-until-bound-v1).
+    = help: Write a number or a `const`, as in `until(t; max: 4096)`.
+5 type errors
