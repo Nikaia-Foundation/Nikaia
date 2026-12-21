@@ -136,7 +136,54 @@ fn cx_js_ts_value(kind: String) -> String {
 }
 
 fn cx_js_round(at: i64, align: i64) -> i64 {
+	// A layout is far below a gigabyte; the bounds keep the rounding in range.
+	if at < 0 || at > 1073741824 || align < 1 || align > 1073741824 {
+		return at
+	}
 	return (at + align - 1) / align * align
+}
+
+// The indices below come from the model (`cexport_model`), which makes only
+// indices into its own lists; each is checked where it is read (NK1313).
+
+/// The name of the record at `which`.
+fn cx_js_record_name(ctx: ref CxCtx, which: i64) -> String {
+	if which < 0 || which >= ctx.records.len() {
+		return ""
+	}
+	return ctx.records[which].name.clone()
+}
+
+/// The name of the plain enum at `which`.
+fn cx_js_plain_name(ctx: ref CxCtx, which: i64) -> String {
+	if which < 0 || which >= ctx.plains.len() {
+		return ""
+	}
+	return ctx.plains[which].name.clone()
+}
+
+/// The name of the handle class at `which`.
+fn cx_js_handle_name(ctx: ref CxCtx, which: i64) -> String {
+	if which < 0 || which >= ctx.handles.len() {
+		return ""
+	}
+	return ctx.handles[which].name.clone()
+}
+
+/// The layout of the record at `which`.
+fn cx_js_record_layout_at(which: i64, ctx: ref CxCtx) -> (i64, i64, i64) {
+	if which < 0 || which >= ctx.records.len() {
+		return (0, 1, 0)
+	}
+	return cx_js_record_layout(ctx.records[which], ctx)
+}
+
+/// The one value the record at `which` is, if it is one.
+fn cx_js_record_single_at(which: i64, ctx: ref CxCtx) -> String? {
+	if which < 0 || which >= ctx.records.len() {
+		return null
+	}
+	return cx_js_record_single(ctx.records[which], ctx)
 }
 
 /// Where each field sits, and the struct's size and alignment, as C lays it
@@ -149,12 +196,31 @@ fn cx_js_struct_layout(fields: ref Vec[(String, CxPart)], ctx: ref CxCtx) -> (i6
 		let (size, own) = cx_js_part_layout(part, ctx)
 		at = cx_js_round(at, own)
 		offsets.push(at)
-		at += size
+		if at < 0 || at > 1073741824 || size < 0 || size > 1073741824 {
+			break
+		}
+		at = cx_js_after(at, size)
 		if own > align {
 			align = own
 		}
 	}
 	return (cx_js_round(at, align), align, offsets)
+}
+
+/// `at + size`, or `at` when either is out of range (NK1313).
+fn cx_js_after(at: i64, size: i64) -> i64 {
+	if at < 0 || at > 1073741824 || size < 0 || size > 1073741824 {
+		return at
+	}
+	return at + size
+}
+
+/// `size * count`, or 0 when either is out of range (NK1313).
+fn cx_js_times(size: i64, count: i64) -> i64 {
+	if size < 0 || size > 1073741824 || count < 0 || count > 1073741824 {
+		return 0
+	}
+	return size * count
 }
 
 /// A field's size and alignment.
@@ -166,12 +232,12 @@ fn cx_js_part_layout(part: ref CxPart, ctx: ref CxCtx) -> (i64, i64) {
 		},
 		CxPart::Choice(_) => (4, 4),
 		CxPart::Record(which) => {
-			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
+			let (size, align, _) = cx_js_record_layout_at(which, ctx)
 			(size, align)
 		},
 		CxPart::Array(element, count) => {
 			let (size, align) = cx_js_part_layout(element, ctx)
-			(size * count, align)
+			(cx_js_times(size, count), align)
 		},
 	}
 }
@@ -203,7 +269,11 @@ fn cx_js_record_layout(record: ref CxRecord, ctx: ref CxCtx) -> (i64, i64, i64) 
 		return (4, 4, 4)
 	}
 	let union = cx_js_round(4, align)
-	return (cx_js_round(union + cx_js_round(size, align), align), align, union)
+	let body = cx_js_round(size, align)
+	if union < 0 || union > 1073741824 || body < 0 || body > 1073741824 {
+		return (union, align, union)
+	}
+	return (cx_js_round(union + body, align), align, union)
 }
 
 /// **The one value a struct is**, where it holds exactly one: the C ABI of
@@ -212,7 +282,7 @@ fn cx_js_single(part: ref CxPart, ctx: ref CxCtx) -> String? {
 	return match part {
 		CxPart::Value(shape) => cx_node_scalar(shape),
 		CxPart::Choice(_) => "i32",
-		CxPart::Record(which) => cx_js_record_single(ctx.records[which], ctx),
+		CxPart::Record(which) => cx_js_record_single_at(which, ctx),
 		CxPart::Array(element, count) => {
 			if count == 1 {
 				cx_js_single(element, ctx)
@@ -253,7 +323,7 @@ fn cx_js_put(
 			f"$WRITE.{kind}({at}, $IN.{kind}({value}, {name}));"
 		},
 		CxPart::Choice(_) => f"$WRITE.i32({at}, $IN.i32({value}, {name}));",
-		CxPart::Record(which) => f"$rec_{ctx.records[which].name}.write({at}, {value}, {name});",
+		CxPart::Record(which) => f"$rec_{cx_js_record_name(ctx, which)}.write({at}, {value}, {name});",
 		CxPart::Array(element, count) => {
 			let (size, _) = cx_js_part_layout(element, ctx)
 			let one = cx_js_put(
@@ -273,7 +343,7 @@ fn cx_js_get(part: ref CxPart, ctx: ref CxCtx, at: String) -> String {
 	return match part {
 		CxPart::Value(shape) => f"$OUT.{cx_node_scalar(shape)}({at})",
 		CxPart::Choice(_) => f"$OUT.i32({at})",
-		CxPart::Record(which) => f"$rec_{ctx.records[which].name}.read({at})",
+		CxPart::Record(which) => f"$rec_{cx_js_record_name(ctx, which)}.read({at})",
 		CxPart::Array(element, count) => {
 			let (size, _) = cx_js_part_layout(element, ctx)
 			let one = cx_js_get(element, ctx, f"{at} + i * {size}")
@@ -286,8 +356,8 @@ fn cx_js_get(part: ref CxPart, ctx: ref CxCtx, at: String) -> String {
 fn cx_js_ts_part(part: ref CxPart, ctx: ref CxCtx) -> String {
 	return match part {
 		CxPart::Value(shape) => cx_js_ts_value(cx_node_scalar(shape)),
-		CxPart::Choice(which) => ctx.plains[which].name.clone(),
-		CxPart::Record(which) => ctx.records[which].name.clone(),
+		CxPart::Choice(which) => cx_js_plain_name(ctx, which),
+		CxPart::Record(which) => cx_js_record_name(ctx, which),
 		CxPart::Array(element, _) => f"Array<{cx_js_ts_part(element, ctx)}>",
 	}
 }
@@ -304,6 +374,13 @@ fn cx_js_fields(
 	let mut types: Vec[String] = []
 	let mut place = 0
 	for (field, part) in fields {
+		if place >= offsets.len()
+			|| start < 0
+			|| start > 1073741824
+			|| offsets[place] < 0
+			|| offsets[place] > 1073741824 {
+			break
+		}
 		let at = f"at + {start + offsets[place]}"
 		place += 1
 		puts.push(cx_js_put(part, ctx, at, f"value.{field}", f"name + '.{field}'"))
@@ -516,7 +593,7 @@ impl CxWasmJs {
 			}
 		}
 		let mut place = 0
-		while place < entry.arg_names.len() {
+		while place < entry.arg_names.len() && place < entry.arg_types.len() {
 			let name = entry.arg_names[place]
 			let ty = entry.arg_types[place]
 			let at = place
@@ -564,15 +641,15 @@ impl CxWasmJs {
 				},
 				CxIn::Choice(which) => {
 					args.push(f"$IN.i32({value}, {said})")
-					typed.push(f"{shown}: {ctx.plains[which].name}")
+					typed.push(f"{shown}: {cx_js_plain_name(ctx, which)}")
 				},
 				CxIn::Handle(which) => {
-					let class = ctx.handles[which].name
+					let class = cx_js_handle_name(ctx, which)
 					args.push(f"$held({value}, {class}, {said})")
 					typed.push(f"{shown}: {class}")
 				},
 				CxIn::AbsentHandle(which) => {
-					let class = ctx.handles[which].name
+					let class = cx_js_handle_name(ctx, which)
 					args.push(f"{value} == null ? 0 : $held({value}, {class}, {said})")
 					typed.push(f"{shown}: {class} | null")
 				},
@@ -583,8 +660,8 @@ impl CxWasmJs {
 					typed.push(f"{shown}: string | null")
 				},
 				CxIn::Record(which) => {
-					let record = ctx.records[which].name
-					if cx_js_record_single(ctx.records[which], ctx) != null {
+					let record = cx_js_record_name(ctx, which)
+					if cx_js_record_single_at(which, ctx) != null {
 						args.push(f"$rec_{record}.raw(s, {value}, {said})")
 					} else {
 						args.push(f"s.record({value}, {said}, $rec_{record})")
@@ -592,7 +669,7 @@ impl CxWasmJs {
 					typed.push(f"{shown}: {record}")
 				},
 				CxIn::Records { record, .. } => {
-					let ty_name = ctx.records[record].name
+					let ty_name = cx_js_record_name(ctx, record)
 					steps.push(f"const [a{at}, n{at}] = s.records({value}, {said}, $rec_{ty_name});")
 					args.push(f"a{at}")
 					args.push(f"n{at}")
@@ -614,7 +691,7 @@ impl CxWasmJs {
 							},
 							CxLent::Choice(which) => {
 								kinds.push("i32")
-								handed.push(f"a{number}: {ctx.plains[which].name}")
+								handed.push(f"a{number}: {cx_js_plain_name(ctx, which)}")
 							},
 							CxLent::Text => {
 								kinds.push("text")
@@ -687,7 +764,7 @@ impl CxWasmJs {
 						}
 					},
 					CxOut::Records(which) => {
-						let record = ctx.records[which].name
+						let record = cx_js_record_name(ctx, which)
 						let mut asked = args
 						if pauses {
 							body.push(f"const [at, len] = s.over($rec_{record}.size, $rec_{record}.align);")
@@ -869,13 +946,16 @@ impl CxWasmJs {
 		// The records, each before any that holds it.
 		js.push_str("\n")
 		for place in cx_records_in_order(ctx.records) {
+			if place < 0 || place >= ctx.records.len() {
+				continue
+			}
 			let (text, declared) = cx_js_record(ctx.records[place], ctx)
 			js.push_str(text)
 			dts.push_str(f"\n{declared}")
 		}
 		// **A handle is an object of its class** (D5, D23).
 		let mut at = 0
-		while at < ctx.handles.len() {
+		while at < ctx.handles.len() && at < held.len() {
 			let exported = held[at]
 			let class = ctx.handles[at].name.clone()
 			at += 1
@@ -977,19 +1057,19 @@ fn cx_js_back(out: ref CxOut, ctx: ref CxCtx, constructor: bool) -> (i64, i64, S
 			let size = cx_js_scalar_size(kind)
 			(size, size, f"$OUT.{kind}(out)", f"{cx_js_ts_value(kind)} | null")
 		},
-		CxOut::Choice(which) => (4, 4, "$OUT.i32(out)", ctx.plains[which].name.clone()),
+		CxOut::Choice(which) => (4, 4, "$OUT.i32(out)", cx_js_plain_name(ctx, which)),
 		CxOut::Record(which) => {
-			let ty = ctx.records[which].name.clone()
-			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
+			let ty = cx_js_record_name(ctx, which)
+			let (size, align, _) = cx_js_record_layout_at(which, ctx)
 			(size, align, f"$rec_{ty}.read(out)", ty)
 		},
 		CxOut::AbsentRecord(which) => {
-			let ty = ctx.records[which].name
-			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
+			let ty = cx_js_record_name(ctx, which)
+			let (size, align, _) = cx_js_record_layout_at(which, ctx)
 			(size, align, f"$rec_{ty}.read(out)", f"{ty} | null")
 		},
 		CxOut::Handle(which) => {
-			let ty = ctx.handles[which].name.clone()
+			let ty = cx_js_handle_name(ctx, which)
 			// A constructor hands its class the address; the class adopts it.
 			if constructor {
 				(4, 4, "$view().getUint32(out, true)", ty)
@@ -998,7 +1078,7 @@ fn cx_js_back(out: ref CxOut, ctx: ref CxCtx, constructor: bool) -> (i64, i64, S
 			}
 		},
 		CxOut::AbsentHandle(which) => {
-			let ty = ctx.handles[which].name
+			let ty = cx_js_handle_name(ctx, which)
 			(
 				4,
 				4,

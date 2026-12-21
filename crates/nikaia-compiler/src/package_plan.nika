@@ -190,7 +190,8 @@ pub fn bounds_package_settle(
 		if now == was {
 			continue
 		}
-		if narrowed[at] >= BOUNDS_NARROWINGS {
+		let count = narrowed[at]
+		if count >= BOUNDS_NARROWINGS {
 			let mut none: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 			for (name, _) in now {
 				none.insert(name.clone(), [])
@@ -201,7 +202,7 @@ pub fn bounds_package_settle(
 			now = none
 		}
 		taken[at] = now
-		narrowed[at] = narrowed[at] + 1
+		narrowed[at] = count.checked_add(1) ?? count
 		woken.push(at)
 	}
 	woken
