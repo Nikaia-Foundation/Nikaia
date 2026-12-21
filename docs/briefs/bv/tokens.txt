@@ -1,0 +1,9 @@
+/home/user/nikaia/docs/briefs/bv/issue-4249.md 17713418 100 17503163 128939 81118
+/home/user/nikaia/docs/briefs/bv/issue-4250.md 224997 6 197374 25698 1913
+/home/user/nikaia/docs/briefs/bv/issue-4251.md 262442 7 234582 25564 2282
+/home/user/nikaia/docs/briefs/bv/issue-4252.md 147845 4 121131 24877 1829
+/home/user/nikaia/docs/briefs/bv/issue-4250.md 1284405 11 1267345 11515 5523
+/home/user/nikaia/docs/briefs/bv/issue-4251.md 1494293 26 1408104 71433 14712
+/home/user/nikaia/docs/briefs/bv/issue-4252.md 693649 6 684769 5666 3202
+/home/user/nikaia/docs/briefs/bv/issue-4253.md 631229 6 624030 4198 2989
+/home/user/nikaia/docs/briefs/bv/issue-4484.md 551252 6 545911 3290 2039
