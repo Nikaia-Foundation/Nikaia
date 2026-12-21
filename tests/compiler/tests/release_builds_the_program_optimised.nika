@@ -64,13 +64,15 @@ fn main() throws {
 	let run = process::run(toolchain(), ["run", "--release"]; dir: at, env: quiet())
 	print(f"release run: {run.stdout}")
 
-	// A project whose table says otherwise keeps its table.
+	// A project whose table says otherwise keeps its table. The table is
+	// written for both Linux hosts the suite runs on, so the host's own table
+	// is the one read (on arm64 an x86_64 table alone does not apply).
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/q/src"])
 	let q = tmp.join("q")
 	fs::write(
 		"nikaia.toml",
 		q,
-		"[package]\nname = \"sized\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = \"s\"\n",
+		"[package]\nname = \"sized\"\nversion = \"0.1.0\"\n\n[build.x86_64-linux]\nopt-level = \"s\"\n\n[build.aarch64-linux]\nopt-level = \"s\"\n",
 	)
 	fs::write("src/main.nika", q, program)
 	print(f"table, release build: {build(q.path().to_text(), ["build", "--release"])}")

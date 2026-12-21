@@ -726,6 +726,9 @@ fn cx_handed_back_over(result: ref CxResult, ctx: ref CxCtx) -> String {
 		CxResult::Made(out) => match out {
 			CxOut::Buffer => "Ok(value) => {\n            // The `.js` reads the bytes in `done` and frees them (#4337, ADR-284 D23).\n            __nikaia_hand_over(AsRef::<[u8]>::as_ref(&value), __nikaia_out_at, __nikaia_out_len)\n        }",
 			CxOut::Records(at) => {
+				if at < 0 || at >= ctx.records.len() {
+					return cx_handed_back_out(out, ctx)
+				}
 				let name = ctx.records[at].name
 				f"Ok(value) => {{\n            let values: Vec<__nikaia_c_{name}> = value.into_iter().map(__nikaia_c_{name}::from_nikaia).collect();\n            // The `.js` reads the structs in `done` and frees them (#4337, ADR-284 D16, D23).\n            __nikaia_hand_over(&values, __nikaia_out_at, __nikaia_out_len)\n        }}"
 			},

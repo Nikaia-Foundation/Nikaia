@@ -476,7 +476,8 @@ pub(crate) fn cx_handed_back_over(result: &CxResult, ctx: &CxCtx) -> String {
             CxOut::Buffer => String::from("Ok(value) => {\n            // The `.js` reads the bytes in `done` and frees them (#4337, ADR-284 D23).\n            __nikaia_hand_over(AsRef::<[u8]>::as_ref(&value), __nikaia_out_at, __nikaia_out_len)\n        }"),
             CxOut::Records(at) => {
                 let at = *at;
-                let name = &(&ctx.records[nikaia_std::index::at(at)]).name;
+                if at < 0 || at >= ctx.records.len() as i64 { return cx_handed_back_out(out, ctx); }
+                let name = &unsafe { nikaia_std::proven::read(&ctx.records, (at) as usize) }.name;
                 format!("Ok(value) => {{\n            let values: Vec<__nikaia_c_{}> = value.into_iter().map(__nikaia_c_{}::from_nikaia).collect();\n            // The `.js` reads the structs in `done` and frees them (#4337, ADR-284 D16, D23).\n            __nikaia_hand_over(&values, __nikaia_out_at, __nikaia_out_len)\n        }}", name, name)
             },
             _ => cx_handed_back_out(out, ctx),
