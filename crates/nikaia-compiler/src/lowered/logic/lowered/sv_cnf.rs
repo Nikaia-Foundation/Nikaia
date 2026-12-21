@@ -260,17 +260,84 @@ impl SvTseitin {
         Some(out)
     }
     pub(crate) fn lit(&mut self, arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<i64> {
-        let node = arena.at(id);
-        match node {
-            SolverTerm::Bool(b) => { return if b { Some(-1) } else { Some(-2) }; },
-            SolverTerm::Not(a) => {
-                let inner = match self.lit(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(sv_cnf_not(inner));
-            },
-            _ => { },
+        let ready = self.known(arena, id);
+        if ready != -3 { return Some(ready); }
+        let mut stack: Vec<i64> = nikaia_std::block::List::from_array_in([sv_cnf_unnegated(arena, id)], nikaia_std::block::place::Block);
+        while !stack.is_empty() {
+            let top = *unsafe { nikaia_std::proven::read(&stack, (nikaia_std::proven::sub::<i64>(stack.len() as i64, 1)) as usize) };
+            let next = self.pending(arena, top);
+            if next >= 0 { stack.push_in(sv_cnf_unnegated(arena, next), nikaia_std::block::place::Block); } else {
+                stack.pop();
+                if self.known(arena, top) == -3 { match self.lit_here(arena, top, why) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
+            }
         }
-        let made: i64 = nikaia_std::index::or(self.defined.get(&id), || -3);
-        if made != -3 { return Some(made); }
+        Some(self.known(arena, id))
+    }
+    pub(crate) fn known(&self, arena: &TermArena, id: i64) -> i64 {
+        let mut at = id;
+        let mut negated = false;
+        loop {
+            match arena.at(at) {
+                SolverTerm::Bool(b) => {
+                    let l: i64 = if b { -1 } else { -2 };
+                    return if negated { sv_cnf_not(l) } else { l };
+                },
+                SolverTerm::Not(a) => {
+                    at = a;
+                    negated = !negated;
+                },
+                _ => {
+                    let made: i64 = nikaia_std::index::or(self.defined.get(&at), || -3);
+                    if made == -3 { return -3; }
+                    return if negated { sv_cnf_not(made) } else { made };
+                },
+            }
+        }
+        -3
+    }
+    #[inline(always)]
+    pub(crate) fn pending(&self, arena: &TermArena, id: i64) -> i64 {
+        let items: Vec<i64> = match arena.at(id) {
+            SolverTerm::And(xs) => xs,
+            SolverTerm::Or(xs) => {
+                let inside = self.equivalence_pending(arena, &xs);
+                if inside != -2 { return inside; }
+                xs
+            },
+            _ => return -1,
+        };
+        for item in items.iter() {
+            let item = *item;
+            if self.known(arena, item) == -3 { return item; }
+        }
+        -1
+    }
+    pub(crate) fn equivalence_pending(&self, arena: &TermArena, items: &[i64]) -> i64 {
+        if items.len() != 2 { return -2; }
+        let first = match arena.at(*unsafe { nikaia_std::proven::read(&items, (0) as usize) }) {
+            SolverTerm::And(xs) => xs,
+            _ => return -2,
+        };
+        let second = match arena.at(*unsafe { nikaia_std::proven::read(&items, (1) as usize) }) {
+            SolverTerm::And(ys) => ys,
+            _ => return -2,
+        };
+        if first.len() != 2 || second.len() != 2 { return -2; }
+        let p = self.known(arena, *unsafe { nikaia_std::proven::read(&first, (0) as usize) });
+        if p == -3 { return *unsafe { nikaia_std::proven::read(&first, (0) as usize) }; }
+        let q = self.known(arena, *unsafe { nikaia_std::proven::read(&first, (1) as usize) });
+        if q == -3 { return *unsafe { nikaia_std::proven::read(&first, (1) as usize) }; }
+        if p < 0 || q < 0 || p / 2 == q / 2 { return -2; }
+        let r = self.known(arena, *unsafe { nikaia_std::proven::read(&second, (0) as usize) });
+        if r == -3 { return *unsafe { nikaia_std::proven::read(&second, (0) as usize) }; }
+        let s = self.known(arena, *unsafe { nikaia_std::proven::read(&second, (1) as usize) });
+        if s == -3 { return *unsafe { nikaia_std::proven::read(&second, (1) as usize) }; }
+        let np = sv_cnf_not(p);
+        let nq = sv_cnf_not(q);
+        if !(r == np && s == nq) && !(r == nq && s == np) { return -2; }
+        -1
+    }
+    pub(crate) fn lit_here(&mut self, arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<i64> {
         let parts = match self.parts(arena, id, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let l = match self.junction(&parts) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_lit(why) };
         self.defined.insert(id, l);
@@ -309,35 +376,36 @@ impl SvTseitin {
         Some(if parts.conjunction { sv_cnf_not(dl) } else { dl })
     }
     pub(crate) fn assert(&mut self, arena: &TermArena, id: i64, holds: bool, why: &mut LgWhy) -> Option<bool> {
-        match arena.at(id) {
-            SolverTerm::Bool(b) => {
-                if b != holds { self.clauses.push(vec![]); }
-                return Some(true);
-            },
-            SolverTerm::Not(a) => { return self.assert(arena, a, !holds, why); },
-            SolverTerm::And(ref items) => {
-                if holds {
-                    for item in items.iter() {
-                        let item = *item;
-                        match self.assert(arena, item, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    }
-                    return Some(true);
-                }
-            },
-            SolverTerm::Or(ref items) => {
-                if !holds {
-                    for item in items.iter() {
-                        let item = *item;
-                        match self.assert(arena, item, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    }
-                    return Some(true);
-                }
-            },
-            _ => { },
+        let mut ids: Vec<i64> = nikaia_std::block::List::from_array_in([id], nikaia_std::block::place::Block);
+        let mut wanted: Vec<bool> = nikaia_std::block::List::from_array_in([holds], nikaia_std::block::place::Block);
+        while !ids.is_empty() {
+            let at = match ids.pop() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let want = match wanted.pop() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let split: Vec<i64> = match arena.at(at) {
+                SolverTerm::Bool(b) => {
+                    if b != want { self.clauses.push(vec![]); }
+                    vec![]
+                },
+                SolverTerm::Not(a) => vec![a],
+                SolverTerm::And(items) => if want { items } else { match self.assert_parts(arena, at, want, why) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+                SolverTerm::Or(items) => if !want { items } else { match self.assert_parts(arena, at, want, why) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+                _ => match self.assert_parts(arena, at, want, why) { Some(__nikaia_value) => __nikaia_value, None => return None },
+            };
+            let inner = match arena.at(at) {
+                SolverTerm::Not(_) => !want,
+                _ => want,
+            };
+            for item in split.iter().copied().rev() {
+                ids.push_in(item, nikaia_std::block::place::Block);
+                wanted.push_in(inner, nikaia_std::block::place::Block);
+            }
         }
+        Some(true)
+    }
+    pub(crate) fn assert_parts(&mut self, arena: &TermArena, id: i64, holds: bool, why: &mut LgWhy) -> Option<Vec<i64>> {
         let parts = match self.parts(arena, id, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.add(&parts, holds);
-        Some(true)
+        Some(vec![])
     }
     pub(crate) fn add(&mut self, parts: &SvParts, holds: bool) {
         let mut lits: Vec<i64> = vec![];
@@ -394,6 +462,18 @@ impl SvTseitin {
             },
         }
     }
+}
+
+#[inline(always)]
+pub(crate) fn sv_cnf_unnegated(arena: &TermArena, id: i64) -> i64 {
+    let mut at = id;
+    loop {
+        match arena.at(at) {
+            SolverTerm::Not(a) => { at = a; },
+            _ => { return at; },
+        }
+    }
+    at
 }
 
 pub(crate) fn sv_cnf_clause(lits: &[i64]) -> Option<Vec<u32>> {

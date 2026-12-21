@@ -336,50 +336,42 @@ impl TermArena {
         true
     }
     pub(crate) fn variables_once(&self, id: i64, names: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
-        match (&self.nodes[nikaia_std::index::at(id)]) {
-            SolverTerm::Var(name) => {
-                if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); }
-                return;
-            },
-            SolverTerm::Int(_) => { return; },
-            SolverTerm::Bool(_) => { return; },
-            SolverTerm::Other => { return; },
-            _ => { },
-        }
-        if seen.contains(&id) { return; }
-        seen.insert(id);
-        match unsafe { nikaia_std::proven::read(&self.nodes, (id) as usize) } {
-            SolverTerm::Neg(a) => { let a = *a; self.variables_once(a, names, seen); },
-            SolverTerm::Not(a) => { let a = *a; self.variables_once(a, names, seen); },
-            SolverTerm::Add(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Quot(a, _) => { let a = *a; self.variables_once(a, names, seen); },
-            SolverTerm::Read(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Le(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; self.both_variables(a, b, names, seen); },
-            SolverTerm::And(parts) => {
-                for part in parts.iter() {
-                    let part = *part;
-                    self.variables_once(part, names, seen);
-                }
-            },
-            SolverTerm::Or(parts) => {
-                for part in parts.iter() {
-                    let part = *part;
-                    self.variables_once(part, names, seen);
-                }
-            },
-            _ => { },
+        let mut todo: Vec<i64> = vec![id];
+        while !todo.is_empty() {
+            let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
+            match (&self.nodes[nikaia_std::index::at(at)]) {
+                SolverTerm::Var(name) => { if !names.contains(nikaia_std::index::as_text(&name)) { names.insert(nikaia_std::block::Text::from(name.to_string())); } },
+                SolverTerm::Int(_) => { },
+                SolverTerm::Bool(_) => { },
+                SolverTerm::Other => { },
+                _ => {
+                    if !seen.contains(&at) {
+                        seen.insert(at);
+                        self.push_below(at, &mut todo);
+                    }
+                },
+            }
         }
     }
-    pub(crate) fn both_variables(&self, a: i64, b: i64, names: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
-        self.variables_once(a, names, seen);
-        self.variables_once(b, names, seen);
+    pub(crate) fn push_below(&self, id: i64, todo: &mut Vec<i64>) {
+        match unsafe { nikaia_std::proven::read(&self.nodes, (id) as usize) } {
+            SolverTerm::Neg(a) => { let a = *a; todo.push(a); },
+            SolverTerm::Not(a) => { let a = *a; todo.push(a); },
+            SolverTerm::Add(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Sub(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Mul(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Quot(a, _) => { let a = *a; todo.push(a); },
+            SolverTerm::Read(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Le(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Lt(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Ge(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Gt(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Eq(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::Ne(a, b) => { let a = *a; let b = *b; todo.extend_from_slice(&[a, b]); },
+            SolverTerm::And(parts) => { todo.extend(parts.iter().copied()); },
+            SolverTerm::Or(parts) => { todo.extend(parts.iter().copied()); },
+            _ => { },
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

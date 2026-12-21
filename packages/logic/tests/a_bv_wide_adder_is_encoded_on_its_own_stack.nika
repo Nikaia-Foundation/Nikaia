@@ -2,8 +2,9 @@
 // The QF_BV script that adds two 20 000-bit variables (a copy of
 // pspace/ndist.b.20000, `tests/smtlib/bv_pspace_ndist_b_20000.smt2`, status
 // sat) is put into clauses and answered: its blasted ripple adder is a
-// chain of gates tens of thousands deep, which `SvTseitin::lit` encoded
-// with a call per gate until the thread's stack overflowed.
+// chain of gates tens of thousands deep, which `SvTseitin::lit` encoded,
+// and `TermArena::variables_once` and `lg_bool_known` walked for the model's
+// check, with a call per gate until the thread's stack overflowed.
 use logic
 use std::fs
 

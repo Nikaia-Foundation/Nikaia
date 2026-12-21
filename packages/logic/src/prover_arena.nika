@@ -479,55 +479,53 @@ impl TermArena {
     /// once: an XOR chain shares its subterms, walked as a tree it costs
     /// 2^n (ADR-solver-xor-v1 D7).
     /// A leaf is read without the memo: nothing below it is shared, and most
-    /// terms of the bounds prover compare two leaves.
+    /// terms of the bounds prover compare two leaves. The terms below are
+    /// walked on a stack of its own: a blasted ripple adder is a chain of
+    /// gates tens of thousands deep, which a call per term walked off the
+    /// thread's stack (#4502).
     fn variables_once(ref self, id: i64, mut names: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64]) {
-        match self.nodes[id] {
-            SolverTerm::Var(name) => {
-                if !names.contains(name) {
-                    names.insert(name.clone())
-                }
-                return
-            },
-            SolverTerm::Int(_) => return,
-            SolverTerm::Bool(_) => return,
-            SolverTerm::Other => return,
-            else => {},
-        }
-        if seen.contains(id) {
-            return
-        }
-        seen.insert(id)
-        match self.nodes[id] {
-            SolverTerm::Neg(a) => self.variables_once(a, names, seen),
-            SolverTerm::Not(a) => self.variables_once(a, names, seen),
-            SolverTerm::Add(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Sub(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Mul(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Quot(a, _) => self.variables_once(a, names, seen),
-            SolverTerm::Read(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Le(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Lt(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Ge(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Gt(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Eq(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::Ne(a, b) => self.both_variables(a, b, names, seen),
-            SolverTerm::And(parts) => {
-                for part in parts {
-                    self.variables_once(part, names, seen)
-                }
-            },
-            SolverTerm::Or(parts) => {
-                for part in parts {
-                    self.variables_once(part, names, seen)
-                }
-            },
-            else => {},
+        let mut todo: Vec[i64] = [id]
+        while todo.len() > 0 {
+            let at = todo.pop() ?? return
+            match self.nodes[at] {
+                SolverTerm::Var(name) => {
+                    if !names.contains(name) {
+                        names.insert(name.clone())
+                    }
+                },
+                SolverTerm::Int(_) => {},
+                SolverTerm::Bool(_) => {},
+                SolverTerm::Other => {},
+                else => {
+                    if !seen.contains(at) {
+                        seen.insert(at)
+                        self.push_below(at, todo)
+                    }
+                },
+            }
         }
     }
 
-    fn both_variables(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64]) {
-        self.variables_once(a, names, seen)
-        self.variables_once(b, names, seen)
+    /// The terms right below `id` pushed onto `todo`.
+    fn push_below(ref self, id: i64, mut todo: Vec[i64]) {
+        match self.nodes[id] {
+            SolverTerm::Neg(a) => todo.push(a),
+            SolverTerm::Not(a) => todo.push(a),
+            SolverTerm::Add(a, b) => todo.extend([a, b]),
+            SolverTerm::Sub(a, b) => todo.extend([a, b]),
+            SolverTerm::Mul(a, b) => todo.extend([a, b]),
+            SolverTerm::Quot(a, _) => todo.push(a),
+            SolverTerm::Read(a, b) => todo.extend([a, b]),
+            SolverTerm::Le(a, b) => todo.extend([a, b]),
+            SolverTerm::Lt(a, b) => todo.extend([a, b]),
+            SolverTerm::Ge(a, b) => todo.extend([a, b]),
+            SolverTerm::Gt(a, b) => todo.extend([a, b]),
+            SolverTerm::Eq(a, b) => todo.extend([a, b]),
+            SolverTerm::Ne(a, b) => todo.extend([a, b]),
+            SolverTerm::And(parts) => todo.extend(parts.iter()),
+            SolverTerm::Or(parts) => todo.extend(parts.iter()),
+            else => {},
+        }
     }
 
     /// The value of an integer term that reads no variable, where it fits.

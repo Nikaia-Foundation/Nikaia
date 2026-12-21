@@ -456,21 +456,132 @@ impl SvTseitin {
 		return out
 	}
 
-	/// The literal of the Boolean term `id` where it holds.
+	/// The literal of the Boolean term `id` where it holds. The terms below
+	/// it are encoded first, on a stack of its own, in the order the calls of
+	/// `lit_here` ask for them, so the atoms and definitions come out as they
+	/// would by recursion, and a chain of gates tens of thousands deep (a wide
+	/// ripple adder, #4502) takes no frame per gate.
 	fn lit(ref mut self, arena: ref TermArena, id: i64, mut why: LgWhy) -> i64? {
-		let node = arena.at(id)
-		match node {
-			SolverTerm::Bool(b) => return if b { -1 } else { -2 },
-			SolverTerm::Not(a) => {
-				let inner = self.lit(arena, a, why) ?? return null
-				return sv_cnf_not(inner)
+		let ready = self.known(arena, id)
+		if ready != -3 {
+			return ready
+		}
+		let mut stack: Vec[i64] = [sv_cnf_unnegated(arena, id)]
+		while stack.len() > 0 {
+			let top = stack[stack.len() - 1]
+			let next = self.pending(arena, top)
+			if next >= 0 {
+				stack.push(sv_cnf_unnegated(arena, next))
+			} else {
+				stack.pop()
+				if self.known(arena, top) == -3 {
+					self.lit_here(arena, top, why) ?? return null
+				}
+			}
+		}
+		return self.known(arena, id)
+	}
+
+	/// The literal of `id` where it needs no encoding: a constant or a term
+	/// already given one, through its negations; `-3` where it is neither.
+	fn known(ref self, arena: ref TermArena, id: i64) -> i64 {
+		let mut at = id
+		let mut negated = false
+		while true {
+			match arena.at(at) {
+				SolverTerm::Bool(b) => {
+					let l = if b { -1 } else { -2 }
+					return if negated { sv_cnf_not(l) } else { l }
+				},
+				SolverTerm::Not(a) => {
+					at = a
+					negated = !negated
+				},
+				else => {
+					let made: i64 = self.defined.get(at) ?? -3
+					if made == -3 {
+						return -3
+					}
+					return if negated { sv_cnf_not(made) } else { made }
+				},
+			}
+		}
+		return -3
+	}
+
+	/// The first term `lit_here(id)` asks the literal of and is not
+	/// `known`, in the order it asks: the items of a junction, and for the
+	/// shape `equivalence` reads the four terms it reads first; `-1` where
+	/// none is left.
+	fn pending(ref self, arena: ref TermArena, id: i64) -> i64 {
+		let items: Vec[i64] = match arena.at(id) {
+			SolverTerm::And(xs) => xs,
+			SolverTerm::Or(xs) => {
+				let inside = self.equivalence_pending(arena, xs)
+				if inside != -2 {
+					return inside
+				}
+				xs
 			},
-			else => {},
+			else => return -1,
 		}
-		let made: i64 = self.defined.get(id) ?? -3
-		if made != -3 {
-			return made
+		for item in items {
+			if self.known(arena, item) == -3 {
+				return item
+			}
 		}
+		return -1
+	}
+
+	/// The first of the four terms `equivalence` reads in `items` that is not
+	/// `known`, in its order; `-1` where it finds the shape with all four
+	/// known, `-2` where it gives up before or after them and the items are
+	/// read instead.
+	fn equivalence_pending(ref self, arena: ref TermArena, items: ref Vec[i64]) -> i64 {
+		if items.len() != 2 {
+			return -2
+		}
+		let first = match arena.at(items[0]) {
+			SolverTerm::And(xs) => xs,
+			else => return -2,
+		}
+		let second = match arena.at(items[1]) {
+			SolverTerm::And(ys) => ys,
+			else => return -2,
+		}
+		if first.len() != 2 || second.len() != 2 {
+			return -2
+		}
+		let p = self.known(arena, first[0])
+		if p == -3 {
+			return first[0]
+		}
+		let q = self.known(arena, first[1])
+		if q == -3 {
+			return first[1]
+		}
+		if p < 0 || q < 0 || p / 2 == q / 2 {
+			return -2
+		}
+		let r = self.known(arena, second[0])
+		if r == -3 {
+			return second[0]
+		}
+		let s = self.known(arena, second[1])
+		if s == -3 {
+			return second[1]
+		}
+		let np = sv_cnf_not(p)
+		let nq = sv_cnf_not(q)
+		if !(r == np && s == nq) && !(r == nq && s == np) {
+			return -2
+		}
+		return -1
+	}
+
+	/// The literal of the junction or comparison `id`, made where it is new:
+	/// the terms it reads are `known` already when `lit` calls it.
+	fn lit_here(ref mut self, arena: ref TermArena, id: i64, mut why: LgWhy) -> i64? {
 		let parts = self.parts(arena, id, why) ?? return null
 		let l = self.junction(parts) ?? return sv_cnf_overflow_lit(why)
 		self.defined.insert(id, l)
@@ -515,37 +626,55 @@ impl SvTseitin {
 	}
 
 	/// Adds the clauses saying the Boolean term `id` holds (or, where
-	/// `holds` is false, does not).
+	/// `holds` is false, does not): a conjunction that holds, a disjunction
+	/// that does not and a negation are split on a stack of its own, its
+	/// parts taken in order (#4502).
 	fn assert(ref mut self, arena: ref TermArena, id: i64, holds: bool, mut why: LgWhy) -> bool? {
-		match arena.at(id) {
-			SolverTerm::Bool(b) => {
-				if b != holds {
-					self.clauses.push([])
-				}
-				return true
-			},
-			SolverTerm::Not(a) => return self.assert(arena, a, !holds, why),
-			SolverTerm::And(items) => {
-				if holds {
-					for item in items {
-						self.assert(arena, item, true, why) ?? return null
+		let mut ids: Vec[i64] = [id]
+		let mut wanted: Vec[bool] = [holds]
+		while ids.len() > 0 {
+			let at = ids.pop() ?? return null
+			let want = wanted.pop() ?? return null
+			let split: Vec[i64] = match arena.at(at) {
+				SolverTerm::Bool(b) => {
+					if b != want {
+						self.clauses.push([])
 					}
-					return true
-				}
-			},
-			SolverTerm::Or(items) => {
-				if !holds {
-					for item in items {
-						self.assert(arena, item, false, why) ?? return null
-					}
-					return true
-				}
-			},
-			else => {},
+					[]
+				},
+				SolverTerm::Not(a) => [a],
+				SolverTerm::And(items) => if want { items } else {
+					self.assert_parts(arena, at, want, why) ?? return null
+				},
+				SolverTerm::Or(items) => if !want { items } else {
+					self.assert_parts(arena, at, want, why) ?? return null
+				},
+				else => self.assert_parts(arena, at, want, why) ?? return null,
+			}
+			let inner = match arena.at(at) {
+				SolverTerm::Not(_) => !want,
+				else => want,
+			}
+			for item in split.iter().rev() {
+				ids.push(item)
+				wanted.push(inner)
+			}
 		}
+		return true
+	}
+
+	/// Adds the clauses of the junction or comparison `id` where it holds
+	/// (or does not), split no further; no terms left to split.
+	fn assert_parts(
+		ref mut self,
+		arena: ref TermArena,
+		id: i64,
+		holds: bool,
+		mut why: LgWhy,
+	) -> Vec[i64]? {
 		let parts = self.parts(arena, id, why) ?? return null
 		self.add(parts, holds)
-		return true
+		return []
 	}
 
 	/// Adds the clauses of a junction that holds (or, where `holds` is
@@ -619,6 +748,18 @@ impl SvTseitin {
 			},
 		}
 	}
+}
+
+/// The term under the negations of `id`.
+fn sv_cnf_unnegated(arena: ref TermArena, id: i64) -> i64 {
+	let mut at = id
+	while true {
+		match arena.at(at) {
+			SolverTerm::Not(a) => at = a,
+			else => return at,
+		}
+	}
+	return at
 }
 
 /// The clause of the literals `lits`, ascending and each once; `null` where
