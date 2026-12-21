@@ -638,7 +638,7 @@ impl EmitState {
         }, || nikaia_std::block::Text::from(callee.to_string()).into()), i);
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_args, node)?;
         let wants_a_size = self.takes_a_size(world, callee, i) || self.facts.count_args.contains(&node);
-        let count = wants_a_size && !only_literals(arg);
+        let count = wants_a_size && !(only_literals(arg) && a_size_as_written(arg));
         let lent_path = self.facts.lent_args.contains(&node) && emit_arg_made_a_path(&self.facts.nullable_args, node);
         let mut lend = self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
