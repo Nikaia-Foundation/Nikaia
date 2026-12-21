@@ -1,0 +1,17 @@
+1. **Most turns:** HEAD 75789faf1 is not a `lower-std` fixpoint. Running `lower-std` rewrote 28 lowered files I hadn't touched, and the build failed at `sv_nl.rs` (`__copied`). It took several cycles to see why, and I had to write a script that put HEAD's copies back before every build. Next most: `nikaia fmt` reformatted HEAD's own unformatted text (630 lines in `bounds_walk`), and I had to back those hunks out by hand. The third was the cache serving the weakened lowering unchanged.
+2. **Looked up:** what Kani 0.68's loop contracts take (`kani::index`, `on_entry`, which iterators a `for` contract accepts: not `BTreeMap` values). How the walk names facts (`#turnN`, `x#N`, `#N:xs.len()`). How `BoundsProven` goes through Rust (`bounds.rs`) to `EmitContractsProven`. Where the emitter can insert text (`EmitOut.insert_at`), and how `modules.nika` maps positions to file lines.
+3. **Checks:** the old-vs-new lowering and `check --bounds` comparison without `--kani`, the new test against HEAD's binary, the Kani tests, clippy, the `--lib` unit tests, pre-push and the Kani harnesses all paid off. Wasted: the first full `cargo kani` run (out of memory, so one harness at a time), two build cycles lost to the fixpoint problem, and the `mapped` harness tried again with `loop_modifies`.
+4. **One change:** builder.md should say: before the first build, check that HEAD is a `lower-std` fixpoint (run `lower-std` on HEAD, then `git status lowered/`). If not, stop and report HEAD as red, rather than restoring files by hand before every build.
+5. **What the issue lacked:**
+   - `rules-gap`: which loop shapes Kani's `for` contracts accept (`Range`, slice `Iter`), and that a map's `values()` is not one.
+   - `broke I4`: the issue said no Rust by hand, yet the walk's switch and its record can only reach the emitter through Rust (`bounds.rs`, `emit/mod.rs`, `project.rs`).
+   - `rules-gap`: a refusal by Kani can't be a `.stderr` test, because the suite has no Kani.
+   - `broke I9`: running `cargo kani` is outside the suite and CI, so the issue should have said who checks it.
+   - `knowledge: Ledger and bounds proofs | any change to the walk's output needs WALK_VERSION raised, or pre-push's walk-version check goes red.`
+6. Fact: Core | HEAD may not be a `lower-std` fixpoint; check with `lower-std` then `git status lowered/` before your first edit, and put back only files that aren't yours (#1794).
+   Fact: Core | `nikaia fmt` on a file whose HEAD text isn't fmt-clean rewrites lines you didn't touch; commit only your own hunks.
+   Fact: Lowering | an environment variable that changes the lowering must be part of `choices_key` in `project_settings.nika`, or the cache serves the old output.
+   Fact: Kani | in a function that builds a `BTreeMap`, any `loop_invariant` makes Kani's goto-instrument run out of memory, even with `loop_modifies` (2026-12-18, bdd78f9a).
+7. Fact: Kani | the files: `bounds_walk.nika` (`bounding_kani_loop`), `emit_stmt.nika` (`kani_loop`), `emit_function.nika` (the `// unwound:` lines), `modules.nika` (`<nikaia-at>` places), `project_settings.nika` (cache key).
+   Fact: Kani | the check: a hand-made crate on nikaia-std, `cargo kani -Z loop-contracts -Z function-contracts --harness NAME`, one harness at a time, because all at once runs out of memory.
+   Fact: Kani | 2026-12-18 bdd78f9a: `positives`, `walked` and `counted` verify by their invariants, the weakened `positives` fails on `loop_invariant_step`, and harnesses unwind to 9.
