@@ -1,0 +1,7 @@
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+PERF check.gate 1090497069 1029607107 +5.91 over 2%
+PERF check.chain 608497754 595717325 +2.15 over 2%
+PERF brc.nikaia 16455334 16468520 -0.08
+Perf: red check.gate check.chain
