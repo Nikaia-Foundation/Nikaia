@@ -290,7 +290,7 @@ fn command_joined(first: ref Command, how: Join, next: ref Command) -> Command s
 
 /// **Where a part starts** (D2): its own directory read from the whole's,
 /// as a shell's `cd` inside a group; an absolute one stays.
-fn command_inside(outer: ref String, inner: ref String) -> String sync {
+fn command_inside(outer: String, inner: String) -> String sync {
 	if outer == "." || inner.starts_with("/") {
 		return inner.clone()
 	}

@@ -60,7 +60,7 @@ fn test_lane(repo: String, name: String) -> String throws {
 
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let tmp = fs::scratch()
 	// Each run below gets a HOME of its own; the user cache stays the test's
 	// own, so drive.nika is built once, not once per HOME (#4213).
@@ -161,7 +161,7 @@ fn main() throws {
 			"--drop-incremental",
 			"target/ledger-target/fast",
 		],
-	).dir(tmp.path().to_text()).envs(env.clone()).run()
+	).dir(tmp.path().to_text()).envs(env).run()
 	process::command("kill", [builder]).run()
 	println(held.stdout.trim())
 	println(f"incremental with a cargo building there: {fs::exists("target/ledger-target/fast/incremental", tmp)}")
@@ -189,7 +189,7 @@ fn main() throws {
 				f"{lane}/lines",
 				"--dry-run",
 			],
-		).dir(repo.clone()).envs(faked).env_remove("NIKAIA_SUITE_DIR").run()
+		).dir(repo).envs(faked).env_remove("NIKAIA_SUITE_DIR").run()
 		println(f"== {free} MB free (exit {dry.code})")
 		// The driver's log (#3069), then its standard output (the WAKE line).
 		let log = fs::read_to_string("drive.log", mine) catch { "" }
@@ -198,7 +198,7 @@ fn main() throws {
 				|| line.starts_with("ESCALATE")
 				|| line.starts_with("DRY-RUN")
 				|| line.contains("cache prune") {
-				println(unsha(line.clone()).replace(f"{repo}/{lane}", "T").replace(
+				println(unsha(line).replace(f"{repo}/{lane}", "T").replace(
 					lane.clone(),
 					"T",
 				).replace(
@@ -233,11 +233,11 @@ fn main() throws {
 			"-c",
 			"git init -q . && git config user.email t@t && git config user.name t && for i in 1 2 3 4 5; do git commit -q --allow-empty -m c$i; done",
 		],
-	).dir(g.clone()).run()
+	).dir(g).run()
 	let shas: Vec[String] = process::command(
 		"git",
 		["log", "--format=%h", "--abbrev=12"],
-	).dir(g.clone()).run().stdout.trim().split("\n").collect()
+	).dir(g).run().stdout.trim().split("\n").collect()
 	for sha in shas { process::command("mkdir", ["-p", f"{g}/target/bins/{sha}"]).run() }
 	process::command("mkdir", ["-p", f"{g}/target/bins/0123456789ab"]).run()
 	let user = process::command(
@@ -283,7 +283,7 @@ fn main() throws {
 		("PATH", f"{g}/gh:{path}"),
 	]
 	let lane = process::command(
-		nikaia.clone(),
+		nikaia,
 		[
 			"run",
 			f"{repo}/scripts/drive.nika",
@@ -291,7 +291,7 @@ fn main() throws {
 			"--cleanup",
 			"docs/briefs/lane",
 		],
-	).dir(g.clone()).envs(genv).run()
+	).dir(g).envs(genv).run()
 	process::command("kill", [user]).run()
 	println(lane.stdout.trim().split("\n").collect()[0])
 	for i in 0..<shas.len() {
