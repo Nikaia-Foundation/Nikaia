@@ -1,0 +1,136 @@
+/// A c-library for `wasm32-unknown` comes with `<package>.js`, an ES module
+/// that does the buffer protocol, so a page writes `greet("Ren")`: text and
+/// bytes cross as `string` and `Uint8Array`, a handle is a class, a status
+/// is a thrown `Error` with its `code`, an absent value is `null` (ADR-284
+/// D22, D23, #4150). Where node or the target is missing, the test says so in
+/// one line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn missing() -> String throws {
+	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+		return "node is not installed"
+	}
+	let target = process::run(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	)
+	if target.code != 0 {
+		return "the target wasm32-unknown-unknown is not installed"
+	}
+	return ""
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub extern fn count_lines(data: ref Array[u8]) -> i64 sync {",
+		"\tlet mut n = 0",
+		"\tfor b in data {",
+		"\t\tif b == 10 {",
+		"\t\t\tn = n + 1",
+		"\t\t}",
+		"\t}",
+		"\treturn n",
+		"}",
+		"",
+		"pub extern fn greet(name: ref String) -> String sync {",
+		"\treturn f\"Hello, {name}\"",
+		"}",
+		"",
+		"pub enum Oops {",
+		"\tNegative,",
+		"}",
+		"",
+		"impl Error for Oops {",
+		"\tfn message(ref self) -> String {",
+		"\t\treturn \"negative\"",
+		"\t}",
+		"}",
+		"",
+		"pub extern fn checked(n: i64) -> i64 sync throws {",
+		"\tif n < 0 {",
+		"\t\tthrow Oops::Negative",
+		"\t}",
+		"\treturn n",
+		"}",
+		"",
+		"pub extern fn half(n: i64) -> i64? sync {",
+		"\tif n % 2 == 1 {",
+		"\t\treturn null",
+		"\t}",
+		"\treturn n / 2",
+		"}",
+		"",
+		"pub struct Counter {",
+		"\tpub count: i64,",
+		"}",
+		"",
+		"impl Counter {",
+		"\tpub extern fn new() -> Counter sync {",
+		"\t\treturn Counter { count: 0 }",
+		"\t}",
+		"",
+		"\tpub extern fn bump(ref mut self, by: i64) sync {",
+		"\t\tself.count = self.count + by",
+		"\t}",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"import { readFile } from 'node:fs/promises';",
+		"import * as vcfcheck from './target/nikaia/c-library/vcfcheck.js';",
+		"await vcfcheck.load(readFile('target/nikaia/c-library/vcfcheck.wasm'));",
+		"console.log('greet: ' + vcfcheck.greet('Ren'));",
+		"console.log('count_lines: ' + vcfcheck.count_lines(new TextEncoder().encode(['a', 'b', 'c', ''].join(String.fromCharCode(10)))));",
+		"const counter = new vcfcheck.Counter();",
+		"counter.bump(2);",
+		"counter.bump(3n);",
+		"console.log('counter: ' + counter.count);",
+		"counter.close();",
+		"try { vcfcheck.checked(-1); } catch (e) { console.log('thrown: ' + e.code + ', ' + e.message.split(String.fromCharCode(10))[0]); }",
+		"console.log('half of 3: ' + vcfcheck.half(3));",
+		"console.log('half of 4: ' + vcfcheck.half(4));",
+		"vcfcheck.shutdown();",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let absent = missing()
+	if !absent.is_empty() {
+		println(f"skipped: {absent}")
+		return
+	}
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"vcfcheck\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.mjs", tmp, host())
+	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	print(ran.stdout)
+	if ran.code != 0 {
+		println(ran.stderr)
+	}
+}

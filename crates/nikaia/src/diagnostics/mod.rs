@@ -458,6 +458,8 @@ pub fn render_sync_violation(
         from_library: violation.from_library,
         unpromised: violation.unpromised,
         construct: violation.construct,
+        pauses_here: violation.pauses_here.clone(),
+        level: violation.level.clone(),
     };
     let shown = nikaia_compiler::render::paused(&pause);
     if is_collecting() {

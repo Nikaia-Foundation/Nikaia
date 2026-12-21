@@ -7,22 +7,32 @@ pub struct CheckPause {
     pub unpromised: Option<String>,
     pub before_walk: String,
     pub before_door: String,
+    pub here: String,
+    pub level: String,
+}
+
+pub(crate) fn or_build_for(level: &str) -> String {
+    if level.is_empty() { return String::from(""); }
+    format!(" Or build for `{}`, where it does not pause.", level)
 }
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_call_that_may_pause(&mut self, callee: &str, pauses: bool, unpromised: bool, span: &Span) {
+    pub(crate) fn a_call_that_may_pause(&mut self, callee: &str, pauses: bool, unpromised: bool, span: &Span) { self.a_call_that_may_pause_on(callee, pauses, unpromised, "", "", span); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_call_that_may_pause_on(&mut self, callee: &str, pauses: bool, unpromised: bool, here: &str, level: &str, span: &Span) {
         if !pauses { return; }
         let mut because: Option<String> = None;
         if unpromised { because = Some(nikaia_std::block::Text::from(callee.to_string())); }
-        let pause = CheckPause { what: format!("`{}`", callee), unpromised: because, before_walk: format!("Call `{}` in a `map` before this step, whose lambda may pause: `xs.par_iter().map(…).fold(…)`. Or call it before the walk and pass the values in.", callee), before_door: format!("Call `{}` before taking the lock and pass its value in, or after it with what the block returned.", callee) };
+        let pause = CheckPause { what: format!("`{}`", callee), unpromised: because, before_walk: format!("Call `{}` in a `map` before this step, whose lambda may pause: `xs.par_iter().map(…).fold(…)`. Or call it before the walk and pass the values in.", callee), before_door: format!("Call `{}` before taking the lock and pass its value in, or after it with what the block returned.", callee), here: nikaia_std::block::Text::from(here.to_string()), level: nikaia_std::block::Text::from(level.to_string()) };
         self.a_pause(&pause, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_cleanup_that_may_pause(&mut self, name: &str, span: &Span) {
-        let pause = CheckPause { what: format!("the cleanup of `{}`", name), unpromised: None, before_walk: format!("Create `{}` outside the walk and pass it in, or walk with `iter()`, whose lambda may pause.", name), before_door: format!("Create `{}` before taking the lock, so it's cleaned up after the lock is released, or close it there yourself.", name) };
+        let pause = CheckPause { what: format!("the cleanup of `{}`", name), unpromised: None, before_walk: format!("Create `{}` outside the walk and pass it in, or walk with `iter()`, whose lambda may pause.", name), before_door: format!("Create `{}` before taking the lock, so it's cleaned up after the lock is released, or close it there yourself.", name), here: String::from(""), level: String::from("") };
         self.a_pause(&pause, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -37,23 +47,25 @@ impl CheckState {
         if waits { self.a_pausing_cleanup_held(name, finding, span); } else { self.findings.push(finding); }
     }
     pub(crate) fn a_pause(&mut self, pause: &CheckPause, span: &Span) {
-        let mut pauses: &'static str = "can pause";
+        let mut pauses: String = String::from("can pause");
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         let mut why: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         if pause.unpromised.is_some() {
-            pauses = "doesn't promise that it never pauses";
+            pauses = String::from("doesn't promise that it never pauses");
             why = not_promised_note(nikaia_std::index::or(pause.unpromised.as_deref(), || ""));
         }
+        let more = if pause.here.is_empty() { String::from("") } else { or_build_for(&pause.level) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+        if !pause.here.is_empty() { pauses = format!("can pause on `{}`", pause.here); }
         self.note_a_pause();
         if self.in_parallel.is_some() && !self.pausing_walk {
             let mut parallel: Vec<String> = vec![String::from("Only the lambda of a `par_iter()` chain's `map`, `filter` or `for_each` may pause, and runs one task per element; this one runs on every core at once, and a core that waits holds up its share of the work, so it must never pause (ADR-async-v7 D29).")];
             if pause.unpromised.is_some() { parallel.push(nikaia_std::block::Text::from(why.to_string())); }
-            self.findings.push(check_refusal("NK2209", span, format!("{} {}, but this runs on several cores at once.", capitalised(&pause.what), pauses), parallel, Some(nikaia_std::block::Text::from(pause.before_walk.to_string()))));
+            self.findings.push(check_refusal("NK2209", span, format!("{} {}, but this runs on several cores at once.", capitalised(&pause.what), pauses), parallel, Some(format!("{}{}", pause.before_walk, more))));
         }
         if !self.inside_a_door { return; }
         notes.push(String::from("While the lock is held, every other task that needs the value waits, so a pause here makes all of them wait too."));
         if pause.unpromised.is_some() { notes.push(why); }
-        self.findings.push(check_refusal("NK2202", span, format!("{} {}, but you're holding a lock here.", capitalised(&pause.what), pauses), notes, Some(nikaia_std::block::Text::from(pause.before_door.to_string()))));
+        self.findings.push(check_refusal("NK2202", span, format!("{} {}, but you're holding a lock here.", capitalised(&pause.what), pauses), notes, Some(format!("{}{}", pause.before_door, more))));
     }
     pub(crate) fn note_a_pause(&mut self) {
         if self.handed_over.is_some() {
@@ -74,12 +86,17 @@ impl CheckState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![String::from("A grammar's actions may never pause: a parser works on text that's already there, which is what lets `@frame` parse in parallel.")];
-        let mut pauses: &'static str = "can pause"; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+        let mut pauses: String = String::from("can pause"); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         if contract.sync_claim == Sync::Unpromised {
-            pauses = "doesn't promise that it never pauses";
+            pauses = String::from("doesn't promise that it never pauses");
             notes.push(not_promised_note(callee));
         }
-        self.findings.push(check_refusal("NK2209", span, format!("The action of `{}` calls `{}`, which {}.", rule, callee, pauses), notes, Some(String::from("Read what the parser needs before parsing and pass it in, or process the result after the parse."))));
+        let mut more: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+        if !contract.pauses_here.is_empty() {
+            pauses = format!("can pause on `{}`", contract.pauses_here);
+            more = or_build_for(&nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()));
+        }
+        self.findings.push(check_refusal("NK2209", span, format!("The action of `{}` calls `{}`, which {}.", rule, callee, pauses), notes, Some(format!("Read what the parser needs before parsing and pass it in, or process the result after the parse.{}", more))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -94,6 +111,12 @@ impl CheckState {
         if contract.sync_claim == Sync::Unpromised {
             pauses = "doesn't promise that it never pauses";
             why = not_promised_note(callee);
+        }
+        if !contract.pauses_here.is_empty() {
+            let here = &contract.pauses_here;
+            let more = or_build_for(&nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()));
+            self.findings.push(check_refusal("NK2202", span, format!("`{}` is `sync`, and `{}` can pause on `{}`.", caller, callee, here), vec![String::from("A `sync` function promises never to pause or do I/O."), format!("`{}` is `sync` except on `{}`, which has one thread and a host that answers it later.", callee, here)], Some(format!("Call `{}` before the `sync` part and hand its result in.{}", callee, more))));
+            return;
         }
         self.findings.push(check_refusal("NK2202", span, format!("`{}` is `sync`, but it calls `{}`, which {}.", caller, callee, pauses), vec![String::from("A `sync` function promises never to pause or do I/O."), why], Some(format!("Remove `sync` from `{}`, or move the call out of it.", caller))));
     }

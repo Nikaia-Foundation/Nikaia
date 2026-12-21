@@ -322,11 +322,13 @@ fn newlines_in(bytes: &[u8]) -> i64 {
 /// by line at a terminal, by block elsewhere, emptied before the program
 /// waits ([`out_point`]).
 pub fn println(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    hosted_prints();
     out_written::<true>(args)
 }
 
 /// [`println`] without the line end.
 pub fn print(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    hosted_prints();
     out_written::<false>(args)
 }
 
@@ -334,18 +336,90 @@ pub fn print(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
 /// output is emptied first, so the two keep the order they were written in
 /// (D3.3).
 pub fn eprintln(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    hosted_prints();
     out_point();
-    written(std::io::stderr().lock(), args, true, STDERR)
+    written(err_sink(), args, true, STDERR)
 }
 
 /// [`print`] to standard error.
 pub fn eprint(args: std::fmt::Arguments<'_>) -> Result<(), IoError> {
+    hosted_prints();
     out_point();
-    written(std::io::stderr().lock(), args, false, STDERR)
+    written(err_sink(), args, false, STDERR)
 }
 
 const STDOUT: &str = "standard output";
 const STDERR: &str = "standard error";
+
+/// Standard error, as a writer: the process's, natively.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn err_sink() -> std::io::StderrLock<'static> {
+    std::io::stderr().lock()
+}
+
+/// **Standard error on `wasm32-unknown`** (#4380): the host's, through
+/// `env.nikaia_write` (`host-io`, ADR-platform-layer-v1). Rust's own
+/// `stderr()` there drops every byte. One print is handed over whole, when
+/// the writer is dropped at its end, so the host sees its text and line end
+/// in one call.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn err_sink() -> HostErr {
+    HostErr(Vec::new())
+}
+
+/// One print to standard error on `wasm32-unknown`, gathered and handed to
+/// the host when dropped.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+struct HostErr(Vec<u8>);
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl std::io::Write for HostErr {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.0.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Drop for HostErr {
+    fn drop(&mut self) {
+        host_write(host_io::STDERR, &self.0);
+    }
+}
+
+/// **The host's write on `wasm32-unknown`** (#4380), set by the first print:
+/// the buffer's points ([`out_point`], which every entry point's return
+/// reaches) call it only through here, so a module that never prints does
+/// not import `env.nikaia_write`.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+static HOST_WRITE: std::sync::OnceLock<fn(i32, &[u8])> = std::sync::OnceLock::new();
+
+/// A print is linked in: the host's write is taken (`wasm32-unknown`).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+#[inline]
+fn hosted_prints() {
+    HOST_WRITE.get_or_init(|| host_io::write);
+}
+
+/// Nothing to take off `wasm32-unknown`: the process writes itself.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+#[inline(always)]
+fn hosted_prints() {}
+
+/// `bytes` of `stream`, handed to the host where a print took its write;
+/// nothing was printed otherwise.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn host_write(stream: i32, bytes: &[u8]) {
+    if let Some(write) = HOST_WRITE.get()
+        && !bytes.is_empty()
+    {
+        write(stream, bytes);
+    }
+}
 
 /// One print: the text, then the line end where asked, under one lock, so two
 /// tasks' lines do not interleave.
@@ -375,6 +449,7 @@ fn written(
 /// [`print_bytes_full`].
 #[inline]
 pub fn print_bytes(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoError> {
+    hosted_prints();
     if !to_err && out_put_fast(bytes, newline) {
         return Ok(());
     }
@@ -401,7 +476,7 @@ fn print_bytes_full(bytes: &[u8], to_err: bool, newline: bool) -> Result<(), IoE
         true => {
             use std::io::Write;
             out_point();
-            let mut to = std::io::stderr().lock();
+            let mut to = err_sink();
             let mut wrote = to.write_all(bytes);
             if newline && wrote.is_ok() {
                 wrote = to.write_all(b"\n");
@@ -799,6 +874,7 @@ fn fd_let_go(id: usize) {
 /// pipe write of more than 4096 bytes is not atomic). `holder` is the buffer
 /// whose unit writes through (D5.2, D5.3): the others wait for its end.
 struct Fd {
+    #[cfg_attr(all(target_arch = "wasm32", target_os = "unknown"), allow(dead_code))]
     file: Option<Descriptor>,
     holder: usize,
 }
@@ -837,7 +913,7 @@ type Descriptor = KaniOut;
 /// ADR-platform-layer-v1): Rust's own buffer is emptied first, so what
 /// `std`'s Rust wrote with `print!` keeps its place, then the descriptor is
 /// copied.
-#[cfg(not(kani))]
+#[cfg(not(any(kani, all(target_arch = "wasm32", target_os = "unknown"))))]
 fn descriptor_taken() -> std::io::Result<Descriptor> {
     let out = std::io::stdout();
     let _ = std::io::Write::flush(&mut out.lock());
@@ -863,7 +939,7 @@ fn stdout_file(out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
 }
 
 /// No descriptor off Unix: the target offers none (ADR-284 D25).
-#[cfg(all(not(unix), not(kani)))]
+#[cfg(not(any(unix, kani, all(target_arch = "wasm32", target_os = "unknown"))))]
 fn stdout_file(_out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
@@ -903,6 +979,7 @@ impl std::io::Write for KaniOut {
     }
 }
 
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl Fd {
     /// The descriptor, taken at the first write; `Auto` decided then (D1).
     /// A target without descriptors (`wasm32-unknown-unknown`) has none to
@@ -940,6 +1017,45 @@ impl Fd {
     }
 }
 
+/// **Standard output on `wasm32-unknown`** (#4380): no descriptor, the
+/// host's `env.nikaia_write` (`host-io`, ADR-platform-layer-v1). Rust's own
+/// `stdout()` there drops every byte. `Auto` is decided at the first write,
+/// as it is natively.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+impl Fd {
+    /// The pieces, in order, each handed to the host; nothing to write is no
+    /// call.
+    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
+        by_line();
+        for piece in pieces {
+            host_write(host_io::STDOUT, piece);
+        }
+        Ok(())
+    }
+}
+
+/// Whether standard output is a terminal, for `Auto` (D1).
+#[cfg(not(any(kani, all(target_arch = "wasm32", target_os = "unknown"))))]
+fn stdout_is_terminal() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal()
+}
+
+/// The `cfg(kani)` arm of [`stdout_is_terminal`] (ADR-proof-kani-v1 D4
+/// amendment 7): Kani models no `isatty`, so both answers are checked.
+#[cfg(kani)]
+fn stdout_is_terminal() -> bool {
+    kani::any()
+}
+
+/// **`Auto` is by line on `wasm32-unknown`** (#4380): there is no terminal to
+/// ask, and the host's console takes lines, so standard output is taken as
+/// one.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn stdout_is_terminal() -> bool {
+    true
+}
+
 /// `MODE`'s values: by block, by line, `Auto` not yet decided (D1). By block
 /// is the gate's open state, so [`out_put_fast`] tests the mode and the room
 /// in one compare.
@@ -965,25 +1081,11 @@ fn by_line() -> bool {
 #[cold]
 #[inline(never)]
 fn by_line_decided() -> bool {
-    let line = crate::runtime::line_buffered(&crate::runtime::Buffering::Auto, stdout_terminal());
+    let line =
+        crate::runtime::line_buffered(&crate::runtime::Buffering::Auto, stdout_is_terminal());
     let mode = if line { LINE } else { BLOCK };
     MODE.set_if(AUTO, mode);
     MODE.get() == LINE
-}
-
-/// Whether standard output is a terminal (a platform call,
-/// ADR-platform-layer-v1).
-#[cfg(not(kani))]
-fn stdout_terminal() -> bool {
-    use std::io::IsTerminal;
-    std::io::stdout().is_terminal()
-}
-
-/// The `cfg(kani)` arm of [`stdout_terminal`] (ADR-proof-kani-v1 D4
-/// amendment 7): Kani models no `isatty`, so both answers are checked.
-#[cfg(kani)]
-fn stdout_terminal() -> bool {
-    kani::any()
 }
 
 impl Buf {
