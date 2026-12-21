@@ -139,7 +139,7 @@ pub(crate) fn lg_smt_int(n: i64) -> String {
     format!("(- {})", -n)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct LgScript {
     pub arena: TermArena,
     pub assertions: Vec<i64>,
@@ -152,7 +152,7 @@ pub enum LgReadError {
     Undeclared(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum LgRead {
     Script(LgScript),
     Failed(LgReadError),
@@ -267,7 +267,7 @@ pub(crate) enum LgTermRead {
     Failed(LgReadError),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct LgReader {
     pub(crate) arena: TermArena,
     pub(crate) declared: collections::BTreeSet<String>,

@@ -127,7 +127,7 @@ pub fn proofs_where(path: &std::path::Path, source: &str) -> ProofsWhere {
     ProofsWhere { file: Some(nikaia_std::fs::path::clone(&(path))), source: nikaia_std::block::Text::from(source.to_string()), breaks }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ProofsThread {
     pub book: Option<ProofsBook>,
     pub known: collections::BTreeMap<String, ProofsKnown>,
@@ -151,7 +151,7 @@ pub struct ProofsMark {
     pub searched_at: collections::BTreeSet<(Option<String>, Option<i64>, Option<String>)>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub struct ProofsNormal {
     pub normal: logic::LgNormal,
     pub key: String,

@@ -1593,6 +1593,7 @@ fn solver_sources() -> Vec[SolverSource] {
 			paths: [
 				"non-incremental/QF_LIA/20220307-SMPT/*/RC-00.smt2",
 				"non-incremental/QF_LIA/20220307-SMPT/*/RF-00.smt2",
+				"non-incremental/QF_BV/*",
 			],
 		},
 		SolverSource {
@@ -1604,6 +1605,7 @@ fn solver_sources() -> Vec[SolverSource] {
 				"non-incremental/QF_LRA/*",
 				"non-incremental/QF_UFLIA/*",
 				"non-incremental/QF_ALIA/*",
+				"non-incremental/QF_BV/*",
 			],
 		},
 		SolverSource {
@@ -1625,7 +1627,8 @@ fn solver_sources() -> Vec[SolverSource] {
 			],
 		},
 		// Pseudo-Boolean rows (#4018): SMT-LIB 2025's `pb2010` and
-		// `pidgeons` files, kept unchanged in vik's corpus.
+		// `pidgeons` files, kept unchanged in vik's corpus; and its sample of
+		// SMT-LIB's QF_BV library, one to a few files per family (#4254).
 		SolverSource {
 			name: "vik",
 			url: "https://github.com/epfl-lara/vik",
@@ -1633,6 +1636,7 @@ fn solver_sources() -> Vec[SolverSource] {
 			paths: [
 				"corpus/QF_LIA/smt-lib/pb2010__*",
 				"corpus/QF_LIA/smt-lib/pidgeons__*",
+				"corpus/QF_BV/smt-lib/*",
 			],
 		},
 	]
@@ -1694,9 +1698,19 @@ fn solver_refusal(source: String) -> String {
 
 // The logics `fetch` takes, as their directories: linear arithmetic (#1338),
 // uninterpreted functions alone and with integers (#3895), arrays alone and
-// with integers (#3897).
+// with integers (#3897), bit-vectors (#4254).
 fn solver_fetch_logics() -> Vec[String] {
-	return ["qflia", "qflra", "qfuf", "qfuflia", "qfax", "qfalia"]
+	return ["qflia", "qflra", "qfuf", "qfuflia", "qfax", "qfalia", "qfbv"]
+}
+
+// The directory below the logic's a taken file goes into: for QF_BV, `mul`
+// where the file multiplies (the baseline of the algebraic engine, #4449)
+// and `plain` where not, so that `compare` gives each its own totals;
+// `""` for the other logics.
+fn solver_fetch_part(logic: String, source: String) -> String {
+	if logic != "qfbv" { return "" }
+	if source.contains("(bvmul") { return "mul/" }
+	return "plain/"
 }
 
 // The set's directory a file goes into: one of `solver_fetch_logics`, `""`
@@ -1775,8 +1789,9 @@ fn solver_fetch(args: Vec[String]) throws {
 			}
 			seen.push(blob)
 			let (family, name) = solver_family(s.name, path)
-			fs::create_dir(f"{dir}/{logic}/{family}", here; recursive: true)
-			fs::copy(full, f"{dir}/{logic}/{family}/{name}", here)
+			let part = solver_fetch_part(logic, text)
+			fs::create_dir(f"{dir}/{logic}/{part}{family}", here; recursive: true)
+			fs::copy(full, f"{dir}/{logic}/{part}{family}/{name}", here)
 			taken += 1
 			for i in 0..<logics.len() {
 				if logics[i] == logic { counts[i] += 1 }

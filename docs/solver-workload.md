@@ -793,6 +793,71 @@ is proved alone in 22 s with 19 625 cases, z3 takes 0.02 s. Ours is right on
 every file it answers; a search that keeps its state between rounds is the
 open step. The peak is ours 153 MiB (a swap file), z3 35 MiB.
 
+**QF_BV, 2026-12-21** (0.0.1797 plus the bit-vector lane at `queue/bv`
+7b23372b, #3898's "the solver decides bit-vectors (QF_BV) by bit-blasting",
+`compare --timeout 60 --files target/smtlib/qfbv/mul` (and `plain`), against
+z3 5.5.0 only, no cvc5 on this machine; "The solver's QF_BV answers are
+compared with z3 and cvc5 on SMT-LIB", #4254). The sets are those `fetch`
+builds (`tests/solver/SOURCES.md`): 285 files, the 74 that hold a `bvmul`
+apart in `mul/` (all from vik's sample of SMT-LIB's QF_BV library), the 211
+others in `plain/` (25 p4dfa and 20 grsbits of the 2023 submission, 166 of
+vik's sample; four of vik's are copies of p4dfa and grsbits files). The
+limit is 60 s per file, since a bit-blasted file is rarely answered in 10.
+No wrong answer and no disagreement on any of the
+285 files.
+
+| family | files | ours | overflow | z3 | cvc5 | ours is | why |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- | :--- |
+| QF_BV mul (vik) | 74 | 45 (47.9 s) | 5 | 60 (24.4 s) | | behind | multipliers, gate bound, memory |
+| QF_BV p4dfa | 25 | 2 (110.6 s) | 0 | 8 (84.3 s) | | behind | search |
+| QF_BV grsbits | 20 | 0 (120.0 s) | 0 | 3 (107.6 s) | | behind | search |
+| QF_BV plain (vik) | 166 | 144 (16.7 s) | 0 | 154 (9.4 s) | | behind | memory, nesting |
+| **QF_BV plain** | 211 | 146 (37.6 s) | 0 | 165 (27.6 s) | | behind | |
+| **QF_BV** | 285 | 191 (40.3 s) | 5 | 225 (26.8 s) | | behind | |
+
+Ours answers one file z3 does not (Sydr `jasper__predicate_93`, `unsat` in
+3.9 s; z3 at the limit). The 35 files z3 answers and ours does not, by cause:
+
+* **Multipliers** (mul, 9): wienand-cav2008 `commute08`, `commute16`,
+  `distrib08` (z3 `unsat` in 13 ms by rewriting; ours blasts the products and
+  searches to the limit), Sage2 `bench_3488`, `4088`, `12044`, `16332`,
+  VS3 `A6`, Sydr `jasper__predicate_82`. These wait for "Multipliers are
+  proved as polynomials, not bit-blasted: an algebraic engine with polynomial
+  proof steps" (#4449).
+* **The gate bound** (mul, 5 `unknown (overflow)` after 6-196 ms): three
+  files multiply by a constant, which the reader charges as a full
+  multiplier and so stops at `bv_spend`'s 1 000 000 gates ("The bit-vector
+  reader charges a constant multiplier as a full one and stops at the gate
+  bound", #4484); `brummayerbiere4/unconstrained07` and `10` are `sat` because
+  their terms are unconstrained, which z3 eliminates before it blasts (12 ms);
+  that elimination is not decided yet.
+* **Memory in the reader** (7): tcas45 times out at 4.68 GB and tcas60 is
+  stopped at 4.13 GB, both 8 KB, z3 `unsat` in 13 ms; in plain, pspace
+  `ndist.b` ×4 (z3 `sat` in 2-3 s) and log-slicing `bvadd_12887` (z3 `unsat`
+  in 15 s). They belong to 14 files of under 2 KB with bit-vectors 12 000 to
+  27 984 bits wide (also pspace `ndist.a` ×7, `shift1add.24955` and
+  `bvadd_12000`, which z3 does not answer either), all stopped at
+  12.9-13.9 GB within 7-11 s, where z3 stays under 643 MiB. The arena keeps
+  every node's variable list, which grows as nodes × variables: at width
+  1 000, 2 000 and 4 000 `ndist.b` peaks at 188 MB, 684 MB and 2.65 GB
+  ("Reading a bit-vector circuit keeps every node's variable list: 4 GB for
+  an 8 KB file", #4485).
+* **Nesting** (plain, 1): rubik `6moves_mti_5-Atd_00004_bmc` is
+  `unknown (unreadable)` after 628 ms; one assertion nests 3 035 `let`s, over
+  the reader's limit of 1 200; z3 `unsat` in 94 ms ("The reader refuses let
+  chains nested deeper than 1 200", #4490).
+* **Search** (plain, 13): p4dfa 6 and one vik copy (z3 `sat` in 1-32 s),
+  grsbits `grs-32-16`, `64-16`, `96-16` (z3 `unsat` in 17-56 s) and two vik
+  copies, `mcm__42` (z3 `unsat` in 25 s). The circuits
+  are read and the search runs to the limit; it is the CDCL core's speed on
+  large circuits, not a gap of the bit-vector layer. Of the files both
+  answer, ours is slowest on spear `cvs_vc81761` (40 s against z3's 0.6 s)
+  and `uum8` (37 s against 4.9 s).
+
+The peak is ours 4 571 MiB in mul (tcas45) and 13 596 MiB in plain (the wide
+files above), with medians of 206 MiB and 18 MiB; z3's is 221 MiB and
+639 MiB, medians 54 MiB and 53 MiB.
+
 ## 10. What this does not measure
 
 * **The whole of SMT-LIB.** Its release is on Zenodo, which the container

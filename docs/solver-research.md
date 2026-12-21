@@ -126,6 +126,27 @@ lemma (ADR-270 D5's extension). z3 takes 16 ms at k = 8 and 154 ms at k = 16.
 **Memory:** our peak is 4.2 GiB on SMPT and 4.0 GiB on nec-smt, against z3's
 259 MiB and 68 MiB. The median is 15 MiB against 36 MiB.
 
+**QF_BV** (2026-12-21, queue/bv at 7b23372b, 60 s per file, z3 5.5.0, no
+cvc5; "The solver's QF_BV answers are compared with z3 and cvc5 on SMT-LIB",
+#4254; the table and the files by cause are in `docs/solver-workload.md` §9):
+
+| set | files | ours | z3 | ours PAR-2 | z3 PAR-2 |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| with `bvmul` | 74 | **45** | **60** | 47.9 s | 24.4 s |
+| without | 211 | **146** | **165** | 37.6 s | 27.6 s |
+| **QF_BV** | 285 | **191** | **225** | 40.3 s | 26.8 s |
+
+No wrong answer and no disagreement. Of the 35 files only z3 answers, 9 are
+multipliers ("Multipliers are proved as polynomials, not bit-blasted: an
+algebraic engine with polynomial proof steps", #4449), 5 stop at the gate
+bound ("The bit-vector reader charges a constant multiplier as a full one and
+stops at the gate bound", #4484, and two that need unconstrained terms
+eliminated), 7 run out of memory in the reader ("Reading a bit-vector circuit
+keeps every node's variable list: 4 GB for an 8 KB file", #4485), 1 nests
+`let`s too deep ("The reader refuses let chains nested deeper than 1 200",
+#4490) and 13 are the search on large circuits. Our peak is 13.6 GB (wide
+vectors, killed), z3's 639 MiB.
+
 ## 2. What won SMT-COMP 2024-2026
 
 The counts are from the competition's raw result files
@@ -608,7 +629,7 @@ on it.
 | incremental scripts | yes | yes | Yices2, SMTInterpol | no | "The solver answers a script with several check-sat (incremental SMT-LIB)" (#3902) |
 | EUF | yes | yes | Yices2, OpenSMT | no | proof-producing union-find, small proofs (Flatt et al., FMCAD 2022), "The solver reads and answers uninterpreted functions (EUF) by an e-graph" (#3895) |
 | arrays | yes | yes | SMTInterpol, Bitwuzla | no | weak equivalence (Christ and Hoenicke, FroCoS 2015), "The solver decides arrays (select, store) by read-over-write and extensionality lemmas" (#3897) |
-| bit-vectors | yes | yes | Bitwuzla | no | bit-blasting with abstraction of multiplication (CAV 2024), propagation-based local search, int-blasting, "The solver decides bit-vectors (QF_BV) by bit-blasting" (#3898) |
+| bit-vectors | yes | yes | Bitwuzla | 191/285 (z3 225, 60 s, 2026-12) | bit-blasting with abstraction of multiplication (CAV 2024), propagation-based local search, int-blasting, "The solver decides bit-vectors (QF_BV) by bit-blasting" (#3898) |
 | NRA, NIA | nlsat, nla | coverings | Z3-GEX, Z3++ | abstraction only | §3.7, "The solver decides non-linear arithmetic completely (QF_NIA, QF_NRA)" (#3899) |
 | quantifiers | E-matching, MBQI | + CEGQI, enumeration | YicesQS | no | "The solver reads quantified queries and answers them by instantiation" (#3903) |
 | strings, datatypes, FP | yes | yes | Z3-Noodler, Bitwuzla | no | "Strings, datatypes and floating point in the solver" (#3904) |

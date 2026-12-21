@@ -1,0 +1,10 @@
+#x4 times #x4 wraps to zero: proved 0
+bvmul commutes: proved 1
+bvmul of three: proved 1
+times three is a sum: proved 1
+times all ones is the negation: proved 1
+a product that wraps: refuted 2
+no odd square of an even: proved 0
+a square root of nine: refuted 3
+bvmul of one operand: malformed (bvmul of 1 operands: (bvmul x), in assertion 1) 0
+widths 4 and 3: malformed (bit-vectors of widths 4 and 3: (bvmul x #b101), in assertion 1) 0

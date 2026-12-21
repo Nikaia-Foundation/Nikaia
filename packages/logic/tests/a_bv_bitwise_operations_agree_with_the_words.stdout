@@ -1,0 +1,11 @@
+De Morgan for bvand: proved 1
+bvxor by and and or: proved 1
+bvnand: proved 1
+bvnor: proved 1
+bvxnor: proved 1
+bvxor of three: proved 1
+a constant bit folded: proved 0
+y from bvxor: refuted 2
+bvand of three: refuted 3
+bvnand of three: malformed (bvnand of 3 operands: (bvnand x y x), in assertion 1) 0
+widths 4 and 3: malformed (bit-vectors of widths 4 and 3: (bvand x #b101), in assertion 1) 0
