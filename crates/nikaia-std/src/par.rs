@@ -16,10 +16,11 @@
 //! `filter` too. That is the special case paying: a `map` or a `filter` over
 //! the list allocates nothing it would not have.
 
+use crate::rt::sync::Mutex;
 use rayon::prelude::*;
 use std::cell::Cell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering as Atomic};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::task::gate::Admitting;
@@ -419,7 +420,7 @@ struct WokenSlots {
     parent: Mutex<Option<std::task::Waker>>,
 }
 
-fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn held<T>(mutex: &Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 

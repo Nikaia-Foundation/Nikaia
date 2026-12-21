@@ -21,10 +21,11 @@
 //! called from a worker would be a `std` bug, and it says so rather than
 //! deadlocking.
 
+use crate::rt::sync::Mutex;
 use std::io;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
 
 /// What a worker may be asked to do.
 ///

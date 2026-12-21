@@ -12,10 +12,11 @@
 //!   `nikaia-tasks-PID.txt` in the temporary directory, and one line on
 //!   standard error naming it (D5). The program keeps running.
 
+use crate::rt::sync::Mutex;
 use std::cell::RefCell;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use quit_signal::Slot;

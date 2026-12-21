@@ -879,16 +879,16 @@ struct Fd {
     holder: usize,
 }
 
-static FD: std::sync::Mutex<Fd> = std::sync::Mutex::new(Fd {
+static FD: crate::rt::sync::Mutex<Fd> = crate::rt::sync::Mutex::new(Fd {
     file: None,
     holder: 0,
 });
 
 /// Rung when a unit that wrote through lets the descriptor go.
-static FD_FREE: std::sync::Condvar = std::sync::Condvar::new();
+static FD_FREE: crate::rt::sync::Condvar = crate::rt::sync::Condvar::new();
 
 /// The descriptor, for the buffer `id`, once no other unit writes through.
-fn fd(id: usize) -> std::sync::MutexGuard<'static, Fd> {
+fn fd(id: usize) -> crate::rt::sync::MutexGuard<'static, Fd> {
     let mut fd = FD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     while fd.holder != 0 && fd.holder != id {
         fd = FD_FREE
@@ -1564,7 +1564,7 @@ pub(crate) fn out_thread_ended() {
 }
 
 /// A failure of a thread that ended, thrown at the program's end (D6).
-static ENDED: std::sync::Mutex<Option<std::io::Error>> = std::sync::Mutex::new(None);
+static ENDED: crate::rt::sync::Mutex<Option<std::io::Error>> = crate::rt::sync::Mutex::new(None);
 
 /// **`io::stdout().flush()`** (D2): the calling thread's buffer, written now;
 /// a failure kept from a point is thrown first. The platform write under the
@@ -2304,7 +2304,7 @@ impl<E: StepFails + From<LineTooLong>> ByteLines<E> {
 /// brought and what has not been handed out yet. [`lines`], [`read_line`],
 /// [`read_exact`] and [`byte_lines`] all take from it, which is what lets
 /// them be mixed (#1347).
-static HELD: std::sync::Mutex<Held> = std::sync::Mutex::new(Held {
+static HELD: crate::rt::sync::Mutex<Held> = crate::rt::sync::Mutex::new(Held {
     buffer: None,
     filled: 0,
     at: 0,

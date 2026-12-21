@@ -31,10 +31,11 @@
 //! nudges only where the time has come or the count has moved; what wakes
 //! the task otherwise is a waker it stored, through `schedule`.
 
+use crate::rt::sync::Mutex;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 use super::{InATask, InFlight, PoolCrash, SITE, panicked_at};
@@ -91,7 +92,7 @@ fn counted() -> bool {
     *COUNTED.get_or_init(|| std::env::var_os("NIKAIA_COUNT_MOVED_RUNS").is_some())
 }
 
-fn locked<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn locked<T>(held: &Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|e| e.into_inner())
 }
 

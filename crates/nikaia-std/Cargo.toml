@@ -93,6 +93,9 @@ moved-task = { path = "../unsafe/moved-task" }
 # A thread's task queue lent to a stand-in while the thread is blocked in a
 # call (ADR-blocking-calls-v1 D1, #4402).
 stand-in = { path = "../unsafe/stand-in" }
+# The runtime's locks under `cfg(kani)`: a value behind a flag, never waited
+# on, since no second thread runs (ADR-proof-kani-v1 D4 amendment 10, #4558).
+single-lock = { path = "../unsafe/single-lock" }
 # Which bytes of a block belong to a set, at the build's vector width
 # (ADR-375 D1): `bytes::ByteSet`'s searches.
 byte-blocks = { path = "../unsafe/byte-blocks" }

@@ -14,10 +14,11 @@
 //! and takes them again before it goes on (D38).
 
 use crate::rt::Moment;
+use crate::rt::sync::Mutex;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{Admission, Decision, Load};
@@ -516,7 +517,7 @@ impl Gate {
 /// The state of one gate, held while its room is checked.
 enum Held<'a> {
     Plain(std::cell::RefMut<'a, GateState>),
-    Sent(std::sync::MutexGuard<'a, GateState>),
+    Sent(crate::rt::sync::MutexGuard<'a, GateState>),
 }
 
 impl Held<'_> {
@@ -1568,6 +1569,6 @@ pub(crate) fn memory_reported() -> i64 {
         .map_or(0, |kib| kib.saturating_mul(1024))
 }
 
-fn held<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn held<T>(mutex: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }

@@ -60,6 +60,7 @@ pub mod exit;
 pub mod hosted;
 pub mod library;
 pub mod pool;
+pub(crate) mod sync;
 pub mod timer;
 pub mod worker;
 
@@ -99,8 +100,9 @@ fn readiness_drain(deadline: std::time::Duration) -> usize {
     }
 }
 
+use crate::rt::sync::{Condvar, Mutex};
 use std::path::Path;
-use std::sync::{Condvar, Mutex, OnceLock};
+use std::sync::OnceLock;
 
 /// Whether the program's own code may run concurrently
 /// ([ADR-037](../../../../docs/specification/adr/adr-037.md) D2), as the
@@ -980,7 +982,7 @@ impl Runtime {
     #[cfg(all(target_os = "linux", feature = "async-io"))]
     fn with_held<T>(
         &self,
-        mut held: std::sync::MutexGuard<'_, uring::Ring>,
+        mut held: crate::rt::sync::MutexGuard<'_, uring::Ring>,
         f: impl FnOnce(&mut uring::Ring) -> T,
     ) -> T {
         let before = held.answered();

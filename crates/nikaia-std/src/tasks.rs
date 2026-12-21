@@ -121,14 +121,14 @@ impl<T> std::fmt::Debug for TaskHandle<T> {
 /// had been cancelled.
 struct Cancelled {
     asked: std::sync::atomic::AtomicBool,
-    waking: std::sync::Mutex<Option<std::task::Waker>>,
+    waking: crate::rt::sync::Mutex<Option<std::task::Waker>>,
 }
 
 impl Cancelled {
     fn nobody_asked() -> crate::rt::exec::Uncounted<std::sync::Arc<Cancelled>> {
         crate::rt::exec::Uncounted::new(std::sync::Arc::new(Cancelled {
             asked: std::sync::atomic::AtomicBool::new(false),
-            waking: std::sync::Mutex::new(None),
+            waking: crate::rt::sync::Mutex::new(None),
         }))
     }
 }
@@ -726,7 +726,7 @@ impl<T> TaskHandle<T> {
 /// plain `join`, `detach()` or a drop of the handle has the fallback run in
 /// the task ([`Hold::fall_back`]). The first word counts.
 #[derive(Clone, Default)]
-pub struct Hold(std::sync::Arc<std::sync::Mutex<HoldState>>);
+pub struct Hold(std::sync::Arc<crate::rt::sync::Mutex<HoldState>>);
 
 #[derive(Default)]
 struct HoldState {
@@ -1253,7 +1253,7 @@ type Crosser = fn(
 
 /// The program's own error types that can cross threads: `main` registers
 /// each before its first statement ([`Cross`]).
-static CROSSING: std::sync::Mutex<Vec<Crosser>> = std::sync::Mutex::new(Vec::new());
+static CROSSING: crate::rt::sync::Mutex<Vec<Crosser>> = crate::rt::sync::Mutex::new(Vec::new());
 
 /// **`std`'s own error types a program throws**, which cross threads as
 /// themselves as the program's own do (ADR-346 D5, #3480): `main` registers
@@ -1585,7 +1585,7 @@ struct WatchState {
 /// **Whether anybody waits for a failing task** (ADR-346 D6): disarmed by
 /// `join` and `cancel`; dropped armed, the task is detached, and an error it
 /// had or will have goes to [`DETACHED`].
-pub(crate) struct Watch(std::sync::Arc<std::sync::Mutex<WatchState>>);
+pub(crate) struct Watch(std::sync::Arc<crate::rt::sync::Mutex<WatchState>>);
 
 impl Watch {
     fn armed() -> Watch {
@@ -1597,7 +1597,7 @@ impl Watch {
         Told(self.0.clone())
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, WatchState> {
+    fn lock(&self) -> crate::rt::sync::MutexGuard<'_, WatchState> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -1607,7 +1607,7 @@ impl Watch {
 }
 
 /// The body's side of a [`Watch`].
-pub(crate) struct Told(std::sync::Arc<std::sync::Mutex<WatchState>>);
+pub(crate) struct Told(std::sync::Arc<crate::rt::sync::Mutex<WatchState>>);
 
 impl Told {
     /// The body ended with an error.
@@ -1635,7 +1635,7 @@ impl Drop for Watch {
 }
 
 /// The errors of detached tasks, in the order they arrived.
-static DETACHED: std::sync::Mutex<Vec<Report>> = std::sync::Mutex::new(Vec::new());
+static DETACHED: crate::rt::sync::Mutex<Vec<Report>> = crate::rt::sync::Mutex::new(Vec::new());
 
 fn detached_failed(report: Report) {
     DETACHED
@@ -2829,7 +2829,7 @@ pub(crate) fn in_flight() -> usize {
 /// body runs where it is started: a job queued there would sit in that
 /// thread's own deque while the thread waits for it.
 pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> OnPool<T> {
-    let landing = std::sync::Arc::new(std::sync::Mutex::new(Landing {
+    let landing = std::sync::Arc::new(crate::rt::sync::Mutex::new(Landing {
         value: None,
         waker: None,
     }));
@@ -2905,7 +2905,7 @@ struct Landing<T> {
 
 /// The value of a task of [`on_pool`], once it has ended.
 pub struct OnPool<T> {
-    landing: std::sync::Arc<std::sync::Mutex<Landing<T>>>,
+    landing: std::sync::Arc<crate::rt::sync::Mutex<Landing<T>>>,
 }
 
 impl<T> std::future::Future for OnPool<T> {
@@ -2947,12 +2947,12 @@ impl<T> std::future::Future for OnPool<T> {
 /// borrowed value is gone while the task still reads it.
 pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLent<T> {
     let lent = std::sync::Arc::new(Lent {
-        landing: std::sync::Mutex::new(LentLanding {
+        landing: crate::rt::sync::Mutex::new(LentLanding {
             value: None,
             waker: None,
             done: false,
         }),
-        ended: std::sync::Condvar::new(),
+        ended: crate::rt::sync::Condvar::new(),
     });
     if rayon::current_thread_index().is_some() || one_user_thread() {
         let value = in_place(body);
@@ -2994,8 +2994,8 @@ struct LentLanding<T> {
 
 /// A task of [`on_pool_lent`]'s landing and the signal of its end.
 struct Lent<T> {
-    landing: std::sync::Mutex<LentLanding<T>>,
-    ended: std::sync::Condvar,
+    landing: crate::rt::sync::Mutex<LentLanding<T>>,
+    ended: crate::rt::sync::Condvar,
 }
 
 /// The value of a task of [`on_pool_lent`], once it has ended.
@@ -3046,7 +3046,7 @@ impl<T> Drop for OnPoolLent<T> {
 }
 
 /// A scope's lock: a task that panicked holding it changed nothing it guards.
-fn locked<T>(held: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn locked<T>(held: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 

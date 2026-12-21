@@ -795,7 +795,7 @@ struct FatalProbe {
 /// The program's own fatal types, and its error sums with a fatal member, for
 /// the opaque channel, which cannot ask a trait: `main` registers each before
 /// its first statement.
-static FATAL: std::sync::Mutex<Vec<FatalProbe>> = std::sync::Mutex::new(Vec::new());
+static FATAL: crate::rt::sync::Mutex<Vec<FatalProbe>> = crate::rt::sync::Mutex::new(Vec::new());
 
 /// **Register a program's fatal type** (ADR-345 D1) so that a box holding it
 /// is known to be fatal. A sum that holds an `Exit` is registered too, so that
