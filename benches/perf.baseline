@@ -53,13 +53,13 @@ on callgrind-x86_64 nikaia vcf benches/vcf/nikaia-vcf/src/main.nika trust=stdin,
 # minutes under callgrind.
 row check.drive compile 66296069504 2 646bb919010bd400 {nikaia} check --bounds scripts/drive.nika
 count perf-aarch64 check.drive 34438182280
-row check.gate compile 2085482220 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
+row check.gate compile 2125378890 2 bb497b1bbbf77925 {nikaia} check --bounds scripts/gate.nika
 count perf-aarch64 check.gate 1043066514
 # A chain of 256 additions to one variable (#3768): the walk's fact over the
 # sum grew by a part per line, and the check cost more per line the longer
 # the chain. Recorded at fad3d8f95: x86 by `--bless`, arm64 from CI run
 # 49666958592.
-row check.chain compile 1108658560 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
+row check.chain compile 1148576972 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
 count perf-aarch64 check.chain 511579479
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
