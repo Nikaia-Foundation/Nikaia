@@ -99,6 +99,40 @@ pub fn sv_xor_holds(
 	return parity == odd
 }
 
+/// Whether the polynomial `p` over 0/1 atoms is 0 modulo `m` under `a`, `m`
+/// 0 for exactly 0 (ADR-solver-proof-rules-v1 D4); a monomial is 1 where all
+/// its atoms hold. An atom outside `atoms` makes it hold nowhere.
+pub fn sv_poly_holds(
+	atoms: ref Vec[SvAtom],
+	p: ref SvPoly,
+	m: ref bigint::BigInt,
+	a: ref Vec[bigint::BigInt],
+) -> bool sync {
+	let mut sum = bigint::BigInt::of(0)
+	let mut i = 0
+	while i < p.monos.len() && i < p.coefs.len() {
+		let mut one = true
+		for v in p.monos[i] {
+			let at = v as i64
+			if at >= atoms.len() {
+				return false
+			}
+			if !sv_atom_holds(atoms[at], a) {
+				one = false
+			}
+		}
+		if one {
+			sum = sum.add(p.coefs[i].clone())
+		}
+		i += 1
+	}
+	if m.sign() == 0 {
+		return sum.sign() == 0
+	}
+	let r = sum.rem(m) ?? return false
+	return r.sign() == 0
+}
+
 /// Whether the entry `e` holds under `a`; a deleted entry says nothing and
 /// holds everywhere.
 pub fn sv_entry_holds(
@@ -110,6 +144,7 @@ pub fn sv_entry_holds(
 		SvEntry::Clause(lits) => sv_clause_holds(atoms, lits, a),
 		SvEntry::Bound(b) => sv_bound_holds(b, a),
 		SvEntry::Xor(vars, odd) => sv_xor_holds(atoms, vars, odd, a),
+		SvEntry::Poly(p, m) => sv_poly_holds(atoms, p, m, a),
 		SvEntry::Gone => true,
 	}
 }
