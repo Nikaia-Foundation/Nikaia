@@ -1,0 +1,113 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/wasm/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    crates/nikaia-compiler/src/ledger.nika:769  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:782  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:795  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:807  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:826  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:863  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:934  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:954  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:983  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:995  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1053  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1068  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1093  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1159  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1236  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1242  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1242  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1242  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1249  NK1261  `ref` is redundant here: a field written `ref String?` says what `String?` already says.
+    crates/nikaia-compiler/src/ledger.nika:1363  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1496  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1513  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1552  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1563  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1599  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1628  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1634  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1634  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1643  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1653  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1658  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1695  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1695  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1818  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1836  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1866  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1885  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1899  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1904  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1904  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1924  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1975  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1975  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1992  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1992  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2006  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2030  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2042  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2053  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/project_drive.nika NK1350: 6, the census says 3
+    crates/nikaia-compiler/src/project_drive.nika:542  NK1350  `triple` is only lent to this call: `.clone()` copies it only to lend the copy.
+    crates/nikaia-compiler/src/project_drive.nika:973  NK1350  This `.clone()` is the last use of `shown`: it copies `shown` only to drop it.
+    crates/nikaia-compiler/src/project_drive.nika:1039  NK1350  `messages` is only lent to this call: `.clone()` copies it only to lend the copy.
+    crates/nikaia-compiler/src/project_drive.nika:1689  NK1350  This `.clone()` is the last use of `dir`: it copies `dir` only to drop it.
+    crates/nikaia-compiler/src/project_drive.nika:1773  NK1350  This `.clone()` is the last use of `shown`: it copies `shown` only to drop it.
+    crates/nikaia-compiler/src/project_drive.nika:1776  NK1350  This `.clone()` is the last use of `shown`: it copies `shown` only to drop it.
+  crates/nikaia-compiler/src/render.nika NK1350: 2, the census says 1
+    crates/nikaia-compiler/src/render.nika:356  NK1350  This `.clone()` is the last use of `callee`: it copies `callee` only to drop it.
+    crates/nikaia-compiler/src/render.nika:390  NK1350  This `.clone()` is the last use of `callee`: it copies `callee` only to drop it.
+fix each new warning; never add it to the census
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+fcb0ca8a6 test: a WebAssembly library reads and writes files over the browser's OPFS in headless Chromium
+33c1ac0b0 test: the VCF checker of the web-library guide counts a dropped file in headless Chromium
+54c588ec2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+356a16a2d sync per target: pauses-on narrows sync = true, NK2202 names the target (ADR-blocking-calls-v1 D4-D6)
+d8df800a1 ADR-blocking-calls-v1 D1: a waited group's members are part of the lent queue
+85b79d279 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+62571ef34 ledgers: regenerate for the tree under test
+fa0a0ef0e lowered.rs: index the cexport_wasm_js modules lower-std writes (CxWasmJs was not in scope)
+e50df9a2a Merge remote-tracking branch 'origin/develop' into develop
+b9633fc82 tests/specification: regenerate EXPECTED.txt for the thread_bound block of 30-nikaia-tooling.md
+f0bbcccdf ledgers: regenerate for the tree under test
+be8bc5bd1 A blocking call lends the thread's task queue to a stand-in (ADR-blocking-calls-v1 D1)
+324b66193 ADR-blocking-calls-v1: a blocking call stays direct, a stand-in thread runs the rest
+132f88dad Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0a4058de4 WebAssembly: a library prints to the console through env.nikaia_write
+88f3deb05 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+14aedafc4 tests: the wasm entry-point test asks is_empty(), not len() on text (NK1383)
+069354cbc tests: the tampered-step test changes the first l0 step whatever its id, which shifts each time std changes
+3cb39fa25 std::net names the platform's Instant (crate::time::Instant), so a wasm32-unknown library builds again
+0cb8f6ce4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+4b9dd1082 ledgers: regenerate for the tree under test
+82c2ca350 wasm: a library reads and writes whole files through the host's OPFS (fs::read, read_to_string, write)
+b4cdf9c17 WebAssembly: a pausing entry point hands back a String, bytes or a list, allocated by the module and freed in done
+949079a17 WebAssembly: a pausing entry point is a Promise, its executor driven from the host's event loop
+f383f2ee6 std.contracts: entries for time.nika's HostInstant and host_span/host_since_epoch (#4291)
+d12b14112 ledgers: regenerate for the tree under test
+3e6dc51a2 wasm: a library reads the clock from the host (env.nikaia_monotonic, env.nikaia_wall)
+6512f3954 ledgers: regenerate for the tree under test
+24bc07d77 On wasm32-unknown a keyed map hashes with keys drawn from the host once per instance
+ad1bcb652 A WebAssembly library takes its random bytes from the host: env.nikaia_random, supplied by the .js
+0c1d15a4c nikaia bind js writes the WebAssembly library's .js and .d.ts
+fec1b9234 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+95222e154 A WebAssembly library's .js passes a JavaScript function where an entry point takes a callback
+b0d8b618e A guide page builds a WebAssembly library that checks a file a web page feeds it in chunks
+2e5e8e978 A WebAssembly line checker reads a file fed in chunks from JavaScript and counts what the native build counts
+717beee94 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c3dfc4377 A WebAssembly module is built under its project's tag in the shared directory
+ba4800348 ledgers: regenerate for the tree under test
+e4032d51a A WebAssembly library comes with <package>.js and <package>.d.ts
+
+Briefs and reports of this batch (docs/briefs/wasm/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/wasm/issue-4461.md
+/home/user/Nikaia/docs/briefs/wasm/issue-4461.md.report.md
