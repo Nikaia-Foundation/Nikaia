@@ -1000,6 +1000,10 @@ impl SvSat {
 
 	/// Switches to the other mode, at level zero: the round's search ticks
 	/// are those of the first focused mode times the square of the round.
+	/// Chosen by measurement (#4470, `docs/solver-research.md`): on the 128
+	/// files of the SAT Competition 2025 sample, 60 s, the square solved 24,
+	/// kissat 4.0.5's `update_mode_limit` 22, a constant length 19 and one
+	/// linear in the round 15, all with no wrong answer.
 	/// The stable mode starts from the saved phases as its targets.
 	fn switch_mode(ref mut self) {
 		let ticks = self.stats.propagations

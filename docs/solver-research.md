@@ -697,6 +697,29 @@ too, the latter still at 150 s. Neither the glue restarts nor the target
 phases are the cause: the file's answer hangs on which path the search
 happens to take.
 
+**The length of the later modes (#4470).** Measured 2026-12-21 on
+eacf3a6f9's search, the same 128 files, 60 s, three at once, one run per
+variant, one variant after the other; only `switch_mode` (and for kissat's
+growth `mode_due`) differs. `T` is the search ticks of the first focused
+mode, `n` the round, `(switches + 1) / 2`. kissat's growth is 4.0.5's
+`update_mode_limit` (`src/mode.c`): a stable mode gets the ticks the focused
+mode before it took, the focused mode of round `n` gets
+`modeint * n * log10(n + 9)^4` conflicts (the variant took our
+`mode_init`, 1000, for `modeint`). No wrong answer in any run.
+
+| growth of the next mode | solved | wrong | PAR-2 | peak MiB (median) |
+| :--- | ---: | ---: | ---: | ---: |
+| constant, `T` | 19 | 0 | 104.4 s | 2102 (442) |
+| linear, `T * n` | 15 | 0 | 107.5 s | 2042 (450) |
+| kissat 4.0.5 | 22 | 0 | 102.3 s | 2115 (475) |
+| square, `T * n^2` (kept) | **24** | 0 | 100.7 s | 1938 (479) |
+
+The square, the builder's choice under #4434, stays: it solves the most,
+with the lowest PAR-2. The same code solved 25 at eacf3a6f9 in the row
+above and 23 (PAR-2 101.3 s, 0 wrong) on a second run at 589436b81: one or
+two files end near the limit and go either way between runs, so a gap of
+one or two solved files between variants is within the noise.
+
 **Recursive minimisation of learned clauses (#4436).** Measured
 2026-12-21, ours only, the same 128 files, limit and three at once:
 8183e862 ("logic: the SAT search minimises learned clauses recursively"),
