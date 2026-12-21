@@ -1,0 +1,2 @@
+/home/user/nikaia/docs/briefs/sat-core/issue-4480.md
+/home/user/nikaia/docs/briefs/sat-core/issue-4482.md
