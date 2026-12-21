@@ -527,7 +527,7 @@ impl SvSimplex {
         let round = self.mark_round;
         let mut i: i64 = 0;
         while ((i) as usize) < (*(&self.col_rows[(v) as usize])).len() {
-            let r = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (v) as usize) }[(i) as usize]);
+            let r = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.col_rows, (v) as usize), (i) as usize) };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             let a = if *(&self.row_mark[nikaia_std::index::at(r)]) == round { 0 } else { sv_row_coef((&self.rows[nikaia_std::index::at(r)]), col) };
             if a != 0 {
@@ -703,16 +703,16 @@ impl SvSimplex {
         let mut left_end: Vec<i64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of((*unsafe { nikaia_std::proven::read(&self.col_rows, (j) as usize) }).len() as i64), nikaia_std::block::place::Block);
         let mut k: i64 = 0;
         while ((k) as usize) < (*unsafe { nikaia_std::proven::read(&self.col_rows, (j) as usize) }).len() {
-            let t = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (j) as usize) }[(k) as usize]);
+            let t = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.col_rows, (j) as usize), (k) as usize) };
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if t != r && *(&self.row_mark[nikaia_std::index::at(t)]) != round && sv_row_coef((&self.rows[nikaia_std::index::at(t)]), col) != 0 {
                 { let __nikaia_stored = round; (self.row_mark)[nikaia_std::index::at(t)] = __nikaia_stored; }
                 let spare = nikaia_std::index::or(self.spare.pop(), || sv_row_constant(0).into());
                 let row = sv_row_eliminate_into(spare, (&self.rows[nikaia_std::index::at(t)]), unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }, col, exact, &mut came, &mut left);
                 made.push_in(match row { Some(__nikaia_value) => __nikaia_value, None => return false }, nikaia_std::block::place::Block);
-                changed.push_in(t, nikaia_std::block::place::Block);
-                came_end.push_in(came.len() as i64, nikaia_std::block::place::Block);
-                left_end.push_in(left.len() as i64, nikaia_std::block::place::Block);
+                { let __nikaia_pushed = t; unsafe { nikaia_std::proven::push(&mut changed, __nikaia_pushed) } };
+                { let __nikaia_pushed = came.len() as i64; unsafe { nikaia_std::proven::push(&mut came_end, __nikaia_pushed) } };
+                { let __nikaia_pushed = left.len() as i64; unsafe { nikaia_std::proven::push(&mut left_end, __nikaia_pushed) } };
             }
         }
         if turn { { let __nikaia_stored = match sv_row_scale(unsafe { nikaia_std::proven::read(&self.rows, (r) as usize) }, -1) { Some(__nikaia_value) => __nikaia_value, None => return false }; unsafe { nikaia_std::proven::write(&mut self.rows, (r) as usize, __nikaia_stored) }; } }
@@ -786,7 +786,7 @@ impl SvSimplex {
         let mut kept: Vec<i64> = vec![];
         let mut i: i64 = 0;
         while ((i) as usize) < (*(&self.col_rows[nikaia_std::index::at(c)])).len() {
-            let t = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (c) as usize) }[(i) as usize]);
+            let t = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.col_rows, (c) as usize), (i) as usize) };
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             if *(&self.row_mark[nikaia_std::index::at(t)]) != round && sv_row_coef((&self.rows[nikaia_std::index::at(t)]), col) != 0 {
                 { let __nikaia_stored = round; (self.row_mark)[nikaia_std::index::at(t)] = __nikaia_stored; }
@@ -1025,7 +1025,7 @@ impl SvSimplex {
     pub(crate) fn take_atoms(&mut self, v: i64, call: i64, out: &mut Vec<u32>) {
         let mut k: i64 = 0;
         while ((k) as usize) < (*(&self.var_atoms[nikaia_std::index::at(v)])).len() {
-            let a = *(&unsafe { nikaia_std::proven::read(&self.var_atoms, (v) as usize) }[(k) as usize]);
+            let a = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.var_atoms, (v) as usize), (k) as usize) };
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if *(&self.atom_at[nikaia_std::index::at(a as i64)]) != call {
                 { let __nikaia_stored = call; unsafe { nikaia_std::proven::write(&mut self.atom_at, (a as i64) as usize, __nikaia_stored) }; }
@@ -1641,7 +1641,7 @@ impl SvTh for SvSimplex {
                 let col = nikaia_std::index::or(u32::try_from(v).ok(), || 0u32);
                 let mut k: i64 = 0;
                 while ((k) as usize) < (*(&self.col_rows[nikaia_std::index::at(v)])).len() {
-                    let r = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (v) as usize) }[(k) as usize]);
+                    let r = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.col_rows, (v) as usize), (k) as usize) };
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                     if *(&self.exam_at[nikaia_std::index::at(r)]) != call && sv_row_coef((&self.rows[nikaia_std::index::at(r)]), col) != 0 {
                         { let __nikaia_stored = call; (self.exam_at)[nikaia_std::index::at(r)] = __nikaia_stored; }
@@ -1848,7 +1848,7 @@ impl SvSimplex {
             let col = nikaia_std::index::or(u32::try_from(v).ok(), || 0u32);
             let mut i: i64 = 0;
             while ((i) as usize) < (*(&self.col_rows[nikaia_std::index::at(v)])).len() {
-                let t = *(&unsafe { nikaia_std::proven::read(&self.col_rows, (v) as usize) }[(i) as usize]);
+                let t = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.col_rows, (v) as usize), (i) as usize) };
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 if !*(&self.gcd_row_in[nikaia_std::index::at(t)]) && sv_row_coef((&self.rows[nikaia_std::index::at(t)]), col) != 0 { self.gcd_row(t); }
             }

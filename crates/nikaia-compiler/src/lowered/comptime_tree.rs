@@ -385,7 +385,7 @@ pub fn comptime_reach_kept(pieces: &[Vec<ComptimePiece>]) -> Vec<Vec<bool>> {
         for at in 0..pieces.len() as i64 {
             for piece_at in 0..(*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).len() as i64 {
                 if *(&unsafe { nikaia_std::proven::read(&kept, (at) as usize) }[(piece_at) as usize]) { continue; }
-                let piece = (&unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }[(piece_at) as usize]);
+                let piece = unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&pieces, (at) as usize), (piece_at) as usize) };
                 let reaches = match piece.owner.is_empty() {
                     false => reached.contains(nikaia_std::index::as_text(&piece.owner)) || !declared.contains(nikaia_std::index::as_text(&piece.owner)),
                     true => piece.names.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match piece.names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { reached.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }),

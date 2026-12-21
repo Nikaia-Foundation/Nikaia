@@ -284,7 +284,7 @@ impl SvSat {
             let m = (*(&self.binaries[nikaia_std::index::at(fl)])).len() as i64;
             let mut b: i64 = 0;
             while b < m {
-                let w = *(&unsafe { nikaia_std::proven::read(&self.binaries, (fl) as usize) }[(b) as usize]);
+                let w = *unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&self.binaries, (fl) as usize), (b) as usize) };
                 b = unsafe { nikaia_std::proven::add::<i64>(b, 1) };
                 let other = self.lit_value(w.blocker);
                 if other > 0 { continue; }

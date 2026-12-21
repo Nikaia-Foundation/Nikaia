@@ -68,7 +68,7 @@ pub(crate) fn sv_hnf_least(h: &[Vec<i64>], k: i64, p: i64) -> i64 {
     let mut least: i64 = 0;
     let mut j = p;
     while j < (*unsafe { nikaia_std::proven::read(&h, (k) as usize) }).len() as i64 {
-        let a = nikaia_std::index::or((*(&unsafe { nikaia_std::proven::read(&h, (k) as usize) }[nikaia_std::index::at(j)])).checked_abs(), || i64::MAX.into());
+        let a = nikaia_std::index::or((*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&h, (k) as usize), (j) as usize) }).checked_abs(), || i64::MAX.into());
         if a != 0 && (best < 0 || a < least) {
             best = j;
             least = a;

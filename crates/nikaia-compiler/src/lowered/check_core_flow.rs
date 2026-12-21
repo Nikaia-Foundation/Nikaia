@@ -436,8 +436,8 @@ pub(crate) fn check_core_flow_guard<H: CheckHost>(state: &mut CheckState, world:
     if last >= 0 {
         for at in 0..saved.len() as i64 {
             if at < (*(&state.scope[nikaia_std::index::at(last)])).len() as i64 && nikaia_std::list::contains(&boxed, &unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.name) {
-                (*unsafe { nikaia_std::proven::slot(&mut state.scope, (last) as usize) })[nikaia_std::index::at(at)].ty = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.ty.clone();
-                (*unsafe { nikaia_std::proven::slot(&mut state.scope, (last) as usize) })[nikaia_std::index::at(at)].lent = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.lent;
+                (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (last) as usize)), (at) as usize) }).ty = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.ty.clone();
+                (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (last) as usize)), (at) as usize) }).lent = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.lent;
             }
         }
     }
