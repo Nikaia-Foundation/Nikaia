@@ -1,0 +1,10 @@
+Result: partial
+Files: crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_ask.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_check.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_encode.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_pb.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_proof.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_sat.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_smt.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_strategy.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_trim.rs docs/specification/adr/adr-270.md packages/logic/nikaia.contracts packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/nikaia.proofs packages/logic/src/sv_ask.nika packages/logic/src/sv_check.nika packages/logic/src/sv_encode.nika packages/logic/src/sv_pb.nika packages/logic/src/sv_proof.nika packages/logic/src/sv_simplex.nika packages/logic/src/sv_smt.nika packages/logic/src/sv_strategy.nika packages/logic/src/sv_theory.nika packages/logic/src/sv_trim.nika packages/logic/tests/pseudo_boolean_cuts_through_clauses.nika packages/logic/tests/pseudo_boolean_cuts_through_clauses.stdout 
+Commit: logic: pseudo-Boolean cuts go on through a clause's reason as a checked bound (ClauseBound), cuts picked only where no row mixes signs
+Body: ClauseBound(entry, literals, guards, multipliers) in SvStep, logged as b..., replayed by sv_check (ADR-270 rule 6); pb=through uses it in pb_learn at a clause reason. The pick sets pb=cuts only where no pseudo-Boolean row has coefficients of both signs (SUMINEQ keeps the cover clauses and the partial checks). r2's capped root LP check is dropped: it recovered no SUMINEQ file at any pivot cap. Most other hunks in sv_*.nika are nikaia fmt reflow.
+Part: #4075
+Reviewed: 4c3b429414d85124695233f54bcb5aeeb35878f3c7ce7fcc2c83eedaae480d59
+Pushed: local 9cad8722be0fbf17cdf1730c2a07791b71812027
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhfDULz92b3pCHuS9ox
