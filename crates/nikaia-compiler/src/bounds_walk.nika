@@ -5523,6 +5523,57 @@ fn bounding_forget_element(
 		}
 	}
 	facts.facts = kept
+	bounding_inner_floors(walk, facts, place, renamed)
+}
+
+/// **A length an inner list only grows by is at least what it was**
+/// (#4498, as ADR-prover-found-facts-v1 D16 keeps a length a callee only
+/// grows): past a change to `place` marked `list|+|` (`xs[k].push(v)`, the
+/// index not known to differ), each inner length `xs[f].len()` a fact read,
+/// now read of its old value `old` (`renamed`, `bounding_unnamed_old`), is
+/// at least `old`, so `i < old` gives `i < xs[f].len()` again. A length no
+/// fact read has nothing to keep.
+fn bounding_inner_floors(
+	mut walk: BoundsWalk,
+	mut facts: BoundsFacts,
+	place: String,
+	renamed: ref collections::BTreeMap[String, i64],
+) {
+	let list = place.strip_suffix("|+|") ?? return
+	if list.contains("|") {
+		return
+	}
+	for (v, old) in renamed {
+		let inner = v.strip_prefix(f"{list}[")?.strip_suffix("].len()") ?? ""
+		if inner.is_empty() || inner.contains("[") || inner.contains("]") {
+			continue
+		}
+		let now = walk.arena.var(v)
+		let floor = walk.arena.ge(now, old)
+		bounding_push(walk, facts, floor)
+	}
+}
+
+/// **The place a method that only adds to an inner list changes**
+/// (#4498): `list|+|` for `xs[k].push(v)`, `xs` a path of fields and the
+/// method `std`'s (`only_adds`), so every inner length is kept as a lower
+/// bound (`bounding_inner_floors`). Null for any other receiver or method.
+fn bounding_grown_inner(
+	receiver: ref Expr,
+	method: String,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	if !only_adds(method) || context.around.changing_receivers.contains(method) {
+		return null
+	}
+	return match receiver {
+		Expr::Index { base, .. } => {
+			let list = path_of(base, words) ?? return null
+			f"{list}|+|"
+		},
+		else => null,
+	}
 }
 
 /// Whether `fact` reads a path a write to `place` may change
@@ -5568,6 +5619,12 @@ fn bounding_element_hit(v: ref String, place: ref String, keep_own: bool) -> boo
 			return false
 		}
 		return bounding_element_hit(v, f"{list}||{rest}", keep_own)
+	}
+	// **An inner list that only grows** (`xs[k].push(v)`, #4498): any
+	// element may be it, and each is hit as by a write at an unknown index;
+	// `bounding_forget_element` keeps each inner length as a lower bound.
+	if at == "+" {
+		return bounding_element_hit(v, f"{list}||{rest}", false)
 	}
 	// Every element read by its index, and only those (ADR-prover-walk-v1 D5).
 	if at == "*" {
@@ -16675,7 +16732,12 @@ fn bounding_method_call(
 	}
 	// **A method on an element may change it** and, the index not being
 	// known to differ, any element's same fields (#781).
-	if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	// One that only adds to an inner list keeps every inner length as a
+	// lower bound (#4498).
+	let grown = bounding_grown_inner(receiver, method, context, words)
+	if grown != null {
+		bounding_forget_element(walk, facts, grown ?? "", false)
+	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
 		bounding_forget_aliases(walk, facts, receiver, words)
 	}
 	if receiver_path != null {
@@ -17716,7 +17778,10 @@ fn changed_by_method(
 		bounding_extend(out, got)
 		return
 	}
-	if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	let grown = bounding_grown_inner(receiver, method, context, words)
+	if grown != null {
+		out.elements.insert(grown ?? "")
+	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
 		bounding_element_changed(receiver, words, out)
 	}
 	let receiver_path = path_of(receiver, words)
