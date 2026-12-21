@@ -90,6 +90,9 @@ pub fn bounds_graph(
 		twice: collections::BTreeSet(),
 	}
 	for file in 0..<programs.len() {
+		if file >= words.len() {
+			break
+		}
 		for item in programs[file].items {
 			graph_declare(item.node, "", words[file], declared)
 		}
@@ -112,6 +115,9 @@ pub fn bounds_graph(
 		done: collections::BTreeSet(),
 	}
 	for file in 0..<programs.len() {
+		if file >= words.len() {
+			break
+		}
 		for item in programs[file].items {
 			match item.node {
 				Item::Fn { .. } => {
@@ -132,6 +138,9 @@ pub fn bounds_graph(
 		readers.push([])
 	}
 	for port in scan.graph.ports {
+		if port.place < 0 || port.place >= readers.len() {
+			continue
+		}
 		if port.input && !readers[port.place].contains(port.program) {
 			readers[port.place].push(port.program)
 		}
@@ -858,18 +867,30 @@ fn graph_published(
 pub fn bounds_graph_trace(graph: ref BoundsGraph, file: i64, from: i64, to: i64) -> String {
 	let mut shown: collections::BTreeSet[i64] = collections::BTreeSet()
 	for port in graph.ports {
+		if port.program < 0 || port.program >= graph.files.len() {
+			continue
+		}
 		if graph.files[port.program] == file && port.at >= from && port.at < to {
 			shown.insert(port.place)
 		}
 	}
 	let mut out: Vec[String] = []
 	for place in shown {
+		if place < 0
+			|| place >= graph.places.len()
+			|| place >= graph.fixed.len()
+			|| place >= graph.readers.len() {
+			continue
+		}
 		let mut head = f"graph place {graph.places[place]}"
 		if !graph.fixed[place].is_empty() {
 			head = f"{head}, fixed: {graph.fixed[place]}"
 		}
 		out.push(head)
 		for port in graph.ports {
+			if port.program < 0 || port.program >= graph.programs.len() {
+				continue
+			}
 			if port.place == place {
 				let way = match port.input {
 					true => "in",
@@ -880,6 +901,9 @@ pub fn bounds_graph_trace(graph: ref BoundsGraph, file: i64, from: i64, to: i64)
 		}
 		let mut names: Vec[String] = []
 		for reader in graph.readers[place] {
+			if reader < 0 || reader >= graph.programs.len() {
+				continue
+			}
 			names.push(graph.programs[reader].clone())
 		}
 		if names.is_empty() {
