@@ -2,7 +2,10 @@
 // whose trace the book holds is adopted as it is, so a question on its kept
 // path with no entry (a check, kept whatever it answers) stays not proved
 // and is not searched. `--search-unproved` searches each such question
-// again, whatever the trace says, and writes what it proves.
+// again, whatever the trace says, and writes what it proves. Since the
+// cheap tier decides what Fourier-Motzkin proves on every walk and writes
+// no entry for it (ADR-prover-graph-v1 D6 as amended, #4428), the entries
+// are the engine's: twelve numbers, each 1 or -1, never sum to 1.
 use std::env
 use std::fs
 use std::process
@@ -16,8 +19,25 @@ fn toolchain() -> String throws {
 	return exe
 }
 
+fn program() -> String {
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut args: Vec[String] = []
+	for i in 0..11 {
+		params.push(f"x{i}: i64")
+		ones.push(f"(x{i} == 1 || x{i} == -1)")
+		names.push(f"x{i}")
+		args.push(if i == 11 { "-1" } else { "1" })
+	}
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t\treturn 1\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(odd({args.join(", ")}))\n}}\n"
+}
+
 fn sh(dir: ref fs::Root, script: String) -> String throws {
-	return process::run("sh", ["-c", script.clone()]; dir: dir.path().to_text()).stdout.trim().clone()
+	return process::run(
+		"sh",
+		["-c", script.clone()]; dir: dir.path().to_text(),
+	).stdout.trim().clone()
 }
 
 fn main() throws {
@@ -27,7 +47,7 @@ fn main() throws {
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"stale\"\nversion = \"0.1.0\"\n")
-	fs::write("src/main.nika", p, "fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(4))\n}\n")
+	fs::write("src/main.nika", p, program())
 	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
 	println(f"built: {first.code}, proved: {sh(p, "grep -c ' proved ' nikaia.proofs")}, traces: {sh(p, "grep -c '^trace ' nikaia.proofs")}")
 	// One proved entry gone, the trace kept, as if the prover had not
@@ -37,8 +57,16 @@ fn main() throws {
 	let cache = tmp.join("cache").path().to_text()
 	let drop = f"cp nikaia.proofs first.proofs; for k in $(grep ' proved ' first.proofs | cut -d' ' -f1); do grep -vF \"$k \" first.proofs > nikaia.proofs; NIKAIA_CACHE_DIR={cache} {nikaia} build --no-cache >/dev/null 2>&1; grep -qF \"$k \" nikaia.proofs || {{ echo yes; exit 0; }}; done"
 	println(f"a build with the trace leaves a proved entry out: {sh(p, drop)}")
-	let again = process::run(nikaia, ["build", "--search-unproved"]; dir: p.path().to_text(), env: env.clone())
+	let again = process::run(
+		nikaia,
+		["build", "--search-unproved"]; dir: p.path().to_text(),
+		env: env.clone(),
+	)
 	println(f"--search-unproved: {again.code}, the first book again: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
-	let locked = process::run(nikaia, ["build", "--no-cache", "--locked"]; dir: p.path().to_text(), env: env)
+	let locked = process::run(
+		nikaia,
+		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
+		env: env,
+	)
 	println(f"--locked: {locked.code}")
 }

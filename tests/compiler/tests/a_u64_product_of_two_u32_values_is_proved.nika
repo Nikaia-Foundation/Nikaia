@@ -1,0 +1,20 @@
+// A product of two unknowns by its operands' intervals (#386): `(x as u64)`
+// of a `u32` lies in `0..=2^32 - 1`, so the product of two stays in a
+// `u64`, and so does bignum's step `x * y + o + c` of four of them, whose
+// largest value is `2^64 - 1` exactly. The same product as a `u32` may pass
+// the type: its check stays.
+pub fn product(x: u32, y: u32) -> u64 sync {
+	return (x as u64) * (y as u64)
+}
+
+pub fn step(x: u32, y: u32, o: u32, c: u32) -> u64 sync {
+	return (x as u64) * (y as u64) + (o as u64) + (c as u64)
+}
+
+pub fn narrow(x: u32, y: u32) -> u32 sync {
+	return x * y
+}
+
+fn main() throws {
+	println(f"{product(4294967295, 4294967295)} {step(4294967295, 4294967295, 4294967295, 4294967295)} {narrow(6, 7)}")
+}

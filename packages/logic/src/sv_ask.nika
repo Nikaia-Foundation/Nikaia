@@ -81,6 +81,53 @@ pub fn sv_ask(
 	}
 }
 
+/// **The cheap tier of `sv_ask`** (ADR-prover-graph-v1 D6): Fourier-Motzkin,
+/// then where it gives up the engine's fast paths (`sv_fast`, the interval
+/// and the difference path); neither the preprocessing nor the search runs.
+/// Fourier-Motzkin's unknown where neither decides. Nothing here is checked
+/// yet: the caller checks what it keeps.
+pub fn sv_ask_cheap(
+	arena: ref TermArena,
+	facts: ref Vec[i64],
+	goal: i64,
+	budget: ref LgBudget,
+) -> SvDriven sync {
+	let fm = lg_check(arena, facts, goal, budget)
+	match fm {
+		LgAnswer::Unknown { .. } => {},
+		else => return SvDriven::Answer(fm),
+	}
+	let reals: collections::BTreeSet[String] = collections::BTreeSet()
+	let apps: Vec[SvUfTerm] = []
+	let unames: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut why = lg_why()
+	let cnf = sv_cnf_euf(arena, facts, goal, reals, apps, unames, why)
+		?? return SvDriven::Answer(fm)
+	if !sv_fast_applies(cnf) {
+		return SvDriven::Answer(fm)
+	}
+	let mut book = sv_book(cnf.query) ?? return SvDriven::Answer(fm)
+	book.log.limit = sv_params().steps
+	let mut ids: Vec[u32] = []
+	let mut c: u32 = 0
+	for _ in cnf.query.clauses {
+		ids.push(book.input(c))
+		c += 1
+	}
+	let fast = sv_fast(book, cnf, ids)
+	return match fast.end {
+		SvFastEnd::Unsat => SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
+		SvFastEnd::Sat(values) => SvDriven::Answer(lg_consistent_answer(
+			arena,
+			facts,
+			goal,
+			true,
+			values,
+		)),
+		SvFastEnd::Skip => SvDriven::Answer(fm),
+	}
+}
+
 /// `sv_ask` with its counters (#4013): what Fourier-Motzkin answered, and
 /// where it gave up, the engine's path (`interval` or `difference` a fast
 /// path, `pre` the elimination, empty the search) and answer.

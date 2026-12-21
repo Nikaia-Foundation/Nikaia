@@ -1,43 +1,7 @@
 built: true
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-(declare-const v0 Int)
-(assert (not (or (< v0 0) (<= 0 v0))))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (not (< 1 (+ v0 1))))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (< v0 1152921504606846976))
-(assert (<= 0 v0))
-(assert (not (<= (+ v0 1) 4611686018427387904)))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status sat)
-(declare-const v0 Int)
-(assert (not (<= v0 0)))
-(check-sat)
-named by a key: 1
-(set-logic QF_LIA)
-(set-info :status unsat)
-(declare-const v0 Int)
-(assert (< 0 v0))
-(assert (< v0 10))
-(assert (not (<= (+ v0 1) 4611686018427387904)))
-(check-sat)
-named by a key: 1
+named by a key: each
+SMT-LIB 2 with its check: each
+a proof stated unsat: yes
 (set-logic QF_LIA)
 (declare-const v0 Int)
 (assert (< 0 v0))
