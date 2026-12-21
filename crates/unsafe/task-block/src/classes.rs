@@ -706,6 +706,14 @@ mod platform {
     use std::ffi::{c_int, c_long, c_void};
 
     unsafe extern "C" {
+        // glibc's `mmap64` on a 64-bit target, the same function under the
+        // name Rust's `std` already imports: one symbol fewer for the
+        // dynamic loader to look up at every start, about 530 instructions
+        // (#4515). On a 32-bit target its offset is wider than `c_long`.
+        #[cfg_attr(
+            all(target_env = "gnu", target_pointer_width = "64"),
+            link_name = "mmap64"
+        )]
         fn mmap(
             addr: *mut c_void,
             len: usize,
