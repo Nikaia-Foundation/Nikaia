@@ -773,6 +773,12 @@ pub struct Violation {
 	pub from_library: bool,
 	pub unpromised: bool,
 	pub construct: bool,
+	/// **The build's target, where the callee pauses only there**
+	/// (ADR-blocking-calls-v1 D6); empty otherwise.
+	pub pauses_here: String,
+	/// A level of that target where the callee does not pause (D5); empty
+	/// where none is known.
+	pub level: String,
 }
 
 // What a `sync` function promised, and the code parameters whose calls the
@@ -1005,11 +1011,26 @@ fn violations_in(
 					span,
 					promise,
 					own,
+					library,
 					found,
 				)
 			}
-			Seen::Spawn { span } => pausing_call(Callee::Opaque(null), span, promise, own, found),
-			Seen::Opaque { span } => pausing_call(Callee::Opaque(null), span, promise, own, found),
+			Seen::Spawn { span } => pausing_call(
+				Callee::Opaque(null),
+				span,
+				promise,
+				own,
+				library,
+				found,
+			),
+			Seen::Opaque { span } => pausing_call(
+				Callee::Opaque(null),
+				span,
+				promise,
+				own,
+				library,
+				found,
+			),
 			else => {},
 		}
 	}
@@ -1020,6 +1041,7 @@ fn pausing_call(
 	span: ref Span,
 	promise: ref Promise,
 	own: ref Ledger,
+	library: ref Ledger,
 	mut found: Vec[Violation],
 ) {
 	let known = callee ?? return
@@ -1039,7 +1061,18 @@ fn pausing_call(
 		}
 		Callee::Library { key, never_pauses } => {
 			if !never_pauses {
-				found.push(violation(promise, span, key, true, false, false))
+				let mut said = violation(promise, span, key, true, false, false)
+				// **A callee that pauses only on this build's target**
+				// (ADR-blocking-calls-v1 D6): the refusal says so, and names
+				// the level where it does not.
+				match library.functions.get(key) {
+					contract => {
+						said.pauses_here = contract.pauses_here.clone()
+						said.level = ledger_level_without_pause(contract) ?? ""
+					},
+					null => {},
+				}
+				found.push(said)
 			}
 		}
 		Callee::Opaque(name) => {
@@ -1081,6 +1114,8 @@ fn violation(
 		from_library: from_library,
 		unpromised: unpromised,
 		construct: construct,
+		pauses_here: "",
+		level: "",
 	}
 }
 

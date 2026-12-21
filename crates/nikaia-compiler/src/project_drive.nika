@@ -31,6 +31,9 @@ pub struct ProjectDriveLowered {
 	pub python: String?,
 	pub node: String?,
 	pub java: String?,
+	/// `<package>.js` and `<package>.d.ts` beside a WebAssembly module (D22).
+	pub js: String?,
+	pub dts: String?,
 }
 
 /// **What the build without Cargo made** (`run_fast::compile`): `rustc`'s
@@ -389,6 +392,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	let mut python: String? = null
 	let mut node: String? = null
 	let mut java: String? = null
+	let mut js: String? = null
+	let mut dts: String? = null
 	let mut link_flags: Vec[String] = []
 	for at in order {
 		let member = members[at].clone()
@@ -469,6 +474,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 			python = lowered.python?.clone()
 			node = lowered.node?.clone()
 			java = lowered.java?.clone()
+			js = lowered.js?.clone()
+			dts = lowered.dts?.clone()
 		}
 		rust[at] = lowered.rust.clone()
 		// **A test block reaches the package's own Rust** (ADR-rust-boundary-1
@@ -532,6 +539,10 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// not the host, the toolchain may not have its `std`, and Cargo's own
 	// answer is `can't find crate for core` - so that is asked first.
 	let triple = host.target_triple()
+	match cli_commands_bind_target_refusal(host.bind() ?? "", triple) {
+		null => {},
+		why => throw ProjectDriveRefusal::Failed(why),
+	}
 	if (host.host_triple() ?? "") != triple && !host.toolchain_can_build_for(triple) {
 		throw ProjectDriveRefusal::Failed(project_drive_no_std_for(triple))
 	}
@@ -735,7 +746,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	if code == 0 && subcommand != "check" {
 		match header {
 			null => {},
-			text => project_drive_c_library(host, text, python, node, java, messages),
+			text => project_drive_c_library(host, text, python, node, java, js, dts, messages),
 		}
 	}
 	let built = diagnostics_executable_in(messages)
@@ -959,7 +970,7 @@ fn project_drive_rooted(path: ref fs::Path, roots: ref Vec[fs::Path]) -> Project
 		if shown == "" {
 			continue
 		}
-		let bare = shown.strip_suffix("/")?.clone() ?? shown.clone()
+		let bare = shown.strip_suffix("/")?.clone() ?? shown
 		let below = project_drive_rustc_below(named, f"{bare}/") ?? continue
 		return ProjectDriveRooted { at: fs::Root::Dir(root.clone()), below: below }
 	}
@@ -1025,7 +1036,7 @@ fn project_drive_record(
 ) {
 	let kept = project_drive_rooted(record, roots) ?? return
 	fs::remove(kept.below, kept.at) catch {}
-	let binary = diagnostics_executable_in(messages.clone()) ?? return
+	let binary = diagnostics_executable_in(messages) ?? return
 	let key = project_drive_cargo_key(kept, handed)
 	let named = binary.display()
 	let dep_info: fs::Path = f"{named}.d"
@@ -1675,7 +1686,7 @@ pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) thr
 		wanted.push((f"src/{name.to_text()}", text))
 	}
 	project_drive_make_dir(dir)
-	let out = fs::Root::Dir(dir.clone())
+	let out = fs::Root::Dir(dir)
 	let old = fs::walk("src", out) catch { [] }
 	for name in old.iter() {
 		let at = f"src/{name.to_text()}"
@@ -1697,7 +1708,9 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	python: String?,
 	node: String?,
 	java: String?,
-	messages: String,
+	js: String?,
+	dts: String?,
+	messages: ref String,
 ) sync throws {
 	let made = host.own_dir().join("c-library")
 	project_drive_make_dir(made)
@@ -1752,12 +1765,40 @@ fn project_drive_c_library[H: ProjectDriveHost](
 	}
 	for built in diagnostics_libraries_in(messages) {
 		let name = built.file_name() ?? continue
+		// A module is built under its project's tag in the shared directory
+		// (`bin_name`), so no other project's build of the name replaces it.
+		let shown = name.display()
+		let renamed: String = match module {
+			true => match shown.strip_suffix(f"_{host.root_tag()}.wasm") {
+				null => shown,
+				bare => f"{bare}.wasm",
+			},
+			false => shown,
+		}
+		let name: fs::Path = renamed
 		fs::copy(built, made.join(name), fs::Root::Anywhere) catch {
 			throw ProjectDriveRefusal::Failed(f"copying {built.display()}: {error}")
 		}
 	}
-	// The module is one file, and the line names it.
+	// The module is one file, and the line names it. **Its `.js` and
+	// `.d.ts` beside it** (D22) are what a page imports.
 	if module {
+		let stem = package.replace("-", "_")
+		match js {
+			null => {},
+			text => host.write_if_changed(made.join(f"{stem}.js"), text),
+		}
+		match dts {
+			null => {},
+			text => host.write_if_changed(made.join(f"{stem}.d.ts"), text),
+		}
+		// **`nikaia bind js` names what it wrote** (D26), as the other
+		// bindings do.
+		if bind == "js" {
+			for file in [f"{stem}.js", f"{stem}.d.ts"] {
+				println(f"binding: {made.join(file).display()}")
+			}
+		}
 		println(f"library: {made.join(f"{package.replace("-", "_")}.wasm").display()}")
 		return
 	}

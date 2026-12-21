@@ -57,6 +57,13 @@ pub enum Target {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn target_levels(name: &str) -> Vec<String> {
+    if name == "wasm32-unknown" { return vec![String::from("wasm32-unknown-v2")]; }
+    vec![]
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn emit_build_targets() -> Vec<Target> { vec![Target::X86_64Linux, Target::Aarch64Linux, Target::Wasm32Unknown] }
 
 impl Target {

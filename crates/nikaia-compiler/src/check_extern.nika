@@ -5,6 +5,8 @@
 // entry point, a `pub extern struct` and a `pub extern enum`, and the table of
 // what an entry point takes and hands back.
 
+use std::collections
+
 fn ext_a_number(name: String) -> bool {
 	return name == "i32"
 		|| name == "i64"
@@ -394,23 +396,57 @@ impl CheckState {
 
 /// **What an entry point may reach on a target whose rows are not built**
 /// (ADR-284 D36): the resources of Part III 17.2 outside the program's
-/// memory. `lock`, `handle(p)` and `channel(p)` are memory and stay allowed.
+/// memory. `lock`, `handle(p)` and `channel(p)` are memory and stay allowed,
+/// and `clock` has its row: the host's clocks, through the imports
+/// `env.nikaia_monotonic` and `env.nikaia_wall` (#4291). So do `stdout` and
+/// `stderr`: the runtime's buffer writes them through `env.nikaia_write`, to
+/// the console or `load`'s `stdout` / `stderr` (#4380). `stdin` stays
+/// refused: a library takes its input as arguments.
 fn ext_outside_memory(kind: String) -> bool {
 	return kind == "file"
 		|| kind == "stdin"
-		|| kind == "stdout"
-		|| kind == "stderr"
 		|| kind == "args"
 		|| kind == "socket"
-		|| kind == "clock"
 		|| kind == "env"
 		|| kind == "process"
 }
 
+/// **The calls of `std` a `wasm32-unknown` library makes through its host**
+/// (#4338): a whole file read or written, which the `.js` does over the
+/// origin private file system (`env.nikaia_io`). Every other call that
+/// touches `file` has no row there yet.
+fn ext_built(key: String) -> bool {
+	return key == "fs::read" || key == "fs::read_to_string" || key == "fs::write"
+}
+
+/// What an entry point reaches outside the program's memory, and the call
+/// the refusal names.
+struct ExtReach {
+	kind: String,
+	call: String,
+}
+
+/// A walk of an entry point's calls: the functions of this file it has
+/// walked, and whether it met a call `ext_built` lets through.
+struct ExtWalk {
+	visited: collections::BTreeSet[String],
+	built: bool,
+}
+
 /// **The entry points a `wasm32-unknown` library cannot build yet**
-/// (ADR-284 D36): one whose ledger entry pauses, which needs D24's bridge,
-/// and one whose `touches` name a resource outside the program's memory,
-/// each `NK1404` at its declaration, naming the call that reaches it.
+/// (ADR-284 D36): one that reaches a resource outside the program's memory,
+/// `NK1404` at its declaration, naming the call that reaches it. A pausing
+/// one builds: it is a Promise in the `.js`, driven from the host's event
+/// loop (D24, #4292); and so does one whose `file` it reaches only through
+/// `fs::read`, `fs::read_to_string` and `fs::write`, which the host does
+/// (#4338).
+///
+/// **The calls are walked, not only the `touches`**: a file named by a
+/// parameter leaves the column unknown (`touch.nika`'s `absorb`), so the
+/// `touches` alone would let `fs::metadata(name, …)` through, and cannot
+/// tell `fs::read` from `fs::open`. The walk descends into this file's own
+/// functions and asks each library call's ledger entry; what it cannot see
+/// (a method call) is still refused by the `touches`, as before.
 pub fn ext_memory_only(
 	view: ref ParsedView,
 	own: ref Ledger,
@@ -427,36 +463,162 @@ pub fn ext_memory_only(
 				}
 				let key = key_of_function(name, "", view.words)
 				let contract = own.functions[key] ?? continue
-				let seen = seen_in(body, view.words, fn(n) { view.unaliased(n) }, holes_of, no_root, false)
-				if !contract.sync_claim.is_sync() {
-					found.push(check_refusal(
-						"NK1404",
-						item.span,
-						f"`{key}` is an entry point that can pause, and a library for `{triple}` cannot export one yet.",
-						["A pausing entry point is a Promise in the `.js`, driven by the module's executor from the host's event loop, and that bridge (ADR-284 D24) is not built for this target yet (ADR-284 D36)."],
-						f"Export a `sync` function, one that does not reach {ext_reaching_pause(seen, view, own, library)}.",
-					))
-					continue
+				let seen = seen_in(
+					body,
+					view.words,
+					fn(n) { view.unaliased(n) },
+					holes_of,
+					no_root,
+					false,
+				)
+				let reach = ext_reach(view, own, library, holes_of, key, contract, seen) ?? continue
+				let kind = reach.kind
+				let rows = if kind == "file" {
+					f"Part III 17.2's rows for `file` are built for `{triple}` only for `fs::read`, `fs::read_to_string` and `fs::write`, which the host does (#4338); an entry point there builds when it touches nothing else outside the program's memory (ADR-284 D36)."
+				} else {
+					f"Part III 17.2's rows for `{kind}` are not built for `{triple}`: an entry point there builds when it touches only the program's memory (ADR-284 D36)."
 				}
-				for touch in contract.touches {
-					if !ext_outside_memory(touch.kind) {
-						continue
-					}
-					let call = ext_reaching(seen, view, own, library, touch.kind)
-					found.push(check_refusal(
-						"NK1404",
-						item.span,
-						f"`{key}` reaches `{touch.kind}` through {call}, and a library for `{triple}` has no `{touch.kind}` yet.",
-						[f"Part III 17.2's rows for `{touch.kind}` are not built for `{triple}`: an entry point there builds when it touches only the program's memory (ADR-284 D36)."],
-						f"Hand what `{key}` needs in as an argument and its result back, and leave `{touch.kind}` to the host.",
-					))
-					break
-				}
+				found.push(check_refusal(
+					"NK1404",
+					item.span,
+					f"`{key}` reaches `{kind}` through {reach.call}, and a library for `{triple}` has no `{kind}` yet.",
+					[rows],
+					f"Hand what `{key}` needs in as an argument and its result back, and leave `{kind}` to the host.",
+				))
 			}
 			else => {},
 		}
 	}
 	return found
+}
+
+/// **What the entry point `key` reaches outside memory**, or `null` where
+/// it builds: first what the walk of its calls finds, then a `touches`
+/// entry of its own column the walk did not explain (a `file` only where
+/// the walk met none of `ext_built`'s calls).
+fn ext_reach(
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	key: String,
+	contract: ref FnContract,
+	seen: ref Vec[Seen],
+) -> ExtReach? {
+	let mut walk = ExtWalk { visited: collections::BTreeSet(), built: false }
+	walk.visited.insert(key.clone())
+	let walked = ext_walk(view, own, library, holes_of, seen, walk)
+	if walked != null {
+		return walked
+	}
+	for touch in contract.touches {
+		if !ext_outside_memory(touch.kind) || (touch.kind == "file" && walk.built) {
+			continue
+		}
+		return ExtReach {
+			kind: touch.kind.clone(),
+			call: ext_reaching(seen, view, own, library, touch.kind),
+		}
+	}
+	return null
+}
+
+/// The first call in `seen` that reaches outside memory: a library call
+/// whose ledger entry touches it (but `ext_built`'s), or a function of this
+/// file whose own calls do, named by the call in `seen`.
+fn ext_walk(
+	view: ref ParsedView,
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	seen: ref Vec[Seen],
+	mut walk: ExtWalk,
+) -> ExtReach? {
+	for one in seen {
+		match one {
+			Seen::Call { name, .. } => {
+				let callee = callee_named(view.words, name.clone(), own, library, view.items)
+					?? continue
+				match callee {
+					Callee::Library { key, .. } => {
+						if ext_built(key) {
+							walk.built = true
+							continue
+						}
+						let contract = library.functions[key] ?? continue
+						for touch in contract.touches {
+							if ext_outside_memory(touch.kind) {
+								return ExtReach {
+									kind: touch.kind.clone(),
+									call: f"the call to `{name}`",
+								}
+							}
+						}
+					}
+					Callee::Own(key) => {
+						if walk.visited.contains(key) {
+							continue
+						}
+						walk.visited.insert(key.clone())
+						let inner = ext_seen_of(view, holes_of, key) ?? continue
+						let reached = ext_walk(view, own, library, holes_of, inner, walk)
+							?? continue
+						return ExtReach { kind: reached.kind, call: f"the call to `{name}`" }
+					}
+					else => {},
+				}
+			}
+			else => {},
+		}
+	}
+	return null
+}
+
+/// The calls of this file's function `key`, a function or a method of an
+/// `impl`; `null` where the file has no body by that name.
+fn ext_seen_of(
+	view: ref ParsedView,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	key: String,
+) -> Vec[Seen]? {
+	for item in view.items {
+		match item.node {
+			Item::Fn { name, body, .. } => {
+				if key_of_function(name, "", view.words) == key {
+					return seen_in(
+						body,
+						view.words,
+						fn(n) { view.unaliased(n) },
+						holes_of,
+						no_root,
+						false,
+					)
+				}
+			}
+			Item::Impl { target, methods, .. } => {
+				let owner = view.words.resolve(target.name).clone()
+				for method in methods {
+					match method.node {
+						Item::Fn { name, body, .. } => {
+							if key_of_function(name, owner, view.words) == key {
+								return seen_in(
+									body,
+									view.words,
+									fn(n) { view.unaliased(n) },
+									holes_of,
+									no_root,
+									false,
+								)
+							}
+						}
+						else => {},
+					}
+				}
+			}
+			else => {},
+		}
+	}
+	return null
 }
 
 /// The first call in `seen` whose ledger entry touches `kind`, as the
@@ -471,7 +633,8 @@ fn ext_reaching(
 	for one in seen {
 		match one {
 			Seen::Call { name, .. } => {
-				let callee = callee_named(view.words, name.clone(), own, library, view.items) ?? continue
+				let callee = callee_named(view.words, name.clone(), own, library, view.items)
+					?? continue
 				let contract = match callee {
 					Callee::Own(key) => own.functions[key] ?? continue,
 					Callee::Library { key, .. } => library.functions[key] ?? continue,
@@ -485,26 +648,4 @@ fn ext_reaching(
 		}
 	}
 	return "a call this check cannot name"
-}
-
-/// The first call in `seen` whose ledger entry pauses, as the refusal names
-/// it.
-fn ext_reaching_pause(seen: ref Vec[Seen], view: ref ParsedView, own: ref Ledger, library: ref Ledger) -> String {
-	for one in seen {
-		match one {
-			Seen::Call { name, .. } => {
-				let callee = callee_named(view.words, name.clone(), own, library, view.items) ?? continue
-				let pauses = match callee {
-					Callee::Own(key) => !((own.functions[key] ?? continue).sync_claim.is_sync()),
-					Callee::Library { never_pauses, .. } => !never_pauses,
-					else => false,
-				}
-				if pauses {
-					return f"`{name}`"
-				}
-			}
-			else => {},
-		}
-	}
-	return "a call that pauses"
 }

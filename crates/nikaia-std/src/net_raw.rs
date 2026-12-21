@@ -157,11 +157,11 @@ pub fn resolve(host: &str) -> Result<crate::block::List<IpAddr>, IoError> {
 pub async fn ready(
     socket: &Socket,
     writable: bool,
-    deadline: Option<std::time::Instant>,
+    deadline: Option<crate::time::Instant>,
 ) -> Result<bool, IoError> {
     let left = match deadline {
         Some(deadline) => {
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            let left = crate::time::InstantSince::since(deadline, crate::time::Instant::now());
             if left.is_zero() {
                 return Ok(false);
             }

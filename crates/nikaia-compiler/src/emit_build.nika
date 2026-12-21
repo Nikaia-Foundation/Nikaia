@@ -97,6 +97,17 @@ pub enum Target {
 	Rust(i64),
 }
 
+/// **The levels of a target** (ADR-blocking-calls-v1 D5), by their names: a
+/// level is the target on a host that offers more. `wasm32-unknown-v2` is
+/// `wasm32-unknown` with JavaScript Promise Integration. None for any other
+/// target.
+pub fn target_levels(name: String) -> Vec[String] sync {
+	if name == "wasm32-unknown" {
+		return ["wasm32-unknown-v2"]
+	}
+	return []
+}
+
 /// Every target with a short name, in the order a refusal lists them.
 fn emit_build_targets() -> Vec[Target] sync {
 	return [Target::X86_64Linux, Target::Aarch64Linux, Target::Wasm32Unknown]

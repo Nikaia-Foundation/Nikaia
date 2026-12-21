@@ -18,7 +18,7 @@ use std::collections
 fn emit_call_failed_check(check: ref PreconditionCheck) -> String {
 	let mut shown: String = "None"
 	if check.message != null {
-		let text = check.message?.clone() ?? ""
+		let text = check.message ?? ""
 		shown = f"Some(&{rust_string(text)})"
 	}
 	let mut operands: String = ""
@@ -302,7 +302,7 @@ fn emit_call_pausing_entry(facts: ref CheckFacts, args: ref Vec[Expr]) -> (i64, 
 	if args.len() == 0 {
 		return (0, "")
 	}
-	let last = args[args.len() - 1].clone()
+	let last = args[args.len() - 1]
 	let key = match last {
 		Expr::Closure { .. } => node_key(last),
 		else => -1,
@@ -1118,6 +1118,33 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A call into C is marked blocking** (ADR-blocking-calls-v1 D1,
+		// #4402): while it blocks, a stand-in may run the thread's other
+		// tasks. Its arguments are bound before the mark, so no code of the
+		// program runs under it. On a gated group's main line the line is
+		// lent too, so the stand-in runs the group's tasks (#4483).
+		let blocking = self.emit_call_blocking(world, func, args)
+		if blocking != null {
+			let bound: Vec[i64] = blocking ?? []
+			let mut inner = EmitOut::empty()
+			walk.hoisted_args = bound
+			walk.hoisted_lets = null
+			self.emit_core_call_body(world, walk, inner, host, func, args, config, depth, flow, scope)
+			walk.hoisted_args = null
+			let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
+			walk.hoisted_lets = null
+			out.push("({ ")
+			out.append(lets)
+			let line = emit_async_line(walk.async_gates)
+			if line == "" {
+				out.push("let __nikaia_blocking = nikaia_std::rt::exec::blocking(); ")
+			} else {
+				out.push(f"let __nikaia_blocking = nikaia_std::rt::exec::blocking_in(&{line}); ")
+			}
+			out.append(inner)
+			out.push(" })")
+			return
+		}
 		// **An argument that uses what an earlier one lends to a `mut`
 		// parameter is bound before the call**: Rust holds that
 		// `&mut` from the first argument to the call, so `f(w, g(w))` is
@@ -1217,6 +1244,45 @@ impl EmitState {
 			k += 1
 		}
 		return hoisted
+	}
+
+	/// The arguments a call into C binds before its blocking mark (every one
+	/// made in the call), or `null` where the call is not marked: its callee
+	/// is no `extern` function, or an argument made in the call is handed as
+	/// a pointer, lent or a lambda, whose code or temporary would then live
+	/// under the mark (ADR-blocking-calls-v1 D1, #4402).
+	fn emit_call_blocking(
+		ref self,
+		world: ref EmitWorld,
+		func: ref Expr,
+		args: ref Vec[Expr],
+	) -> Vec[i64]? {
+		let name: String = match func {
+			Expr::Variable(word, _) => emit_text(world, word).clone(),
+			else => "",
+		}
+		if name == "" || !self.foreign_params.contains_key(name) {
+			return null
+		}
+		let params = self.foreign_params.get(name) ?? return null
+		let mut bound: Vec[i64] = []
+		let mut at = 0
+		for arg in args {
+			if made_in_the_call(arg) {
+				let lent = self.facts.mut_args.contains(node_key(arg)) || self.changes_at(name, at)
+				let mut pointer = 0
+				if at < params.len() {
+					let ty = params[at]
+					pointer = emit_arg_pointer_code(self.pointer_for(world, name, ty))
+				}
+				if lent || pointer != 0 || emit_arg_is_closure(arg) {
+					return null
+				}
+				bound.push(at)
+			}
+			at += 1
+		}
+		return bound
 	}
 
 	/// Whether `name` is a parameter of code of `function`, the function
@@ -1610,7 +1676,7 @@ impl EmitState {
 			},
 			else => return false,
 		}
-		let condition = args[0].clone()
+		let condition = args[0]
 		let at = (flow.statement, node_key(condition))
 		if !self.facts.claims.contains_key(at) {
 			return false
@@ -2789,7 +2855,7 @@ impl EmitState {
 		if !self.on_block_types() || (!outside && !self.facts.grown_in_block.contains(on_node)) {
 			return ""
 		}
-		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+		let callee = self.facts.method_callees[on_node] ?? ""
 		if !callee.starts_with("Vec::")
 			&& !callee.starts_with("String::")
 			&& !callee.starts_with("collections::HashMap::") {
@@ -3025,7 +3091,7 @@ impl EmitState {
 			&& args.len() == 1
 			&& walk.hoisted_args == null
 			&& (name == "starts_with" || name == "ends_with" || name == "contains") {
-				let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+				let callee = self.facts.method_callees[on_node] ?? ""
 				let text = receiver ?? return
 				if (callee == f"str::{name}" || callee == f"String::{name}")
 					&& self.emit_format_compared(
@@ -4209,7 +4275,7 @@ impl EmitState {
 					self.facts.method_callees[on_node]?.clone() ?? "",
 				)
 				if twin != "" {
-					written = twin.clone()
+					written = twin
 				}
 			}
 			// **Text views read from `String` slots, collected** (#1388,
@@ -4252,7 +4318,7 @@ impl EmitState {
 			}
 			// **A `close()` that does not pause** (#1317): the value's cleanup
 			// says `sync`, and the runtime runs it without an `.await`.
-			let closes = self.facts.method_callees[on_node]?.clone() ?? ""
+			let closes = self.facts.method_callees[on_node] ?? ""
 			if closes == "cleanup::close" && !self.method_pauses(on_node) {
 				out.push("_sync")
 			}
@@ -4337,7 +4403,7 @@ impl EmitState {
 		// **A copy takes no argument it binds** (ADR-333 D3, #4115).
 		let copied: String? = self.emit_call_method_copy(walk, on_node)
 		if receiver != null && copied != null {
-			let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+			let callee = self.facts.method_callees[on_node] ?? ""
 			walk.comptime_skipped = emit_bound_slots_of(world, self.facts, callee, copied ?? "")
 		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
@@ -4498,10 +4564,10 @@ impl EmitState {
 			if callee.starts_with("task::ChildHandle::join") {
 				out.push(emit_async_child_wait(walk))
 			} else {
-				out.push(emit_async_pause_in(walk, callee.clone()))
+				out.push(emit_async_pause_in(walk, callee))
 			}
 		} else if decided && !settled {
-			out.push(emit_async_pause_in(walk, callee.clone()))
+			out.push(emit_async_pause_in(walk, callee))
 		}
 		if settled {
 			out.push(")")
@@ -5978,7 +6044,7 @@ impl EmitState {
 			|| !failing && self.facts.lent_walks.contains(on_node) {
 				return false
 			}
-		let callee = self.facts.method_callees[on_node]?.clone() ?? ""
+		let callee = self.facts.method_callees[on_node] ?? ""
 		if !callee.starts_with("Seq::") {
 			return false
 		}
@@ -7824,7 +7890,7 @@ impl EmitState {
 			return false
 		}
 		let symbol = match receiver {
-			Expr::Variable(name, _) => name.clone(),
+			Expr::Variable(name, _) => name,
 			else => return false,
 		}
 		let bound = emit_text(world, symbol)
@@ -7845,7 +7911,7 @@ impl EmitState {
 		// **Each view given is checked against the buffer the plan names**
 		// (ADR-tether-v1 D15, #2842): one comparison, no search among the
 		// task's buffers - which made a list of views quadratic.
-		let places = plan.places.get((flow.statement, bound.clone()))
+		let places = plan.places.get((flow.statement, bound))
 		for i in 0..<args.len() {
 			let named = places?.get(i)
 			let mut given = f"nikaia_std::tether::Rebase::rebase(__nikaia_given_{i}, &keeps)"

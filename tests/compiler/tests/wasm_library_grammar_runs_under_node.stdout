@@ -1,0 +1,4 @@
+build: exit 0
+imports: env.nikaia_random function
+words: 3
+not words: -1

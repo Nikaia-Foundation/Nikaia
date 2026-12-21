@@ -427,6 +427,8 @@ pub struct Violation {
     pub from_library: bool,
     pub unpromised: bool,
     pub construct: bool,
+    pub pauses_here: String,
+    pub level: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -543,16 +545,16 @@ pub(crate) fn violations_in(seen: &[Seen], promise: &Promise, items: &[Spanned<I
             Seen::Joins { construct, span } => { found.push(violation(promise, span, construct, false, false, true)); },
             Seen::Call { name, span, .. } => {
                 if !name.contains("::") && promise.allowed.contains(nikaia_std::index::as_text(&name)) { continue; }
-                pausing_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), span, promise, own, found);
+                pausing_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), span, promise, own, library, found);
             },
-            Seen::Spawn { span } => { pausing_call(Some(&Callee::Opaque(None)), span, promise, own, found); },
-            Seen::Opaque { span } => { pausing_call(Some(&Callee::Opaque(None)), span, promise, own, found); },
+            Seen::Spawn { span } => { pausing_call(Some(&Callee::Opaque(None)), span, promise, own, library, found); },
+            Seen::Opaque { span } => { pausing_call(Some(&Callee::Opaque(None)), span, promise, own, library, found); },
             _ => { },
         }
     }
 }
 
-pub(crate) fn pausing_call(callee: Option<&Callee>, span: &Span, promise: &Promise, own: &Ledger, found: &mut Vec<Violation>) {
+pub(crate) fn pausing_call(callee: Option<&Callee>, span: &Span, promise: &Promise, own: &Ledger, library: &Ledger, found: &mut Vec<Violation>) {
     let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     match known {
         Callee::Own(name) => {
@@ -561,7 +563,17 @@ pub(crate) fn pausing_call(callee: Option<&Callee>, span: &Span, promise: &Promi
         },
         Callee::Library { key, never_pauses } => {
             let never_pauses = *never_pauses;
-            if !never_pauses { found.push(violation(promise, span, key, true, false, false)); }
+            if !never_pauses {
+                let mut said = violation(promise, span, key, true, false, false);
+                match library.functions.get(nikaia_std::index::as_text(&key)) {
+                    Some(contract) => {
+                        said.pauses_here = nikaia_std::block::Text::from(contract.pauses_here.to_string());
+                        said.level = nikaia_std::index::or(ledger_level_without_pause(contract), || "".into());
+                    },
+                    None => { },
+                }
+                found.push(said);
+            }
         },
         Callee::Opaque(name) => {
             if a_stop((name).as_deref()) { return; }
@@ -582,7 +594,7 @@ pub(crate) fn a_stop(name: Option<&str>) -> bool {
 
 pub(crate) fn unpromised(claim: &Sync) -> bool { claim.is_unpromised() }
 
-pub(crate) fn violation(promise: &Promise, span: &Span, callee: &str, from_library: bool, unpromised: bool, construct: bool) -> Violation { Violation { span: span.clone(), caller: nikaia_std::block::Text::from(promise.caller.to_string()), promise: nikaia_std::block::Text::from(promise.promise.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), from_library, unpromised, construct } }
+pub(crate) fn violation(promise: &Promise, span: &Span, callee: &str, from_library: bool, unpromised: bool, construct: bool) -> Violation { Violation { span: span.clone(), caller: nikaia_std::block::Text::from(promise.caller.to_string()), promise: nikaia_std::block::Text::from(promise.promise.to_string()), callee: nikaia_std::block::Text::from(callee.to_string()), from_library, unpromised, construct, pauses_here: String::from(""), level: String::from("") } }
 
 pub(crate) fn sync_test_node(graph: &mut collections::BTreeMap<String, SyncReach>, name: String, blocked: bool, calls: &[&'static str]) {
     let mut reach = SyncReach { blocked, calls: collections::BTreeSet::new(), through_code: collections::BTreeSet::new(), pauses_here: blocked };

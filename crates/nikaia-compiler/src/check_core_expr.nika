@@ -873,6 +873,8 @@ fn check_core_value_of[H: CheckHost](
 					unpromised: null,
 					before_walk: "Start the group before the walk and pass its value in, or walk with `iter()`, whose lambda may pause.",
 					before_door: "Start the group before taking the lock and pass its value in.",
+					here: "",
+					level: "",
 				},
 				span,
 			)

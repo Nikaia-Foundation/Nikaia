@@ -167,6 +167,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
         Sync::From(lambda) => { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("sync = \"sync({})\"\n", lambda)); }; },
         Sync::No => { },
     }
+    if !contract.pauses_on.is_empty() && contract.sync_claim == Sync::Asserted { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("pauses-on = [{}]\n", quoted_all(&contract.pauses_on))); }; }
     if !contract.fails_with.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("throws = {}\n", throws_text(&contract.fails_with))); }; } else if !contract.throws_from.is_empty() {
         let names = nikaia_std::block::Text::from(contract.throws_from.join(", "));
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("throws = \"throws({})\"\n", names)); };

@@ -165,7 +165,21 @@ impl CheckState {
     }
 }
 
-pub(crate) fn ext_outside_memory(kind: &str) -> bool { kind == "file" || kind == "stdin" || kind == "stdout" || kind == "stderr" || kind == "args" || kind == "socket" || kind == "clock" || kind == "env" || kind == "process" }
+pub(crate) fn ext_outside_memory(kind: &str) -> bool { kind == "file" || kind == "stdin" || kind == "args" || kind == "socket" || kind == "env" || kind == "process" }
+
+pub(crate) fn ext_built(key: &str) -> bool { key == "fs::read" || key == "fs::read_to_string" || key == "fs::write" }
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ExtReach {
+    pub(crate) kind: String,
+    pub(crate) call: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ExtWalk {
+    pub(crate) visited: collections::BTreeSet<String>,
+    pub(crate) built: bool,
+}
 
 pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, triple: &str) -> Vec<CheckFinding> {
     let mut found: Vec<CheckFinding> = vec![];
@@ -177,21 +191,83 @@ pub fn ext_memory_only(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &
                 let key = key_of_function((name).as_ref(), "", view.words);
                 let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let seen = seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false);
-                if !contract.sync_claim.is_sync() {
-                    found.push(check_refusal("NK1404", &item.span, format!("`{}` is an entry point that can pause, and a library for `{}` cannot export one yet.", key, triple), vec![String::from("A pausing entry point is a Promise in the `.js`, driven by the module's executor from the host's event loop, and that bridge (ADR-284 D24) is not built for this target yet (ADR-284 D36).")], Some(format!("Export a `sync` function, one that does not reach {}.", ext_reaching_pause(&seen, view, own, library)))));
-                    continue;
-                }
-                found.reserve(contract.touches.iter().size_hint().0); for touch in contract.touches.iter() {
-                    if !ext_outside_memory(&touch.kind) { continue; }
-                    let call = ext_reaching(&seen, view, own, library, &touch.kind);
-                    found.push(check_refusal("NK1404", &item.span, format!("`{}` reaches `{}` through {}, and a library for `{}` has no `{}` yet.", key, touch.kind, call, triple, touch.kind), vec![format!("Part III 17.2's rows for `{}` are not built for `{}`: an entry point there builds when it touches only the program's memory (ADR-284 D36).", touch.kind, triple)], Some(format!("Hand what `{}` needs in as an argument and its result back, and leave `{}` to the host.", key, touch.kind))));
-                    break;
-                }
+                let reach = match ext_reach(view, own, library, &mut *holes_of, &key, contract, &seen) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let kind = &reach.kind;
+                let rows = if kind == "file" { format!("Part III 17.2's rows for `file` are built for `{}` only for `fs::read`, `fs::read_to_string` and `fs::write`, which the host does (#4338); an entry point there builds when it touches nothing else outside the program's memory (ADR-284 D36).", triple) } else { format!("Part III 17.2's rows for `{}` are not built for `{}`: an entry point there builds when it touches only the program's memory (ADR-284 D36).", kind, triple) };
+                found.push(check_refusal("NK1404", &item.span, format!("`{}` reaches `{}` through {}, and a library for `{}` has no `{}` yet.", key, kind, reach.call, triple, kind), vec![rows], Some(format!("Hand what `{}` needs in as an argument and its result back, and leave `{}` to the host.", key, kind))));
             },
             _ => { },
         }
     }
     found
+}
+
+#[inline(always)]
+pub(crate) fn ext_reach(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str, contract: &FnContract, seen: &[Seen]) -> Option<ExtReach> {
+    let mut walk = ExtWalk { visited: collections::BTreeSet::new(), built: false };
+    walk.visited.insert(nikaia_std::block::Text::from(key.to_string()));
+    let walked = ext_walk(view, own, library, &mut *holes_of, seen, &mut walk);
+    if walked.is_some() { return std::convert::identity(walked); }
+    for touch in contract.touches.iter() {
+        if !ext_outside_memory(&touch.kind) || touch.kind == "file" && walk.built { continue; }
+        return Some(ExtReach { kind: nikaia_std::block::Text::from(touch.kind.to_string()), call: ext_reaching(seen, view, own, library, &touch.kind) });
+    }
+    None
+}
+
+pub(crate) fn ext_walk(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, seen: &[Seen], walk: &mut ExtWalk) -> Option<ExtReach> {
+    for one in seen.iter() {
+        match one {
+            Seen::Call { name, .. } => {
+                let callee = match callee_named(view.words, nikaia_std::block::Text::from(name.to_string()), own, library, view.items) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                match callee {
+                    Callee::Library { ref key, .. } => {
+                        if ext_built(key) {
+                            walk.built = true;
+                            continue;
+                        }
+                        let contract = match *nikaia_std::index::get(&library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        for touch in contract.touches.iter() { if ext_outside_memory(&touch.kind) { return Some(ExtReach { kind: nikaia_std::block::Text::from(touch.kind.to_string()), call: format!("the call to `{}`", name) }); } }
+                    },
+                    Callee::Own(ref key) => {
+                        if walk.visited.contains(nikaia_std::index::as_text(&key)) { continue; }
+                        walk.visited.insert(nikaia_std::block::Text::from(key.to_string()));
+                        let inner = match ext_seen_of(view, &mut &mut *holes_of, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        let reached = match ext_walk(view, own, library, &mut &mut *holes_of, &inner, walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        return Some(ExtReach { kind: reached.kind, call: format!("the call to `{}`", name) });
+                    },
+                    _ => { },
+                }
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+pub(crate) fn ext_seen_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, key: &str) -> Option<Vec<Seen>> {
+    for item in view.items.iter() {
+        match &item.node {
+            Item::Fn { name, body, .. } => {
+                let name = *name;
+                if key_of_function((name).as_ref(), "", view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
+            },
+            Item::Impl { target, methods, .. } => {
+                let owner = nikaia_std::block::Text::from(view.words.resolve(target.name).to_string());
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, body, .. } => {
+                            let name = *name;
+                            if key_of_function((name).as_ref(), &owner, view.words) == key { return Some(seen_in(body, view.words, &mut |n| { view.unaliased(n) }, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false)); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    None
 }
 
 #[inline(always)]
@@ -211,24 +287,5 @@ pub(crate) fn ext_reaching(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, 
         }
     }
     String::from("a call this check cannot name")
-}
-
-#[inline(always)]
-pub(crate) fn ext_reaching_pause(seen: &[Seen], view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger) -> String {
-    for one in seen.iter() {
-        match one {
-            Seen::Call { name, .. } => {
-                let callee = match callee_named(view.words, nikaia_std::block::Text::from(name.to_string()), own, library, view.items) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let pauses = match callee {
-                    Callee::Own(ref key) => !match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue }.sync_claim.is_sync(),
-                    Callee::Library { never_pauses, .. } => !never_pauses,
-                    _ => false,
-                };
-                if pauses { return format!("`{}`", name); }
-            },
-            _ => { },
-        }
-    }
-    String::from("a call that pauses")
 }
 

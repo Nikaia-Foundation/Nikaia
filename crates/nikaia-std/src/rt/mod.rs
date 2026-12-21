@@ -55,6 +55,9 @@ pub mod config;
 /// The executor (ADR-055 D3): what drives a program that can pause.
 pub mod exec;
 pub mod exit;
+/// The executor on `wasm32-unknown`, driven from the host's event loop (#4292).
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+pub mod hosted;
 pub mod library;
 pub mod pool;
 pub mod timer;
@@ -1058,6 +1061,10 @@ pub mod io {
         /// `None` once it has been taken, which is what makes polling it twice
         /// an error rather than a second answer.
         Done(Option<Result<Vec<u8>>>),
+        /// Asked of the host, on `wasm32-unknown`: its id in
+        /// [`super::hosted`]'s table, answered by the `.js` (#4338).
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        Host(i32),
     }
 
     impl Drop for InFlight {
@@ -1073,6 +1080,10 @@ pub mod io {
         /// The buffer is *not* freed here, and that is the soundness rule
         /// rather than an omission.
         fn drop(&mut self) {
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            if let InFlight::Host(id) = self {
+                super::hosted::forget(*id);
+            }
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             if let InFlight::Ring(slot) = self {
                 let slot = *slot;
@@ -1243,6 +1254,7 @@ pub mod io {
     /// closing it and opening the path again leaves a FIFO without a reader
     /// for a moment - long enough for a writer to come, write, close and take
     /// its bytes with it.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
         off_the_io_thread();
         // **ADR-263 D1**: on an idle runtime a regular file is read here.
@@ -1299,6 +1311,50 @@ pub mod io {
         }
     }
 
+    /// **On `wasm32-unknown` the host reads** (#4338): the name checked
+    /// against its root here, then asked of the `.js` through `env.nikaia_io`;
+    /// `bytes`, a buffer to read into elsewhere, is not needed.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn begin_read_with(named: Named<'_>, bytes: Vec<u8>) -> InFlight {
+        drop(bytes);
+        hosted(named, host_io::READ, &[], 0)
+    }
+
+    /// **On `wasm32-unknown` the host writes** (#4338), as `begin_read_with`
+    /// reads there: `append` and `create` go to the `.js` as flags.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    pub fn begin_write<'a>(
+        named: impl Into<Named<'a>>,
+        bytes: &[u8],
+        append: bool,
+        create: bool,
+    ) -> InFlight {
+        let flags = match append {
+            true => host_io::APPEND,
+            false => 0,
+        } | match create {
+            true => host_io::CREATE,
+            false => 0,
+        };
+        hosted(named.into(), host_io::WRITE, bytes, flags)
+    }
+
+    /// **A read or a write asked of the host**: the name checked against its
+    /// root by component ([`Named::hosted`]), which is `Outside` before
+    /// anything is asked; the root's depth rides in `flags` from bit 8, so
+    /// the `.js` makes the root's directories on a write and no others.
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    fn hosted(named: Named<'_>, kind: i32, data: &[u8], flags: i32) -> InFlight {
+        match named.hosted() {
+            Ok((path, depth)) => {
+                let flags = flags | (depth.min(0x7f_ffff) as i32) << 8;
+                InFlight::Host(super::hosted::submit(kind, &path, data, flags))
+            }
+            Err(e) => InFlight::Done(Some(Err(e))),
+        }
+    }
+
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     /// Start writing `bytes` to `path`, and hand back the operation.
     ///
     /// **On the fallback this is not in flight at all**, and that is D3's own
@@ -1353,6 +1409,13 @@ pub mod io {
     /// the two cannot be missed.
     pub fn poll(operation: &mut InFlight) -> Option<Result<Vec<u8>>> {
         match operation {
+            #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+            InFlight::Host(id) => {
+                let done = super::hosted::taken(*id)?;
+                // Taken, so `Drop` has nothing left to forget.
+                *operation = InFlight::Done(None);
+                Some(done)
+            }
             #[cfg(all(target_os = "linux", feature = "async-io"))]
             InFlight::Ring(slot) => {
                 let slot = *slot;

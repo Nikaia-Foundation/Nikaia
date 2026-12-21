@@ -148,7 +148,7 @@ pub fn list(value: ref String) -> Vec[String] throws {
 }
 
 // `list`, with what a refusal starts with.
-fn list_at(value: ref String, at: ref String) -> Vec[String] throws {
+fn list_at(value: ref String, at: String) -> Vec[String] throws {
 	// `[]` is most lists a ledger writes, and says nothing to read.
 	if value == "[]" {
 		return []
@@ -237,6 +237,7 @@ pub fn read(written: ref String) -> Ledger throws {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
+					ledger_pauses_on_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -284,6 +285,7 @@ pub fn read(written: ref String) -> Ledger throws {
 				if section == Section::Function {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
+					ledger_pauses_on_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -357,10 +359,11 @@ pub fn read(written: ref String) -> Ledger throws {
 	if section == Section::Function {
 		ledger_borrows_in_order(function)
 		ledger_step_errors(function)
+		ledger_pauses_on_checked(function, current)
 		ledger.functions.insert(current.clone(), function)
 	}
 	if section == Section::Kind {
-		ledger.types.insert(current.clone(), a_type)
+		ledger.types.insert(current, a_type)
 	}
 	// **A trait's methods are the `fn` entries the file carries** under
 	// `Trait::method`, after the whole file, because a `[trait.…]` table may
@@ -491,8 +494,8 @@ fn trait_params_of(value: ref String, n: i64) -> Vec[(String, Vec[String])] thro
 // One key of a `[fn."…"]` table.
 fn function_key(
 	mut entry: FnContract,
-	name: ref String,
-	key: ref String,
+	name: String,
+	key: String,
 	value: ref String,
 	n: i64,
 ) throws {
@@ -512,6 +515,11 @@ fn function_key(
 		entry.twin_of = unquoted(value, n)
 	} else if key == "sync" {
 		entry.sync_claim = sync_of(value, n)
+	} else if key == "pauses-on" {
+		// **The targets on which `sync = true` does not hold**
+		// (ADR-blocking-calls-v1 D4): read as not `sync` for a build for one
+		// of them (`ledger_paused_on`).
+		entry.pauses_on = entries(value, n)
 	} else if key == "throws" {
 		// `"throws(f)"`: the lambda decides (#2692), as `sync`'s twin says.
 		let through = throws_through(value)
@@ -524,7 +532,7 @@ fn function_key(
 		let written = unquoted(value, n)
 		entry.borrows = borrows_of(written, n)
 		if written.contains(":") {
-			entry.returns = written.clone()
+			entry.returns = written
 		}
 	} else if key == "signature" {
 		// **Read back from Nikaia's spelling** (ADR-251 D4): the receiver says
@@ -605,7 +613,7 @@ fn function_key(
 		if by != "name" && by != "prefix" {
 			throw Refused::Because(f"line {n}: `provenance_by` is `name` or `prefix`, not `{by}`")
 		}
-		entry.provenance_by = by.clone()
+		entry.provenance_by = by
 	} else if key == "views" {
 		let mut views: Vec[Held] = []
 		for held in entries(value, n) {
@@ -669,7 +677,7 @@ fn function_key(
 }
 
 // One key of a `[type."…"]` table.
-fn type_key(mut entry: TypeContract, key: ref String, value: ref String, n: i64) throws {
+fn type_key(mut entry: TypeContract, key: String, value: ref String, n: i64) throws {
 	if key == "pub" {
 		entry.public = value == "true"
 	} else if key == "crosses" {
@@ -775,6 +783,51 @@ fn unquoted(value: String, n: i64) -> String throws {
 // A list's entries, with the line a refusal names.
 fn entries(value: ref String, n: i64) -> Vec[String] throws {
 	return list_at(value, f"line {n}: ")
+}
+
+/// **`pauses-on` narrows a `sync = true`** (ADR-blocking-calls-v1 D4): on an
+/// entry that promises nothing, or promises it through its lambda or its body,
+/// it contradicts what the entry says, and the file is refused as for any
+/// other such pair.
+fn ledger_pauses_on_checked(entry: ref FnContract, name: String) throws {
+	if entry.pauses_on.is_empty() || entry.sync_claim == Sync::Asserted {
+		return
+	}
+	throw Refused::Because(f"`{name}`: `pauses-on` names the targets on which a `sync = true` does not hold, and this entry does not say `sync = true`")
+}
+
+/// **`std`'s ledger as a build for `target` reads it** (ADR-blocking-calls-v1
+/// D4): an entry whose `pauses-on` names the target is not `sync` there, and
+/// keeps the target, which the refusals name (D6). A level is named like a
+/// target (D5), so `wasm32-unknown` does not cover `wasm32-unknown-v2`. A
+/// function inferred from such an entry follows, since a ledger is the
+/// ledger of one build.
+pub fn ledger_paused_on(mut ledger: Ledger, target: String) {
+	for (_, mut contract) in ledger.functions {
+		if contract.pauses_on.contains(target) {
+			contract.sync_claim = Sync::No
+			contract.pauses_here = target.clone()
+		}
+	}
+}
+
+/// **Whether a ledger has an entry that pauses on `target`**
+/// (ADR-blocking-calls-v1 D4): where none has, a build for it reads the
+/// ledger as it is.
+pub fn ledger_pauses_on_any(ledger: ref Ledger, target: String) -> bool {
+	return ledger.functions.values().any(fn(contract) { contract.pauses_on.contains(target) })
+}
+
+/// **A level of the build's target on which `contract` does not pause**
+/// (ADR-blocking-calls-v1 D5, D6): the second way out a refusal names.
+/// `null` where the entry pauses on no target of this build, or on every
+/// level of it.
+pub fn ledger_level_without_pause(contract: ref FnContract) -> String? {
+	if contract.pauses_here.is_empty() {
+		return null
+	}
+	let levels = target_levels(contract.pauses_here)
+	return levels.iter().find(fn(level) { !contract.pauses_on.contains(level) })?.clone()
 }
 
 /// `sync = true` is a promise the source made, `"inferred"` one the body
@@ -1125,7 +1178,7 @@ fn field_of(written: String) -> FieldContract {
 	let colon = find(c, 0, ':')
 	if colon < 0 {
 		return FieldContract {
-			name: field.clone(),
+			name: field,
 			ty: Ty::Unknown,
 			public: public,
 			default: "",
@@ -1191,15 +1244,15 @@ enum Piece {
 
 /// One entry of the bracket list: a type variable, and its bounds.
 struct Declared {
-	name: ref String,
+	name: String,
 	traits: Vec[ref String],
 }
 
 /// An option after the `;` (Kap 5.1): `name: T = value`.
 struct Setting {
-	name: ref String,
-	ty: ref String,
-	default: ref String,
+	name: String,
+	ty: String,
+	default: String,
 }
 
 /// A signature taken apart, every piece a view of its text.
@@ -1207,7 +1260,7 @@ struct Signed {
 	declared: Vec[Declared],
 	parts: Vec[Piece],
 	settings: Vec[Setting],
-	result: ref String?,
+	result: String?,
 }
 
 // **A signature, read by a grammar** (0.0.297): the file's spelling
@@ -1317,7 +1370,7 @@ grammar SignatureText {
 /// **A signature read back from either spelling**, with what the file's
 /// spelling says beside it: the receiver as the type `key` is on, a bracket
 /// list's names as variables, and where the result points.
-fn spelled_signature(written: ref String, key: ref String) -> Spelling throws {
+fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	let parts = SignatureText::signature(written) catch {
 		throw Refused::Because(f"a signature is `[T](a: A; o: O = v) -> R`, found `{written}`")
 	}
@@ -1997,7 +2050,7 @@ fn joined_by(parts: ref Vec[String], between: String) -> String {
 
 // `text` without its `$`s.
 fn without_dollars(text: String) -> String {
-	let mut out: String = ""
+	let mut out: String = String(capacity: text.bytes.len())
 	for c in text.scalars {
 		if c != '$' {
 			out.push(c)

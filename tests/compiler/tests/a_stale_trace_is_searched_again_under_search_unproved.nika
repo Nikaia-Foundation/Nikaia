@@ -24,7 +24,7 @@ fn program() -> String {
 	let mut ones: Vec[String] = []
 	let mut names: Vec[String] = []
 	let mut args: Vec[String] = []
-	for i in 0..11 {
+	for i in 0..<12 {
 		params.push(f"x{i}: i64")
 		ones.push(f"(x{i} == 1 || x{i} == -1)")
 		names.push(f"x{i}")
