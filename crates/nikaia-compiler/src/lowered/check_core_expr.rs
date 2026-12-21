@@ -298,7 +298,9 @@ pub(crate) fn check_core_expr_flat_get(state: &mut CheckState, world: &CheckWorl
     match expr {
         Expr::MethodCall { method, args, .. } => {
             let method = *method;
-            if world.words.resolve(method) == "get" && args.len() == 1 && check_core_expr_doubly(&ty) {
+            let name = world.words.resolve(method);
+            let a_read = name == "get" && args.len() == 1 || (name == "first" || name == "last") && args.is_empty() && state.flow.list_ends.contains(&(id_of(expr) as i64));
+            if a_read && check_core_expr_doubly(&ty) {
                 state.facts.flat_reads.insert(id_of(expr) as i64);
                 return check_core_expr_inside(&ty);
             }

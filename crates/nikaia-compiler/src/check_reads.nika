@@ -166,6 +166,31 @@ impl CheckState {
 			else => {}
 		}
 		let node = id_of(value) as i64
+		// **A list's `first()` or `last()` is read as its `get` is** (#1731,
+		// #4563): a view of what the list keeps, so a value that copies is
+		// copied out where a `T?` of its own is wanted, and one that does not
+		// is refused. A plain copy is in `copied_walks` and never here.
+		if self.flow.list_ends.contains(node) {
+			let inner = match want {
+				Ty::Nullable(inner) => inner.clone(),
+				else => return,
+			}
+			if a_view_or_views(inner) || inner.is_unknown() {
+				return
+			}
+			if self.copied(world, inner) || !self.takes_away(world, inner) {
+				let added = self.facts.copied_reads.insert(node)
+				return
+			}
+			self.findings.push(check_refusal(
+				"NK1102",
+				span,
+				f"This keeps a `{want.shown()}` of its own, and a list's `first` or `last` is a view of what the list keeps.",
+				["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
+				"Write `?.clone()` after the read: `xs.first()?.clone()`.",
+			))
+			return
+		}
 		// **A word by its kind is copied by its read already** (#1460).
 		if !self.flow.map_read_sites.contains(node) || self.facts.copied_walks.contains(node) {
 			return

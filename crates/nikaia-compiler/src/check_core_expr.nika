@@ -420,12 +420,18 @@ fn check_core_expr_flat_get(
 ) -> Ty sync {
 	match expr {
 		Expr::MethodCall { method, args, .. } => {
-			if world.words.resolve(method) == "get"
-				&& args.len() == 1
-				&& check_core_expr_doubly(ty) {
-					state.facts.flat_reads.insert(id_of(expr) as i64)
-					return check_core_expr_inside(ty)
-				}
+			// **So is a list's `first()` or `last()`** (Part I 2.3, ADR-278:
+			// no `T??`, #4563): a `Vec[T?]`'s end is one `T?`, as its `get` is.
+			// Only a list's, which is an `Option<&T>` below (`list_ends`).
+			let name = world.words.resolve(method)
+			let a_read = (name == "get" && args.len() == 1)
+				|| ((name == "first" || name == "last")
+						&& args.len() == 0
+						&& state.flow.list_ends.contains(id_of(expr) as i64))
+			if a_read && check_core_expr_doubly(ty) {
+				state.facts.flat_reads.insert(id_of(expr) as i64)
+				return check_core_expr_inside(ty)
+			}
 		},
 		else => {},
 	}

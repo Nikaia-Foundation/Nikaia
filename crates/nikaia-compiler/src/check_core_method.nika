@@ -1497,6 +1497,9 @@ fn check_core_method_called[H: CheckHost](
 						let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
 					} else if key != "Vec::get" {
 						let ended = state.flow.list_ends.insert(id_of(expr) as i64)
+						// **An `Option<&T>` below, as the list's `get`**
+						// (#4563): a nullable view it is lent to opens nothing.
+						state.facts.map_gets.insert(id_of(expr) as i64)
 					}
 			},
 			else => {},
