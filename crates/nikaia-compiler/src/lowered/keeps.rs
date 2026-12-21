@@ -288,6 +288,13 @@ pub(crate) fn keeps_lent_into_a_list_of_views(receiver: &Expr, method: &str, at:
     }
 }
 
+pub(crate) fn keeps_list_of_views_owner(receiver: &Expr, interner: &winnow_grammar::InternerContext, walk: &KeepsWalk) -> Option<String> {
+    match receiver {
+        Expr::Variable(ident, _) if { let ident = *ident; walk.view_lists.contains(nikaia_std::index::as_text(&(interner.resolve(ident)))) } => Some(String::from("Vec")),
+        _ => None,
+    }
+}
+
 pub(crate) fn keeps_an_owned_declared(ty: Option<&Type>) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
     !declared.is_view
@@ -935,7 +942,7 @@ pub(crate) fn keep_method_arguments(receiver: &Expr, args: &[Expr], method: &str
         }
         return;
     }
-    let owner = keeps_owner_of(receiver, method, interner, context, own, library);
+    let owner = nikaia_std::index::or_maybe(keeps_owner_of(receiver, method, interner, context, own, library), || keeps_list_of_views_owner(receiver, interner, &walk));
     let ours = candidate_keys(own, context.own_methods, method, (owner).as_deref(), args.len() as i64);
     for k in 0..args.len() as i64 {
         let a_cut = match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {

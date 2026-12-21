@@ -715,6 +715,22 @@ fn keeps_lent_into_a_list_of_views(
 	}
 }
 
+// **A local list of views is a `Vec`** (#4476): `context.types` knows the
+// parameters' types only, so without this `out.push(s)` of
+// `let mut out: Vec[ref String]` had every method named `push` of the
+// package as a candidate, and the list could not lend `s`
+// (`keeps_lent_into_a_list_of_views`).
+fn keeps_list_of_views_owner(
+	receiver: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	walk: ref KeepsWalk,
+) -> String? {
+	return match receiver {
+		Expr::Variable(ident, _) if walk.view_lists.contains(interner.resolve(ident)) => "Vec",
+		else => null,
+	}
+}
+
 // **A `let` written with a type that is not a view** (#892): what it binds
 // is moved into it.
 fn keeps_an_owned_declared(ty: ref Type?) -> bool {
@@ -2217,6 +2233,7 @@ fn keep_method_arguments(
 		return
 	}
 	let owner = keeps_owner_of(receiver, method, interner, context, own, library)
+		?? keeps_list_of_views_owner(receiver, interner, walk)
 	let ours = candidate_keys(own, context.own_methods, method, owner, args.len())
 	for k in 0..<args.len() {
 		// **A cut handed to `extend` is copied, not kept** (#3072): its
