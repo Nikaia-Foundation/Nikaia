@@ -1,0 +1,55 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/kani/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 2 more than the census in 299 files counted
+  tests/compiler/tests/kani_driver_takes_an_absolute_project.nika NK1350: 1, the census says 0
+    tests/compiler/tests/kani_driver_takes_an_absolute_project.nika:57  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+  tools/kani.nika NK1308: 1, the census says 0
+    tools/kani.nika:332  NK1308  `project.clone()` reaches the root `fs::Root::Dir(project.clone())` of `fs::read_dir`, a directory a stranger may have chosen, and it comes from outside the program.
+fix each new warning; never add it to the census
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+59d545ee6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c1522edd9 Kani mode writes each async closure as a closure returning an async block (ADR-proof-kani-v1 D1 amendment 1)
+7d6dc5477 ADR-proof-kani-v1 D1 amendment 1: Kani mode writes async closures as closures returning an async block
+d04497918 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+1725f2acf tools/kani.nika: accept an absolute --project path, run nikaia test in the project as --project .
+f707ec9f7 Kani mode: a par_iter walk is the list's own walk, since kani-compiler cannot compile rayon (ADR-proof-kani-v1 D6 amendment 3)
+aaf90d615 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+df66c4a45 ADR-proof-kani-v1 D6 amendment 2: a harness enters a task block, an async fn is polled to the bound
+4ff79a257 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+73ba188fd Kani mode: task-block hands out each allocation as its own object under cfg(kani) (ADR-proof-kani-v1 D4 amendment 3, ADR-platform-layer-v1)
+e3b841954 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d9cfaac57 Kani: a map loop over two entries is proved under the run's bound and cap
+3dd950bdd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+26b9ac8ed Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2992b7b2c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+59a889865 Kani mode: a contracted function with no frame gets a plain harness that assumes its requires and asserts its ensures (ADR-proof-kani-v1 D6 amendment 1)
+4ad4a2298 ADR-proof-kani-v1 D6 amendment 1: a contracted function without a frame gets a plain harness that assumes its requires (#4359)
+db1727787 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dba20ea76 Kani run: each `nikaia test --kani` runs under an 8 GB address-space cap, and the run prints it
+951a4694e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f5cf178dd Kani mode unwinds to the run's bound of 17, one named constant, and the Kani run names it (ADR-proof-kani-v1 D5 amendment 1)
+9c5fe9457 ADR-proof-kani-v1 D5 amendment 1: the run's bound is 17, for std's 16-lane group load (#4358)
+373d040ff Merge origin/develop into the kani lane (tools/kani.nika by hand, lowered files re-lowered)
+4a5d043c0 Kani run names its field-sensitivity limit, read from what the build passed CBMC (ADR-proof-kani-v1 D4 amendment 4)
+a6165bbc5 ADR-proof-kani-v1 D4 amendment 4: the limit is 1024, sized to a crossing lock
+3e2be5010 Kani run tracks heap objects up to 1024 elements: a crossing lock's harness finishes (ADR-proof-kani-v1 D4 amendment 4)
+0e7811106 ADR-proof-kani-v1 D4 amendment 4: the Kani run passes a raised field-sensitivity limit sized to small objects
+6d0efe895 Kani: a contract harness starts task-block's thread-locals at a thread's start values (ADR-proof-kani-v1 D4 amendment 2, ADR-platform-layer-v1)
+e65a47c77 ADR-proof-kani-v1 D4 amendment 3: under cfg(kani) task-block hands out each allocation as its own object
+59fb2ee4c Kani: two loops a map harness could not bound, now loop-free (task-block's refilter, text-key's type test)
+a067b6554 ADR-proof-kani-v1 D4 amendment 2: a contract harness starts the runtime's thread-locals at a thread's start values
+3a65f2aba Kani mode: a crossing lock's door asks no thread id under cfg(kani) (ADR-proof-kani-v1 D4, ADR-platform-layer-v1)
+07401cd55 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+57894405d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ccd06262c ADR-proof-kani-v1 D4, ADR-platform-layer-v1: one primitive catches a panic, `rt::caught`, and under cfg(kani) it runs the body directly
+
+Briefs and reports of this batch (docs/briefs/kani/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/kani/issue-4424.md
+/home/user/Nikaia/docs/briefs/kani/issue-4424.md.report.md
