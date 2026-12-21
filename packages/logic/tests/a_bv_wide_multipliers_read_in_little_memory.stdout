@@ -1,0 +1,4 @@
+read nodes 1040902 assertions 1
+lists kept after the read: 0
+gate 520451 reads 116 variables, as a walk names them: true
+lists kept after one ask: true

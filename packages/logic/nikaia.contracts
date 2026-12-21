@@ -2387,7 +2387,7 @@ signature = "(ref mut self, a: i64, b: i64) -> i64"
 
 [fn."SvSmtReader::bv_zero"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, w: i64) -> Vec[i64]"
 
@@ -2399,7 +2399,7 @@ signature = "(ref mut self, c: i64, a: i64, b: i64) -> i64"
 
 [fn."SvSmtReader::choice_new"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, c: i64, a: i64, b: i64) -> i64"
 
@@ -2514,7 +2514,7 @@ signature = "(ref mut self, kind: String) -> String"
 
 [fn."SvSmtReader::iff"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
@@ -2633,7 +2633,7 @@ signature = "(ref mut self) -> String"
 
 [fn."SvSmtReader::truth_node"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, value: bool) -> i64"
 
@@ -3165,7 +3165,7 @@ signature = "(ref mut self, m: ref SvMove) -> i64?"
 [fn."TermArena::add"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
@@ -3181,7 +3181,7 @@ signature = "(ref mut self, nodes: ref Vec[SolverTerm]) -> i64"
 pub = true
 sync = true
 keeps = ["parts"]
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, keep parts: Vec[i64]) -> i64"
 
@@ -3202,9 +3202,15 @@ signature = "(ref self, id: i64) -> SolverTerm"
 [fn."TermArena::boolean"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, value: bool) -> i64"
+
+[fn."TermArena::both_pending"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, a: i64, b: i64, mut stack: Vec[i64])"
 
 [fn."TermArena::both_variables"]
 sync = "inferred"
@@ -3248,28 +3254,33 @@ signature = "() -> TermArena"
 [fn."TermArena::equal"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
+
+[fn."TermArena::fill_reads"]
+sync = "inferred"
+panics = true
+signature = "(ref self, id: i64)"
 
 [fn."TermArena::ge"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
 [fn."TermArena::gt"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
 [fn."TermArena::int"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, value: i64) -> i64"
 
@@ -3289,17 +3300,29 @@ touches = []
 views = ["name: borrowed"]
 signature = "(ref self, id: i64, name: ref String) -> bool"
 
+[fn."TermArena::keep_read"]
+sync = "inferred"
+panics = true
+signature = "(ref self, id: i64)"
+
+[fn."TermArena::kept_lists"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
 [fn."TermArena::le"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
 [fn."TermArena::lt"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
@@ -3315,21 +3338,20 @@ signature = "(ref self, id: i64, name: ref String) -> bool"
 pub = true
 sync = true
 panics = true
-touches = []
 views = ["name: borrowed"]
 signature = "(ref self, id: i64, n: i64, name: ref String) -> bool"
 
 [fn."TermArena::mul"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
 [fn."TermArena::neg"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64) -> i64"
 
@@ -3343,29 +3365,35 @@ signature = "(ref self, id: i64) -> Vec[SolverTerm]"
 [fn."TermArena::not"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64) -> i64"
+
+[fn."TermArena::number"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["node: borrowed"]
+signature = "(ref mut self, node: ref SolverTerm, at: i64)"
 
 [fn."TermArena::numbered"]
 sync = "inferred"
 panics = false
 touches = []
 views = ["name: borrowed"]
-signature = "(ref mut self, name: ref String, at: i64) -> i64"
+signature = "(ref mut self, name: ref String, at: i64)"
 
 [fn."TermArena::or"]
 pub = true
 sync = true
 keeps = ["parts"]
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, keep parts: Vec[i64]) -> i64"
 
 [fn."TermArena::parts_read"]
 sync = "inferred"
 panics = true
-touches = []
 views = ["parts: borrowed"]
 signature = "(ref self, parts: ref Vec[i64]) -> Vec[i64]"
 
@@ -3383,39 +3411,44 @@ touches = []
 views = ["parts: borrowed"]
 signature = "(ref self, parts: ref Vec[i64], mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
 
+[fn."TermArena::pending"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, child: i64, mut stack: Vec[i64])"
+
 [fn."TermArena::push"]
 sync = "inferred"
 keeps = ["node"]
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, keep node: SolverTerm) -> i64"
 
 [fn."TermArena::quot"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, k: i64) -> i64"
 
 [fn."TermArena::read"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, list: i64, index: i64) -> i64"
 
 [fn."TermArena::read_all"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self)"
 
 [fn."TermArena::read_by"]
 sync = "inferred"
 panics = true
-touches = []
 views = ["node: borrowed"]
-signature = "(ref mut self, node: ref SolverTerm, at: i64) -> Vec[i64]"
+signature = "(ref self, node: ref SolverTerm) -> Vec[i64]"
 
 [fn."TermArena::size"]
 pub = true
@@ -3427,7 +3460,7 @@ signature = "(ref self, id: i64) -> i64"
 [fn."TermArena::sub"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
@@ -3451,7 +3484,7 @@ signature = "(ref self, id: i64) -> String"
 [fn."TermArena::unequal"]
 pub = true
 sync = true
-panics = true
+panics = false
 touches = []
 signature = "(ref mut self, a: i64, b: i64) -> i64"
 
@@ -3467,7 +3500,6 @@ signature = "(ref mut self, name: ref String) -> i64"
 pub = true
 sync = true
 panics = true
-touches = []
 signature = "(ref self, id: i64) -> i64"
 
 [fn."TermArena::variable_count"]
@@ -3489,7 +3521,6 @@ signature = "(ref self, name: ref String) -> i64?"
 pub = true
 sync = true
 panics = true
-touches = []
 views = ["<result>: borrowed"]
 signature = "(ref self, id: i64) -> Vec[i64] from self"
 
@@ -8774,9 +8805,6 @@ hashes = true
 [type."LgNormal"]
 pub = true
 fields = ["pub arena: TermArena", "pub facts: Vec[i64]", "pub goal: i64", "pub names: Vec[String]"]
-compares = true
-equates = true
-hashes = true
 
 [type."LgOrdered"]
 fields = ["shape: String", "named: String", "fact: i64"]
@@ -8819,9 +8847,6 @@ hashes = true
 [type."LgRead"]
 pub = true
 variants = ["Script(LgScript)", "Failed(LgReadError)"]
-compares = true
-equates = true
-hashes = true
 
 [type."LgReadError"]
 pub = true
@@ -8832,9 +8857,6 @@ hashes = true
 
 [type."LgReader"]
 fields = ["arena: TermArena", "declared: collections::BTreeSet[String]"]
-compares = true
-equates = true
-hashes = true
 
 [type."LgRefutation"]
 pub = true
@@ -8860,15 +8882,9 @@ hashes = true
 [type."LgScript"]
 pub = true
 fields = ["pub arena: TermArena", "pub assertions: Vec[i64]"]
-compares = true
-equates = true
-hashes = true
 
 [type."LgSearch"]
 fields = ["arena: TermArena", "proof: LgProof", "clauses: Vec[LgClause]", "work: i64"]
-compares = true
-equates = true
-hashes = true
 
 [type."LgSearched"]
 variants = ["Done { certificate: LgCertificate, relies: collections::BTreeSet[i64] }", "Consistent { found: bool, values: collections::BTreeMap[String, i64] }", "Unknown(LgUnknown)"]
@@ -9605,15 +9621,9 @@ copies = true
 [type."SvSmtRead"]
 pub = true
 variants = ["Script(LgScript, SvSorts)", "Failed(SvReadWhy)"]
-compares = true
-equates = true
-hashes = true
 
 [type."SvSmtReader"]
 fields = ["arena: TermArena", "ints: collections::BTreeSet[String]", "reals: collections::BTreeSet[String]", "bools: collections::BTreeSet[String]", "bound_names: Vec[String]", "bound_values: Vec[SvVal]", "defined: collections::BTreeMap[String, SvVal]", "funs: collections::BTreeMap[String, SvFun]", "side: Vec[i64]", "fresh: i64", "ites: collections::BTreeMap[String, SvIte]", "folds: collections::BTreeMap[String, i64]", "made: collections::BTreeMap[String, i64]", "nl: Vec[SvNl]", "nl_names: collections::BTreeMap[String, String]", "depth: i64", "bvs: collections::BTreeMap[String, Vec[i64]]", "bv_gates: i64", "bv_read: bool", "bv_defs: Vec[LgSexp]", "sorts: collections::BTreeSet[String]", "ufuns: collections::BTreeMap[String, SvUfun]", "unames: collections::BTreeSet[String]", "apps: Vec[SvUfTerm]", "arrays: collections::BTreeMap[String, SvArraySort]"]
-compares = true
-equates = true
-hashes = true
 
 [type."SvSmtStats"]
 pub = true
@@ -9838,7 +9848,4 @@ hashes = true
 
 [type."TermArena"]
 pub = true
-fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "var_names: Vec[String]", "reads: Vec[Vec[i64]]"]
-compares = true
-equates = true
-hashes = true
+fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "var_names: Vec[String]", "reads: Vec[lock::Once[Vec[i64]]]"]

@@ -64,7 +64,7 @@ pub struct SvUfTerm {
     pub args: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct SvSmtReader {
     pub(crate) arena: TermArena,
     pub(crate) ints: collections::BTreeSet<String>,
@@ -1024,7 +1024,7 @@ pub struct SvSorts {
     pub(crate) arrays: collections::BTreeMap<String, SvArraySort>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub enum SvSmtRead {
     Script(LgScript, SvSorts),
     Failed(SvReadWhy),

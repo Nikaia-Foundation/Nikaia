@@ -1,0 +1,33 @@
+// A QF_BV script of 74 multiplications of a 33-bit variable by another,
+// copied unchanged with its licence line (CC BY 4.0, SMT-LIB release 2025,
+// through vik's sample; `tests/solver/SOURCES.md`), is read in little memory
+// (#4485): its blasted circuit is a million arena nodes, and a node keeps the
+// list of the variables it reads only once it is asked for it, so after the
+// read no gate keeps one (ADR-solver-bv-v1 D3). With a list made for every
+// node the read held 4 GB. Asked about one gate, the arena keeps the lists of
+// that gate and of the nodes below it, and they are the same as a walk names.
+use logic
+use std::collections
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/bv_uclid_tcas60_k_0.smt2", root)
+	match logic::sv_smtlib_read(source) {
+		logic::LgRead::Script(s) => {
+			println(f"read nodes {s.arena.nodes.len()} assertions {s.assertions.len()}")
+			println(f"lists kept after the read: {s.arena.kept_lists()}")
+			let gate = s.arena.nodes.len() / 2
+			let ids = s.arena.variable_ids(gate)
+			let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+			s.arena.variables(gate, names)
+			let mut same = ids.len() == names.len()
+			for n in ids {
+				same = same && names.contains(s.arena.variable_name(n))
+			}
+			println(f"gate {gate} reads {ids.len()} variables, as a walk names them: {same}")
+			println(f"lists kept after one ask: {s.arena.kept_lists() > 0 && s.arena.kept_lists() < s.arena.nodes.len()}")
+		},
+		logic::LgRead::Failed(_) => println("not read"),
+	}
+}

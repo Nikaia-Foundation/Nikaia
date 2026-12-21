@@ -11,15 +11,19 @@
 // terms in the same order.
 
 use std::collections
+use std::lock
 
 /// The terms of one walk. Appended to, never changed.
 ///
 /// **Each variable is numbered once** (#2062): `var` gives back the node it
-/// made for a name before, and every node keeps the numbers of the variables
-/// it reads, sorted (`variable_ids`), counted from its children's when it is
-/// made, since a term's names never change. A node a builder appends to
-/// `nodes` itself (`prove_terms.nika`'s `built`) is counted at the next node
-/// the arena makes (`read_all`).
+/// made for a name before, numbered when it is made. **A node's sorted list
+/// of the variables it reads (`variable_ids`) is made when it is first asked
+/// for** (#4485), from its children's, and kept, since a term's names never
+/// change: a blasted circuit's gates no one asks about keep none, where a
+/// list made for every node grew as nodes times variables (4 GB for an 8 KB
+/// file of multipliers). A node a builder appends to `nodes` itself
+/// (`prove_terms.nika`'s `built`) is numbered at the next node the arena
+/// makes (`read_all`).
 pub struct TermArena {
     pub nodes: Vec[SolverTerm],
     /// A variable's name to its number.
@@ -28,8 +32,9 @@ pub struct TermArena {
     var_nodes: Vec[i64],
     /// A variable's number to its name.
     var_names: Vec[String],
-    /// Per node, the sorted numbers of the variables it reads.
-    reads: Vec[Vec[i64]],
+    /// Per numbered node, the sorted numbers of the variables it reads, once
+    /// asked for (ADR-once-field-v1).
+    reads: Vec[lock::Once[Vec[i64]]],
 }
 
 impl TermArena {
@@ -39,40 +44,49 @@ impl TermArena {
 
     fn push(ref mut self, node: SolverTerm) -> i64 {
         self.read_all()
-        let read = self.read_by(node, self.nodes.len())
+        self.number(node, self.nodes.len())
         self.nodes.push(node)
-        self.reads.push(read)
+        self.reads.push(lock::Once())
         return self.nodes.len() - 1
     }
 
-    /// The variables of each node appended without `push` counted.
+    /// Each node appended without `push` numbered.
     fn read_all(ref mut self) {
         while self.reads.len() < self.nodes.len() {
             let at = self.reads.len()
             let node = self.nodes[at].clone()
-            let read = self.read_by(node, at)
-            self.reads.push(read)
+            self.number(node, at)
+            self.reads.push(lock::Once())
         }
     }
 
-    /// The sorted numbers of the variables `node`, placed at `at`, reads:
-    /// its children's, or its own name's, numbered here if it is new.
-    fn read_by(ref mut self, node: ref SolverTerm, at: i64) -> Vec[i64] {
+    /// The name of `node`, placed at `at`, numbered if it is a variable new
+    /// here.
+    fn number(ref mut self, node: ref SolverTerm, at: i64) {
+        match node {
+            SolverTerm::Var(name) => self.numbered(name, at),
+            else => {},
+        }
+    }
+
+    /// The sorted numbers of the variables `node` reads: its children's,
+    /// each kept already (`fill_reads`), or its own name's.
+    fn read_by(ref self, node: ref SolverTerm) -> Vec[i64] {
         return match node {
-            SolverTerm::Var(name) => [self.numbered(name, at)],
-            SolverTerm::Neg(a) => self.reads[a].clone(),
-            SolverTerm::Not(a) => self.reads[a].clone(),
-            SolverTerm::Quot(a, _) => self.reads[a].clone(),
-            SolverTerm::Read(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Add(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Sub(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Mul(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Le(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Lt(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Ge(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Gt(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Eq(a, b) => merged_ids(self.reads[a], self.reads[b]),
-            SolverTerm::Ne(a, b) => merged_ids(self.reads[a], self.reads[b]),
+            SolverTerm::Var(name) => [self.var_ids.get(name) ?? -1],
+            SolverTerm::Neg(a) => self.variable_ids(a).clone(),
+            SolverTerm::Not(a) => self.variable_ids(a).clone(),
+            SolverTerm::Quot(a, _) => self.variable_ids(a).clone(),
+            SolverTerm::Read(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Add(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Sub(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Mul(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Le(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Lt(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Ge(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Gt(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Eq(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
+            SolverTerm::Ne(a, b) => merged_ids(self.variable_ids(a), self.variable_ids(b)),
             SolverTerm::And(parts) => self.parts_read(parts),
             SolverTerm::Or(parts) => self.parts_read(parts),
             else => [],
@@ -82,30 +96,100 @@ impl TermArena {
     fn parts_read(ref self, parts: ref Vec[i64]) -> Vec[i64] {
         let mut out: Vec[i64] = []
         for part in parts {
-            out = merged_ids(out, self.reads[part])
+            out = merged_ids(out, self.variable_ids(part))
         }
         return out
     }
 
+    /// The lists of `id` and of every node below it that keeps none yet
+    /// made and kept, children before their parent, on a stack of its own:
+    /// a blasted circuit is deeper than the call stack.
+    fn fill_reads(ref self, id: i64) {
+        let mut stack: Vec[i64] = [id]
+        while !stack.is_empty() {
+            let top = stack[stack.len() - 1]
+            if self.reads[top].peek() != null {
+                stack.pop()
+                continue
+            }
+            let before = stack.len()
+            match self.nodes[top] {
+                SolverTerm::Neg(a) => self.pending(a, stack),
+                SolverTerm::Not(a) => self.pending(a, stack),
+                SolverTerm::Quot(a, _) => self.pending(a, stack),
+                SolverTerm::Read(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Add(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Sub(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Mul(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Le(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Lt(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Ge(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Gt(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Eq(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::Ne(a, b) => self.both_pending(a, b, stack),
+                SolverTerm::And(parts) => {
+                    for part in parts {
+                        self.pending(part, stack)
+                    }
+                },
+                SolverTerm::Or(parts) => {
+                    for part in parts {
+                        self.pending(part, stack)
+                    }
+                },
+                else => {},
+            }
+            if stack.len() == before {
+                stack.pop()
+                self.keep_read(top)
+            }
+        }
+    }
+
+    /// `child` put on `stack` where it keeps no list yet.
+    fn pending(ref self, child: i64, mut stack: Vec[i64]) {
+        if self.reads[child].peek() == null {
+            stack.push(child)
+        }
+    }
+
+    fn both_pending(ref self, a: i64, b: i64, mut stack: Vec[i64]) {
+        self.pending(a, stack)
+        self.pending(b, stack)
+    }
+
+    /// The list of `id` made and kept, its children's kept already.
+    fn keep_read(ref self, id: i64) {
+        self.reads[id].get(fn() { self.read_by(self.nodes[id]) })
+    }
+
     /// The number of the variable `name`, given to it, with `at` as its
     /// node, where it has none yet.
-    fn numbered(ref mut self, name: ref String, at: i64) -> i64 {
-        let known = self.var_ids.get(name)
-        if known != null {
-            return known ?? 0
+    fn numbered(ref mut self, name: ref String, at: i64) {
+        if self.var_ids.contains_key(name) {
+            return
         }
         let number = self.var_nodes.len()
         self.var_ids.insert(name.clone(), number)
         self.var_nodes.push(at)
         self.var_names.push(name.clone())
-        return number
     }
 
     /// **The sorted numbers of the variables `id` reads** (#2062), as
     /// `variables` names them; for a node the arena made, or one appended
-    /// before the arena made another.
+    /// before the arena made another. Made on the first ask, for `id` and
+    /// the nodes below it, and kept (#4485).
     pub fn variable_ids(ref self, id: i64) -> ref Vec[i64] sync {
-        return self.reads[id]
+        if self.reads[id].peek() == null {
+            self.fill_reads(id)
+        }
+        return self.reads[id].get(fn() { self.read_by(self.nodes[id]) })
+    }
+
+    /// How many nodes keep their list of variables (#4485): the nodes
+    /// `variable_ids` was asked about and the nodes below them.
+    pub fn kept_lists(ref self) -> i64 sync {
+        return self.reads.iter().filter(fn(r) { r.peek() != null }).count()
     }
 
     /// The name of the variable numbered `n`.
@@ -118,22 +202,23 @@ impl TermArena {
         return self.var_ids.get(name)
     }
 
-    /// Whether the variables `id` reads are counted, so `variable_ids`
+    /// Whether the variables `id` reads are numbered, so `variable_ids`
     /// names them, the same as `variables` (#3399): false only for a node
-    /// appended uncounted since the arena last made one.
+    /// appended unnumbered since the arena last made one.
     pub fn counted(ref self, id: i64) -> bool sync {
         return id < self.reads.len()
     }
 
     /// **The number of the variable the node `id` is** (#3399): what
     /// `variable_id` gives for its name, read off the numbers the node
-    /// reads (a variable reads itself alone) without seeking the name;
-    /// by the name for a node appended uncounted; -1 for no variable.
+    /// reads (a variable reads itself alone), sought by name only on the
+    /// first ask; by the name for a node appended unnumbered; -1 for no
+    /// variable.
     pub fn var_number(ref self, id: i64) -> i64 sync {
         return match self.nodes[id] {
             SolverTerm::Var(name) => {
                 if id < self.reads.len() {
-                    return self.reads[id][0]
+                    return self.variable_ids(id)[0]
                 }
                 return self.var_ids.get(name) ?? -1
             },
@@ -235,11 +320,11 @@ impl TermArena {
 
     /// Whether `id` reads the variable `name`.
     /// Whether the term `id` reads the variable `name`, numbered `n`
-    /// (`variable_id`, -1 for none): a node `reads` holds lists it, and a
-    /// name without a number is under none of them (#2062).
+    /// (`variable_id`, -1 for none): the list `variable_ids` keeps holds
+    /// it, and a name without a number is under none of them (#2062).
     pub fn mentions_numbered(ref self, id: i64, n: i64, name: ref String) -> bool sync {
         if id < self.reads.len() {
-            return n >= 0 && self.reads[id].contains(n)
+            return n >= 0 && self.variable_ids(id).contains(n)
         }
         return self.mentions(id, name)
     }

@@ -25,7 +25,7 @@ pub(crate) fn sv_bv_index(digits: &str) -> Option<i64> {
     Some(nikaia_std::index::or(text::parse_i64(digits), || -1))
 }
 
-pub(crate) fn sv_bv_divide_cost(w: i64) -> i64 { 2 * w + 12 * w * w + 4 * w + 2 * w + 2 * w + 3 * w }
+pub(crate) fn sv_bv_divide_cost(w: i64) -> i64 { 2 * w + 4 * w + 2 * w + 2 * w + 3 * w }
 
 impl SvSmtReader {
     pub(crate) fn bv_spend(&mut self, n: i64) -> Option<SvReadWhy> {
@@ -220,6 +220,34 @@ impl SvSmtReader {
             product = self.bv_adder(&product, &row, false);
         }
         product
+    }
+    #[inline(always)]
+    pub(crate) fn bv_live(&self, bits: &[i64]) -> i64 {
+        let mut live: i64 = 0;
+        for b in bits.iter() {
+            let b = *b;
+            if self.truth(b) != 0 { live = unsafe { nikaia_std::proven::add::<i64>(live, 1) }; }
+        }
+        live
+    }
+    #[inline(always)]
+    pub(crate) fn bv_multiplier_cost(&self, w: i64, b: &[i64]) -> i64 {
+        let mut cost: i64 = 0;
+        for i in 0..b.len() as i64 {
+            let t = self.truth(*unsafe { nikaia_std::proven::read(&b, (i) as usize) });
+            if t == 1 { cost += 2 * w; } else if t < 0 { cost += 2 * w + (w - i); }
+        }
+        cost
+    }
+    pub(crate) fn bv_divide_gates(&self, b: &[i64], signed: bool) -> i64 {
+        let w = b.len() as i64;
+        if signed && self.truth(*(&b[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })])) != 0 {
+            let mut unknown: i64 = 0;
+            for i in 0..w { unknown += unsafe { nikaia_std::proven::mul::<i64>(2, nikaia_std::proven::mul::<i64>(2, w)) } + (unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::mul::<i64>(2, w), i) }); }
+            return sv_bv_divide_cost(w) + unknown + 25 * w;
+        }
+        let extra = if signed { 25 * w } else { 0 };
+        sv_bv_divide_cost(w) + self.bv_multiplier_cost(unsafe { nikaia_std::proven::mul::<i64>(2, w) }, b) + extra
     }
     pub(crate) fn bv_fresh(&mut self, base: &str, w: i64) -> Vec<i64> {
         let one = self.arena.int(1);
@@ -427,15 +455,23 @@ impl SvSmtReader {
         let signed_divided = op == "bvsdiv" || op == "bvsrem" || op == "bvsmod";
         if op == "bvmul" && n >= 2 || (divided || signed_divided) && n == 2 {
             if w > sv_bv_gate_limit() / w { return SvGot::Failed(nikaia_std::index::or(self.bv_spend(-1), || SvReadWhy::Overflow(lg_show(sexp)))); }
-            let cost = if op == "bvmul" { (unsafe { nikaia_std::proven::mul::<i64>(3, w) } * w * (unsafe { nikaia_std::proven::sub::<i64>(n, 1) })) } else if divided { sv_bv_divide_cost(w) } else { sv_bv_divide_cost(w) + 25 * w };
-            match self.bv_spend(cost) {
-                None => { },
-                Some(ref why) => { return SvGot::Failed(why.clone()); },
-            }
             if op == "bvmul" {
                 let mut bits = (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned();
-                for at in 1..n { bits = self.bv_multiplier(&bits, unsafe { nikaia_std::proven::read(&words, (at) as usize) }); }
+                for at in 1..n {
+                    let swap = self.bv_live(unsafe { nikaia_std::proven::read(&words, (at) as usize) }) > self.bv_live(&bits);
+                    let left = if swap { (*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).copy_owned() } else { bits.copy_owned() };
+                    let right = if swap { bits.copy_owned() } else { (*unsafe { nikaia_std::proven::read(&words, (at) as usize) }).copy_owned() };
+                    match self.bv_spend(self.bv_multiplier_cost(w, &right)) {
+                        None => { },
+                        Some(ref why) => { return SvGot::Failed(why.clone()); },
+                    }
+                    bits = self.bv_multiplier(&left, &right);
+                }
                 return SvGot::Val(SvVal::Bv(bits));
+            }
+            match self.bv_spend(self.bv_divide_gates(unsafe { nikaia_std::proven::read(&words, (1) as usize) }, signed_divided)) {
+                None => { },
+                Some(ref why) => { return SvGot::Failed(why.clone()); },
             }
             if divided {
                 let (q, r) = self.bv_divide(unsafe { nikaia_std::proven::read(&words, (0) as usize) }, unsafe { nikaia_std::proven::read(&words, (1) as usize) });
@@ -471,8 +507,8 @@ impl SvSmtReader {
             let mut right = if swapped { (*unsafe { nikaia_std::proven::read(&words, (0) as usize) }).copy_owned() } else { (*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).copy_owned() };
             if signed {
                 let sign = *(&left[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]);
-                { let __nikaia_stored = *(&right[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]); unsafe { nikaia_std::proven::write(&mut left, (nikaia_std::proven::sub::<i64>(w, 1)) as usize, __nikaia_stored) }; }
-                { let __nikaia_stored = sign; unsafe { nikaia_std::proven::write(&mut right, (nikaia_std::proven::sub::<i64>(w, 1)) as usize, __nikaia_stored) }; }
+                { let __nikaia_stored = *(&right[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })]); (left)[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })] = __nikaia_stored; }
+                { let __nikaia_stored = sign; (right)[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(w, 1) })] = __nikaia_stored; }
             }
             let less = self.bv_less(&left, &right);
             return SvGot::Val(SvVal::Formula(if negated { self.bv_not(less) } else { less }));

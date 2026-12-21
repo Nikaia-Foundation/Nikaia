@@ -426,7 +426,7 @@ pub(crate) fn lg_hulled(arena: &mut TermArena, proof: &mut LgProof, clause: &LgC
     out
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone)]
 pub(crate) struct LgSearch {
     pub(crate) arena: TermArena,
     pub(crate) proof: LgProof,
