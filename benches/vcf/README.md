@@ -194,3 +194,9 @@ through `rt::fields`, one pass over the line's separators) the same
 records count 158015710 instructions, 790 a record, 1.18 times the loop;
 the output is unchanged. 2026-12-21, the compiler built from commit
 `6f6b5a731` (#4532).
+With the pin at `e3ae08f` (winnow-grammar#90: a stream step longer than one
+block reads on until its window has doubled before it is parsed again) the
+same records count 158212621 instructions, the same output; a `#CHROM` line
+of 57 MiB read through `cat file |` takes 0.16 s against 0.12 s from the
+file (25.8 s through the pipe before), one of 300 MiB 1.1 s against 0.97 s,
+both with `item_cap: 512 * 1048576`. 2026-12-21 (#4538).
