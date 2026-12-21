@@ -1,0 +1,22 @@
+error[NK1104]: You're returning a view of a `String?`, but the function is declared to return a `String?` of its own.
+   --> tests/an_option_element_of_a_lent_list_bound_and_handed_back_is_refused.nika:14:9
+    |
+ 14 | 	return n
+    |         ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of a `String?`, but the function is declared to return a `String?` of its own.
+   --> tests/an_option_element_of_a_lent_list_bound_and_handed_back_is_refused.nika:19:2
+    |
+ 19 | 	n
+    |  ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of an `S?`, but the function is declared to return an `S?` of its own.
+   --> tests/an_option_element_of_a_lent_list_bound_and_handed_back_is_refused.nika:24:9
+    |
+ 24 | 	return n
+    |         ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+3 type errors
