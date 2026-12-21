@@ -1,0 +1,125 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/safety/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    crates/nikaia-compiler/src/views.nika:1429  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1429  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1494  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1517  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1544  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1555  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1564  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1643  NK1261  `ref` is redundant here: a parameter written `ref String?` says what `String?` already says.
+    crates/nikaia-compiler/src/views.nika:1681  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1756  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:1768  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2039  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2058  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2091  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2129  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2148  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2769  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2774  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2783  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2804  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2836  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2845  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2849  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2886  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2890  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2932  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2968  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:2972  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3081  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3142  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3267  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3617  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3667  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3733  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3801  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3818  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:3861  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:4326  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:4486  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:4499  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:4621  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:4636  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:4847  NK1261  `ref` is redundant here: a parameter written `ref String?` says what `String?` already says.
+    crates/nikaia-compiler/src/views.nika:4847  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:5255  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:5394  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/views.nika:5413  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-std/src/runtime/process_command.nika NK1261: 2, the census says 0
+    crates/nikaia-std/src/runtime/process_command.nika:293  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-std/src/runtime/process_command.nika:293  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  tests/compiler/tests/drive_cleanup.nika NK1350: 8, the census says 4
+    tests/compiler/tests/drive_cleanup.nika:63  NK1350  `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/drive_cleanup.nika:164  NK1350  This `.clone()` is the last use of `env`: it copies `env` only to drop it.
+    tests/compiler/tests/drive_cleanup.nika:192  NK1350  `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/drive_cleanup.nika:201  NK1350  `line` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/drive_cleanup.nika:236  NK1350  `g` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/drive_cleanup.nika:240  NK1350  `g` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/drive_cleanup.nika:286  NK1350  `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    tests/compiler/tests/drive_cleanup.nika:294  NK1350  `g` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+4af121ab1 ledgers: regenerate for the tree under test
+dd189df5d Merge develop into the safety lane
+899855803 ADR-process-command-v1 D7: a literal program name that reads as shell text is refused (NK2733)
+42316d28c The test programs with a pointer operation run under Miri, Stacked and Tree Borrows, in Stage (ADR-pointers-v1 D11)
+d87e0aff6 task-block: a freed block's page header and free-list link are reached by the chunk's exposed provenance (Miri, ADR-pointers-v1 D11)
+c58ac28f2 Raw pointers: raw::address of a list element carries the whole run's provenance, so offset reaches the other elements (ADR-pointers-v1 D2, D11)
+2a2362592 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+78173f536 Raw pointers: a pointer taken again after the move into the keep runs (test)
+d935356c7 std: a joined command's spawn is one process::Child over every step (ADR-process-command-v1 D3, D4)
+f4a34e2dd std: process::run and process::spawn removed, their calls refused with the edit to process::command (NK2732, ADR-process-command-v1 D6)
+ea04317da Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a503404f3 tests/compiler (7/7, rustc_store_reads_only_below_the_generated_sources .. yaml_and_lowering_from_no_book_give_the_committed_contracts): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+7811169be tests/compiler (6/7, nikaia_test_std .. rustc_runs_once_on_the_same_rust): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+0f7672d36 tests/compiler (5/7, error_with_the_trace_switch_the_note_is_gone .. nikaia_test_proves_as_the_build): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+903df84df tests/compiler (4/7, bench_history_page .. error_sum_leaving_main): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+bc8f012f0 tests/compiler (3/7, a_rust_library_splice_is_refused_without_a_root_file .. bench_history_marks): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+a2010ca2b tests/compiler (2/7, a_lent_fixed_array_is_lowered_as_a_reference .. a_rust_library_reads_a_stream_entry): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+0984d1dc6 tests/compiler (1/7, a_batched_test_program_keeps_a_rustc_warning .. a_kept_text_parameter_is_proved_once): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+d8310e7d9 tools/process-command.nika: --strings moves the calls of a child program written as a plain string literal (ADR-process-command-v1 D6)
+eb46ca584 process::Command: envs takes a list of literals, a view of run()'s Output is held, NK1286 at the env links (ADR-process-command-v1 D2, D3)
+c0eac2a34 page-examples: ledgers for the source moved to process::command
+6c698cd05 benches and page-examples: process::run calls moved to process::command (ADR-process-command-v1 D6)
+86a6302b0 crates/nikaia-compiler/src: process::run calls moved to process::command (ADR-process-command-v1 D6)
+e06841898 tests: process_command_tool asks exe.is_empty() instead of exe.len() (NK1383)
+47036f4d4 ledgers: regenerate for the tree under test
+fbc2a12d2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5f7273c88 ledgers: regenerate for the tree under test
+8f59ad560 strategy table: the d-lin-small-sparse row loses its hermite stage, which left the walk's l ^ 1 question unknown (a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds)
+4752ffb9f ledgers: regenerate for the tree under test
+415aba001 strategy table: the d-lin-small-sparse row ends at search@250, its closing search[theory=fm] stage did not end on the lowering of lsp_uri_path (a_cached_lowering_is_lowered_again timed out at 300 s)
+8893b27ba ledgers: regenerate for the tree under test
+c975446f4 tools and packages: process::run calls moved to process::command (ADR-process-command-v1 D6)
+c26f74320 scripts: process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+86fd4b49a views: a list moved into the receiver of a method call is not dropped again after it (E0382)
+f5c8b762e tools/process-command.nika: a value lent to dir, env or env_remove drops its last .clone()
+1eff1f3b0 std: process::Command's envs and env_removes keep their list, as process::run's env did (ADR-process-command-v1 D2)
+16b59516f tools/process-command.nika: moves process::run and process::spawn calls to process::command (ADR-process-command-v1 D6)
+1eaa24d56 prover: the raw-sink checks of process::run hold at process::command and the files of Input::File, Stream::Append and Tee (ADR-process-command-v1 D5)
+bf193aee8 std: process::Command's pipe, and, or, joined without a shell (ADR-process-command-v1 D2, D4)
+f2f916536 std: process::Command's list links envs and env_removes (ADR-process-command-v1 D2)
+635f51575 ADR-process-command-v1 D2: the list forms envs and env_removes (#4314)
+3f5f46f66 std: process::command, a command as a value with its links and the endings run, text, spawn (ADR-process-command-v1 D1-D3)
+71a4b2f42 views: a library type that is copied and tethers no view holds no text (NK2302 refused a time::Duration parameter kept in a std struct)
+09845a42c Raw pointers: a pointer used after the move into the keep the compiler inserted is refused (NK2306)
+aebaca46a Raw pointers: taking one with raw::address_mut and a write through it move a late put after them
+c2ddcb876 ledgers: regenerate for the tree under test
+36fd21ef2 ADR-process-command-v1: a command is a value built by a chain; the ending runs it
+
+Briefs and reports of this batch (docs/briefs/safety/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/safety/issue-2575.md
+/home/user/Nikaia/docs/briefs/safety/issue-2575.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md
+docs/briefs/safety/qa/qa-task.md
+docs/briefs/safety/qa/qa-task.md.report.md

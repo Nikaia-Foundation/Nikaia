@@ -1,0 +1,18 @@
+Result: partial
+Files: crates/nikaia-std/src/compiler/emit_core_calls.nika crates/nikaia-std/src/compiler/emit_program.nika crates/nikaia-std/src/compiler/project_batch.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_core_calls.rs crates/nikaia-std/src/compiler/lowered/emit_program.rs crates/nikaia-std/src/compiler/lowered/project_batch.rs crates/nikaia/tests/it/grammar_lowering.rs tests/compiler/tests/a_pointer_operation_rust_calls_safe_needs_its_unsafe_block.nika tests/compiler/tests/a_pointer_operation_rust_calls_safe_needs_its_unsafe_block.stdout tests/compiler/tests/a_pointer_operation_rust_calls_safe_needs_its_unsafe_block.stderr
+Commit: An unsafe block around a pointer operation that is safe Rust draws no rustc warning (ADR-pointers-v1 D2)
+Body: Commit 5b5c551a (before this one) built items 2, 3, 7 and 9 of #2575: raw::address, raw::address_mut (mut place: ref T, so NK1138 for a plain parameter and NK1139 for a let), p.to_address() -> u64 and raw::from_address[T](u64) -> raw::PointerMut[T]? (Nikaia has no usize, NK1135), each NK1143 outside unsafe; Part III 15.1's example prints 7; malloc/free and setvbuf with a raw::alloc buffer; NK2501 for a task. 5b5c551a also fixed two defects, in the same commit because lowered.rs's one digest names the whole lowered set: a block or unsafe block statement whose last call has a value drew NK1343 (emit_stmt), and nikaia fmt joined a block statement's `{` onto a `{` or lone `}` line (fmt_joins). This commit: the program's crate root and the test batch allow rustc's unused_unsafe, because Nikaia asks for unsafe around raw::address, cast, reading and to_address, which are safe Rust; and p.reading() no longer writes `(p)` (unused_parens).
+Part: #2575
+Tests: new tests/compiler tests green: the 15.1 example, round trip, 4 NK1143, NK1138, NK1139, NK2501, malloc/free, setvbuf, block statement, fmt block statement, unsafe warning (fmt, block-statement and unsafe-warning tests each failed on the unfixed binary); fmt_holds_over_* 8/8, raw_cast, prelude-shadowing, it grammar_lowering:: 33 ok; clippy, cargo fmt, pre-push green
+Gate: green
+Changelog: Raw pointers into a place: `raw::address`, `raw::address_mut`, `p.to_address()` and `raw::from_address` inside `unsafe` (ADR-pointers-v1 D2, D3); a block statement whose last call has a value no longer fails to build, and `nikaia fmt` keeps a block statement's `{` on its own line.
+Issue: complete
+Comment: #2575 Built: items 2, 3, 7, 9 (5b5c551a and the next commit). Left: 4 (NK2306; route: a view in view_changes.nika vc_let for `let p = raw::address(place)`, as text positions are, with its own code), 5 (D5), 6 (NK2307), 8 (D8 ledger), 10 (NK1309 / unsafe-pointers), 11 (Miri in CI). Today a write through raw::address_mut(xs[0]) after xs.push(4), a pointer returned, and p.to_address() of a place all compile unrefused.
+Friction: scripts/commit.nika refuses a lowered file without lowered.rs, whose one LOWERED_DIGEST names every lowered file, so two defect fixes and a feature that all re-lower could not be split into commits of their own.
+Disk freed: none; target/nikaia-project-tests 567M (new entry rlib/df8bcfe6… 530 MB), / 6.7G free of 252G
+Reviewed: c0fa7f13a58d85a17a7316a8d0dbb8fb9baa4e8a584f92bc5e0906d21ef02448
+Pushed: local 56c9edfcf2fe91bfa3358b39afe18b7852f84bdc
+Supervisor: 2026-12-12: accepted partial; items 2, 3, 7, 9 built, items 4, 5, 6, 8, 10, 11 stay open in #2575 for the next run (the refusals named under Comment are what item 4 and 6 build)
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDvbkNUUMs8HdjJ8ixV
