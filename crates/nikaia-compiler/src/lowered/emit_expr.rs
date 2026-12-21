@@ -497,6 +497,24 @@ impl EmitState {
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.emit_expr_unary(world, walk, out, host, node, op, expr, depth, flow, scope)?; },
             Expr::Binary { op, lhs, rhs, span, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); self.emit_core_binary(world, walk, out, host, node, *op, lhs, rhs, span, depth, flow, scope)?; },
             Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); self.emit_core_coalesce(world, walk, out, host, node, value, fallback, depth, flow, scope)?; },
+            Expr::TryCatch { .. } => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Spawn { .. } => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Async(_, _, _, _, _) => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Try(_, _) => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Return(_, _) => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Break(_) => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Continue(_) => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::Throw(_, _) => { self.emit_expr_written_tasks(world, walk, out, host, node, depth, flow, scope)?; },
+            Expr::AsyncGroup(block, id, within, limit, admission) => { let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let admission = nikaia_std::boxed::open(admission); let id = *id; self.emit_async_group(world, walk, out, host, block, i64::from(id.get()), (within).as_ref(), (limit).as_ref(), (admission).as_ref(), depth, flow, scope)?; },
+            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate this expression yet: an `asm` block in expression position"), at: Some(flow.statement) }, &"emit_expr_written")); },
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_written_tasks<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        match node {
             Expr::TryCatch { expr, handler, id } => { let expr = nikaia_std::boxed::open(expr); let id = *id; match expr {
                 Expr::Spawn { body, child, deferred, within, admission, .. } if { let child = *child; child } => {
                     let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let deferred = *deferred;
@@ -510,7 +528,7 @@ impl EmitState {
                             let kind = self.emit_child_kind(id_of(expr) as i64, &flow)?;
                             self.emit_async_task(world, walk, out, host, &caught, id_of(expr) as i64, &kind, depth, &flow, scope)?;
                         },
-                        _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(handle)` takes a lambda. Write `async(handle) fn { … }`."), at: Some(flow.statement) }, &"emit_expr_written")); },
+                        _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`async(handle)` takes a lambda. Write `async(handle) fn { … }`."), at: Some(flow.statement) }, &"emit_expr_written_tasks")); },
                     }
                 },
                 Expr::Spawn { body, written_async, deferred, within, admission, .. } if { let written_async = *written_async; written_async } => {
@@ -520,7 +538,7 @@ impl EmitState {
                     walk.async_deferred = deferred;
                     self.emit_core_spawn_fallback(world, walk, out, host, expr, body, handler, id.get(), depth, &flow, scope)?;
                 },
-                Expr::Async(_, _, _, _, on) if { let on = nikaia_std::boxed::peek(&on); on.is_some() } => { let on = nikaia_std::boxed::open(on); return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); },
+                Expr::Async(_, _, _, _, on) if { let on = nikaia_std::boxed::peek(&on); on.is_some() } => { let on = nikaia_std::boxed::open(on); return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper."), at: emit_async_at(flow.statement) }, &"emit_expr_written_tasks")); },
                 Expr::Async(task, aid, within, admission, _) if { let aid = *aid; self.emit_async_kind(i64::from(aid.get())) == "spawn" } => {
                     let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let aid = *aid;
                     walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;
@@ -556,17 +574,16 @@ impl EmitState {
             Expr::Async(task, id, within, admission, on) => {
                 let task = nikaia_std::boxed::open(task); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on); let id = *id;
                 let kind = self.emit_async_kind(i64::from(id.get()));
-                if on.is_some() && kind != "spawn" { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); }
+                if on.is_some() && kind != "spawn" { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement."), at: emit_async_at(flow.statement) }, &"emit_expr_written_tasks")); }
                 walk.async_on = self.emit_async_option(world, walk, host, (on).as_ref(), depth, &flow, scope)?;
                 let joining = walk.async_joining.get(&(id.get() as i64));
                 if joining.is_some() { out.push(nikaia_std::index::or(joining, || "")); } else if kind == "join" || kind == "spawn" {
                     walk.async_within = self.emit_async_deadline(world, walk, host, (within).as_ref(), depth, &flow, scope)?;
                     walk.async_admission = self.emit_async_option(world, walk, host, (admission).as_ref(), depth, &flow, scope)?;
                     self.emit_async_task(world, walk, out, host, task, i64::from(id.get()), &kind, depth, &flow, scope)?;
-                } else { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own."), at: emit_async_at(flow.statement) }, &"emit_expr_written")); }
+                } else { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own."), at: emit_async_at(flow.statement) }, &"emit_expr_written_tasks")); }
             },
-            Expr::AsyncGroup(block, id, within, limit, admission) => { let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let admission = nikaia_std::boxed::open(admission); let id = *id; self.emit_async_group(world, walk, out, host, block, i64::from(id.get()), (within).as_ref(), (limit).as_ref(), (admission).as_ref(), depth, flow, scope)?; },
-            _ => { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate this expression yet: an `asm` block in expression position"), at: Some(flow.statement) }, &"emit_expr_written")); },
+            _ => { },
         }
         Ok(())
     }
