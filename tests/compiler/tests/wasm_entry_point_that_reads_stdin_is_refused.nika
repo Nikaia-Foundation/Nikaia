@@ -17,18 +17,17 @@ fn toolchain() -> String throws {
 fn checked(nikaia: String, body: String) -> String throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
 		"[package]\nname = \"entries\"\nversion = \"0.1.0\"\n\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n",
 	)
 	fs::write("src/main.nika", tmp, body)
-	let ran = process::run(
+	let ran = process::command(
 		nikaia,
-		["check", "src/main.nika"]; dir: dir,
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "src/main.nika"],
+	).dir(dir).envs([("RUST_BACKTRACE", "0")]).run()
 	let mut said: Vec[String] = [f"exit {ran.code}"]
 	for line in ran.stderr.lines() {
 		if line.starts_with("error")

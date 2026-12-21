@@ -637,31 +637,62 @@ fn vc_names_in_stmt(
 	ask: ref VcAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
-	return match stmt {
-		Stmt::Let { value, .. } => vc_names_in(value, name, ask, holes_of),
-		Stmt::Comptime { value, .. } => vc_names_in(value, name, ask, holes_of),
-		Stmt::Assign { target, value, .. } => vc_names_in(target, name, ask, holes_of)
-			|| vc_names_in(value, name, ask, holes_of),
-		Stmt::For { iter, .. } => vc_names_in(iter, name, ask, holes_of),
-		Stmt::While { cond, .. } => vc_names_in(cond, name, ask, holes_of),
-		Stmt::Return(value) => match value {
-			null => false,
-			returned => vc_names_in(returned, name, ask, holes_of),
-		},
-		Stmt::Expr(expr) => vc_names_in(expr, name, ask, holes_of),
-		else => false,
-	}
+	return stmt_names_name(stmt, name, ask.names, holes_of)
 }
 
 fn vc_names_in(
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return expr_names_name(expr, name, ask.names, holes_of)
+}
+
+fn vc_mentions_stmt(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return stmt_mentions_name(stmt, name, ask.names, holes_of)
+}
+
+/// Whether `stmt` names `name` outside the blocks it holds, a string's
+/// holes included.
+fn stmt_names_name(
+	stmt: ref Stmt,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return match stmt {
+		Stmt::Let { value, .. } => expr_names_name(value, name, words, holes_of),
+		Stmt::Comptime { value, .. } => expr_names_name(value, name, words, holes_of),
+		Stmt::Assign { target, value, .. } => expr_names_name(target, name, words, holes_of)
+			|| expr_names_name(value, name, words, holes_of),
+		Stmt::For { iter, .. } => expr_names_name(iter, name, words, holes_of),
+		Stmt::While { cond, .. } => expr_names_name(cond, name, words, holes_of),
+		Stmt::Return(value) => match value {
+			null => false,
+			returned => expr_names_name(returned, name, words, holes_of),
+		},
+		Stmt::Expr(expr) => expr_names_name(expr, name, words, holes_of),
+		else => false,
+	}
+}
+
+/// Whether `expr` names `name` outside the blocks it holds; a string's
+/// holes are read whole.
+fn expr_names_name(
+	expr: ref Expr,
+	name: ref String,
+	words: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
 	match expr {
 		Expr::Variable(n, _) => {
-			if ask.names.resolve(n) == name {
+			if words.resolve(n) == name {
 				return true
 			}
 		}
@@ -669,14 +700,14 @@ fn vc_names_in(
 	}
 	if check_visit_has_holes(expr) {
 		for hole in holes_of(expr) {
-			if vc_names_in(hole, name, ask, holes_of) {
+			if expr_names_name(hole, name, words, holes_of) {
 				return true
 			}
 			// A hole's blocks (`f"{unsafe { p.read() }}"`): no statement of
 			// the walk holds them, so they are read here.
 			for inner in check_visit_expr_blocks(hole) {
 				for each in inner.stmts {
-					if vc_mentions_stmt(each.node, name, ask, holes_of) {
+					if stmt_mentions_name(each.node, name, words, holes_of) {
 						return true
 					}
 				}
@@ -684,25 +715,26 @@ fn vc_names_in(
 		}
 	}
 	for child in check_visit_children(expr) {
-		if vc_names_in(child, name, ask, holes_of) {
+		if expr_names_name(child, name, words, holes_of) {
 			return true
 		}
 	}
 	return false
 }
 
-fn vc_mentions_stmt(
+/// Whether `stmt` names `name`, in the blocks it holds too.
+fn stmt_mentions_name(
 	stmt: ref Stmt,
 	name: ref String,
-	ask: ref VcAsk,
+	words: ref winnow_grammar::InternerContext,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> bool {
-	if vc_names_in_stmt(stmt, name, ask, holes_of) {
+	if stmt_names_name(stmt, name, words, holes_of) {
 		return true
 	}
 	for inner in check_visit_stmt_blocks(stmt) {
 		for each in inner.stmts {
-			if vc_mentions_stmt(each.node, name, ask, holes_of) {
+			if stmt_mentions_name(each.node, name, words, holes_of) {
 				return true
 			}
 		}

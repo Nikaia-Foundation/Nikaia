@@ -248,12 +248,10 @@ pub fn cr_std_tree(
 		args.push(arg.clone())
 	}
 	args.push(f"--target={triple}")
-	let ran = process::run(
+	let ran = process::command(
 		cargo,
-		args; dir: start,
-		env: env.clone(),
-		env_remove: env_remove.clone(),
-	) catch {
+		args,
+	).dir(start).envs(env.clone()).env_removes(env_remove.clone()).run() catch {
 		return []
 	}
 	let names: Vec[String] = if ran.ok { cr_std_tree_of(ran.stdout) } else { [] }

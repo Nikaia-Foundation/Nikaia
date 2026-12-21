@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 }
 
 fn checked(tmp: ref fs::Root, label: String) throws {
-    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     let mut first = String()
     for line in f"{out.stdout}{out.stderr}".lines() {
         if first.is_empty() && !line.trim().starts_with("Compiling") {
@@ -26,20 +26,20 @@ fn checked(tmp: ref fs::Root, label: String) throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
     fs::write("lib/src/main.nika", tmp, "pub fn hello() throws {\n\tprintln(\"hi\")\n}\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
     fs::write("app/src/main.nika", tmp, "use lib\n\nfn main() {\n\tlib::hello()\n}\n")
-    let built = process::run(toolchain(), ["build"]; dir: f"{tmp.path().to_text()}/lib")
+    let built = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/lib").run()
     println(f"lib built: exit {built.code}")
-    process::run("sed", ["-i", "s/^throws = .*/throws = []/", f"{tmp.path().to_text()}/lib/nikaia.contracts"])
-    process::run("cp", [f"{tmp.path().to_text()}/lib/nikaia.derived", f"{tmp.path().to_text()}/own.derived"])
-    process::run("cp", [f"{tmp.path().to_text()}/lib/nikaia.contracts", f"{tmp.path().to_text()}/own.contracts"])
+    process::command("sed", ["-i", "s/^throws = .*/throws = []/", f"{tmp.path().to_text()}/lib/nikaia.contracts"]).run()
+    process::command("cp", [f"{tmp.path().to_text()}/lib/nikaia.derived", f"{tmp.path().to_text()}/own.derived"]).run()
+    process::command("cp", [f"{tmp.path().to_text()}/lib/nikaia.contracts", f"{tmp.path().to_text()}/own.contracts"]).run()
     checked(tmp, "own record")
-    process::run("sed", ["-i", "s/^inference = .*/inference = \"stage0-signatures\"/", f"{tmp.path().to_text()}/lib/nikaia.derived"])
+    process::command("sed", ["-i", "s/^inference = .*/inference = \"stage0-signatures\"/", f"{tmp.path().to_text()}/lib/nikaia.derived"]).run()
     checked(tmp, "another inference")
-    process::run("cp", [f"{tmp.path().to_text()}/own.derived", f"{tmp.path().to_text()}/lib/nikaia.derived"])
-    process::run("sed", ["-i", "s/^version = .*/version = 3/", f"{tmp.path().to_text()}/lib/nikaia.contracts"])
+    process::command("cp", [f"{tmp.path().to_text()}/own.derived", f"{tmp.path().to_text()}/lib/nikaia.derived"]).run()
+    process::command("sed", ["-i", "s/^version = .*/version = 3/", f"{tmp.path().to_text()}/lib/nikaia.contracts"]).run()
     checked(tmp, "another format version")
 }

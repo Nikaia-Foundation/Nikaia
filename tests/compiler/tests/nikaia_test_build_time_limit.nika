@@ -29,12 +29,12 @@ fn shown(code: i64, said: String) throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"building\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n")
     fs::write("tests/builds_long.nika", tmp, "fn spin() -> i64 {\n    let mut n: i64 = 0\n    while true {\n        n = n + 1\n    }\n    return n\n}\n\ncomptime X: i64 = spin()\n\nfn main() throws {\n    println(f\"{X}\")\n}\n")
-    let given = process::run(nikaia, ["test"]; dir: tmp.path().to_text(), env: [("NIKAIA_TEST_BUILD_TIME_LIMIT", "2")])
+    let given = process::command(nikaia, ["test"]).dir(tmp.path().to_text()).env("NIKAIA_TEST_BUILD_TIME_LIMIT", "2").run()
     shown(given.code, f"{given.stdout}{given.stderr}")
-    let derived = process::run(nikaia, ["test"]; dir: tmp.path().to_text(), env: [("NIKAIA_TEST_BUILD_TIME_LIMIT", ""), ("NIKAIA_TEST_TIME_LIMIT", "1")])
+    let derived = process::command(nikaia, ["test"]).dir(tmp.path().to_text()).env("NIKAIA_TEST_BUILD_TIME_LIMIT", "").env("NIKAIA_TEST_TIME_LIMIT", "1").run()
     shown(derived.code, f"{derived.stdout}{derived.stderr}")
 }

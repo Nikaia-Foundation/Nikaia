@@ -26,11 +26,11 @@ fn compiled(
 	cache: String,
 	seed: Vec[(String, String)],
 ) -> String throws {
-	let real = process::run(
+	let real = process::command(
 		"sh",
 		["-c", "echo ${CARGO:-$(command -v cargo)}"],
-	).stdout.trim().clone()
-	let path = process::run("sh", ["-c", "echo $PATH"]).stdout.trim().clone()
+	).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
 	let root = tmp.path().to_text()
 	let log = f"{root}/{cache}.log"
 	let mut env = [
@@ -45,32 +45,32 @@ fn compiled(
 	for pair in seed {
 		env.push(pair.clone())
 	}
-	let built = process::run(nikaia, ["build"]; dir: f"{root}/p", env: env)
+	let built = process::command(nikaia, ["build"]).dir(f"{root}/p").envs(env).run()
 	if built.code != 0 {
 		eprintln(f"build failed: {built.stderr}")
 	}
-	return process::run("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).stdout.trim().clone()
+	return process::command("sh", ["-c", f"grep -c 'Compiling nikaia-std' {log}"]).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let root = tmp.path().to_text()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{root}/p/src", f"{root}/bin"])
+	process::command("mkdir", ["-p", f"{root}/p/src", f"{root}/bin"]).run()
 	fs::write("bin/cargo", tmp, SHIM)
-	process::run("chmod", ["+x", tmp.join("bin/cargo").path().to_text()])
+	process::command("chmod", ["+x", tmp.join("bin/cargo").path().to_text()]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"seeded\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
 	let first = compiled(nikaia, tmp, "first", [])
 	println(f"from the outer seed, nikaia-std compiled: {first}")
-	process::run(
+	process::command(
 		"bash",
 		[
 			"-c",
 			f"cd {root}/first/rlib/* && : > zz-gone.o && {{ ({GONE}) </dev/null >/dev/null 2>&1 & }}",
 		],
-	)
+	).run()
 	let written = compiled(nikaia, tmp, "second", [("NIKAIA_CACHE_SEED", f"{root}/first")])
 	println(f"from a seed with a file gone, nikaia-std compiled: {written}")
 }

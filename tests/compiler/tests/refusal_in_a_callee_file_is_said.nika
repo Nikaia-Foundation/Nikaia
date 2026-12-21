@@ -15,11 +15,11 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
     fs::write("app/src/inner.nika", tmp, "pub fn inner() -> i64 {\n\tlet mut a: Vec[String] = []\n\ta.frobnicate()\n\treturn a.len()\n}\n")
     fs::write("app/src/main.nika", tmp, "fn outer() -> i64 sync {\n\treturn inner()\n}\n\nfn main() throws {\n\tprintln(outer())\n}\n")
-    let out = process::run(toolchain(), ["build"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/app").run()
     let mut shown: Vec[String] = []
     for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
         if !line.trim().starts_with("Compiling") {

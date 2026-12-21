@@ -48,7 +48,7 @@ pub struct ProverScope {
 	pub root_joins: collections::BTreeMap[String, Vec[Expr]],
 	/// **Names bound to a text whose start is known** (ADR-raw-sinks-1 D18
 	/// item 1, #2722): `kept` of `let kept = f"{repo}/target/{key}"`, with
-	/// the value, so that `kept` as an argument of `process::run` starts as
+	/// the value, so that `kept` as an argument of `process::command` starts as
 	/// the value does (with `repo`), not with the `key` inside it. Kept only
 	/// where the value starts with a literal piece or a name.
 	pub starts: collections::BTreeMap[String, Expr],

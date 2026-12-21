@@ -27,7 +27,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -38,7 +38,7 @@ fn main() throws {
 		tmp,
 		"use std::channel\nuse std::time\n\nfn waiter(rx: channel::Receiver[i64]) -> i64 throws {\n\tlet v: i64? = rx.recv()\n\treturn v ?? 0\n}\n\nfn sleeper() -> i64 throws {\n\ttime::sleep(3000.millis())\n\treturn 2\n}\n\nfn main() throws {\n\tlet (tx, rx) = channel::bounded[i64](1)\n\tasync {\n\t\tlet a = async waiter(rx)\n\t\tlet b = async sleeper()\n\t\ttime::sleep(3000.millis())\n\t\ttx.send(1)\n\t\tprintln(f\"{a} {b}\")\n\t}\n}\n",
 	)
-	let built = process::run(nikaia, ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(nikaia, ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
 	if !built.ok {
 		println(built.stderr)
 		return
@@ -46,7 +46,7 @@ fn main() throws {
 	// The program started, asked for its tasks while they wait, read, and
 	// waited for.
 	let asked = "./target/nikaia/bin/p & p=$!; sleep 1; kill -QUIT $p; d=${TMPDIR:-/tmp}/nikaia-tasks-$p.txt; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f $d ] && break; sleep 0.1; done; cat $d; rm -f $d; wait $p; echo \"exit $?\""
-	let ran = process::run("sh", ["-c", asked]; dir: dir)
+	let ran = process::command("sh", ["-c", asked]).dir(dir).run()
 	// The process number and the scratch directory differ from run to run.
 	for line in ran.stdout.lines() {
 		if line.starts_with("tasks of process ") {

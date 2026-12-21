@@ -340,6 +340,10 @@ pub struct CheckFacts {
 	pub map_keys: collections::BTreeMap[(i64, bool), FactKeyForm],
 	pub slice_indices: collections::BTreeSet[i64],
 	pub list_indices: collections::BTreeSet[i64],
+	/// **The base of each index into a `Vec` or an `Array`** (not a `Bytes`):
+	/// a run in one piece of memory, whose element `raw::address` takes with
+	/// the provenance of the whole run (ADR-pointers-v1 D2, D11).
+	pub sequence_indices: collections::BTreeSet[i64],
 	/// **The base of each index that reads a map's key** (ADR-prover-refusals-v1 D9,
 	/// #2371), by its node: such an index has no bound, so outside data in
 	/// its key is no `NK1302`, whatever the base is written as.
@@ -455,7 +459,10 @@ pub struct CheckFacts {
 	pub simd_loads: collections::BTreeMap[i64, i64],
 	/// **`raw::alloc` and `raw::free`** (ADR-pointers-v1 D7), by the node of
 	/// the called path: the name, which the emitter writes around the call
-	/// as the allocation or the release of the block and its header.
+	/// as the allocation or the release of the block and its header. Also
+	/// `raw::address` and `raw::address_mut` of an element of a `Vec` or an
+	/// `Array` (D2), which the emitter writes as the run's address moved to
+	/// the element, so that `offset` may reach the run's other elements.
 	pub raw_calls: collections::BTreeMap[i64, String],
 	/// **`raw::static_bytes(b, n)`** (ADR-pointers-v1 D17), by the node of
 	/// the called path: the byte and the length the build folded, which the
@@ -1658,6 +1665,7 @@ impl CheckFacts {
 			map_keys: collections::BTreeMap(),
 			slice_indices: collections::BTreeSet(),
 			list_indices: collections::BTreeSet(),
+			sequence_indices: collections::BTreeSet(),
 			map_indices: collections::BTreeSet(),
 			kept_fn_reads: collections::BTreeSet(),
 			kept_fn_copies: collections::BTreeSet(),

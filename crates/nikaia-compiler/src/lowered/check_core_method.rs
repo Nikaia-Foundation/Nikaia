@@ -1111,6 +1111,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     let listed = mapped && check_core_stmt_a_list_type(&walked);
     let floats = listed && check_core_method_float_list(&walked);
     let found = check_core_method_deadline(&state, world, receiver, config, walked);
+    check_core_method_command(state, world, host, receiver, args, span);
     state.flow.method_passed.remove(&(id_of(receiver) as i64));
     for (name, ty, to) in nikaia_std::index::or(state.flow.method_moved.remove(&(id_of(receiver) as i64)), || vec![].into()) { for option in config.iter() { if world.words.resolve(option.name) == name { state.hands_over(world, &option.value, &ty, &to, span); } } }
     if !code_keys.is_empty() {
@@ -1129,6 +1130,49 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     check_core_method_stream_kept(state, world, receiver, &name, &found, span);
     check_core_method_stream_stored(state, world, receiver, &name, args);
     found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_command<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, host: &H, receiver: &Expr, args: &[Expr], span: &Span) {
+    let key = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.an_environment_link_invalid(world, host, &key, args, span);
+    if (key == "process::Command::stdout" || key == "process::Command::stderr") && args.len() == 1 {
+        let own = if key == "process::Command::stdout" { "stdout" } else { "stderr" };
+        let itself = if own == "stdout" { "IntoStdout" } else { "IntoStderr" };
+        let named = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
+            Expr::Path(parts, _) => parts.len() >= 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }) == "Stream" && world.words.resolve(*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }) == itself,
+            _ => false,
+        };
+        if named {
+            let at = check_span_at(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
+            let note: String = String::from("`IntoStdout` and `IntoStderr` send a stream where the other one goes, a shell's `2>&1` and `1>&2`; sent into itself it goes nowhere.");
+            state.findings.push(check_refusal("NK2730", &at, format!("The {} of this command is sent into itself (`process::Stream::{}`).", own, itself), vec![note], Some(format!("Send {} where it should go: `Captured`, `Inherited`, `Discarded`, `File(path)`, `Append(path)`, `Tee(path)`, or the other stream.", own))));
+        }
+        return;
+    }
+    if key != "process::Command::spawn" { return; }
+    let mut link: Expr = receiver.clone();
+    loop {
+        let inner: Expr = match link {
+            Expr::MethodCall { ref receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver.clone() },
+            _ => return,
+        };
+        let named = match match state.facts.method_callees.get(&(id_of(&inner) as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !named.starts_with("process::Command::") { return; }
+        if named == "process::Command::within" {
+            let note: String = String::from("A deadline ends what an ending waits for; `spawn` hands the program back running and waits for nothing.");
+            state.findings.push(check_refusal("NK2731", &check_span_at(world, &link, span), String::from("This command is spawned, and a spawned program has no deadline (`within`)."), vec![note], Some(String::from("Take `.within(..)` out and end the child with `kill`, or wait for it with `child.wait(within: d)`; or end the command with `run` or `text`, which keep the deadline."))));
+            return;
+        }
+        link = inner;
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

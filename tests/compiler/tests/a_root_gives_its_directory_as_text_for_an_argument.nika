@@ -9,7 +9,7 @@ use std::process
 fn main() throws {
     let tmp = fs::scratch()
     fs::write("p.txt", tmp, "hi")
-    let r = process::run("cat", [f"{tmp.path().to_text()}/p.txt"])
+    let r = process::command("cat", [f"{tmp.path().to_text()}/p.txt"]).run()
     println(r.stdout)
     println(f"{fs::Root::Anywhere.path()}")
 }

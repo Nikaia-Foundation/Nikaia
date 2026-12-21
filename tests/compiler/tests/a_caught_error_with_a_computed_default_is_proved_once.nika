@@ -22,7 +22,7 @@ fn main() throws {
 	let nikaia = toolchain()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"limited\"\n")
 	let src = tmp.join("src")
-	process::run("mkdir", ["-p", src.path().to_text()])
+	process::command("mkdir", ["-p", src.path().to_text()]).run()
 	fs::write(
 		"main.nika",
 		src,
@@ -30,7 +30,7 @@ fn main() throws {
 	)
 	let mut walked = ""
 	for _round in 0..<2 {
-		let out = process::run(
+		let out = process::command(
 			nikaia,
 			[
 				"lower",
@@ -38,12 +38,8 @@ fn main() throws {
 				"-o",
 				f"{tmp.path().to_text()}/main.rs",
 				"src/main.nika",
-			]; dir: tmp.path().to_text(),
-			env: [
-				("NIKAIA_PROVER_COUNTS", "1"),
-				("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"),
 			],
-		)
+		).dir(tmp.path().to_text()).env("NIKAIA_PROVER_COUNTS", "1").env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
 		println(f"exit {out.code}")
 		for line in out.stderr.lines() {
 			if line.contains("NK") {

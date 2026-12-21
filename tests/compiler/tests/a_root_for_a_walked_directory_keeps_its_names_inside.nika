@@ -17,7 +17,7 @@ fn main() throws {
         println(f"{name.display()}: {fs::read_to_string(name, packages)}")
     }
     let dir = packages.path()
-    process::run("ln", ["-s", "/etc", "out"]; dir: dir.to_text())
+    process::command("ln", ["-s", "/etc", "out"]).dir(dir.to_text()).run()
     fs::read_to_string("out/hostname", packages) catch {
         match error {
             io::IoError::Outside(_) => println("out/hostname: Outside"),

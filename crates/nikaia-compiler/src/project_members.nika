@@ -90,8 +90,8 @@ fn project_members_taken_in[H: ProjectMembersHost](
 			|| manifest.keys.contains(name)
 			|| manifest.foreign.contains(name)
 			|| project_members_holds_sources(src.join(name)) {
-				continue
-			}
+			continue
+		}
 		out.push((name.clone(), host.shipped().join(name)))
 	}
 	return out
@@ -613,7 +613,7 @@ fn project_members_fetched_of[H: ProjectMembersHost](
 	project_members_write(cargo_toml, text)
 	project_members_write(dir.join("lib.rs"), "")
 	let cargo = env::var("CARGO") ?? "cargo"
-	let said = process::run(
+	let said = process::command(
 		cargo,
 		[
 			"metadata",
@@ -621,8 +621,8 @@ fn project_members_fetched_of[H: ProjectMembersHost](
 			"1",
 			"--manifest-path",
 			cargo_toml.display(),
-		]; dir: root.display(),
-	) catch {
+		],
+	).dir(root.display()).run() catch {
 		throw ProjectMembersRefusal::Refused(f"Running Cargo to find the packages by version failed: {error}")
 	}
 	if !said.ok {

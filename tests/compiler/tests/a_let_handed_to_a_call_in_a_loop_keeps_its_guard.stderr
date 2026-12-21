@@ -1,8 +1,8 @@
-warning[NK1308]: `moved` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `moved` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_let_handed_to_a_call_in_a_loop_keeps_its_guard.nika:36:13
     |
- 36 |             process::run("ls", [f"{moved}/x"])
-    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 36 |             process::command("ls", [f"{moved}/x"]).run()
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `moved` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.

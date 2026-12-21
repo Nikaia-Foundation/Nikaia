@@ -28,7 +28,7 @@ fn shown(tmp: fs::Root, text: String) -> String throws {
 fn ran(tmp: fs::Root, file: String, text: String, keep args: Vec[String]) throws {
 	fs::write(f"{file}", tmp, text)
 	println(f"== {args.join(" ")}")
-	let out = process::run(toolchain(), args; dir: tmp.path().to_text())
+	let out = process::command(toolchain(), args).dir(tmp.path().to_text()).run()
 	println(shown(tmp, f"{out.stdout}{out.stderr}"))
 	println(f"exit {out.code}")
 }

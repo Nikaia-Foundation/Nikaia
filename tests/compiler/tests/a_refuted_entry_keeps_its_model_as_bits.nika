@@ -28,17 +28,17 @@ fn toolchain() -> String throws {
 }
 
 fn sh(dir: fs::Root, script: String) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
-		["-c", script.clone()]; dir: dir.path().to_text(),
-	).stdout.trim().clone()
+		["-c", script.clone()],
+	).dir(dir.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"models\"\nversion = \"0.1.0\"\n")
 	fs::write(
@@ -46,24 +46,22 @@ fn main() throws {
 		p,
 		"fn pick(xs: ref Vec[i64], i: i64, j: i64) -> i64 sync {\n\tif i >= 0 && i < xs.len() && j > i {\n\t\treturn xs[i]\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(pick([1, 2, 3], 1, 2))\n}\n",
 	)
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"built: {first.code}")
 	println(f"first line: {sh(p, "head -1 nikaia.proofs")}")
 	println(f"keys at most 40 characters: {sh(p, "grep -v '^# ' nikaia.proofs | awk 'length($1) > 40' | wc -l") == "0"}")
 	println(f"models not in the compact form: {sh(p, "grep -E '^[^ ]+ refuted ' nikaia.proofs | grep -vcE ' refuted (-|b[0-9]+[.][0-9a-f]+|d-?[0-9]+(,-?[0-9]+)*)$'")}")
-	let locked = process::run(
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"--locked with the models as written: {locked.code}")
-	process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	// The old format: the mark on the first line taken away.
-	process::run("sed", ["-i", "1d", "nikaia.proofs"]; dir: p.path().to_text())
-	let old = process::run(
+	process::command("sed", ["-i", "1d", "nikaia.proofs"]).dir(p.path().to_text()).run()
+	let old = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env,
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked with no format mark: {old.code}, refused: {old.stderr.contains("commit `nikaia.proofs`")}")
 }

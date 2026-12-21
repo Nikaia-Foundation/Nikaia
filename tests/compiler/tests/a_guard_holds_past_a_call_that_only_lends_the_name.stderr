@@ -1,8 +1,8 @@
-warning[NK1308]: `other` reaches the start of an argument of `process::run`, which the program may read as an option, and it comes from outside the program.
+warning[NK1308]: `other` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
    --> tests/a_guard_holds_past_a_call_that_only_lends_the_name.nika:42:9
     |
- 42 |         process::run("ls", ["--", dir, other])
-    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 42 |         process::command("ls", ["--", dir, other]).run()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: `other` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.

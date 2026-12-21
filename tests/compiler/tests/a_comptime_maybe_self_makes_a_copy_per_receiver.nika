@@ -42,13 +42,13 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain(root())
 	fs::write("p.nika", tmp, source())
-	let ran = process::run(nikaia, ["run", "p.nika"]; dir: tmp.path().to_text())
+	let ran = process::command(nikaia, ["run", "p.nika"]).dir(tmp.path().to_text()).run()
 	print(ran.stdout)
 	println(f"exit {ran.code}")
-	let lowered = process::run(
+	let lowered = process::command(
 		nikaia,
-		["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
 	println(f"lower exit {lowered.code}")
 	let text = fs::read_to_string("p.rs", tmp)
 	let mut copies = 0

@@ -28,13 +28,13 @@ fn main() throws {
 		"use std::thread\nuse std::time\n\nstruct Pair {\n\ta: i64,\n\tb: i64,\n}\n\nfn bump(c: SharedMut[i64], n: i64, main: thread::Id) -> bool {\n\tlet mut i = 0\n\twhile i < n {\n\t\tc.update(fn(mut v) { v += 1 })\n\t\ti += 1\n\t}\n\treturn thread::id() != main\n}\n\nfn small(c: SharedMut[i64], main: thread::Id) -> bool {\n\tc.update(fn(mut v) { v += 10 })\n\treturn thread::id() != main\n}\n\nfn pair_far(p: Pair, n: i64, main: thread::Id) -> bool {\n\tlet mut i = 0\n\tlet mut t = 0\n\twhile i < n {\n\t\tt += p.a\n\t\ti += 1\n\t}\n\treturn t >= 0 && thread::id() != main\n}\n\nfn side(n: i64) -> i64 {\n\tlet mut t = 0\n\tlet mut i = 0\n\twhile i < n {\n\t\tt += i\n\t\ti += 1\n\t}\n\treturn t\n}\n\nfn shared_mut(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet c = SharedMut(n - n)\n\ttime::sleep(0.millis())\n\tlet a = async bump(c, n, main)\n\tlet b = side(n)\n\treturn f\"{a} {b} {c.get()}\"\n}\n\nfn shared_small(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet c = SharedMut(n - n)\n\ttime::sleep(0.millis())\n\tlet a = async small(c, main)\n\tlet b = side(n)\n\treturn f\"{a} {b} {c.get()}\"\n}\n\nfn struct_capture(n: i64) -> String throws {\n\tlet main = thread::id()\n\tlet p = Pair { a: n, b: n }\n\ttime::sleep(0.millis())\n\tlet a = async pair_far(p, n, main)\n\tlet b = side(n)\n\treturn f\"{a} {b} {p.b}\"\n}\n\nfn main() throws {\n\tprintln(f\"shared mut: {shared_mut(3)}\")\n\tprintln(f\"shared small: {shared_small(3)}\")\n\tprintln(f\"struct: {struct_capture(3)}\")\n}\n",
 	)
 	for setting in ["1", "2"] {
-		let out = process::run(
+		let out = process::command(
 			toolchain(),
-			["run", "child.nika"]; dir: tmp.path().to_text(), env: [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml")],
-		)
+			["run", "child.nika"],
+		).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-{setting}.toml").run()
 		println(f"user-pool {setting}, exit {out.code}:")
 		println(out.stdout.trim())
-		let shared = process::run(toolchain(), ["check", "--sharing", "child.nika"]; dir: tmp.path().to_text())
+		let shared = process::command(toolchain(), ["check", "--sharing", "child.nika"]).dir(tmp.path().to_text()).run()
 		println(f"crossing: {shared.stdout.contains("crosses: a child task that runs on the pool uses it")}")
 	}
 }

@@ -15,13 +15,13 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
 		return "node is not installed"
 	}
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -65,7 +65,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -73,13 +73,16 @@ fn main() throws {
 	)
 	fs::write("src/main.nika", tmp, library())
 	fs::write("host.mjs", tmp, host())
-	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(dir).envs([(
+		"RUST_BACKTRACE",
+		"0",
+	)]).run()
 	println(f"build: exit {built.code}")
 	if built.code != 0 {
 		println(built.stderr)
 		return
 	}
-	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	let ran = process::command("node", ["host.mjs"]).dir(dir).run()
 	print(ran.stdout)
 	if ran.code != 0 {
 		println(ran.stderr)

@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     fs::write("alone.nika", tmp, "fn main() {}\n\nuse helpers\n")
-    let out = process::run(toolchain(), ["check", "alone.nika"]; dir: tmp.path().to_text())
+    let out = process::command(toolchain(), ["check", "alone.nika"]).dir(tmp.path().to_text()).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     println(f"exit {out.code}")
 }

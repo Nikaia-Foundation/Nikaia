@@ -15,13 +15,13 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
 		return "node is not installed"
 	}
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -209,7 +209,7 @@ fn main() throws {
 	}
 	let web = fs::scratch()
 	let web_dir = web.path().to_text()
-	process::run("mkdir", ["-p", f"{web_dir}/src"])
+	process::command("mkdir", ["-p", f"{web_dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		web,
@@ -219,13 +219,16 @@ fn main() throws {
 	fs::write("src/checker.nika", web, checker())
 	fs::write("host.mjs", web, host())
 	fs::write("data.vcf", web, data())
-	let built = process::run(toolchain(), ["build"]; dir: web_dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(web_dir).envs([(
+		"RUST_BACKTRACE",
+		"0",
+	)]).run()
 	println(f"wasm build: exit {built.code}")
 	if built.code != 0 {
 		println(built.stderr)
 		return
 	}
-	let ran = process::run("node", ["host.mjs"]; dir: web_dir)
+	let ran = process::command("node", ["host.mjs"]).dir(web_dir).run()
 	print(ran.stdout)
 	if ran.code != 0 {
 		println(ran.stderr)
@@ -233,22 +236,23 @@ fn main() throws {
 
 	let native = fs::scratch()
 	let native_dir = native.path().to_text()
-	process::run("mkdir", ["-p", f"{native_dir}/src"])
+	process::command("mkdir", ["-p", f"{native_dir}/src"]).run()
 	fs::write("nikaia.toml", native, package("linecount", ""))
 	fs::write("src/main.nika", native, program())
 	fs::write("src/checker.nika", native, checker())
-	let native_built = process::run(toolchain(), ["build"]; dir: native_dir, env: [("RUST_BACKTRACE", "0")])
+	let native_built = process::command(toolchain(), ["build"]).dir(native_dir).envs([(
+		"RUST_BACKTRACE",
+		"0",
+	)]).run()
 	println(f"native build: exit {native_built.code}")
 	if native_built.code != 0 {
 		println(native_built.stderr)
 		return
 	}
-	let counted = process::run(
+	let counted = process::command(
 		f"{native_dir}/target/nikaia/bin/linecount",
-		[];
-		dir: native_dir,
-		stdin: process::Input::Text(data()),
-	)
+		[],
+	).dir(native_dir).stdin(process::Input::Text(data())).run()
 	print(f"native: {counted.stdout}")
 	if counted.code != 0 {
 		println(counted.stderr)

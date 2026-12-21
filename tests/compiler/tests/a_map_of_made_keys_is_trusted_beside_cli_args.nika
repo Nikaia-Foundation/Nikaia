@@ -42,7 +42,7 @@ fn main() throws {
 }
 "
 	fs::write("p.nika", tmp, source)
-	let out = process::run(nikaia, ["lower", "-o", "p.rs", "p.nika"]; dir: tmp.path().to_text())
+	let out = process::command(nikaia, ["lower", "-o", "p.rs", "p.nika"]).dir(tmp.path().to_text()).run()
 	println(out.stderr.trim())
 	println("-- the maps")
 	for line in fs::read_to_string("p.rs", tmp).lines() {
@@ -53,6 +53,6 @@ fn main() throws {
 			println(line.trim())
 		}
 	}
-	let ran = process::run(nikaia, ["run", "p.nika", "--", "w"]; dir: tmp.path().to_text())
+	let ran = process::command(nikaia, ["run", "p.nika", "--", "w"]).dir(tmp.path().to_text()).run()
 	println(f"-- run\n{ran.stdout.trim()}{ran.stderr.trim()}")
 }

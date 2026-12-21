@@ -37,11 +37,11 @@ fn main() throws {
     }
     let clean = fixed.first() ?? ""
     if cli::args().nth(5) != null {
-        process::run(pushed, [])
-        process::run(looped, [])
-        process::run(assigned, [])
-        process::run(gathered, [])
-        process::run(clean, [])
+        process::command(pushed, []).run()
+        process::command(looped, []).run()
+        process::command(assigned, []).run()
+        process::command(gathered, []).run()
+        process::command(clean, []).run()
     }
     println("built")
 }

@@ -16,13 +16,13 @@ fn toolchain() -> String throws {
 }
 
 fn missing() -> String throws {
-	if process::run("sh", ["-c", "command -v node"]).code != 0 {
+	if process::command("sh", ["-c", "command -v node"]).run().code != 0 {
 		return "node is not installed"
 	}
-	let target = process::run(
+	let target = process::command(
 		"sh",
 		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
-	)
+	).run()
 	if target.code != 0 {
 		return "the target wasm32-unknown-unknown is not installed"
 	}
@@ -130,7 +130,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write(
 		"nikaia.toml",
 		tmp,
@@ -138,31 +138,51 @@ fn main() throws {
 	)
 	fs::write("src/main.nika", tmp, library())
 	fs::write("host.mjs", tmp, host())
-	let built = process::run(toolchain(), ["build"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	let built = process::command(toolchain(), ["build"]).dir(dir).envs([(
+		"RUST_BACKTRACE",
+		"0",
+	)]).run()
 	println(f"build: exit {built.code}")
 	if built.code != 0 {
 		println(built.stderr)
 		return
 	}
-	let ran = process::run("node", ["host.mjs"]; dir: dir)
+	let ran = process::command("node", ["host.mjs"]).dir(dir).run()
 	print(ran.stdout)
 	if ran.code != 0 {
 		println(ran.stderr)
 	}
-	let js = process::run("grep", ["-c", "does not cross yet", "target/nikaia/c-library/vcf.js"]; dir: dir)
+	let js = process::command(
+		"grep",
+		["-c", "does not cross yet", "target/nikaia/c-library/vcf.js"],
+	).dir(dir).run()
 	println(f"does not cross yet: {js.stdout.trim()}")
-	let declared = process::run("grep", ["-o", "export function words.*", "target/nikaia/c-library/vcf.d.ts"]; dir: dir)
+	let declared = process::command(
+		"grep",
+		["-o", "export function words.*", "target/nikaia/c-library/vcf.d.ts"],
+	).dir(dir).run()
 	print(declared.stdout)
-	if process::run("sh", ["-c", "command -v tsc"]).code != 0 {
+	if process::command("sh", ["-c", "command -v tsc"]).run().code != 0 {
 		println("tsc: not installed")
 		return
 	}
 	fs::write("caller.ts", tmp, caller())
-	let typed = process::run(
+	let typed = process::command(
 		"tsc",
-		["--strict", "--noEmit", "--target", "es2022", "--module", "es2022", "--moduleResolution", "bundler", "--allowJs", "false", "caller.ts"];
-		dir: dir,
-	)
+		[
+			"--strict",
+			"--noEmit",
+			"--target",
+			"es2022",
+			"--module",
+			"es2022",
+			"--moduleResolution",
+			"bundler",
+			"--allowJs",
+			"false",
+			"caller.ts",
+		],
+	).dir(dir).run()
 	println(f"tsc --strict: exit {typed.code}")
 	if typed.code != 0 {
 		print(typed.stdout)

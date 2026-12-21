@@ -26,14 +26,10 @@ fn main() throws {
 		tmp,
 		"use std::thread\nuse std::time\n\nfn handle(id: i64, main: thread::Id) -> i64 {\n\ttime::sleep(20.millis())\n\ttime::sleep(20.millis())\n\tif thread::id() != main { return id + 1000 }\n\treturn id\n}\n\nfn main() throws {\n\tlet main = thread::id()\n\tlet t1 = async(handle) fn { handle(1, main) }\n\tlet t2 = async(handle) fn { handle(2, main) }\n\tlet t3 = async(handle) fn { handle(3, main) }\n\tlet t4 = async(handle) fn { handle(4, main) }\n\tprintln(f\"{t1.join() + t2.join() + t3.join() + t4.join()}\")\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["run", "child.nika"]; dir: tmp.path().to_text(),
-		env: [
-			("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-2.toml"),
-			("NIKAIA_COUNT_MOVED_RUNS", "1"),
-		],
-	)
+		["run", "child.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/pool-2.toml").env("NIKAIA_COUNT_MOVED_RUNS", "1").run()
 	println(f"exit {out.code}: {out.stdout.trim()}")
 	let mut tasks = 0
 	let mut bounded = true

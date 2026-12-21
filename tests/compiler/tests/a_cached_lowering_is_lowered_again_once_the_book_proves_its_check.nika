@@ -25,7 +25,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let dir = tmp.join("crates/nikaia-compiler/src")
-	process::run("mkdir", ["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"])
+	process::command(
+		"mkdir",
+		["-p", dir.path().to_text(), f"{tmp.path().to_text()}/crates/nikaia-std/src"],
+	).run()
 	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
 	fs::write(
 		"lsp.nika",
@@ -44,6 +47,9 @@ fn main() throws {
 	)
 	let root = tmp.path().to_text()
 	let entry = "fSk(=dgN2tr2Ndi.LxTbqmlq7_9RUC)c8%^o7HIp"
-	let out = process::run("sh", [f"{root}/warm.sh", nikaia, root.clone(), entry]; dir: root)
+	let out = process::command(
+		"sh",
+		[f"{root}/warm.sh", nikaia, root.clone(), entry],
+	).dir(root).run()
 	print(out.stdout)
 }

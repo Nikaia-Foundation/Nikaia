@@ -73,11 +73,11 @@ fn a_program_runs_and_what_it_said_comes_back() {
     let source = "use std::process\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   let out = process::run(\"sh\", [\"-c\", \"echo hello; echo oops >&2; exit 3\"])\n\
+                  \x20   let out = process::command(\"sh\", [\"-c\", \"echo hello; echo oops >&2; exit 3\"]).run()\n\
                   \x20   println(f\"code={out.code} ok={out.ok}\")\n\
                   \x20   print(f\"out={out.stdout}\")\n\
                   \x20   print(f\"err={out.stderr}\")\n\
-                  \x20   let fine = process::run(\"true\", [])\n\
+                  \x20   let fine = process::command(\"true\", []).run()\n\
                   \x20   println(f\"code={fine.code} ok={fine.ok}\")\n\
                   }\n";
     runs(
@@ -95,12 +95,12 @@ fn the_directory_and_the_arguments_are_the_callers() {
     let source = "use std::process\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   let here = process::run(\"pwd\", []; dir: \"/\")\n\
+                  \x20   let here = process::command(\"pwd\", []).dir(\"/\").run()\n\
                   \x20   print(here.stdout)\n\
                   \x20   let mut args: Vec[String] = [\"-c\", \"echo $#: $1\", \"sh\"]\n\
                   \x20   args.push(\"one two\")\n\
                   \x20   args.push(\"three\")\n\
-                  \x20   let counted = process::run(\"sh\", args)\n\
+                  \x20   let counted = process::command(\"sh\", args).run()\n\
                   \x20   print(counted.stdout)\n\
                   }\n";
     runs("dir-args", source, "/\n2: one two\n");
@@ -114,7 +114,7 @@ fn a_program_that_is_not_there_is_caught() {
                   use std::io\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   let out = process::run(\"no-such-program-anywhere\", []) catch {\n\
+                  \x20   let out = process::command(\"no-such-program-anywhere\", []).run() catch {\n\
                   \x20       match error {\n\
                   \x20           io::IoError::NotFound(what) => println(f\"not found: {what}\"),\n\
                   \x20           else => println(\"something else\"),\n\
@@ -140,8 +140,8 @@ fn waiting_for_a_program_gives_the_thread_up() {
                   \n\
                   fn main() throws {\n\
                   \x20   let (waited, made) = (\n\
-                  \x20       async process::run(\"sh\", [\"-c\", \"i=0; while [ ! -f marker ]; do i=$((i+1)); if [ $i -gt 500 ]; then echo timed out; exit 1; fi; sleep 0.01; done; echo saw it\"]),\n\
-                  \x20       async process::run(\"sh\", [\"-c\", \"sleep 0.2; touch marker\"]),\n\
+                  \x20       async process::command(\"sh\", [\"-c\", \"i=0; while [ ! -f marker ]; do i=$((i+1)); if [ $i -gt 500 ]; then echo timed out; exit 1; fi; sleep 0.01; done; echo saw it\"]).run(),\n\
+                  \x20       async process::command(\"sh\", [\"-c\", \"sleep 0.2; touch marker\"]).run(),\n\
                   \x20   )\n\
                   \x20   print(waited.stdout)\n\
                   \x20   println(f\"{made.ok}\")\n\
@@ -158,12 +158,12 @@ fn what_the_run_cost_comes_back() {
     let source = "use std::process\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   let out = process::run(\"sh\", [\"-c\", \"sleep 0.02\"])\n\
+                  \x20   let out = process::command(\"sh\", [\"-c\", \"sleep 0.02\"]).run()\n\
                   \x20   let took = out.elapsed.in_nanos()\n\
                   \x20   let rss = out.max_rss_kib ?? 0\n\
                   \x20   let busy = out.user_time.in_nanos() + out.system_time.in_nanos()\n\
                   \x20   println(f\"waited={took >= 20000000} rss={rss > 0} busy={busy >= 0}\")\n\
-                  \x20   let fine = process::run(\"true\", [])\n\
+                  \x20   let fine = process::command(\"true\", []).run()\n\
                   \x20   println(f\"elapsed={fine.elapsed.in_nanos() > 0} rss={(fine.max_rss_kib ?? 0) > 0}\")\n\
                   }\n";
     runs(
@@ -183,21 +183,21 @@ fn the_childs_environment_is_the_callers_changed_in_order() {
     let source = r#"use std::process
 
 fn main() throws {
-    let a = process::run("printenv", ["NK_A"]; env: [("NK_A", "one")])
+    let a = process::command("printenv", ["NK_A"]).env("NK_A", "one").run()
     print(a.stdout)
-    let b = process::run("printenv", ["NK_A"]; env: [("NK_A", "one"), ("NK_A", "two")])
+    let b = process::command("printenv", ["NK_A"]).env("NK_A", "one").env("NK_A", "two").run()
     print(b.stdout)
-    let kept = process::run("printenv", ["NK_INHERITED"])
+    let kept = process::command("printenv", ["NK_INHERITED"]).run()
     print(kept.stdout)
-    let c = process::run("printenv", ["NK_INHERITED"]; env_remove: ["NK_INHERITED"])
+    let c = process::command("printenv", ["NK_INHERITED"]).env_remove("NK_INHERITED").run()
     println(f"removed={c.code}")
-    let d = process::run("/usr/bin/env", []; env_clear: true, env: [("ONLY", "1")])
+    let d = process::command("/usr/bin/env", []).env_clear().env("ONLY", "1").run()
     print(d.stdout)
-    let e = process::run("/usr/bin/env", []; env_clear: true, env_remove: ["NK_INHERITED", "NOPE"])
+    let e = process::command("/usr/bin/env", []).env_clear().env_remove("NK_INHERITED").env_remove("NOPE").run()
     println(f"cleared={e.code} [{e.stdout}]")
-    let f = process::run("printenv", ["NK_INHERITED"]; env_remove: ["NK_INHERITED"], env: [("NK_INHERITED", "set")])
+    let f = process::command("printenv", ["NK_INHERITED"]).env_remove("NK_INHERITED").env("NK_INHERITED", "set").run()
     print(f.stdout)
-    let g = process::run("printenv", ["PATH"]; env: [("PATH", "/nonexistent")])
+    let g = process::command("printenv", ["PATH"]).env("PATH", "/nonexistent").run()
     print(g.stdout)
 }
 "#;
@@ -221,12 +221,12 @@ fn main() throws {
     let mut pairs: Vec[(String, String)] = []
     pairs.push((name, "x"))
     pairs.push(("", "y"))
-    let h = process::run("touch", ["marker"]; env: pairs) catch {
+    let h = process::command("touch", ["marker"]).envs(pairs).run() catch {
         match error {
             io::IoError::Other(what) => println(f"refused: {what}"),
             else => println("something else"),
         }
-        let seen = process::run("sh", ["-c", "test -e marker && echo started || echo none"])
+        let seen = process::command("sh", ["-c", "test -e marker && echo started || echo none"]).run()
         print(seen.stdout)
         return
     }
@@ -248,7 +248,7 @@ fn a_literal_invalid_entry_is_refused() {
     let source = "use std::process\n\
                   \n\
                   fn main() throws {\n\
-                  \x20   let a = process::run(\"true\", []; env: [(\"A=B\", \"x\"), (\"\", \"x\"), (\"OK\", \"fine\")], env_remove: [\"GONE\"])\n\
+                  \x20   let a = process::command(\"true\", []).env(\"A=B\", \"x\").env(\"\", \"x\").env(\"OK\", \"fine\").env_remove(\"GONE\").run()\n\
                   \x20   println(a.code)\n\
                   }\n";
     let refused: Vec<String> = findings(source)

@@ -6890,7 +6890,9 @@ fn check_core_stmt_walks_by_value(
 	}
 }
 
-/// Whether the call `expr` takes the list `name` as an argument by value.
+/// Whether the call `expr` takes the list `name` as an argument by value,
+/// or a call its method is called on does: in `process::command("git",
+/// add).run()` the list moves into the receiver (#4274).
 fn check_core_expr_hands_on(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -6902,10 +6904,11 @@ fn check_core_expr_hands_on(
 			check_core_is_the_name(world, arg, name)
 				&& !state.facts.lent_args.contains(node_key(arg))
 		}),
-		Expr::MethodCall { args, .. } => args.iter().any(fn(arg) {
+		Expr::MethodCall { receiver, args, .. } => args.iter().any(fn(arg) {
 			check_core_is_the_name(world, arg, name)
 				&& !state.facts.lent_args.contains(node_key(arg))
-		}),
+		})
+			|| check_core_expr_hands_on(state, world, receiver, name),
 		else => false,
 	}
 }

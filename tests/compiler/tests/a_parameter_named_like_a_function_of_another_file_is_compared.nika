@@ -25,7 +25,7 @@ fn main() throws {
     fs::write("src/manifest.nika", scratch, "pub fn crate_name(key: String) -> String {\n    return key.replace(\"-\", \"_\")\n}\n")
     fs::write("src/text.nika", scratch, "pub struct Entry {\n    pub public: bool,\n}\n\npub fn described(entries: Vec[Entry], crate_name: String) -> i64 {\n    let mut n = 0\n    for contract in entries {\n        if crate_name == \"crate\" && !contract.public {\n            n += 1\n        }\n    }\n    if \"crate\" != crate_name {\n        n += 10\n    }\n    return n\n}\n")
     fs::write("src/main.nika", scratch, "fn main() throws {\n    let entries = [Entry { public: false }, Entry { public: true }]\n    println(f\"{described(entries, crate_name(\"crate\"))}\")\n    println(f\"{described([Entry { public: false }], crate_name(\"my-crate\"))}\")\n}\n")
-    let out = process::run(nikaia, ["run"]; dir: tmp.clone(), env: [("RUST_BACKTRACE", "0")])
+    let out = process::command(nikaia, ["run"]).dir(tmp).env("RUST_BACKTRACE", "0").run()
     println(f"exit {out.code}")
     for line in out.stdout.lines() {
         println(line)

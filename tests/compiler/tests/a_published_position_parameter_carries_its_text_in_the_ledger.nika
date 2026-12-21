@@ -13,7 +13,7 @@ fn toolchain() -> String throws {
 }
 
 fn checked(tmp: ref fs::Root, label: String) throws {
-    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     println(f"{label}: exit {out.code}")
     for line in f"{out.stdout}{out.stderr}".lines() {
         if line.starts_with("error") {
@@ -24,10 +24,10 @@ fn checked(tmp: ref fs::Root, label: String) throws {
 
 fn main() throws {
     let tmp = fs::scratch()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
     fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
     fs::write("lib/src/main.nika", tmp, "use std::text\n\npub fn two(a: String, b: String, p: text::Pos from a) -> text::Pos? {\n\treturn p.forward(scalars: 1)\n}\n\npub fn rest(a: String, b: String, p: text::Pos) -> String {\n\treturn b.after(p)\n}\n")
-    let built = process::run(toolchain(), ["build"]; dir: f"{tmp.path().to_text()}/lib")
+    let built = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/lib").run()
     println(f"lib built: exit {built.code}")
     let ledger = fs::read_to_string("lib/nikaia.contracts", tmp)
     for line in ledger.lines() {

@@ -5577,6 +5577,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
             if ((at) as usize) < given.len() && ((at) as usize) < kept.len() && *unsafe { nikaia_std::proven::read(&kept, (at) as usize) } { if unsafe { nikaia_std::proven::read(&given, (at) as usize) }.still { kept_unseen(arg, ask, walk); } else if unsafe { nikaia_std::proven::read(&given, (at) as usize) }.lasting { owned_literal_lets(arg, ask, walk); } }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
+        std_method_lists(method, (of).as_deref(), args, ask, walk);
     }
     let place = place_of(receiver, ask, walk);
     if place.is_some() {
@@ -5780,6 +5781,29 @@ pub(crate) fn std_kept_arguments(method: &str, of: Option<&str>, count: i64, ask
     }
     if !any { return vec![]; }
     kept
+}
+
+pub(crate) fn std_method_lists(method: &str, of: Option<&str>, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let bucket = match *nikaia_std::index::get(&ask.methods.keys, method) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let mut own = String::new();
+    let mut within = String::new();
+    if of.is_some() {
+        own = format!("{}::{}", last_segment(nikaia_std::index::or(of, || "")), method);
+        within = format!("::{}", own);
+    }
+    for key in bucket.iter() {
+        if own != "" && *key != own && !key.ends_with(AsRef::<str>::as_ref(&within)) { continue; }
+        let contract = match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !signature.takes_a_receiver() { continue; }
+        let mut at: i64 = 0;
+        for arg in args.iter() {
+            let param: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            if param >= signature.params.len() as i64 || !nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (param) as usize) }.0) { continue; }
+            std_whole_list(arg, &unsafe { nikaia_std::proven::read(&signature.params, (param) as usize) }.1, ask, walk);
+        }
+    }
 }
 
 pub(crate) fn cuts_in_two(method: &str) -> bool { method == "split_at" || method == "split_once" || method == "rsplit_once" }
@@ -8641,7 +8665,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_458276 = nikaia_std::tether::Keep::new();
+    let __keep_459593 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

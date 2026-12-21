@@ -24,23 +24,21 @@ fn levels() -> String {
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"levels\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, levels())
-	let bounds = process::run(
+	let bounds = process::command(
 		nikaia,
-		["check", "--bounds", "src/main.nika"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "--bounds", "src/main.nika"],
+	).dir(tmp.path().to_text()).envs([("RUST_BACKTRACE", "0")]).run()
 	for line in bounds.stdout.lines() {
 		if line.contains("acc.") {
 			println(line.trim())
 		}
 	}
-	let ran = process::run(
+	let ran = process::command(
 		nikaia,
-		["run"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["run"],
+	).dir(tmp.path().to_text()).envs([("RUST_BACKTRACE", "0")]).run()
 	print(ran.stdout)
 }

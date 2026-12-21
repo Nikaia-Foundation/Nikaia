@@ -31,9 +31,9 @@ fn main() throws {
     if cli::args().nth(5) != null {
         let mut runs = 0
         while runs < 3 {
-            process::run("ls", [f"{dir}/x"])
+            process::command("ls", [f"{dir}/x"]).run()
             eat(dir)
-            process::run("ls", [f"{moved}/x"])
+            process::command("ls", [f"{moved}/x"]).run()
             grow(moved)
             runs += 1
         }

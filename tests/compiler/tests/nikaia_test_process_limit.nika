@@ -21,15 +21,15 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"forking\"\nversion = \"0.1.0\"\n")
     fs::write("src/main.nika", tmp, "fn main() {}\n")
     fs::write("deep.sh", tmp, "if [ \"$1\" -gt 0 ]; then bash \"$0\" $(($1 - 1)); else sleep 600; fi\n")
     fs::write("tests/fine.nika", tmp, "fn main() throws {\n    println(\"fine\")\n}\n")
     fs::write("tests/fine.stdout", tmp, "fine\n")
-    fs::write("tests/forks_deep.nika", tmp, f"use std::process\n\nfn main() throws {{\n    process::run(\"bash\", [\"{tmp.path().to_text()}/deep.sh\", \"300\"])\n}}\n")
-    let out = process::run(nikaia, ["test"]; dir: tmp.path().to_text(), env: [("NIKAIA_TEST_PROCESS_LIMIT", "64"), ("NIKAIA_TEST_TIME_LIMIT", "120"), ("NIKAIA_TEST_BUILD_TIME_LIMIT", "0")])
-    let root = process::run("id", ["-u"]).stdout.trim().clone() == "0"
+    fs::write("tests/forks_deep.nika", tmp, f"use std::process\n\nfn main() throws {{\n    process::command(\"bash\", [\"{tmp.path().to_text()}/deep.sh\", \"300\"]).run()\n}}\n")
+    let out = process::command(nikaia, ["test"]).dir(tmp.path().to_text()).env("NIKAIA_TEST_PROCESS_LIMIT", "64").env("NIKAIA_TEST_TIME_LIMIT", "120").env("NIKAIA_TEST_BUILD_TIME_LIMIT", "0").run()
+    let root = process::command("id", ["-u"]).run().stdout.trim().clone() == "0"
     if root {
         println(f"exit {out.code}")
         for line in f"{out.stdout}{out.stderr}".lines() {
@@ -45,6 +45,6 @@ fn main() throws {
         println("test result: FAILED. 1 passed; 1 failed")
         println("ran into its cap of 64 processes and threads (NIKAIA_TEST_PROCESS_LIMIT): a fork or a thread past it was refused, and every process it started was ended")
     }
-    let left = process::run("sh", ["-c", f"ps -eo args | grep -F '{tmp.path().to_text()}/deep.sh' | grep -vc grep"]).stdout.trim().clone()
+    let left = process::command("sh", ["-c", f"ps -eo args | grep -F '{tmp.path().to_text()}/deep.sh' | grep -vc grep"]).run().stdout.trim().clone()
     println(f"left {left}")
 }

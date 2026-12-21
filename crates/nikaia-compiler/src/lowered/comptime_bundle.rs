@@ -131,7 +131,7 @@ pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> Compt
         Some(answers) => { return answers; },
     }
     let start = nikaia_std::fs::path::display(&(host.where_tools_start()));
-    let printed = match process::run(&rustc, vec![String::from("--print"), String::from("sysroot")], &start, vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let printed = match process::command(&rustc, vec![String::from("--print"), String::from("sysroot")]).dir(&start).run().await {
         Ok(value) => Some(value),
         Err(_error) => { None },
     };
@@ -141,7 +141,7 @@ pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> Compt
         _ => "",
     };
     let inner = comptime_bundle_toolchain_inner(sysroot);
-    let asked = match process::run(&rustc, vec![String::from("-vV")], &start, vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let asked = match process::command(&rustc, vec![String::from("-vV")]).dir(&start).run().await {
         Ok(value) => value,
         Err(_error) => { return ComptimeBundleToolchain { version: String::from(""), verbose: String::from("") }; },
     };
@@ -368,8 +368,8 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple23567| {
-        let (name, rlib) = __nikaia_tuple23567;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple23585| {
+        let (name, rlib) = __nikaia_tuple23585;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
@@ -552,7 +552,7 @@ pub(crate) async fn comptime_bundle_bundle_of<H: ComptimeBundleHost>(flavour: &C
         args.push(String::from("-C"));
         args.push(String::from("link-arg=-Wl,-Bsymbolic-functions"));
     }
-    let built = match process::run(&cargo, args, &nikaia_std::fs::path::display(&(host.where_tools_start())), vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let built = match process::command(&cargo, args).dir(&nikaia_std::fs::path::display(&(host.where_tools_start()))).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ComptimeBundleFailed::Said(format!("running cargo: {}", error)), &"comptime_bundle_bundle_of")) },
     };
@@ -628,7 +628,7 @@ pub async fn comptime_bundle_run<H: ComptimeBundleHost>(at: &std::path::Path, bu
     args.push(nikaia_std::fs::path::display(&(binary)));
     args.push(nikaia_std::fs::path::display(&(source)));
     let rustc = nikaia_std::index::or(env::var("RUSTC"), || "rustc".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
-    let compiled = match process::run(&rustc, args, &nikaia_std::fs::path::display(&(host.where_tools_start())), vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let compiled = match process::command(&rustc, args).dir(&nikaia_std::fs::path::display(&(host.where_tools_start()))).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running rustc: {}", error) }, &"comptime_bundle_run")) },
     };

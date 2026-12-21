@@ -28,7 +28,7 @@ fn game(nikaia: String, repo: String, dir: String, args: Vec[String]) throws {
 	for a in args {
 		all.push(a.clone())
 	}
-	let r = process::run(nikaia, all; dir: dir)
+	let r = process::command(nikaia, all).dir(dir).run()
 	print(r.stdout)
 	for line in r.stderr.lines() {
 		if line.starts_with("# ") { println(line) }

@@ -19,17 +19,17 @@ fn toolchain() -> String throws {
 }
 
 fn sh(dir: ref fs::Root, script: String) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
-		["-c", script.clone()]; dir: dir.path().to_text(),
-	).stdout.trim().clone()
+		["-c", script.clone()],
+	).dir(dir.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"inc\"\nversion = \"0.1.0\"\n")
 	fs::write(
@@ -37,18 +37,17 @@ fn main() throws {
 		p,
 		"struct W {\n\tout: Vec[scalar],\n\tindents: Vec[i64],\n\tindent: i64,\n\tcolumn: i64,\n}\n\nimpl W {\n\tfn put(ref mut self, c: scalar) sync {\n\t\tself.out.push(c)\n\t\tself.column += 1\n\t}\n\n\tfn increase(ref mut self) sync {\n\t\tself.indents.push(self.indent)\n\t\tif self.indent < 0 {\n\t\t\tself.indent = 0\n\t\t} else {\n\t\t\tself.indent += 2\n\t\t}\n\t}\n\n\tfn decrease(ref mut self) sync {\n\t\tself.indent = self.indents.pop() ?? -1\n\t}\n}\n\nfn main() throws {\n\tlet mut w = W { out: [], indents: [], indent: -1, column: 0 }\n\tw.increase()\n\tw.put('a')\n\tw.decrease()\n\tprintln(w.indent)\n}\n",
 	)
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"built from no book: {first.code}")
-	process::run("cp", ["nikaia.proofs", "first.proofs"]; dir: p.path().to_text())
-	let locked = process::run(
+	process::command("cp", ["nikaia.proofs", "first.proofs"]).dir(p.path().to_text()).run()
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(p.path().to_text()).envs(env.clone()).run()
 	println(f"--locked: {locked.code}")
 	if locked.code != 0 {
 		println(locked.stderr.replace(p.path().to_text(), "p"))
 	}
-	let second = process::run(nikaia, ["build", "--no-cache"]; dir: p.path().to_text(), env: env)
+	let second = process::command(nikaia, ["build", "--no-cache"]).dir(p.path().to_text()).envs(env).run()
 	println(f"rebuilt from the book: {second.code}, same book: {sh(p, "cmp -s nikaia.proofs first.proofs && echo yes")}")
 }

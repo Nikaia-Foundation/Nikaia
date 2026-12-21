@@ -29,7 +29,7 @@ fn main_source() -> String {
 
 fn package(files: Vec[(String, String)]) -> fs::Root throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"graphed\"\nversion = \"0.1.0\"\n")
 	for (name, text) in files {
 		fs::write(f"src/{name}", tmp, text)
@@ -44,11 +44,10 @@ fn main() throws {
 		("b.nika", b_source()),
 		("main.nika", main_source()),
 	])
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["check", "--bounds", "--bounds-trace", "src/b.nika:3", "src/main.nika"];
-		dir: two.path().to_text(),
-	)
+		["check", "--bounds", "--bounds-trace", "src/b.nika:3", "src/main.nika"],
+	).dir(two.path().to_text()).run()
 	println(f"two files: exit {out.code}")
 	print(out.stdout)
 }

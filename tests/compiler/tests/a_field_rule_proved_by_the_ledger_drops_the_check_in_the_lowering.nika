@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 
 fn lowered(tmp: ref fs::Root, source: String) -> String throws {
     fs::write("p.nika", tmp, source)
-    let done = process::run(toolchain(), ["lower", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text())
+    let done = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
     if done.stdout.contains("Lowered p.nika") == false { println(done.stderr) }
     return fs::read_to_string("p.rs", tmp)
 }
@@ -28,6 +28,6 @@ fn main() throws {
     println(f"a counter below its limit field: {budget.matches("nikaia_std::proven::add::<").count()} proven::add")
     let levels = lowered(tmp, "struct Levels {\n    marks: Vec[i64],\n    trail: Vec[i64],\n}\n\nimpl Levels {\n    fn decide(ref mut self, x: i64) {\n        self.marks.push(self.trail.len())\n        self.trail.push(x)\n    }\n\n    fn carried(ref self) -> Vec[i64] {\n        let top = if self.marks.len() > 0 { self.marks[0] } else { self.trail.len() }\n        let mut out: Vec[i64] = []\n        for i in 0..<top {\n            out.push(self.trail[i])\n        }\n        return out\n    }\n}\n\nfn main() throws {\n    let mut levels = Levels { marks: [], trail: [] }\n    levels.decide(2)\n    levels.decide(4)\n    println(levels.carried().len())\n}\n")
     println(f"a mark below the trail's length: {levels.matches("nikaia_std::proven::read(").count()} proven::read")
-    let ran = process::run(toolchain(), ["run", "p.nika"]; dir: tmp.path().to_text())
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
     println(ran.stdout.trim())
 }

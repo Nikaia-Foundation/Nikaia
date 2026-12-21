@@ -10,7 +10,7 @@
 //
 // Finding the `extern` blocks is the host's (`ProjectDriveHost::extern_libraries`):
 // it reads the parsed tree, and the parser is Rust until #557. Starting
-// `pkg-config` is `std`'s `process::run` (ADR-platform-layer-v1).
+// `pkg-config` is `std`'s `process::command` (ADR-platform-layer-v1).
 
 use std::collections
 use std::fs
@@ -63,7 +63,7 @@ pub fn libraries_link_flags(
 ) -> Vec[String] throws {
 	let mut out: Vec[String] = []
 	for (name, found_by) in entries {
-		let said = process::run("pkg-config", ["--libs", found_by.clone()]) catch {
+		let said = process::command("pkg-config", ["--libs", found_by.clone()]).run() catch {
 			let note = match error {
 				io::IoError::NotFound(_) => throw LibrariesRefusal::Refused(f"error[NK1224]: package `{package}` needs the system library `{name}`, and this machine has no `pkg-config` to find `{found_by}` with.\n  = help: Install `pkg-config`: a library is found only through it (Part III 13.4)."),
 				else => error.message(),

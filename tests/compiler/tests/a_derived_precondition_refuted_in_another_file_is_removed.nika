@@ -18,7 +18,7 @@ fn toolchain() -> String throws {
 
 fn package(files: Vec[(String, String)]) -> fs::Root throws {
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"refuted\"\nversion = \"0.1.0\"\n")
 	for (name, text) in files {
 		fs::write(f"src/{name}", tmp, text)
@@ -36,7 +36,10 @@ fn main() throws {
 		("b.nika", "pub fn past(xs: Vec[i64]) -> i64 {\n\treturn at(xs, 5)\n}\n"),
 		("main.nika", "fn main() throws {\n\tprintln(first([1, 2]))\n\tprintln(past([1]))\n}\n"),
 	])
-	let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: two.path().to_text())
+	let out = process::command(
+		nikaia,
+		["check", "--bounds", "src/main.nika"],
+	).dir(two.path().to_text()).run()
 	println(f"two files: exit {out.code}")
 	for line in out.stdout.lines() {
 		if line.contains("  xs[") || line.contains("derived") {

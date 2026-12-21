@@ -21,14 +21,13 @@ fn main_source() -> String {
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"fixed\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", tmp, main_source())
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["check", "--bounds", "--bounds-trace", "src/main.nika:4", "src/main.nika"];
-		dir: tmp.path().to_text(),
-	)
+		["check", "--bounds", "--bounds-trace", "src/main.nika:4", "src/main.nika"],
+	).dir(tmp.path().to_text()).run()
 	println(f"published: exit {out.code}")
 	print(out.stdout)
 }

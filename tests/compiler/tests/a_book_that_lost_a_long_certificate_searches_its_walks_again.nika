@@ -41,35 +41,33 @@ fn program() -> String {
 }
 
 fn sh(dir: ref fs::Root, script: String) -> String throws {
-	return process::run(
+	return process::command(
 		"sh",
-		["-c", script.clone()]; dir: dir.path().to_text(),
-	).stdout.trim().clone()
+		["-c", script.clone()],
+	).dir(dir.path().to_text()).run().stdout.trim().clone()
 }
 
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
 	fs::write("src/main.nika", p, program())
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: env.clone())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
 	let sides = sh(p, "grep -c ' proved @$' nikaia.proofs")
 	println(f"fresh: {first.code}, a line points to a side file: {sides != "0"}")
-	process::run("rm", ["-rf", "nikaia.proofs.d"]; dir: p.path().to_text())
-	let again = process::run(
+	process::command("rm", ["-rf", "nikaia.proofs.d"]).dir(p.path().to_text()).run()
+	let again = process::command(
 		nikaia,
-		["build", "--no-cache"]; dir: p.path().to_text(),
-		env: env.clone(),
-	)
+		["build", "--no-cache"],
+	).dir(p.path().to_text()).envs(env.clone()).run()
 	let written = sh(p, "ls nikaia.proofs.d | wc -l")
 	println(f"the side file gone: {again.code}, written again: {if written == sides { "each" } else { "not each" }}")
-	let locked = process::run(
+	let locked = process::command(
 		nikaia,
-		["build", "--no-cache", "--locked"]; dir: p.path().to_text(),
-		env: env,
-	)
+		["build", "--no-cache", "--locked"],
+	).dir(p.path().to_text()).envs(env).run()
 	println(f"--locked: {locked.code}")
 }

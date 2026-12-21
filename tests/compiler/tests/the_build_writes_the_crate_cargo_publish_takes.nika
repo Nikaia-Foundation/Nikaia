@@ -15,7 +15,7 @@ fn toolchain() -> String throws {
 fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/base/src", f"{tmp.path().to_text()}/app/src/parts", f"{tmp.path().to_text()}/app/.cargo"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/base/src", f"{tmp.path().to_text()}/app/src/parts", f"{tmp.path().to_text()}/app/.cargo"]).run()
     fs::write("base/Cargo.toml", tmp, "[package]\nname = \"nikaia_base\"\nversion = \"0.2.4\"\nedition = \"2024\"\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n")
     fs::write("base/lib.rs", tmp, "")
     fs::write("base/nikaia.toml", tmp, "[package]\nname = \"base\"\nversion = \"0.2.4\"\n")
@@ -25,7 +25,7 @@ fn main() throws {
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"tally-up\"\nversion = \"0.3.0\"\nlicense = \"MIT\"\n\n[dependencies]\nbase = \"0.2\"\n")
     fs::write("app/src/main.nika", tmp, "use base\n\npub fn tally(x: i64) -> i64 {\n    return x + base::one()\n}\n\nfn main() throws {\n    println(tally(1))\n}\n")
     fs::write("app/src/parts/more.nika", tmp, "pub fn more() -> i64 {\n    return 2\n}\n")
-    let built = process::run(nikaia, ["build"]; dir: f"{tmp.path().to_text()}/app", env: [("CARGO_NET_OFFLINE", "true")])
+    let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/app").env("CARGO_NET_OFFLINE", "true").run()
     println(f"built: {built.ok}")
     if !built.ok {
         println(built.stderr)
@@ -36,7 +36,7 @@ fn main() throws {
             println(line)
         }
     }
-    let listed = process::run("cargo", ["package", "--no-verify", "--list", "--offline", "--allow-dirty", "--manifest-path", f"{tmp.path().to_text()}/app/target/nikaia/publish/Cargo.toml"]; dir: f"{tmp.path().to_text()}/app")
+    let listed = process::command("cargo", ["package", "--no-verify", "--list", "--offline", "--allow-dirty", "--manifest-path", f"{tmp.path().to_text()}/app/target/nikaia/publish/Cargo.toml"]).dir(f"{tmp.path().to_text()}/app").run()
     println(listed.stdout.trim())
     if !listed.ok {
         println(listed.stderr)

@@ -1735,11 +1735,21 @@ pub(crate) fn rsrc_textless(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: &Typ
     if ty.is_view || ty.is_tuple || !ty.generics.is_empty() { return false; }
     let name = nikaia_std::block::Text::from(asked.names.resolve(ty.name).to_string());
     if nikaia_std::list::contains(&open, &name) { return false; }
+    if rsrc_library_copy(asked, &name) { return true; }
     let fields = match *nikaia_std::index::get(&unit.fields, &name) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut deeper = open.copy_owned();
     deeper.push(name);
     for (_, field) in fields.iter() { if !rsrc_textless(unit, asked, field, &deeper) { return false; } }
     true
+}
+
+pub(crate) fn rsrc_library_copy(asked: &Asked<'_, '_, '_>, name: &str) -> bool {
+    let copies = nikaia_std::index::or((*nikaia_std::index::get(&asked.library.types, name)).as_ref().map(|__nikaia_it| __nikaia_it.copies), || false);
+    let tethered = nikaia_std::index::or(match (*nikaia_std::index::get(&asked.library.types, name)).as_ref().map(|__nikaia_it| &__nikaia_it.tethered) {
+        Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+        None => None,
+    }, || 1);
+    copies && tethered == 0
 }
 
 pub(crate) fn rsrc_ty_holds_view(asked: &Asked<'_, '_, '_>, ty: &Ty) -> bool {
