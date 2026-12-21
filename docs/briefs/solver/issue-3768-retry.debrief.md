@@ -1,0 +1,14 @@
+1. **Most time:** two build cycles of about 6.5 minutes each. The second one was needed only because pre-push's `walk-version` check turned red after my first cycle, and the brief never mentioned that check.
+2. **Looked up:** that pre-push's `walk-version` check is red for any staged `bounds_*` file unless `WALK_VERSION` in `bounds_proven.nika` is raised (ADR-prover-loops-v1 D19). I also checked that `nikaia test` takes `--filter` several times, and how `bounds_report_function` is called (once per item, so a per-function index on the walk is safe).
+3. **Checks:** callgrind at N=64/128/256, before and after. `check --bounds` on drive and gate, compared with `$NIKAIA_OLD`. 306 tests (every one with a `.bounds` file, plus `bounds_sum_chain` and `unproved_checks_*`). clippy, fmt, pre-push. Wasted: one round of callgrind runs right after the version raise, which counted a cold walk cache, so I had to run them again.
+4. **One change:** builder.md should say that a staged `bounds_*`/`prove*` file needs `WALK_VERSION` raised in the same commit. Then the first cycle includes it, and the second one is not needed.
+5. **What the issue lacked:**
+   - `broke I11`: *Files and limits* did not name `bounds_reasons.nika` or `bounds_report.nika`, though the first run's comment pointed at them.
+   - `knowledge: Ledger and bounds proofs | A change to any bounds_* file, even one to the report's wording code that proves nothing new, needs WALK_VERSION raised (y when proofs are unchanged), or pre-push's walk-version check is red.`
+6. **Traps for the next builder:**
+   - Fact: Ledger and bounds proofs | The first `check --bounds` after a `WALK_VERSION` raise re-walks with a cold cache (514 M instead of 371 M at N=256), so callgrind figures are taken from the second run.
+   - Fact: Core | `nikaia fmt` still re-indents continuation-`if` bodies in `bounds_reasons.nika` and `bounds_report.nika`; format a scratch copy and apply its layout to your own lines only.
+7. **For the next builder in Ledger and bounds proofs:**
+   - Fact: Ledger and bounds proofs | The `--bounds` report finds each site's statement through `site_holders` (`bounds_reasons.nika`), built once per function in `bounds_report_function` (`BoundsReportWalk.holders`); new reason code should use it instead of `holds_site` over the body.
+   - Fact: Ledger and bounds proofs | `valgrind --tool=callgrind target/fast/nikaia check --bounds rN.nika` (N lines of `s = s + k`) counts 159.3/216.6/370.6 M at N=64/128/256 at 99295d73c (2026-12-16, warm cache), against 239.5/329.4/583.6 M at 0410e8436.
+   - Fact: Ledger and bounds proofs | Left at 99295d73c: `ProverScope::rebind_keeping` scans all of `ints` on each call, and the `bp_pre_walks` callback grows between N=128 and 256 for an unknown cause; neither is needed for #3768's limit.
