@@ -711,3 +711,52 @@ In the last group the winner keeps its time with any one technique off, and
 ours times out on each file: the gap there is the search core itself, not a
 single inprocessing step. Ours' memory peak is ten to twenty times the
 others' (median of the files 542 MiB against 27 and 40).
+
+### 7.1 Gauss-Jordan switched off where its rows do not propagate (#4457)
+
+Measured 2026-12-21 on `develop` 274a70451 plus the change of "Gauss-Jordan is
+switched off for a component whose rows rarely propagate" (#4457), the
+rod's `xor` engine (rows 300, gather 5, concat 12) with `xor:budget=30000`,
+built at `opt-level = 3`, against the same rod on 274a70451. Each dense
+component counts its row checks, and the checks that propagated or
+conflicted, from the first restart on. From the third restart on, each
+restart switches off a component whose XORs were all gathered from clauses,
+once at least `off_after` of its checks are counted and fewer than
+`off_percent` % of them hit. After that its rows are no longer queued, and
+its XORs stay as the clauses the search holds anyway. Native `x` XORs and
+concatenated sums stay on. The stats line names what was switched off.
+
+Start values: `off_after` 1000 and `off_percent` 1 (fields of `SvGauss`).
+The issue's start value was 10 000 checks, judged at every 10 000th check.
+That switched off only 49 of ad9eb96b's 104 components: the other 55 never
+reach 10 000 checks each, and `xor_propagate` kept 5.49 % of the
+instructions. Counting from the first check also judged too early. A long
+parity implies nothing until a descent nearly assigns it. On two chains of
+200 atoms over the same atoms, spelled as clauses with opposite parities,
+the rows' first 1000 checks hit 0 times, although over the whole run 15 %
+of them hit (154 777 of 1 023 084 checks, 133 829 conflicts). In the
+CDCL(T) engine, which does not restart, the test "xor chains over formulas"
+dropped from proved to unknown. Judged at restarts, that test keeps its
+answer. On the 200-atom chains one of their two components stays on, with
+81 639 hits in 318 987 checks.
+
+| file | answer old / new | switched off | checks / hits | pivots old / new | wall old / new |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| termination-analysis/ad9eb96b | unknown / unknown | 102 of 104 | 111 973 / 1 | 128 731 / 5 442 | 1.54 s / 1.39 s |
+| tseitin-formulas/41d14756 | unknown / unknown | 334 of 334 | 482 988 / 0 | 304 161 / 83 686 | 26.3 s / 13.0 s |
+| tseitin-formulas/42f1311c | unsat / unsat | 0 (no search) | 0 / 0 | 0 / 0 | 9 ms / 7 ms |
+| cryptography-simon/84282cd4 | unknown / unknown | 8 of 8 | 66 951 / 0 | 139 027 / 2 047 | 5.6 s / 4.3 s |
+| cryptography-simon/8af30680 | unknown / unknown | 8 of 8 | 63 192 / 0 | 128 309 / 2 028 | 6.8 s / 5.3 s |
+
+Callgrind on ad9eb96b up to 30 000 conflicts (Ir, `xor_propagate` inclusive,
+its share of `solve`):
+
+| build | total | `solve` | `xor_propagate` | share |
+| :--- | ---: | ---: | ---: | ---: |
+| 274a70451 | 9 396 082 801 | 9 280 810 110 | 1 014 954 560 | 10.94 % |
+| every 10 000th check, from the first | 8 788 790 273 | 8 673 577 711 | 482 326 709 | 5.56 % |
+| at restarts, 1 000 checks | 8 475 546 643 | 8 360 694 604 | 199 969 471 | 2.39 % |
+
+On ad9eb96b and the two tseitin files the conflicts, decisions and
+propagations stay the same. On the cryptography-simon files the search
+differs slightly: Gauss-Jordan implied 25 and 4 literals there before.

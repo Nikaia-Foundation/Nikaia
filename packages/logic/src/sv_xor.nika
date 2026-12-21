@@ -63,6 +63,12 @@ pub struct SvXorStats {
 	pub gathered: i64,
 	/// Variables taken out by concatenating the XORs they occur in.
 	pub eliminated: i64,
+	/// Checks of dense rows, and the propagations and conflicts they gave.
+	pub checks: i64,
+	pub hits: i64,
+	/// Dense components switched off for propagating too rarely
+	/// (`SvGauss.off_after`).
+	pub switched_off: i64,
 }
 
 /// The XOR engine's state, a part of the solver (`SvSat.gauss`).
@@ -76,6 +82,20 @@ pub struct SvGauss {
 	/// The longest XOR that concatenating two may give, to take out a
 	/// variable no clause names (*Concatenation*); `0`: none.
 	pub concat: i64,
+	/// A dense component whose rows the clauses spell out is switched off
+	/// at a restart once at least `off_after` checks of its rows were
+	/// counted and fewer than `off_percent` % of them propagated or
+	/// conflicted (#4457): its rows are no longer checked, and its clauses
+	/// carry the XORs on. `0`: never. Checks count from the first restart
+	/// on and are judged from the third: a long parity implies nothing
+	/// until a descent nearly assigns it, so the counts must span whole
+	/// descents, and a search without restarts never switches one off.
+	pub off_after: i64,
+	pub off_percent: i64,
+	/// Per XOR handed to `xor_setup`: whether the clauses spell it out
+	/// (a gathered one). A component with a row of another XOR (native, or
+	/// a sum of concatenation) is never switched off.
+	pub spelled: Vec[bool],
 	pub stats: SvXorStats,
 	/// Per row: `0` dropped, `1` dense, `2` plain; its parity; its
 	/// component; its two triggers (a dense row's basic variable first).
@@ -112,6 +132,13 @@ pub struct SvGauss {
 	c_cwords: Vec[i64],
 	c_mask0: Vec[i64],
 	c_dense: Vec[bool],
+	/// Per component: whether its rows are all spelled out by clauses;
+	/// the checks of its rows and the propagations and conflicts they
+	/// gave; whether it is switched off.
+	c_spelled: Vec[bool],
+	c_checks: Vec[i64],
+	c_hits: Vec[i64],
+	c_off: Vec[bool],
 	/// Per component column: its variable.
 	comp_var: Vec[u32],
 	/// Per query XOR: its log entry.
@@ -153,6 +180,9 @@ fn sv_gauss() -> SvGauss {
 		max_rows: 300,
 		keep_reasons: 20000,
 		concat: 0,
+		off_after: 1000,
+		off_percent: 1,
+		spelled: [],
 		stats: SvXorStats {
 			dense: 0,
 			plain: 0,
@@ -162,6 +192,9 @@ fn sv_gauss() -> SvGauss {
 			conflicts: 0,
 			gathered: 0,
 			eliminated: 0,
+			checks: 0,
+			hits: 0,
+			switched_off: 0,
 		},
 		kind: [],
 		odd: [],
@@ -188,6 +221,10 @@ fn sv_gauss() -> SvGauss {
 		c_cwords: [],
 		c_mask0: [],
 		c_dense: [],
+		c_spelled: [],
+		c_checks: [],
+		c_hits: [],
+		c_off: [],
 		comp_var: [],
 		input_entry: [],
 		unset: [],
@@ -373,6 +410,7 @@ pub fn sv_sat_xor_tuned(query: ref SvQuery, max_rows: i64, gather: i64, concat: 
 	let mut entries: Vec[u32] = []
 	let mut k: u32 = 0
 	for x in query.xors {
+		s.gauss.spelled.push(false)
 		entries.push(s.book.log.xor_input(k))
 		xors.push(SvXor { vars: x.vars.clone(), odd: x.odd })
 		k += 1
@@ -384,6 +422,7 @@ pub fn sv_sat_xor_tuned(query: ref SvQuery, max_rows: i64, gather: i64, concat: 
 		}
 		entries.push(s.book.log.xor_gather(g.vars.clone(), g.odd, ids))
 		xors.push(SvXor { vars: g.vars, odd: g.odd })
+		s.gauss.spelled.push(true)
 		s.gauss.stats.gathered += 1
 	}
 	if concat > 0 {
@@ -863,6 +902,16 @@ impl SvSat {
 		self.gauss.c_cwords.push(cwords)
 		self.gauss.c_mask0.push(mask0)
 		self.gauss.c_dense.push(dense)
+		let mut spelled = true
+		for k in rows {
+			if k as i64 >= self.gauss.spelled.len() || !self.gauss.spelled[k as i64] {
+				spelled = false
+			}
+		}
+		self.gauss.c_spelled.push(spelled)
+		self.gauss.c_checks.push(0)
+		self.gauss.c_hits.push(0)
+		self.gauss.c_off.push(false)
 		let mut local = 0
 		for k in rows {
 			let x = xors[k as i64]
@@ -1281,7 +1330,7 @@ impl SvSat {
 	}
 
 	fn xor_enqueue(ref mut self, r: u32) {
-		if !self.gauss.queued[r as i64] {
+		if !self.gauss.queued[r as i64] && !self.gauss.c_off[self.gauss.comp[r as i64]] {
 			self.gauss.queued[r as i64] = true
 			self.gauss.queue.push(r)
 		}
@@ -1343,7 +1392,8 @@ impl SvSat {
 				let r = self.gauss.watch[v][i]
 				i += 1
 				let ri = r as i64
-				if self.gauss.kind[ri] == 0 || self.gauss.mark[ri] == stamp {
+				if self.gauss.kind[ri] == 0 || self.gauss.mark[ri] == stamp
+					|| self.gauss.c_off[self.gauss.comp[ri]] {
 					continue
 				}
 				if self.gauss.t1[ri] != vu && self.gauss.t2[ri] != vu {
@@ -1407,16 +1457,82 @@ impl SvSat {
 			self.gauss.queue.truncate(last)
 			self.gauss.queued[r as i64] = false
 			let kind = self.gauss.kind[r as i64]
-			if kind == 0 {
+			if kind == 0 || self.gauss.c_off[self.gauss.comp[r as i64]] {
 				continue
 			}
-			let found = if kind == 1 { self.xor_check_dense(r as i64) } else {
+			let found = if kind == 1 { self.xor_check_counted(r as i64) } else {
 				self.xor_check_plain(r as i64)
 			}
 			if found != -1 {
 				return if found >= 0 { found } else { -1 }
 			}
 		}
+	}
+
+	/// Checks dense row `r` as `xor_check_dense`, counted for its
+	/// component from the first restart on (`xor_judge`).
+	fn xor_check_counted(ref mut self, r: i64) -> i64 {
+		let before = self.gauss.stats.propagations + self.gauss.stats.conflicts
+		let found = self.xor_check_dense(r)
+		if self.stats.restarts == 0 {
+			return found
+		}
+		let c = self.gauss.comp[r]
+		self.gauss.stats.checks += 1
+		self.gauss.c_checks[c] += 1
+		if self.gauss.stats.propagations + self.gauss.stats.conflicts != before {
+			self.gauss.stats.hits += 1
+			self.gauss.c_hits[c] += 1
+		}
+		return found
+	}
+
+	/// At a restart, switches off each dense component that `off_after`
+	/// and `off_percent` judge useless, once the counts span two whole
+	/// restarts.
+	pub fn xor_judge(ref mut self) {
+		let after = self.gauss.off_after
+		if after == 0 || self.stats.restarts < 3 {
+			return
+		}
+		for c in 0..<self.gauss.c_off.len() {
+			if !self.gauss.c_off[c] && self.gauss.c_spelled[c] && self.gauss.c_checks[c] >= after
+				&& self.gauss.c_hits[c] * 100 < self.gauss.c_checks[c] * self.gauss.off_percent {
+				self.xor_switch_off(c)
+			}
+		}
+	}
+
+	/// Switches dense component `c` off: its rows leave the queue's
+	/// reach and its columns the masks. A row that is a reason on the
+	/// trail stays as it is, so its clause can still be written.
+	fn xor_switch_off(ref mut self, c: i64) {
+		self.gauss.c_off[c] = true
+		self.gauss.stats.switched_off += 1
+		let col0 = self.gauss.c_col0[c]
+		let mut col = 0
+		while col < self.gauss.c_cols[c] {
+			let v = self.gauss.comp_var[col0 + col] as i64
+			col += 1
+			let mut kept: Vec[i64] = []
+			for key in self.gauss.var_in[v] {
+				if key / 4294967296 != c {
+					kept.push(key)
+				}
+			}
+			self.gauss.var_in[v] = kept
+		}
+	}
+
+	/// The dense components, switched off or not.
+	pub fn xor_dense_components(ref self) -> i64 sync {
+		let mut n = 0
+		for d in self.gauss.c_dense {
+			if d {
+				n += 1
+			}
+		}
+		return n
 	}
 
 	/// Whether the queue and the masks have seen everything.
@@ -1818,6 +1934,7 @@ impl SvSat {
 				}
 				xors.push(SvXor { vars: sum.clone(), odd: odd })
 				entries.push(e)
+				self.gauss.spelled.push(false)
 				active.push(true)
 			}
 			for w in sum {
@@ -1835,14 +1952,17 @@ impl SvSat {
 		}
 		let mut kept: Vec[SvXor] = []
 		let mut kept_entries: Vec[u32] = []
+		let mut kept_spelled: Vec[bool] = []
 		let mut k = 0
 		while k < xors.len() {
 			if active[k] {
 				kept.push(SvXor { vars: xors[k].vars.clone(), odd: xors[k].odd })
 				kept_entries.push(entries[k])
+				kept_spelled.push(k < self.gauss.spelled.len() && self.gauss.spelled[k])
 			}
 			k += 1
 		}
+		self.gauss.spelled = kept_spelled
 		xors.truncate(0)
 		entries.truncate(0)
 		k = 0

@@ -1261,6 +1261,13 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
+[fn."SvSat::xor_check_counted"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, r: i64) -> i64"
+
 [fn."SvSat::xor_check_dense"]
 sync = "inferred"
 panics = true
@@ -1295,6 +1302,13 @@ places = true
 touches = []
 views = ["clauses: borrowed"]
 signature = "(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]])"
+
+[fn."SvSat::xor_dense_components"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."SvSat::xor_eliminate"]
 sync = "inferred"
@@ -1340,6 +1354,13 @@ panics = true
 places = true
 touches = []
 signature = "(ref mut self, r: i64, v: u32, parity: bool) -> i64"
+
+[fn."SvSat::xor_judge"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self)"
 
 [fn."SvSat::xor_model_holds"]
 pub = true
@@ -1412,6 +1433,12 @@ places = true
 touches = []
 views = ["xors: borrowed", "entries: borrowed"]
 signature = "(ref mut self, xors: ref Vec[SvXor], entries: ref Vec[u32])"
+
+[fn."SvSat::xor_switch_off"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, c: i64)"
 
 [fn."SvSat::xor_take_assigned"]
 sync = "inferred"
@@ -8685,7 +8712,7 @@ hashes = true
 
 [type."SvGauss"]
 pub = true
-fields = ["pub max_rows: i64", "pub keep_reasons: i64", "pub concat: i64", "pub stats: SvXorStats", "kind: Vec[i64]", "odd: Vec[bool]", "comp: Vec[i64]", "t1: Vec[u32]", "t2: Vec[u32]", "bits_at: Vec[i64]", "comb_at: Vec[i64]", "plain_at: Vec[i64]", "plain_len: Vec[i64]", "input_of: Vec[u32]", "entry: Vec[i64]", "full_level: Vec[i64]", "queued: Vec[bool]", "mark: Vec[i64]", "bits: Vec[u64]", "comb: Vec[u64]", "plain: Vec[u32]", "c_col0: Vec[i64]", "c_cols: Vec[i64]", "c_words: Vec[i64]", "c_row0: Vec[i64]", "c_rows: Vec[i64]", "c_cwords: Vec[i64]", "c_mask0: Vec[i64]", "c_dense: Vec[bool]", "comp_var: Vec[u32]", "input_entry: Vec[u32]", "unset: Vec[u64]", "val: Vec[u64]", "var_in: Vec[Vec[i64]]", "watch: Vec[Vec[u32]]", "col_tmp: Vec[i64]", "queue: Vec[u32]", "full: Vec[u32]", "full_at: Vec[i64]", "head: i64", "reasons: Vec[u32]", "stamp: i64", "opens: Vec[i64]", "later: Vec[Vec[u32]]", "later_xors: Vec[SvXor]", "elim_var: Vec[u32]", "elim: Vec[SvXor]"]
+fields = ["pub max_rows: i64", "pub keep_reasons: i64", "pub concat: i64", "pub off_after: i64", "pub off_percent: i64", "pub spelled: Vec[bool]", "pub stats: SvXorStats", "kind: Vec[i64]", "odd: Vec[bool]", "comp: Vec[i64]", "t1: Vec[u32]", "t2: Vec[u32]", "bits_at: Vec[i64]", "comb_at: Vec[i64]", "plain_at: Vec[i64]", "plain_len: Vec[i64]", "input_of: Vec[u32]", "entry: Vec[i64]", "full_level: Vec[i64]", "queued: Vec[bool]", "mark: Vec[i64]", "bits: Vec[u64]", "comb: Vec[u64]", "plain: Vec[u32]", "c_col0: Vec[i64]", "c_cols: Vec[i64]", "c_words: Vec[i64]", "c_row0: Vec[i64]", "c_rows: Vec[i64]", "c_cwords: Vec[i64]", "c_mask0: Vec[i64]", "c_dense: Vec[bool]", "c_spelled: Vec[bool]", "c_checks: Vec[i64]", "c_hits: Vec[i64]", "c_off: Vec[bool]", "comp_var: Vec[u32]", "input_entry: Vec[u32]", "unset: Vec[u64]", "val: Vec[u64]", "var_in: Vec[Vec[i64]]", "watch: Vec[Vec[u32]]", "col_tmp: Vec[i64]", "queue: Vec[u32]", "full: Vec[u32]", "full_at: Vec[i64]", "head: i64", "reasons: Vec[u32]", "stamp: i64", "opens: Vec[i64]", "later: Vec[Vec[u32]]", "later_xors: Vec[SvXor]", "elim_var: Vec[u32]", "elim: Vec[SvXor]"]
 compares = true
 equates = true
 hashes = true
@@ -9272,7 +9299,7 @@ hashes = true
 
 [type."SvXorStats"]
 pub = true
-fields = ["pub dense: i64", "pub plain: i64", "pub pivots: i64", "pub row_ops: i64", "pub propagations: i64", "pub conflicts: i64", "pub gathered: i64", "pub eliminated: i64"]
+fields = ["pub dense: i64", "pub plain: i64", "pub pivots: i64", "pub row_ops: i64", "pub propagations: i64", "pub conflicts: i64", "pub gathered: i64", "pub eliminated: i64", "pub checks: i64", "pub hits: i64", "pub switched_off: i64"]
 compares = true
 equates = true
 hashes = true

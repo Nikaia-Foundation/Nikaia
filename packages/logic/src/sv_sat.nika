@@ -796,6 +796,7 @@ impl SvSat {
 			if self.gauss.later.len() > 0 {
 				self.xor_build_later()
 			}
+			self.xor_judge()
 			if self.stats.conflicts >= self.next_reduce {
 				self.reduce()
 			} else if self.gauss.reasons.len() > self.gauss.keep_reasons {

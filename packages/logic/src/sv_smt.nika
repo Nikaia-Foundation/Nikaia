@@ -1044,6 +1044,7 @@ fn sv_smt_search_live(
 		}
 		entries.push(sat.book.log.xor_gather(g.vars.clone(), g.odd, gathered))
 		xors.push(SvXor { vars: g.vars, odd: g.odd })
+		sat.gauss.spelled.push(true)
 		sat.gauss.stats.gathered += 1
 	}
 	if xors.len() > 0 {
