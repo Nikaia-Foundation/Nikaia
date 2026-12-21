@@ -1,0 +1,20 @@
+STARTED 12557
+BACKUP 47e13fdf and docs/briefs/sat-search pushed to drive-backup/sat-search
+SKIPPED #4435 waits for #4434
+SKIPPED #4437 waits for #4435
+SKIPPED #4436 waits for #4434
+SKIPPED #4438 waits for #4437
+SKIPPED #4439 waits for #4438, #4435
+SKIPPED #4440 waits for #4436, #4439
+QUEUED #4434 sat-search
+QUEUED-FLAG +#4434
+MERGE skipped before the next issue: develop red at 96d83623
+BINS 47e13fdfc0bb made
+builder done 9aca16de report /home/user/nikaia/docs/briefs/sat-search/issue-4434.md.report.md cost 3.7048568000000004 turns 12
+FOUND issue-4434: Found: Tuning (no decision yet): the length of the later modes is my own choice, round^2 times the ticks of the first focused mode, not take...
+FOUND issue-4434: Found: Regression on one file: `compare --sat --timeout 60 --files target/satcomp/crafted-cec/0876c518e5653369e20fb1ee0bb8db40.cnf` answers ...
+FOUND issue-4434: Found: Rephasing has no local walk (kissat's W) in this run: the cycle is O I B F B, with no figure yet on whether a walk would help. Probe:...
+FILED #4470 issue-4434
+FILED #4471 issue-4434
+FILED #4472 issue-4434
+BACKUP 9aca16de and docs/briefs/sat-search pushed to drive-backup/sat-search
