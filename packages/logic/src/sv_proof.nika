@@ -58,6 +58,15 @@
 //   them false are distinct and each has the other parity, and there are
 //   2^(k-1) of them for `k` atoms - every assignment of the other parity
 //   is forbidden.
+// * Polynomial steps over the integers with `x² = x` (ADR-solver-proof-rules-v1
+//   D4, #4449), each entry `p ≡ 0 (mod m)`, `m = 0` exact:
+//   `PolyClause(id)` reads clause `id` as `Π (1 - lᵢ) = 0`;
+//   `PolySum(ids, ks)` adds `kᵢ` times each, modulo the GCD of their moduli;
+//   `PolyMul(id, q)` multiplies by `q`; `PolyMod(id, m)` weakens the modulus
+//   to a divisor `m > 0`; `PolyExtend(v, q)` names the fresh atom `v` by
+//   `v - q = 0`, `q² = q`; `PolyLemma(lits, id)` is the clause `lits` when the
+//   assignment that falsifies it leaves a constant the modulus and the open
+//   coefficients' GCD does not divide.
 //
 // The *book* (`SvBook`) is the log with what the checker will know when it
 // replays it - the atoms and every bound entry's bound - so an engine and
@@ -210,6 +219,26 @@ pub enum SvStep {
 	/// positive literal and one with its negative in that order, the entry
 	/// alive that subsumes it. Its clauses are entries in their order.
 	Define(u32, Vec[u32], Vec[u32]),
+	/// The polynomial of clause entry `id` (`sv_poly_clause`), which is 0
+	/// where the clause holds (ADR-solver-proof-rules-v1 D4): the
+	/// translation from a clause to the ring.
+	PolyClause(u32),
+	/// `Σ kᵢ·pᵢ` of the polynomial entries `ids` with the multipliers `ks`,
+	/// modulo the greatest common divisor of their moduli.
+	PolySum(Vec[u32], Vec[bigint::BigInt]),
+	/// Polynomial entry `id` times the polynomial `q`, modulo its modulus.
+	PolyMul(u32, SvPoly),
+	/// Polynomial entry `id` modulo `m > 0`, which divides its modulus.
+	PolyMod(u32, bigint::BigInt),
+	/// The fresh atom `v`, the next one, defined as `v - q = 0` for a
+	/// polynomial `q` over earlier atoms with `q² = q`: an extension.
+	PolyExtend(u32, SvPoly),
+	/// The clause `lits`, from polynomial entry `id`, `p ≡ 0` modulo `m`: put
+	/// the assignment that makes every literal false into `p`, and the
+	/// constant left is no multiple of the greatest common divisor of `m`
+	/// and the other coefficients left, so `p ≡ 0` cannot hold there: the
+	/// translation from the ring to a clause.
+	PolyLemma(Vec[u32], u32),
 }
 
 /// How many clauses a `Define` step's `flat` holds: each its length, then
@@ -808,6 +837,19 @@ impl SvLog {
 		return self.add(SvStep::Define(atom, flat, hints), made)
 	}
 
+	/// A polynomial step (ADR-solver-proof-rules-v1 D4) that makes one
+	/// entry and no atom: its id.
+	fn poly(ref mut self, step: SvStep) -> u32 {
+		return self.add(step, 1)
+	}
+
+	/// The extension `v - q = 0` of the fresh atom `v`, the next one: its id.
+	fn poly_extend(ref mut self, q: SvPoly) -> u32 {
+		let v = self.atoms
+		self.atoms += 1
+		return self.add(SvStep::PolyExtend(v, q), 1)
+	}
+
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
 	}
@@ -885,6 +927,12 @@ fn sv_step_kind(step: ref SvStep) -> String {
 		SvStep::XorGather(_, _, _) => "xor gather",
 		SvStep::Substitute(_, _) => "substitute",
 		SvStep::Define(_, _, _) => "define",
+		SvStep::PolyClause(_) => "poly clause",
+		SvStep::PolySum(_, _) => "poly sum",
+		SvStep::PolyMul(_, _) => "poly product",
+		SvStep::PolyMod(_, _) => "poly modulus",
+		SvStep::PolyExtend(_, _) => "poly extension",
+		SvStep::PolyLemma(_, _) => "poly lemma",
 	}
 }
 

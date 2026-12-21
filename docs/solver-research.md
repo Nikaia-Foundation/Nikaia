@@ -856,3 +856,30 @@ off). The off run's 13 against §7.3's 14 is school-timetabling/1d18837c,
 solved there in 59.0 s, at the limit. On this sample, the smaller formula
 does not pay for the changed search, so BVA stays off by default. Each file's run is recorded in
 `target/research/issue-4447-{off,on}.rec`, which are not committed.
+
+### 7.5 Multipliers proved as polynomials (#4449)
+
+Measured 2026-12-21 on 11bac8e1 plus the change of #4449, uncommitted at the
+time of the run, pinned compiler. `sv_alg.nika` reads each gate of a
+circuit (AND, XOR, OR, from its Tseitin clauses) as a polynomial over the
+0/1 ring, reduces the miter's spec `Σ 2^i (l_i − r_i)` backward through the
+gates (AMulet's order), and writes the reduction as `PolyClause`,
+`PolyMul`, `PolySum` and `PolyLemma` steps (ADR-solver-proof-rules-v1 D4)
+that `sv_check` replays in BigInt. A nonzero remainder gives a
+counterexample, kept only when it satisfies every clause. The miter is the
+array multiplier `a·b` against `b·a` (ripple-carry rows), so equivalence is
+commutativity, the hard case for CDCL.
+
+| width | gates | log | engine | engine + `sv_check` |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 640 | 63,200 B | < 1 s | < 1 s |
+| 16 | 2,816 | 312,323 B | < 1 s | < 1 s |
+| 32 | 11,776 | 1,470,637 B | about 1 s | about 1.5 s |
+| 64 | 48,128 | 7,183,973 B | about 3 s | about 15 s |
+
+Times are beyond the compile of the program (9 to 11 s), measured by
+`time`, one run each. The 8-bit miter given to the CDCL core instead
+(`sv_dimacs_line`, budget 20,000,000) is refuted after 336,728 conflicts
+and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
+the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
+lane, and the engine is not yet routed from the strategy layer.
