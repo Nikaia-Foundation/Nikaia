@@ -1,0 +1,62 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    crates/nikaia-compiler/src/ledger.nika:769  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:782  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:795  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:807  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:826  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:863  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:934  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:954  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:983  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:995  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1053  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1068  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1093  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1159  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1236  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1242  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1242  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1242  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1249  NK1261  `ref` is redundant here: a field written `ref String?` says what `String?` already says.
+    crates/nikaia-compiler/src/ledger.nika:1363  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1496  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1513  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1552  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1563  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1599  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1628  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1634  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1634  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1643  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1653  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1658  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1695  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1695  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1818  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1836  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1866  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1885  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1899  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1904  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1904  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1924  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1975  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1975  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1992  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:1992  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2006  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2030  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2042  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/ledger.nika:2053  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/project_drive.nika NK1350: 6, the census says 3
+    crates/nikaia-compiler/src/project_drive.nika:542  NK1350  `triple` is only lent to this call: `.clone()` copies it only to lend the copy.
+    crates/nikaia-compiler/src/project_drive.nika:973  NK1350  This `.clone()` is the last use of `shown`: it copies `shown` only to drop it.
+    crates/nikaia-compiler/src/project_drive.nika:1039  NK1350  `messages` is only lent to this call: `.clone()` copies it only to lend the copy.
+    crates/nikaia-compiler/src/project_drive.nika:1689  NK1350  This `.clone()` is the last use of `dir`: it copies `dir` only to drop it.
+    crates/nikaia-compiler/src/project_drive.nika:1773  NK1350  This `.clone()` is the last use of `shown`: it copies `shown` only to drop it.
+    crates/nikaia-compiler/src/project_drive.nika:1776  NK1350  This `.clone()` is the last use of `shown`: it copies `shown` only to drop it.
+  crates/nikaia-compiler/src/render.nika NK1350: 2, the census says 1
+    crates/nikaia-compiler/src/render.nika:356  NK1350  This `.clone()` is the last use of `callee`: it copies `callee` only to drop it.
+    crates/nikaia-compiler/src/render.nika:390  NK1350  This `.clone()` is the last use of `callee`: it copies `callee` only to drop it.
+fix each new warning; never add it to the census
