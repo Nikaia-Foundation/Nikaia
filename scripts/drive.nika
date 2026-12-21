@@ -2098,6 +2098,8 @@ fn drive_watched() -> Vec[String] {
 		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
 		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
 	]
+}
+
 // **No new Nikaia warning** (#4361, owner, 2026-12-20): the warnings of the
 // trees the lane's `.nika` PATHS belong to, counted by scripts/warnings.nika
 // against docs/warnings.baseline, in every short check but documentation
