@@ -365,6 +365,31 @@ ADR-platform-layer-v1 with no decision in it. It is measured on the probe of
 #4521 on a scratch copy before it is committed; if it does not verify, that is
 again a D8 finding with its measurement.
 
+**Amendment 10 (supervisor, 2026-12-21, from #4537 and #4558).** Two probes
+stop on the same cost. `Waiting::pump_due` (gate.rs) takes the woken ids out of
+a `std::sync::Mutex`, and CBMC runs out of memory in Rust std's futex lock
+(#4537). Standard output's `fd()` (io.rs) waits on the `FD_FREE` `Condvar`,
+whose futex wait reads the clock through `Timespec::now` and builds an
+`io::Error` with `last_os_error` (#4558), the cost amendment 9 removed
+from the write path. Under `cfg(kani)` no OS thread runs (amendment 5), so
+no lock is ever contended and no wait can be woken by another thread. Under
+`cfg(kani)` the runtime's own locks are therefore a single-threaded type. A
+module of `nikaia_std` names `Mutex`, its guard and `Condvar` once
+(`not(kani)`: Rust std's types, unchanged, D1). `kani` gets a cell with a
+borrow flag and the same `lock` surface; locking a held lock is a failed
+check, as the borrow flag says it. Its `Condvar` wait is a failed check too,
+since on one thread it would never return. Every runtime `Mutex` and `Condvar`
+of `nikaia_std` that a harness reaches goes through that module, not only
+the two named here. `Locked[T]`'s shapes (ADR-281, lock.rs) are language
+values and keep their own arms. This is a platform arm per
+ADR-platform-layer-v1 with no decision in it: what runs inside the lock is
+still checked. It is measured on the probes of #4512 and #4521 on a scratch
+copy before it is committed. If the probe of #4521 still gives no verdict
+once the lock is single-threaded, the process-failure report is the next
+measured cut, and that is again a D8 finding with its measurement. That
+report is `print_error`'s `format!`, `out_ended`'s `eprintln!` of the
+thrown error's `Debug` and `process::exit`.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
