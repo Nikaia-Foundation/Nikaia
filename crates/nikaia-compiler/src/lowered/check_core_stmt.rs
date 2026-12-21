@@ -824,6 +824,16 @@ pub(crate) fn check_core_stmt_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_viewed(ty: &Ty) -> Ty {
+    if *ty == a_string_type() { return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; }
+    match ty {
+        Ty::Named { name, args, .. } => Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: true },
+        _ => ty.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_lent_let(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], span: &Span) {
     state.facts.lent_lets.insert(span.start as i64);
     check_core_stmt_lent_names(state, world, names);
@@ -1312,6 +1322,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         state.expect_kept_asked(world, &found_kept, &want, Some(value), "the `let` declares a `String`, which is text of its own", span, "let", &mut |was, wanted| { format!("This value is `{}`, but the `let` declares `{}`.", was, wanted) });
         check_core_stmt_a_number_read_through_a_lent_binding(state, world, &want, value, span);
         bound = if found.is_seen() && !want.is_seen() { stamped_type(&want) } else { want };
+        if element_view == 0 && !found.is_seen() && !mutable && !moved_out && !handing_refused && shape.is_empty() && check_core_stmt_a_place(&state, value) && state.facts.lent_lets.contains(&(span.start as i64)) && state.takes_away(world, &found) { bound = check_core_stmt_viewed(&bound); }
     } else if mutable && state.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) && found.is_a_view() && check_core_stmt_literal(value).is_some() {
         state.facts.mixed_leaves.insert(node_key(check_peeled(value)), false);
         bound = found.clone();

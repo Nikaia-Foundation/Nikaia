@@ -1238,6 +1238,23 @@ fn check_core_stmt_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool 
 		|| is_a_text_position(ty)
 }
 
+/// The view of a type a `let` over a place binds (ADR-views-v5 D5): text is
+/// a text view, as an unwritten `let` over a `String` place is, another
+/// named type its `view`; any other type stays as written.
+fn check_core_stmt_viewed(ty: ref Ty) -> Ty sync {
+	if ty == a_string_type() {
+		return Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+	}
+	return match ty {
+		Ty::Named { name, args, .. } => Ty::Named {
+			name: name.clone(),
+			args: args.clone(),
+			view: true,
+		},
+		else => ty.clone(),
+	}
+}
+
 /// A name nothing typed bound to `bound`.
 fn check_core_stmt_lent_let(
 	mut state: CheckState,
@@ -2171,6 +2188,21 @@ fn check_core_stmt_let[H: CheckHost](
 		// `let k: i64 = n.get()` names what is under the stamp, and no word
 		// turns a `Seen[T]` into a `T`, so the local stays stamped.
 		bound = if found.is_seen() && !want.is_seen() { stamped_type(want) } else { want }
+		// **A `let` over a place is a view of it, whatever type it writes**
+		// (ADR-views-v5 D5, ADR-text-representation-v2 D2, #4540): the emitter
+		// lends it (`lent_lets`), so the name is typed the view, as an
+		// unwritten one is, and a keeper handed it is refused here.
+		if element_view == 0
+			&& !found.is_seen()
+			&& !mutable
+			&& !moved_out
+			&& !handing_refused
+			&& shape.len() == 0
+			&& check_core_stmt_a_place(state, value)
+			&& state.facts.lent_lets.contains(span.start as i64)
+			&& state.takes_away(world, found) {
+			bound = check_core_stmt_viewed(bound)
+		}
 	} else if mutable && state.flow.mixed_text.contains(name) && found.is_a_view() && check_core_stmt_literal(value) != null {
 		// **A `let mut` of a literal that is later given views and text of its
 		// own holds `EitherText`** (ADR-text-representation-v2 D13, D14, #840): the literal is
