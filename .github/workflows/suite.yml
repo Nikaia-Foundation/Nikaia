@@ -977,11 +977,13 @@ jobs:
       # node but not the `playwright` package or its browser, and a test that
       # prints its skip line fails against its `.stdout`. Installed in every
       # `compiler-*` shard: the shards are cut by test time, so any of them
-      # can hold the two programs.
-      - name: Install Playwright and its Chromium
+      # can hold the two programs. TypeScript is installed beside it: the
+      # wasm_library_js_* tests check the `.d.ts` with `tsc --strict` (#4239),
+      # and the runners have no `tsc`.
+      - name: Install Playwright, its Chromium and TypeScript
         if: startsWith(matrix.shard, 'compiler-')
         run: |
-          npm install --global --no-fund --no-audit playwright@1.63.0
+          npm install --global --no-fund --no-audit playwright@1.63.0 typescript@6.0.2
           echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
           npx --yes playwright@1.63.0 install --with-deps --only-shell chromium
 
