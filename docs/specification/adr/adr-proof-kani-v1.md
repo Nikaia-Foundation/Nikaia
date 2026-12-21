@@ -328,6 +328,24 @@ platform arms (ADR-platform-layer-v1), each with no decision in it:
 Without `cfg(kani)` io.rs is unchanged (D1). A verdict that needs a
 particular answer of these arms is a finding, not something the arm hides.
 
+**Amendment 8 (supervisor, 2026-12-21, from #4511).** Amendment 7's third
+arm, built at the descriptor's `write_vectored`, still gives no verdict under
+8 GB: CBMC runs out of memory on `Fd::write`'s retry loop (`write_vectored`,
+`IoSlice::advance_slices` and the sum over the pieces, unwound to the bound
+of D5 amendment 1) and on the drop of a `Custom` `io::Error`. That loop is
+`std`'s runtime, not emitted code, and Kani is here for the proofs of the
+emitted code. Under `cfg(kani)` the primitive therefore sits at `Fd::write`
+itself: its result is arbitrary between `Ok(())`, all pieces written, and an
+`io::Error` of a simple kind (`ErrorKind::Other.into()`, no `Custom` payload).
+The caller's handling of both is checked; a partial write is no longer a
+case the harness sees, because the retry loop that turns it into one of the
+two is not checked. Without `cfg(kani)` `Fd::write` is unchanged (D1). If the
+simple error still costs a verdict, that is a D8 finding with its
+measurement, not a narrower arm.
+
+A platform arm under `cfg(kani)` is decided after a probe has been measured
+with it, not before: amendment 7 was decided unmeasured and did not verify.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
