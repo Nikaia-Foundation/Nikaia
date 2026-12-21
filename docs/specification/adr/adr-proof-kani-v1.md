@@ -268,6 +268,23 @@ bare map probe ends at 128 in 27 s and at 1024 in 35 s. Amendment 3 stands: it c
 that runs inside a block, where a segment is far over any such limit and an
 access past the end of a block would stay unseen.
 
+**Amendment 5 (supervisor, 2026-12-21, from #4467 and #4475).** A harness
+that touches the std runtime reaches the drop glue of its worker threads.
+`Threads.running` is a `Vec<std::thread::JoinHandle<()>>` (rt/worker.rs).
+Dropping one runs Rust std's own `catch_unwind` in `impl Drop for Packet`, and
+kani-compiler 0.68 panics there (intrinsics.rs:243; upstream Kani knows this
+as model-checking/kani#267 and #5287, so no new upstream issue is filed). Kani
+does not model OS threads, and a harness runs on one thread. Under
+`cfg(kani)` the runtime therefore keeps no `JoinHandle` and starts no OS
+thread. Like the thread-locals of amendment 1, it is the platform layer's
+`cfg(kani)` arm (ADR-platform-layer-v1), with no decision in it. Every task
+still runs, polled on the harness's thread, so nothing is assumed and the code
+in task blocks is still checked (D6 amendment 2). The workers' thread handling
+is platform code and stays outside the check, as amendment 1 already says for
+thread-locals. Without `cfg(kani)` the Rust stays the same (D1). Once a Kani
+release compiles std's `catch_unwind`, this arm is dropped with the pin
+raised.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
