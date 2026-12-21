@@ -6,7 +6,7 @@
 // `cexport_wasm_js.nika` fills in the rest. Every name of its own starts with
 // `$`, which no Nikaia name does.
 
-fn cx_wasm_js_runtime(prefix: ref String) -> String {
+fn cx_wasm_js_runtime(prefix: String) -> String {
 	let text = "
 const $NIKAIA = Symbol('a handle the library made');
 const $ENCODER = new TextEncoder();

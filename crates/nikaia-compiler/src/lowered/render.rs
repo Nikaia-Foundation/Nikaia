@@ -225,7 +225,7 @@ pub fn paused(pause: &Pause) -> Shown {
         notes.push(format!("{} `{}` block waits for its branches to finish, which is a pause.", capital, callee));
     } else { notes.push(format!("`{}` isn't declared `sync` in {}.", callee, ledger)); }
     let message = if pause.construct && callee == "async" { format!("`{}` is `{}`, but it contains an `async` form, which can pause.", caller, promise) } else if pause.construct && callee == "race" { format!("`{}` is `{}`, but it contains a race over a walk (`par_iter(race:)`), which can pause.", caller, promise) } else if pause.construct { format!("`{}` is `{}`, but it contains {} `{}` block, which can pause.", caller, promise, article, callee) } else { format!("`{}` is `{}`, but it calls `{}`, which can pause.", caller, promise, callee) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    Shown { warning: false, code: String::from("NK2202"), message, notes, help: Some(format!("Remove `{}` from `{}`, or move the call out of it.", promise, caller)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: String::from("this can pause"), main: true }], edit: None }
+    Shown { warning: false, code: String::from("NK2202"), message, notes, help: Some(format!("Remove `{}` from `{}`, or move the call out of it.", promise, caller)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: callee, text: String::from("this can pause"), main: true }], edit: None }
 }
 
 pub(crate) fn paused_on_this_target(pause: &Pause) -> Shown {
@@ -236,7 +236,7 @@ pub(crate) fn paused_on_this_target(pause: &Pause) -> Shown {
     let ledger = if pause.from_library { "`std`" } else { "this program" };
     let mut help = format!("Call `{}` before the `{}` part and hand its result in.", callee, promise);
     if !pause.level.is_empty() { help = format!("{}\nhelp: Or build for `{}`, where it does not pause.", help, pause.level); }
-    Shown { warning: false, code: String::from("NK2202"), message: format!("`{}` is `{}`, and `{}` can pause on `{}`.", caller, promise, callee, target), notes: vec![String::from("A `sync` function promises that it never pauses and does no I/O."), format!("`{}` is `sync` in {}, except on `{}`, which has one thread and a host that answers it later.", callee, ledger, target)], help: Some(help), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: format!("this can pause on `{}`", target), main: true }], edit: None }
+    Shown { warning: false, code: String::from("NK2202"), message: format!("`{}` is `{}`, and `{}` can pause on `{}`.", caller, promise, callee, target), notes: vec![String::from("A `sync` function promises that it never pauses and does no I/O."), format!("`{}` is `sync` in {}, except on `{}`, which has one thread and a host that answers it later.", callee, ledger, target)], help: Some(help), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: callee, text: format!("this can pause on `{}`", target), main: true }], edit: None }
 }
 
 pub(crate) fn package_and_function(callee: &str) -> (String, String) {

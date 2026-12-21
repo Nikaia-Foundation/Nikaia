@@ -539,7 +539,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// not the host, the toolchain may not have its `std`, and Cargo's own
 	// answer is `can't find crate for core` - so that is asked first.
 	let triple = host.target_triple()
-	match cli_commands_bind_target_refusal(host.bind() ?? "", triple.clone()) {
+	match cli_commands_bind_target_refusal(host.bind() ?? "", triple) {
 		null => {},
 		why => throw ProjectDriveRefusal::Failed(why),
 	}
@@ -970,7 +970,7 @@ fn project_drive_rooted(path: ref fs::Path, roots: ref Vec[fs::Path]) -> Project
 		if shown == "" {
 			continue
 		}
-		let bare = shown.strip_suffix("/")?.clone() ?? shown.clone()
+		let bare = shown.strip_suffix("/")?.clone() ?? shown
 		let below = project_drive_rustc_below(named, f"{bare}/") ?? continue
 		return ProjectDriveRooted { at: fs::Root::Dir(root.clone()), below: below }
 	}
@@ -1036,7 +1036,7 @@ fn project_drive_record(
 ) {
 	let kept = project_drive_rooted(record, roots) ?? return
 	fs::remove(kept.below, kept.at) catch {}
-	let binary = diagnostics_executable_in(messages.clone()) ?? return
+	let binary = diagnostics_executable_in(messages) ?? return
 	let key = project_drive_cargo_key(kept, handed)
 	let named = binary.display()
 	let dep_info: fs::Path = f"{named}.d"
@@ -1686,7 +1686,7 @@ pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) thr
 		wanted.push((f"src/{name.to_text()}", text))
 	}
 	project_drive_make_dir(dir)
-	let out = fs::Root::Dir(dir.clone())
+	let out = fs::Root::Dir(dir)
 	let old = fs::walk("src", out) catch { [] }
 	for name in old.iter() {
 		let at = f"src/{name.to_text()}"
@@ -1770,10 +1770,10 @@ fn project_drive_c_library[H: ProjectDriveHost](
 		let shown = name.display()
 		let renamed: String = match module {
 			true => match shown.strip_suffix(f"_{host.root_tag()}.wasm") {
-				null => shown.clone(),
+				null => shown,
 				bare => f"{bare}.wasm",
 			},
-			false => shown.clone(),
+			false => shown,
 		}
 		let name: fs::Path = renamed
 		fs::copy(built, made.join(name), fs::Root::Anywhere) catch {

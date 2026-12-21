@@ -50,7 +50,7 @@ pub struct CxWasmJs {
 }
 
 /// Words a parameter of the `.d.ts` may not be called.
-fn cx_js_name(name: ref String) -> String {
+fn cx_js_name(name: String) -> String {
 	let reserved: Array[ref String, 24] = [
 		"break",
 		"case",
@@ -86,7 +86,7 @@ fn cx_js_name(name: ref String) -> String {
 }
 
 /// A value's size in the module's memory, by its converter.
-fn cx_js_scalar_size(kind: ref String) -> i64 {
+fn cx_js_scalar_size(kind: String) -> i64 {
 	if kind == "i64" || kind == "f64" {
 		return 8
 	}
@@ -97,7 +97,7 @@ fn cx_js_scalar_size(kind: ref String) -> i64 {
 }
 
 /// The Rust type of a value a callback lends or answers, by its converter.
-fn cx_js_rust(kind: ref String) -> String {
+fn cx_js_rust(kind: String) -> String {
 	if kind == "scalar" {
 		return "u32"
 	}
@@ -105,7 +105,7 @@ fn cx_js_rust(kind: ref String) -> String {
 }
 
 /// What a callback's import makes of a value the module lends it.
-fn cx_js_lent(kind: ref String, value: ref String) -> String {
+fn cx_js_lent(kind: String, value: String) -> String {
 	if kind == "text" {
 		return f"$text({value}, {value}_len)"
 	}
@@ -122,7 +122,7 @@ fn cx_js_lent(kind: ref String, value: ref String) -> String {
 }
 
 /// The TypeScript of a value crossing by value: what it takes, what it gives.
-fn cx_js_ts_value(kind: ref String) -> String {
+fn cx_js_ts_value(kind: String) -> String {
 	if kind == "i64" {
 		return "number | bigint"
 	}
@@ -243,9 +243,9 @@ fn cx_js_record_single(record: ref CxRecord, ctx: ref CxCtx) -> String? {
 fn cx_js_put(
 	part: ref CxPart,
 	ctx: ref CxCtx,
-	at: ref String,
-	value: ref String,
-	name: ref String,
+	at: String,
+	value: String,
+	name: String,
 ) -> String {
 	return match part {
 		CxPart::Value(shape) => {
@@ -269,7 +269,7 @@ fn cx_js_put(
 }
 
 /// The expression that reads a value from the module's memory at `at`.
-fn cx_js_get(part: ref CxPart, ctx: ref CxCtx, at: ref String) -> String {
+fn cx_js_get(part: ref CxPart, ctx: ref CxCtx, at: String) -> String {
 	return match part {
 		CxPart::Value(shape) => f"$OUT.{cx_node_scalar(shape)}({at})",
 		CxPart::Choice(_) => f"$OUT.i32({at})",
@@ -316,7 +316,7 @@ fn cx_js_fields(
 /// **An `extern` struct or enum, as a plain object** (D14, D32): its writer
 /// and reader, and its type.
 fn cx_js_record(record: ref CxRecord, ctx: ref CxCtx) -> (String, String) {
-	let ty = record.name.clone()
+	let ty = record.name
 	let (size, align, union) = cx_js_record_layout(record, ctx)
 	let mut write: String = ""
 	let mut read: String = ""
@@ -483,7 +483,7 @@ impl CxWasmJs {
 		words: ref winnow_grammar::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
-		symbol: ref String,
+		symbol: String,
 		text_out: bool,
 		pauses: bool,
 	) {
@@ -517,8 +517,8 @@ impl CxWasmJs {
 		}
 		let mut place = 0
 		while place < entry.arg_names.len() {
-			let name = entry.arg_names[place].clone()
-			let ty = entry.arg_types[place].clone()
+			let name = entry.arg_names[place]
+			let ty = entry.arg_types[place]
 			let at = place
 			place += 1
 			let taken = cx_taken(words, ctx.plains, ctx.handles, ctx.records, ty)
@@ -567,12 +567,12 @@ impl CxWasmJs {
 					typed.push(f"{shown}: {ctx.plains[which].name}")
 				},
 				CxIn::Handle(which) => {
-					let class = ctx.handles[which].name.clone()
+					let class = ctx.handles[which].name
 					args.push(f"$held({value}, {class}, {said})")
 					typed.push(f"{shown}: {class}")
 				},
 				CxIn::AbsentHandle(which) => {
-					let class = ctx.handles[which].name.clone()
+					let class = ctx.handles[which].name
 					args.push(f"{value} == null ? 0 : $held({value}, {class}, {said})")
 					typed.push(f"{shown}: {class} | null")
 				},
@@ -583,7 +583,7 @@ impl CxWasmJs {
 					typed.push(f"{shown}: string | null")
 				},
 				CxIn::Record(which) => {
-					let record = ctx.records[which].name.clone()
+					let record = ctx.records[which].name
 					if cx_js_record_single(ctx.records[which], ctx) != null {
 						args.push(f"$rec_{record}.raw(s, {value}, {said})")
 					} else {
@@ -592,7 +592,7 @@ impl CxWasmJs {
 					typed.push(f"{shown}: {record}")
 				},
 				CxIn::Records { record, .. } => {
-					let ty_name = ctx.records[record].name.clone()
+					let ty_name = ctx.records[record].name
 					steps.push(f"const [a{at}, n{at}] = s.records({value}, {said}, $rec_{ty_name});")
 					args.push(f"a{at}")
 					args.push(f"n{at}")
@@ -657,7 +657,7 @@ impl CxWasmJs {
 					// ADR-284 D23): a call that paused cannot be asked again with
 					// more room. `done` reads it, and the scope frees it.
 					CxOut::Buffer => {
-						let mut asked = args.clone()
+						let mut asked = args
 						if pauses {
 							body.push("const [at, len] = s.over(1, 1);")
 							asked.push("at")
@@ -687,8 +687,8 @@ impl CxWasmJs {
 						}
 					},
 					CxOut::Records(which) => {
-						let record = ctx.records[which].name.clone()
-						let mut asked = args.clone()
+						let record = ctx.records[which].name
+						let mut asked = args
 						if pauses {
 							body.push(f"const [at, len] = s.over($rec_{record}.size, $rec_{record}.align);")
 							asked.push("at")
@@ -708,7 +708,7 @@ impl CxWasmJs {
 					else => {
 						let (size, align, read, ts) = cx_js_back(out, ctx, constructor)
 						body.push(f"const out = s.slot({size}, {align});")
-						let mut asked = args.clone()
+						let mut asked = args
 						asked.push("out")
 						if out.flagged() {
 							body.push("const present = s.slot(1, 1);")
@@ -743,7 +743,7 @@ impl CxWasmJs {
 			},
 			CxResult::Nothing => {
 				if pauses {
-					let mut asked = args.clone()
+					let mut asked = args
 					asked.push("done")
 					asked.push("ctx")
 					asked.push("op")
@@ -775,7 +775,7 @@ impl CxWasmJs {
 			let count = params.len()
 			if pauses {
 				// The last argument, `{ signal }`, may be left out (ADR-284 D24).
-				let mut taken = params.clone()
+				let mut taken = params
 				taken.push("options")
 				text = f"// `{written}`\nfunction {function}({taken.join(", ")}) {{\n  if (arguments.length < {count}) {{\n    return Promise.reject(new TypeError('`{written}` takes {count} arguments'));\n  }}\n  return $callAsync(options, (s) => {{{lines}\n  }});\n}}\n"
 				typed.push("options?: { signal?: AbortSignal }")
@@ -823,8 +823,8 @@ impl CxWasmJs {
 	/// The module: `<package>.js` and `<package>.d.ts`.
 	pub fn module(
 		ref self,
-		package: ref String,
-		prefix: ref String,
+		package: String,
+		prefix: String,
 		ctx: ref CxCtx,
 		held: ref Vec[bool],
 	) -> (String, String) {
@@ -984,7 +984,7 @@ fn cx_js_back(out: ref CxOut, ctx: ref CxCtx, constructor: bool) -> (i64, i64, S
 			(size, align, f"$rec_{ty}.read(out)", ty)
 		},
 		CxOut::AbsentRecord(which) => {
-			let ty = ctx.records[which].name.clone()
+			let ty = ctx.records[which].name
 			let (size, align, _) = cx_js_record_layout(ctx.records[which], ctx)
 			(size, align, f"$rec_{ty}.read(out)", f"{ty} | null")
 		},
@@ -998,7 +998,7 @@ fn cx_js_back(out: ref CxOut, ctx: ref CxCtx, constructor: bool) -> (i64, i64, S
 			}
 		},
 		CxOut::AbsentHandle(which) => {
-			let ty = ctx.handles[which].name.clone()
+			let ty = ctx.handles[which].name
 			(
 				4,
 				4,

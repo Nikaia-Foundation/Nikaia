@@ -324,7 +324,7 @@ pub fn read(written: &str) -> Result<Ledger, nikaia_std::error::Thrown<Refused>>
         ledger_pauses_on_checked(&function, &current)?;
         ledger.functions.insert(nikaia_std::block::Text::from(current.to_string()), function);
     }
-    if section == Section::Kind { ledger.types.insert(nikaia_std::block::Text::from(current.to_string()), a_type); }
+    if section == Section::Kind { ledger.types.insert(current, a_type); }
     for name in traits.iter() {
         let prefix = format!("{}::", name);
         let mut methods: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -423,7 +423,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
     } else if key == "returns" {
         let written = unquoted(value, n)?;
         entry.borrows = borrows_of(&written, n)?;
-        if written.contains(':') { entry.returns = nikaia_std::block::Text::from(written.to_string()); }
+        if written.contains(':') { entry.returns = written; }
     } else if key == "signature" {
         let spelled = spelled_signature(&unquoted(value, n)?, name)?;
         if spelled.mutates { entry.mutates = true; }
@@ -447,7 +447,7 @@ pub(crate) fn function_key(entry: &mut FnContract, name: &str, key: &str, value:
     } else if key == "provenance" { entry.provenance = Some(provenance_of(&unquoted(value, n)?, n)?); } else if key == "trusted" { entry.trusted = entries(value, n)?; } else if key == "provenance_by" {
         let by = unquoted(value, n)?;
         if by != "name" && by != "prefix" { return Err(nikaia_std::error::throwing(Refused::Because(format!("line {}: `provenance_by` is `name` or `prefix`, not `{}`", n, by)), &"function_key")); }
-        entry.provenance_by = nikaia_std::block::Text::from(by.to_string());
+        entry.provenance_by = by;
     } else if key == "views" {
         let mut views: Vec<Held> = vec![];
         for held in entries(value, n)? {
@@ -753,7 +753,7 @@ pub(crate) fn field_of(written: &str) -> FieldContract {
     }
     let c: Vec<scalar> = nikaia_std::list::scalars(field.chars());
     let colon = find(&c, 0, ':');
-    if colon < 0 { return FieldContract { name: nikaia_std::block::Text::from(field.to_string()), ty: Ty::Unknown, public, default: String::from(""), attributes: vec![] }; }
+    if colon < 0 { return FieldContract { name: field, ty: Ty::Unknown, public, default: String::from(""), attributes: vec![] }; }
     let name = slice(&c, 0, colon);
     let equals = find(&c, unsafe { nikaia_std::proven::add::<i64>(colon, 1) }, '=');
     if equals >= 0 {
@@ -1462,7 +1462,7 @@ pub(crate) fn joined_by(parts: &[String], between: &str) -> String {
 }
 
 pub(crate) fn without_dollars(text: &str) -> String {
-    let mut out: String = String::from("");
+    let mut out: String = String::with_capacity(nikaia_std::count::of(text.as_bytes().len() as i64));
     for c in text.chars() { if c != '$' { out.push(c); } }
     out
 }

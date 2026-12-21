@@ -353,7 +353,7 @@ pub fn paused(pause: ref Pause) -> Shown {
 		span: pause.span.clone(),
 		labels: [Marked {
 			span: pause.span.clone(),
-			word: callee.clone(),
+			word: callee,
 			text: "this can pause",
 			main: true,
 		}],
@@ -387,7 +387,7 @@ fn paused_on_this_target(pause: ref Pause) -> Shown {
 		span: pause.span.clone(),
 		labels: [Marked {
 			span: pause.span.clone(),
-			word: callee.clone(),
+			word: callee,
 			text: f"this can pause on `{target}`",
 			main: true,
 		}],

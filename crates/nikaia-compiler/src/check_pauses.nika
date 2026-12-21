@@ -26,7 +26,7 @@ pub struct CheckPause {
 
 /// The way out a pause on this build's target adds: a level of the target
 /// where the callee does not pause (ADR-blocking-calls-v1 D6).
-fn or_build_for(level: ref String) -> String {
+fn or_build_for(level: String) -> String {
 	if level.is_empty() {
 		return ""
 	}
@@ -38,7 +38,7 @@ impl CheckState {
 	/// a lambda is handed over.
 	fn a_call_that_may_pause(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		pauses: bool,
 		unpromised: bool,
 		span: ref Span,
@@ -50,11 +50,11 @@ impl CheckState {
 	/// `here` is named (ADR-blocking-calls-v1 D6).
 	fn a_call_that_may_pause_on(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		pauses: bool,
 		unpromised: bool,
-		here: ref String,
-		level: ref String,
+		here: String,
+		level: String,
 		span: ref Span,
 	) sync {
 		if !pauses {
@@ -76,7 +76,7 @@ impl CheckState {
 	}
 
 	/// A cleanup that may pause.
-	fn a_cleanup_that_may_pause(ref mut self, name: ref String, span: ref Span) sync {
+	fn a_cleanup_that_may_pause(ref mut self, name: String, span: ref Span) sync {
 		let pause = CheckPause {
 			what: f"the cleanup of `{name}`",
 			unpromised: null,
@@ -95,8 +95,8 @@ impl CheckState {
 	/// held at its block's end: one handed on before dies elsewhere.
 	fn a_pausing_cleanup_in_a_sync_body(
 		ref mut self,
-		name: ref String,
-		owner: ref String,
+		name: String,
+		owner: String,
 		span: ref Span,
 		waits: bool,
 	) sync {
@@ -185,7 +185,7 @@ impl CheckState {
 	/// which is what lets `@frame` parse in parallel.
 	fn a_pausing_call_in_an_action(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		contract: ref FnContract,
 		span: ref Span,
 	) sync {
@@ -216,7 +216,7 @@ impl CheckState {
 	/// `NK2202`: a call in a `sync` function that may pause.
 	fn a_pausing_method_in_a_sync_body(
 		ref mut self,
-		callee: ref String,
+		callee: String,
 		contract: ref FnContract,
 		span: ref Span,
 	) sync {
@@ -231,7 +231,7 @@ impl CheckState {
 			why = not_promised_note(callee)
 		}
 		if !contract.pauses_here.is_empty() {
-			let here = contract.pauses_here.clone()
+			let here = contract.pauses_here
 			let more = or_build_for(ledger_level_without_pause(contract) ?? "")
 			self.findings.push(check_refusal(
 				"NK2202",

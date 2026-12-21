@@ -113,7 +113,7 @@ impl CheckState {
             why = not_promised_note(callee);
         }
         if !contract.pauses_here.is_empty() {
-            let here = nikaia_std::block::Text::from(contract.pauses_here.to_string());
+            let here = &contract.pauses_here;
             let more = or_build_for(&nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()));
             self.findings.push(check_refusal("NK2202", span, format!("`{}` is `sync`, and `{}` can pause on `{}`.", caller, callee, here), vec![String::from("A `sync` function promises never to pause or do I/O."), format!("`{}` is `sync` except on `{}`, which has one thread and a host that answers it later.", callee, here)], Some(format!("Call `{}` before the `sync` part and hand its result in.{}", callee, more))));
             return;
