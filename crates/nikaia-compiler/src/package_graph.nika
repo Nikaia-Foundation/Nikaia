@@ -1,0 +1,895 @@
+// The package's graph of places (ADR-prover-graph-v1 D2, #4042): what a fact
+// can be about across functions (a parameter, a result, a field's value, a
+// list field's length and elements, a callee's result another package
+// publishes), and each function's ports joined to them. Built from the
+// files' syntax, without the bounds walk; nothing proved reads it yet (the
+// worklist of D3 runs on it), `--bounds-trace` shows it. Named
+// `package_graph`, as `package_plan`, since it changes nothing the walk
+// proves (no `WALK_VERSION`, ADR-prover-loops-v1 D19).
+
+use std::collections
+
+/// **The package's graph** (ADR-prover-graph-v1 D2): its places by name, the
+/// fact programs (a function each, by its key `name` or `Type::name`, with
+/// its file), the ports joining a program to a place, and of each place its
+/// readers.
+pub struct BoundsGraph {
+	pub places: Vec[String],
+	/// Of each place, what another package publishes of it (its `ensures`,
+	/// ADR-269 D18): a fixed place; `""` for one of this package.
+	pub fixed: Vec[String],
+	pub programs: Vec[String],
+	pub files: Vec[i64],
+	pub ports: Vec[GraphPort],
+	/// Of each place, the programs with an input port on it, once each in
+	/// program order: those a narrowing of it wakes (D3).
+	pub readers: Vec[Vec[i64]],
+	pub index: collections::BTreeMap[String, i64],
+}
+
+/// **A port**: program `program` reads (`input`) or writes place `place`,
+/// `how` (a parameter, a call, an index, a push, ...), in the statement
+/// starting at byte `at` of its file.
+pub struct GraphPort {
+	pub program: i64,
+	pub place: i64,
+	pub input: bool,
+	pub how: String,
+	pub at: i64,
+}
+
+/// What the package declares, across its files: each struct's fields
+/// (`Type.field`, `true` for a list) and their plain types, the types
+/// declaring a field name, each function's parameters (the receiver left
+/// out) and plain result, and the keys declared more than once, which
+/// join nothing (a call is resolved by its name, as `bounds_package_handed`
+/// resolves a found return).
+struct GraphDeclared {
+	lists: collections::BTreeMap[String, bool],
+	field_types: collections::BTreeMap[String, String],
+	item_types: collections::BTreeMap[String, String],
+	owners: collections::BTreeMap[String, Vec[String]],
+	params: collections::BTreeMap[String, Vec[String]],
+	returns: collections::BTreeMap[String, String],
+	results: collections::BTreeSet[String],
+	twice: collections::BTreeSet[String],
+}
+
+/// The scan of one body: the graph so far, the program and its statement,
+/// its type and locals, and the nodes already joined by the expression
+/// around them (a field indexed, written or grown is not also read whole).
+struct GraphScan {
+	graph: BoundsGraph,
+	program: i64,
+	at: i64,
+	self_type: String,
+	/// The key whose result a `return` writes, `""` inside a closure.
+	result: String,
+	typed: collections::BTreeMap[String, String],
+	done: collections::BTreeSet[i64],
+}
+
+/// **The graph of a package** (#4042): `programs` are its files, `library`
+/// what the other packages publish. Each function of each file is a fact
+/// program; a parameter, a result and a field are places of the package, a
+/// call of a function another package publishes an `ensures` of is a fixed
+/// place.
+pub fn bounds_graph(
+	programs: ref Vec[ref Program],
+	words: ref Vec[ref winnow_grammar::InternerContext],
+	library: ref Ledger,
+) -> BoundsGraph {
+	let mut declared = GraphDeclared {
+		lists: collections::BTreeMap(),
+		field_types: collections::BTreeMap(),
+		item_types: collections::BTreeMap(),
+		owners: collections::BTreeMap(),
+		params: collections::BTreeMap(),
+		returns: collections::BTreeMap(),
+		results: collections::BTreeSet(),
+		twice: collections::BTreeSet(),
+	}
+	for file in 0..<programs.len() {
+		for item in programs[file].items {
+			graph_declare(item.node, "", words[file], declared)
+		}
+	}
+	let mut scan = GraphScan {
+		graph: BoundsGraph {
+			places: [],
+			fixed: [],
+			programs: [],
+			files: [],
+			ports: [],
+			readers: [],
+			index: collections::BTreeMap(),
+		},
+		program: 0,
+		at: 0,
+		self_type: "",
+		result: "",
+		typed: collections::BTreeMap(),
+		done: collections::BTreeSet(),
+	}
+	for file in 0..<programs.len() {
+		for item in programs[file].items {
+			match item.node {
+				Item::Fn { .. } => {
+					graph_function(item, "", file, words[file], declared, library, scan)
+				},
+				Item::Impl { target, methods, .. } => {
+					let owner = graph_last(words[file].resolve(target.name))
+					for method in methods {
+						graph_function(method, owner, file, words[file], declared, library, scan)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	let mut readers: Vec[Vec[i64]] = []
+	for _ in scan.graph.places {
+		readers.push([])
+	}
+	for port in scan.graph.ports {
+		if port.input && !readers[port.place].contains(port.program) {
+			readers[port.place].push(port.program)
+		}
+	}
+	scan.graph.readers = readers
+	return scan.graph
+}
+
+/// The last segment of a `::` path.
+fn graph_last(name: ref String) -> String {
+	let (_, last) = name.rsplit_once("::") ?? ("", name)
+	return f"{last}"
+}
+
+/// The last name of `ty` where it is one plain type, not generic, optional
+/// or a tuple; `""` otherwise.
+fn graph_plain(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+	if !ty.generics.is_empty() || ty.is_nullable || ty.is_tuple {
+		return ""
+	}
+	return graph_last(words.resolve(ty.name))
+}
+
+/// Whether `ty` is a list (`Vec`, `List`, `Array`) with a length.
+fn graph_list(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+	let name = graph_last(words.resolve(ty.name))
+	return !ty.is_nullable && (name == "Vec" || name == "List" || name == "Array")
+}
+
+/// What one item declares, into `declared`; `owner` is the type of an
+/// `impl`'s methods.
+fn graph_declare(
+	item: ref Item,
+	owner: String,
+	words: ref winnow_grammar::InternerContext,
+	mut declared: GraphDeclared,
+) {
+	match item {
+		Item::Struct { name, fields, .. } => {
+			let ty = words.resolve(name).clone()
+			for field in fields {
+				let named = words.resolve(field.name).clone()
+				let key = f"{ty}.{named}"
+				declared.lists.insert(key.clone(), graph_list(field.ty, words))
+				let plain = graph_plain(field.ty, words)
+				if !plain.is_empty() {
+					declared.field_types.insert(key.clone(), plain)
+				}
+				if graph_list(field.ty, words) && field.ty.generics.len() == 1 {
+					let items = graph_plain(field.ty.generics[0], words)
+					if !items.is_empty() {
+						declared.item_types.insert(key, items)
+					}
+				}
+				let mut types = declared.owners.get(named)?.clone() ?? []
+				types.push(ty.clone())
+				declared.owners.insert(named, types)
+			}
+		},
+		Item::Fn { name, args, ret_type, .. } => {
+			let named = name ?? return
+			let mut key = words.resolve(named).clone()
+			if !owner.is_empty() {
+				key = f"{owner}::{key}"
+			}
+			if declared.params.contains_key(key) {
+				declared.twice.insert(key.clone())
+			}
+			let mut params: Vec[String] = []
+			for arg in args {
+				params.push(words.resolve(arg.name).clone())
+			}
+			declared.params.insert(key.clone(), params)
+			let ty = ret_type ?? return
+			declared.results.insert(key.clone())
+			let plain = graph_plain(ty, words)
+			if !plain.is_empty() {
+				declared.returns.insert(key, plain)
+			}
+		},
+		Item::Impl { target, methods, .. } => {
+			let ty = graph_last(words.resolve(target.name))
+			for method in methods {
+				graph_declare(method.node, ty, words, declared)
+			}
+		},
+		else => {},
+	}
+}
+
+/// The key of a function the package declares once, or `""`.
+fn graph_resolved(declared: ref GraphDeclared, key: String) -> String {
+	if declared.params.contains_key(key) && !declared.twice.contains(key) {
+		return key.clone()
+	}
+	return ""
+}
+
+/// The place named `name`, made where it is new; `fixed` what another
+/// package publishes of it.
+fn graph_place(mut scan: GraphScan, name: String, fixed: String) -> i64 {
+	let known = scan.graph.index.get(name)
+	if known != null {
+		return known ?? 0
+	}
+	let at = scan.graph.places.len()
+	scan.graph.places.push(name.clone())
+	scan.graph.fixed.push(fixed.clone())
+	scan.graph.index.insert(name.clone(), at)
+	return at
+}
+
+/// A port of the current program on the place `name`.
+fn graph_port(mut scan: GraphScan, name: String, input: bool, how: String) {
+	let place = graph_place(scan, name, "")
+	scan.graph.ports.push(
+		GraphPort {
+			program: scan.program,
+			place: place,
+			input: input,
+			how: how.clone(),
+			at: scan.at,
+		},
+	)
+}
+
+/// **One function, a fact program**: its parameters' places as input
+/// ports, then its body.
+fn graph_function(
+	item: ref Spanned[Item],
+	owner: String,
+	file: i64,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	library: ref Ledger,
+	mut scan: GraphScan,
+) {
+	match item.node {
+		Item::Fn { name, args, body, .. } => {
+			let named = name ?? return
+			let mut key = words.resolve(named).clone()
+			if !owner.is_empty() {
+				key = f"{owner}::{key}"
+			}
+			scan.program = scan.graph.programs.len()
+			scan.graph.programs.push(key.clone())
+			scan.graph.files.push(file)
+			scan.at = item.span.start as i64
+			scan.self_type = owner.clone()
+			scan.typed = collections::BTreeMap()
+			scan.done = collections::BTreeSet()
+			let joined = graph_resolved(declared, key)
+			for arg in args {
+				let param = words.resolve(arg.name).clone()
+				let plain = graph_plain(arg.ty, words)
+				if !plain.is_empty() {
+					scan.typed.insert(param.clone(), plain)
+				}
+				if !joined.is_empty() {
+					graph_port(scan, f"param {joined}({param})", true, "parameter")
+				}
+			}
+			let result = match joined.is_empty() || !declared.results.contains(joined) {
+				true => "",
+				false => joined,
+			}
+			scan.result = result.clone()
+			graph_block(body, result, words, declared, library, scan)
+		},
+		else => {},
+	}
+}
+
+/// The statements of a block; `result` is the key whose result a `return`
+/// or the block's last expression writes (`""` inside a closure or where
+/// it joins nothing).
+fn graph_block(
+	block: ref Block,
+	result: String,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	library: ref Ledger,
+	mut scan: GraphScan,
+) {
+	let last = block.stmts.len() - 1
+	for at in 0..<block.stmts.len() {
+		let stmt = block.stmts[at]
+		scan.at = stmt.span.start as i64
+		match stmt.node {
+			Stmt::Let { names, ty, value, .. } => {
+				graph_expr(value, words, declared, library, scan)
+				if names.len() == 1 {
+					let of = graph_let_type(ty, value, words, declared, scan)
+					if !of.is_empty() {
+						scan.typed.insert(words.resolve(names[0]).clone(), of)
+					}
+				}
+			},
+			Stmt::Comptime { value, .. } => graph_expr(value, words, declared, library, scan),
+			Stmt::Assign { target, op, value } => {
+				graph_written(target, op != null, words, declared, scan)
+				graph_expr(target, words, declared, library, scan)
+				graph_expr(value, words, declared, library, scan)
+			},
+			Stmt::For { iter, body, handler, .. } => {
+				graph_expr(iter, words, declared, library, scan)
+				graph_block(body, result, words, declared, library, scan)
+				graph_maybe(handler, result, words, declared, library, scan)
+			},
+			Stmt::While { cond, body } => {
+				graph_expr(cond, words, declared, library, scan)
+				graph_block(body, result, words, declared, library, scan)
+			},
+			Stmt::Return(value) => {
+				let returned = value ?? continue
+				graph_expr(returned, words, declared, library, scan)
+				if !scan.result.is_empty() {
+					graph_port(scan, f"result {scan.result}", false, "return")
+				}
+			},
+			Stmt::Expr(inner) => {
+				graph_expr(inner, words, declared, library, scan)
+				if at == last && !result.is_empty() && !graph_ends(inner) {
+					graph_port(scan, f"result {result}", false, "return")
+				}
+			},
+			Stmt::Emit(inner) => graph_expr(inner, words, declared, library, scan),
+			else => {},
+		}
+	}
+}
+
+/// The statements of a block that may be absent (an `else`, a handler).
+fn graph_maybe(
+	block: ref Block?,
+	result: String,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	library: ref Ledger,
+	mut scan: GraphScan,
+) {
+	let present = block ?? return
+	graph_block(present, result, words, declared, library, scan)
+}
+
+/// The type of a `let`'s name: the one written, else its value's.
+fn graph_let_type(
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	scan: ref GraphScan,
+) -> String {
+	let written = ty ?? return graph_type_of(value, words, declared, scan)
+	return graph_plain(written, words)
+}
+
+/// Whether the last expression of a body hands nothing back itself: a
+/// `return`, a `throw`, or a branch whose own statements do.
+fn graph_ends(expr: ref Expr) -> bool {
+	match expr {
+		Expr::Return(_, _) => return true,
+		Expr::Throw(_, _) => return true,
+		Expr::If { .. } => return true,
+		Expr::Match { .. } => return true,
+		Expr::Block(_, _) => return true,
+		else => return false,
+	}
+}
+
+/// The field `base.name` names, as `Type.field`: of the type of `base`
+/// where the scan tells it, else of the one type of the package declaring
+/// a field so named; `""` where neither holds.
+fn graph_field(
+	base: ref Expr,
+	name: winnow_grammar::Symbol,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	scan: ref GraphScan,
+) -> String {
+	let field = words.resolve(name).clone()
+	let of = graph_type_of(base, words, declared, scan)
+	if !of.is_empty() {
+		let key = f"{of}.{field}"
+		if declared.lists.contains_key(key) {
+			return key
+		}
+		return ""
+	}
+	let owners = declared.owners.get(field) ?? return ""
+	if owners.len() != 1 {
+		return ""
+	}
+	return f"{owners[0]}.{field}"
+}
+
+/// The type of `expr` the scan can tell: `self`, a parameter or local of a
+/// plain type, a field of a plain type, an element of a list field, a call
+/// of a function of the package with a plain result; `""` otherwise.
+fn graph_type_of(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	scan: ref GraphScan,
+) -> String {
+	match expr {
+		Expr::Variable(v, _) => {
+			let name = words.resolve(v)
+			if name == "self" {
+				return scan.self_type.clone()
+			}
+			return scan.typed.get(name)?.clone() ?? ""
+		},
+		Expr::Field { base, name, .. } => {
+			let key = graph_field(base, name, words, declared, scan)
+			return declared.field_types.get(key)?.clone() ?? ""
+		},
+		Expr::Index { base, .. } => {
+			match base {
+				Expr::Field { base: inner, name, .. } => {
+					let key = graph_field(inner, name, words, declared, scan)
+					return declared.item_types.get(key)?.clone() ?? ""
+				},
+				else => return "",
+			}
+		},
+		Expr::StructLit { name, .. } => return words.resolve(name).clone(),
+		Expr::Call { func, .. } => {
+			let key = graph_callee(func, words, declared)
+			return declared.returns.get(key)?.clone() ?? ""
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			let of = graph_type_of(receiver, words, declared, scan)
+			if of.is_empty() {
+				return ""
+			}
+			let key = graph_resolved(declared, f"{of}::{words.resolve(method)}")
+			return declared.returns.get(key)?.clone() ?? ""
+		},
+		Expr::Try(inner, _) => return graph_type_of(inner, words, declared, scan),
+		else => return "",
+	}
+}
+
+/// The function of the package a call's callee names (`f`, `Type::f`), or
+/// `""`.
+fn graph_callee(
+	func: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+) -> String {
+	match func {
+		Expr::Variable(v, _) => return graph_resolved(declared, words.resolve(v)),
+		Expr::Path(segments, _) => {
+			if segments.len() != 2 {
+				return ""
+			}
+			let key = f"{graph_last(words.resolve(segments[0]))}::{words.resolve(segments[1])}"
+			return graph_resolved(declared, key)
+		},
+		else => return "",
+	}
+}
+
+/// The name a call's callee writes (`f`, `text::digit_value`), as another
+/// package's ledger keys it, or `""`.
+fn graph_written_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+	match func {
+		Expr::Variable(v, _) => return words.resolve(v).clone(),
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for segment in segments {
+				parts.push(words.resolve(segment).clone())
+			}
+			return parts.join("::")
+		},
+		else => return "",
+	}
+}
+
+/// The ports of an assignment's target: a field written whole (its length
+/// and elements too, of a list), or an element of a list field, which reads
+/// its length; `read` where the operator reads it first (`+=`).
+fn graph_written(
+	target: ref Expr,
+	read: bool,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	mut scan: GraphScan,
+) {
+	match target {
+		Expr::Field { base, name, id } => {
+			let key = graph_field(base, name, words, declared, scan)
+			if key.is_empty() {
+				return
+			}
+			scan.done.insert(id.get() as i64)
+			if read {
+				graph_port(scan, f"field {key}", true, "read")
+			}
+			graph_port(scan, f"field {key}", false, "write")
+			if declared.lists.get(key) ?? false {
+				graph_port(scan, f"length {key}", false, "write")
+				graph_port(scan, f"elements {key}", false, "write")
+			}
+		},
+		Expr::Index { base, id, .. } => {
+			match base {
+				Expr::Field { base: inner, name, id: field } => {
+					let key = graph_field(inner, name, words, declared, scan)
+					if key.is_empty() || !(declared.lists.get(key) ?? false) {
+						return
+					}
+					scan.done.insert(id.get() as i64)
+					scan.done.insert(field.get() as i64)
+					graph_port(scan, f"length {key}", true, "index")
+					if read {
+						graph_port(scan, f"elements {key}", true, "index")
+					}
+					graph_port(scan, f"elements {key}", false, "write")
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+/// What a method called on a list field does to it: `"grows"` (length and
+/// elements written), `"shrinks"` (length written), `"reorders"` (elements
+/// written), `"length"` (length read), `"reads"` (elements read), or `""`.
+fn graph_list_method(method: String) -> String {
+	if method == "push" || method == "insert" || method == "extend" || method == "append" {
+		return "grows"
+	}
+	if method == "pop" || method == "remove" || method == "clear" || method == "truncate"
+		|| method == "swap_remove" || method == "drain" || method == "retain" {
+		return "shrinks"
+	}
+	if method == "sort" || method == "sort_by_key" || method == "sort_by" || method == "reverse"
+		|| method == "swap" {
+		return "reorders"
+	}
+	if method == "len" || method == "is_empty" {
+		return "length"
+	}
+	if method == "get" || method == "first" || method == "last" || method == "contains"
+		|| method == "iter" {
+		return "reads"
+	}
+	return ""
+}
+
+/// A call's ports: each argument written to the callee's parameter, and
+/// the call reading the callee's result.
+fn graph_call(
+	key: String,
+	args: ref Vec[Expr],
+	declared: ref GraphDeclared,
+	mut scan: GraphScan,
+) {
+	let params = declared.params.get(key) ?? return
+	let mut at = 0
+	for param in params {
+		if param != "self" {
+			if at < args.len() {
+				graph_port(scan, f"param {key}({param})", false, "argument")
+			}
+			at += 1
+		}
+	}
+	if declared.results.contains(key) {
+		graph_port(scan, f"result {key}", true, "call")
+	}
+}
+
+/// **The ports of one expression and those inside it**, in the order a walk
+/// meets them; a block inside is walked by statement, its own `at`.
+fn graph_expr(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	library: ref Ledger,
+	mut scan: GraphScan,
+) {
+	match expr {
+		Expr::Index { base, index, id } => {
+			if !scan.done.contains(id.get() as i64) {
+				match base {
+					Expr::Field { base: inner, name, id: field } => {
+						let key = graph_field(inner, name, words, declared, scan)
+						if !key.is_empty() && (declared.lists.get(key) ?? false) {
+							scan.done.insert(field.get() as i64)
+							graph_port(scan, f"length {key}", true, "index")
+							graph_port(scan, f"elements {key}", true, "index")
+						}
+					},
+					else => {},
+				}
+			}
+			graph_expr(base, words, declared, library, scan)
+			graph_expr(index, words, declared, library, scan)
+		},
+		Expr::Field { base, name, id } => {
+			if !scan.done.contains(id.get() as i64) {
+				let key = graph_field(base, name, words, declared, scan)
+				if !key.is_empty() {
+					graph_port(scan, f"field {key}", true, "read")
+				}
+			}
+			graph_expr(base, words, declared, library, scan)
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			let called = words.resolve(method).clone()
+			let mut joined = false
+			match receiver {
+				Expr::Field { base: inner, name, id: field } => {
+					let key = graph_field(inner, name, words, declared, scan)
+					let does = graph_list_method(called)
+					if !key.is_empty() && (declared.lists.get(key) ?? false) && !does.is_empty() {
+						joined = true
+						scan.done.insert(field.get() as i64)
+						if does == "grows" || does == "shrinks" {
+							graph_port(scan, f"length {key}", false, called)
+						}
+						if does == "grows" || does == "reorders" {
+							graph_port(scan, f"elements {key}", false, called)
+						}
+						if does == "length" {
+							graph_port(scan, f"length {key}", true, called)
+						}
+						if does == "reads" {
+							graph_port(scan, f"elements {key}", true, called)
+						}
+					}
+				},
+				else => {},
+			}
+			if !joined {
+				let of = graph_type_of(receiver, words, declared, scan)
+				if !of.is_empty() {
+					let key = graph_resolved(declared, f"{of}::{called}")
+					if !key.is_empty() {
+						graph_call(key, args, declared, scan)
+					}
+				}
+			}
+			graph_expr(receiver, words, declared, library, scan)
+			graph_all(args, words, declared, library, scan)
+			for each in config {
+				graph_expr(each.value, words, declared, library, scan)
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			let key = graph_callee(func, words, declared)
+			if !key.is_empty() {
+				graph_call(key, args, declared, scan)
+			} else {
+				graph_published(func, words, library, scan)
+			}
+			graph_expr(func, words, declared, library, scan)
+			graph_all(args, words, declared, library, scan)
+			for each in config {
+				graph_expr(each.value, words, declared, library, scan)
+			}
+		},
+		Expr::StructLit { name, fields, .. } => {
+			let ty = words.resolve(name).clone()
+			for field in fields {
+				let key = f"{ty}.{words.resolve(field.name)}"
+				if declared.lists.contains_key(key) {
+					graph_port(scan, f"field {key}", false, "made")
+					if declared.lists.get(key) ?? false {
+						graph_port(scan, f"length {key}", false, "made")
+						graph_port(scan, f"elements {key}", false, "made")
+					}
+				}
+				let value = field.value ?? continue
+				graph_expr(value, words, declared, library, scan)
+			}
+		},
+		Expr::Block(block, _) => graph_block(block, "", words, declared, library, scan),
+		Expr::AsyncGroup(block, _, _, _, _) => graph_block(
+			block,
+			"",
+			words,
+			declared,
+			library,
+			scan,
+		),
+		Expr::Unsafe(block, _) => graph_block(block, "", words, declared, library, scan),
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				graph_expr(arm.value, words, declared, library, scan)
+				graph_block(arm.body, "", words, declared, library, scan)
+			}
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			let at = scan.at
+			graph_expr(cond, words, declared, library, scan)
+			graph_block(then_branch, "", words, declared, library, scan)
+			graph_maybe(else_branch, "", words, declared, library, scan)
+			scan.at = at
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			graph_expr(receiver, words, declared, library, scan)
+			graph_all(args, words, declared, library, scan)
+			for each in config {
+				graph_expr(each.value, words, declared, library, scan)
+			}
+		},
+		Expr::Match { value, arms, .. } => {
+			graph_expr(value, words, declared, library, scan)
+			for arm in arms {
+				graph_expr(arm.body, words, declared, library, scan)
+			}
+		},
+		Expr::Tuple(parts, _) => graph_all(parts, words, declared, library, scan),
+		Expr::ListLit { items, .. } => graph_all(items, words, declared, library, scan),
+		Expr::ListRepeat { value, count, .. } => {
+			graph_expr(value, words, declared, library, scan)
+			graph_expr(count, words, declared, library, scan)
+		},
+		Expr::SafeField { base, .. } => graph_expr(base, words, declared, library, scan),
+		Expr::Closure { body, .. } => {
+			let at = scan.at
+			let result = scan.result.clone()
+			scan.result = ""
+			graph_block(body, "", words, declared, library, scan)
+			scan.result = result
+			scan.at = at
+		},
+		Expr::Unary { expr: inner, .. } => graph_expr(inner, words, declared, library, scan),
+		Expr::Binary { lhs, rhs, .. } => {
+			graph_expr(lhs, words, declared, library, scan)
+			graph_expr(rhs, words, declared, library, scan)
+		},
+		Expr::Try(inner, _) => graph_expr(inner, words, declared, library, scan),
+		Expr::Async(inner, _, _, _, _) => graph_expr(inner, words, declared, library, scan),
+		Expr::Throw(inner, _) => graph_expr(inner, words, declared, library, scan),
+		Expr::Return(value, _) => {
+			let returned = value ?? return
+			graph_expr(returned, words, declared, library, scan)
+			if !scan.result.is_empty() {
+				graph_port(scan, f"result {scan.result}", false, "return")
+			}
+		},
+		Expr::Range { start, end, .. } => {
+			graph_expr(start, words, declared, library, scan)
+			graph_expr(end, words, declared, library, scan)
+		},
+		Expr::With { base, fields, .. } => {
+			graph_expr(base, words, declared, library, scan)
+			for field in fields {
+				let value = field.value ?? continue
+				graph_expr(value, words, declared, library, scan)
+			}
+		},
+		Expr::Cast { expr: inner, .. } => graph_expr(inner, words, declared, library, scan),
+		Expr::Coalesce { value, fallback, .. } => {
+			graph_expr(value, words, declared, library, scan)
+			graph_expr(fallback, words, declared, library, scan)
+		},
+		Expr::TryCatch { expr: inner, handler, .. } => {
+			let at = scan.at
+			graph_expr(inner, words, declared, library, scan)
+			graph_block(handler, "", words, declared, library, scan)
+			scan.at = at
+		},
+		Expr::Spawn { body, .. } => graph_expr(body, words, declared, library, scan),
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr: inner, .. } => {
+						graph_expr(inner, words, declared, library, scan)
+					},
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+fn graph_all(
+	all: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	declared: ref GraphDeclared,
+	library: ref Ledger,
+	mut scan: GraphScan,
+) {
+	for each in all {
+		graph_expr(each, words, declared, library, scan)
+	}
+}
+
+/// **A call of a function another package publishes** (ADR-269 D18): its
+/// result is a fixed place, holding what the entry `ensures`; an entry
+/// without one is no place, nothing being written of it.
+fn graph_published(
+	func: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	library: ref Ledger,
+	mut scan: GraphScan,
+) {
+	let name = graph_written_name(func, words)
+	if name.is_empty() {
+		return
+	}
+	let contract = library.functions.get(name) ?? return
+	if contract.ensures.is_empty() {
+		return
+	}
+	let fixed = contract.ensures.join(", ")
+	let place = graph_place(scan, f"result {name}", fixed)
+	scan.graph.ports.push(
+		GraphPort { program: scan.program, place: place, input: true, how: "call", at: scan.at },
+	)
+}
+
+/// **What `--bounds-trace` shows of the graph** (#4042): each place a port
+/// of file `file` joins in the statements starting in `from..<to`, with
+/// every port on it across the package and its readers.
+pub fn bounds_graph_trace(graph: ref BoundsGraph, file: i64, from: i64, to: i64) -> String {
+	let mut shown: collections::BTreeSet[i64] = collections::BTreeSet()
+	for port in graph.ports {
+		if graph.files[port.program] == file && port.at >= from && port.at < to {
+			shown.insert(port.place)
+		}
+	}
+	let mut out: Vec[String] = []
+	for place in shown {
+		let mut head = f"graph place {graph.places[place]}"
+		if !graph.fixed[place].is_empty() {
+			head = f"{head}, fixed: {graph.fixed[place]}"
+		}
+		out.push(head)
+		for port in graph.ports {
+			if port.place == place {
+				let way = match port.input {
+					true => "in",
+					false => "out",
+				}
+				out.push(f"  port {way} {graph.programs[port.program]}: {port.how}")
+			}
+		}
+		let mut names: Vec[String] = []
+		for reader in graph.readers[place] {
+			names.push(graph.programs[reader].clone())
+		}
+		if names.is_empty() {
+			out.push("  readers: none")
+		} else {
+			out.push(f"  readers: {names.join(", ")}")
+		}
+	}
+	if out.is_empty() {
+		return ""
+	}
+	return f"{out.join("\n")}\n"
+}

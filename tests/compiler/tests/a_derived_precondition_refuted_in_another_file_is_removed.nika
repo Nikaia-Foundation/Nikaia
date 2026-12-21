@@ -1,0 +1,46 @@
+/// A derived precondition is a candidate, removed where a caller breaks it
+/// (ADR-prover-graph-v1 D4, ADR-prover-found-facts-v1 D11, #4043): `at`'s
+/// guess `i < xs.len()` holds at `first`'s call in `a.nika` but not at
+/// `past`'s `at(xs, 5)` in `b.nika`, so it goes: `xs[i]` stays checked,
+/// `0 <= i`, which both calls keep, stands, and `xs[1]`, proved from its
+/// own guard, is proved without the candidate.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(files: Vec[(String, String)]) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"refuted\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	return tmp
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let two = package([
+		(
+			"a.nika",
+			"fn at(xs: Vec[i64], i: i64) -> i64 {\n\tlet a = xs[i]\n\tif xs.len() > 1 {\n\t\treturn a + xs[1]\n\t}\n\treturn a\n}\n\npub fn first(xs: Vec[i64]) -> i64 {\n\tif xs.len() > 0 {\n\t\treturn at(xs, 0)\n\t}\n\treturn 0\n}\n",
+		),
+		("b.nika", "pub fn past(xs: Vec[i64]) -> i64 {\n\treturn at(xs, 5)\n}\n"),
+		("main.nika", "fn main() throws {\n\tprintln(first([1, 2]))\n\tprintln(past([1]))\n}\n"),
+	])
+	let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: two.path().to_text())
+	println(f"two files: exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  xs[") || line.contains("derived") {
+			println(line)
+		}
+	}
+}

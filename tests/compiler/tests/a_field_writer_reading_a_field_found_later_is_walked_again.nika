@@ -1,0 +1,42 @@
+/// A body that writes a list field is walked again in the next round of
+/// the fields' walk only where a field bound it read changed
+/// (ADR-prover-graph-v1 D3, #4041): `pick` writes `steps`' values into
+/// `picks`, so `picks` is bounded only once the first round found
+/// `steps`' bound; its walk is not taken from the first round. `grow`
+/// reads no field bound and its first walk is kept.
+struct Deck {
+	steps: Vec[i64],
+	picks: Vec[i64],
+}
+
+impl Deck {
+	fn grow(mut self) sync {
+		self.steps.push(0)
+		self.steps.push(1)
+	}
+
+	fn pick(mut self, at: i64) sync {
+		if at < 0 || at >= self.steps.len() {
+			return
+		}
+		self.picks.push(self.steps[at])
+	}
+
+	fn name(self, k: i64) -> String {
+		let names = ["low", "high"]
+		if k < 0 || k >= self.picks.len() {
+			return "none"
+		}
+		return names[self.picks[k]]
+	}
+}
+
+fn main() throws {
+	let mut d = Deck { steps: [], picks: [] }
+	d.grow()
+	d.pick(1)
+	d.pick(0)
+	println(d.name(0))
+	println(d.name(1))
+	println(d.name(2))
+}

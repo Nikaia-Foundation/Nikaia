@@ -1,0 +1,50 @@
+/// Derived preconditions are candidates settled by removal, not files
+/// proved in waves (ADR-prover-graph-v1 D3, D4, #4043): `fa` in `a.nika`
+/// is called only from `b.nika` and `fb` in `b.nika` only from `a.nika`, a
+/// cycle no order of the files puts callers first. Both start with their
+/// claims assumed; `gb`'s call `fa(ys, 1)` under `ys.len() > 2` proves
+/// `fa`'s, and `fa`'s call `fb(xs, i)` proves `fb`'s from `fa`'s own, so
+/// none is removed and both indexes are proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(files: Vec[(String, String)]) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"cycle\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	return tmp
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let two = package([
+		(
+			"a.nika",
+			"fn fa(xs: Vec[i64], i: i64) -> i64 {\n\tif fb(xs, i) > 0 {\n\t\treturn xs[i]\n\t}\n\treturn 0\n}\n\npub fn go(xs: Vec[i64]) -> i64 {\n\treturn gb(xs)\n}\n",
+		),
+		(
+			"b.nika",
+			"fn fb(ys: Vec[i64], j: i64) -> i64 {\n\treturn ys[j]\n}\n\npub fn gb(ys: Vec[i64]) -> i64 {\n\tif ys.len() > 2 {\n\t\treturn fa(ys, 1)\n\t}\n\treturn 0\n}\n",
+		),
+		("main.nika", "fn main() throws {\n\tprintln(go([1, 2, 3]))\n}\n"),
+	])
+	let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: two.path().to_text())
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("---") || line.contains("  xs[") || line.contains("  ys[") {
+			println(line)
+		}
+	}
+}
