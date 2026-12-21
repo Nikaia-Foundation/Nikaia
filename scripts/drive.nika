@@ -2105,32 +2105,40 @@ fn drive_warnings(paths: Vec[String]) -> String throws {
 	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n" + drive_tail(out.stdout + out.stderr, 60)
 }
 
-// The five tests of `it` that turned develop red most often in the 48 hours
-// to 2026-12-05 (owner, 2026-12-05): a corpus, the specification's
-// EXPECTED.txt, the repository's type errors, its naked views and the 1brc
-// example; with them the shipped std ledger against its sources, together
-// about 20 s after the `it` binary's build. Then `nikaia test --std` and the
-// compiler test `lowered_digest_names_its_set` (a few seconds each). Every
-// short check runs these, whatever the batch changed. Two more go by PATHS
+// What CI checks on develop, run before the push (owner, 2026-12-20: develop
+// went red seven times in two days for gates this check did not run; the
+// six watched tests of 2026-12-05 missed the range spelling guard and
+// witness_door, nothing ran the ratchets). Every short check runs: every
+// test of `it` but the heavy ones CI deals to shards of their own
+// (drive_heavy_tests; about 8 minutes on four cores), the unit tests of
+// crate nikaia (`--lib`, as CI's it-0 shard runs them; they went red on
+// 902781a9 and no short check ran them), `nikaia test --std`,
+// the compiler test `lowered_digest_names_its_set`, the ledger refresh's
+// verdict (drive_ledgers_refresh_on: a failed refresh is red, as CI's
+// `ledgers.nika -- --check` is), the work gate on the work that refresh
+// logged (#2897, `scripts/workgate.nika`) and, where the batch touched
+// `crates/`, the ratchet of std's unproved checks (#4102,
+// `scripts/unproved.nika -- --check`, about 4 minutes). More go by PATHS
 // (owner, 2026-12-06): the prover's files (drive_prover_touched) run every
-// compiler test with a `.bounds` file, and guide/ the page examples; std's
-// runtime or a Cargo manifest or lock (drive_perf_touched, a grammar pin)
-// counts `brc.nikaia` with scripts/perfgate.nika. Red: the output, else "".
+// compiler test with a `.bounds` file, guide/ the page examples, and the
+// compiler, std's runtime or a Cargo manifest or lock (drive_perf_touched)
+// count `brc.nikaia`, `check.gate` and `check.chain` with
+// scripts/perfgate.nika (the rows that went red on the ARM runner;
+// `check.drive` takes some 15 minutes under callgrind and is CI's alone).
+// Red: the output, else "".
 fn drive_watch_tests(paths: Vec[String]) -> String throws {
-	let tests = [
-		"fold_lambdas::nothing_in_the_corpus_is_newly_refused",
-		"specification::the_specifications_programs_are_the_ones_in_expected_txt",
-		"typecheck::no_program_in_the_repository_has_a_type_error",
-		"stored_views::no_program_in_the_repository_keeps_a_naked_view",
-		"one_brc::the_1brc_example_means_the_same_under_every_order_and_setting",
-		"contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources",
-	]
-	drive_log("LOCAL watched tests " + tests.join(" "))
+	let mut skips: String = ""
+	let heavy = drive_heavy_tests()
+	for name in heavy { skips = skips + f" --skip '{name}'" }
+	drive_log(f"LOCAL tests of it (all but {heavy.len()} heavy)")
 	let out = process::run(
 		"sh",
-		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact " + tests.join(" ") + " 2>&1"],
+		["-c", "cargo test -q --profile fast -p nikaia --test it -- --exact" + skips + " 2>&1"],
 	)
-	if !out.ok { return "cargo test --test it (the watched tests)\n" + drive_tail(out.stdout + out.stderr, 60) }
+	if !out.ok { return "cargo test --test it\n" + drive_tail(out.stdout + out.stderr, 60) }
+	drive_log("LOCAL unit tests of nikaia")
+	let unit = process::run("sh", ["-c", "cargo test -q --profile fast -p nikaia --lib 2>&1"])
+	if !unit.ok { return "cargo test -p nikaia --lib\n" + drive_tail(unit.stdout + unit.stderr, 60) }
 	let exe = drive_exe()
 	drive_log("LOCAL nikaia test --std")
 	let std = process::run("sh", ["-c", f"'{exe}' test --std 2>&1"])
@@ -2138,6 +2146,21 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 	drive_log("LOCAL tests lowered_digest_names_its_set")
 	let mut failed = drive_tests_run(" --filter 'lowered_digest_names_its_set'")
 	if failed != "" { return failed }
+	if fs::exists(drive_ledgers_failed(), drive_here()) {
+		return "nikaia run scripts/ledgers.nika -- --refresh\n" + fs::read_to_string(drive_ledgers_failed(), drive_here())
+	}
+	if fs::exists(drive_work_log(), drive_here()) {
+		drive_log("LOCAL workgate")
+		let work = process::run("sh", ["-c", f"'{exe}' run scripts/workgate.nika -- --log {drive_work_log()} 2>&1"])
+		// Exit 2 is a log with no line (every build came from a cache): no
+		// work to judge, not red.
+		if !work.ok && work.code != 2 { return "nikaia run scripts/workgate.nika\n" + drive_tail(work.stdout + work.stderr, 60) }
+	}
+	if drive_crates_touched(paths) {
+		drive_log("LOCAL unproved checks")
+		let unproved = process::run("sh", ["-c", f"'{exe}' run scripts/unproved.nika -- --check 2>&1"])
+		if !unproved.ok { return "nikaia run scripts/unproved.nika -- --check\n" + drive_tail(unproved.stdout + unproved.stderr, 60) }
+	}
 	if drive_prover_touched(paths) {
 		let mut args: String = ""
 		let mut count = 0
@@ -2159,15 +2182,15 @@ fn drive_watch_tests(paths: Vec[String]) -> String throws {
 		if !pages.ok { return "nikaia test --project tests/page-examples\n" + drive_tail(pages.stdout + pages.stderr, 60) }
 	}
 	if drive_perf_touched(paths) {
-		drive_log("LOCAL perfgate brc.nikaia")
+		drive_log("LOCAL perfgate brc.nikaia,check.gate,check.chain")
 		let perf = process::run(
 			"sh",
-			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia 2>&1"],
+			["-c", f"'{exe}' run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain 2>&1"],
 		)
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		drive_drop_incremental("target/release", "the perf gate")
-		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia\n" + drive_tail(perf.stdout + perf.stderr, 60) }
+		if !perf.ok { return "nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain\n" + drive_tail(perf.stdout + perf.stderr, 60) }
 	}
 	return ""
 }
@@ -2196,16 +2219,57 @@ fn drive_guide_touched(paths: Vec[String]) -> bool throws {
 	return false
 }
 
-// Whether PATHS touch what the counted programs run on: std's runtime
-// (crates/nikaia-std/src/; the compiler is crates/nikaia-compiler) or a
-// Cargo manifest or lock,
-// where a grammar pin lives.
+// Whether PATHS touch what the counted rows run on: the compiler
+// (crates/nikaia-compiler/src/, which `check.gate` and `check.chain`
+// count), std's runtime (crates/nikaia-std/src/) or a Cargo manifest or
+// lock, where a grammar pin lives.
 fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
 		if p == "Cargo.lock" || p.ends_with("Cargo.toml") { return true }
-		if p.starts_with("crates/nikaia-std/src/") { return true }
+		if p.starts_with("crates/nikaia-std/src/") || p.starts_with("crates/nikaia-compiler/src/") { return true }
 	}
 	return false
+}
+
+// Whether PATHS touch `crates/`: the compiler and std whose unproved checks
+// scripts/unproved.nika counts (#4102).
+fn drive_crates_touched(paths: Vec[String]) -> bool throws {
+	for p in paths {
+		if p.starts_with("crates/") { return true }
+	}
+	return false
+}
+
+// The tests of `it` CI runs in `heavy-*` shards of their own, not in the
+// `it-*` ones (.github/workflows/suite.yml, its `HEAVY_*` lists): each takes
+// minutes, and drive_watch_tests skips them as the `it-*` shards do. Read
+// from the workflow, so a test moved there is skipped here too.
+fn drive_heavy_tests() -> Vec[String] throws {
+	let mut names: Vec[String] = []
+	if !fs::exists(".github/workflows/suite.yml", drive_here()) { return names }
+	let text = fs::read_to_string(".github/workflows/suite.yml", drive_here())
+	let mut folded = false
+	for line in text.split("\n") {
+		let t = line.trim().clone()
+		if t.starts_with("HEAVY_") && t.contains(": ") {
+			let value = t.split(": ").collect()[1].trim().clone()
+			folded = value == ">-"
+			if !folded {
+				for w in value.split(" ") {
+					if w.contains("::") { names.push(w.clone()) }
+				}
+			}
+			continue
+		}
+		if folded && t.contains("::") && !t.ends_with(":") {
+			for w in t.split(" ") {
+				if w.contains("::") { names.push(w.clone()) }
+			}
+			continue
+		}
+		folded = false
+	}
+	return names
 }
 
 // Before each issue and each suite (#1717): `origin/develop` fetched and
@@ -3949,6 +4013,12 @@ fn drive_tree_exe(tree: String) -> String throws {
 // The target directory the compiler of a git tree is built in (drive_tree_exe).
 fn drive_tree_target() -> String { return "target/ledger-target" }
 
+// The bounds prover's work the last ledger refresh logged (`NIKAIA_WORK_LOG`,
+// as CI's ledgers shard logs it for scripts/workgate.nika, #2897), and the
+// output of that refresh when it failed: both read by drive_watch_tests.
+fn drive_work_log() -> String { return "target/drive-work.log" }
+fn drive_ledgers_failed() -> String { return "target/drive-ledgers.failed" }
+
 // Runs `scripts/ledgers.nika -- --refresh` on the git tree NAME (a commit or
 // tree of this checkout) with the compiler of that tree, in its worktree (drive_tree_exe), and copies the ledger
 // files it rewrote into this checkout; their paths. A failed directory is
@@ -3963,6 +4033,8 @@ fn drive_ledgers_refresh(name: String) -> Vec[String] throws {
 // worktree is moved to NAME and stamped with its `crates/`, and nothing is
 // built.
 fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
+	// The verdict and the work of the last refresh only (drive_watch_tests).
+	process::run("rm", ["-f", drive_ledgers_failed(), drive_work_log()])
 	if !fs::exists("scripts/ledgers.nika", drive_here()) { return [] }
 	// Resolved here: in the worktree `HEAD` names the worktree's own commit.
 	let tree = drive_operand(process::run("git", ["rev-parse", f"{name}^{{tree}}"]).stdout.trim().clone())
@@ -3982,7 +4054,7 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 	let wt = drive_abs(drive_tree_dir())
 	let out = process::run(
 		"sh",
-		["-c", f"cd '{wt}' && '{exe}' run scripts/ledgers.nika -- --refresh --tree {tree}"],
+		["-c", f"cd '{wt}' && NIKAIA_WORK_LOG='{drive_abs(drive_work_log())}' '{exe}' run scripts/ledgers.nika -- --refresh --tree {tree}"],
 	)
 	let mut paths: Vec[String] = []
 	for line in out.stdout.split("\n") {
@@ -3992,7 +4064,11 @@ fn drive_ledgers_refresh_on(name: String, built: String) -> Vec[String] throws {
 			if copied.ok { paths.push(path) }
 		}
 	}
-	if !out.ok { drive_log("LEDGERS failed\n" + drive_tail(out.stdout + out.stderr, 30)) }
+	if !out.ok {
+		let tail = drive_tail(out.stdout + out.stderr, 30)
+		drive_log("LEDGERS failed\n" + tail)
+		fs::write(drive_ledgers_failed(), drive_here(), tail + "\n")
+	}
 	// No step after the ledgers builds into the tree target before the next
 	// merge or ledger refresh (#3668).
 	drive_drop_incremental(f"{drive_tree_target()}/fast", "the ledgers")
