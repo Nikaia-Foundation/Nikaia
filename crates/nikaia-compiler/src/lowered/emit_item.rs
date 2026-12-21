@@ -469,6 +469,13 @@ impl EmitState {
                     out.record(&declaration.span, st);
                 }
                 out.push("}\n");
+                for declaration in declarations.iter() {
+                    if declaration.node.ret_len.is_some() {
+                        let st = out.mark();
+                        self.emit_item_extern_run(world, walk, out, host, &declaration.node);
+                        out.record(&declaration.span, st);
+                    }
+                }
             },
             _ => { return Err(nikaia_std::error::raise(EmitRefused { message: String::from("The compiler can't translate this item yet"), at: Some(i64::from(at)) }, &"emit_item")); },
         }
@@ -785,12 +792,89 @@ impl EmitState {
         if method.can_throw { outcome = format!("{}<{}, std::boxed::Box<dyn std::error::Error>>", self.rust_result(), returned); }
         let mut ret: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if !is_sync { ret = format!(" -> impl std::future::Future<Output = {}>", outcome); } else if method.ret_type.is_some() || method.can_throw { ret = format!(" -> {}", outcome); }
-        let mut generics: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        #[allow(unused_mut)] let mut generics: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if shares_a_lifetime { generics.push(String::from("'r")); }
         generics.reserve(method.generics.iter().size_hint().0); for g in method.generics.iter() { generics.push(self.emit_item_bounded(world, walk, host, g)); }
-        out.push(&format!("fn {}{}({}){};\n", escaped_name(&emit_text(world, method.name)), emit_angled(&generics), nikaia_std::block::Text::from(params.join(", ")), ret));
+        let mut named = escaped_name(&emit_text(world, method.name)); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut generics = generics;
+        if foreign && method.ret_len.is_some() {
+            out.push(&format!("#[link_name = \"{}\"] ", emit_text(world, method.name)));
+            named = format!("__c_{}", emit_text(world, method.name));
+        }
+        out.push(&format!("fn {}{}({}){};\n", named, emit_angled(&generics), nikaia_std::block::Text::from(params.join(", ")), ret));
         walk.floor = false;
         Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn emit_item_extern_run<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, method: &TraitMethod) {
+        let name = nikaia_std::block::Text::from(emit_text(world, method.name).to_string());
+        let result = match match method.ret_type.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut element: String = String::from("u8");
+        if !result.generics.is_empty() { element = self.emit_foreign_ty(world, walk, host, unsafe { nikaia_std::proven::read(&result.generics, (0) as usize) }); }
+        let option = self.rust_option();
+        #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        #[allow(unused_mut)] let mut handles: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        params.reserve_in(method.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in method.args.iter() {
+            let parameter = escaped_name(&emit_text(world, arg.name));
+            params.push_in(format!("{}: {}", parameter, self.emit_foreign_ty(world, walk, host, &arg.ty)), nikaia_std::block::place::Block);
+            if !arg.ty.is_view && self.opaque_handles.contains_key(nikaia_std::index::as_text(&(emit_text(world, arg.ty.name)))) { handles.push(parameter); }
+        }
+        let mut call_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut handles = handles;
+        call_args.reserve_in(method.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in method.args.iter() { call_args.push_in(emit_item_handed(&handles, escaped_name(&emit_text(world, arg.name))), nikaia_std::block::place::Block); }
+        let mut length: String = String::from("0"); #[allow(unused_mut, clippy::redundant_locals)] let mut handles = handles;
+        let mut read_by_c = false;
+        let source = match method.ret_len.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        match source {
+            Expr::LitInt { value, negative, .. } => {
+                let negative = *negative; let value = *value;
+                length = if negative { format!("(-{})", value) } else { format!("{}", value) };
+            },
+            Expr::Variable(named, _) => {
+                let named = *named;
+                let written = emit_text(world, named);
+                length = escaped_name(&written);
+                for arg in method.args.iter() {
+                    if emit_text(world, arg.name) == written && arg.ty.is_view {
+                        length = format!("*{}", escaped_name(&written));
+                        read_by_c = true;
+                    }
+                }
+            },
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let callee = match func {
+                    Expr::Variable(called, _) => { let called = *called; escaped_name(&emit_text(world, called)) },
+                    _ => String::from(""),
+                };
+                let mut given_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                for one in args.iter() {
+                    match one {
+                        Expr::Variable(passed, _) => { let passed = *passed; given_args.push_in(emit_item_handed(&handles, escaped_name(&emit_text(world, passed))), nikaia_std::block::place::Block); },
+                        _ => { },
+                    }
+                }
+                length = format!("{}({})", callee, nikaia_std::block::Text::from(given_args.join(", ")));
+                read_by_c = true;
+            },
+            _ => { },
+        }
+        if read_by_c { length = format!("unsafe {{ {} }}", length); }
+        let empty = if result.is_nullable { format!("return {}::None", option) } else { format!("nikaia_std::foreign::nothing_came_back(\"{}\")", name) };
+        let returned = if result.is_nullable { format!("{}<&'v [{}]>", option, element) } else { format!("&'v [{}]", element) }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+        let made = if result.is_nullable { format!("{}::Some(run)", option) } else { String::from("run") };
+        out.push("#[allow(dead_code)]\n#[track_caller]\n");
+        out.push(&format!("unsafe fn {}<'v>({}) -> {} {{\n", escaped_name(&name), nikaia_std::block::Text::from(params.join(", ")), returned));
+        for handle in handles.iter() { out.push(&format!("    let {} = core::mem::ManuallyDrop::new({});\n", handle, handle)); }
+        out.push(&format!("    let address = unsafe {{ __c_{}({}) }};\n", name, nikaia_std::block::Text::from(call_args.join(", "))));
+        out.push(&format!("    let length = {} as i64;\n", length));
+        out.push(&format!("    if address.is_null() {{\n        {};\n    }}\n", empty));
+        out.push(&format!("    if length < 0 {{\n        panic!(\"`{}` handed back a length below 0 ({{length}}), and its declaration says `len` is how many elements it holds\");\n    }}\n", name));
+        out.push(&nikaia_std::block::Text::from("    let run = unsafe { core::slice::from_raw_parts(address, length as usize) };\n"));
+        out.push(&format!("    {}\n}}\n", made));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -988,5 +1072,10 @@ pub(crate) fn emit_item_trait_types(world: &EmitWorld<'_, '_, '_, '_, '_>, trait
         }
     }
     None
+}
+
+pub(crate) fn emit_item_handed(handles: &[String], given: String) -> String {
+    if nikaia_std::list::contains(&handles, &given) { return format!("core::ptr::read(&*{})", given); }
+    given
 }
 

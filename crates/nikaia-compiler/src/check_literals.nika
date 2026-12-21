@@ -389,6 +389,7 @@ fn check_literals_parameter_words(mut state: CheckState, world: ref CheckWorld) 
 			Item::Extern { declarations, .. } => {
 				for declared in declarations {
 					check_literals_declared_words(state, world, releases, declared.node)
+					check_literals_result_clauses(state, world, releases, declarations, declared)
 				}
 			},
 			else => {},
@@ -444,4 +445,214 @@ fn check_literals_declared_words(
 			state.a_handle_parameter_without_its_word(declaration, parameter, handle, arg.span)
 		}
 	}
+}
+
+/// Whether `ty` is a number as a length is one: a whole number, neither a
+/// view nor `?`.
+fn check_literals_a_whole_number(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	let name = world.here.text(ty.name)
+	return !ty.is_view
+		&& !ty.is_nullable
+		&& ty.generics.is_empty()
+		&& ["i32", "i64", "u8", "u32", "u64", "int"].contains(name)
+}
+
+/// Whether `arg` is a handle parameter: a handle of the file, or one with
+/// `?`, lent rather than a slot C fills (ADR-c-boundary-v2 D20).
+fn check_literals_a_handle_parameter(
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	arg: ref FnArg,
+) -> bool sync {
+	return !arg.ty.is_view && releases.contains_key(world.here.text(arg.ty.name))
+}
+
+/// Whether `name` is a `comptime` of the file: a constant a `len` may name.
+fn check_literals_a_constant(world: ref CheckWorld, name: ref String) -> bool sync {
+	for item in world.here.items {
+		match item.node {
+			Item::Comptime { name: constant, .. } => {
+				if world.here.text(constant) == name {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The result clauses of one `extern` declaration** (ADR-c-boundary-v2
+/// D15, D19): `NK1408` where `of` or `len` does not fit the result, `NK1407`
+/// where `len` names none of its four sources.
+fn check_literals_result_clauses(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	declarations: ref Vec[Spanned[TraitMethod]],
+	declared: ref Spanned[TraitMethod],
+) sync {
+	let declaration = world.here.text(declared.node.name)
+	let mut a_run = false
+	match declared.node.ret_type {
+		null => {},
+		given => {
+			let result = given ?? return
+			a_run = result.is_view
+				&& !result.is_mut
+				&& world.here.text(result.name) == "Array"
+				&& result.generics.len() == 1
+		},
+	}
+	let mut misfit: String? = null
+	let of = declared.node.ret_of
+	if of != null {
+		let named = world.here.text(of ?? return)
+		if !a_run {
+			misfit = f"`of {named}` is written after a result that is not a `ref Array[T]`: only memory a C function hands back with its length is a view of a handle."
+		} else {
+			let mut found = false
+			for arg in declared.node.args {
+				if world.here.text(arg.name) == named
+					&& check_literals_a_handle_parameter(world, releases, arg) {
+					found = true
+				}
+			}
+			if !found {
+				misfit = f"`of {named}` names no handle parameter of `{declaration}`: the memory is a view of the handle a parameter of the declaration lends."
+			}
+		}
+	} else if a_run {
+		misfit = f"`{declaration}` hands back a `ref Array[T]` without saying whose memory it is: `of` names the handle parameter it is a view of."
+	}
+	if misfit == null && a_run && declared.node.ret_len == null {
+		misfit = f"`{declaration}` hands back a `ref Array[T]` without saying how many elements it holds: `len` says where the length comes from."
+	}
+	if misfit == null && !a_run && declared.node.ret_len != null {
+		misfit = f"`len` is written after a result that is not a `ref Array[T]`: it says how many elements memory a C function hands back holds."
+	}
+	if misfit != null {
+		state.findings.push(check_refusal(
+			"NK1408",
+			declared.span,
+			misfit ?? "",
+			[
+				"A `ref Array[T]?` result is memory the library keeps for a handle: `of h` names the handle parameter it is a view of, and `len` how many elements it holds (ADR-c-boundary-v2 D15, D19).",
+			],
+			f"Write `-> ref Array[T]? of h len n` on `{declaration}`, `h` one of its handle parameters, or hand back a `raw::Pointer[T]` where the memory is no handle's.",
+		))
+		return
+	}
+	let source = declared.node.ret_len ?? return
+	check_literals_length_source(state, world, releases, declarations, declared, source)
+}
+
+/// `NK1407`: a `len` that names none of its four sources (ADR-c-boundary-v2
+/// D15): a number parameter, an out-parameter of a number, a constant, or a
+/// call of a declaration of the same block over this one's parameters whose
+/// every handle parameter is `ref`.
+fn check_literals_length_source(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	releases: ref collections::BTreeMap[String, String],
+	declarations: ref Vec[Spanned[TraitMethod]],
+	declared: ref Spanned[TraitMethod],
+	source: ref Expr,
+) sync {
+	let declaration = world.here.text(declared.node.name)
+	let shown = written_expression(world.words, source)
+	let mut why: String? = f"`len {shown}` is none of the four sources a length is taken from."
+	match source {
+		Expr::LitInt { .. } => {
+			why = null
+		},
+		Expr::Variable(name, _) => {
+			let named = world.here.text(name)
+			for arg in declared.node.args {
+				if world.here.text(arg.name) != named {
+					continue
+				}
+				let mut pointed = arg.ty.clone()
+				pointed.is_view = false
+				pointed.is_mut = false
+				if check_literals_a_whole_number(world, arg.ty)
+					|| (arg.ty.is_view && arg.ty.is_mut && check_literals_a_whole_number(
+						world,
+						pointed,
+					)) {
+						why = null
+					} else {
+						why = f"`len {named}` names a parameter that is neither a number nor a `ref mut` of one."
+					}
+			}
+			if why != null && check_literals_a_constant(world, named) {
+				why = null
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			let callee = match func {
+				Expr::Variable(name, _) => world.here.text(name),
+				else => "",
+			}
+			let mut found = false
+			for other in declarations {
+				if world.here.text(other.node.name) != callee || callee == declaration {
+					continue
+				}
+				found = true
+				let mut answer = false
+				match other.node.ret_type {
+					null => {},
+					given => {
+						answer = check_literals_a_whole_number(world, given ?? continue)
+					},
+				}
+				let mut changes: String? = null
+				for arg in other.node.args {
+					if check_literals_a_handle_parameter(world, releases, arg) && !arg.is_ref {
+						changes = world.here.text(arg.name)
+					}
+				}
+				let mut ours = config.is_empty() && args.len() == other.node.args.len()
+				for given in args {
+					let named = match given {
+						Expr::Variable(name, _) => world.here.text(name),
+						else => "",
+					}
+					if !declared.node.args.iter().any(fn(arg) {
+						world.here.text(arg.name) == named
+					}) {
+						ours = false
+					}
+				}
+				if changes != null {
+					let handle = changes ?? ""
+					why = f"`{callee}` does not say `ref {handle}`: a length is read by a call that only reads the handle, so that reading it cannot change the memory it measures."
+				} else if !answer {
+					why = f"`{callee}` does not hand back a whole number."
+				} else if !ours {
+					why = f"`{shown}` hands `{callee}` something other than the parameters of `{declaration}`."
+				} else {
+					why = null
+				}
+			}
+			if !found {
+				why = f"`{callee}` is no other declaration of this `extern` block."
+			}
+		},
+		else => {},
+	}
+	if why == null {
+		return
+	}
+	state.findings.push(check_refusal(
+		"NK1407",
+		declared.span,
+		f"`{declaration}` can't take its result's length from `{shown}`.",
+		[
+			why ?? "",
+			"A `len` names a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref` (ADR-c-boundary-v2 D15).",
+		],
+		"Write one of the four: `len n`, `len size` for a `ref mut` number the call fills, `len 16`, or `len f(h, i)` for a declaration that only reads the handle; a length worked out of several is worked out in C or after the call.",
+	))
 }

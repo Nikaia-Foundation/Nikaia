@@ -1326,6 +1326,18 @@ pub struct TraitMethod {
 	pub ret_from: Vec[winnow_grammar::Symbol],
 	pub is_sync: bool,
 	pub can_throw: bool,
+	/// **`of stmt`**: the handle parameter whose memory an `extern`
+	/// declaration's `ref Array[T]` result is
+	/// ([ADR-c-boundary-v2](../../../docs/specification/adr/adr-c-boundary-v2.md) D19).
+	/// The result is a view of the argument handed there, which a call that
+	/// takes the handle `mut` ends. Written nowhere but after an `extern`
+	/// declaration's result; checked by `NK1408`.
+	pub ret_of: winnow_grammar::Symbol?,
+	/// **`len sqlite3_column_bytes(stmt, column)`**: where the length of an
+	/// `extern` declaration's `ref Array[T]` result comes from (D15). Parsed
+	/// as any expression, so that the checker can say which four sources it
+	/// takes (`NK1407`) rather than the parser stopping at an operator.
+	pub ret_len: Expr?,
 }
 
 pub struct FnArg {

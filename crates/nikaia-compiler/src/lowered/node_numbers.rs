@@ -167,7 +167,7 @@ pub(crate) fn numbers_trait_methods(methods: Vec<Spanned<TraitMethod>>, st: &mut
 pub(crate) fn numbers_trait_method(method: TraitMethod, st: &mut NodeNumbersState) -> TraitMethod {
     let args = numbers_fn_args(method.args, st);
     let config = numbers_config_params(method.config, st);
-    TraitMethod { name: method.name, generics: method.generics, receiver: method.receiver, args, config, ret_type: method.ret_type, ret_from: method.ret_from, is_sync: method.is_sync, can_throw: method.can_throw }
+    TraitMethod { name: method.name, generics: method.generics, receiver: method.receiver, args, config, ret_type: method.ret_type, ret_from: method.ret_from, is_sync: method.is_sync, can_throw: method.can_throw, ret_of: method.ret_of, ret_len: numbers_maybe_expr(method.ret_len, st) }
 }
 
 pub(crate) fn numbers_fn_args(args: Vec<FnArg>, st: &mut NodeNumbersState) -> Vec<FnArg> {

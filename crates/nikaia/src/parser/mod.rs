@@ -1261,7 +1261,26 @@ grammar! {
 
         rule extern_member -> ExternMember =
             o:opaque_item -> { ExternMember::Opaque(o) }
-          | d:trait_method -> { ExternMember::Declared(d) }
+          | d:trait_method of:extern_result_of? len:extern_result_len? -> {
+                let mut d = d;
+                d.node.ret_of = of;
+                d.node.ret_len = len;
+                ExternMember::Declared(d)
+            }
+
+        // **`-> ref Array[u8]? of stmt len sqlite3_column_bytes(stmt, column)`**
+        // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D15,
+        // D19): memory a C function hands back, the handle whose memory it is
+        // and where its length comes from. Neither word is reserved, as
+        // `released` and `by` are not: each means something only here, after
+        // an `extern` declaration's result. What follows `len` is read as any
+        // expression, so that the checker can say which sources it takes
+        // (`NK1407`) rather than the parser stopping at an operator.
+        rule extern_result_of -> Symbol =
+            KW_OF name:NAME -> { name }
+
+        rule extern_result_len -> Expr =
+            KW_LEN source:expr -> { source }
 
         // **`opaque type T released by f`**
         // ([ADR-c-boundary-v2](../../../../docs/specification/adr/adr-c-boundary-v2.md) D7): an
@@ -1434,6 +1453,8 @@ grammar! {
                     ret_from,
                     is_sync: sync,
                     can_throw: throws,
+                    ret_of: None,
+                    ret_len: None,
                 }, Span::from(_span), d, a)
             }
 
@@ -4989,6 +5010,10 @@ grammar! {
         rule KW_TYPE = "type" not(ident)
         rule KW_RELEASED = "released" not(ident)
         rule KW_BY = "by" not(ident)
+        // `of h` and `len n` after an `extern` declaration's result
+        // (ADR-c-boundary-v2 D15, D19): not reserved, as the four above.
+        rule KW_OF = "of" not(ident)
+        rule KW_LEN = "len" not(ident)
         // `extern(library: …)` (ADR-324 D2): a name everywhere else, as the
         // four above are.
         rule KW_LIBRARY = "library" not(ident)

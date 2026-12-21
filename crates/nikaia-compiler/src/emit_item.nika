@@ -852,6 +852,16 @@ impl EmitState {
 					out.record(declaration.span, st)
 				}
 				out.push("}\n")
+				// **Memory handed back with its length is made a run here**
+				// (ADR-c-boundary-v2 D15), once per declaration, so that a
+				// call reads like any other.
+				for declaration in declarations {
+					if declaration.node.ret_len != null {
+						let st = out.mark()
+						self.emit_item_extern_run(world, walk, out, host, declaration.node)
+						out.record(declaration.span, st)
+					}
+				}
 			},
 			else => {
 				throw EmitRefused { message: "The compiler can't translate this item yet", at: at }
@@ -1508,8 +1518,120 @@ impl EmitState {
 		for g in method.generics {
 			generics.push(self.emit_item_bounded(world, walk, host, g))
 		}
-		out.push(f"fn {escaped_name(emit_text(world, method.name))}{emit_angled(generics)}({params.join(", ")}){ret};\n")
+		// **A declaration whose memory comes back with its length is called
+		// through its run** (ADR-c-boundary-v2 D15): the C symbol keeps its
+		// name, and the function of that name is `emit_item_extern_run`'s.
+		let mut named = escaped_name(emit_text(world, method.name))
+		if foreign && method.ret_len != null {
+			out.push(f"#[link_name = \"{emit_text(world, method.name)}\"] ")
+			named = f"__c_{emit_text(world, method.name)}"
+		}
+		out.push(f"fn {named}{emit_angled(generics)}({params.join(", ")}){ret};\n")
 		walk.floor = false
+	}
+
+	/// **The run of memory a C function hands back with its length**
+	/// (ADR-c-boundary-v2 D15, D19): a function of the declaration's name
+	/// that calls it, then reads or calls for the length, in that order, and
+	/// makes the run of that many elements. A null address is `None` where
+	/// the result says `?`, else D12's abort; a length below 0 ends the
+	/// program with a message naming the declaration. A handle it is handed
+	/// is the caller's lent one, so it is never released here.
+	///
+	/// The run's lifetime is the caller's to pick: it is a view of the handle
+	/// `of` names, which the views analysis ends at the handle's next change
+	/// (`NK2305`), where the language below cannot see it.
+	fn emit_item_extern_run[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		method: ref TraitMethod,
+	) sync {
+		let name = emit_text(world, method.name).clone()
+		let result = method.ret_type?.clone() ?? return
+		let mut element: String = "u8"
+		if result.generics.len() > 0 {
+			element = self.emit_foreign_ty(world, walk, host, result.generics[0])
+		}
+		let option = self.rust_option()
+		let mut params: Vec[String] = []
+		let mut handles: Vec[String] = []
+		for arg in method.args {
+			let parameter = escaped_name(emit_text(world, arg.name))
+			params.push(f"{parameter}: {self.emit_foreign_ty(world, walk, host, arg.ty)}")
+			if !arg.ty.is_view
+				&& self.opaque_handles.contains_key(emit_text(world, arg.ty.name)) {
+				handles.push(parameter)
+			}
+		}
+		let mut call_args: Vec[String] = []
+		for arg in method.args {
+			call_args.push(emit_item_handed(handles, escaped_name(emit_text(world, arg.name))))
+		}
+		// A literal, a number parameter or a constant is read as it is; a
+		// call or an out-parameter's read is C's, inside `unsafe`.
+		let mut length: String = "0"
+		let mut read_by_c = false
+		let source = method.ret_len ?? return
+		match source {
+			Expr::LitInt { value, negative, .. } => {
+				length = if negative { f"(-{value})" } else { f"{value}" }
+			},
+			Expr::Variable(named, _) => {
+				let written = emit_text(world, named)
+				length = escaped_name(written)
+				for arg in method.args {
+					if emit_text(world, arg.name) == written && arg.ty.is_view {
+						length = f"*{escaped_name(written)}"
+						read_by_c = true
+					}
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(called, _) => escaped_name(emit_text(world, called)),
+					else => "",
+				}
+				let mut given_args: Vec[String] = []
+				for one in args {
+					match one {
+						Expr::Variable(passed, _) => given_args.push(emit_item_handed(
+							handles,
+							escaped_name(emit_text(world, passed)),
+						)),
+						else => {},
+					}
+				}
+				length = f"{callee}({given_args.join(", ")})"
+				read_by_c = true
+			},
+			else => {},
+		}
+		if read_by_c {
+			length = f"unsafe {{ {length} }}"
+		}
+		let empty = if result.is_nullable {
+			f"return {option}::None"
+		} else {
+			f"nikaia_std::foreign::nothing_came_back(\"{name}\")"
+		}
+		let returned = if result.is_nullable { f"{option}<&'v [{element}]>" } else {
+			f"&'v [{element}]"
+		}
+		let made = if result.is_nullable { f"{option}::Some(run)" } else { "run" }
+		out.push("#[allow(dead_code)]\n#[track_caller]\n")
+		out.push(f"unsafe fn {escaped_name(name)}<'v>({params.join(", ")}) -> {returned} {{\n")
+		for handle in handles {
+			out.push(f"    let {handle} = core::mem::ManuallyDrop::new({handle});\n")
+		}
+		out.push(f"    let address = unsafe {{ __c_{name}({call_args.join(", ")}) }};\n")
+		out.push(f"    let length = {length} as i64;\n")
+		out.push(f"    if address.is_null() {{\n        {empty};\n    }}\n")
+		out.push(f"    if length < 0 {{\n        panic!(\"`{name}` handed back a length below 0 ({{length}}), and its declaration says `len` is how many elements it holds\");\n    }}\n")
+		out.push(f"    let run = unsafe {{ core::slice::from_raw_parts(address, length as usize) }};\n")
+		out.push(f"    {made}\n}}\n")
 	}
 
 	/// **A type in an `extern "C"` declaration, as the pointer C wants**
@@ -1874,4 +1996,14 @@ fn emit_item_trait_types(world: ref EmitWorld, trait_text: ref String) -> Vec[St
 		}
 	}
 	return null
+}
+
+/// A parameter of a declaration whose memory comes back with its length, as
+/// the run hands it on to a C call (ADR-c-boundary-v2 D15): a handle is the
+/// caller's lent one, copied as the address it is and never released here.
+fn emit_item_handed(handles: ref Vec[String], given: String) -> String {
+	if handles.contains(given) {
+		return f"core::ptr::read(&*{given})"
+	}
+	return given
 }
