@@ -670,6 +670,17 @@ fn prover_function(
 				if arg.ty.generics.is_empty() && raw_sink_few_words(ty, program, words) {
 					scope.worded.insert(arg_name.clone())
 				}
+				// **A parameter of a type that compares by its parts is a
+				// value name** (ADR-prover-opaque-values-v1 D1): no
+				// precondition reads it.
+				if !arg.mutable
+					&& arg.ty.generics.is_empty()
+					&& !arg.ty.is_nullable
+					&& !arg.ty.is_tuple
+					&& !is_whole_number(ty)
+					&& prover_value_type(ty, program, words) {
+					scope.ints.insert(value_key(arg_name))
+				}
 				if !arg.mutable && arg.ty.generics.is_empty() && is_whole_number(ty) {
 					scope.ints.insert(arg_name.clone())
 					scope.loose.insert(arg_name.clone())
@@ -1285,7 +1296,8 @@ fn prover_stmt(
 					if carried == null && op != null {
 						carried = scope.carried_from[n]?.clone()
 					}
-					if !prover_assigned(walk, n, op, value, span, scope, words) {
+					if !prover_assigned(walk, n, op, value, span, scope, words)
+						&& !prover_value_forgotten(walk, scope, n) {
 						// **An unreadable value of a followed whole number is
 						// a fresh loose name** (ADR-prover-loops-v1 D9, #2108).
 						let followed = scope.mutables.contains(n) && scope.ints.contains(n)
@@ -1675,7 +1687,7 @@ fn prover_resumable(
 				}
 				let mut fields: Vec[String] = []
 				for path in scope.ints.clone() {
-					if !path.starts_with("self.") || path.contains("#") {
+					if !path.starts_with("self.") || path.contains("#") || path.ends_with(" =") {
 						continue
 					}
 					let now = walk.arena.var(path)
@@ -1874,14 +1886,20 @@ fn prover_parameter_fields(
 			Item::Struct { name: declared, fields, .. } => {
 				if words.resolve(declared) == ty {
 					for field in fields {
+						let field_ty = words.resolve(field.ty.name)
+						let plain = field.ty.generics.is_empty()
 						prover_parameter_path(
 							walk,
 							scope,
 							params,
 							name,
 							words.resolve(field.name),
-							words.resolve(field.ty.name),
-							field.ty.generics.is_empty(),
+							field_ty,
+							plain,
+							plain
+								&& !field.ty.is_nullable
+								&& !field.ty.is_tuple
+								&& prover_value_type(field_ty, program, words),
 							entered,
 							stays,
 							words,
@@ -1967,6 +1985,7 @@ fn prover_dependency_fields(
 				field.name,
 				field_ty,
 				held.is_empty() && !view,
+				held.is_empty() && !view && (field_ty == "String" || field_ty == "bool"),
 				true,
 				stays,
 				words,
@@ -1986,6 +2005,7 @@ fn prover_parameter_path(
 	field: String,
 	field_ty: String,
 	plain: bool,
+	valued: bool,
 	entered: bool,
 	stays: ref Block?,
 	words: ref winnow_grammar::InternerContext,
@@ -1993,6 +2013,14 @@ fn prover_parameter_path(
 	let path = f"{name}.{field}"
 	// Only a field `stays` cannot change, where it is given.
 	if stays != null && !elements_stay(stays ?? return, path, words) {
+		// **A value field the body writes is followed too**
+		// (ADR-prover-opaque-values-v1 D3).
+		let written = stays ?? return
+		if valued && !is_whole_number(field_ty) && !pinned_in(written, words).contains(name) {
+			scope.ints.insert(value_key(path))
+			scope.mutables.insert(path.clone())
+			return
+		}
 		// **A whole number the body writes is followed as a `let mut` is**
 		// (ADR-prover-walk-v1 D15, #3652): its entry value until the first
 		// write, the written value after it, unknown again where anything
@@ -2014,6 +2042,11 @@ fn prover_parameter_path(
 			scope.not_negative(walk.arena, path)
 		}
 		return
+	}
+	// **A field of a type that compares by its parts is a value name**
+	// (ADR-prover-opaque-values-v1 D1): no precondition reads it.
+	if valued && !is_whole_number(field_ty) {
+		scope.ints.insert(value_key(path))
 	}
 	if plain && is_whole_number(field_ty) {
 		scope.ints.insert(path.clone())
@@ -2168,6 +2201,17 @@ fn prover_literal_fields(
 		let field_name = words.resolve(field.name)
 		let path = f"{name}.{field_name}"
 		let term = prover_field_value(walk, scope, field.value, field_name, words)
+		// **A field given a value constant or a value name is a value name**
+		// (ADR-prover-opaque-values-v1 D3): `R { why: "" }`.
+		if term == null {
+			let valued = prover_field_valued(walk, scope, field.value, field_name, words)
+			if valued != null {
+				scope.ints.insert(value_key(path))
+				let named = walk.arena.var(path)
+				let fact = walk.arena.equal(named, valued ?? 0)
+				scope.facts.push(fact)
+			}
+		}
 		if term != null {
 			scope.ints.insert(path.clone())
 			scope.loose.remove(path)
@@ -2230,6 +2274,57 @@ fn prover_field_value(
 		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
 		walk.arena.nodes,
 	)
+}
+
+/// A field's value as a value constant or a value name
+/// (ADR-prover-opaque-values-v1 D3), where `prover_field_value` reads no
+/// whole number.
+fn prover_field_valued(
+	mut walk: ProverWalk,
+	scope: ref ProverScope,
+	value: ref Expr?,
+	field_name: ref String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if value == null {
+		if !scope.ints.contains(value_key(field_name)) {
+			return null
+		}
+		return walk.arena.var(field_name)
+	}
+	let written = value ?? return null
+	return value_side(
+		written,
+		words,
+		fn(n) { scope.ints.contains(n) },
+		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+		walk.arena.nodes,
+	)
+}
+
+/// **A `let` of a value constant or a value name binds a value name**
+/// (ADR-prover-opaque-values-v1 D3): `let s = ""` knows `s == ""`.
+fn prover_let_valued(
+	mut walk: ProverWalk,
+	mut scope: ProverScope,
+	name: ref String,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let valued = value_side(
+		value,
+		words,
+		fn(n) { scope.ints.contains(n) },
+		fn(n) { prover_pinned(walk.state.pinned, scope, n) },
+		walk.arena.nodes,
+	)
+		?? return false
+	scope.ints.insert(value_key(name))
+	if !walk.arena.mentions(valued, name) {
+		let named = walk.arena.var(name)
+		scope.facts.push(walk.arena.equal(named, valued))
+	}
+	return true
 }
 
 /// The list a field is given by name, or by the same name.
@@ -2538,7 +2633,17 @@ fn prover_let(
 		// **A call's result is read through its fields** (supervisor
 		// decision, 2026-11-12, for ADR-prover-refusals-v1 D9), as a parameter is (ADR-prover-walk-v1
 		// D3): `shape.code.len()` of `let shape = where_shape(lines)`.
-		Expr::Call { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Call { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		Expr::MethodCall { .. } => prover_result_fields(
 			walk,
 			scope,
@@ -2547,10 +2652,22 @@ fn prover_let(
 			span,
 			program,
 			words,
+			own,
+			library,
 		),
 		// **So is an element taken from a list** (ADR-369 D3, #3063): `u.len`
 		// of `let u = all[i]` or `let u = all.first() ?? return 0`.
-		Expr::Index { .. } => prover_result_fields(walk, scope, name, ty, span, program, words),
+		Expr::Index { .. } => prover_result_fields(
+			walk,
+			scope,
+			name,
+			ty,
+			span,
+			program,
+			words,
+			own,
+			library,
+		),
 		Expr::Coalesce { .. } => prover_result_fields(
 			walk,
 			scope,
@@ -2559,6 +2676,8 @@ fn prover_let(
 			span,
 			program,
 			words,
+			own,
+			library,
 		),
 		else => {},
 	}
@@ -2587,6 +2706,8 @@ fn prover_let(
 		if value_at_entry != null {
 			scope.entry.insert(name.clone(), value_at_entry ?? 0)
 		}
+	} else if prover_let_valued(walk, scope, name, value, words) {
+		// A value name (ADR-prover-opaque-values-v1 D3): `let s = ""`.
 	} else if prover_let_typed(walk, ty, span, words, 0) || (called && called_whole) {
 		scope.ints.insert(name.clone())
 		scope.loose.insert(name.clone())
@@ -2643,6 +2764,8 @@ fn prover_result_fields(
 	span: Span,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
 ) {
 	let mut declared: String = ""
 	if ty != null {
@@ -2655,6 +2778,42 @@ fn prover_result_fields(
 	}
 	let mut not_params: collections::BTreeSet[String] = collections::BTreeSet()
 	prover_parameter_fields(walk, scope, not_params, name, declared, false, null, program, words)
+	prover_result_value_fields(scope, name, declared, program, words, own, library)
+}
+
+/// **A dependency's result's text and `bool` fields are value names**
+/// (ADR-prover-opaque-values-v1 D1): `ruled.why` of `let ruled =
+/// logic::sv_rule_input(..)`, whose type the program does not declare.
+fn prover_result_value_fields(
+	mut scope: ProverScope,
+	name: ref String,
+	ty: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) {
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: declared, .. } => {
+				if words.resolve(declared) == ty {
+					return
+				}
+			},
+			else => {},
+		}
+	}
+	let contract = own.types[ty]?.clone() ?? library.types[ty]?.clone() ?? return
+	for field in contract.fields {
+		match field.ty {
+			Ty::Named { name: field_ty, args: held, view } => {
+				if held.is_empty() && !view && (field_ty == "String" || field_ty == "bool") {
+					scope.ints.insert(value_key(f"{name}.{field.name}"))
+				}
+			},
+			else => {},
+		}
+	}
 }
 
 /// **What the ledger ensures of an optional result, where `??` takes it**
@@ -10693,6 +10852,95 @@ fn raw_sink_few_words(
 	return false
 }
 
+/// **Whether `ty`'s `==` is its structural equality**
+/// (ADR-prover-opaque-values-v1 D1): a `String`, a `bool`, an enum of the
+/// program without data (`prover_value_enum`). A float is not one: `NaN`
+/// is not equal to itself.
+fn prover_value_type(
+	ty: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return ty == "String" || ty == "bool" || prover_value_enum(ty, program, words)
+}
+
+/// **An enum without data whose `==` is not written** (ADR-prover-opaque-values-v1
+/// D1): declared once in the program, every case without data, and no
+/// `impl Eq` for it, whose `==` is a function.
+fn prover_value_enum(
+	ty: ref String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut found = false
+	for item in program.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				if words.resolve(name) != ty {
+					continue
+				}
+				if found {
+					return false
+				}
+				found = variants.iter().all(fn(variant) {
+					match variant.fields {
+						VariantFields::Unit => true,
+						else => false,
+					}
+				})
+				if !found {
+					return false
+				}
+			},
+			Item::Impl { trait_name, target, .. } => {
+				let written = trait_name ?? continue
+				if words.resolve(written) == "Eq" && words.resolve(target.name) == ty {
+					return false
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// **Each case of an enum `prover_value_enum` admits is a value constant**
+/// (ADR-prover-opaque-values-v1 D2): `=case Kind::A` pinned to its place
+/// among `Kind`'s cases, so two cases are two numbers.
+fn prover_pin_cases(
+	mut pinned: collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
+	for item in program.items {
+		match item.node {
+			Item::Enum { name, variants, .. } => {
+				let ty = words.resolve(name)
+				if !prover_value_enum(ty, program, words) {
+					continue
+				}
+				for (i, variant) in variants.iter().enumerate() {
+					pinned.insert(case_key(f"{ty}::{words.resolve(variant.name)}"), i)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **A value name forgotten** (ADR-prover-opaque-values-v1 D3): one a write
+/// or a call changes the walk cannot read stays a value name, of no known
+/// value.
+fn prover_value_forgotten(mut walk: ProverWalk, mut scope: ProverScope, n: ref String) -> bool {
+	let key = value_key(n)
+	if !scope.ints.contains(key) {
+		return false
+	}
+	scope.rebind(walk.arena, n)
+	scope.ints.insert(key)
+	return true
+}
+
 /// `raw_sink_few_words` of a `let`'s type, the one written or the one the
 /// checker gave it (`whole_lets`).
 fn prover_let_few_words(
@@ -13201,6 +13449,9 @@ fn prover_path_written(
 	if !scope.mutables.contains(n) || prover_assigned(walk, n, op, value, span, scope, words) {
 		return
 	}
+	if prover_value_forgotten(walk, scope, n) {
+		return
+	}
 	scope.rebind(walk.arena, n)
 	scope.ints.insert(n.clone())
 	scope.loose.insert(n.clone())
@@ -13346,6 +13597,9 @@ fn prover_paths_changed(
 			else => false,
 		}
 		if before && (looped || prover_a_branch(stmt) || !prover_reads_path(stmt, n, words)) {
+			continue
+		}
+		if prover_value_forgotten(walk, scope, n) {
 			continue
 		}
 		scope.rebind(walk.arena, n)
@@ -15337,14 +15591,33 @@ fn prover_assigned(
 	if !scope.mutables.contains(n) {
 		return false
 	}
-	let read = value_term(
+	let whole = value_term(
 		value,
 		words,
 		fn(name) { scope.ints.contains(name) },
 		fn(name) { prover_pinned(walk.state.pinned, scope, name) },
 		walk.arena.nodes,
 	)
-		?? return false
+	// **A value name takes a value constant or a value name**
+	// (ADR-prover-opaque-values-v1 D3): `r.why = ""`.
+	if whole == null {
+		if op != null || !scope.ints.contains(value_key(n)) {
+			return false
+		}
+		let valued = value_side(
+			value,
+			words,
+			fn(name) { scope.ints.contains(name) },
+			fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+			walk.arena.nodes,
+		)
+			?? return false
+		prover_assign_term(walk, n, valued, span, scope)
+		scope.ints.remove(n)
+		scope.ints.insert(value_key(n))
+		return true
+	}
+	let read = whole ?? return false
 	let mut term = read
 	if op != null {
 		if !scope.ints.contains(n) {
@@ -15532,6 +15805,18 @@ fn prover_follow_mutables(
 					Expr::Call { .. } => scope.ints.contains(n),
 					else => false,
 				}
+				// **A value constant or a value name makes a value name**
+				// (ADR-prover-opaque-values-v1 D3): `let mut s = ""`.
+				let mut valued: i64? = null
+				if term == null && !of_call {
+					valued = value_side(
+						value,
+						words,
+						fn(name) { scope.ints.contains(name) },
+						fn(name) { prover_pinned(walk.state.pinned, scope, name) },
+						walk.arena.nodes,
+					)
+				}
 				if of_call && untracked.contains(n) {
 					scope.rebind(walk.arena, n)
 				} else if of_call {
@@ -15547,13 +15832,24 @@ fn prover_follow_mutables(
 						if at_entry != null {
 							scope.entry.insert(n.clone(), at_entry ?? 0)
 						}
-					} else if !untracked.contains(n) && prover_let_typed(walk, ty, span, words, 0) {
-						// **A value the walk cannot read is a loose name** (ADR-prover-loops-v1
-						// D9, #2108), as a `let`'s is (`prover_let`).
-						scope.ints.insert(n.clone())
-						scope.loose.insert(n.clone())
-						scope.mutables.insert(n.clone())
-					}
+					} else if !untracked.contains(n) && valued != null && !walk.arena.mentions(valued
+							?? 0,
+						n) {
+							scope.ints.insert(value_key(n))
+							scope.mutables.insert(n.clone())
+							let named = walk.arena.var(n)
+							scope.facts.push(walk.arena.equal(named, valued ?? 0))
+						} else if !untracked.contains(n) && prover_let_typed(walk,
+							ty,
+							span,
+							words,
+							0) {
+								// **A value the walk cannot read is a loose name** (ADR-prover-loops-v1
+								// D9, #2108), as a `let`'s is (`prover_let`).
+								scope.ints.insert(n.clone())
+								scope.loose.insert(n.clone())
+								scope.mutables.insert(n.clone())
+							}
 			}
 		},
 		Stmt::While { .. } => {},
@@ -17228,6 +17524,18 @@ fn prover_mutable_fields(
 				}
 				for field in fields {
 					let field_ty = words.resolve(field.ty.name)
+					// **A value field is followed too** (ADR-prover-opaque-values-v1 D3).
+					if field.ty.generics.is_empty()
+						&& !field.ty.is_nullable
+						&& !field.ty.is_tuple
+						&& !is_whole_number(field_ty)
+						&& prover_value_type(field_ty, program, words) {
+						let path = f"{name}.{words.resolve(field.name)}"
+						scope.rebind(walk.arena, path)
+						scope.ints.insert(value_key(path))
+						scope.mutables.insert(path)
+						continue
+					}
 					if !field.ty.generics.is_empty() || !is_whole_number(field_ty) {
 						continue
 					}

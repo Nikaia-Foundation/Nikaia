@@ -18,7 +18,9 @@ pub struct LgWhy {
     pub reads: Vec<i64>,
 }
 
-pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![] } }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![] } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LgBudget {
@@ -101,7 +103,9 @@ pub(crate) fn lg_variable(name: &str) -> LgLin {
     LgLin { terms, constant: 0 }
 }
 
-pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     let constant = match a.constant.checked_add(b.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut terms = a.terms;
     for (name, k) in b.terms.iter() {
@@ -113,7 +117,9 @@ pub(crate) fn lg_add(a: LgLin, b: &LgLin) -> Option<LgLin> {
     Some(LgLin { terms, constant })
 }
 
-pub(crate) fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_scale(a: &LgLin, k: i64) -> Option<LgLin> {
     if k == 0 { return Some(lg_constant(0)); }
     let mut terms: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for (name, c) in a.terms.iter() {
@@ -143,7 +149,9 @@ pub(crate) fn lg_gcd(a: i64, b: i64) -> i64 {
     lg_gcd(b, a % b)
 }
 
-pub(crate) fn lg_tightened(a: &LgLin) -> LgLin {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_tightened(a: &LgLin) -> LgLin {
     let mut g: i64 = 0;
     for (_, k) in a.terms.iter() {
         let k = *k;
@@ -420,7 +428,9 @@ impl LgIndexed {
     }
 }
 
-pub(crate) fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_indexed(arena: &TermArena, facts: &[i64], goal: i64, why: &mut LgWhy) -> Option<LgIndexed> {
     let mut all: Vec<LgFormula> = vec![];
     all.reserve(facts.iter().size_hint().0); for fact in facts.iter() {
         let fact = *fact;

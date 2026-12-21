@@ -1,0 +1,158 @@
+// tools/alethe/src/main.nika
+//
+// **The proof books' certificates, checked by Carcara** (ADR-270 D5, D6,
+// #4258): `nikaia run --project tools/alethe -- DUMPDIR BOOK`.
+//
+// DUMPDIR holds the questions a build asked, as `NIKAIA_DUMP_QUERIES` writes
+// them: `<hex>.smt2`, the normal form's script, with a comment naming its
+// key in the book. For each one whose entry in BOOK is `proved` with an `R`
+// or `S` certificate, the certificate is checked against the script (so the
+// atoms it names are the script's) and written as Alethe
+// (`logic::lg_alethe_of`) to `<hex>.alethe` beside it. Where `carcara` is on
+// PATH, `carcara check <hex>.alethe <hex>.smt2` checks each. One line of
+// counts, `exported N, valid N, invalid N, not exported N (by form: ...)`,
+// each file Carcara did not find valid on standard error; the exit status
+// is 1 where any is invalid. Other entries (`st`, refuted, unknown) are not
+// this tool's.
+
+use logic
+use std::cli
+use std::collections
+use std::fs
+use std::process
+
+/// How the files came out.
+struct Counts {
+    exported: i64,
+    valid: i64,
+    invalid: i64,
+    not_exported: i64,
+    forms: collections::BTreeMap[String, i64],
+}
+
+/// The book's `proved` certificates by key; one kept in a side file
+/// (`proved @`) is read from `nikaia.proofs.d/<hex>` beside the book, where
+/// `<hex>` is the name the dump gives the question too.
+fn book_of(text: String) -> collections::BTreeMap[String, String] {
+    let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+    for line in text.lines() {
+        if line.starts_with("# ") {
+            continue
+        }
+        let words: Vec[String] = line.split(" ").collect()
+        if words.len() == 3 && words[1] == "proved" {
+            out.insert(words[0].clone(), words[2].clone())
+        }
+    }
+    return out
+}
+
+/// The book's key a dumped script names in its comment.
+fn key_of(source: String) -> String? {
+    for line in source.lines() {
+        let key = line.strip_prefix("; nikaia.proofs key ")
+        if key != null {
+            return (key ?? "").trim().clone()
+        }
+    }
+    return null
+}
+
+/// The script's certificate as Alethe, or why not ("" where it is written
+/// to `proof`).
+fn exported(source: String, certificate_text: String, mut proof: String) -> String {
+    let script = match logic::lg_smtlib_read(source) {
+        logic::LgRead::Script(script) => script,
+        logic::LgRead::Failed(_) => return "a script that does not read",
+    }
+    // The script asserts the facts, then the goal negated.
+    if script.assertions.len() == 0 {
+        return "a script without its goal"
+    }
+    let mut facts = script.assertions.clone()
+    let last = facts[facts.len() - 1]
+    facts.pop()
+    let goal = match script.arena.at(last) {
+        logic::SolverTerm::Not(g) => g,
+        else => return "a script without its goal",
+    }
+    let certificate = logic::lg_certificate_of(certificate_text) ?? return "a certificate that does not read"
+    if logic::lg_verify(script.arena, facts, goal, certificate) != null {
+        return "a certificate the script does not check"
+    }
+    match logic::lg_alethe_of(script.arena, facts, goal, certificate) {
+        null => return logic::lg_alethe_refused(script.arena, facts, goal, certificate),
+        written => {
+            proof = written
+            return ""
+        },
+    }
+}
+
+fn main() throws {
+    let mut args: Vec[String] = []
+    for a in cli::args() {
+        args.push(a)
+    }
+    if args.len() != 3 {
+        eprintln("usage: nikaia run --project tools/alethe -- DUMPDIR BOOK")
+        process::exit(2)
+    }
+    let dir = args[1].clone()
+    let book_path = args[2]
+    let book = book_of(fs::read_to_string(book_path, fs::Root::Anywhere))
+    let long_dir = f"{book_path}.d"
+    let carcara = process::find_program("carcara") != null
+    let at = fs::Root::Dir(dir.clone())
+    let mut names: Vec[String] = []
+    for name in fs::read_dir(".", at) {
+        let text = name.to_text()
+        if text.ends_with(".smt2") {
+            names.push(text)
+        }
+    }
+    names.sort()
+    let mut counts = Counts { exported: 0, valid: 0, invalid: 0, not_exported: 0, forms: collections::BTreeMap() }
+    for name in names {
+        let source = fs::read_to_string(name, at)
+        let key = key_of(source) ?? continue
+        let base = (name.strip_suffix(".smt2") ?? continue).clone()
+        let mut body = (book.get(key) ?? continue).clone()
+        if body == "@" {
+            let side = f"{long_dir}/{base}"
+            if !fs::exists(side, fs::Root::Anywhere) {
+                continue
+            }
+            body = fs::read_to_string(side, fs::Root::Anywhere).trim().clone()
+        }
+        if !body.starts_with("R(") && !body.starts_with("S") {
+            continue
+        }
+        let mut proof: String = ""
+        let refused = exported(source, body, proof)
+        if refused != "" {
+            counts.not_exported += 1
+            counts.forms.insert(refused.clone(), (counts.forms.get(refused) ?? 0) + 1)
+            continue
+        }
+        counts.exported += 1
+        fs::write(f"{base}.alethe", at, proof)
+        if carcara {
+            let r = process::run("carcara", ["check", f"./{base}.alethe", f"./{name}"]; dir: dir)
+            if r.stdout.trim() == "valid" {
+                counts.valid += 1
+            } else {
+                counts.invalid += 1
+                eprintln(f"invalid: {dir}/{base}.alethe: {r.stdout.trim()} {r.stderr.trim()}")
+            }
+        }
+    }
+    let mut forms: Vec[String] = []
+    for (form, n) in counts.forms {
+        forms.push(f"{form} {n}")
+    }
+    println(f"exported {counts.exported}, valid {counts.valid}, invalid {counts.invalid}, not exported {counts.not_exported} (by form: {forms.join(", ")})")
+    if counts.invalid > 0 {
+        process::exit(1)
+    }
+}

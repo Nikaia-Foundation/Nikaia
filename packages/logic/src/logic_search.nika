@@ -349,13 +349,13 @@ pub fn lg_verify_model(arena: ref TermArena, facts: ref Vec[i64], goal: i64, mod
 }
 
 /// The atoms a branch holds and the disjunctions it has not split.
-struct LgChecking {
-    held: collections::BTreeSet[i64],
-    open: collections::BTreeSet[i64],
+pub struct LgChecking {
+    pub held: collections::BTreeSet[i64],
+    pub open: collections::BTreeSet[i64],
 }
 
 impl LgChecking {
-    fn absorb(ref mut self, items: ref Vec[LgItem]) {
+    pub fn absorb(ref mut self, items: ref Vec[LgItem]) sync {
         for item in items {
             if item.atom {
                 self.held.insert(item.n)
@@ -425,7 +425,7 @@ fn lg_follow(indexed: ref LgIndexed, branch: ref LgChecking, certificate: ref Lg
     }
 }
 
-fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? {
+pub fn lg_replay(indexed: ref LgIndexed, branch: ref LgChecking, refutation: ref LgRefutation, case: i64) -> LgRejected? sync {
     let mut made: Vec[LgLin] = []
     let mut at = 0
     for step in refutation.steps {

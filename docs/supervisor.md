@@ -51,6 +51,11 @@ reports under *Briefs and reports*.
   named by what it is ("the JSON reader for the tools", "the language
   server"), with its issue number only in brackets after the name, never the
   number alone.
+* **No internal labels in a message to the owner** (owner, 2026-12-20): a
+  message says what a thing is, never by a label that points elsewhere, such
+  as a decision number (`D30`), a name like "Way A", an ADR name, a question
+  number of another issue or a date of an earlier ruling. Where an earlier
+  ruling matters, the message says what it ruled, in a sentence of its own.
 * **Left out**: the machinery of getting there, such as a suite that went red
   and then green, a QA round, a merge conflict, a badge regenerated or a fix
   of our own slip. These belong in the drive log and the reports. A report
@@ -972,6 +977,13 @@ own driver run:
   issues labelled `bv`: QF_BV by bit-blasting (ADR-solver-bv-v1, ADR-270
   D13), its code in `packages/logic/src/sv_bv*.nika`; a change to a shared
   solver file is its own small commit, announced to the solver lane first.
+* **Alethe lane, `docs/briefs/alethe/`** (owner, 2026-12-20): the issues
+  labelled `alethe`: every certificate of the proof books exported as Alethe
+  and checked by Carcara in CI (ADR-270 D5, D6), first the `R` and `S`
+  certificates (#4258), then the `st` logs (#4259); and the checker proved
+  sound by Nikaia's own prover (ADR-270 D30, owner 2026-12-20): each rule's
+  soundness a claim, the unproved claims the language's work list (#798,
+  #386), cross-checked by Carcara, Kani and a second verified kernel.
 * **Cleanup lane** (owner, 2026-12-06): fewer open issues. It takes no
   label of its own and runs no driver of its own: it sets a `blocked` issue
   whose blockers are closed to `ready`, closes duplicates and issues whose
