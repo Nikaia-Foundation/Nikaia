@@ -1519,7 +1519,8 @@ impl Child {
     }
 
     /// End the program (SIGKILL on Unix). One that has ended already is no
-    /// failure.
+    /// failure. One spawned with `group: true` is ended with its whole
+    /// process group on Unix (ADR-host-primitives-v1 D3).
     pub fn kill(&mut self) -> Result<(), IoError> {
         if let Some(joined) = self.joined.as_ref() {
             joined.stop.kill();
@@ -1614,6 +1615,30 @@ impl Child {
             max_rss_kib: waited.and_then(|w| w.max_rss_kib),
             timed_out: false,
         })
+    }
+
+    /// **`child.wait_timeout(d)`** (ADR-host-primitives-v1 D3): the exit
+    /// code once the program has ended, `-1` where a signal ended it, or
+    /// nothing once `d` has passed first, the child left running and held
+    /// here. Whether it ended is asked of the system between pauses that grow
+    /// to 50 ms, so the wait gives the thread up.
+    pub async fn wait_timeout(&mut self, d: crate::time::Duration) -> Result<Option<i32>, IoError> {
+        let deadline = Instant::now() + d;
+        let mut pause = Duration::from_millis(1);
+        loop {
+            if let Some(code) = self.try_wait()? {
+                return Ok(Some(code));
+            }
+            if self.child.is_none() {
+                return Ok(None);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            crate::time::sleep(pause.min(left)).await;
+            pause = (pause * 2).min(Duration::from_millis(50));
+        }
     }
 
     /// **`child.wait(within: d)`** (ADR-external-waits-v1 D1, D4): [`wait`]

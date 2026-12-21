@@ -48,8 +48,8 @@ impl CheckState {
 	fn bound_that_answers(
 		ref self,
 		world: ref CheckWorld,
-		parameter: ref String,
-		member: ref String,
+		parameter: String,
+		member: String,
 	) -> Ty? sync {
 		let bounds = self.type_parameters[parameter] ?? return null
 		for bound in bounds {
@@ -72,8 +72,8 @@ impl CheckState {
 	fn bound_replacements(
 		ref self,
 		world: ref CheckWorld,
-		parameter: ref String,
-		bound: ref String,
+		parameter: String,
+		bound: String,
 	) -> collections::BTreeMap[String, Ty] sync {
 		let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 		let args = self.bound_arguments[f"{parameter} {bound}"] ?? return out
@@ -113,9 +113,9 @@ impl CheckState {
 	/// nothing bounds, so what it reaches on one is not a member of it.
 	fn nothing_says_what_a_parameter_can_do(
 		ref mut self,
-		parameter: ref String,
-		kind: ref String,
-		name: ref String,
+		parameter: String,
+		kind: String,
+		name: String,
 		span: ref Span,
 	) sync {
 		if !self.type_parameters.contains_key(parameter) {
@@ -142,7 +142,7 @@ impl CheckState {
 		}
 	}
 
-	fn named_elements_take_space(ref self, name: ref String, args: ref Vec[Ty]) -> bool sync {
+	fn named_elements_take_space(ref self, name: String, args: ref Vec[Ty]) -> bool sync {
 		let base = a_type_base(name)
 		if base == "String" || base == "str" || base == "Bytes" {
 			return true
@@ -206,7 +206,7 @@ impl CheckState {
 
 	fn named_takes_space(
 		ref self,
-		name: ref String,
+		name: String,
 		args: ref Vec[Ty],
 		view: bool,
 		mut seen: collections::BTreeSet[String],
@@ -289,8 +289,8 @@ impl CheckState {
 	/// (Part III C.1).
 	fn no_number_has_this_method(
 		ref mut self,
-		name: ref String,
-		method: ref String,
+		name: String,
+		method: String,
 		span: ref Span,
 	) sync {
 		if !a_number_name(name) {
@@ -317,8 +317,8 @@ impl CheckState {
 	/// `rustc` as *no method named `collect` found for `Vec`*.
 	fn a_list_collected(
 		ref mut self,
-		name: ref String,
-		method: ref String,
+		name: String,
+		method: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -387,7 +387,7 @@ impl CheckState {
 		}
 	}
 
-	fn grammar_rule(ref self, owner: ref String, rule: ref String) -> String? sync {
+	fn grammar_rule(ref self, owner: String, rule: String) -> String? sync {
 		let rules = self.grammars[owner] ?? return null
 		if !rules.contains(rule) {
 			return null
@@ -403,7 +403,7 @@ impl CheckState {
 	/// other qualified name is. The dot is for a **value's** members, and a
 	/// namespace behind one was the single place this language asked a reader
 	/// to tell two things apart by what the left side happens to be.
-	fn grammar_path(ref self, name: ref String) -> String? sync {
+	fn grammar_path(ref self, name: String) -> String? sync {
 		let parts: Vec[ref String] = name.split("::").collect()
 		if parts.len() != 2 {
 			return null
@@ -424,8 +424,8 @@ impl CheckState {
 	/// grammar is untouched.
 	fn a_grammar_reached_through_a_dot(
 		ref mut self,
-		owner: ref String,
-		rule: ref String,
+		owner: String,
+		rule: String,
 		span: ref Span,
 	) sync {
 		self.findings.push(check_refusal(
@@ -438,7 +438,7 @@ impl CheckState {
 	}
 
 	/// What kind of type a name is, for the sentence about a shape bound.
-	fn what_shape_it_is(ref self, ty: ref String) -> String sync {
+	fn what_shape_it_is(ref self, ty: String) -> String sync {
 		if self.structs.contains_key(ty) {
 			return f"a `struct`, so the bound it matches is `[{ty}: Struct]`"
 		}
@@ -454,8 +454,8 @@ impl CheckState {
 	fn answers_for(
 		ref self,
 		world: ref CheckWorld,
-		ty: ref String,
-		trait_name: ref String,
+		ty: String,
+		trait_name: String,
 	) -> bool sync {
 		if (trait_name == "Struct" || trait_name == "Enum")
 			&& !world.own.traits.contains_key(trait_name) {
@@ -492,7 +492,7 @@ impl CheckState {
 		return types.contains(ty)
 	}
 
-	fn declares_bound(ref self, parameter: ref String, trait_name: ref String) -> bool sync {
+	fn declares_bound(ref self, parameter: String, trait_name: String) -> bool sync {
 		let bounds = self.type_parameters[parameter] ?? return false
 		for declared in bounds {
 			if declared == trait_name {
@@ -521,7 +521,7 @@ impl CheckState {
 	/// **`NK1122`.** A refusal costs nothing today and would break programs
 	/// later, which is why it is made now rather than when somebody depends on
 	/// the hole.
-	fn cast_names_a_foreign_type(ref mut self, into: ref String, span: ref Span) sync {
+	fn cast_names_a_foreign_type(ref mut self, into: String, span: ref Span) sync {
 		let mut help: String = "Convert to one of the types above, or leave the cast out."
 		if into == "usize"
 			|| into == "isize"
@@ -544,7 +544,7 @@ impl CheckState {
 	}
 
 	/// Whether `variant` is a variant of the enum `ty`.
-	fn is_variant(ref self, ty: ref String, variant: ref String) -> bool sync {
+	fn is_variant(ref self, ty: String, variant: String) -> bool sync {
 		let variants = self.enums[ty] ?? return false
 		return variants.contains(variant)
 	}
@@ -554,7 +554,7 @@ impl CheckState {
 	/// writes (`pool::Conn`) - by the exact key and never by suffix - and then
 	/// `std`'s, matched the other way, since a value's type does not carry the
 	/// module a library writes in front of it (ADR-grammar-lowering-v1 D2).
-	fn fields_of(ref self, world: ref CheckWorld, name: ref String) -> Vec[FieldContract]? sync {
+	fn fields_of(ref self, world: ref CheckWorld, name: String) -> Vec[FieldContract]? sync {
 		if self.structs.contains_key(name) {
 			let fields = self.structs[name] ?? return null
 			return a_nonempty(fields)
@@ -575,7 +575,7 @@ impl CheckState {
 	/// Whether a step of this type can fail, as a ledger records it (ADR-loop-failure-v2
 	/// D6). Matched by suffix, because a library writes the module in front of
 	/// a type's name and a value's type does not carry one.
-	fn iterates_fallibly(ref self, world: ref CheckWorld, name: ref String) -> bool sync {
+	fn iterates_fallibly(ref self, world: ref CheckWorld, name: String) -> bool sync {
 		let suffix = f"::{name}"
 		for (entry_name, entry_value) in world.own.types {
 			if (entry_name == name || entry_name.ends_with(ref suffix))
@@ -596,7 +596,7 @@ impl CheckState {
 	/// declaration's parameters and result. A type's name stands for its
 	/// anonymous constructor, which the ledger keys `T::new` (ADR-140 D2). Only
 	/// a declaration with a signature; anything else claims nothing.
-	fn function_as_a_value(ref self, world: ref CheckWorld, name: ref String) -> Ty? sync {
+	fn function_as_a_value(ref self, world: ref CheckWorld, name: String) -> Ty? sync {
 		let mut key = name.clone()
 		if self.structs.contains_key(name) || world.own.types.contains_key(name) {
 			key = f"{name}::new"
@@ -658,14 +658,14 @@ fn a_nonempty(fields: ref Vec[FieldContract]) -> Vec[FieldContract]? sync {
 }
 
 /// The last segment of a type's name: `collections::HashMap` is `HashMap`.
-fn a_type_base(name: ref String) -> String sync {
+fn a_type_base(name: String) -> String sync {
 	let parts: Vec[ref String] = name.split("::").collect()
 	return parts[parts.len() - 1].clone()
 }
 
 /// Whether a name is one of the types **Part I 2.2** offers, which no
 /// declaration in any program makes a `struct` or an `enum`.
-fn a_part_one_type(name: ref String) -> bool sync {
+fn a_part_one_type(name: String) -> bool sync {
 	return a_number_name(name)
 		|| name == "bool"
 		|| name == "char"
@@ -694,7 +694,7 @@ fn check_decls_bits_as(name: String, method: String) -> String? {
 /// **What `NK1126` asks for** (Part I 4.7, #1245): the bound that gives the
 /// method - `Clone` for `.clone()`, a trait declaring it otherwise - or, for a
 /// field, which no bound gives, the concrete type.
-fn check_decls_bound_help(parameter: ref String, kind: ref String, name: ref String) -> String {
+fn check_decls_bound_help(parameter: String, kind: String, name: String) -> String {
 	if kind != "method" {
 		return f"Use the concrete type the value has instead of `{parameter}`: a bound gives methods, never fields."
 	}

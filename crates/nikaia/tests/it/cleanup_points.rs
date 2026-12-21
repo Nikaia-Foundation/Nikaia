@@ -12,10 +12,10 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str, how: Build) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");

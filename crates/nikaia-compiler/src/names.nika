@@ -407,7 +407,7 @@ fn a_symbol(
 
 // Every word of a piece of raw text, for the places a name cannot be found by
 // walking. Over-approximate by construction, which is the safe direction.
-fn words_of(text: ref String, mut out: collections::BTreeSet[String]) {
+fn words_of(text: String, mut out: collections::BTreeSet[String]) {
 	let mut word: String = ""
 	for c in text.scalars {
 		if c.is_alphanumeric() || c == '_' {

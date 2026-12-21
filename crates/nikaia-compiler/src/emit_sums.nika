@@ -24,7 +24,7 @@ fn sum_input_lifetime() -> String {
 impl EmitState {
 	/// The generated sum a function's failures are, if they are a set of two or
 	/// more the emitter can name.
-	pub fn sum_of(ref self, key: ref String) -> String? {
+	pub fn sum_of(ref self, key: String) -> String? {
 		let contract = self.own_contracts.functions.get(key) ?? return null
 		let found = self.sums.get(contract.fails_with) ?? return null
 		return found.clone()
@@ -35,7 +35,7 @@ impl EmitState {
 	/// (`modules::dependency_ledgers`), where it names no type or trait of the
 	/// unit's own. `std` and the tools package are one crate with no package
 	/// of their own to call into.
-	fn dependency_of(ref self, key: ref String) -> String? {
+	fn dependency_of(ref self, key: String) -> String? {
 		if self.is_std {
 			return null
 		}
@@ -58,7 +58,7 @@ impl EmitState {
 	/// `key` hands the dependency's, and `.map_err` moves each variant into
 	/// this crate's, which every `catch` and `?` here reads. `""` where `key`
 	/// is no dependency's function failing with a sum.
-	fn dependency_sum_opened(ref self, key: ref String) -> String {
+	fn dependency_sum_opened(ref self, key: String) -> String {
 		let package = self.dependency_of(key) ?? return ""
 		let contract = self.own_contracts.functions.get(key) ?? return ""
 		let ours = self.sums.get(contract.fails_with) ?? return ""
@@ -97,7 +97,7 @@ impl EmitState {
 	}
 
 	/// The members of the sum of that name.
-	fn sum_members(ref self, sum: ref String) -> Vec[String]? {
+	fn sum_members(ref self, sum: String) -> Vec[String]? {
 		for members in self.sums.keys() {
 			let name = self.sums.get(members) ?? continue
 			if name == sum {
@@ -109,7 +109,7 @@ impl EmitState {
 
 	/// What an error name is: 0 nothing the emitter can name, 1 the unit's own,
 	/// 2 a library's (ADR-280 D9).
-	fn name_of_error(ref self, world: ref EmitWorld, name: ref String) -> i64 {
+	fn name_of_error(ref self, world: ref EmitWorld, name: String) -> i64 {
 		// **An error a dependency declares** is in the unit's ledger under the
 		// name a caller writes (`lib::Fault`): its envelope is opened at a
 		// `catch` as a unit's own is, or `error.line` is a field of the
@@ -127,7 +127,7 @@ impl EmitState {
 	}
 
 	/// As `named_error_of`, for the function `key`.
-	fn named_error(ref self, world: ref EmitWorld, key: ref String) -> i64 {
+	fn named_error(ref self, world: ref EmitWorld, key: String) -> i64 {
 		let contract = self.own_contracts.functions.get(key) ?? return 0
 		return self.named_error_of(world, contract.fails_with)
 	}
@@ -135,7 +135,7 @@ impl EmitState {
 	/// Whether a type carries a view, so a mention of it takes a lifetime: a
 	/// struct of this package that holds one, one that is tethered, or a
 	/// library's that the library records a tether for.
-	fn borrows_named(ref self, world: ref EmitWorld, name: ref String) -> bool {
+	fn borrows_named(ref self, world: ref EmitWorld, name: String) -> bool {
 		if self.tethered.contains(name) || self.borrowing.contains(name) {
 			return true
 		}
@@ -145,7 +145,7 @@ impl EmitState {
 
 	/// The lifetime arguments a mention of `name` writes: `lifetime` once per
 	/// view field (ADR-views-v5 D8), or once for a struct with one.
-	fn lifetime_args(ref self, name: ref String, lifetime: ref String) -> String {
+	fn lifetime_args(ref self, name: String, lifetime: String) -> String {
 		let slots = self.view_slots.get(name) ?? return lifetime.clone()
 		let mut parts: Vec[String] = []
 		let mut at = 0
@@ -216,7 +216,7 @@ impl EmitState {
 	/// D40): its own set and what each handle's task fails with where it
 	/// runs, where that holds more than its own; empty where it holds
 	/// nothing more, or a member no name says, or one with a view.
-	fn group_widened(ref self, world: ref EmitWorld, key: ref String) -> Vec[String] {
+	fn group_widened(ref self, world: ref EmitWorld, key: String) -> Vec[String] {
 		let tasks = self.facts.task_sets.get(key) ?? return []
 		let contract = self.own_contracts.functions.get(key) ?? return []
 		let mut all: collections::BTreeSet[String] = collections::BTreeSet()
@@ -267,9 +267,9 @@ impl EmitState {
 	fn task_holds_failure(
 		ref self,
 		world: ref EmitWorld,
-		key: ref String,
+		key: String,
 		started: i64,
-		channel: ref String,
+		channel: String,
 	) -> bool {
 		if !self.facts.held_tasks.contains(started) {
 			return false
@@ -299,8 +299,8 @@ impl EmitState {
 	fn task_holds_a_timeout(
 		ref self,
 		world: ref EmitWorld,
-		key: ref String,
-		channel: ref String,
+		key: String,
+		channel: String,
 	) -> bool {
 		if channel == "std::boxed::Box<dyn std::error::Error>" {
 			return true
@@ -310,7 +310,7 @@ impl EmitState {
 			|| self.group_widened(world, key).contains("task::TimedOut")
 	}
 
-	fn holds_a_detached_failure(ref self, key: ref String) -> bool {
+	fn holds_a_detached_failure(ref self, key: String) -> bool {
 		let tasks = self.facts.task_sets.get(key) ?? return false
 		for (started, _) in tasks {
 			if self.facts.held_tasks.contains(started) {
@@ -344,9 +344,9 @@ impl EmitState {
 	fn group_narrowing(
 		ref self,
 		world: ref EmitWorld,
-		key: ref String,
+		key: String,
 		widened: ref Vec[String],
-		channel: ref String,
+		channel: String,
 	) -> (String, String) {
 		let contract = self.own_contracts.functions.get(key) ?? return ("", "")
 		if contract.fails_with.is_empty() {
@@ -400,8 +400,8 @@ impl EmitState {
 	fn sum_member_held(
 		ref self,
 		world: ref EmitWorld,
-		member: ref String,
-		params: ref String,
+		member: String,
+		params: String,
 	) -> String {
 		let kind = self.name_of_error(world, member)
 		if self.borrows_named(world, member) {
@@ -415,8 +415,8 @@ impl EmitState {
 	fn sum_member_value(
 		ref self,
 		world: ref EmitWorld,
-		member: ref String,
-		value: ref String,
+		member: String,
+		value: String,
 	) -> String {
 		if self.name_of_error(world, member) == 0 {
 			return value.clone()
@@ -804,8 +804,8 @@ impl EmitState {
 		world: ref EmitWorld,
 		thrown: ref Vec[String],
 		elided: bool,
-		params: ref String,
-		static_params: ref String,
+		params: String,
+		static_params: String,
 		borrows: bool,
 	) -> String {
 		let sum = self.sums.get(thrown)
@@ -841,8 +841,8 @@ impl EmitState {
 	fn channel_params(
 		ref self,
 		elided: bool,
-		params: ref String,
-		static_params: ref String,
+		params: String,
+		static_params: String,
 		borrows: bool,
 	) -> String {
 		if elided && !borrows {
@@ -912,10 +912,10 @@ impl EmitState {
 	fn error_channel(
 		ref self,
 		world: ref EmitWorld,
-		key: ref String,
+		key: String,
 		elided: bool,
-		params: ref String,
-		static_params: ref String,
+		params: String,
+		static_params: String,
 		borrows: bool,
 	) -> String {
 		let contract = self.own_contracts.functions.get(key)

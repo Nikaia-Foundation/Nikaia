@@ -183,7 +183,7 @@ fn written_path(
 /// declares, and not a function of this package.
 fn names_a_variant(
 	names: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 	own: ref Ledger,
 	library: ref Ledger,
 	items: ref Vec[Spanned[Item]],
@@ -201,8 +201,8 @@ fn names_a_variant(
 	}
 	for item in items {
 		let symbol = match item.node {
-			Item::Enum { name, .. } => name.clone(),
-			Item::Struct { name, .. } => name.clone(),
+			Item::Enum { name, .. } => name,
+			Item::Struct { name, .. } => name,
 			else => continue,
 		}
 		if names.resolve(symbol) == declared {

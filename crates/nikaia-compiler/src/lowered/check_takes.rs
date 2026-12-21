@@ -242,12 +242,12 @@ impl CheckState {
         let mut best: i64 = -1;
         let mut at: i64 = 0;
         while at < self.reads_on_paths.len() as i64 {
-            let read = (*unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) }).clone();
+            let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) };
             let mut before_the_end = true;
             if taken.until.is_some() { before_the_end = read.at < nikaia_std::index::or(taken.until, || 0); }
             if a_path_overlaps(&read.path, &taken.path) && read.binding == taken.binding && !choices_apart(&taken.choices, &read.choices) && before_the_end && (read.at >= taken.at || read.at == taken.from && read.seq > taken.seq) {
                 if best < 0 { best = at; } else {
-                    let held = (*unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }).clone();
+                    let held = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) };
                     if read.at < held.at || read.at == held.at && read.seq < held.seq { best = at; }
                 }
             }
@@ -442,7 +442,7 @@ impl CheckState {
     pub(crate) fn a_turn_follows(&self, ending: i64, taking: &CheckHeldTaking) -> bool {
         let mut at = taking.from;
         while at < self.ways_out.len() as i64 {
-            let way = (*(&self.ways_out[nikaia_std::index::at(at)])).clone();
+            let way = (&self.ways_out[nikaia_std::index::at(at)]);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if choices_apart(&taking.choices, &way.choices) { continue; }
             if way.how == "continue" && way.in_loop == ending { return true; }
@@ -781,8 +781,8 @@ impl CheckState {
     #[inline(always)]
     pub(crate) fn a_part_is_missing(&self, outs: &[CheckPartOut], ways: &[CheckWayOut], report: &CheckMissing) -> CheckFinding {
         ();
-        let out = (*(&outs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&report.parts, (0) as usize) })])).clone();
-        let taken = (*(&self.handed[nikaia_std::index::at(out.handed)])).clone();
+        let out = (&outs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&report.parts, (0) as usize) })]);
+        let taken = (&self.handed[nikaia_std::index::at(out.handed)]);
         let subject = nikaia_std::block::Text::from(out.subject.to_string());
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         names.reserve_in(report.parts.iter().size_hint().0, nikaia_std::block::place::Block); for index in report.parts.iter() {
@@ -802,12 +802,12 @@ impl CheckState {
         let some = report.way >= 0;
         let mut how: String = String::from("");
         let mut word: String = String::from("");
-        let mut at_the_way = from.clone();
+        let mut at_the_way = from;
         if some {
-            let way = (*(&ways[nikaia_std::index::at(report.way)])).clone();
+            let way = (&ways[nikaia_std::index::at(report.way)]);
             how = nikaia_std::block::Text::from(way.how.to_string());
             word = nikaia_std::block::Text::from(way.word.to_string());
-            at_the_way = way.span.clone();
+            at_the_way = way.span;
         }
         let fails = some && how == "fails";
         let a_view = out.frame >= 0;
@@ -818,21 +818,21 @@ impl CheckState {
             left = "its block";
         }
         let mut message: String = format!("{} is left without {}: it was taken out and never given back.", named, part);
-        let mut span = from.clone();
-        let mut label = CheckLabel { span: from.clone(), word: nikaia_std::block::Text::from(out.part.to_string()), text: String::from("taken out here and not given back"), main: true };
+        let mut span = from;
+        let mut label = CheckLabel { span: from, word: nikaia_std::block::Text::from(out.part.to_string()), text: String::from("taken out here and not given back"), main: true };
         if fails {
             message = format!("`{}` can fail, and {} is out of {} at that point.", word, part, named);
             if a_view { message = format!("`{}` can fail, and {} is out of `{}`, {}, at that point.", word, part, subject, out.view); }
-            span = at_the_way.clone();
-            label = CheckLabel { span: at_the_way.clone(), word: nikaia_std::block::Text::from(word.to_string()), text: String::from("can fail while the part is out"), main: true };
+            span = at_the_way;
+            label = CheckLabel { span: at_the_way, word, text: String::from("can fail while the part is out"), main: true };
         } else if some {
             message = format!("This `{}` leaves {} without {}.", how, named, part);
             if a_view { message = format!("This `{}` leaves `{}`, {}, without {}.", how, subject, out.view, part); }
-            span = at_the_way.clone();
-            label = CheckLabel { span: at_the_way.clone(), word: nikaia_std::block::Text::from(how.to_string()), text: format!("leaves {} with the part still out", left), main: true };
+            span = at_the_way;
+            label = CheckLabel { span: at_the_way, word: how, text: format!("leaves {} with the part still out", left), main: true };
         }
         let mut labels: Vec<CheckLabel> = vec![label];
-        if some { labels.push(CheckLabel { span: from.clone(), word: nikaia_std::block::Text::from(out.part.to_string()), text: format!("taken out of `{}` here", subject), main: false }); }
+        if some { labels.push(CheckLabel { span: from, word: nikaia_std::block::Text::from(out.part.to_string()), text: format!("taken out of `{}` here", subject), main: false }); }
         let mut kept: String = format!("`{}` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", subject, out.part, taken.to);
         let of_self = !a_view && subject == "self";
         if of_self { kept = format!("The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `{}` was {}, and nothing has put it back.", out.part, taken.to); }
@@ -882,7 +882,7 @@ pub(crate) fn by_position(ahead: &[(i64, i64, i64)]) -> Vec<(i64, i64, i64)> {
         let item = *item;
         let mut spot = out.len() as i64;
         while spot > 0 && (unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.0 > item.0 || unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.0 == item.0 && unsafe { nikaia_std::proven::read(&out, (nikaia_std::proven::sub::<i64>(spot, 1)) as usize) }.1 > item.1) { spot = unsafe { nikaia_std::proven::sub::<i64>(spot, 1) }; }
-        out.insert(nikaia_std::count::of(spot), item.clone());
+        out.insert(nikaia_std::count::of(spot), item);
     }
     out
 }
@@ -1503,6 +1503,7 @@ pub struct CheckLastWalk {
     pub node: i64,
     pub made: bool,
     pub viewed: bool,
+    pub viewers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1534,7 +1535,8 @@ pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, b
                         None => { },
                         Some(ref last) => { if !last.read {
                             let mut marked = last.clone();
-                            marked.viewed = a_list_viewed_after(words, body, at, words.resolve(word));
+                            marked.viewers = a_list_viewed_after(words, body, at, words.resolve(word));
+                            marked.viewed = !marked.viewers.is_empty();
                             out.insert(at, marked);
                         } },
                     }
@@ -1547,25 +1549,29 @@ pub(crate) fn check_last_walks_viewed(words: &winnow_grammar::InternerContext, b
     }
 }
 
-pub(crate) fn a_list_viewed_after(words: &winnow_grammar::InternerContext, body: &Block, at: i64, list: &str) -> bool {
+#[inline(always)]
+pub(crate) fn a_list_viewed_after(words: &winnow_grammar::InternerContext, body: &Block, at: i64, list: &str) -> Vec<String> {
     let mut filled: collections::BTreeSet<String> = collections::BTreeSet::new();
-    nikaia_std::index::or(a_list_viewed_in(words, body, at, list, &mut filled), || false)
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    a_list_viewed_in(words, body, at, list, &mut filled, &mut read);
+    let mut out: Vec<String> = vec![];
+    out.reserve(read.iter().size_hint().0); for name in read.iter() { out.push(nikaia_std::block::Text::from(name.to_string())); }
+    out
 }
 
-pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, filled: &mut collections::BTreeSet<String>) -> Option<bool> {
+pub(crate) fn a_list_viewed_in(words: &winnow_grammar::InternerContext, block: &Block, at: i64, list: &str, filled: &mut collections::BTreeSet<String>, read: &mut collections::BTreeSet<String>) -> bool {
     let mut found = false;
     for stmt in block.stmts.iter() {
         if found {
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(&stmt.node, words, &mut named);
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { filled.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return Some(true); }
+            for name in named.iter() { if filled.contains(nikaia_std::index::as_text(&name)) { read.insert(nikaia_std::block::Text::from(name.to_string())); } }
         } else if (stmt.span.start as i64) <= at && at < stmt.span.end as i64 {
             found = true;
-            if (stmt.span.start as i64) != at { for inner in check_visit_stmt_blocks(&stmt.node) { if nikaia_std::index::or(a_list_viewed_in(words, inner, at, list, filled), || false) { return Some(true); } } }
+            if (stmt.span.start as i64) != at { for inner in check_visit_stmt_blocks(&stmt.node) { a_list_viewed_in(words, inner, at, list, filled, read); } }
         } else { a_list_filled_by(words, &stmt.node, list, filled); }
     }
-    if found { return Some(false); }
-    None
+    found
 }
 
 #[inline(always)]
@@ -1614,7 +1620,7 @@ pub(crate) fn a_list_only_pushed_to(words: &winnow_grammar::InternerContext, stm
     pushed > 0 && mentions == pushed
 }
 
-pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false } }
+pub(crate) fn check_last_walk_unread(bound: &str) -> CheckLastWalk { CheckLastWalk { bound: nikaia_std::block::Text::from(bound.to_string()), read: false, round: false, at: Span { start: 0, end: 0 }, node: -1, made: false, viewed: false, viewers: vec![] } }
 
 pub(crate) fn check_last_walks_block(words: &winnow_grammar::InternerContext, block: &Block, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     let mut open: Vec<CheckWalkOpen> = vec![];
@@ -1639,7 +1645,7 @@ pub(crate) fn check_last_walks_read_after(words: &winnow_grammar::InternerContex
         if (at as i64) >= from {
             let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_statement(&stmt.node, words, &mut named);
-            if named.contains(nikaia_std::index::as_text(&name)) { return Some(CheckLastWalk { bound: String::from(""), read: true, round: false, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false }); }
+            if named.contains(nikaia_std::index::as_text(&name)) { return Some(CheckLastWalk { bound: String::from(""), read: true, round: false, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] }); }
         }
     } } } }
     None
@@ -1723,7 +1729,7 @@ pub(crate) fn check_last_walks_stmt(words: &winnow_grammar::InternerContext, stm
     }
 }
 
-pub(crate) fn check_last_walks_round(words: &winnow_grammar::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false } }
+pub(crate) fn check_last_walks_round(words: &winnow_grammar::InternerContext, stmt: &Spanned<Stmt>, name: &str) -> CheckLastWalk { CheckLastWalk { bound: String::from(""), read: true, round: true, at: stmt.span.clone(), node: check_last_walks_node(words, &stmt.node, name), made: false, viewed: false, viewers: vec![] } }
 
 pub(crate) fn check_last_walks_expr(words: &winnow_grammar::InternerContext, value: &Expr, out: &mut collections::BTreeMap<i64, CheckLastWalk>) -> Vec<CheckWalkOpen> {
     match value {

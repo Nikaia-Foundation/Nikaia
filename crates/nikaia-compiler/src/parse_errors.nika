@@ -82,7 +82,7 @@ pub comptime RESERVED_WORDS: Array[ref String, 38] = [
 
 // What a missing value is said as after this token, or nothing where the token
 // is none an operand follows.
-fn missing_value_message(prev: ref String) -> String {
+fn missing_value_message(prev: String) -> String {
 	if prev == "=" {
 		return "`=` has nothing after it."
 	}
@@ -104,7 +104,7 @@ fn missing_value_message(prev: ref String) -> String {
 	return ""
 }
 
-fn reading_at(at: i64, word: ref String, message: ref String, help: ref String) -> ParseReading {
+fn reading_at(at: i64, word: String, message: String, help: String) -> ParseReading {
 	return ParseReading {
 		at: at,
 		word: word.clone(),
@@ -114,7 +114,7 @@ fn reading_at(at: i64, word: ref String, message: ref String, help: ref String) 
 	}
 }
 
-fn lists(what: ref Vec[String], one: ref String) -> bool {
+fn lists(what: ref Vec[String], one: String) -> bool {
 	for e in what {
 		if e == one {
 			return true
@@ -171,7 +171,7 @@ fn trimmed_len(c: ref Array[scalar], to: i64) -> i64 {
 }
 
 // Whether the parse of `input` gets past the character `past`.
-fn parses_further(input: ref String, past: i64, stops_at: fn(ref String) -> i64 sync) -> bool {
+fn parses_further(input: String, past: i64, stops_at: fn(ref String) -> i64 sync) -> bool {
 	let stop = stops_at(input)
 	return stop < 0 || stop > past
 }
@@ -506,7 +506,7 @@ fn alternatives_grouped(c: ref Array[scalar], at: i64) -> String? {
 fn a_top_level_let(
 	c: ref Array[scalar],
 	at: i64,
-	before: ref String,
+	before: String,
 	stops_at: fn(ref String) -> i64 sync,
 ) -> String? {
 	if !last_line_to(c, at).trim().is_empty() || unclosed_bracket(before) >= 0 {
@@ -535,7 +535,7 @@ fn a_top_level_let(
 // mistake, and the note would explain the wrong one.
 fn reserved_word_note(
 	has_found: bool,
-	found: ref String,
+	found: String,
 	c: ref Array[scalar],
 	at: i64,
 	stops_at: fn(ref String) -> i64 sync,
@@ -592,7 +592,7 @@ fn word_after(c: ref Array[scalar], from: i64) -> String {
 }
 
 // A word that begins a declaration `pub` can stand in front of.
-fn a_declaration_word(word: ref String) -> bool {
+fn a_declaration_word(word: String) -> bool {
 	for each in ["rule", "entry", "grammar", "fn", "struct", "enum", "trait", "comptime", "extern", "sync", "async", "use", "dsl", "test", "impl"] {
 		if each == word {
 			return true
@@ -699,7 +699,7 @@ fn if_empty(first: ref Vec[String], second: ref Vec[String]) -> Vec[String] {
 /// from what the parser expected and what it found.
 fn a_parse_error(
 	error: ref Failure,
-	source: ref String,
+	source: String,
 	stops_at: fn(ref String) -> i64 sync,
 ) -> ParseReading {
 	let c: Vec[scalar] = source.scalars.collect()
@@ -768,7 +768,7 @@ fn a_parse_error(
 /// parse that has already failed with `*/` missing. Nothing where the counts
 /// come out even, which is a `*/` the grammar wanted for some other reason
 /// and whose own message is the better one.
-fn unclosed_block_comment(error: ref Failure, source: ref String) -> ParseReading? {
+fn unclosed_block_comment(error: ref Failure, source: String) -> ParseReading? {
 	if !lists(error.expected, "`*/`") {
 		return null
 	}

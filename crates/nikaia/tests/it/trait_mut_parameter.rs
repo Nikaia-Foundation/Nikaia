@@ -3,9 +3,9 @@
 //! D3), so the two agree and a call changes the caller's value.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -47,12 +47,16 @@ fn a_mut_parameter_of_a_trait_method_is_a_mutable_borrow_in_both() {
     let parsed = parse_to_ast(SOURCE).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    let found =
-        nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-            .findings
-            .into_iter()
-            .filter(|f| f.code != "NK1261")
-            .collect::<Vec<_>>();
+    let found = nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.code != "NK1261")
+    .collect::<Vec<_>>();
     assert!(found.is_empty(), "{found:#?}");
     let rust = emit_program(&parsed, Build::default())
         .expect("the source lowers")

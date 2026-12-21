@@ -969,14 +969,14 @@ pub(crate) fn emit_item_copied_all(gathered: &[EmitCopied]) -> String {
     while changed {
         changed = false;
         for one in gathered.iter() {
-            if copyable.contains(nikaia_std::index::as_text(&one.name)) && emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, if one.public { "pub " } else { "" }, &copyable) == "" {
+            if copyable.contains(nikaia_std::index::as_text(&one.name)) && emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, &if one.public { "pub " } else { "" }, &copyable) == "" {
                 copyable.remove(nikaia_std::index::as_text(&one.name));
                 changed = true;
             }
         }
     }
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push_in(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, if one.public { "pub " } else { "" }, &copyable), nikaia_std::block::place::Block); } }
+    for one in gathered.iter() { if copyable.contains(nikaia_std::index::as_text(&one.name)) { out.push_in(emit_item_copied(&nikaia_std::block::Text::from(one.name.to_string()), one.lifetimes, &one.fields, &if one.public { "pub " } else { "" }, &copyable), nikaia_std::block::place::Block); } }
     nikaia_std::block::Text::from(out.join("\n"))
 }
 

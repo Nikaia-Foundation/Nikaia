@@ -48,7 +48,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		inner: ref Ty,
 		base: ref Expr,
-		field: ref String,
+		field: String,
 		expr: ref Expr,
 		span: ref Span,
 	) -> Ty sync {
@@ -150,7 +150,7 @@ impl CheckState {
 		world: ref CheckWorld,
 		on: ref Ty,
 		receiver: ref Expr,
-		member: ref String,
+		member: String,
 		method: bool,
 		reach: ref Expr,
 		span: ref Span,
@@ -332,7 +332,7 @@ fn check_fields_holds_text(world: ref CheckWorld, ty: ref Ty, open: Vec[String])
 	}
 	let fields = world.fields_by_base[base] ?? return false
 	let mut deeper = open.clone()
-	deeper.push(base.clone())
+	deeper.push(base)
 	for field in fields {
 		if check_fields_holds_text(world, field, deeper) {
 			return true
@@ -341,7 +341,7 @@ fn check_fields_holds_text(world: ref CheckWorld, ty: ref Ty, open: Vec[String])
 	return false
 }
 
-fn check_fields_holds(frame: ref Vec[CheckLocal], name: ref String) -> bool sync {
+fn check_fields_holds(frame: ref Vec[CheckLocal], name: String) -> bool sync {
 	for local in frame {
 		if local.name == name {
 			return true
@@ -351,7 +351,7 @@ fn check_fields_holds(frame: ref Vec[CheckLocal], name: ref String) -> bool sync
 }
 
 /// A map type's name, by its last segment.
-fn a_map_name(name: ref String) -> bool sync {
+fn a_map_name(name: String) -> bool sync {
 	let base = type_last_segment(name)
 	return base == "HashMap" || base == "BTreeMap" || base == "Map"
 }
@@ -396,7 +396,7 @@ impl CheckState {
 	/// **A name that is a `mut` parameter of the function walked** (ADR-views-v5
 	/// D3), while its innermost binding is the parameter's own (#1023): the
 	/// caller's value, changed in place.
-	fn a_mut_parameter(ref self, world: ref CheckWorld, name: ref String) -> bool sync {
+	fn a_mut_parameter(ref self, world: ref CheckWorld, name: String) -> bool sync {
 		let key = self.current ?? return false
 		let contract = world.own.functions[key]?.clone() ?? return false
 		let signature = contract.signature?.clone() ?? return false
@@ -471,7 +471,7 @@ impl CheckState {
 
 	/// **A `comptime` binding used where a type is asked**: the use is written
 	/// with the type's suffix (`3u8`), by the node (ADR-287). `ty` is the suffix.
-	fn comptimes_asked(ref mut self, world: ref CheckWorld, expr: ref Expr, ty: ref String) sync {
+	fn comptimes_asked(ref mut self, world: ref CheckWorld, expr: ref Expr, ty: String) sync {
 		match expr {
 			Expr::Variable(name, _) => {
 				let local = self.binding(world.words.resolve(name)) ?? return
@@ -516,8 +516,8 @@ impl CheckState {
 	fn a_field_holds_code(
 		ref self,
 		world: ref CheckWorld,
-		owner: ref String,
-		field: ref String,
+		owner: String,
+		field: String,
 	) -> bool sync {
 		let fields = self.fields_seen(world, owner)
 		for each in fields {
@@ -531,7 +531,7 @@ impl CheckState {
 	/// The declared fields of a type by the name a value's type carries: the
 	/// program's own, another file's by the exact qualified name, or `std`'s by
 	/// the last segment (ADR-grammar-lowering-v1 D2). Empty where there are none.
-	fn fields_seen(ref self, world: ref CheckWorld, name: ref String) -> Vec[FieldContract] sync {
+	fn fields_seen(ref self, world: ref CheckWorld, name: String) -> Vec[FieldContract] sync {
 		if self.structs.contains_key(name) {
 			return self.structs[name]?.clone() ?? []
 		}

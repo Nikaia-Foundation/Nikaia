@@ -57,7 +57,7 @@ impl Position {
 	}
 
 	/// What the error says, and what it suggests instead.
-	pub fn why(ref self) -> ref String sync {
+	pub fn why(ref self) -> String sync {
 		return match self {
 			Position::Url => "a URL needs percent-encoding and a scheme check, not HTML escaping: `javascript:` survives every one of the five characters"
 			Position::UnquotedAttribute => "an unquoted attribute value ends at the first blank, so a space in the value starts a new attribute - quote it and the hole is legal"
@@ -69,7 +69,7 @@ impl Position {
 	}
 
 	/// The position, as a sentence says it.
-	pub fn name(ref self) -> ref String sync {
+	pub fn name(ref self) -> String sync {
 		return match self {
 			Position::Text => "a text node"
 			Position::QuotedAttribute => "a quoted attribute value"
@@ -127,7 +127,7 @@ pub fn literal_length(segments: ref Array[Segment]) -> i64 sync {
 /// The scan is a small HTML state machine over the *literal* text only: a hole
 /// contributes nothing to it, because what a hole expands to is escaped and
 /// therefore cannot open a tag, close a string, or start a comment.
-pub fn split(body: ref String) -> Vec[Segment] throws {
+pub fn split(body: String) -> Vec[Segment] throws {
 	let mut splitter = Splitter {
 		c: body.scalars.collect(),
 		at: 0,
@@ -165,7 +165,7 @@ pub fn illegal(segments: ref Array[Segment]) -> Vec[(String, Position)] sync {
 }
 
 /// The message for one of them.
-pub fn illegal_message(expr: ref String, at: Position) -> String sync {
+pub fn illegal_message(expr: String, at: Position) -> String sync {
 	let name = at.name()
 	let why = at.why()
 	return f"`{{{expr}}}` is in {name}, which this template cannot escape for\n     = {why}\n     = every hole is escaped, every time, and a position where that is not enough is an error rather than a promise that quietly does not hold (ADR-017 D1, D3)"
@@ -255,7 +255,7 @@ impl Splitter {
 	}
 
 	// Whether the body goes on with these characters from here.
-	fn here(ref self, word: ref String) -> bool sync {
+	fn here(ref self, word: String) -> bool sync {
 		let mut k = self.at
 		for w in word.scalars {
 			if k >= self.c.len() || self.c[k] != w {
@@ -340,13 +340,13 @@ impl Scan {
 	}
 
 	// Whether the last characters read are these.
-	fn ended_with(ref self, word: ref String) -> bool sync {
+	fn ended_with(ref self, word: String) -> bool sync {
 		let tail: String = self.tail.iter().collect()
 		return tail.ends_with(word)
 	}
 
 	// Whether these characters are among the last ones read.
-	fn saw(ref self, word: ref String) -> bool sync {
+	fn saw(ref self, word: String) -> bool sync {
 		let tail: String = self.tail.iter().collect()
 		return tail.contains(word)
 	}
@@ -449,7 +449,7 @@ impl Scan {
 
 // A hole inside quotes: a URL where the attribute takes one, and otherwise an
 // attribute value, which escaping makes safe.
-fn quoted(attribute: ref String) -> Position sync {
+fn quoted(attribute: String) -> Position sync {
 	return match attribute {
 		"href" => Position::Url
 		"src" => Position::Url

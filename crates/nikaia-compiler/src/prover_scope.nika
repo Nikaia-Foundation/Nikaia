@@ -196,14 +196,14 @@ impl ProverScope {
 
 	/// **`name` reads the parameter `from`** where it is one (#2354),
 	/// bound after `rebind`.
-	fn carry(ref mut self, name: ref String, from: ref String?) {
+	fn carry(ref mut self, name: String, from: String?) {
 		let parameter = from ?? return
 		self.carried.insert(name.clone())
 		self.carried_from.insert(name.clone(), parameter.clone())
 	}
 
 	/// `name` is bound again: nothing known about the old binding holds.
-	fn rebind(ref mut self, arena: ref logic::TermArena, name: ref String) {
+	fn rebind(ref mut self, arena: ref logic::TermArena, name: String) {
 		self.rebind_keeping(arena, name, false)
 	}
 
@@ -212,7 +212,7 @@ impl ProverScope {
 	/// by a name per assignment, made a chain of assignments quadratic.
 	/// Nothing else here reads `ints` but the parts gathered first, and
 	/// what a part found again drops is dropped already.
-	fn rebind_keeping(ref mut self, arena: ref logic::TermArena, name: ref String, keep_ints: bool) {
+	fn rebind_keeping(ref mut self, arena: ref logic::TermArena, name: String, keep_ints: bool) {
 		// **The paths of fields from it go with it** (ADR-prover-walk-v1 D3).
 		let under = f"{name}."
 		// **And its elements, and the elements it indexes** (ADR-prover-walk-v1 D5).
@@ -345,8 +345,8 @@ impl ProverScope {
 	pub fn renamed(
 		ref mut self,
 		mut arena: logic::TermArena,
-		name: ref String,
-		earlier: ref String,
+		name: String,
+		earlier: String,
 	) {
 		self.bits.remove(name)
 		let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
@@ -459,7 +459,7 @@ impl ProverScope {
 	/// `name` is a list or text that does not change, so `name.len()` is a
 	/// variable of the proof: a length is never negative, and a literal's is
 	/// known.
-	fn has_length(ref mut self, mut arena: logic::TermArena, name: ref String, known: i64?) {
+	fn has_length(ref mut self, mut arena: logic::TermArena, name: String, known: i64?) {
 		let length = length_of(name)
 		self.ints.insert(length.clone())
 		let len = arena.var(length)
@@ -475,7 +475,7 @@ impl ProverScope {
 	}
 
 	/// `name` is a whole number that is never negative.
-	fn not_negative(ref mut self, mut arena: logic::TermArena, name: ref String) {
+	fn not_negative(ref mut self, mut arena: logic::TermArena, name: String) {
 		let n = arena.var(name)
 		let zero = arena.int(0)
 		self.facts.push(arena.ge(n, zero))
@@ -570,7 +570,7 @@ impl ProverScope {
 		ref self,
 		mut arena: logic::TermArena,
 		claim: i64,
-		returned: ref String,
+		returned: String,
 		params: ref collections::BTreeSet[String],
 	) -> i64? {
 		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
@@ -646,7 +646,7 @@ impl ProverScope {
 	fn bounded_bits(
 		ref mut self,
 		mut arena: logic::TermArena,
-		name: ref String,
+		name: String,
 		bits: ref ProverBits,
 	) {
 		self.ints.insert(name.clone())
@@ -685,8 +685,8 @@ impl ProverScope {
 fn mentions_any(
 	arena: ref logic::TermArena,
 	facts: ref Vec[i64],
-	name: ref String,
-	length: ref String,
+	name: String,
+	length: String,
 ) -> bool {
 	for fact in facts {
 		if arena.mentions(fact, name) || arena.mentions(fact, length) {
@@ -697,14 +697,14 @@ fn mentions_any(
 }
 
 /// The variable `name.len()` stands for.
-pub fn length_of(name: ref String) -> String {
+pub fn length_of(name: String) -> String {
 	return f"{name}.len()"
 }
 
 /// **The variable that says whether the optional `name` is `null`**
 /// (#3870): `1` where it is, `0` where it holds a value. A name under
 /// `name`, so binding `name` again drops it with the paths of its fields.
-pub fn null_of(name: ref String) -> String {
+pub fn null_of(name: String) -> String {
 	return f"{name}.null"
 }
 

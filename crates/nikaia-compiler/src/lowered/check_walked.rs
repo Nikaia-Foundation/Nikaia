@@ -6,7 +6,7 @@
 pub(crate) fn check_walked_unknown_last(state: &mut CheckState) {
     let mut other_error = false;
     let mut untold = false;
-    for f in state.findings.copy_owned() {
+    for f in state.findings.iter() {
         match f.severity {
             CheckSeverity::Error => { if f.code == "NK1245" { untold = true; } else if f.code != "NK1342" && f.code != "NK1308" { other_error = true; } },
             _ => { },
@@ -122,12 +122,12 @@ pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &
 // this was written - see `contracts::sync`.
 #[inline(never)]
 pub(crate) fn check_walked_unsigned_slots(state: &mut CheckState, proven: &mut impl FnMut(&CheckFacts, &collections::BTreeSet<i64>) -> collections::BTreeSet<i64>) {
-    let mut slots: Vec<CheckUnsignedSlot> = vec![];
-    for (_, held) in state.flow.unsigned_slots.copy_owned() { slots.reserve(held.iter().size_hint().0); for slot in held.iter() { slots.push(slot.clone()); } }
+    let mut slots: Vec<CheckUnsignedSlot> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (_, held) in state.flow.unsigned_slots.iter() { slots.reserve_in(held.iter().size_hint().0, nikaia_std::block::place::Block); for slot in held.iter() { slots.push_in(slot.clone(), nikaia_std::block::place::Block); } }
     state.flow.unsigned_slots.clear();
     if slots.is_empty() { return; }
     let mut nodes: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for slot in slots.copy_owned() { nodes.insert(slot.node); }
+    for slot in slots.iter() { nodes.insert(slot.node); }
     let held = proven(&state.facts, &nodes);
     for slot in slots.iter() { if !held.contains(&slot.node) { state.findings.push(check_unsigned_slot_refused(slot)); } }
 }
@@ -276,7 +276,7 @@ pub(crate) fn check_walked_proved(state: &mut CheckState, entries: collections::
     state.facts.published = published;
     for (key, written) in std_claims.iter() {
         let key = *key;
-        state.facts.claims.insert(key.clone(), FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false, before_call: false });
+        state.facts.claims.insert(key, FactClaim { held: None, written: nikaia_std::block::Text::from(written.to_string()), left: None, right: None, assumed: false, before_call: false });
     }
     for (key, how) in held.iter() {
         let key = *key;

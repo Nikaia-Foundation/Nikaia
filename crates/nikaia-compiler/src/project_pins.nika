@@ -32,7 +32,7 @@ pub fn project_pins_cargo_lock(crates: ref Vec[ProjectPinsCrate]) -> String {
 }
 
 /// Each crate as a `[[name]]` table, a blank line between two.
-fn project_pins_tables(name: ref String, crates: ref Vec[ProjectPinsCrate]) -> String {
+fn project_pins_tables(name: String, crates: ref Vec[ProjectPinsCrate]) -> String {
 	let mut out = ""
 	for c in crates {
 		if !out.is_empty() {

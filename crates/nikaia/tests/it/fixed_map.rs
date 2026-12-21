@@ -14,14 +14,14 @@
 //! that look a key up run the program, and they are
 //! `tests/build-time/src/fixed_map.nika`; this file keeps the shape of the table
 //! in the generated file, the refusals, and the two hashes side by side.
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit;
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit;
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -37,7 +37,7 @@ fn lower(source: &str) -> String {
         .rust
 }
 
-/// Three keys: under [`nikaia::fixed::HASHED_FROM`], so the walked shape.
+/// Three keys: under [`nikaia::testing::fixed::HASHED_FROM`], so the walked shape.
 const SMALL: &str = "comptime ROUTES: Fixed[ref String, i64] = [(\"get\", 1), (\"post\", 2), (\"put\", 3)]\n\
      \n\
      fn main() throws {\n\
@@ -48,7 +48,7 @@ const SMALL: &str = "comptime ROUTES: Fixed[ref String, i64] = [(\"get\", 1), (\
      \x20   println(f\"{ROUTES.len()}\")\n\
      }";
 
-/// Fourteen keys: from [`nikaia::fixed::HASHED_FROM`] up, so the hashed shape.
+/// Fourteen keys: from [`nikaia::testing::fixed::HASHED_FROM`] up, so the hashed shape.
 const LARGE: &str = "comptime WORDS: Fixed[ref String, i64] = [\n\
      \x20   (\"alpha\", 1), (\"bravo\", 2), (\"charlie\", 3), (\"delta\", 4),\n\
      \x20   (\"echo\", 5), (\"foxtrot\", 6), (\"golf\", 7), (\"hotel\", 8),\n\
@@ -146,7 +146,7 @@ fn a_key_that_is_not_text_is_refused_once() {
 /// this line is what makes that deliberate.
 #[test]
 fn the_threshold_is_twelve() {
-    assert_eq!(nikaia::fixed::HASHED_FROM, 12);
+    assert_eq!(nikaia::testing::fixed::HASHED_FROM, 12);
 }
 
 /// **A table may hold a `struct`, as a view of one**

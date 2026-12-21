@@ -37,7 +37,7 @@ struct PrintThrowsFn {
 	says_throws: bool,
 }
 
-fn print_throws_is_print(word: ref String) -> bool sync {
+fn print_throws_is_print(word: String) -> bool sync {
 	return word == "println" || word == "print" || word == "eprintln" || word == "eprint"
 }
 
@@ -66,7 +66,7 @@ fn print_throws_blocks(tokens: ref Vec[MigrateToken]) -> Vec[(i64, i64)] sync {
 }
 
 // Whether a word ends a signature that has no body: the next item starts.
-fn print_throws_item_word(word: ref String) -> bool sync {
+fn print_throws_item_word(word: String) -> bool sync {
 	return word == "fn"
 		|| word == "pub"
 		|| word == "let"
@@ -379,7 +379,7 @@ fn print_throws_failing(
 	return failing
 }
 
-fn print_throws_tokens(source: ref String) -> Vec[MigrateToken] sync {
+fn print_throws_tokens(source: String) -> Vec[MigrateToken] sync {
 	let mut lexer = MigrateLexer { c: source.scalars.collect(), at: 0, tokens: [] }
 	lexer.run()
 	return lexer.tokens

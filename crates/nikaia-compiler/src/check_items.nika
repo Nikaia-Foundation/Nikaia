@@ -9,7 +9,7 @@
 use std::collections
 
 /// The last `::` segment of a name.
-fn item_last_segment(written: ref String) -> String {
+fn item_last_segment(written: String) -> String {
 	let mut last: String = ""
 	for part in written.split("::") {
 		last = part.clone()
@@ -29,7 +29,7 @@ fn item_type_name(view: ref ParsedView, item: ref Item) -> String {
 }
 
 /// Whether the file declares a struct, an enum, a grammar or a trait called `name`.
-fn declares_a_type(view: ref ParsedView, name: ref String) -> bool {
+fn declares_a_type(view: ref ParsedView, name: String) -> bool {
 	if name == "" {
 		return false
 	}
@@ -69,7 +69,7 @@ fn declared_with_no_arithmetic(view: ref ParsedView, ty: ref Ty) -> String? {
 /// the operation. Where both sides are the one type, the first decides.
 fn library_type_without(
 	library: ref Ledger,
-	op: ref String,
+	op: String,
 	ty: ref Ty,
 	other: ref Ty,
 	first: bool,
@@ -117,7 +117,7 @@ fn library_operand_named(ty: ref Ty) -> String {
 /// Whether `other` is the operand an `operators` entry names: that type, or
 /// a number whose width its use decides where the entry names a number.
 /// An unknown type is another check's.
-fn library_operand_fits(want: ref String, other: ref Ty) -> bool {
+fn library_operand_fits(want: String, other: ref Ty) -> bool {
 	if other.is_unknown() {
 		return true
 	}
@@ -128,7 +128,7 @@ fn library_operand_fits(want: ref String, other: ref Ty) -> bool {
 }
 
 /// Whether a function item called `own` takes text of both kinds at `at`.
-fn item_takes_either(view: ref ParsedView, node: ref Item, own: ref String, at: i64) -> bool {
+fn item_takes_either(view: ref ParsedView, node: ref Item, own: String, at: i64) -> bool {
 	return match node {
 		Item::Fn { name, args, .. } => item_fn_takes_either(view, name, args, own, at),
 		else => false,
@@ -139,7 +139,7 @@ fn item_fn_takes_either(
 	view: ref ParsedView,
 	name: winnow_grammar::Symbol?,
 	args: ref Vec[FnArg],
-	own: ref String,
+	own: String,
 	at: i64,
 ) -> bool {
 	let symbol = name ?? return false
@@ -154,7 +154,7 @@ fn item_fn_takes_either(
 
 /// Whether the parameter `at` of the function `key` (`Type::name` or `name`) is
 /// text both kinds of which flow into (ADR-text-representation-v2 D14).
-fn either_param(view: ref ParsedView, key: ref String, at: i64) -> bool {
+fn either_param(view: ref ParsedView, key: String, at: i64) -> bool {
 	let parts: Vec[ref String] = key.split("::").collect()
 	let own = parts[parts.len() - 1].clone()
 	let mut target: String = ""
@@ -190,8 +190,8 @@ fn item_impl_takes_either(
 	view: ref ParsedView,
 	t: ref Type,
 	methods: ref Vec[Spanned[Item]],
-	target: ref String,
-	own: ref String,
+	target: String,
+	own: String,
 	at: i64,
 ) -> bool {
 	if view.text(t.name) != target {
@@ -206,7 +206,7 @@ fn item_impl_takes_either(
 }
 
 /// Whether a struct's field is text both kinds of which flow into (ADR-text-representation-v2 D14).
-fn either_field(view: ref ParsedView, owner: ref String, field: ref String) -> bool {
+fn either_field(view: ref ParsedView, owner: String, field: String) -> bool {
 	let owner = item_last_segment(owner)
 	for item in view.items {
 		let found = match item.node {
@@ -224,7 +224,7 @@ fn either_field(view: ref ParsedView, owner: ref String, field: ref String) -> b
 fn item_has_either_field(
 	view: ref ParsedView,
 	fields: ref Vec[FieldDef],
-	field: ref String,
+	field: String,
 ) -> bool {
 	for f in fields {
 		if f.ty.either && view.text(f.name) == field {
@@ -235,7 +235,7 @@ fn item_has_either_field(
 }
 
 /// Whether a `use` brought a package called `name` into the file.
-fn imports_a_package(view: ref ParsedView, name: ref String) -> bool {
+fn imports_a_package(view: ref ParsedView, name: String) -> bool {
 	for item in view.items {
 		let found = match item.node {
 			Item::Import { path, alias } => item_import_is(view, path, alias, name),
@@ -252,7 +252,7 @@ fn item_import_is(
 	view: ref ParsedView,
 	path: ref Vec[winnow_grammar::Symbol],
 	alias: winnow_grammar::Symbol?,
-	name: ref String,
+	name: String,
 ) -> bool {
 	if alias != null {
 		return view.text(alias ?? return false) == name
@@ -264,7 +264,7 @@ fn item_import_is(
 }
 
 /// Whether the file's `use` lines name exactly the one package `head`.
-fn imports_exactly(view: ref ParsedView, head: ref String) -> bool {
+fn imports_exactly(view: ref ParsedView, head: String) -> bool {
 	for item in view.items {
 		let found = match item.node {
 			Item::Import { path, .. } => path.len() == 1 && view.text(path[0]) == head,
@@ -280,7 +280,7 @@ fn imports_exactly(view: ref ParsedView, head: ref String) -> bool {
 /// Whether the file's struct `owner` declares `field` a `String` that holds
 /// static text (ADR-text-representation-v2 D29): its type is the view below, and `String` in the
 /// program's words.
-fn a_field_of_static_text(view: ref ParsedView, owner: ref String, field: ref String) -> bool {
+fn a_field_of_static_text(view: ref ParsedView, owner: String, field: String) -> bool {
 	for item in view.items {
 		match item.node {
 			Item::Struct { name, fields, .. } => {
@@ -299,7 +299,7 @@ fn a_field_of_static_text(view: ref ParsedView, owner: ref String, field: ref St
 }
 
 /// Whether the file declares an `extern` struct or enum called `name`.
-fn an_extern_struct_named(view: ref ParsedView, name: ref String) -> bool {
+fn an_extern_struct_named(view: ref ParsedView, name: String) -> bool {
 	for item in view.items {
 		let found = match item.node {
 			Item::Struct { name: declared, is_extern, .. } => is_extern
@@ -316,7 +316,7 @@ fn an_extern_struct_named(view: ref ParsedView, name: ref String) -> bool {
 }
 
 /// Whether the file declares an enum called `name` that crosses to C.
-fn item_c_enum(view: ref ParsedView, node: ref Item, name: ref String) -> bool {
+fn item_c_enum(view: ref ParsedView, node: ref Item, name: String) -> bool {
 	return match node {
 		Item::Enum { name: declared, variants, is_extern, .. } => view.text(declared) == name
 			&& (is_extern || item_all_unit(variants)),
@@ -369,7 +369,7 @@ fn a_c_value(view: ref ParsedView, ty: ref Type) -> bool {
 }
 
 /// Whether the file or one beside it implements `Error` for the type `ty`.
-fn implements_error(here: ref ParsedView, beside: ref Vec[ParsedView], ty: ref String) -> bool {
+fn implements_error(here: ref ParsedView, beside: ref Vec[ParsedView], ty: String) -> bool {
 	if item_implements_error(here, ty) {
 		return true
 	}
@@ -381,7 +381,7 @@ fn implements_error(here: ref ParsedView, beside: ref Vec[ParsedView], ty: ref S
 	return false
 }
 
-fn item_implements_error(unit: ref ParsedView, ty: ref String) -> bool {
+fn item_implements_error(unit: ref ParsedView, ty: String) -> bool {
 	for item in unit.items {
 		let found = match item.node {
 			Item::Impl { trait_name, target, .. } => item_is_error_impl(
@@ -403,7 +403,7 @@ fn item_is_error_impl(
 	unit: ref ParsedView,
 	trait_name: winnow_grammar::Symbol?,
 	target: ref Type,
-	ty: ref String,
+	ty: String,
 ) -> bool {
 	let symbol = trait_name ?? return false
 	return unit.text(symbol) == "Error" && unit.text(target.name) == ty
@@ -465,7 +465,7 @@ impl CheckState {
 	}
 }
 
-fn item_ledger_has(ledger: ref Ledger, prefix: ref String) -> bool {
+fn item_ledger_has(ledger: ref Ledger, prefix: String) -> bool {
 	for key in ledger.functions.keys() {
 		if key.starts_with(prefix) {
 			return true
@@ -502,7 +502,7 @@ fn item_fields_of(ledger: ref Ledger, mut index: collections::BTreeMap[String, V
 	}
 }
 
-fn item_held(index: ref collections::BTreeMap[String, Vec[Ty]], base: ref String) -> Vec[Ty] {
+fn item_held(index: ref collections::BTreeMap[String, Vec[Ty]], base: String) -> Vec[Ty] {
 	let found = index.get(base) ?? return []
 	return found.clone()
 }
@@ -519,7 +519,7 @@ fn item_has_a_default(ty: ref Ty) -> bool {
 	}
 }
 
-fn item_plain_default(base: ref String) -> bool {
+fn item_plain_default(base: String) -> bool {
 	return base == "bool"
 		|| base == "char"
 		|| base == "String"
@@ -549,7 +549,7 @@ fn item_plain_name(subject: ref Ty) -> String? {
 
 /// What one variant declares it carries, by position, where this file
 /// declares the enum; `null` where it does not.
-fn check_payload_in(view: ref ParsedView, ty: ref String, variant: ref String) -> Vec[Ty]? {
+fn check_payload_in(view: ref ParsedView, ty: String, variant: String) -> Vec[Ty]? {
 	for item in view.items {
 		match item.node {
 			Item::Enum { name, variants, .. } => {
@@ -585,7 +585,7 @@ fn check_payload_in(view: ref ParsedView, ty: ref String, variant: ref String) -
 /// the fewest parts, or nothing.
 fn item_placeholder_of_enum(
 	view: ref ParsedView,
-	name: ref String,
+	name: String,
 	variants: ref Vec[EnumVariant],
 ) -> String? {
 	let mut best: String? = null
@@ -644,7 +644,7 @@ fn item_placeholder_of_enum(
 /// **An enum's placeholder where `view` declares it**, or `null` where it
 /// does not or no variant has one. The toolchain's `node_id::NodeId` counts
 /// as having an empty value (`NodeId::default`, unnumbered).
-fn item_enum_placeholder_in(view: ref ParsedView, name: ref String) -> String? {
+fn item_enum_placeholder_in(view: ref ParsedView, name: String) -> String? {
 	for item in view.items {
 		let found: String? = match item.node {
 			Item::Enum { name: declared, variants, .. } => if view.text(declared) == name {
@@ -664,7 +664,7 @@ fn item_enum_placeholder_in(view: ref ParsedView, name: ref String) -> String? {
 /// An enum's placeholder read from its contract, for an enum another file or
 /// `std` declares: its variant that holds the fewest parts, all with an empty
 /// value.
-fn item_placeholder_of_contract(name: ref String, contract: ref TypeContract) -> String? {
+fn item_placeholder_of_contract(name: String, contract: ref TypeContract) -> String? {
 	let mut best: String? = null
 	let mut best_size = -1
 	for variant in contract.variants {
@@ -701,7 +701,7 @@ fn item_placeholder_of_contract(name: ref String, contract: ref TypeContract) ->
 
 /// The enum's variants in the order the declaration wrote them, or nothing
 /// where the file does not declare it.
-fn item_declared_variants(view: ref ParsedView, on: ref String) -> Vec[String]? {
+fn item_declared_variants(view: ref ParsedView, on: String) -> Vec[String]? {
 	for item in view.items {
 		let found: Vec[String]? = match item.node {
 			Item::Enum { name, variants, .. } => if view.text(name) == on {
@@ -786,7 +786,7 @@ impl CheckState {
 		ref self,
 		view: ref ParsedView,
 		world: ref CheckWorld,
-		on: ref String,
+		on: String,
 	) -> Vec[FieldContract]? {
 		if !self.enums.contains_key(on) {
 			return self.fields_of(world, on)
@@ -831,7 +831,7 @@ impl CheckState {
 		ref mut self,
 		view: ref ParsedView,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		span: ref Span,
 	) {
 		let declared = self.lookup(name) != null
@@ -887,7 +887,7 @@ impl CheckState {
 		ref mut self,
 		view: ref ParsedView,
 		world: ref CheckWorld,
-		written: ref String,
+		written: String,
 		span: ref Span,
 	) {
 		let at = written.find("::")
@@ -934,8 +934,8 @@ impl CheckState {
 		ref mut self,
 		view: ref ParsedView,
 		world: ref CheckWorld,
-		head: ref String,
-		written: ref String,
+		head: String,
+		written: String,
 		span: ref Span,
 	) {
 		let head = view.unaliased(head)
@@ -1007,7 +1007,7 @@ impl CheckState {
 }
 
 /// Whether a ledger holds a trait called `written`, or one under a package.
-fn item_has_trait(ledger: ref Ledger, written: ref String, suffix: ref String) -> bool {
+fn item_has_trait(ledger: ref Ledger, written: String, suffix: String) -> bool {
 	for key in ledger.traits.keys() {
 		if key == written || key.ends_with(suffix) {
 			return true
@@ -1080,7 +1080,7 @@ fn item_held_inline(
 	if generic.params.len() != ty.generics.len() {
 		return
 	}
-	out.insert(name.clone())
+	out.insert(name)
 	for member in generic.members {
 		item_held_through(generic, member, parsed, ty.generics, generics, out)
 	}
@@ -1125,8 +1125,8 @@ fn item_held_through(
 
 /// Whether `from` holds `to` inline, through any number of types between.
 fn item_reaches(
-	from: ref String,
-	to: ref String,
+	from: String,
+	to: String,
 	holds: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 ) -> bool {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1291,7 +1291,7 @@ impl CheckState {
 
 fn item_inlines(
 	members: ref collections::BTreeMap[String, Vec[ItemInline]],
-	name: ref String,
+	name: String,
 ) -> Vec[ItemInline] {
 	let found = members.get(name) ?? return []
 	return found.clone()
@@ -1299,7 +1299,7 @@ fn item_inlines(
 
 fn item_boxed_set(
 	boxed: ref collections::BTreeMap[String, collections::BTreeSet[String]],
-	name: ref String,
+	name: String,
 ) -> collections::BTreeSet[String] {
 	let found = boxed.get(name) ?? return collections::BTreeSet()
 	return found.clone()

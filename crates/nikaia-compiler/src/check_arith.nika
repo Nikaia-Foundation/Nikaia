@@ -96,7 +96,7 @@ impl CheckState {
 	/// (ADR-343 D4), refused as `NK1116` refuses a constant that cannot fit.
 	fn an_exit_code_out_of_range(
 		ref mut self,
-		key: ref String,
+		key: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) {
@@ -124,7 +124,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		key: ref String,
+		key: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -171,7 +171,7 @@ impl CheckState {
 	fn a_byte_set_written_empty(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -255,7 +255,7 @@ impl CheckState {
 
 /// **`an i32` and `a u64`**: the article as the name is said (`NK1116`'s
 /// rule). A `u` is said *you*, so it takes `a`; the other vowels take `an`.
-fn an_or_a_named(ty: ref String) -> String {
+fn an_or_a_named(ty: String) -> String {
 	if ty.starts_with("i")
 		|| ty.starts_with("a")
 		|| ty.starts_with("e")
@@ -327,8 +327,8 @@ fn arith_library_result(world: ref CheckWorld, op: BinaryOp, left: ref Ty, right
 /// `first` says, or `null`.
 fn arith_library_entry_result(
 	world: ref CheckWorld,
-	name: ref String,
-	symbol: ref String,
+	name: String,
+	symbol: String,
 	other: ref Ty,
 	first: bool,
 ) -> Ty? {
@@ -399,7 +399,7 @@ fn arith_on_a_span(op: BinaryOp, left: ref Ty, right: ref Ty) -> bool {
 }
 
 /// What a library type's ledger lists of `operators`, as a note says it.
-fn arith_library_listed(world: ref CheckWorld, name: ref String) -> String {
+fn arith_library_listed(world: ref CheckWorld, name: String) -> String {
 	let contract = world.library.types.get(name) ?? return ""
 	let mut said: Vec[String] = []
 	for entry in contract.operators {
@@ -489,14 +489,14 @@ fn arith_an_int_literal(expr: ref Expr) -> bool {
 	}
 }
 
-fn arith_a_named_call(world: ref CheckWorld, expr: ref Expr, called: ref String) -> bool {
+fn arith_a_named_call(world: ref CheckWorld, expr: ref Expr, called: String) -> bool {
 	return match expr {
 		Expr::Call { func, .. } => arith_the_variable_named(world, func, called),
 		else => false,
 	}
 }
 
-fn arith_the_variable_named(world: ref CheckWorld, expr: ref Expr, name: ref String) -> bool {
+fn arith_the_variable_named(world: ref CheckWorld, expr: ref Expr, name: String) -> bool {
 	return match expr {
 		Expr::Variable(n, _) => world.words.resolve(n) == name,
 		else => false,
@@ -546,7 +546,7 @@ fn arith_a_name(expr: ref Expr) -> bool {
 }
 
 /// The text of what is shown, cut to 60 characters.
-fn arith_shown(written: ref String) -> String {
+fn arith_shown(written: String) -> String {
 	if written.scalars.count() <= 60 {
 		return written.clone()
 	}
@@ -793,7 +793,7 @@ impl CheckState {
 	fn arithmetic_on_a_declared_type(
 		ref mut self,
 		world: ref CheckWorld,
-		symbol: ref String,
+		symbol: String,
 		side: ref Expr,
 		ty: ref Ty,
 		other_side: ref Expr,
@@ -940,7 +940,7 @@ impl CheckState {
 		}
 	}
 
-	fn is_an_open_comptime(ref self, name: ref String) -> bool sync {
+	fn is_an_open_comptime(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		return self.open_comptimes.contains_key(local.id)
 	}
@@ -1001,7 +1001,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		base: ref Expr,
-		field: ref String,
+		field: String,
 	) -> bool sync {
 		let local = match base {
 			Expr::Variable(n, _) => self.binding(world.words.resolve(n)) ?? return false,
@@ -1067,7 +1067,7 @@ impl CheckState {
 		}
 	}
 
-	fn is_a_name_bound_unknown(ref self, name: ref String) -> bool sync {
+	fn is_a_name_bound_unknown(ref self, name: String) -> bool sync {
 		let local = self.binding(name) ?? return false
 		return self.flow.unknown_bound.contains(local.id)
 	}

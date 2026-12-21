@@ -41,7 +41,7 @@ comptime HEX: ref String = "0123456789abcdef"
 /// **Reads the same table `decoded` does**: everything this names is
 /// something `decoded` answers `null` for, and `rustc` refuses in its own
 /// words.
-pub fn an_escape_nothing_names(literal: ref String) -> NotAnEscape? {
+pub fn an_escape_nothing_names(literal: String) -> NotAnEscape? {
 	let c: Vec[scalar] = literal.scalars.collect()
 	let mut at = 0
 	while at < c.len() {
@@ -65,7 +65,7 @@ pub fn an_escape_nothing_names(literal: ref String) -> NotAnEscape? {
 /// or `null` where an escape is one `rustc` would reject: that program does
 /// not compile either way, and the evaluator says *cannot evaluate* rather
 /// than inventing a meaning for it.
-pub fn decoded(literal: ref String) -> String? {
+pub fn decoded(literal: String) -> String? {
 	let c: Vec[scalar] = literal.scalars.collect()
 	let mut out: String = ""
 	let mut at = 0
@@ -92,7 +92,7 @@ pub fn decoded(literal: ref String) -> String? {
 /// **Total rather than minimal**: every control character is written as an
 /// escape, because the literal goes into a generated file a person may open,
 /// and a bell in the middle of a `const` makes a reader doubt the file.
-pub fn as_a_literal(text: ref String) -> String {
+pub fn as_a_literal(text: String) -> String {
 	let mut out: String = ""
 	for c in text.scalars {
 		if c == '"' {
@@ -140,7 +140,7 @@ fn one_escape(c: ref Vec[scalar], at: i64) -> EscapeRead {
 /// **The byte a `'\xNN'` above `\x7F` names**, or `null` where the literal is
 /// anything else (ADR-320 D8): in a `'…'` such an escape is a byte, and the
 /// literal is only a `u8`.
-fn a_high_byte(literal: ref String) -> i64? sync {
+fn a_high_byte(literal: String) -> i64? sync {
 	let c: Vec[scalar] = literal.scalars.collect()
 	if c.len() != 4 || c[0] != '\\' || c[1] != 'x' {
 		return null
@@ -165,7 +165,7 @@ fn escape_scalar(n: i64) -> scalar? {
 }
 
 // `\x41`, which Rust limits to the ASCII range inside a string.
-fn a_byte(c: ref Vec[scalar], from: i64, so_far: ref String) -> EscapeRead {
+fn a_byte(c: ref Vec[scalar], from: i64, so_far: String) -> EscapeRead {
 	let mut written = so_far.clone()
 	let mut end = from
 	while end < from + 2 && end < c.len() {
@@ -188,7 +188,7 @@ fn a_byte(c: ref Vec[scalar], from: i64, so_far: ref String) -> EscapeRead {
 
 // `\u{…}`: one to six hexadecimal digits in braces, with `_` allowed between
 // them, naming a character.
-fn a_character(c: ref Vec[scalar], from: i64, so_far: ref String) -> EscapeRead {
+fn a_character(c: ref Vec[scalar], from: i64, so_far: String) -> EscapeRead {
 	let mut written = so_far.clone()
 	if from >= c.len() || c[from] != '{' {
 		return not_an_escape(written, "`\\u` takes its digits in braces, as `\\u{1F600}`")
@@ -294,7 +294,7 @@ fn a_control_character(c: scalar) -> bool sync {
 	return n < 32 || (n >= 127 && n <= 159)
 }
 
-fn not_an_escape(written: ref String, why: ref String) -> EscapeRead {
+fn not_an_escape(written: String, why: String) -> EscapeRead {
 	return EscapeRead::Nothing {
 		refused: NotAnEscape { written: written.clone(), why: why.clone() }
 	}

@@ -5368,13 +5368,17 @@ signature = "[T](self: Seq[T], step: i64) -> Seq[T] ends sized"
 # decides, and the default written here is never read: the call is lowered
 # without it. `race:` makes the walk a race (ADR-async-v7 D48): `map` or
 # `for_each` directly after it gives the first end the policy accepts and
-# cancels the rest, and any other step is refused (`NK2130`).
+# cancels the rest, and any other step is refused (`NK2130`). `stack_bytes:`
+# gives each worker that runs the walk a stack of that many bytes, for a
+# lambda that recurses deep; below 64 KiB it panics (ADR-host-primitives-v1
+# D2). At `user-pool = 1` the walk runs on the caller's thread and the value
+# is only checked.
 [fn."Vec::par_iter"]
 pub = true
 panics = true
 sync = true
 touches = []
-signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i64 = 0, within: time::Duration = 0.seconds(), admission: S = task::Adaptive(), race: task::Race = task::Race::FirstEnds) -> Par[ref(self) T] sync ends sized"
+signature = "[T, S: task::Admission](self: ref Vec[T]; piece: i64 = 0, limit: i64 = 0, within: time::Duration = 0.seconds(), admission: S = task::Adaptive(), race: task::Race = task::Race::FirstEnds, stack_bytes: i64 = 0) -> Par[ref(self) T] sync ends sized"
 
 # **A fold with nothing shared** ([ADR-372](../../docs/specification/adr/adr-372.md)
 # D2, D5, D6): `init` is called once per accumulator, never copied; the three
@@ -8343,6 +8347,8 @@ touches = ["process(self) write"]
 signature = "(mut self: ref process::Child) -> i32?"
 
 # End the program (SIGKILL on Unix). One that has ended already is no failure.
+# One spawned with `group: true` is ended with its whole process group
+# (ADR-host-primitives-v1 D3).
 [fn."process::Child::kill"]
 pub = true
 panics = false
@@ -8365,6 +8371,17 @@ throws = ["io::IoError"]
 provenance = "untrusted"
 touches = ["process(self) write"]
 signature = "(mut self: ref process::Child) -> process::Output"
+
+# **`child.wait_timeout(d)`** (ADR-host-primitives-v1 D3): waits at most `d`
+# and gives the exit code, `-1` where a signal ended the program, or `null`
+# when it is still running, left held in `self` so `kill` and a later `wait`
+# reach it. The wait gives the thread up.
+[fn."process::Child::wait_timeout"]
+pub = true
+panics = false
+throws = ["io::IoError"]
+touches = ["process(self) write"]
+signature = "(mut self: ref process::Child, d: time::Duration) -> i32?"
 
 # **`child.wait(within: d)`** (ADR-external-waits-v1 D1, D4): the wait above,
 # or `task::TimedOut` once `d` has passed before the program ended. Running out

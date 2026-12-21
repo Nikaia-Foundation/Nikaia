@@ -78,7 +78,7 @@ fn argument_bindings(
 /// writes, as (parameter, trait, the bound's arguments, the `impl`'s).
 fn bindings_read_off_impls(
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	mut bound: collections::BTreeMap[String, Ty],
 ) -> Vec[(String, String, String, String)] {
 	let mut unmet: Vec[(String, String, String, String)] = []
@@ -320,7 +320,7 @@ fn read_off_bounds(
 // with its own parameters bound from `held`: `[String]` for `Store` and
 // `Shelf[String]` under `impl Store[T] for Shelf[T]`. Null where no `impl`
 // with arguments stands for that type.
-fn impl_arguments(world: ref CheckWorld, trait_name: ref String, held: ref Ty) -> Vec[Ty]? {
+fn impl_arguments(world: ref CheckWorld, trait_name: String, held: ref Ty) -> Vec[Ty]? {
 	let base = match held {
 		Ty::Named { name, .. } => name.clone(),
 		else => return null,
@@ -349,7 +349,7 @@ fn impl_arguments(world: ref CheckWorld, trait_name: ref String, held: ref Ty) -
 /// Null where no such `impl` stands, in this program or a package's ledger.
 fn impl_fixed_types(
 	world: ref CheckWorld,
-	trait_name: ref String,
+	trait_name: String,
 	held: ref Ty,
 ) -> Vec[(String, Ty)]? {
 	let base = match held {
@@ -379,8 +379,8 @@ fn impl_fixed_types(
 // The same, in one file's `impl`s.
 fn impl_fixed_types_in(
 	view: ref ParsedView,
-	trait_name: ref String,
-	base: ref String,
+	trait_name: String,
+	base: String,
 	held: ref Ty,
 ) -> Vec[(String, Ty)]? {
 	for item in view.items {
@@ -429,8 +429,8 @@ fn impl_fixed_types_in(
 // The same, in one file's `impl`s.
 fn impl_arguments_in(
 	view: ref ParsedView,
-	trait_name: ref String,
-	base: ref String,
+	trait_name: String,
+	base: String,
 	held: ref Ty,
 ) -> Vec[Ty]? {
 	for item in view.items {
@@ -474,7 +474,7 @@ fn impl_arguments_in(
 // A ledger's `Store[T] for StoreShelf[T]` read back: the head's bare names
 // that are no offered type are the `impl`'s parameters, bound from `held`
 // under its own (qualified) name.
-fn impl_arguments_written(written: ref String, base: ref String, held: ref Ty) -> Vec[Ty]? {
+fn impl_arguments_written(written: String, base: String, held: ref Ty) -> Vec[Ty]? {
 	// The impl's own brackets are parameters too (ADR-rust-traits-v1 D4).
 	let (own, key) = impl_key_brackets(written)
 	let (trait_part, head_part) = key.split_once(" for ") ?? return null
@@ -531,7 +531,7 @@ fn shape_through(contract: ref FnContract, receiver: ref Ty, found: ref Vec[Ty],
 			fails.clone(),
 			resumes.clone(),
 			parallel,
-			shape.clone(),
+			shape,
 		),
 		else => return result,
 	}
@@ -636,7 +636,7 @@ fn shape_lends(ty: ref Ty) -> bool {
 
 /// Whether the step `key` hands a stream's lines on as they are: what a
 /// lending chain is made of (ADR-chain-loop-v2 D7).
-fn check_core_call_on_hands_on_lines(key: ref String) -> bool {
+fn check_core_call_on_hands_on_lines(key: String) -> bool {
 	return key == "Seq::filter" || key == "Seq::take" || key == "Seq::skip" || key == "Seq::step_by"
 }
 
@@ -688,7 +688,7 @@ fn shape_sized(ty: ref Ty) -> bool {
 }
 
 /// A step of a chain over a sequence that pauses: what it makes pauses too.
-fn a_paused_chain(key: ref String, on: ref Ty) -> bool {
+fn a_paused_chain(key: String, on: ref Ty) -> bool {
 	let a_step = key == "Seq::map"
 		|| key == "Seq::cloned"
 		|| key == "Seq::filter"

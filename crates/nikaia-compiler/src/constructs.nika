@@ -47,7 +47,7 @@ impl ConstructsWalk {
 pub fn constructs_report(
 	program: ref Program,
 	spans: ref collections::BTreeMap[u32, Span],
-	source: ref String,
+	source: String,
 ) -> String {
 	let mut starts: Vec[i64] = [0]
 	let mut at = 0

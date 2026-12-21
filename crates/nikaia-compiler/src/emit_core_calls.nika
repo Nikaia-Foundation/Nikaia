@@ -3067,6 +3067,37 @@ impl EmitState {
 		return value_copy
 	}
 
+	/// `target.extend(xs.iter().cloned())` for `target.extend(xs.clone())`
+	/// (ADR-collections-v4 D4), with `.either_items()` after the `cloned()`
+	/// where the tier pass hands the copy into a mixed list (#4345).
+	fn emit_core_extend_copy[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		target: ref Expr,
+		copy: ref Expr,
+		either: bool,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match copy {
+			Expr::MethodCall { receiver: source, .. } => {
+				self.emit_core_postfix_base(world, walk, out, host, target, depth, flow, scope)
+				out.push(".extend(")
+				self.emit_core_postfix_base(world, walk, out, host, source, depth, flow, scope)
+				out.push(".iter().cloned()")
+				if either {
+					out.push(".either_items()")
+				}
+				out.push(")")
+			},
+			else => {},
+		}
+	}
+
 	fn emit_core_method_call_body[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3649,41 +3680,49 @@ impl EmitState {
 				}
 		}
 		// **`s.extend(xs.clone())` is `s.extend(xs.iter().cloned())`** (ADR-collections-v4
-		// D4): the elements are the copy, and no list is built in between.
-		if name == "extend"
-			&& args.len() == 1
-			&& receiver != null
-			&& self.facts.collection_clones.contains(node_key(args[0])) {
-				let target = receiver ?? return
-				match args[0] {
-					Expr::MethodCall { receiver: source, .. } => {
-						self.emit_core_postfix_base(
+		// D4): the elements are the copy, and no list is built in between. Into
+		// a mixed list the tier pass wraps the copy in `either_items()` (#4345),
+		// which then follows the `cloned()`.
+		if name == "extend" && args.len() == 1 && receiver != null {
+			let target = receiver ?? return
+			if self.facts.collection_clones.contains(node_key(args[0])) {
+				self.emit_core_extend_copy(
+					world,
+					walk,
+					out,
+					host,
+					target,
+					args[0],
+					false,
+					depth,
+					flow,
+					scope,
+				)
+				return
+			}
+			match args[0] {
+				Expr::MethodCall { receiver: inner, method, args: none, .. } => {
+					if none.len() == 0
+						&& emit_text(world, method) == "either_items"
+						&& self.facts.collection_clones.contains(node_key(inner)) {
+						self.emit_core_extend_copy(
 							world,
 							walk,
 							out,
 							host,
 							target,
+							inner,
+							true,
 							depth,
 							flow,
 							scope,
 						)
-						out.push(".extend(")
-						self.emit_core_postfix_base(
-							world,
-							walk,
-							out,
-							host,
-							source,
-							depth,
-							flow,
-							scope,
-						)
-						out.push(".iter().cloned())")
 						return
-					},
-					else => {},
-				}
+					}
+				},
+				else => {},
 			}
+		}
 		// **An append proved within the list's room** (ADR-prover-checks-v2
 		// D13): `proven::push` and `proven::extend`, without the growth path.
 		// What is appended is made first, so the list is not read while it
@@ -3943,7 +3982,10 @@ impl EmitState {
 				let limit = emit_call_option_named(world, config, "limit")
 				let within = emit_call_option_named(world, config, "within")
 				let admission = emit_call_option_named(world, config, "admission")
-				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 {
+				// **`stack_bytes:` gives the walk's workers their stack**
+				// (ADR-host-primitives-v1 D2), set on the walk as `stacked`.
+				let stack = emit_call_option_named(world, config, "stack_bytes")
+				if limit.len() > 0 || within.len() > 0 || admission.len() > 0 || stack.len() > 0 {
 					if self.par_on_cores(host) {
 						out.push("nikaia_std::par::gated(&")
 						self.emit_core_receiver(
@@ -3986,6 +4028,11 @@ impl EmitState {
 						out.push("::<nikaia_std::task::Adaptive>")
 					}
 					out.push(")")
+					if stack.len() > 0 {
+						out.push(".stacked(")
+						self.emit_expr(world, walk, out, host, stack[0], depth, flow, scope)
+						out.push(")")
+					}
 					if boxed {
 						out.push(")")
 					}
@@ -4573,12 +4620,15 @@ impl EmitState {
 					out.push(".map(|held| held.get())")
 				}
 			}
-		// **A sequence's position is an `i64`**, as its count is.
-		if name == "position" && receiver != null {
-			let on = receiver ?? return
-			if self.facts.counted.contains(node_key(on)) {
-				out.push(".map(|at| at as i64)")
-			}
+		// **A sequence's position is an `i64`**, as its count is, reached
+		// through `?.` as well (#4183), where the receiver is the `match`'s
+		// bound `__nikaia_it` and `on_node` names the walk it binds.
+		let counted_walk = match receiver {
+			null => self.facts.counted.contains(on_node),
+			on => self.facts.counted.contains(node_key(on)),
+		}
+		if name == "position" && counted_walk {
+			out.push(".map(|at| at as i64)")
 		}
 		// **A list's search by halving answers a position or `null`** (Part I
 		// 4.5): Rust's `Result` with its insertion point is not exposed.
@@ -4586,11 +4636,8 @@ impl EmitState {
 		if callee == "Vec::binary_search" || callee == "Vec::binary_search_by_key" {
 			out.push(".ok().map(|at| at as i64)")
 		}
-		if name == "enumerate" && receiver != null {
-			let on = receiver ?? return
-			if self.facts.counted.contains(node_key(on)) {
-				out.push(".map(|(at, item)| (at as i64, item))")
-			}
+		if name == "enumerate" && counted_walk {
+			out.push(".map(|(at, item)| (at as i64, item))")
 		}
 		// **A walk of failing elements counted or zipped** (#2743): the
 		// position or the partner goes inside each element's `Result`.

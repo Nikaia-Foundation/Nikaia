@@ -8,16 +8,16 @@
 //! the table below: every one of the three is written, compiled and run in
 //! `tests/language/src/coalescing.nika`; here stays the refusal.
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// The refusal as a reader sees it: the headline, and the help under it.
 fn refused(source: &str, what: &str) -> String {
     let error = parse_to_ast(source).expect_err(what);
-    let finding =
-        nikaia::diagnostics::refused_finding(&error).expect("a parse error carries its finding");
-    nikaia::diagnostics::render_finding(finding, "app.nika", source)
+    let finding = nikaia::testing::diagnostics::refused_finding(&error)
+        .expect("a parse error carries its finding");
+    nikaia::testing::diagnostics::render_finding(finding, "app.nika", source)
 }
 
 /// **D1: `a??` is refused, and the refusal names the three ways out.**

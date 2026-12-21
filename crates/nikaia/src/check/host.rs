@@ -187,7 +187,7 @@ impl CheckHost for Host<'_> {
     }
 
     fn free_calls(&self, body: &crate::ast::Block) -> BTreeSet<String> {
-        crate::contracts::locks::free_calls(self.parsed, body)
+        crate::ledger_columns::locks_free_calls(self.parsed, body)
     }
 
     fn literal_holes(&self, literal: &Expr) -> Vec<Expr> {
@@ -306,7 +306,7 @@ impl CheckHost for Host<'_> {
     }
 
     fn type_of(&self, ty: &crate::ast::Type) -> Ty {
-        Ty::from_ast(self.parsed, ty)
+        self.parsed.written_ty(ty)
     }
 
     fn constants_beside(&self) -> Vec<(String, Ty)> {
@@ -321,7 +321,7 @@ impl CheckHost for Host<'_> {
                 };
                 let declared = ty
                     .as_ref()
-                    .map(|ty| Ty::from_ast(other, ty))
+                    .map(|ty| other.written_ty(ty))
                     .unwrap_or(Ty::Unknown);
                 found.push((other.text(*name).to_text(), declared));
             }
@@ -501,11 +501,11 @@ impl CheckWalkedPasses for Host<'_> {
         let beside = match self.package {
             Some(package) => &package.keep,
             None => {
-                made = crate::contracts::keep::beside(self.beside);
+                made = crate::ledger_columns::keep_beside(self.beside);
                 &made
             }
         };
-        let plans = crate::contracts::keep::buffer_plans_indexed(
+        let mut plans = crate::ledger_columns::keep_buffer_plans_indexed(
             self.parsed,
             Some(beside),
             self.own,
@@ -515,7 +515,7 @@ impl CheckWalkedPasses for Host<'_> {
         );
         let std = crate::contracts::std_ledger();
         let kept = (std::ptr::eq(self.library, std) || self.library == std).then(|| plans.clone());
-        (kept, crate::contracts::tether::refusals_of(plans))
+        (kept, crate::ledger_columns::tether_refusals_of(&mut plans))
     }
 
     fn trait_findings(&self) -> Vec<Finding> {

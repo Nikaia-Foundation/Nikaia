@@ -12,13 +12,13 @@
 //!
 //! What a chain answers when it runs is `tests/language/src/else_if.nika`.
 
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str) -> Result<String, String> {
     let parsed = parse_to_ast(source).map_err(|e| format!("{e:#}"))?;
@@ -125,9 +125,10 @@ fn else_and_if_are_two_words() {
     let source =
         "fn f(n: i64) -> i64 { if n > 0 { return 1 }\nelseif\nn < 0\n{ return 2 }\nreturn 3 }";
     let parsed = parse_to_ast(source).expect("it parses - `elseif` is a name");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library = nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std's ledger");
-    let found = nikaia::check::check(&parsed, &own, &library).findings;
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std's ledger");
+    let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     assert!(
         found
             .iter()

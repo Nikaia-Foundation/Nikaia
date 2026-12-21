@@ -59,7 +59,7 @@ fn emit_angled(parts: ref Vec[String]) -> String {
 
 /// `text` with the lifetime `from` written `to`, where it stands as a whole
 /// name.
-fn emit_renamed_lifetime(text: ref String, from: ref String, to: ref String) -> String {
+fn emit_renamed_lifetime(text: String, from: String, to: String) -> String {
 	let parts = text.split(from).collect()
 	let mut out: String = ""
 	let mut first = true
@@ -102,7 +102,7 @@ fn emit_same_symbol(one: winnow_grammar::Symbol?, other: winnow_grammar::Symbol)
 	}
 }
 
-fn emit_store_source(stores: ref Vec[EmitPair], name: ref String) -> bool {
+fn emit_store_source(stores: ref Vec[EmitPair], name: String) -> bool {
 	for each in stores {
 		if each.second == name {
 			return true
@@ -111,7 +111,7 @@ fn emit_store_source(stores: ref Vec[EmitPair], name: ref String) -> bool {
 	return false
 }
 
-fn emit_store_place(stores: ref Vec[EmitPair], name: ref String) -> bool {
+fn emit_store_place(stores: ref Vec[EmitPair], name: String) -> bool {
 	for each in stores {
 		if each.first == name {
 			return true
@@ -181,11 +181,11 @@ impl EmitState {
 		throws_: bool,
 		returns_value: bool,
 		awaited: ref Vec[winnow_grammar::Symbol],
-		key: ref String,
-		channel: ref String,
-		ret: ref String,
-		returned: ref String,
-		pausing: ref String,
+		key: String,
+		channel: String,
+		ret: String,
+		returned: String,
+		pausing: String,
 	) sync throws {
 		let group = self.emit_async_body_group(body)
 		// An `async { }` of a function that pauses may pause
@@ -370,30 +370,30 @@ impl EmitState {
 }
 
 fn emit_fn_signature(
-	vis: ref String,
-	pausing: ref String,
-	name: ref String,
+	vis: String,
+	pausing: String,
+	name: String,
 	declared: ref Vec[String],
 	params: ref Vec[String],
-	ret: ref String,
+	ret: String,
 ) -> String {
 	return f"{vis}{pausing}fn {name}{emit_angled(declared)}({params.join(", ")}){ret} "
 }
 
 impl EmitState {
-	fn emit_fn_changes(ref self, key: ref String, name: ref String) -> bool {
+	fn emit_fn_changes(ref self, key: String, name: String) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		let signature = c.signature ?? return false
 		return signature.mutable.contains(name)
 	}
 
-	fn emit_fn_lends(ref self, world: ref EmitWorld, key: ref String, at: i64) -> bool {
+	fn emit_fn_lends(ref self, world: ref EmitWorld, key: String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		return emit_arg_lends_own(c, at, world.library, self.described)
 	}
 
 	/// Whether the written type of the contract's parameter `at` is a view.
-	fn emit_fn_written_as_view(ref self, key: ref String, at: i64) -> bool {
+	fn emit_fn_written_as_view(ref self, key: String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		let signature = c.signature ?? return false
 		if at < 0 || at >= signature.params.len() {
@@ -403,12 +403,12 @@ impl EmitState {
 	}
 
 	/// Whether the contract has the function keep `name`.
-	fn emit_fn_keeps(ref self, key: ref String, name: ref String) -> bool {
+	fn emit_fn_keeps(ref self, key: String, name: String) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		return c.keeps.contains(name)
 	}
 
-	fn emit_fn_lent_option(ref self, key: ref String, at: i64) -> bool {
+	fn emit_fn_lent_option(ref self, key: String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		let signature = c.signature ?? return false
 		if at < 0 || at >= signature.config.len() {
@@ -417,28 +417,28 @@ impl EmitState {
 		return lends_option(c, signature.config[at])
 	}
 
-	fn emit_fn_keeps_bytes(ref self, key: ref String, at: i64) -> bool {
+	fn emit_fn_keeps_bytes(ref self, key: String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		return keeps_its_bytes(c, at)
 	}
 
-	fn emit_fn_stores(ref self, key: ref String) -> Vec[String] {
+	fn emit_fn_stores(ref self, key: String) -> Vec[String] {
 		let c = self.own_contracts.functions.get(key) ?? return []
 		return c.stores.clone()
 	}
 
-	fn emit_fn_borrows(ref self, key: ref String) -> Vec[String]? {
+	fn emit_fn_borrows(ref self, key: String) -> Vec[String]? {
 		let c = self.own_contracts.functions.get(key) ?? return null
 		return c.borrows.clone()
 	}
 
-	fn emit_fn_returns(ref self, key: ref String) -> String? {
+	fn emit_fn_returns(ref self, key: String) -> String? {
 		let c = self.own_contracts.functions.get(key) ?? return null
 		return c.returns.clone()
 	}
 
 	/// Whether the trait's declaration of this method is not `sync`.
-	fn emit_fn_declared_pausing(ref self, key: ref String) -> bool {
+	fn emit_fn_declared_pausing(ref self, key: String) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		return !c.sync_claim.is_sync()
 	}
@@ -448,7 +448,7 @@ impl EmitState {
 	fn emit_fn_lowered_as_a_view(
 		ref self,
 		world: ref EmitWorld,
-		key: ref String,
+		key: String,
 		receiver: i64,
 		at: i64,
 		arg: ref FnArg,
@@ -469,8 +469,8 @@ impl EmitState {
 		host: ref H,
 		ty: ref Type,
 		lifetimes: EmitLifetimes,
-		key: ref String,
-		value: ref String,
+		key: String,
+		value: String,
 	) -> String sync {
 		let crossings = host.crossings_are_possible()
 		let count = self.count_at(crossings, key, value, walk.instance)
@@ -491,7 +491,7 @@ impl EmitState {
 		ref self,
 		sig: ref EmitSig,
 		name: winnow_grammar::Symbol,
-		text: ref String,
+		text: String,
 		viewed: bool,
 		read_only: bool,
 	) -> EmitLifetimes {
@@ -528,7 +528,7 @@ impl EmitState {
 
 	/// Whether the result points into the parameter `name`, whole
 	/// (`borrows`) or by path (`returns`, ADR-views-v5 D10).
-	fn emit_fn_result_points_into(ref self, key: ref String, name: ref String) -> bool {
+	fn emit_fn_result_points_into(ref self, key: String, name: String) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
 		if c.borrows.contains(name) {
 			return true
@@ -2317,7 +2317,7 @@ fn emit_split_lifetimes(
 	state: ref EmitState,
 	world: ref EmitWorld,
 	ty: ref Type,
-	returns: ref String,
+	returns: String,
 	sources: ref Vec[String],
 ) -> EmitSplit? {
 	if !ty.generics.is_empty() || ty.is_view || returns.is_empty() {
@@ -2589,7 +2589,7 @@ fn emit_holds_own_text(
 
 /// The type of the struct of this file named `target`, without generics;
 /// `null` for any other owner (#3363).
-fn emit_struct_named(world: ref EmitWorld, target: ref String) -> Type? {
+fn emit_struct_named(world: ref EmitWorld, target: String) -> Type? {
 	for item in world.items {
 		match item.node {
 			Item::Struct { name, generics, .. } => {
@@ -2616,7 +2616,7 @@ fn emit_struct_named(world: ref EmitWorld, target: ref String) -> Type? {
 }
 
 /// Whether `expr` is the parameter `param` or a chain of fields read off it.
-fn emit_rooted_at(world: ref EmitWorld, expr: ref Expr, param: ref String) -> bool {
+fn emit_rooted_at(world: ref EmitWorld, expr: ref Expr, param: String) -> bool {
 	return match expr {
 		Expr::Variable(name, _) => world.words.resolve(name) == param,
 		Expr::Field { base, .. } => emit_rooted_at(world, base, param),
@@ -2668,7 +2668,7 @@ fn emit_rooted_type(world: ref EmitWorld, expr: ref Expr, param_ty: ref Type) ->
 fn emit_lends_own_text(
 	world: ref EmitWorld,
 	body: ref Block,
-	param: ref String,
+	param: String,
 	param_ty: ref Type,
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
@@ -2964,7 +2964,7 @@ fn emit_arm_lends_own_text(
 /// was cut (`|cut`) is not kept, since the cut call may still lend.
 fn emit_callee_lends_own_text(
 	world: ref EmitWorld,
-	callee: ref String,
+	callee: String,
 	at: i64,
 	mut callers: collections::BTreeSet[String],
 ) -> bool {
@@ -3127,7 +3127,7 @@ impl EmitState {
 	/// **Whether a function runs its parameter of code `param` from tasks at
 	/// once** (ADR-views-v5 D17): the file's own walk, or the function's ledger
 	/// entry, which the package's other files decided it from.
-	fn emit_fn_code_at_once(ref self, key: ref String, param: ref String) -> bool {
+	fn emit_fn_code_at_once(ref self, key: String, param: String) -> bool {
 		if self.facts.code_at_once.contains(f"{key}::{param}") {
 			return true
 		}
@@ -3267,14 +3267,14 @@ impl EmitState {
 
 /// **Code that crosses threads** (ADR-292 D6): the bound gains `Send +
 /// Sync`, in parentheses so that a `&` before it stays unambiguous.
-fn emit_fn_code_that_crosses(spelled: ref String) -> String {
+fn emit_fn_code_that_crosses(spelled: String) -> String {
 	if !spelled.starts_with("impl ") && !spelled.starts_with("dyn ") {
 		return spelled.clone()
 	}
 	return f"({spelled} + std::marker::Send + std::marker::Sync)"
 }
 
-fn emit_fn_code_that_changes(spelled: ref String) -> String {
+fn emit_fn_code_that_changes(spelled: String) -> String {
 	let async_at = spelled.find("AsyncFn(")
 	if async_at != null {
 		let at = async_at ?? return spelled.clone()
@@ -3394,12 +3394,12 @@ impl EmitState {
 	fn kani_contract(
 		ref self,
 		world: ref EmitWorld,
-		key: ref String,
-		emitted: ref String,
+		key: String,
+		emitted: String,
 		checks: ref Vec[PreconditionCheck],
 		params: ref Vec[String],
 		args: ref Vec[FnArg],
-		ret: ref String,
+		ret: String,
 	) -> (String, bool, bool, Vec[String], Vec[String]) sync {
 		let proven = self.kani ?? return ("", false, true, [], [])
 		let mut wholes: Vec[String] = []
@@ -3507,7 +3507,7 @@ impl EmitState {
 /// contracted functions go, once it is written (`EmitOut::kani_stubs`).
 fn emit_kani_harness(
 	world: ref EmitWorld,
-	name: ref String,
+	name: String,
 	params: ref Vec[String],
 	args: ref Vec[FnArg],
 	contracted: bool,
@@ -3595,7 +3595,7 @@ pub comptime EMIT_KANI_UNWIND: i64 = 17
 
 /// **Whether Kani's `kani::Arbitrary` value is a whole number**, by the
 /// type's Rust spelling: what a contract's arithmetic reads (#2725).
-fn emit_kani_whole(spelled: ref String) -> bool sync {
+fn emit_kani_whole(spelled: String) -> bool sync {
 	return match spelled {
 		"i8" | "i16" | "i32" | "i64" | "i128" | "isize" => true,
 		"u8" | "u16" | "u32" | "u64" | "u128" | "usize" => true,
@@ -3610,7 +3610,7 @@ fn emit_kani_whole(spelled: ref String) -> bool sync {
 /// each value in `i128`, as the checks are (ADR-269 D20), so that the
 /// claim itself cannot overflow. `null` for anything else.
 fn emit_kani_claim(
-	text: ref String,
+	text: String,
 	wholes: ref Vec[String],
 	lists: ref Vec[String],
 	result: bool,
@@ -3666,7 +3666,7 @@ fn emit_kani_claim(
 /// word runs over letters, digits, `_` and `.`, and takes the `()` of a
 /// method call it ends in; an operator over `<>=!&|+-*`. `null` where
 /// another character stands.
-fn emit_kani_tokens(text: ref String) -> Vec[String]? sync {
+fn emit_kani_tokens(text: String) -> Vec[String]? sync {
 	let mut tokens: Vec[String] = []
 	let mut start = 0
 	let mut kind = 0
@@ -3753,7 +3753,7 @@ fn emit_kani_scalar_lists(
 /// parameter is one (#4038), with room to push where it is lent `mut`
 /// (#4121), lent as the parameter takes it.
 /// `null` where Kani has no `Arbitrary` for it.
-fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
+fn emit_kani_argument(spelled: String) -> (String, String)? sync {
 	if emit_kani_scalar(spelled) {
 		return (f"kani::any::<{spelled}>()", "")
 	}
@@ -3793,7 +3793,7 @@ fn emit_kani_argument(spelled: ref String) -> (String, String)? sync {
 
 /// Whether Kani's `kani::Arbitrary` covers this Rust type: a whole number,
 /// a float, `bool` or `char`.
-fn emit_kani_scalar(spelled: ref String) -> bool sync {
+fn emit_kani_scalar(spelled: String) -> bool sync {
 	return match spelled {
 		"i8" | "i16" | "i32" | "i64" | "i128" | "isize" => true,
 		"u8" | "u16" | "u32" | "u64" | "u128" | "usize" => true,

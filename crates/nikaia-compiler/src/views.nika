@@ -450,7 +450,7 @@ fn finding(stored: ref Stored) -> Finding {
 }
 
 // `Subject.function`, or the function alone.
-fn of_what(subject: ref String?, function: ref String) -> String {
+fn of_what(subject: String?, function: String) -> String {
 	let owner = subject ?? return f"`{function}`"
 	return f"`{owner}.{function}`"
 }
@@ -465,6 +465,14 @@ fn package_borrowing_types(
 ) -> collections::BTreeSet[String] {
 	let mut borrowing = borrowing_types(asked.names, items)
 	for (name, described) in asked.own.types {
+		if described.tethered.len() > 0 {
+			borrowing.insert(name.clone())
+		}
+	}
+	// **A dependency's type that holds a view** counts as well: a literal
+	// of `lib::V { p: self.p }` handed back points into `self`, or the
+	// result is widened to `'static` and rustc refuses it.
+	for (name, described) in asked.library.types {
 		if described.tethered.len() > 0 {
 			borrowing.insert(name.clone())
 		}
@@ -618,7 +626,7 @@ fn holds_std_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> b
 }
 
 /// Whether `name` is one of `std`'s views of a text, as a program writes it.
-fn std_view_name(name: ref String) -> bool {
+fn std_view_name(name: String) -> bool {
 	return name == "text::Match"
 		|| name == "std::text::Match"
 		|| name == "text::Cursor"
@@ -1338,7 +1346,7 @@ fn list_shaped_block(block: ref Block) -> bool {
 fn a_tail_named(
 	names: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 ) -> bool {
 	return match stmt {
 		Stmt::Expr(expr) => a_variable_named(names, expr, name),
@@ -1346,13 +1354,13 @@ fn a_tail_named(
 	}
 }
 
-fn a_reading_method(method: ref String) -> bool {
+fn a_reading_method(method: String) -> bool {
 	return a_growing_method(method) || method == "len" || method == "is_empty"
 }
 
 // `push(x)` and `extend(xs)`: what `extend` brings reaches the list exactly
 // as each element pushed one by one would (#1071).
-fn a_growing_method(method: ref String) -> bool {
+fn a_growing_method(method: String) -> bool {
 	return method == "push" || method == "extend"
 }
 
@@ -1386,7 +1394,7 @@ fn views_a_local_struct(
 	at: i64,
 	names: ref Vec[winnow_grammar::Symbol],
 	value: ref Expr,
-	ours: ref String?,
+	ours: String?,
 ) -> bool {
 	let literal = match value {
 		Expr::StructLit { name, .. } => asked.names.resolve(name).clone(),
@@ -1418,7 +1426,7 @@ fn local_struct_handed_back(
 	names: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
-	name: ref String,
+	name: String,
 ) -> i64 {
 	let nowhere: collections::BTreeSet[String] = collections::BTreeSet()
 	return struct_handed_back(names, block, at, name, "", nowhere, nowhere)
@@ -1430,8 +1438,8 @@ fn struct_handed_back(
 	names: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
-	name: ref String,
-	owner: ref String,
+	name: String,
+	owner: String,
 	readonly: ref collections::BTreeSet[String],
 	read_by_free: ref collections::BTreeSet[String],
 ) -> i64 {
@@ -1495,7 +1503,7 @@ fn read_by_a_free_call(
 	names: ref winnow_grammar::InternerContext,
 	func: ref Expr,
 	args: ref Vec[Expr],
-	name: ref String,
+	name: String,
 	read_by_free: ref collections::BTreeSet[String],
 ) -> i64 {
 	let callee = match func {
@@ -1516,7 +1524,7 @@ fn read_by_a_free_call(
 
 fn only_read_by(
 	names: ref winnow_grammar::InternerContext,
-	owner: ref String,
+	owner: String,
 	method: winnow_grammar::Symbol,
 	args: ref Vec[Expr],
 	readonly: ref collections::BTreeSet[String],
@@ -1544,7 +1552,7 @@ fn a_plain_literal(arg: ref Expr) -> bool {
 fn returns_named(
 	names: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 ) -> bool {
 	return match stmt {
 		Stmt::Return(value) => returns_variable(names, value, name),
@@ -1555,7 +1563,7 @@ fn returns_named(
 fn returns_variable(
 	names: ref winnow_grammar::InternerContext,
 	value: ref Expr?,
-	name: ref String,
+	name: String,
 ) -> bool {
 	let back = value ?? return false
 	return a_variable_named(names, back, name)
@@ -1564,7 +1572,7 @@ fn returns_variable(
 fn a_variable_named(
 	names: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 ) -> bool {
 	return match expr {
 		Expr::Variable(n, _) => names.resolve(n) == name,
@@ -1640,7 +1648,7 @@ fn handed_back(
 	}
 }
 
-fn ours_is(asked: ref Asked, ours: ref String?, name: winnow_grammar::Symbol) -> bool {
+fn ours_is(asked: ref Asked, ours: String?, name: winnow_grammar::Symbol) -> bool {
 	let named = ours ?? return false
 	return named == asked.names.resolve(name)
 }
@@ -1682,7 +1690,7 @@ fn field_of_param(
 	unit: ref Unit,
 	asked: ref Asked,
 	param: winnow_grammar::Symbol,
-	field: ref String,
+	field: String,
 	span: ref Span,
 	mut here: Here,
 ) {
@@ -1753,7 +1761,7 @@ fn element_type(
 	return outer.generics[0].clone()
 }
 
-fn variable_type(asked: ref Asked, here: ref Here, name: ref String) -> Type? {
+fn variable_type(asked: ref Asked, here: ref Here, name: String) -> Type? {
 	if name == "self" {
 		return here.subject?.clone()
 	}
@@ -1770,7 +1778,7 @@ fn field_type(
 	asked: ref Asked,
 	here: ref Here,
 	base: ref Expr,
-	name: ref String,
+	name: String,
 ) -> Type? {
 	let fields = fields_reached(unit, asked, here, base) ?? return null
 	for (field, ty) in fields {
@@ -2036,7 +2044,7 @@ fn handed_to(
 // Whether the method `Owner::name` keeps its argument number `at`: the
 // unit's own methods by the fixpoint, any other by its ledger's `keeps`, and a
 // method nothing describes keeps it.
-fn kept_by_callee(unit: ref Unit, asked: ref Asked, callee: ref String, at: i64) -> bool {
+fn kept_by_callee(unit: ref Unit, asked: ref Asked, callee: String, at: i64) -> bool {
 	let known = unit.methods[callee]?.clone()
 	if known != null {
 		let params = known ?? return true
@@ -2058,7 +2066,7 @@ fn kept_by_callee(unit: ref Unit, asked: ref Asked, callee: ref String, at: i64)
 fn a_field_built(
 	unit: ref Unit,
 	asked: ref Asked,
-	owner: ref String,
+	owner: String,
 	declared: ref Vec[(String, Type)],
 	init: ref FieldInit,
 	span: ref Span,
@@ -2093,7 +2101,7 @@ fn value_mentions(
 	asked: ref Asked,
 	here: ref Here,
 	value: ref Expr?,
-	field: ref String,
+	field: String,
 ) -> bool {
 	let written = value ?? return here.carriers.contains(field)
 	return mentions(unit, asked, here, written)
@@ -2126,7 +2134,7 @@ fn subject_destination(unit: ref Unit, asked: ref Asked, span: ref Span, mut her
 // Whether the package's ledger knows this type and it may hold a view: a field
 // or a variant part that is one, or one nobody worked out. A type the ledger
 // does not know is one this walk cannot see into, so it may.
-fn declared_elsewhere_with_a_view(asked: ref Asked, owner: ref String) -> bool {
+fn declared_elsewhere_with_a_view(asked: ref Asked, owner: String) -> bool {
 	let declared = asked.own.types[owner] ?? return true
 	for field in declared.fields {
 		if a_ledger_type_with_a_view(field.ty) {
@@ -2148,7 +2156,7 @@ fn declared_elsewhere_with_a_view(asked: ref Asked, owner: ref String) -> bool {
 fn field_of_subject(
 	unit: ref Unit,
 	asked: ref Asked,
-	field: ref String,
+	field: String,
 	span: ref Span,
 	mut here: Here,
 ) {
@@ -2766,12 +2774,12 @@ fn rsrc_join(mut into: collections::BTreeSet[String], more: ref collections::BTr
 // **A source per view** (ADR-views-v5 D8): an entry is a parameter, which every view
 // of the value may point into, or `path:parameter`, which only the view at that
 // path does: `left:a` for `Pair { left: a, .. }`, `left.name:a` one further in.
-fn rsrc_param_of(entry: ref String) -> String {
+fn rsrc_param_of(entry: String) -> String {
 	let parts = entry.split(":").collect()
 	return parts[parts.len() - 1].clone()
 }
 
-fn rsrc_path_of(entry: ref String) -> String {
+fn rsrc_path_of(entry: String) -> String {
 	let parts = entry.split(":").collect()
 	if parts.len() < 2 {
 		return ""
@@ -2781,7 +2789,7 @@ fn rsrc_path_of(entry: ref String) -> String {
 
 // The entries a view at `path` gets: each one under it.
 fn rsrc_under(
-	path: ref String,
+	path: String,
 	entries: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let mut out = rsrc_none()
@@ -2802,7 +2810,7 @@ fn rsrc_under(
 
 // The entries of the view at field `name`: those of every view, and those under it.
 fn rsrc_out_of(
-	name: ref String,
+	name: String,
 	entries: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let mut out = rsrc_none()
@@ -2833,7 +2841,7 @@ fn rsrc_plain(entries: ref collections::BTreeSet[String]) -> collections::BTreeS
 	return out
 }
 
-fn rsrc_bare(param: ref String) -> String {
+fn rsrc_bare(param: String) -> String {
 	let unloosed = param.strip_prefix("~") ?? param
 	return rsrc_unheld(rsrc_unwhole(unloosed))
 }
@@ -2842,11 +2850,11 @@ fn rsrc_bare(param: ref String) -> String {
 // itself, not yet cut. A callee that hands its parameter back as it is
 // keeps the mark, so the caller's held field (`^a`) stays one it moves in;
 // the first node that reads anything out of it takes the mark off.
-fn rsrc_unwhole(param: ref String) -> String {
+fn rsrc_unwhole(param: String) -> String {
 	return (param.strip_prefix("+") ?? param).clone()
 }
 
-fn rsrc_unwhole_entry(entry: ref String) -> String {
+fn rsrc_unwhole_entry(entry: String) -> String {
 	let path = rsrc_path_of(entry)
 	let param = rsrc_unwhole(rsrc_param_of(entry))
 	if path.is_empty() {
@@ -2883,11 +2891,11 @@ fn rsrc_whole_all(entries: ref collections::BTreeSet[String]) -> collections::BT
 
 // **A field a parameter holds itself** (`^a`, #3178): read whole it is what
 // `a` is to the ledger; anything cut from it is a view of `a` (`!a`).
-fn rsrc_unheld(param: ref String) -> String {
+fn rsrc_unheld(param: String) -> String {
 	return (param.strip_prefix("^") ?? param).clone()
 }
 
-fn rsrc_loosened(param: ref String) -> String {
+fn rsrc_loosened(param: String) -> String {
 	if param.starts_with("~") {
 		return param.clone()
 	}
@@ -2929,7 +2937,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 	}
 }
 
-fn rsrc_shadow(asked: ref Asked, here: ref Here, name: ref String, mut flow: ResultSrcFlow) {
+fn rsrc_shadow(asked: ref Asked, here: ref Here, name: String, mut flow: ResultSrcFlow) {
 	if variable_type(asked, here, name) != null {
 		flow.shadow.insert(name.clone())
 	}
@@ -2965,11 +2973,11 @@ fn rsrc_type(
 	return type_of(unit, asked, here, place)
 }
 
-fn rsrc_of_name(flow: ref ResultSrcFlow, name: ref String) -> collections::BTreeSet[String] {
+fn rsrc_of_name(flow: ref ResultSrcFlow, name: String) -> collections::BTreeSet[String] {
 	return flow.env[name]?.clone() ?? rsrc_none()
 }
 
-fn rsrc_bind(mut flow: ResultSrcFlow, name: ref String, reach: ref collections::BTreeSet[String]) {
+fn rsrc_bind(mut flow: ResultSrcFlow, name: String, reach: ref collections::BTreeSet[String]) {
 	if reach.len() == 0 {
 		return
 	}
@@ -3139,7 +3147,7 @@ fn rsrc_type_holds_view(asked: ref Asked, ty: ref Type) -> bool {
 	return !rsrc_plain_name(name)
 }
 
-fn rsrc_plain_name(name: ref String) -> bool {
+fn rsrc_plain_name(name: String) -> bool {
 	return name == "String"
 		|| name == "bool"
 		|| name == "char"
@@ -3264,7 +3272,7 @@ fn rsrc_derived(
 }
 
 // A loose held entry cut from: the loose parameter it was before #3178.
-fn rsrc_bare_held(entry: ref String) -> String {
+fn rsrc_bare_held(entry: String) -> String {
 	let path = rsrc_path_of(entry)
 	let param = f"~{rsrc_bare(rsrc_param_of(entry))}"
 	if path.is_empty() {
@@ -3621,7 +3629,7 @@ fn rsrc_field(
 	known: ref collections::BTreeMap[String, ResultSrcKnown],
 	own_buffer: fn(ref Expr) -> bool sync,
 	base: ref Expr,
-	name: ref String,
+	name: String,
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
 	let inner = rsrc_eval(unit, asked, here, known, own_buffer, base, flow)
@@ -3670,7 +3678,7 @@ fn rsrc_library_position(
 	here: ref Here,
 	flow: ref ResultSrcFlow,
 	base: ref Expr,
-	name: ref String,
+	name: String,
 ) -> bool {
 	let mut named: String? = match base {
 		Expr::Variable(local, _) => flow.library[asked.names.resolve(local)]?.clone(),
@@ -3736,7 +3744,7 @@ fn rsrc_struct_fields(
 	here: ref Here,
 	known: ref collections::BTreeMap[String, ResultSrcKnown],
 	own_buffer: fn(ref Expr) -> bool sync,
-	owner: ref String,
+	owner: String,
 	fields: ref Vec[FieldInit],
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
@@ -3800,7 +3808,7 @@ fn rsrc_struct_fields(
 // still holds that view, and keeps its entries.
 fn rsrc_moved_in(
 	more: ref collections::BTreeSet[String],
-	name: ref String,
+	name: String,
 ) -> collections::BTreeSet[String] {
 	let mut kept = rsrc_none()
 	for entry in more {
@@ -3815,7 +3823,7 @@ fn rsrc_moved_in(
 
 // The name a field is given: the value where it is a bare name, else the
 // field's own (`Node { tag }`).
-fn rsrc_bare_name(asked: ref Asked, value: ref Expr?, named: ref String) -> String {
+fn rsrc_bare_name(asked: ref Asked, value: ref Expr?, named: String) -> String {
 	let given = value ?? return named.clone()
 	return match given {
 		Expr::Variable(n, _) => asked.names.resolve(n).clone(),
@@ -3864,7 +3872,7 @@ fn rsrc_ledger_fields(
 	here: ref Here,
 	known: ref collections::BTreeMap[String, ResultSrcKnown],
 	own_buffer: fn(ref Expr) -> bool sync,
-	owner: ref String,
+	owner: String,
 	fields: ref Vec[FieldInit],
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
@@ -4170,7 +4178,7 @@ fn rsrc_block(
 					flow.annotated.remove(local)
 					let found: Ty? = unit.lets[id_of(value) as i64]?.clone()
 					if found != null {
-						let written = tier_written_type(found ?? Ty::Unknown, asked.names)
+						let written = rsrc_found_written(found ?? Ty::Unknown, asked.names)
 						if written != null {
 							flow.annotated.insert(local, written ?? return tail)
 						} else {
@@ -4327,7 +4335,7 @@ fn rsrc_may_hold(
 	unit: ref Unit,
 	asked: ref Asked,
 	flow: ref ResultSrcFlow,
-	name: ref String,
+	name: String,
 ) -> bool {
 	let written = flow.annotated[name]?.clone() ?? return true
 	return brings_buffer(unit, asked, written) || rsrc_unknown_named(unit, asked, written)
@@ -4441,6 +4449,39 @@ fn rsrc_method(
 // **What a local is, from its `let`** (#1094): the type it wrote, or the
 // struct literal it was bound to, so `h.walk(n)` on `let h = H { .. }` maps
 // through `H::walk`'s sources rather than reaching every argument.
+/// **The type the check found for a `let`, as the program would write it**
+/// (#4493): `tier_written_type`, and a library type with arguments too,
+/// `collections::BTreeSet[String]` for `let mut p = c.names.clone()`, which
+/// a written type spells by its path. Without it a method called on the
+/// local is not known, and is taken to keep its arguments (`p.remove(n)`).
+fn rsrc_found_written(found: ref Ty, names: ref winnow_grammar::InternerContext) -> Type? {
+	match found {
+		Ty::Named { name, args, view } => {
+			if name.contains("::") && !args.is_empty() {
+				let mut parts: Vec[Type] = []
+				for arg in args {
+					parts.push(tier_written_type(arg, names) ?? return null)
+				}
+				return Type {
+					name: names.intern_string(name),
+					generics: parts,
+					is_view: view,
+					is_tuple: false,
+					is_nullable: false,
+					code: null,
+					count: null,
+					is_mut: false,
+					is_slice: false,
+					either: false,
+					lasting: false,
+				}
+			}
+		},
+		else => {},
+	}
+	return tier_written_type(found, names)
+}
+
 fn rsrc_local_type(asked: ref Asked, flow: ref ResultSrcFlow, receiver: ref Expr) -> Type? {
 	return match receiver {
 		Expr::Variable(name, _) => flow.annotated[asked.names.resolve(name)]?.clone()
@@ -4483,7 +4524,7 @@ fn rsrc_store(
 
 // Whether a ledger describes the method as one that changes its receiver:
 // only such a method keeps its arguments in the receiver's place.
-fn rsrc_changes_described(asked: ref Asked, ty: ref Type?, name: ref String) -> bool {
+fn rsrc_changes_described(asked: ref Asked, ty: ref Type?, name: String) -> bool {
 	let kind = ty ?? return false
 	let subject = asked.names.resolve(kind.name)
 	let described = asked.own.functions[f"{subject}::{name}"]?.clone()
@@ -4496,7 +4537,7 @@ fn rsrc_changes_described(asked: ref Asked, ty: ref Type?, name: ref String) -> 
 // method keeps it in its receiver: a library method's `keeps` column, an own
 // method's `self:x` in the `stores` of the round before (the rounds of
 // `write_result_sources` reach the fixpoint). Empty where nobody describes it.
-fn rsrc_described_params(asked: ref Asked, ty: ref Type?, name: ref String) -> Vec[(String, bool)] {
+fn rsrc_described_params(asked: ref Asked, ty: ref Type?, name: String) -> Vec[(String, bool)] {
 	let mut out: Vec[(String, bool)] = []
 	let kind = ty ?? return out
 	let subject = asked.names.resolve(kind.name)
@@ -4618,7 +4659,7 @@ fn rsrc_call(
 }
 
 // The index of a parameter of a signature by its name, or -1.
-fn rsrc_param_index(signature: ref Signature, name: ref String) -> i64 {
+fn rsrc_param_index(signature: ref Signature, name: String) -> i64 {
 	let mut at = 0
 	for (named, _) in signature.params {
 		if named == name {
@@ -4636,7 +4677,7 @@ fn rsrc_param_index(signature: ref Signature, name: ref String) -> i64 {
 fn rsrc_callee(
 	asked: ref Asked,
 	known: ref collections::BTreeMap[String, ResultSrcKnown],
-	key: ref String,
+	key: String,
 	positional: ref Vec[collections::BTreeSet[String]],
 	everything: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
@@ -4844,7 +4885,7 @@ fn rsrc_size(flow: ref ResultSrcFlow) -> i64 {
 }
 
 // The key a function is known by in a ledger, and its parameters by position.
-fn rsrc_key(owner: ref String?, function: ref String) -> String {
+fn rsrc_key(owner: String?, function: String) -> String {
 	let named = owner ?? return function.clone()
 	return f"{named}::{function}"
 }
@@ -5254,7 +5295,7 @@ fn rsrc_tail(body: ref Block, tail: ref collections::BTreeSet[String], mut flow:
 
 fn rsrc_report(
 	asked: ref Asked,
-	of: ref String,
+	of: String,
 	sources: ref Vec[String],
 	declared_views: ref Vec[String],
 	texts: ref Vec[String],
@@ -5394,7 +5435,7 @@ fn rsrc_report(
 fn rsrc_d26(
 	at: ref Span,
 	spans: ref collections::BTreeMap[String, Span],
-	source: ref String,
+	source: String,
 	named: ref Vec[String],
 	message: String,
 	note: String,
@@ -5413,7 +5454,7 @@ fn rsrc_d26(
 fn rsrc_d26_label(
 	at: ref Span,
 	spans: ref collections::BTreeMap[String, Span],
-	name: ref String,
+	name: String,
 	text: String,
 	main: bool,
 ) -> CheckLabel {

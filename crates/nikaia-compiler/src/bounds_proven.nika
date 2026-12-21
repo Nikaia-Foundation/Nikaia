@@ -375,7 +375,7 @@ fn bp_proven_run(
 					ask_in,
 					keep,
 				)
-				let owned = if owners[k].is_empty() { function.clone() } else {
+				let owned = if owners[k].is_empty() { function } else {
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)
@@ -1195,7 +1195,7 @@ fn bp_rules_again(
 					ask_in,
 					keep,
 				)
-				let owned = if owners[k].is_empty() { function.clone() } else {
+				let owned = if owners[k].is_empty() { function } else {
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)

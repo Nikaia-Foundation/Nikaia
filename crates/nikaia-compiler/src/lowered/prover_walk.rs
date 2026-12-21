@@ -750,14 +750,14 @@ pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Sp
     let written = written_of(value);
     if !prover_resumed_error(&written, &resumable.names) { return; }
     let mut goal: Option<i64> = None;
-    let mut unproved = "no field of `self` is shown to hold a value other than the one `next` found in it";
+    let mut unproved: String = String::from("no field of `self` is shown to hold a value other than the one `next` found in it");
     if resumable.sized {
-        unproved = "`len()` is not shown one less than `next` found it";
+        unproved = String::from("`len()` is not shown one less than `next` found it");
         let len = match match resumable.len.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => {
-            prover_resumed_refused(walk, &resumable, &written, unproved, span);
+            prover_resumed_refused(walk, &resumable, &written, &unproved, span);
             return;
         } };
         let now = lin_term(&len, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { None }, &mut walk.arena.nodes);
@@ -787,12 +787,12 @@ pub(crate) fn prover_resumed_throw(walk: &mut ProverWalk, value: &Expr, span: Sp
         if !changed.is_empty() { goal = Some(walk.arena.or(changed)); }
     }
     let asked = match goal { Some(__nikaia_value) => __nikaia_value, None => {
-        prover_resumed_refused(walk, &resumable, &written, unproved, span);
+        prover_resumed_refused(walk, &resumable, &written, &unproved, span);
         return;
     } };
     match ask(&walk.arena, &scope.with_history(), asked) {
         SolverAnswer::Proved => { },
-        _ => { prover_resumed_refused(walk, &resumable, &written, unproved, span); },
+        _ => { prover_resumed_refused(walk, &resumable, &written, &unproved, span); },
     }
 }
 

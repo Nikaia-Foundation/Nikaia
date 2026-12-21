@@ -9,7 +9,7 @@ impl CheckState {
 	/// program wrote, or the ledger's key of a method.
 	fn a_lock_inside_a_lock(
 		ref mut self,
-		called: ref String,
+		called: String,
 		holds: ref Lock,
 		span: ref Span,
 	) sync {
@@ -69,7 +69,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		what: ref String,
+		what: String,
 		span: ref Span,
 	) sync {
 		if !self.inside_a_door {
@@ -142,7 +142,7 @@ impl CheckState {
 	/// `NK2107`: a name declared outside a lambda that runs on several cores and
 	/// changed inside it: every core would write it at
 	/// once. `in_parallel` is the depth of the scope the lambda began at.
-	fn a_shared_name_changed_in_parallel(ref mut self, name: ref String, span: ref Span) sync {
+	fn a_shared_name_changed_in_parallel(ref mut self, name: String, span: ref Span) sync {
 		let depth = self.in_parallel ?? return
 		let mut declared: i64 = -1
 		let mut frame_at = 0
@@ -166,7 +166,7 @@ impl CheckState {
 	/// `NK2107` for an `async` task (ADR-async-v7 D7, #1229): `name`, bound
 	/// outside the task, changed inside it. The task runs beside everything
 	/// after its start, so the refusal does not depend on what runs there.
-	fn a_task_changes_an_outer_name(ref mut self, name: ref String, span: ref Span) sync {
+	fn a_task_changes_an_outer_name(ref mut self, name: String, span: ref Span) sync {
 		let message = f"You're changing `{name}` in an `async` task, and `{name}` is bound outside it."
 		let note = f"A task runs at the same time as everything after its start, so it would write `{name}` while the rest of the program reads or writes it."
 		let help = f"Have the task produce a value, `let n = async count()`, and use it after, or keep `{name}` in a `SharedMut` and change it through `update`."
@@ -178,7 +178,7 @@ impl CheckState {
 	/// to mean something: a stray `a` in `main` is the general refusal's, and a
 	/// note about lambdas there would explain the wrong mistake. Whether it said
 	/// anything.
-	fn withdrawn_automatic_name(ref mut self, name: ref String, span: ref Span) -> bool sync {
+	fn withdrawn_automatic_name(ref mut self, name: String, span: ref Span) -> bool sync {
 		let mut in_a_lambda = false
 		for around in self.repeats {
 			if around.what == "lambda" {
@@ -199,7 +199,7 @@ impl CheckState {
 	}
 
 	/// `NK1143`: a call into C outside an `unsafe` block.
-	fn a_foreign_call_outside_unsafe(ref mut self, name: ref String, span: ref Span) sync {
+	fn a_foreign_call_outside_unsafe(ref mut self, name: String, span: ref Span) sync {
 		if self.inside_unsafe || !self.foreign_names.contains(name) {
 			return
 		}
@@ -219,7 +219,7 @@ impl CheckState {
 	/// (ADR-pointers-v1 D2): `what` is how it was written, `raw::alloc` or
 	/// `.read()`. Each is kept in the facts, for D10's key of a dependency
 	/// and for `--trust`.
-	fn a_pointer_operation_outside_unsafe(ref mut self, what: ref String, span: ref Span) sync {
+	fn a_pointer_operation_outside_unsafe(ref mut self, what: String, span: ref Span) sync {
 		self.facts.pointer_operations.insert(
 			span.start as i64,
 			PointerOperation { what: what.clone(), span: span.clone() },
@@ -284,7 +284,7 @@ impl CheckState {
 	fn a_door_that_is_not_written(
 		ref mut self,
 		on: ref Ty,
-		written: ref String,
+		written: String,
 		span: ref Span,
 	) sync {
 		if written != "set_after" {
@@ -318,7 +318,7 @@ impl CheckState {
 	fn a_set_that_reads_what_it_writes(
 		ref mut self,
 		on: ref Ty,
-		written: ref String,
+		written: String,
 		found: ref Vec[Ty],
 		span: ref Span,
 	) sync {

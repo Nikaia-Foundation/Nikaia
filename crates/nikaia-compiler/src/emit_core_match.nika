@@ -198,7 +198,7 @@ fn emit_match_subject[H: EmitHost](
 	depth: i64,
 	flow: EmitFlow,
 	scope: ref EmitScope,
-	deref: ref String,
+	deref: String,
 	text: bool,
 	copied_view: bool,
 ) sync throws {
@@ -1051,7 +1051,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		parameter: ref String,
+		parameter: String,
 		arms: ref Vec[MatchArm],
 		depth: i64,
 		flow: EmitFlow,
@@ -1248,7 +1248,7 @@ impl EmitState {
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
-		lead: ref String,
+		lead: String,
 	) sync throws {
 		let mut taken_apart = lead.clone()
 		// **A name the guard read inside the box is not unused** (#3253): the
@@ -1510,7 +1510,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		sum: ref String,
+		sum: String,
 		arms: ref Vec[MatchArm],
 		depth: i64,
 		flow: EmitFlow,
@@ -2406,7 +2406,7 @@ fn emit_match_alternatives(pattern: ref MatchPattern) -> bool {
 
 /// **The scalar a kind without parts names, as the language below writes
 /// it** (ADR-type-kinds-v1 D11); `""` for `Text`, `Bytes` and `else`.
-fn emit_kind_scalar(case: ref String) -> String {
+fn emit_kind_scalar(case: String) -> String {
 	return match case {
 		"I64" => "i64",
 		"I32" => "i32",
@@ -2423,7 +2423,7 @@ fn emit_kind_scalar(case: ref String) -> String {
 /// **The test of a kind test's arm** (ADR-type-kinds-v1 D11): whether the
 /// type `parameter` stands for is of the kind `case`, asked of `std`'s
 /// primitive (ADR-platform-layer-v1 D2); `""` for `else`.
-fn emit_kind_test_of(case: ref String, parameter: ref String) -> String {
+fn emit_kind_test_of(case: String, parameter: String) -> String {
 	if case == "Text" {
 		return f"nikaia_std::kind::is_text::<{parameter}>()"
 	}
@@ -2440,7 +2440,7 @@ fn emit_kind_test_of(case: ref String, parameter: ref String) -> String {
 /// **A value of a kind test's arm, handed to the arm as its type**
 /// (ADR-type-kinds-v1 D10, D11): around the value of type `P`, read as
 /// `P Case`, the primitive that hands it over as text, bytes or the scalar.
-fn emit_kind_narrowed(read: ref String) -> (String, String) {
+fn emit_kind_narrowed(read: String) -> (String, String) {
 	let parts: Vec[String] = read.split(" ").map(fn(part) { part.clone() }).collect()
 	if parts.len() != 2 {
 		return ("", "")
@@ -2463,7 +2463,7 @@ fn emit_kind_narrowed(read: ref String) -> (String, String) {
 
 /// **A scalar a kind test's arm computed, handed out as the matched type**
 /// (ADR-type-kinds-v1 D10): `hand` gives it back as the `P` it is.
-fn emit_kind_handed(read: ref String) -> (String, String) {
+fn emit_kind_handed(read: String) -> (String, String) {
 	let parts: Vec[String] = read.split(" ").map(fn(part) { part.clone() }).collect()
 	if parts.len() != 2 {
 		return ("", "")
@@ -2485,7 +2485,7 @@ impl EmitState {
 	fn emit_kind_tested_by_ref(
 		ref self,
 		world: ref EmitWorld,
-		parameter: ref String,
+		parameter: String,
 		args: ref Vec[FnArg],
 		ret_type: ref Type?,
 		body: ref Block,
@@ -2526,7 +2526,7 @@ impl EmitState {
 fn emit_pattern_names_whole(
 	world: ref EmitWorld,
 	pattern: ref MatchPattern,
-	member: ref String,
+	member: String,
 ) -> bool {
 	match pattern {
 		MatchPattern::Path(path) => {

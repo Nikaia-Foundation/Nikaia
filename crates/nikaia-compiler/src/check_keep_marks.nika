@@ -442,7 +442,7 @@ fn keep_marks_row(receiver: ref Receiver?, args: ref Vec[FnArg]) -> Vec[bool] {
 fn keep_marks_against_trait(
 	view: ref ParsedView,
 	method: ref Spanned[Item],
-	owner: ref String,
+	owner: String,
 	traits: ref collections::BTreeMap[String, Vec[bool]],
 	mut out: Vec[CheckFinding],
 ) {
@@ -504,7 +504,7 @@ fn keep_marks_fed_without_from(
 	view: ref ParsedView,
 	method: ref Spanned[Item],
 	target: String?,
-	owner: ref String,
+	owner: String,
 	traits: ref collections::BTreeMap[String, Vec[bool]],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -588,7 +588,7 @@ fn keep_marks_store_of(
 	view: ref ParsedView,
 	expr: ref Expr,
 	args: ref Vec[FnArg],
-	parameter: ref String,
+	parameter: String,
 ) -> String? {
 	match expr {
 		Expr::MethodCall { receiver, method, args: given, .. } => {
@@ -610,7 +610,7 @@ fn keep_marks_store_of(
 }
 
 /// `n`, `n.raw`, `n[0]`, or a struct literal with one of them in a field.
-fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: ref String) -> bool {
+fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: String) -> bool {
 	match expr {
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
@@ -747,8 +747,8 @@ fn keep_marks_of_body(
 fn keep_marks_help(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
-	parameter: ref String,
-	key: ref String,
+	parameter: String,
+	key: String,
 ) -> String {
 	let marked = f"Write `keep {parameter}` in the signature of `{key}`"
 	match item.node {
@@ -767,7 +767,7 @@ fn keep_marks_changed_cut(
 	view: ref ParsedView,
 	block: ref Block,
 	grown: ref collections::BTreeSet[String],
-	parameter: ref String,
+	parameter: String,
 ) -> String? {
 	for stmt in block.stmts {
 		match stmt.node {
@@ -795,7 +795,7 @@ fn keep_marks_keeping_statement(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	parameter: ref String,
+	parameter: String,
 	own: ref Ledger,
 	library: ref Ledger,
 	indexes: KeepsIndexes,
@@ -834,7 +834,7 @@ fn keep_marks_body_keeps(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	parameter: ref String,
+	parameter: String,
 	own: ref Ledger,
 	library: ref Ledger,
 	indexes: KeepsIndexes,
@@ -860,7 +860,7 @@ fn keep_marks_body_keeps_from(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	parameter: ref String,
+	parameter: String,
 	own: ref Ledger,
 	library: ref Ledger,
 	indexes: KeepsIndexes,
@@ -894,7 +894,7 @@ fn keep_marks_prefix_keeps(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	parameter: ref String,
+	parameter: String,
 	stmts: ref Vec[Spanned[Stmt]],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -922,7 +922,7 @@ fn keep_marks_prefix_keeps_from(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	parameter: ref String,
+	parameter: String,
 	stmts: ref Vec[Spanned[Stmt]],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -993,7 +993,7 @@ fn keep_marks_prefix_keeps_from(
 /// more there, as in the ledger's least fixpoint (`kept_by`).
 fn keep_marks_callee_keeps(
 	view: ref ParsedView,
-	callee: ref String,
+	callee: String,
 	at: i64,
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1040,7 +1040,7 @@ fn keep_marks_callee_keeps(
 
 /// The function or inherent method of this file a ledger key names, with
 /// the type it is a method of.
-fn keep_marks_declared(view: ref ParsedView, key: ref String) -> (Spanned[Item], String?)? {
+fn keep_marks_declared(view: ref ParsedView, key: String) -> (Spanned[Item], String?)? {
 	for item in view.items {
 		match item.node {
 			Item::Fn { name, .. } => {
@@ -1078,7 +1078,7 @@ fn keep_marks_keeping_site(
 	view: ref ParsedView,
 	item: ref Spanned[Item],
 	target: String?,
-	parameter: ref String,
+	parameter: String,
 	own: ref Ledger,
 	library: ref Ledger,
 	indexes: KeepsIndexes,
@@ -1154,7 +1154,7 @@ fn keep_marks_keeping_site(
 /// written. `keeps` as they are where no file declares it (`std`'s).
 fn keep_marks_as_written(
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	keeps: ref Vec[String],
 ) -> Vec[String] sync {
 	if !world.own.functions.contains_key(key) {
@@ -1176,7 +1176,7 @@ fn keep_marks_as_written(
 }
 
 /// The parameters `key`'s signature writes `keep`, where `view` declares it.
-fn keep_marks_written_in(view: ref ParsedView, key: ref String) -> Vec[String]? sync {
+fn keep_marks_written_in(view: ref ParsedView, key: String) -> Vec[String]? sync {
 	let callee = keep_marks_callee_in(view, key) ?? return null
 	return match callee.item.node {
 		Item::Fn { receiver, args, .. } => {
@@ -1208,7 +1208,7 @@ struct KeepMarksCallee {
 
 /// The function `view` declares under `key`: a free function by its name, a
 /// method of an `impl` as `Target::name`.
-fn keep_marks_callee_in(view: ref ParsedView, key: ref String) -> KeepMarksCallee? sync {
+fn keep_marks_callee_in(view: ref ParsedView, key: String) -> KeepMarksCallee? sync {
 	for item in view.items {
 		match item.node {
 			Item::Fn { name, .. } => {
@@ -1251,7 +1251,7 @@ fn keep_marks_callee_in(view: ref ParsedView, key: ref String) -> KeepMarksCalle
 /// does not write `keep` gets a note that the keep is inferred, and, where
 /// the callee is in `units[here]`, a label on the statement (or `match` arm)
 /// of its body that keeps the parameter. `units` are the program's files.
-pub fn keep_marks_sites[H: KeepsHost](
+pub fn keep_marks_sites(
 	mut findings: Vec[CheckFinding],
 	kept_by_calls: ref collections::BTreeMap[i64, (String, String)],
 	units: ref Vec[ParsedView],
@@ -1260,7 +1260,7 @@ pub fn keep_marks_sites[H: KeepsHost](
 	library: ref Ledger,
 	indexes: KeepsIndexes,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
-	host: ref H,
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 ) {
 	if kept_by_calls.is_empty() {
 		return
@@ -1290,7 +1290,7 @@ pub fn keep_marks_sites[H: KeepsHost](
 				library,
 				indexes,
 				resolved,
-				fn(e) { host.holes(at_unit, e) },
+				fn(e) { holes_of(at_unit, e) },
 			)
 				?? break
 			let mut notes: Vec[String] = []

@@ -30,10 +30,10 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::ast::Expr;
-use crate::contracts::ty::Ty;
 use crate::grammar_run::Wall;
 use crate::parser::Parsed;
 use nikaia_compiler::build_values::BuildValue as Value;
+use nikaia_compiler::ty::Ty;
 
 use nikaia_compiler::comptime_tree as tree;
 /// The name the sub-program hands the value back under. **The sub-program's
@@ -845,7 +845,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
     }
 
     fn ty_of(&self, at: i64, written: &crate::ast::Type) -> Ty {
-        <Ty as crate::contracts::ty::TyOps>::from_ast(self.files[at as usize], written)
+        self.files[at as usize].written_ty(written)
     }
 }
 

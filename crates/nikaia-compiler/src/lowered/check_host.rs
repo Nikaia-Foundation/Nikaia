@@ -287,7 +287,7 @@ pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>,
                 let mut out: Vec<String> = vec![];
                 for expr in visited_in_expr(value) { host_ring_edge(view, expr, comptimes, options, &mut out); }
                 graph.insert(format!("c:{}", named), out);
-                labels.insert(format!("c:{}", named), nikaia_std::block::Text::from(named.to_string()));
+                labels.insert(format!("c:{}", named), named);
             },
             Item::Fn { name, receiver, config, body, .. } => {
                 let name = *name;

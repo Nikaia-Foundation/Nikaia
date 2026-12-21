@@ -343,7 +343,7 @@ pub(crate) fn wait_order_started(value: &Expr) -> &Expr {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wait_order_made_by(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, made: &str) -> bool {
+pub(crate) fn wait_order_made_by(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, made: &'static str) -> bool {
     match value {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); wait_order_callee_is(world, func, made) },
         _ => false,

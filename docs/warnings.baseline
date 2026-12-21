@@ -207,7 +207,6 @@ crates/nikaia-compiler/src/comptime_tree.nika NK1308 1
 crates/nikaia-compiler/src/comptime_tree.nika NK1350 3
 crates/nikaia-compiler/src/constructs.nika NK1261 1
 crates/nikaia-compiler/src/contract_changes.nika NK1261 4
-crates/nikaia-compiler/src/contracts_core.nika NK1261 1
 crates/nikaia-compiler/src/copy_run.nika NK1261 26
 crates/nikaia-compiler/src/crossing.nika NK1261 11
 crates/nikaia-compiler/src/declared.nika NK1261 1

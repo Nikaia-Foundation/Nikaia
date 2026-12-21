@@ -81,6 +81,21 @@ pub fn a_literal(expr: &Expr) -> bool {
     }
 }
 
+pub(crate) fn published_constant(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: Option<&Type>, value: &Expr) -> Option<Ty> {
+    if ty.is_some() { return Some(written_ty(view.words, view.aliases, match ty { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    let fits = match value {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; value <= 2147483647u64 || negative && value == 2147483648u64 },
+        _ => false,
+    };
+    match value {
+        Expr::LitInt { .. } => Some(Ty::Named { name: if fits { String::from("i32") } else { String::from("i64") }, args: vec![], view: false }),
+        Expr::LitFloat(_, _) => Some(Ty::Named { name: String::from("f64"), args: vec![], view: false }),
+        Expr::LitBool(_, _) => Some(Ty::Named { name: String::from("bool"), args: vec![], view: false }),
+        Expr::LitChar(_, _) => Some(Ty::Named { name: String::from("char"), args: vec![], view: false }),
+        _ => None,
+    }
+}
+
 pub(crate) fn is_a_number(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitFloat(_, _)) }
 
 #[inline(always)]
@@ -416,6 +431,13 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]
                     for entry in declared_grammar(view.words, view.aliases, def) {
                         entries.push_in(nikaia_std::block::Text::from(entry.key.to_string()), nikaia_std::block::place::Block);
                         ledger.functions.insert(entry.key, entry.contract);
+                    }
+                },
+                Item::Comptime { name, ty, value, public, .. } => {
+                    let name = *name; let public = *public;
+                    if public {
+                        let published = match published_constant(view, (ty).as_ref(), value) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        ledger.constants.insert(view.text(name), published);
                     }
                 },
                 _ => { },

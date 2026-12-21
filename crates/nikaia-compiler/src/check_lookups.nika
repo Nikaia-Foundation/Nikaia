@@ -67,7 +67,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		item: ref Item,
-		target: ref String?,
+		target: String?,
 		enclosing: ref Vec[GenericParam],
 	) sync {
 		match item {
@@ -165,7 +165,7 @@ impl CheckState {
 		}
 	}
 
-	fn has_an_open_argument(ref self, name: ref String) -> bool sync {
+	fn has_an_open_argument(ref self, name: String) -> bool sync {
 		let found = self.binding(name) ?? return false
 		return match found.ty {
 			Ty::Named { args, .. } => any_unknown(args),
@@ -197,7 +197,7 @@ impl CheckState {
 	fn names_a_binding_or_a_function(
 		ref self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 	) -> bool sync {
 		return self.lookup(name) != null || resolve_call(world, name) != null
 	}
@@ -238,7 +238,7 @@ impl CheckState {
 		}
 	}
 
-	fn folds_to_a_number(ref self, name: ref String) -> bool sync {
+	fn folds_to_a_number(ref self, name: String) -> bool sync {
 		let found = self.binding(name) ?? return false
 		return found.constant != null
 	}
@@ -326,8 +326,8 @@ fn names_of(world: ref CheckWorld, expr: ref Expr) -> String? sync {
 /// `implementations` map, asked from the reading side.
 fn as_this_program_says(
 	world: ref CheckWorld,
-	key: ref String,
-	trait_name: ref String,
+	key: String,
+	trait_name: String,
 ) -> String sync {
 	if world.own.traits.contains_key(trait_name) {
 		return trait_name.clone()
@@ -370,7 +370,7 @@ fn as_this_program_says(
 /// than an empty claim.
 fn bounds_in_a_signature(
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 ) -> collections::BTreeMap[String, Vec[String]]? sync {
 	let contract = ledger_function(world, key) ?? return null
 	let signature = contract.signature ?? return null
@@ -392,7 +392,7 @@ fn bounds_in_a_signature(
 }
 
 /// A function's contract by its exact key: this unit's, then the library's.
-fn ledger_function(world: ref CheckWorld, key: ref String) -> ref FnContract? sync {
+fn ledger_function(world: ref CheckWorld, key: String) -> ref FnContract? sync {
 	if world.own.functions.contains_key(key) {
 		return world.own.functions[key]
 	}
@@ -402,7 +402,7 @@ fn ledger_function(world: ref CheckWorld, key: ref String) -> ref FnContract? sy
 impl CheckState {
 	/// Whether a type of this name is declared here, in this unit's contracts,
 	/// among `std`'s (by its last segment), or is `Self`.
-	fn declares_a_type(ref self, world: ref CheckWorld, name: ref String) -> bool sync {
+	fn declares_a_type(ref self, world: ref CheckWorld, name: String) -> bool sync {
 		if self.structs.contains_key(name) || world.own.types.contains_key(name) {
 			return true
 		}

@@ -251,7 +251,7 @@ pub fn skip_free_at_exit(words: String) -> bool {
 /// **The words before ADR-prover-checks-v2 D15**: `remove-bounds-checks`
 /// and `remove-overflow-checks` under `optimization`, `on` or `off`. The
 /// refusal names the word that replaces the one written.
-fn project_settings_moved_to_checks(name: ref String, level: ref String) -> String {
+fn project_settings_moved_to_checks(name: String, level: String) -> String {
 	let checked = match name {
 		"remove-bounds-checks" => "proven-bounds-checks",
 		else => "proven-overflow-checks",
@@ -265,7 +265,7 @@ fn project_settings_moved_to_checks(name: ref String, level: ref String) -> Stri
 
 /// **The levels before ADR-prover-checks-v2 D15**: `on` removed a proved
 /// check, `off` kept it; `basic` and `aggressive`, older still, were `on`.
-fn project_settings_level_renamed(level: ref String) -> String {
+fn project_settings_level_renamed(level: String) -> String {
 	return match level {
 		"on" | "aggressive" | "basic" => ". The level that removes a proved check is now `remove`, the default",
 		"off" => ". The level that keeps a proved check is now `keep`",
@@ -307,7 +307,7 @@ pub fn cpu_config(words: ref ProjectWords, target: Target) -> Vec[String] {
 /// `wasm32-unknown-unknown` has no source of randomness Rust's `getrandom`
 /// knows, and refuses to compile without a backend named; `custom` is the
 /// one that links nothing until a crate asks it for bytes (ADR-284 D22).
-pub fn target_rustflags(triple: ref String) -> Vec[String] {
+pub fn target_rustflags(triple: String) -> Vec[String] {
 	if triple == Target::Wasm32Unknown.triple() {
 		return ["--cfg", "getrandom_backend=\"custom\""]
 	}
@@ -324,7 +324,7 @@ pub fn choices_key(
 	skip_free_on: bool,
 	through_loops_on: bool,
 	cpu_key: String,
-	crate_root: ref String,
+	crate_root: String,
 	counts_heap: bool,
 	every_item_public: bool,
 ) -> String {
@@ -485,7 +485,7 @@ pub trait ProjectSettingsHost {
 	/// The variable `name`, where it is set and is text.
 	fn env_var(ref self, name: ref String) -> String? sync
 	/// The CPU `rustc` finds on this machine for `triple`.
-	fn native_cpu(ref self, triple: ref String) -> String sync throws
+	fn native_cpu(ref self, triple: String) -> String sync throws
 	/// Whether `to` became a hard link to `from`.
 	fn hard_link(ref self, from: ref fs::Path, to: ref fs::Path) -> bool sync
 	/// A path beside `path` that no other build writes at the same time.

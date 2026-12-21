@@ -9671,3 +9671,15 @@ fields = ["pub nodes: Vec[SolverTerm]", "var_ids: collections::BTreeMap[String, 
 compares = true
 equates = true
 hashes = true
+
+[const."SV_ASK_COMPARE"]
+type = "ref String"
+
+[const."SV_ASK_COUNT"]
+type = "ref String"
+
+[const."SV_LOG_PREFIX"]
+type = "ref String"
+
+[const."SV_TRIMMED_PREFIX"]
+type = "ref String"

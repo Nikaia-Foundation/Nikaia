@@ -452,7 +452,7 @@ fn close_scope(mut walk: BufferWalk) {
 	walk.frames.pop()
 }
 
-fn local_of(name: ref String, walk: ref BufferWalk) -> Local? {
+fn local_of(name: String, walk: ref BufferWalk) -> Local? {
 	let stack = walk.locals[name] ?? return null
 	if stack.len() == 0 {
 		return null
@@ -460,7 +460,7 @@ fn local_of(name: ref String, walk: ref BufferWalk) -> Local? {
 	return stack[stack.len() - 1].clone()
 }
 
-fn set_local(name: ref String, local: Local, mut walk: BufferWalk) {
+fn set_local(name: String, local: Local, mut walk: BufferWalk) {
 	let mut stack = walk.locals[name]?.clone() ?? return
 	if stack.len() == 0 {
 		return
@@ -918,7 +918,7 @@ pub fn counted_keeps(plan: ref BufferPlan) -> collections::BTreeSet[i64] {
 // pauses, whose future a task may move to another thread at `yes`.
 fn keeps_count(
 	item: ref Item,
-	owner: ref String,
+	owner: String,
 	walk: ref BufferWalk,
 	mut plan: BufferPlan,
 	ask: ref BufferAsk,
@@ -1095,7 +1095,7 @@ fn stream_plan(
 				if why != null {
 					refused.insert(said)
 					let (message, span) = why ?? continue
-					let place = if span.end > 0 { span.clone() } else { keep.span.clone() }
+					let place = if span.end > 0 { span } else { keep.span.clone() }
 					plan.refusals.push(channel_refusal(message, place, binding, callee))
 					continue
 				}
@@ -1153,16 +1153,16 @@ fn stream_plan(
 			}
 			let mut by_arg: collections::BTreeMap[i64, collections::BTreeSet[i64]] = collections::BTreeMap()
 			let mut buffers: collections::BTreeSet[i64] = collections::BTreeSet()
-			buffers.insert(at.clone())
+			buffers.insert(at)
 			by_arg.insert(0, buffers)
-			plan.holds.insert((statement.clone(), sender.clone()), by_arg)
+			plan.holds.insert((statement, sender.clone()), by_arg)
 			let mut places: collections::BTreeMap[i64, (i64, bool)] = collections::BTreeMap()
-			places.insert(0, (at.clone(), true))
-			plan.places.insert((statement.clone(), sender.clone()), places)
+			places.insert(0, (at, true))
+			plan.places.insert((statement, sender.clone()), places)
 		}
 		let counting = stream_counting(counted, channels, at, binding, body, in_main, ask, holes_of)
 		plan.streams.push(StreamLoop {
-			at: at.clone(),
+			at: at,
 			binding: binding.clone(),
 			callee: callee.clone(),
 			counted: counted,
@@ -1186,7 +1186,7 @@ fn stream_counting(
 	counted: ref Vec[String],
 	channels: ref Vec[StreamChannel],
 	at: i64,
-	binding: ref String,
+	binding: String,
 	body: ref Block,
 	in_main: bool,
 	ask: ref BufferAsk,
@@ -1275,7 +1275,7 @@ fn stream_for_body_in(value: ref Expr, at: i64) -> Block? {
 // let go.
 fn names_in_order(
 	counted: ref Vec[String],
-	binding: ref String,
+	binding: String,
 	looped: ref Block,
 	body: ref Block,
 	ask: ref BufferAsk,
@@ -1359,7 +1359,7 @@ fn assigned_from(stmt: ref Stmt, ask: ref BufferAsk) -> String {
 // How often `block` and the blocks in it assign `name`: the number of
 // places `assignments_into` finds, so the count is a list's length and
 // takes no addition the prover cannot bound (#3025).
-fn assignments_to(block: ref Block, name: ref String, ask: ref BufferAsk) -> i64 {
+fn assignments_to(block: ref Block, name: String, ask: ref BufferAsk) -> i64 {
 	let mut places: Vec[Span] = []
 	assignments_into(block, name, ask, places)
 	return places.len()
@@ -1367,7 +1367,7 @@ fn assignments_to(block: ref Block, name: ref String, ask: ref BufferAsk) -> i64
 
 // The plain assignments of `name` in `block` and the blocks in it, by the
 // statement's place, into `out`.
-fn assignments_into(block: ref Block, name: ref String, ask: ref BufferAsk, mut out: Vec[Span]) {
+fn assignments_into(block: ref Block, name: String, ask: ref BufferAsk, mut out: Vec[Span]) {
 	for stmt in block.stmts {
 		if (assigned_name(stmt.node, ask) ?? "") == name {
 			out.push(stmt.span.clone())
@@ -1381,7 +1381,7 @@ fn assignments_into(block: ref Block, name: ref String, ask: ref BufferAsk, mut 
 	}
 }
 
-fn assignments_in(value: ref Expr, name: ref String, ask: ref BufferAsk, mut out: Vec[Span]) {
+fn assignments_in(value: ref Expr, name: String, ask: ref BufferAsk, mut out: Vec[Span]) {
 	match value {
 		Expr::Block(inner, _) => assignments_into(inner, name, ask, out),
 		Expr::If { then_branch, else_branch, .. } => {
@@ -1399,7 +1399,7 @@ fn assignments_in(value: ref Expr, name: ref String, ask: ref BufferAsk, mut out
 
 // Whether `name` is bound in `block` by a `let` that gives it a literal
 // text, the first value a held name takes with no keep.
-fn let_of_literal(block: ref Block, name: ref String, ask: ref BufferAsk) -> bool {
+fn let_of_literal(block: ref Block, name: String, ask: ref BufferAsk) -> bool {
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::Let { names, value, .. } => {
@@ -1423,7 +1423,7 @@ fn let_of_literal(block: ref Block, name: ref String, ask: ref BufferAsk) -> boo
 // in the task, in that loop's own statements, from the received name, with
 // no `break`, `continue` or `return` between the receive and that.
 fn received_in_order(
-	receiver: ref String,
+	receiver: String,
 	task_body: ref Block,
 	kept: ref collections::BTreeSet[String],
 	ask: ref BufferAsk,
@@ -1497,20 +1497,20 @@ fn received_in_order(
 // each: `true` for a `let`'s value, `false` for a receive anywhere else.
 // A list, so that counting them takes no addition the prover cannot
 // bound (#3025).
-fn receives_in(receiver: ref String, block: ref Block, ask: ref BufferAsk) -> Vec[bool] {
+fn receives_in(receiver: String, block: ref Block, ask: ref BufferAsk) -> Vec[bool] {
 	let mut out: Vec[bool] = []
 	receives_into(receiver, block, ask, out)
 	return out
 }
 
-fn receives_into(receiver: ref String, block: ref Block, ask: ref BufferAsk, mut out: Vec[bool]) {
+fn receives_into(receiver: String, block: ref Block, ask: ref BufferAsk, mut out: Vec[bool]) {
 	for stmt in block.stmts {
 		receives_in_statement(receiver, stmt.node, ask, out)
 	}
 }
 
 fn receives_in_statement(
-	receiver: ref String,
+	receiver: String,
 	stmt: ref Stmt,
 	ask: ref BufferAsk,
 	mut out: Vec[bool],
@@ -1598,9 +1598,9 @@ fn exits_in_expression(value: ref Expr) -> bool {
 // what it receives in a fixed number of names at most. Else why it is
 // refused, and where.
 fn stream_channel(
-	sender: ref String,
+	sender: String,
 	body: ref Block,
-	callee: ref String,
+	callee: String,
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	unaliased: fn(ref String) -> String sync,
@@ -1671,7 +1671,7 @@ fn stream_channel(
 						null,
 						(
 							f"the task that receives on `{receiver}` reads `{callee}()` itself, the stream the channel is fed from, so each waits for the other.",
-							span.clone(),
+							span,
 						),
 					)
 				}
@@ -1708,7 +1708,7 @@ fn stream_channel(
 // The receiving end, the capacity and the node of the callee of `let
 // (sender, receiver) = channel::bounded(N)` among the body's own statements.
 fn channel_made(
-	sender: ref String,
+	sender: String,
 	body: ref Block,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -1729,7 +1729,7 @@ fn channel_made(
 // `channel::bounded(N)`, `N` a number written there: the receiver, `N` and
 // the node of the callee.
 fn channel_capacity(
-	receiver: ref String,
+	receiver: String,
 	value: ref Expr,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -1782,7 +1782,7 @@ fn block_spawns(block: ref Block, holes_of: fn(ref Expr) -> Vec[Expr] sync, mut 
 // The names a task binds to what it receives: `let line = rx.recv() ??
 // break`, `let line: String? = rx.recv()`, anywhere in its blocks.
 fn received_names(
-	receiver: ref String,
+	receiver: String,
 	block: ref Block,
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -1811,7 +1811,7 @@ fn received_names(
 }
 
 // `receiver.recv()`, alone or before a `??`.
-fn receives_on(receiver: ref String, value: ref Expr, ask: ref BufferAsk) -> bool {
+fn receives_on(receiver: String, value: ref Expr, ask: ref BufferAsk) -> bool {
 	return match value {
 		Expr::Coalesce { value, .. } => receives_on(receiver, value, ask),
 		Expr::MethodCall { receiver: on, method, .. } => ask.names.resolve(method) == "recv"
@@ -1991,10 +1991,10 @@ fn received_kept_by(
 }
 
 fn channel_refusal(
-	message: ref String,
+	message: String,
 	span: Span,
-	binding: ref String,
-	callee: ref String,
+	binding: String,
+	callee: String,
 ) -> Finding {
 	let help = f"Send a copy with `{binding}.clone()`, receive in a task of its own that keeps what it receives in a fixed number of names, or make the channel here with `channel::bounded(N)`."
 	return refusal(
@@ -2031,7 +2031,7 @@ fn counted_place(keep: ref StreamKeep) -> String? {
 	return null
 }
 
-fn stream_refusal(keep: ref StreamKeep, binding: ref String, callee: ref String) -> Finding {
+fn stream_refusal(keep: ref StreamKeep, binding: String, callee: String) -> Finding {
 	let item = f"`{binding}`, a view of a buffer `{callee}()` reads into"
 	let message = if keep.how == "returned" {
 		f"{item}, is handed back out of the function, past the loop that reads the stream."
@@ -2197,7 +2197,7 @@ fn stream_items_of(
 	}
 }
 
-fn stream_gather_refusal(callee: ref String, span: ref Span) -> Finding {
+fn stream_gather_refusal(callee: String, span: ref Span) -> Finding {
 	let message = f"Every line `{callee}()` reads is gathered here, each a view of a buffer of the stream's pool, and their number grows with the input."
 	let help = f"Gather copies with `.cloned()` before `.collect()`, process each line in a `for` over `{callee}()`, or hand the lines to a task over a bounded channel."
 	return refusal(
@@ -2236,7 +2236,7 @@ fn note_stream_keep(origin: (i64, String), escaping: ref Escape, mut walk: Buffe
 		}
 	}
 	walk.stream_keeps.push(StreamKeep {
-		loop_at: origin.0.clone(),
+		loop_at: origin.0,
 		place: place,
 		how: how,
 		span: walk.stream_span.clone(),
@@ -2248,7 +2248,7 @@ fn note_stream_keep(origin: (i64, String), escaping: ref Escape, mut walk: Buffe
 // channel's capacity and what its receiver holds, or refuses. A copy
 // (`line.clone()`) carries no origin of the stream and is no keep.
 fn note_stream_send(
-	sender: ref String,
+	sender: String,
 	value: ref Expr,
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -2268,7 +2268,7 @@ fn note_stream_send(
 			known = known || (loop_at == origin.0 && statement == at)
 		}
 		if !known {
-			walk.stream_sends.push((origin.0.clone(), sender.clone(), at, walk.stream_span.clone()))
+			walk.stream_sends.push((origin.0, sender.clone(), at, walk.stream_span.clone()))
 		}
 	}
 	walk.stream_how = ""
@@ -2481,7 +2481,7 @@ fn places(walk: ref BufferWalk, mut plan: BufferPlan) {
 	}
 	for (statement, bound) in walk.reassigned {
 		if plan.placed.contains(bound) && plan.reputs.contains_key(statement) {
-			plan.reput_places.insert(statement.clone(), bound.clone())
+			plan.reput_places.insert(statement, bound)
 		}
 	}
 }
@@ -2526,7 +2526,7 @@ fn buffer_of(origins: ref collections::BTreeSet[(i64, String)], walk: ref Buffer
 	for id in origins {
 		let sourced = walk.sources.get(id) ?? continue
 		buffer = match sourced.source {
-			Source::Buffer { at, .. } => at.clone(),
+			Source::Buffer { at, .. } => at,
 			else => -1,
 		}
 	}
@@ -2582,7 +2582,7 @@ fn placeable(
 fn buffer_depth(buffer: i64, walk: ref BufferWalk) -> i64 {
 	for (_, sourced) in walk.sources {
 		let at = match sourced.source {
-			Source::Buffer { at, .. } => at.clone(),
+			Source::Buffer { at, .. } => at,
 			else => -1,
 		}
 		if at == buffer {
@@ -2632,7 +2632,7 @@ fn late_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
 	let mut found: Vec[(i64, Mutated)] = []
 	for (at, _) in plan.puts {
 		let changed = walk.mutated.get(at) ?? continue
-		found.push((at.clone(), changed.clone()))
+		found.push((at, changed.clone()))
 	}
 	for (at, changed) in found {
 		let mut reassigned = false
@@ -2656,7 +2656,7 @@ fn late_puts(walk: ref BufferWalk, mut plan: BufferPlan) {
 // A change of a local after its `let` (#1276): a method called for its effect
 // or an assignment into it. Its put moves after the statement of the `let`'s
 // own block that holds the change.
-fn note_change(root: ref String, at: i64, mut walk: BufferWalk) {
+fn note_change(root: String, at: i64, mut walk: BufferWalk) {
 	note_change_through(root, at, -1, walk)
 }
 
@@ -3312,7 +3312,7 @@ fn walked_statement(
 // taken as a map, which costs a count per view, never a buffer kept too long.
 fn overwrites_by_key(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	ask: ref BufferAsk,
 	walk: ref BufferWalk,
@@ -3330,7 +3330,7 @@ fn overwrites_by_key(
 		&& container != "Deque"
 }
 
-fn shed(root: ref String, mut walk: BufferWalk) {
+fn shed(root: String, mut walk: BufferWalk) {
 	let mut paths: Vec[Vec[(i64, bool)]] = walk.sheds[root]?.clone() ?? []
 	paths.push(walk.path.clone())
 	walk.sheds.insert(root.clone(), paths)
@@ -3778,7 +3778,7 @@ fn ending_of(block: ref Block) -> Expr? {
 // (#2961): `xs.join(", ")` over `xs: Vec[String]` is `Vec::join`, which hands
 // back owned text, not also `fs::Path::join` or `TaskHandle::join`. When no
 // candidate is of that type, every one by the name is judged, as before.
-fn text_by_every_method(ask: ref BufferAsk, method: ref String, owner: String?) -> String? {
+fn text_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> String? {
 	let mut found: String? = null
 	let typed = owner?.clone() ?? ""
 	let narrowed = owner != null
@@ -3812,7 +3812,7 @@ fn text_by_every_method(ask: ref BufferAsk, method: ref String, owner: String?) 
 
 // The keys of `method` on the type named `owner`: `Vec::join`, or one ending
 // in `::Path::join` for `owner` `Path`.
-fn methods_of(index: ref MethodIndex, method: ref String, owner: ref String) -> Vec[String] {
+fn methods_of(index: ref MethodIndex, method: String, owner: String) -> Vec[String] {
 	let own = f"{owner}::{method}"
 	let suffix = f"::{own}"
 	let mut out: Vec[String] = []
@@ -3852,7 +3852,7 @@ fn receiver_written_type(receiver: ref Expr, ask: ref BufferAsk, walk: ref Buffe
 
 // The name of the type a struct of the program's or the library's declares
 // its `field` with: `Vec` for `parts: Vec[String]`.
-fn field_type_name(owner: ref String, field: ref String, ask: ref BufferAsk) -> String? {
+fn field_type_name(owner: String, field: String, ask: ref BufferAsk) -> String? {
 	let found = ask.own.types[owner] ?? ask.library.types[owner] ?? return null
 	for one in found.fields {
 		if one.name == field {
@@ -4032,7 +4032,7 @@ fn text_moved_out_of_a_holder(
 // holding a struct of its own (`walk.holders`), `field` one of its text.
 fn held_text_field(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref BufferAsk,
 	walk: ref BufferWalk,
 ) -> i64? {
@@ -4068,7 +4068,7 @@ fn text_of_a_field(ty: ref Ty) -> String? {
 }
 
 // Text or bytes a keep can find a view in by address (`tether::Viewed`).
-fn a_viewed_buffer(ty: ref String) -> bool {
+fn a_viewed_buffer(ty: String) -> bool {
 	// An optional buffer is put as the buffer is (#3598).
 	let held = ty.strip_suffix("?") ?? ty
 	let base = last_segment(held)
@@ -4157,7 +4157,7 @@ fn copies_an_element_of_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref B
 
 // Whether a name's written type is a list of text: `Vec[String]`,
 // `Array[String]`, `ref` or not.
-fn lists_text(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+fn lists_text(name: String, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
 	let local = local_of(name, walk) ?? return false
 	let ty = local.ty ?? return false
 	let list = ask.names.resolve(ty.name)
@@ -4173,7 +4173,7 @@ fn lists_text(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> boo
 // and a copy of it is no view. **Which method cuts so is the ledger's**: a
 // text method whose result is one view of text into `self` (`ref(self)
 // String`), as `trim`, `before` and `trim_start_matches` are.
-fn buffers_a_trim(method: ref String, ask: ref BufferAsk) -> bool {
+fn buffers_a_trim(method: String, ask: ref BufferAsk) -> bool {
 	if method == "clone" {
 		return true
 	}
@@ -4238,7 +4238,7 @@ fn texts_pair(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool
 	}
 }
 
-fn text_local(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+fn text_local(name: String, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
 	let local = local_of(name, walk) ?? return false
 	if local.text {
 		return true
@@ -4287,7 +4287,7 @@ fn formats_a_number(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -
 // `p.0` of a local bound to a tuple literal: whether that element was a number.
 fn formats_a_tuple_number(
 	base: ref Expr,
-	field: ref String,
+	field: String,
 	ask: ref BufferAsk,
 	walk: ref BufferWalk,
 ) -> bool {
@@ -4322,7 +4322,7 @@ fn formats_a_called_number(func: ref Expr, ask: ref BufferAsk) -> bool {
 	}
 }
 
-fn formats_local(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+fn formats_local(name: String, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
 	let local = local_of(name, walk) ?? return false
 	if local.number {
 		return true
@@ -4402,7 +4402,7 @@ fn struct_of(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String
 	return null
 }
 
-fn written_type_of(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+fn written_type_of(name: String, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
 	let local = local_of(name, walk) ?? return null
 	let ty = local.ty ?? return null
 	return ask.names.resolve(ty.name).clone()
@@ -4410,7 +4410,7 @@ fn written_type_of(name: ref String, ask: ref BufferAsk, walk: ref BufferWalk) -
 
 // Whether `Type::Variant` names a variant of an `enum` this file or **another
 // unit of the package** declares (#3780): a value built, not a function called.
-fn a_variant(callee: ref String, ask: ref BufferAsk) -> bool {
+fn a_variant(callee: String, ask: ref BufferAsk) -> bool {
 	let segments: Vec[ref String] = callee.split("::").collect()
 	if segments.len() < 2 {
 		return false
@@ -4454,7 +4454,7 @@ fn a_variant(callee: ref String, ask: ref BufferAsk) -> bool {
 // declared first in the same block, which the language below drops after a
 // buffer declared later.
 fn flow_into(
-	root: ref String,
+	root: String,
 	origins: collections::BTreeSet[(i64, String)],
 	mut walk: BufferWalk,
 ) {
@@ -4684,7 +4684,7 @@ fn spawns_in(
 	}
 }
 
-fn capture(name: ref String, local: ref Local, mut walk: BufferWalk) {
+fn capture(name: String, local: ref Local, mut walk: BufferWalk) {
 	let mut held: (i64, collections::BTreeSet[(i64, String)]) = walk.captured[name]?.clone()
 		?? (local.at, collections::BTreeSet())
 	held.1.extend(local.origins.clone())
@@ -4874,8 +4874,8 @@ fn effects(
 // each argument's views into the receiver's root - the buffer itself, handed
 // over, is a move - and a removal drops an entry.
 fn put_by_method(
-	root: ref String,
-	method: ref String,
+	root: String,
+	method: String,
 	args: ref Vec[Expr],
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -4897,7 +4897,7 @@ fn put_by_method(
 		if named != null {
 			walk.struct_puts.insert(root.clone(), named ?? "")
 		}
-		all.extend(of.clone())
+		all.extend(of)
 	}
 	// A stream's item put by a method grows its receiver (ADR-stream-buffers-v1 D2).
 	walk.stream_how = f"`{method}`"
@@ -4983,7 +4983,7 @@ fn by_arg_of(puts: ref PutsAt?) -> collections::BTreeMap[i64, collections::BTree
 }
 
 fn put_into(
-	root: ref String,
+	root: String,
 	at: i64,
 	of: ref collections::BTreeSet[(i64, String)],
 	shape: (bool, bool),
@@ -5020,7 +5020,7 @@ fn put_into(
 // their buffers are in scope here, and whether it is plainly a view of them
 // or a literal.
 fn note_parts(
-	root: ref String,
+	root: String,
 	at: i64,
 	value: ref Expr,
 	ask: ref BufferAsk,
@@ -5077,7 +5077,7 @@ fn plain_arm(block: ref Block, ask: ref BufferAsk, walk: ref BufferWalk, mut arm
 // One field of a struct literal put into a keeper (#2848): a literal, a name
 // (`Pair { key }` too) or a plain view; anything else is not named.
 fn field_put(
-	named: ref String,
+	named: String,
 	value: ref Expr?,
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
@@ -5422,14 +5422,14 @@ fn origins_of(
 }
 
 fn origins_of_local(
-	name: ref String,
+	name: String,
 	walk: ref BufferWalk,
 ) -> collections::BTreeSet[(i64, String)] {
 	let local = local_of(name, walk) ?? return collections::BTreeSet()
 	return local.origins.clone()
 }
 
-fn a_buffer_local(name: ref String, walk: ref BufferWalk) -> bool {
+fn a_buffer_local(name: String, walk: ref BufferWalk) -> bool {
 	let local = local_of(name, walk) ?? return false
 	return local.buffer
 }
@@ -5562,7 +5562,7 @@ fn method_origins(
 /// beside the call. The receiver is the contract's first parameter, so the
 /// argument at `k` is its parameter `k + 1`.
 fn made_method_arguments(
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -5612,7 +5612,7 @@ fn made_method_arguments(
 /// The arguments the result of a method named `method` is from, by position
 /// (`-1` the receiver), over every method of both ledgers by that name; null
 /// where there is none, or one names no sources.
-fn method_sources(ask: ref BufferAsk, method: ref String) -> collections::BTreeSet[i64]? {
+fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i64]? {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut any = false
 	for key in method_keys(ask.own_methods, method) {
@@ -5680,7 +5680,7 @@ fn buffers_on_std(receiver: ref Expr, ask: ref BufferAsk) -> bool {
 	return std_method_result_type(ask.library, ask.library_methods, called) != null
 }
 
-fn owned_by_every_method(ledger: ref Ledger, methods: ref MethodIndex, method: ref String) -> bool {
+fn owned_by_every_method(ledger: ref Ledger, methods: ref MethodIndex, method: String) -> bool {
 	let mut any = false
 	for key in method_keys(methods, method) {
 		let contract = ledger.functions[key] ?? continue
@@ -5770,7 +5770,7 @@ fn call_origins(
 // **A local handed whole to a `mut` parameter** (#3990) is noted: the
 // keep plan holds no such list one handle per buffer.
 fn note_lent_mut(
-	named: ref String,
+	named: String,
 	args: ref Vec[Expr],
 	ask: ref BufferAsk,
 	mut walk: BufferWalk,
@@ -5812,7 +5812,7 @@ fn hands_back_owned_text(func: ref Expr, ask: ref BufferAsk, walk: ref BufferWal
 
 // The positions of the parameters a callee's result borrows from, where its
 // contract names them; empty where it is not known.
-fn borrowed_positions(named: ref String, ask: ref BufferAsk) -> collections::BTreeSet[i64] {
+fn borrowed_positions(named: String, ask: ref BufferAsk) -> collections::BTreeSet[i64] {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return out
 	if contract.borrows.is_empty() {
@@ -5840,7 +5840,7 @@ fn borrowed_positions(named: ref String, ask: ref BufferAsk) -> collections::BTr
 // whether its result is its own, holding no view.
 fn answered_by(
 	contract: ref FnContract,
-	named: ref String,
+	named: String,
 	args: ref Vec[Expr],
 	ask: ref BufferAsk,
 	mut out: collections::BTreeSet[(i64, String)],
@@ -5911,7 +5911,7 @@ fn holds_a_struct_of_views(ty: ref Ty, ask: ref BufferAsk) -> bool {
 // result views is still the caller's to keep, `parse(parts.join("\n"))`.
 fn made_arguments(
 	contract: ref FnContract,
-	named: ref String,
+	named: String,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
@@ -5960,7 +5960,7 @@ fn made_arguments(
 }
 
 // A struct literal made in the call `id` keys (#3394), by its node.
-fn note_made_struct(id: (i64, String), name: ref String, node: i64, mut walk: BufferWalk) {
+fn note_made_struct(id: (i64, String), name: String, node: i64, mut walk: BufferWalk) {
 	walk.made_structs.insert(node, (id, name.clone()))
 }
 
@@ -5984,7 +5984,7 @@ fn a_grammar_entry_input(contract: ref FnContract) -> bool {
 // puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
 fn stored_arguments(
 	contract: ref FnContract,
-	named: ref String,
+	named: String,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
@@ -6092,7 +6092,7 @@ fn a_declared_struct_of_views(ty: ref Ty, ask: ref BufferAsk) -> bool {
 }
 
 /// A struct the library's ledger lists with its fields.
-fn a_library_struct(name: ref String, ask: ref BufferAsk) -> bool {
+fn a_library_struct(name: String, ask: ref BufferAsk) -> bool {
 	let entry = ask.library.types[name] ?? return false
 	return entry.fields.len() > 0
 }
@@ -6108,7 +6108,7 @@ fn copies_a_struct_of_views(receiver: ref Expr, ask: ref BufferAsk, walk: ref Bu
 	return walk.struct_items.contains((local.at, name))
 }
 
-fn a_library_struct_of_views(name: ref String, ask: ref BufferAsk) -> bool {
+fn a_library_struct_of_views(name: String, ask: ref BufferAsk) -> bool {
 	if !name.contains("::") {
 		return false
 	}
@@ -6214,7 +6214,7 @@ fn made_in_the_call(arg: ref Expr) -> bool {
 	}
 }
 
-fn parameter_index(contract: ref FnContract, position: ref String) -> i64 {
+fn parameter_index(contract: ref FnContract, position: String) -> i64 {
 	let signature = contract.signature ?? return -1
 	let mut at = 0
 	for (name, _) in signature.params {
@@ -6256,7 +6256,7 @@ fn tail_origins(
 // The source a call to a keeping function stands for, made on first sight -
 // keyed by statement and callee, which is what the emitter has in hand where
 // it writes the call: one keep per callee per statement.
-fn call_source(callee: ref String, mut walk: BufferWalk) -> collections::BTreeSet[(i64, String)] {
+fn call_source(callee: String, mut walk: BufferWalk) -> collections::BTreeSet[(i64, String)] {
 	let id = (walk.statement, callee.clone())
 	if !walk.sources.contains_key(id) {
 		let source = Source::Call {
@@ -6326,7 +6326,7 @@ fn decide(key: String, body: ref Block, walk: ref BufferWalk, ask: ref BufferAsk
 		if from >= 0 && plan.puts.contains_key(from) {
 			continue
 		}
-		plan.reputs.insert(statement.clone(), keep)
+		plan.reputs.insert(statement, keep)
 	}
 	// **One keep per buffer, as many as the widest value needs** (ADR-tether-v1 D2).
 	for (place, by_arg) in plan.holds {
@@ -6396,7 +6396,7 @@ fn a_sequence_container(written: ref Type?, ask: ref BufferAsk) -> bool {
 /// where its field `field` holds a view (#2905); 0 where that field holds
 /// none (a number, text of its own), -1 where the struct is not known.
 fn written_view_fields(
-	keeper: ref String,
+	keeper: String,
 	field: winnow_grammar::Symbol,
 	ask: ref BufferAsk,
 	walk: ref BufferWalk,
@@ -6428,13 +6428,13 @@ fn written_view_fields(
 	return views
 }
 
-fn keeper_type(keeper: ref String, walk: ref BufferWalk) -> Type? {
+fn keeper_type(keeper: String, walk: ref BufferWalk) -> Type? {
 	let local = walk.last_seen[keeper] ?? return null
 	return local.ty?.clone()
 }
 
 fn keeper_struct(
-	keeper: ref String,
+	keeper: String,
 	written: ref Type?,
 	walk: ref BufferWalk,
 	ask: ref BufferAsk,
@@ -6520,7 +6520,7 @@ fn decide_source(
 	}
 	let per_buffer = shedding.len() > 0
 		&& shedding.len() == outer.len()
-		&& all_held(id.clone(), shedding, walk)
+		&& all_held(id, shedding, walk)
 	let mut keep = KeepAt::Frame
 	if task {
 		keep = KeepAt::Task
@@ -6547,12 +6547,12 @@ fn decide_source(
 			// A call's buffers need a keep all the same; one declared just
 			// before the statement lives as long as what the call hands back.
 			Source::Call { at, .. } => {
-				let held = walk.hoisted.get(at) ?? at.clone()
+				let held = walk.hoisted.get(at) ?? at
 				keep = KeepAt::Local(held)
 				plan.local_keeps.insert(held)
 			}
 			Source::Argument { at, .. } => {
-				let held = walk.hoisted.get(at) ?? at.clone()
+				let held = walk.hoisted.get(at) ?? at
 				keep = KeepAt::Local(held)
 				plan.local_keeps.insert(held)
 			}
@@ -6563,24 +6563,24 @@ fn decide_source(
 	}
 	match source {
 		Source::Buffer { at, ty, .. } => {
-			plan.puts.insert(at.clone(), keep.clone())
+			plan.puts.insert(at, keep)
 			if !a_viewed_buffer(ty) {
-				plan.opaque_puts.insert(at.clone())
+				plan.opaque_puts.insert(at)
 			}
 			if ty.ends_with("?") {
 				plan.optional_puts.insert(at)
 			}
 		}
 		Source::Call { at, callee, .. } => {
-			plan.calls.insert((at.clone(), callee.clone()), keep.clone())
+			plan.calls.insert((at, callee.clone()), keep)
 		}
 		Source::Argument { at, callee, index, .. } => {
-			plan.calls.insert((at.clone(), f"{callee}#{index}"), keep.clone())
+			plan.calls.insert((at, f"{callee}#{index}"), keep)
 		}
 		// Filed as it was found: `clone@<node>` for a copy, `held@<node>`
 		// for a call bound first (#1922).
 		Source::Copy { at, .. } => {
-			plan.calls.insert((at.clone(), id.1.clone()), keep.clone())
+			plan.calls.insert((at, id.1.clone()), keep)
 		}
 	}
 	if task {
@@ -6592,7 +6592,7 @@ fn decide_source(
 	}
 }
 
-fn sheds_across(keeper: ref String, path: ref Vec[(i64, bool)], walk: ref BufferWalk) -> bool {
+fn sheds_across(keeper: String, path: ref Vec[(i64, bool)], walk: ref BufferWalk) -> bool {
 	let sheds = walk.sheds[keeper] ?? return false
 	let declared: Vec[(i64, bool)] = walk.last_seen[keeper]?.path?.clone() ?? []
 	for around in path {
@@ -6621,10 +6621,10 @@ fn declared_in(declared: ref Vec[(i64, bool)], at: i64) -> bool {
 
 fn source_at(source: ref Source) -> i64 {
 	return match source {
-		Source::Buffer { at, .. } => at.clone(),
-		Source::Call { at, .. } => at.clone(),
-		Source::Argument { at, .. } => at.clone(),
-		Source::Copy { at, .. } => at.clone(),
+		Source::Buffer { at, .. } => at,
+		Source::Call { at, .. } => at,
+		Source::Argument { at, .. } => at,
+		Source::Copy { at, .. } => at,
 	}
 }
 
@@ -6644,7 +6644,7 @@ fn held_one_per_buffer(
 		}
 		for (arg, origins) in puts.by_arg {
 			if origins.contains(id) {
-				hold(place.clone(), arg.clone(), source_at(source), plan)
+				hold(place.clone(), arg, source_at(source), plan)
 				// **A name assigned a held view whole holds its value from its
 				// `let` on** (#2841): the value bound there, where the plan
 				// names no buffer for it (a literal), is copied into a keep of
@@ -6677,7 +6677,7 @@ fn all_held(
 		}
 		for (arg, origins) in puts.by_arg {
 			if origins.contains(id) {
-				held.insert((place.1.clone(), arg.clone()))
+				held.insert((place.1.clone(), arg))
 			}
 		}
 	}
@@ -6686,7 +6686,7 @@ fn all_held(
 			continue
 		}
 		for (arg, origins) in puts.by_arg {
-			if !held.contains((place.1.clone(), arg.clone())) {
+			if !held.contains((place.1.clone(), arg)) {
 				continue
 			}
 			if origins.len() == 0 {
@@ -6711,7 +6711,7 @@ fn hold(place: (i64, String), arg: i64, statement: i64, mut plan: BufferPlan) {
 	plan.holds.insert(place.clone(), by_arg)
 }
 
-fn a_name_among(name: ref String, names: ref Vec[String]) -> bool {
+fn a_name_among(name: String, names: ref Vec[String]) -> bool {
 	for one in names {
 		if one == name {
 			return true
@@ -6732,9 +6732,9 @@ fn source_named(source: ref Source) -> String {
 
 fn source_refusal(
 	source: ref Source,
-	what: ref String,
-	why: ref String,
-	help: ref String,
+	what: String,
+	why: String,
+	help: String,
 ) -> Finding {
 	let span = match source {
 		Source::Buffer { span, .. } => span.clone(),
@@ -6760,7 +6760,7 @@ fn element_refusals(walk: ref BufferWalk, ask: ref BufferAsk, mut plan: BufferPl
 		}
 		if walk.struct_puts.contains_key(keeper) {
 			let mut seen: Vec[String] = []
-			let named = walk.struct_puts[keeper]?.clone() ?? ""
+			let named = walk.struct_puts[keeper] ?? ""
 			let why = ask.context.struct_not_held(ask.names, named, seen)
 			if why != null {
 				whys.push(why ?? "")
@@ -6794,9 +6794,9 @@ fn element_refusals(walk: ref BufferWalk, ask: ref BufferAsk, mut plan: BufferPl
 }
 
 fn element_refusal(
-	keeper: ref String,
-	why: ref String,
-	help: ref String,
+	keeper: String,
+	why: String,
+	help: String,
 	plan: ref BufferPlan,
 ) -> Finding {
 	let mut span = Span::nowhere()
@@ -6830,7 +6830,7 @@ fn element_refusal(
 // else counts as owned, so a view the walk cannot
 // place is left as it was.
 fn untethered_returns(
-	function: ref String,
+	function: String,
 	ret_type: ref Type?,
 	body: ref Block,
 	ask: ref BufferAsk,
@@ -7087,7 +7087,7 @@ fn untethered_let(
 					at: span.start as i64,
 					name: name.clone(),
 					ty: "",
-					span: span.clone(),
+					span: span,
 				},
 			)
 			walk.lists.insert(name.clone())
@@ -7231,7 +7231,7 @@ fn untethered_owned_list_ty(ty: ref Ty) -> bool {
 // A method of this unit named `method`, else of the package (#1510), declared
 // to hand back a list of text of its own (#1481); with `sure`, the only one of
 // that name.
-fn untethered_method_list(method: ref String, ask: ref BufferAsk, sure: bool) -> bool {
+fn untethered_method_list(method: String, ask: ref BufferAsk, sure: bool) -> bool {
 	let mut found: Vec[bool] = []
 	for item in ask.items {
 		match item.node {
@@ -7397,7 +7397,7 @@ fn untethered_struct(
 		if !asked.fields.contains(named) {
 			continue
 		}
-		let mut root: String? = walk.views[named]?.clone() ?? named.clone()
+		let mut root: String? = walk.views[named]?.clone() ?? named
 		if field.value != null {
 			root = untethered_root(field.value ?? continue, ask, walk)
 		}
@@ -7539,7 +7539,7 @@ fn untethered_unplaced(
 	}
 }
 
-fn untethered_refusal(list: ref String, at: ref Span) -> Finding {
+fn untethered_refusal(list: String, at: ref Span) -> Finding {
 	return refusal(
 		"NK2304",
 		at.clone(),

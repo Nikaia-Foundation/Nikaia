@@ -104,7 +104,7 @@ pub fn crosses(fields: ref Vec[String]) -> Crosses {
 /// A view (`&`) crosses where what it points at does - and whether *that* is
 /// borrowed for long enough is a lifetime question this does not have, so it
 /// is silence.
-fn plainly_sendable(written: ref String) -> bool {
+fn plainly_sendable(written: String) -> bool {
 	let ty = written.trim()
 	if ty.starts_with("&") {
 		return false
@@ -125,7 +125,7 @@ fn plainly_sendable(written: ref String) -> bool {
 
 /// Whether a Rust type name is one of the scalars that travel unchanged into
 /// the ledger's language - or `str`, only ever seen behind a `&`.
-fn is_plain(name: ref String) -> bool {
+fn is_plain(name: String) -> bool {
 	for plain in PLAIN {
 		if name == plain {
 			return true
@@ -135,7 +135,7 @@ fn is_plain(name: ref String) -> bool {
 }
 
 /// `Name<inner>` unwrapped, where the text is exactly that.
-fn generic_of(written: ref String, name: ref String) -> String? {
+fn generic_of(written: String, name: String) -> String? {
 	let text = written.trim()
 	if !text.starts_with(name) {
 		return null
@@ -153,7 +153,7 @@ fn generic_of(written: ref String, name: ref String) -> String? {
 
 /// Whether a bound list names `Send` as a **word**: `Sender` and `Resend`
 /// contain the letters and are not the bound.
-fn bounds_send(text: ref String) -> bool {
+fn bounds_send(text: String) -> bool {
 	let c: Vec[scalar] = text.scalars.collect()
 	let mut start = 0
 	for at in 0..<c.len() + 1 {
@@ -170,7 +170,7 @@ fn bounds_send(text: ref String) -> bool {
 
 /// `a` / `a and b` / `a, b and c`, each in backticks, with the right article
 /// in front: `one` for a single name, `many` for more.
-fn a_list(names: ref Vec[String], one: ref String, many: ref String) -> String {
+fn a_list(names: ref Vec[String], one: String, many: String) -> String {
 	if names.is_empty() {
 		return ""
 	}
@@ -200,7 +200,7 @@ fn a_list(names: ref Vec[String], one: ref String, many: ref String) -> String {
 /// quickest for a reviewer to check. A cycle ends because a function is
 /// walked once.
 fn reaches_a_thread(
-	from: ref String,
+	from: String,
 	calls: ref collections::BTreeMap[String, Vec[String]],
 ) -> Vec[String]? {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -241,7 +241,7 @@ fn reaches_a_thread(
 /// with it. Two of that name is an ambiguity this cannot resolve without a
 /// scope table, and a note naming the wrong one is worse than none.
 fn the_crates_own(
-	call: ref String,
+	call: String,
 	calls: ref collections::BTreeMap[String, Vec[String]],
 ) -> String? {
 	if calls.contains_key(call) {
@@ -261,7 +261,7 @@ fn the_crates_own(
 }
 
 // Whether a call is one of the thread sinks.
-fn is_a_sink(call: ref String) -> bool {
+fn is_a_sink(call: String) -> bool {
 	for sink in THREAD_SINKS {
 		if call == sink {
 			return true
@@ -291,7 +291,7 @@ fn promise_lines(promises: ref Vec[String]) -> Vec[String] {
 /// (ADR-rust-boundary-1 D8, D9): the parameters a `Send` bound reaches, and the shortest
 /// way to a thread sink through the crate's own calls. The lines of the note,
 /// ending with the question a reviewer answers, or none where it saw neither.
-fn thread_lines(name: ref String, bound: ref Vec[String], way: Vec[String]?) -> Vec[String] {
+fn thread_lines(name: String, bound: ref Vec[String], way: Vec[String]?) -> Vec[String] {
 	let mut out: Vec[String] = []
 	// **The bound**, which carries the safe half on its own (D4): every safe
 	// way of reaching another thread demands it of the caller.

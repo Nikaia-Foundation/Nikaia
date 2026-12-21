@@ -14,7 +14,7 @@ use std::text
 
 /// The name of the copy of `function` that is specialised on the type `on`:
 /// the emitter writes the same name at the call and at the definition.
-fn check_specialised(function: ref String, on: ref String) -> String {
+fn check_specialised(function: String, on: String) -> String {
 	// A type with parts is spelled into a name the language below accepts
 	// (ADR-type-kinds-v1 D2): `Vec[i64]` is `Vec_i64_`, `i64?` is `i64_maybe`.
 	let mut tail: String = on.clone()
@@ -36,7 +36,7 @@ fn check_core_grammar_call[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
+	key: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
 	span: ref Span,
@@ -437,7 +437,7 @@ fn check_holds_a_symbol(
 /// **Whether the entry `key` (`Grammar::rule`) interns** (ADR-grammar-input-v1 D10): its
 /// pattern, or a rule it reaches, calls `ident` or `intern(p)`. `null` where
 /// the grammar is in none of this program's files.
-fn check_grammar_entry_interns(world: ref CheckWorld, key: ref String) -> bool? {
+fn check_grammar_entry_interns(world: ref CheckWorld, key: String) -> bool? {
 	let cut = key.find("::") ?? return null
 	let owner = key.before(cut.start).clone()
 	let rule = key.after(cut.end).clone()
@@ -456,7 +456,7 @@ fn check_grammar_entry_interns(world: ref CheckWorld, key: ref String) -> bool? 
 
 /// [`check_grammar_entry_interns`] in one file: `null` where it declares no
 /// grammar `owner`.
-fn check_grammar_interns_in(view: ref ParsedView, owner: ref String, entry: ref String) -> bool? {
+fn check_grammar_interns_in(view: ref ParsedView, owner: String, entry: String) -> bool? {
 	for item in view.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -515,7 +515,7 @@ fn check_core_an_instantiation[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: ref String,
+	name: String,
 	call: i64,
 	args: ref Vec[Expr],
 	span: ref Span,
@@ -565,8 +565,8 @@ fn check_core_an_instantiation[H: CheckHost](
 fn check_core_kind_test_literals(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
-	parameter: ref String,
+	name: String,
+	parameter: String,
 	args: ref Vec[Expr],
 ) sync {
 	let resolved: CheckResolved = resolve_call(world, name) ?? return
@@ -602,7 +602,7 @@ fn check_core_kind_test_literals(
 fn check_core_instantiate(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	call: i64,
 	given: ref Ty,
 	literal: bool,
@@ -660,7 +660,7 @@ fn check_core_instantiate(
 	if call >= 0 {
 		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
 	}
-	state.facts.unrolled.insert((name.clone(), on.clone()), fields)
+	state.facts.unrolled.insert((name.clone(), on), fields)
 }
 
 /// **A call of a method that is a shape walk** (ADR-type-kinds-v1 D11,
@@ -670,7 +670,7 @@ fn check_core_instantiate(
 fn check_core_a_method_copy(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	on: ref Ty,
 ) sync {
 	if !state.walks_fields.contains_key(key) {
@@ -696,7 +696,7 @@ fn check_core_a_method_copy(
 /// **Where a function's parameter list holds a type** (ADR-type-kinds-v1 D1), `-1`
 /// where it holds none: the parameter written as a type alone, which has no
 /// name.
-fn check_core_slot_index(world: ref CheckWorld, name: ref String) -> i64 sync {
+fn check_core_slot_index(world: ref CheckWorld, name: String) -> i64 sync {
 	let resolved: CheckResolved = resolve_call(world, name) ?? return -1
 	let signature: Signature = resolved.contract.signature?.clone() ?? return -1
 	let mut at: i64 = 0
@@ -717,7 +717,7 @@ fn check_core_type_argument(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	arg: ref Expr,
-	callee: ref String,
+	callee: String,
 	span: ref Span,
 ) -> Ty sync {
 	match arg {
@@ -795,7 +795,7 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 	host: ref H,
 	value: ref Expr,
 	span: ref Span,
-	what: ref String,
+	what: String,
 ) sync {
 	let name: String = match value {
 		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
@@ -848,7 +848,7 @@ fn check_core_a_mut_parameter_given_away[H: CheckHost](
 /// `@stream` entry also reads an `io::Stream` (ADR-stream-buffers-v1 D1), and
 /// its refusal says so (#3432).
 fn check_core_grammar_input_refused(
-	key: ref String,
+	key: String,
 	given: ref Ty,
 	stream: bool,
 	span: ref Span,
@@ -867,7 +867,7 @@ fn check_core_grammar_input_refused(
 
 /// **The cases of `meta::Type` that carry no type** (ADR-type-kinds-v1 D3): the ones a
 /// path can name before a type can be passed as an argument (#859 step 2).
-fn check_reflect_bare_kind(case: ref String) -> bool {
+fn check_reflect_bare_kind(case: String) -> bool {
 	return ["I64", "I32", "U8", "U64", "U32", "F64", "Bool", "Text", "Bytes", "Scalar"].contains(case)
 }
 
@@ -884,7 +884,7 @@ fn check_reflect_kind(state: ref CheckState, ty: ref Ty) -> String {
 	}
 }
 
-fn check_reflect_named_kind(state: ref CheckState, name: ref String, args: ref Vec[Ty]) -> String {
+fn check_reflect_named_kind(state: ref CheckState, name: String, args: ref Vec[Ty]) -> String {
 	if (name == "Shared" || name == "SharedMut") && args.len() == 1 {
 		return check_reflect_kind(state, args[0])
 	}
@@ -901,7 +901,7 @@ fn check_reflect_named_kind(state: ref CheckState, name: ref String, args: ref V
 /// of `T::kind`): `Opaque` for any other name. Shared with the copies of a
 /// grammar rule that chooses by kind (`grammar_types.nika`). The name is
 /// read without its module: `collections::HashMap` is `HashMap` (#2599).
-fn check_reflect_builtin_kind(name: ref String) -> String {
+fn check_reflect_builtin_kind(name: String) -> String {
 	let plain: String = name.split("::").last()?.clone() ?? name.clone()
 	return match plain {
 		"i64" => "I64",
@@ -958,7 +958,7 @@ fn check_reflect_written(ty: ref Ty) -> String {
 
 /// Whether `ty` names a type `::kind` and `::name` can be asked of: a type
 /// parameter, a type the program declares, or one of the language's own.
-fn check_reflect_a_type(state: ref CheckState, ty: ref String) -> bool {
+fn check_reflect_a_type(state: ref CheckState, ty: String) -> bool {
 	if state.type_parameters.contains_key(ty)
 		|| state.structs.contains_key(ty)
 		|| state.enums.contains_key(ty) {
@@ -1029,7 +1029,7 @@ fn check_reflect_kind_of(
 		return "?"
 	}
 	let kind = check_reflect_named_kind(state, ty, [])
-	state.facts.type_kinds.insert(ty.clone(), kind.clone())
+	state.facts.type_kinds.insert(ty, kind.clone())
 	return kind
 }
 
@@ -1133,7 +1133,7 @@ fn check_reflect_path(
 fn check_reflect_field_type(
 	mut state: CheckState,
 	expr: ref Expr,
-	member: ref String,
+	member: String,
 	span: ref Span,
 ) -> Ty sync {
 	if member == "name" {
@@ -1190,7 +1190,7 @@ fn check_reflect_a_field(ty: ref Ty) -> bool {
 fn check_core_field_copies(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
+	name: String,
 	callee: ref FnContract?,
 ) sync {
 	let contract: FnContract = callee?.clone() ?? return
@@ -1245,7 +1245,7 @@ fn check_reflect_field_kind(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	side: ref Expr,
-	member: ref String,
+	member: String,
 ) -> bool sync {
 	return match side {
 		Expr::Field { base, name, .. } => {
@@ -1304,7 +1304,7 @@ fn check_reflect_record(mut state: CheckState, world: ref CheckWorld, ty: ref Ty
 		for field in fields {
 			check_reflect_record(state, world, check_reflect_plain(field.ty))
 		}
-		state.facts.type_fields.insert(written.clone(), fields)
+		state.facts.type_fields.insert(written, fields)
 	}
 	for part in parts {
 		check_reflect_record(state, world, part)
@@ -1339,7 +1339,7 @@ fn check_reflect_refuse_no_case(
 	}
 }
 
-fn check_reflect_case_parts(case: ref String) -> i64 {
+fn check_reflect_case_parts(case: String) -> i64 {
 	if check_reflect_bare_kind(case) {
 		return 0
 	}
@@ -1427,7 +1427,7 @@ fn check_reflect_kind_subject(
 	}
 	if !state.type_parameters.contains_key(ty) {
 		let kind = check_reflect_named_kind(state, ty, [])
-		state.facts.type_kinds.insert(ty.clone(), kind)
+		state.facts.type_kinds.insert(ty, kind)
 	}
 	return true
 }
@@ -1605,7 +1605,7 @@ fn check_reflect_match[H: CheckHost](
 /// a `Struct(s)` or `Enum(e)` binds, `Vec[it]`, `a?`, `HashMap[k, v]`,
 /// `Array[a, n]`. `null` where it keeps the matched type: `Opaque`, `Tuple`,
 /// `Fn`, `else`, and an arm that leaves a part unnamed (`List(_)`).
-fn check_reflect_narrowed(case: ref String, names: ref Vec[String]) -> Ty? {
+fn check_reflect_narrowed(case: String, names: ref Vec[String]) -> Ty? {
 	if names.contains("_") {
 		return null
 	}
@@ -1650,7 +1650,7 @@ fn check_reflect_narrowed(case: ref String, names: ref Vec[String]) -> Ty? {
 	}
 }
 
-fn check_reflect_type_named(name: ref String, args: Vec[Ty]) -> Ty {
+fn check_reflect_type_named(name: String, args: Vec[Ty]) -> Ty {
 	return Ty::Named { name: name.clone(), args: args, view: false }
 }
 
@@ -1760,7 +1760,7 @@ impl CheckState {
 
 /// **How a type, as written, is reached** (ADR-type-kinds-v1 D8): `Shared[A]` is
 /// `Shared`, `SharedMut[A]` is `SharedMut`, every other type `Owned`.
-fn reflect_access_of(written: ref String) -> String {
+fn reflect_access_of(written: String) -> String {
 	if written.starts_with("SharedMut[") {
 		return "SharedMut"
 	}

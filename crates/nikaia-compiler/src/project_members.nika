@@ -48,6 +48,11 @@ pub struct ProjectMembersManifest {
 	/// package has Rust of its own, which its Nikaia code calls (D24);
 	/// null where it has none.
 	pub rust_root: String?,
+	/// **The keys whose package says `crate = "…"`**, with that crate
+	/// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
+	/// D1): a package already lowered into a Cargo crate, its files beside its
+	/// manifest as a toolchain package's are.
+	pub lowered: Vec[(String, String)],
 }
 
 /// What the walk asks of the compiler.
@@ -170,6 +175,13 @@ pub struct ProjectMembersDependency {
 	/// Empty for a dependency that depends on nothing, which is most of them,
 	/// and empty for every key it already spells the way this build does.
 	pub renames: collections::BTreeMap[String, String],
+	/// **The Cargo crate it is already lowered into**, where its entry says
+	/// `crate = "…"`
+	/// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
+	/// D1, D3): its files sit beside its manifest in `root`, are read for
+	/// its surface and generated as no crate of this build. Null for every
+	/// other package (D4).
+	pub lowered: String?,
 }
 
 /// **The packages a project depends on by path**
@@ -277,9 +289,24 @@ fn project_members_packages_in[H: ProjectMembersHost](
 			renames: project_members_renames_in(dependency, root, here, fetched, host),
 			root: root,
 			reachable: reachable,
+			lowered: project_members_lowered_crate(manifest, name),
 		})
 	}
 	return out
+}
+
+/// The crate `manifest` says dependency `name` is already lowered into
+/// (ADR-toolchain-package-reach-v1 D1), null where it says none.
+fn project_members_lowered_crate(
+	manifest: ref ProjectMembersManifest,
+	name: String,
+) -> String? {
+	for (key, lowered) in manifest.lowered {
+		if key == name {
+			return lowered.clone()
+		}
+	}
+	return null
 }
 
 /// How a dependency's **own** package names are read in this build
@@ -457,6 +484,12 @@ pub fn project_members_members_of[H: ProjectMembersHost](
 			host,
 		)
 		for dependency in dependencies.iter() {
+			// **A package already lowered into a crate is no member**
+			// (ADR-toolchain-package-reach-v1 D1, D3): the build links that
+			// crate, and generates none for it.
+			if dependency.lowered != null {
+				continue
+			}
 			let manifest = host.manifest_at(dependency.root.join("nikaia.toml"))
 				?? throw ProjectMembersRefusal::Manifest
 			queue.push((manifest, project_members_canonical(dependency.root)))
@@ -520,7 +553,7 @@ fn project_members_located[H: ProjectMembersHost](
 /// ([ADR-286](../../docs/specification/adr/adr-286.md) D26): `nikaia.toml`,
 /// `.nika` sources in `src/` and `nikaia.contracts`. `nikaia_` is a
 /// convention crates.io does not enforce, so the crate is refused by name.
-fn project_members_a_nikaia_package(key: ref String, named: ref String, at: ref fs::Path) throws {
+fn project_members_a_nikaia_package(key: String, named: String, at: ref fs::Path) throws {
 	let mut missing: Vec[String] = []
 	if !project_tests_is_file(at.join("nikaia.toml")) {
 		missing.push("no `nikaia.toml`")
@@ -654,7 +687,7 @@ fn project_members_fetched_of[H: ProjectMembersHost](
 
 /// `text` into `path` where it is not there already, so Cargo sees no change
 /// when there is none.
-fn project_members_write(path: ref fs::Path, text: ref String) throws {
+fn project_members_write(path: ref fs::Path, text: String) throws {
 	let was = fs::read_to_string(path, fs::Root::Anywhere) catch { "\u{0}" }
 	if was == text {
 		return
@@ -801,6 +834,12 @@ pub struct ProjectMembersForeign {
 	/// the package is also checked against, which win a collision with
 	/// `std`'s; blank where the manifest names none.
 	pub over_std: Ledger,
+	/// **The heads of a described ledger that is the crate's own Rust**
+	/// (ADR-294 D23, ADR-rust-boundary-1 D24, D25): where `[package]
+	/// described` names a `crate.contracts`, the first word of each of its
+	/// entries is a head a file calls without a `use`, as `lower-std` reads
+	/// it; empty otherwise.
+	pub over_std_heads: collections::BTreeSet[String],
 	/// **The package's own Rust** (ADR-rust-boundary-1 D24-D27): what
 	/// `contracts/crate.contracts` says of it; empty where the package has
 	/// none.
@@ -858,6 +897,7 @@ pub fn project_members_no_foreign() -> ProjectMembersForeign {
 		beneath: collections::BTreeSet(),
 		within_std: false,
 		over_std: Ledger::blank(),
+		over_std_heads: collections::BTreeSet(),
 		own: project_members_no_own_rust(),
 	}
 }
@@ -930,9 +970,32 @@ pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeig
 	project_members_crates_beneath(root, seen, beneath, manifests)
 	// **What the manifest says of `std`** (#1976): the ledger is read where
 	// the manifest reader found it; one that does not read is none.
-	let over_std = match manifest?.described {
+	let mut over_std = match manifest?.described {
 		null => host.empty_ledger(),
 		path => host.read_beside(path) ?? host.empty_ledger(),
+	}
+	// **A described ledger that is the crate's own Rust** (ADR-294 D23,
+	// ADR-rust-boundary-1 D24-D26): the first word of each entry is a head
+	// a file calls without a `use`, and `pub = false` keeps an entry from
+	// dependents, not from its own package, as `lower-std` reads it.
+	let mut over_std_heads: collections::BTreeSet[String] = collections::BTreeSet()
+	let own_rust = match manifest?.described {
+		null => false,
+		path => (path.file_name()?.display() ?? "") == "crate.contracts",
+	}
+	if own_rust {
+		let functions: Vec[String] = over_std.functions.keys().map(fn(x) { x.clone() }).collect()
+		let types: Vec[String] = over_std.types.keys().map(fn(x) { x.clone() }).collect()
+		for name in functions.iter().chain(types.iter()) {
+			let parts: Vec[String] = name.split("::").map(fn(x) { x.clone() }).collect()
+			if parts.len() > 1 {
+				over_std_heads.insert(parts[0].clone())
+			}
+		}
+		for function in functions {
+			let mut contract = over_std.functions.get(function) ?? continue
+			contract.public = true
+		}
 	}
 	let within_std = manifest?.within_std ?? false
 	let own = match manifest?.rust_root {
@@ -947,6 +1010,7 @@ pub fn project_members_foreign_of[M: ProjectMembersHost, H: ProjectMembersForeig
 		beneath: beneath,
 		within_std: within_std,
 		over_std: over_std,
+		over_std_heads: over_std_heads,
 		own: own,
 	}
 }
@@ -976,7 +1040,7 @@ fn project_members_rust_heads(text: ref String) -> Vec[String] sync {
 
 /// The file a hand root's `mod head;` is read from, beside the root in
 /// `dir`: `head.rs`, else `head/mod.rs`.
-pub fn project_members_rust_file(dir: ref fs::Path, head: ref String) -> fs::Path sync {
+pub fn project_members_rust_file(dir: ref fs::Path, head: String) -> fs::Path sync {
 	let flat = dir.join(f"{head}.rs")
 	if fs::exists(flat, fs::Root::Anywhere) catch { false } {
 		return flat
@@ -988,7 +1052,7 @@ pub fn project_members_rust_file(dir: ref fs::Path, head: ref String) -> fs::Pat
 /// than `pub(crate)` (D24): private or `pub(super)`, into `narrow`.
 fn project_members_narrow(
 	items: ref Vec[RustItem],
-	at: ref String,
+	at: String,
 	mut narrow: collections::BTreeSet[String],
 ) {
 	for item in items {
@@ -1008,7 +1072,7 @@ fn project_members_narrow(
 
 /// The line, from 1, of `function`'s entry in the text of
 /// `contracts/crate.contracts` (`NK2508` names it); 0 where it is not found.
-fn project_members_entry_line(text: ref String, function: ref String) -> i64 {
+fn project_members_entry_line(text: String, function: String) -> i64 {
 	let quoted = f"[fn.\"{function}\"]"
 	let bare = f"[fn.{function}]"
 	let mut at: i64 = 0
@@ -1024,7 +1088,7 @@ fn project_members_entry_line(text: ref String, function: ref String) -> i64 {
 
 fn project_members_own_rust[H: ProjectMembersForeignHost](
 	root: ref fs::Path,
-	rust_root: ref String,
+	rust_root: String,
 	mut descriptions: Ledger,
 	host: ref H,
 ) -> ProjectMembersOwnRust {
@@ -1114,6 +1178,7 @@ impl ProjectMembersForeign {
 		// or not: an undescribed one is `NK2504`'s to refuse, with its way out.
 		out.extend(self.declared.clone())
 		out.extend(self.beneath.clone())
+		out.extend(self.over_std_heads.clone())
 		// **The package's own Rust** (ADR-rust-boundary-1 D24): a path from
 		// its crate root, described or not; an undescribed one is `NK2504`'s.
 		out.extend(self.own.heads.clone())

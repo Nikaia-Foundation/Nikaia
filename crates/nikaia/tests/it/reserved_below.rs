@@ -18,10 +18,10 @@
 //! behaviour test, in `tests/language/src/reserved_below.nika`.
 
 use crate::common;
-use nikaia::check;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -306,7 +306,7 @@ fn every_declaring_position_asks() {
 fn a_word_this_language_reserves_never_reaches_the_escape() {
     for word in RESERVED_HERE_TOO {
         assert!(
-            nikaia::parser::RESERVED_WORDS.contains(word),
+            nikaia::testing::parser::RESERVED_WORDS.contains(word),
             "`{word}` is reserved here"
         );
         assert!(
@@ -324,7 +324,7 @@ fn a_word_this_language_reserves_never_reaches_the_escape() {
 fn a_word_reserved_in_both_languages_is_escaped_after_a_dot() {
     for word in RESERVED_HERE_TOO {
         assert_eq!(
-            nikaia::emit::escaped(word),
+            nikaia::testing::emit::escaped(word),
             std::format!("r#{word}"),
             "`{word}` is reserved below and can follow a `.` or a `::`"
         );

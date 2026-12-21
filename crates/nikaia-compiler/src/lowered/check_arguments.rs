@@ -397,7 +397,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let no_number = at < wanted.len() as i64 && state.no_integer_is(world, &unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
         let mut k: i64 = 0;
         while ((k) as usize) < arms.len() {
-            let arm = (*unsafe { nikaia_std::proven::read(&arms, (k) as usize) }).clone();
+            let arm = unsafe { nikaia_std::proven::read(&arms, (k) as usize) };
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             let tail = match arm.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
             let literal = matches!(check_peeled(tail), Expr::LitInt { .. });
@@ -466,12 +466,12 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 let found_at = pending.iter().position(|p| { p.0 == node && p.1 == number }).map(|at| at as i64);
                 if found_at.is_some() {
                     let hit = match found_at { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    state.flow.literal_receivers = vec![(*(&pending[nikaia_std::index::at(hit)])).clone()];
+                    state.flow.literal_receivers = vec![*(&pending[nikaia_std::index::at(hit)])];
                     state.literal_receivers_take(&want);
                     let mut rest: Vec<(i64, Integer)> = vec![];
                     let mut j: i64 = 0;
                     while ((j) as usize) < pending.len() {
-                        if j != hit { rest.push((*unsafe { nikaia_std::proven::read(&pending, (j) as usize) }).clone()); }
+                        if j != hit { rest.push(*unsafe { nikaia_std::proven::read(&pending, (j) as usize) }); }
                         j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
                     }
                     state.flow.literal_receivers = rest;
@@ -684,7 +684,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("It's declared as `{}{}`.", key, signature.shown(&keep_marks_as_written(world, key, &contract.keeps)))];
         let mut help: String = way_out_of_a_mismatch(&found_here, &want); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-        let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() };
+        let kept_into: Ty = if view_into_option { string } else { want.clone() };
         let why = state.a_view_kept(&found_here, &kept_into, (named).as_deref(), &keeper);
         let mut said_kept = false;
         if why.is_some() {
@@ -778,7 +778,7 @@ pub(crate) fn check_arguments_mut_differs(found: &Ty, want: &Ty) -> i64 {
     for one in had.iter() {
         let other = (*unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }).clone();
         let changes = lent_mut(one).is_some();
-        if changes != (lent_mut(&other).is_some()) && nikaia_std::index::or(lent_mut(one), || one.clone().into()).fits(&nikaia_std::index::or(lent_mut(&other), || other.clone().into())) { return unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+        if changes != (lent_mut(&other).is_some()) && nikaia_std::index::or(lent_mut(one), || one.clone().into()).fits(&nikaia_std::index::or(lent_mut(&other), || other.into())) { return unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     0

@@ -21,24 +21,6 @@ use crate::parser::Parsed;
 use nikaia_compiler::panics::{self as nika, PanicFacts, PanicsGraph};
 use nikaia_compiler::throws::MethodsCalled;
 
-/// **What a task's walk is handed** (D35): the unit's checks, each a site,
-/// nothing proved; the checker asks the same (`check_core_async_crash`).
-pub fn task_facts(facts: Option<&crate::check::CheckFacts>) -> PanicFacts {
-    let empty = crate::check::CheckFacts::empty();
-    let facts = facts.unwrap_or(&empty);
-    PanicFacts {
-        checked: true,
-        arithmetic: facts.arithmetic.clone(),
-        negations: facts.negations.clone(),
-        shifts: facts.shifts.clone(),
-        map_keys: facts.map_keys.keys().map(|(key, _)| *key).collect(),
-        proven_indices: BTreeSet::new(),
-        proven_arithmetic: BTreeSet::new(),
-        proven_negations: BTreeSet::new(),
-        placed: facts.placed_in_block.clone(),
-    }
-}
-
 /// Give every function of this package its `panics`; a unit `proved_as`
 /// names is lowered as that parse, which takes the unit's proof
 /// (ADR-prover-loops-v1 D18); a unit `walked_as` names is proved as that

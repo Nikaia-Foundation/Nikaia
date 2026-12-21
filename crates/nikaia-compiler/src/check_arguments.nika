@@ -68,8 +68,8 @@ fn string_ty() -> Ty sync {
 fn check_arguments_a_bound_wants_string(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	key: ref String,
-	var: ref String,
+	key: String,
+	var: String,
 ) -> bool sync {
 	let wanted = state.bounds_wanted(world, key) ?? return false
 	let traits = wanted.get(var) ?? return false
@@ -259,7 +259,7 @@ impl CheckState {
 	}
 }
 
-fn check_arguments_a_print(written: ref String) -> bool sync {
+fn check_arguments_a_print(written: String) -> bool sync {
 	return written == "println"
 		|| written == "eprintln"
 		|| written == "print"
@@ -313,7 +313,7 @@ fn check_arguments_named(world: ref CheckWorld, value: ref Expr?) -> String? syn
 fn check_arguments_named_for_positional(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	signature: ref Signature,
 	keeps: ref Vec[String],
 	wanted: ref Vec[(String, Ty)],
@@ -385,8 +385,8 @@ fn check_arguments[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
-	written: ref String,
+	key: String,
+	written: String,
 	contract: ref FnContract,
 	given: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -629,7 +629,7 @@ fn check_arguments[H: CheckHost](
 		let no_number = at < wanted.len() && state.no_integer_is(world, wanted[at].1)
 		let mut k = 0
 		while k < arms.len() {
-			let arm = arms[k].clone()
+			let arm = arms[k]
 			k += 1
 			let tail = arm.tail ?? continue
 			let literal = match check_peeled(tail) {
@@ -793,13 +793,13 @@ fn check_arguments[H: CheckHost](
 				let found_at = pending.iter().position fn(p) { p.0 == node && p.1 == number }
 				if found_at != null {
 					let hit = found_at ?? continue
-					state.flow.literal_receivers = [pending[hit].clone()]
+					state.flow.literal_receivers = [pending[hit]]
 					state.literal_receivers_take(want)
 					let mut rest: Vec[(i64, Integer)] = []
 					let mut j = 0
 					while j < pending.len() {
 						if j != hit {
-							rest.push(pending[j].clone())
+							rest.push(pending[j])
 						}
 						j += 1
 					}
@@ -1299,7 +1299,7 @@ fn check_arguments[H: CheckHost](
 		let keeper = f"`{key}` keeps its `{name}` after the call returns"
 		let mut notes: Vec[String] = [f"It's declared as `{key}{signature.shown(keep_marks_as_written(world, key, contract.keeps))}`."]
 		let mut help: String = way_out_of_a_mismatch(found_here, want)
-		let kept_into: Ty = if view_into_option { string.clone() } else { want.clone() }
+		let kept_into: Ty = if view_into_option { string } else { want.clone() }
 		let why = state.a_view_kept(found_here, kept_into, named, keeper)
 		let mut said_kept = false
 		if why != null {
@@ -1423,7 +1423,7 @@ fn check_arguments_mut_differs(found: ref Ty, want: ref Ty) -> i64 sync {
 		let other = wanted[at].clone()
 		let changes = lent_mut(one) != null
 		if changes != (lent_mut(other) != null)
-			&& (lent_mut(one) ?? one.clone()).fits(lent_mut(other) ?? other.clone()) {
+			&& (lent_mut(one) ?? one.clone()).fits(lent_mut(other) ?? other) {
 				return at + 1
 			}
 		at += 1
@@ -1498,7 +1498,7 @@ impl CheckState {
 
 /// The option `name` as the signature declares it, before `lowered_options`
 /// makes a lent one the view it is below (#1452).
-fn check_arguments_declared_option(contract: ref FnContract, name: ref String) -> Ty? sync {
+fn check_arguments_declared_option(contract: ref FnContract, name: String) -> Ty? sync {
 	let signature = contract.signature ?? return null
 	for option in signature.config {
 		if option.name == name {

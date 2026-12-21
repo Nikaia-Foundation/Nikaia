@@ -107,7 +107,7 @@ fn ov_enums_of(
 
 /// The key of the file's own enum `name`: with a space, which no qualified
 /// name of `std`'s holds.
-fn ov_own_key(name: ref String) -> String {
+fn ov_own_key(name: String) -> String {
 	return f"own {name}"
 }
 
