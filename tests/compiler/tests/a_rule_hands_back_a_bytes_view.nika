@@ -1,4 +1,4 @@
-// Known defect: A Bytes view goes nowhere a Bytes is kept (#4526)
+// A Bytes view goes into a rule's Bytes result as it is (#4526)
 // A rule declared `-> Bytes` hands back the view `bytes(…)` binds.
 use std::io
 

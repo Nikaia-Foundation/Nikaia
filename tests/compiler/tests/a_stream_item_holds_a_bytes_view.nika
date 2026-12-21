@@ -1,4 +1,4 @@
-// Known defect: A Bytes view goes nowhere a Bytes is kept (#4526)
+// A Bytes view goes into a stream item's Bytes payload as it is (#4526)
 // A stream item's `Bytes` payload views the input, as a `String` one does.
 use std::io
 
