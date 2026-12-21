@@ -8069,6 +8069,7 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
             let nullable = hb_nullable_may_be_a_view((ret_type).as_ref(), words, plain);
             if is_extern || !nullable && !hb_result_may_be_a_view((ret_type).as_ref(), words, plain) { return; }
             let mut sources: Vec<i64> = vec![];
+            if !ret_from.is_empty() && hb_every_way_out_built(body) { return; }
             if !ret_from.is_empty() {
                 { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
@@ -8552,7 +8553,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_454447 = nikaia_std::tether::Keep::new();
+    let __keep_454715 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -8719,6 +8720,18 @@ pub(crate) fn hb_ways_out(body: &Block) -> Vec<&Expr> {
         Some(ref stmt) => { out.extend(hb_tail(&stmt.node)); },
     }
     out
+}
+
+#[inline(always)]
+pub(crate) fn hb_every_way_out_built(body: &Block) -> bool {
+    let ways = hb_ways_out(body);
+    if ways.is_empty() { return false; }
+    for way in ways.iter() {
+        let way = *way;
+        let built = matches!(way, Expr::StructLit { .. } | Expr::ListLit { .. } | Expr::ListRepeat { .. } | Expr::Tuple(_, _));
+        if !built { return false; }
+    }
+    true
 }
 
 pub(crate) fn hb_tail(stmt: &Stmt) -> Vec<&Expr> {

@@ -13029,6 +13029,12 @@ fn hb_fn(
 			// A lent parameter it names is lent as the view it hands out, as
 			// where the source is inferred: `fn rest(b: Bytes) -> Bytes from
 			// b` reads `b` as `ref Bytes` (D15).
+			// **Not where every way out is built here** (D16, #4493): a struct
+			// or list literal holds the views the `from` names, and is a value
+			// of its own, as where the source is inferred.
+			if ret_from.len() > 0 && hb_every_way_out_built(body) {
+				return
+			}
 			if ret_from.len() > 0 {
 				for (at, arg) in args.iter().enumerate() {
 					if ret_from.iter().any(fn(source) {
@@ -14179,6 +14185,29 @@ fn hb_ways_out(body: ref Block) -> Vec[ref Expr] {
 		stmt => out.extend(hb_tail(stmt.node)),
 	}
 	return out
+}
+
+/// **Whether every value `body` hands back is built there** (ADR-views-v5
+/// D16, #4493): a struct, list or tuple literal, which holds views of a
+/// parameter and is not one itself. A body with no way out is not.
+fn hb_every_way_out_built(body: ref Block) -> bool {
+	let ways = hb_ways_out(body)
+	if ways.is_empty() {
+		return false
+	}
+	for way in ways {
+		let built = match way {
+			Expr::StructLit { .. } => true,
+			Expr::ListLit { .. } => true,
+			Expr::ListRepeat { .. } => true,
+			Expr::Tuple(_, _) => true,
+			else => false,
+		}
+		if !built {
+			return false
+		}
+	}
+	return true
 }
 
 /// The value the last statement hands back, where it is an expression.

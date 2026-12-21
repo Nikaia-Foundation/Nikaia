@@ -4164,7 +4164,7 @@ fn rsrc_block(
 					flow.annotated.remove(local)
 					let found: Ty? = unit.lets[id_of(value) as i64]?.clone()
 					if found != null {
-						let written = tier_written_type(found ?? Ty::Unknown, asked.names)
+						let written = rsrc_found_written(found ?? Ty::Unknown, asked.names)
 						if written != null {
 							flow.annotated.insert(local, written ?? return tail)
 						} else {
@@ -4435,6 +4435,39 @@ fn rsrc_method(
 // **What a local is, from its `let`** (#1094): the type it wrote, or the
 // struct literal it was bound to, so `h.walk(n)` on `let h = H { .. }` maps
 // through `H::walk`'s sources rather than reaching every argument.
+/// **The type the check found for a `let`, as the program would write it**
+/// (#4493): `tier_written_type`, and a library type with arguments too,
+/// `collections::BTreeSet[String]` for `let mut p = c.names.clone()`, which
+/// a written type spells by its path. Without it a method called on the
+/// local is not known, and is taken to keep its arguments (`p.remove(n)`).
+fn rsrc_found_written(found: ref Ty, names: ref winnow_grammar::InternerContext) -> Type? {
+	match found {
+		Ty::Named { name, args, view } => {
+			if name.contains("::") && !args.is_empty() {
+				let mut parts: Vec[Type] = []
+				for arg in args {
+					parts.push(tier_written_type(arg, names) ?? return null)
+				}
+				return Type {
+					name: names.intern_string(name),
+					generics: parts,
+					is_view: view,
+					is_tuple: false,
+					is_nullable: false,
+					code: null,
+					count: null,
+					is_mut: false,
+					is_slice: false,
+					either: false,
+					lasting: false,
+				}
+			}
+		},
+		else => {},
+	}
+	return tier_written_type(found, names)
+}
+
 fn rsrc_local_type(asked: ref Asked, flow: ref ResultSrcFlow, receiver: ref Expr) -> Type? {
 	return match receiver {
 		Expr::Variable(name, _) => flow.annotated[asked.names.resolve(name)]?.clone()
