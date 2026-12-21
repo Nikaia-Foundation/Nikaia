@@ -27,7 +27,7 @@ fn read(path: String, cap: i64) -> i64 throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let mut raw: Vec[u8] = "[ab];[".bytes().collect()
-	for _ in 1..200000 {
+	for _ in 0..<200000 {
 		raw.push(120)
 	}
 	for b in "];[c];".bytes() {
