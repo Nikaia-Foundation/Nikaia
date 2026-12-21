@@ -401,7 +401,8 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                             VariantFields::Named(named) => {
                                 for field in named.iter() {
                                     let key = (format!("{}::{}", owner, names.resolve(variant.name)), nikaia_std::block::Text::from(names.resolve(field.name).to_string()));
-                                    declared.variant_fields.insert(key, field.ty.clone());
+                                    declared.variant_fields.insert(key.clone(), field.ty.clone());
+                                    declared.fields.insert(key, FieldDecl { ty: field.ty.clone(), published: is_public, beside: beside_calls.contains(nikaia_std::index::as_text(&(format!(".{}", names.resolve(field.name))))) });
                                 }
                             },
                             _ => { },
@@ -7310,6 +7311,7 @@ pub(crate) fn tw_fn_name(item: &Item, words: &winnow_grammar::InternerContext) -
     }
 }
 
+#[inline(always)]
 pub(crate) fn tw_mark_field(item: &mut Item, words: &winnow_grammar::InternerContext, of: &str, field: &str, path: &[i64], tier: &Tier) {
     match item {
         Item::Struct { name, fields, .. } => {
@@ -7317,6 +7319,25 @@ pub(crate) fn tw_mark_field(item: &mut Item, words: &winnow_grammar::InternerCon
             if words.resolve(name) != of { return; }
             let j = match fields.iter().position(|f| { words.resolve(f.name) == field }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
             let declared = match fields.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            tw_mark(&mut declared.ty, path, 0, &tier);
+        },
+        Item::Enum { name, variants, .. } => {
+            let name = *name;
+            let enum_name = words.resolve(name);
+            for v in variants.iter_mut() {
+                if ::core::convert::identity(match (AsRef::<str>::as_ref(&(enum_name)), AsRef::<str>::as_ref(&(words.resolve((*v).name))), AsRef::<str>::as_ref(&(of)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => !(__nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some()) }) { continue; }
+                tw_mark_named(&mut (*v).fields, words, field, path, &tier);
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn tw_mark_named(fields: &mut VariantFields, words: &winnow_grammar::InternerContext, field: &str, path: &[i64], tier: &Tier) {
+    match fields {
+        VariantFields::Named(named) => {
+            let j = match named.iter().position(|f| { words.resolve(f.name) == field }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let declared = match named.get_mut(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return };
             tw_mark(&mut declared.ty, path, 0, &tier);
         },
         _ => { },
@@ -8421,7 +8442,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_447493 = nikaia_std::tether::Keep::new();
+    let __keep_448582 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

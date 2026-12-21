@@ -689,7 +689,17 @@ fn declared_of(
 										f"{owner}::{names.resolve(variant.name)}",
 										names.resolve(field.name).clone(),
 									)
-									declared.variant_fields.insert(key, field.ty.clone())
+									declared.variant_fields.insert(key.clone(), field.ty.clone())
+									// **A named variant's field is a position as a
+									// struct's is** (D12, #4412): a field of `E::V`.
+									declared.fields.insert(
+										key,
+										FieldDecl {
+											ty: field.ty.clone(),
+											published: is_public,
+											beside: beside_calls.contains(f".{names.resolve(field.name)}"),
+										},
+									)
 								}
 							}
 							else => {}
@@ -11733,6 +11743,34 @@ fn tw_mark_field(
 			}
 			let j = fields.iter().position(fn(f) { words.resolve(f.name) == field }) ?? return
 			let mut declared = fields.get(j) ?? return
+			tw_mark(declared.ty, path, 0, tier)
+		},
+		// A named variant's field, a field of `E::V` (#4412).
+		Item::Enum { name, variants, .. } => {
+			let enum_name = words.resolve(name)
+			for mut v in variants {
+				if f"{enum_name}::{words.resolve(v.name)}" != of {
+					continue
+				}
+				tw_mark_named(v.fields, words, field, path, tier)
+			}
+		},
+		else => {},
+	}
+}
+
+/// A named variant's field `field`.
+fn tw_mark_named(
+	mut fields: VariantFields,
+	words: ref winnow_grammar::InternerContext,
+	field: String,
+	path: ref Vec[i64],
+	tier: Tier,
+) {
+	match fields {
+		VariantFields::Named(named) => {
+			let j = named.iter().position(fn(f) { words.resolve(f.name) == field }) ?? return
+			let mut declared = named.get(j) ?? return
 			tw_mark(declared.ty, path, 0, tier)
 		},
 		else => {},
