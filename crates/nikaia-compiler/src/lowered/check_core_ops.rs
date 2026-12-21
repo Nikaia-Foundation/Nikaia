@@ -1171,6 +1171,10 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     let result: Option<Ty> = if nothing { None } else { Some(tail.clone()) };
     if !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
     if words_pause { state.facts.run_lambdas.insert(id); }
+    if words_fail {
+        state.facts.failing_lambdas.insert(id);
+        state.facts.failing_through_lambdas.insert(id, vec![String::from("?")]);
+    }
     Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(result), is_sync: !words_pause, can_throw: words_fail, spelled: CodeNames::none() }
 }
 
