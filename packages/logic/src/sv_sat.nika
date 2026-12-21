@@ -59,6 +59,10 @@ pub struct SvSatStats {
 	mode_switches: i64,
 	stable_restarts: i64,
 	rephases: i64,
+	/// The literals of the learned clauses, and those recursive
+	/// minimisation dropped from them (#4436).
+	learned_literals: i64,
+	minimised: i64,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -151,6 +155,10 @@ pub struct SvSat {
 	target_len: i64,
 	best_len: i64,
 	seen: Vec[bool],
+	/// Per variable, the marks of recursive minimisation (`sv_mark_*`),
+	/// and the variables marked, cleared after each analysis.
+	mark: Vec[i64],
+	marked: Vec[i64],
 	next_reduce: i64,
 	/// The XOR constraints and their Gauss-Jordan matrices
 	/// (`sv_xor.nika`, ADR-solver-xor-v1); empty without XORs.
@@ -158,6 +166,31 @@ pub struct SvSat {
 	/// The pseudo-Boolean constraints (`sv_pb.nika`, #4075); empty
 	/// without them.
 	pub pb: SvPb,
+}
+
+/// The marks of recursive minimisation: a variable whose literal follows
+/// from the clause, one whose does not, a literal of the clause dropped,
+/// and one whose reason is already among the hints.
+fn sv_mark_removable() -> i64 {
+	return 1
+}
+
+fn sv_mark_poison() -> i64 {
+	return 2
+}
+
+fn sv_mark_dropped() -> i64 {
+	return 4
+}
+
+fn sv_mark_hinted() -> i64 {
+	return 8
+}
+
+/// The deepest chain of reasons minimisation follows (kissat's
+/// `minimizedepth`).
+fn sv_minimise_depth() -> i64 {
+	return 1000
 }
 
 /// The variable of literal `l`.
@@ -218,6 +251,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			mode_switches: 0,
 			stable_restarts: 0,
 			rephases: 0,
+			learned_literals: 0,
+			minimised: 0,
 		},
 		refuted: false,
 		reduce_first: 2000,
@@ -261,6 +296,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		target_len: 0,
 		best_len: 0,
 		seen: [],
+		mark: [],
+		marked: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
 		pb: sv_pb(),
@@ -281,6 +318,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.target.push(false)
 		s.best.push(false)
 		s.seen.push(false)
+		s.mark.push(0)
 		s.pb.pos.push(0)
 		s.heap_insert(v)
 		v += 1
@@ -652,12 +690,19 @@ impl SvSat {
 			resolving = true
 		}
 		lits[0] = p ^ 1
-		// The hints: the level-zero units, the reasons in trail order, the
-		// conflict.
+		let before = lits.len()
+		let dropped = self.minimise(lits, zero)
+		self.stats.learned_literals += lits.len()
+		self.stats.minimised += before - lits.len()
+		// The hints: the level-zero units, the reasons of the dropped
+		// literals, the reasons in trail order, the conflict.
 		let mut hints: Vec[u32] = []
 		for v in zero {
 			hints.push(self.unit[v] as u32)
 			self.seen[v] = false
+		}
+		for id in dropped {
+			hints.push(id)
 		}
 		let mut r = chain.len() - 1
 		while r >= 0 {
@@ -684,6 +729,129 @@ impl SvSat {
 			i += 1
 		}
 		return SvLearned { lits: lits, hints: hints, level: back, glue: levels.len() }
+	}
+
+	/// Recursive minimisation of the first-UIP clause `lits` (#4436,
+	/// kissat's `minimize`): drops each literal after the first whose
+	/// reason's other literals are in the clause, at level zero or
+	/// themselves follow so. Returns the log entries of the reasons that
+	/// derive the dropped literals, each after those it needs; the
+	/// level-zero variables they name join `zero`, marked seen.
+	fn minimise(ref mut self, mut lits: Vec[u32], mut zero: Vec[i64]) -> Vec[u32] {
+		let mut levels: i64 = 0
+		let mut i = 1
+		while i < lits.len() {
+			levels = levels | self.level_bit(sv_sat_var(lits[i]))
+			i += 1
+		}
+		let mut dropped: Vec[i64] = []
+		let mut kept = 1
+		i = 1
+		while i < lits.len() {
+			let q = lits[i]
+			let v = sv_sat_var(q)
+			if self.follows(v, levels, 0) {
+				self.add_mark(v, sv_mark_dropped())
+				dropped.push(v)
+			} else {
+				lits[kept] = q
+				kept += 1
+			}
+			i += 1
+		}
+		lits.truncate(kept)
+		let mut proof: Vec[u32] = []
+		for v in dropped {
+			self.hint_reason(v, proof, zero)
+		}
+		let mut j = 0
+		while j < self.marked.len() {
+			let v = self.marked[j]
+			if (self.mark[v] & sv_mark_dropped()) != 0 {
+				self.seen[v] = false
+			}
+			self.mark[v] = 0
+			j += 1
+		}
+		self.marked.clear()
+		return proof
+	}
+
+	/// The bit of variable `v`'s level in an abstract set of levels.
+	fn level_bit(ref self, v: i64) -> i64 {
+		return 1 << (self.level[v] % 32)
+	}
+
+	/// Adds `bit` to the marks of variable `v`.
+	fn add_mark(ref mut self, v: i64, bit: i64) {
+		if self.mark[v] == 0 {
+			self.marked.push(v)
+		}
+		self.mark[v] = self.mark[v] | bit
+	}
+
+	/// Whether the other literals of variable `v`'s reason are each in the
+	/// clause (seen), at level zero or follow so themselves. A reason of
+	/// an XOR row or a pseudo-Boolean constraint is not followed.
+	fn follows(ref mut self, v: i64, levels: i64, depth: i64) -> bool {
+		let c = self.reason[v]
+		if c < 0 || depth > sv_minimise_depth() {
+			return false
+		}
+		let size = self.arena[c] as i64
+		let mut k = 0
+		while k < size {
+			let w = sv_sat_var(self.arena[c + 3 + k])
+			k += 1
+			if w == v || self.seen[w] || self.level[w] == 0 {
+				continue
+			}
+			let m = self.mark[w]
+			if (m & sv_mark_removable()) != 0 {
+				continue
+			}
+			if (m & sv_mark_poison()) != 0 {
+				return false
+			}
+			if (levels & self.level_bit(w)) == 0 || !self.follows(w, levels, depth + 1) {
+				self.add_mark(w, sv_mark_poison())
+				return false
+			}
+			self.add_mark(w, sv_mark_removable())
+		}
+		return true
+	}
+
+	/// Adds the reason of variable `v` to `proof` after the reasons its
+	/// other literals need: those of dropped or removable variables, and
+	/// the units of level-zero ones (into `zero`).
+	fn hint_reason(ref mut self, v: i64, mut proof: Vec[u32], mut zero: Vec[i64]) {
+		if (self.mark[v] & sv_mark_hinted()) != 0 {
+			return
+		}
+		self.add_mark(v, sv_mark_hinted())
+		let c = self.reason[v]
+		let size = self.arena[c] as i64
+		let mut k = 0
+		while k < size {
+			let w = sv_sat_var(self.arena[c + 3 + k])
+			k += 1
+			if w == v {
+				continue
+			}
+			if self.level[w] == 0 {
+				if !self.seen[w] {
+					self.seen[w] = true
+					zero.push(w)
+				}
+				continue
+			}
+			if self.seen[w] && (self.mark[w] & sv_mark_dropped()) == 0 {
+				continue
+			}
+			self.hint_reason(w, proof, zero)
+		}
+		proof.push(self.clause_id(c))
 	}
 
 	/// Undoes every level above `target`, saving the phases.
@@ -1526,7 +1694,7 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", random, s, 100000)
 	let expected = [
 		"random 3-SAT, 150 variables, 600 clauses: sat",
-		"  work: decisions 256, propagations 6555, conflicts 211, learned 211, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 320, propagations 7421, conflicts 241, learned 241, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 		"  model: 600 of 600 clauses true",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -1537,14 +1705,14 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let made = sv_sat_of(six)
 	assert(made != null)
 	let mut small = made ?? return
-	small.reduce_first = 40
-	small.reduce_step = 20
+	small.reduce_first = 20
+	small.reduce_step = 10
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 892, propagations 3403, conflicts 215, learned 239, deleted 119, restarts 80, reductions 3, compactions 1, mode switches 0, stable restarts 0, rephases 0",
-		"  log: 439 steps, longest hint chain 24",
-		"  sv_check: accepted (439 steps)",
+		"  work: decisions 277, propagations 2405, conflicts 207, learned 230, deleted 148, restarts 5, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
+		"  log: 459 steps, longest hint chain 22",
+		"  sv_check: accepted (459 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1587,7 +1755,7 @@ test "a search stopped by its budget answers unknown" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
-		"  work: decisions 84, propagations 598, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

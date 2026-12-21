@@ -1,4 +1,4 @@
 random 3-SAT 170/724 seed 5: unsat
-stats: decisions 14324, propagations 294415, conflicts 8377, restarts 412, mode switches 3, stable restarts 6, rephases 2, reductions 3; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 13933
+stats: decisions 11802, propagations 277794, conflicts 7828, restarts 251, mode switches 4, stable restarts 7, rephases 2, reductions 3, learned literals 71403, minimised literals 24657; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 13373
 random 3-SAT 250/1065 seed 3: sat
-stats: decisions 118463, propagations 3899473, conflicts 89633, restarts 679, mode switches 9, stable restarts 37, rephases 9, reductions 19; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 172898
+stats: decisions 11754, propagations 348521, conflicts 7721, restarts 138, mode switches 4, stable restarts 7, rephases 2, reductions 3, learned literals 114587, minimised literals 27702; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 13561

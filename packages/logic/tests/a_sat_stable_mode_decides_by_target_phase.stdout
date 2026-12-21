@@ -1,6 +1,6 @@
 pigeonhole 8-into-7: unsat
-stats: decisions 29629, propagations 117126, conflicts 5665, restarts 1274, mode switches 3, stable restarts 5, rephases 2, reductions 2; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 8569
+stats: decisions 19302, propagations 73940, conflicts 3974, restarts 724, mode switches 2, stable restarts 3, rephases 1, reductions 1, learned literals 63363, minimised literals 11994; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 5206
 random 3-SAT 170/724 seed 1: unsat
-stats: decisions 12400, propagations 194733, conflicts 5509, restarts 546, mode switches 3, stable restarts 4, rephases 2, reductions 2; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 8940
+stats: decisions 13212, propagations 182476, conflicts 5038, restarts 751, mode switches 3, stable restarts 3, rephases 2, reductions 2, learned literals 42731, minimised literals 13697; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 8464
 random 3-SAT 170/724 seed 4: unsat
-stats: decisions 10707, propagations 251854, conflicts 7757, restarts 175, mode switches 4, stable restarts 6, rephases 2, reductions 3; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 13292
+stats: decisions 9722, propagations 241919, conflicts 7412, restarts 114, mode switches 4, stable restarts 6, rephases 2, reductions 3, learned literals 67927, minimised literals 22494; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 12981

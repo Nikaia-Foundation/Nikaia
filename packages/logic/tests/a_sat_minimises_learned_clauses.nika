@@ -1,0 +1,80 @@
+// #4436: the first-UIP clause of each conflict is minimised recursively
+// (kissat's `minimize`): a literal whose reason's other literals are in the
+// clause, at level zero or dropped so themselves is dropped, and the
+// reasons of the dropped literals join the clause's hints, each after those
+// it needs, so `sv_check` replays the log. An unsat answer is printed only
+// where `sv_check` accepts the log, a sat one only where the model holds;
+// the stats line counts the literals learned and those dropped.
+use logic
+use std::text
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> String {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return f"p cnf {n} {m}\n" + clauses.join("\n") + "\n"
+}
+
+// The number after `name ` in the stats line of `line`.
+fn counted(line: String, name: String) -> i64 {
+	for piece in line.split(";") {
+		for part in piece.split(", ") {
+			let figure = part.strip_prefix(name + " ") ?? continue
+			return text::parse_i64(figure) ?? 0
+		}
+	}
+	return 0
+}
+
+fn report(label: String, source: String) throws {
+	let line = logic::sv_dimacs_line_limited(source, 100000, 300, 5, 12, 0, true)
+	println(label + ": " + line)
+	let learned = counted(line, "learned literals")
+	let dropped = counted(line, "minimised literals")
+	if dropped > 0 {
+		println(f"  {learned} learned literals, {dropped} fewer than the first-UIP clauses")
+	} else {
+		println("  no literal minimised")
+	}
+}
+
+fn main() throws {
+	report("pigeonhole 7-into-6", pigeons(7, 6))
+	report("random 3-SAT 100/426 seed 2", random3(100, 426, 2))
+	report("random 3-SAT 100/426 seed 5", random3(100, 426, 5))
+}

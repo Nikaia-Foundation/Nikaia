@@ -1,31 +1,31 @@
 chain of 200, odd closing: sat
-stats: decisions 1, propagations 200, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 199, plain rows 0, pivots 1, row additions 20098, implied 199, conflicts 0; log steps 200
+stats: decisions 1, propagations 200, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 199, plain rows 0, pivots 1, row additions 20098, implied 199, conflicts 0; log steps 200
 chain of 200, even closing: unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 199, plain rows 0, pivots 0, row additions 19900, implied 0, conflicts 0; log steps 202
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 199, plain rows 0, pivots 0, row additions 19900, implied 0, conflicts 0; log steps 202
 chain of 201, even closing: sat
-stats: decisions 1, propagations 201, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 200, plain rows 0, pivots 1, row additions 20299, implied 200, conflicts 0; log steps 201
+stats: decisions 1, propagations 201, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 200, plain rows 0, pivots 1, row additions 20299, implied 200, conflicts 0; log steps 201
 chain of 200, odd closing, no elimination: sat
-stats: decisions 1, propagations 200, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 200, pivots 0, row additions 0, implied 199, conflicts 0; log steps 200
+stats: decisions 1, propagations 200, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 200, pivots 0, row additions 0, implied 199, conflicts 0; log steps 200
 planted 120 variables, 100 XORs of 4, 200 clauses: sat
-stats: decisions 1849, propagations 42029, conflicts 1793, restarts 1, mode switches 1, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 4377, row additions 210198, implied 54287, conflicts 619; log steps 9856
+stats: decisions 1888, propagations 43093, conflicts 1818, restarts 1, mode switches 1, stable restarts 0, rephases 0, reductions 0, learned literals 13537, minimised literals 8606; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 4071, row additions 197722, implied 56134, conflicts 582; log steps 10403
 the same, no elimination: sat
-stats: decisions 6863, propagations 187362, conflicts 6448, restarts 8, mode switches 3, stable restarts 5, rephases 2, reductions 2; xor: gathered 0, eliminated 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 7643, conflicts 140; log steps 16727
+stats: decisions 5988, propagations 169598, conflicts 5696, restarts 7, mode switches 3, stable restarts 4, rephases 1, reductions 2, learned literals 62825, minimised literals 24448; xor: gathered 0, eliminated 0, dense rows 0, plain rows 100, pivots 0, row additions 0, implied 7384, conflicts 134; log steps 16178
 the same, at most 30 XORs a matrix (randomly coupled, whole from the first restart): sat
-stats: decisions 1268, propagations 34502, conflicts 1204, restarts 1, mode switches 1, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 200, plain rows 0, pivots 6346, row additions 54061, implied 7295, conflicts 142; log steps 5777
+stats: decisions 1514, propagations 42549, conflicts 1449, restarts 1, mode switches 1, stable restarts 0, rephases 0, reductions 0, learned literals 17965, minimised literals 5060; xor: gathered 0, eliminated 0, dense rows 200, plain rows 0, pivots 9533, row additions 93648, implied 10387, conflicts 170; log steps 7586
 planted, 3000 clauses, at most 30 XORs a matrix (decided on the blocks): sat
-stats: decisions 25, propagations 329, conflicts 21, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 17, row additions 498, implied 0, conflicts 0; log steps 3152
+stats: decisions 24, propagations 310, conflicts 20, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 57, minimised literals 9; xor: gathered 0, eliminated 0, dense rows 100, plain rows 0, pivots 17, row additions 498, implied 0, conflicts 0; log steps 3148
 planted, a contradicting triangle added: unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 58, plain rows 0, pivots 0, row additions 931, implied 0, conflicts 0; log steps 65
 the same, no elimination: unsat
-stats: decisions 30, propagations 462, conflicts 30, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 0, plain rows 63, pivots 0, row additions 0, implied 644, conflicts 26; log steps 533
+stats: decisions 30, propagations 462, conflicts 30, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 134, minimised literals 16; xor: gathered 0, eliminated 0, dense rows 0, plain rows 63, pivots 0, row additions 0, implied 644, conflicts 26; log steps 533
 chain of 403, odd closing (tabled): unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 402, plain rows 0, pivots 0, row additions 8614, implied 0, conflicts 0; log steps 405
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 402, plain rows 0, pivots 0, row additions 8614, implied 0, conflicts 0; log steps 405
 chain of 402, odd closing (tabled): sat
-stats: decisions 1, propagations 402, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 401, plain rows 0, pivots 1, row additions 8997, implied 401, conflicts 0; log steps 402
+stats: decisions 1, propagations 402, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 401, plain rows 0, pivots 1, row additions 8997, implied 401, conflicts 0; log steps 402
 planted 330 variables, 300 XORs of 5 (tabled): sat
-stats: decisions 30, propagations 330, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 300, plain rows 0, pivots 23, row additions 8242, implied 300, conflicts 0; log steps 300
+stats: decisions 30, propagations 330, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 300, plain rows 0, pivots 23, row additions 8242, implied 300, conflicts 0; log steps 300
 planted 300 XORs, a contradicting triangle added (tabled): unsat
-stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0; xor: gathered 0, eliminated 0, dense rows 282, plain rows 0, pivots 0, row additions 3081, implied 0, conflicts 0; log steps 305
+stats: decisions 0, propagations 0, conflicts 0, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 0, minimised literals 0; xor: gathered 0, eliminated 0, dense rows 282, plain rows 0, pivots 0, row additions 3081, implied 0, conflicts 0; log steps 305
 a clause and an XOR that disagree: unsat
 an empty odd XOR: unsat
 not DIMACS: malformed (line 2: `a` is no literal)

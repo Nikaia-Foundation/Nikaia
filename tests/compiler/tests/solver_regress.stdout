@@ -7,7 +7,7 @@ regress/bofill-scheduling-SMT_real_LIA-ex2360_2400_100.smt2 proved 2215/walk+pre
 regress/clock_synchro-clocksynchro_8clocks.main_invar.base.smt2 proved 79
 regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 unknown (cases) 1038/pre:l36f0
 regress/sal-carpark-Carpark2-ausgabe-6.smt2 proved 207
-regress/spider_benchmarks-current_frame.base.smt2 proved 959
-regress: 10 files, solved 9 (proved 6, refuted 3), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 799.7, certificates checked 6, models evaluated 3
-regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 23879/pre:l36f0
-regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 23879.0, certificates checked 1, models evaluated 0
+regress/spider_benchmarks-current_frame.base.smt2 proved 977
+regress: 10 files, solved 9 (proved 6, refuted 3), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 801.5, certificates checked 6, models evaluated 3
+regress/rings_preprocessed-ring_2exp4_5vars_3ite_unsat.smt2 proved 11096/pre:l36f0
+regress: 1 files, solved 1 (proved 1, refuted 0), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 11096.0, certificates checked 1, models evaluated 0
