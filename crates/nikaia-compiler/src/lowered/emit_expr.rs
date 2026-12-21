@@ -64,12 +64,7 @@ impl EmitState {
         }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
-            let named = nikaia_std::index::or(variant, || "".into());
-            out.push(&named);
-            out.push("(");
-            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
-            out.push(")");
-            for _ in named.split('(').skip(1) { out.push(")"); }
+            self.emit_expr_as_a_variant(world, walk, out, host, node, depth, flow, scope, nikaia_std::index::or(variant.as_deref(), || ""))?;
             return Ok(());
         }
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
@@ -294,6 +289,17 @@ impl EmitState {
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_as_a_variant<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, named: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        out.push(named);
+        out.push("(");
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        out.push(")");
+        for _ in named.split('(').skip(1) { out.push(")"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
