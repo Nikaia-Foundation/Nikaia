@@ -341,6 +341,11 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             }
             let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
             if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
+            let a_copy = match read {
+                Ty::Named { .. } => state.a_package_copy(world, &read),
+                _ => false,
+            };
+            if a_copy && state.a_side_is_lent(world, expr, &read) { state.flow.lent_copy_reads.insert(node_key(expr)); }
             let lent_value = check_core_a_lent_tuple(&state, world, world.words.resolve(name), &read) || check_core_a_got_value(&state, world, expr, &read);
             if lent_value { state.flow.lent_value_reads.insert(node_key(expr), read.clone()); }
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
@@ -364,8 +369,18 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 check_core_flow_select(state, world, host, arms, span)
             }
         },
-        Expr::If { cond, then_branch, else_branch, .. } => { let cond = nikaia_std::boxed::open(cond); check_core_flow_if(state, world, host, expr, cond, then_branch, (else_branch).as_ref(), span) },
-        Expr::Match { value, arms, .. } => { let value = nikaia_std::boxed::open(value); nikaia_std::index::or(check_reflect_match(state, world, host, expr, value, arms, span), || check_core_flow_match(state, world, host, expr, value, arms, span).into()) },
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            let ty = check_core_flow_if(state, world, host, expr, cond, then_branch, (else_branch).as_ref(), span);
+            check_core_flow_copied_lent_arms(state, world, expr);
+            ty
+        },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            let ty = nikaia_std::index::or(check_reflect_match(state, world, host, expr, value, arms, span), || check_core_flow_match(state, world, host, expr, value, arms, span).into());
+            check_core_flow_copied_lent_arms(state, world, expr);
+            ty
+        },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             state.declared_callee_at(world, expr, func);

@@ -591,6 +591,11 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// **The reads of a lent parameter of a type the package declares that
+	/// copies**, by their nodes (#4393): `&T` below though their type here
+	/// is the value's, so an arm that hands one on beside a value of its
+	/// own copies it out (ADR-294 D9.1).
+	pub lent_copy_reads: collections::BTreeSet[i64],
 	/// The reads of a name that is a tuple lent to this body (#3978) or an
 	/// arm's binding out of a `get` (#3979), by their nodes, with their
 	/// types, found while its scope stands: a function's last value that
@@ -909,6 +914,7 @@ impl CheckFlow {
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),
 			open_calls: collections::BTreeMap(),

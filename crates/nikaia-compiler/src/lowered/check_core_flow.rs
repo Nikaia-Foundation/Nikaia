@@ -360,6 +360,30 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_copied_lent_arms(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) {
+    let leaves = state.value_leaves(world, expr);
+    let mut lent: Vec<i64> = vec![];
+    let mut a_value = false;
+    for leaf in leaves.iter() {
+        let leaf = *leaf;
+        let named = check_peeled(leaf);
+        if state.flow.lent_copy_reads.contains(&node_key(named)) {
+            lent.push(id_of(named) as i64);
+            continue;
+        }
+        match named {
+            Expr::LitNull(_) => { continue; },
+            Expr::Variable(..) => { if state.flow.lent_name_reads.contains(&node_key(named)) || state.flow.lent_value_reads.contains_key(&node_key(named)) { continue; } },
+            _ => { },
+        }
+        let ty = match state.arm_type_of(named) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !ty.is_a_view() && !check_core_flow_unknown(&ty) { a_value = true; }
+    } ::core::mem::drop(leaves);
+    if a_value { state.facts.copied_views.extend(lent); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_flow_member(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, members: &[Ty], pattern: &MatchPattern) -> Ty {
     let path: Vec<winnow_grammar::Symbol> = match pattern {
