@@ -237,18 +237,17 @@ pub fn cr_std_tree(
 	if held.starts_with(f"{key}\n") {
 		return cr_std_tree_held(dir)
 	}
-	let mut args: Vec[String] = ["tree", "--manifest-path", manifest.display()]
+	let mut args: Vec[String] = ["tree", f"--manifest-path={manifest.display()}"]
 	for value in config {
-		args.push("--config")
-		args.push(value.clone())
+		args.push(f"--config={value}")
 	}
 	if locked {
 		args.push("--locked")
 	}
-	for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none", "--target"] {
+	for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none"] {
 		args.push(arg.clone())
 	}
-	args.push(triple.clone())
+	args.push(f"--target={triple}")
 	let ran = process::run(
 		cargo,
 		args; dir: start,

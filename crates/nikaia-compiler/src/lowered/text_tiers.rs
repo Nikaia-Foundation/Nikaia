@@ -376,10 +376,11 @@ pub(crate) struct TextDeclared {
     pub(crate) comptime_texts: collections::BTreeSet<String>,
     pub(crate) private_structs: collections::BTreeSet<String>,
     pub(crate) private_fields: collections::BTreeMap<String, bool>,
+    pub(crate) thrown_structs: collections::BTreeSet<String>,
 }
 
 pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerContext, beside_calls: &collections::BTreeSet<String>) -> TextDeclared {
-    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names) };
+    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names), thrown_structs: collections::BTreeSet::new() };
     let traits_fed = hb_traits_fed(&program.items, names);
     for item in program.items.iter() {
         match &item.node {
@@ -422,6 +423,7 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                     None => "",
                     Some(t) => names.resolve(t),
                 };
+                if last_segment(of) == "Error" { declared.thrown_structs.insert(nikaia_std::block::Text::from(owner.to_string())); }
                 for method in methods.iter() {
                     let called = match &method.node {
                         Item::Fn { name, .. } => { let name = *name; own_name((name).as_ref(), names) },
@@ -524,6 +526,7 @@ pub(crate) fn a_keep_position(owner: &TextOwner, declared: &TextDeclared) -> boo
             let function = match *nikaia_std::index::get(&declared.fns, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
             at < function.keeps.len() as i64 && *(&function.keeps[nikaia_std::index::at(at)])
         },
+        TextOwner::Field(of, _) => declared.thrown_structs.contains(nikaia_std::index::as_text(&of)),
         _ => false,
     }
 }
@@ -8638,7 +8641,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_457641 = nikaia_std::tether::Keep::new();
+    let __keep_458276 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -8669,8 +8672,21 @@ pub(crate) fn hb_type_may_be_a_view(t: &Type, words: &winnow_grammar::InternerCo
     if t.is_nullable || t.is_tuple || t.is_slice || t.is_mut || (*t.code).is_some() || t.count.is_some() || t.either || t.lasting { return false; }
     let name = words.resolve(t.name);
     if plain.contains(nikaia_std::index::as_text(&name)) { return false; }
+    if hb_a_copied_fixed_array(t, words, plain) { return false; }
     let refused = vec!["String", "str", "char", "int", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
     !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match refused.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn hb_a_copied_fixed_array(t: &Type, words: &winnow_grammar::InternerContext, plain: &collections::BTreeSet<String>) -> bool {
+    if t.is_view || t.is_nullable || t.is_tuple || t.is_slice || (*t.code).is_some() || t.generics.len() != 2 || unsafe { nikaia_std::proven::read(&t.generics, (1) as usize) }.count.is_none() || words.resolve(t.name) != "Array" { return false; }
+    let element = unsafe { nikaia_std::proven::read(&t.generics, (0) as usize) };
+    if element.is_view || element.is_nullable || element.is_tuple || element.is_slice || element.is_mut || (*element.code).is_some() || element.count.is_some() { return false; }
+    if hb_a_copied_fixed_array(element, words, plain) { return true; }
+    let name = words.resolve(element.name);
+    if !element.generics.is_empty() { return false; }
+    if plain.contains(nikaia_std::index::as_text(&name)) { return true; }
+    let copied = vec!["char", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize", "usize", "f32", "f64", "bool", "scalar"];
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match copied.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |word| { AsRef::<str>::as_ref(&(word)) == AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 #[inline(always)]

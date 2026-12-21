@@ -1488,10 +1488,8 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	let crate_manifest = project_drive_kani_crate(host, build, members, rust)
 	let args: Vec[String] = [
 		"kani",
-		"--manifest-path",
-		crate_manifest.to_text(),
-		"--target-dir",
-		target.to_text(),
+		f"--manifest-path={crate_manifest.to_text()}",
+		f"--target-dir={target.to_text()}",
 		"--output-format",
 		"terse",
 		"-Z",

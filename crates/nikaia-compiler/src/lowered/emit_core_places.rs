@@ -692,6 +692,11 @@ impl EmitState {
             after_one = true;
             out.push(&self.emit_place_field_default(&owner, &field, &default, &ty));
         }
+        for hidden in self.phantom_inits(&owner) {
+            if after_one { out.push(", "); }
+            after_one = true;
+            out.push(&hidden);
+        }
         out.push(" }");
         if cleaned { out.push(")"); }
         Ok(())
@@ -705,6 +710,7 @@ impl EmitState {
         let owner = unaliased_in(world.aliases, name);
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (field, default, ty) in self.field_defaults(world, &owner) { parts.push_in(self.emit_place_field_default(&owner, &field, &default, &ty), nikaia_std::block::place::Block); }
+        parts.extend_in(self.phantom_inits(&owner), nikaia_std::block::place::Block);
         format!("{} {{ {} }}", owner, nikaia_std::block::Text::from(parts.join(", ")))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -715,7 +721,7 @@ impl EmitState {
         if known.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The type of this `with` is unknown. This is a compiler bug: the check should have reported it first."), at: Some(at as i64) }, &"emit_core_with")); }
         let owner = nikaia_std::block::Text::from(nikaia_std::index::or(known, || "").to_string());
         let a_name = matches!(base, Expr::Variable(_, _));
-        let whole = a_name && emit_core_with_names_every_field(world, &owner, fields.len() as i64);
+        let whole = a_name && emit_core_with_names_every_field(world, &owner, fields.len() as i64) && self.phantom_inits(&owner).is_empty();
         if whole {
             out.push("{ let _ = ");
             self.emit_expr(world, walk, out, host, base, depth, flow, scope)?;

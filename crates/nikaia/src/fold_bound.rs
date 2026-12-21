@@ -132,7 +132,11 @@ pub(crate) fn folds<'p>(pattern: &'p Pattern, out: &mut Vec<&'p FoldSpec>) {
 /// proves**, as the compound assignments whose check is not needed, by the
 /// statement's first byte. `arithmetic` is the checker's table of the `+`,
 /// `-` and `*` whose two sides are one whole-number type, with that type.
-pub fn proven_counters(parsed: &Parsed, arithmetic: &BTreeMap<i64, String>) -> BTreeSet<i64> {
+pub fn proven_counters(
+    parsed: &Parsed,
+    arithmetic: &BTreeMap<i64, String>,
+    items: &BTreeMap<String, BTreeMap<String, nikaia_compiler::bounds_interval::Range>>,
+) -> BTreeSet<i64> {
     let source = source(parsed);
     let mut out = BTreeSet::new();
     // A method of a whole number that changes it in place changes a field
@@ -163,7 +167,7 @@ pub fn proven_counters(parsed: &Parsed, arithmetic: &BTreeMap<i64, String>) -> B
                     at as usize,
                     || {
                         fb_fold_counters(
-                            &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic,
+                            &host, &ix, &uses, &source, grammar, at, spec, known, arithmetic, items,
                         )
                     },
                 ));

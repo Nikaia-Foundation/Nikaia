@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.7"
+pub comptime WALK_VERSION: ref String = "14.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -143,7 +143,7 @@ pub fn bounds_proven(
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
-	folded: fn() -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, Range]]) -> collections::BTreeSet[i64] sync,
 ) -> BoundsAllProven {
 	// **A trial where a type has no rules in the book** (ADR-369 D4 as
 	// amended on 2026-12-16): a search from every candidate asks what a
@@ -249,7 +249,7 @@ fn bp_proven_run(
 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
 	counted: fn(ref Block, ref Vec[winnow_grammar::Symbol]) sync,
-	folded: fn() -> collections::BTreeSet[i64] sync,
+	folded: fn(ref collections::BTreeMap[String, collections::BTreeMap[String, Range]]) -> collections::BTreeSet[i64] sync,
 ) -> BpProvenRun {
 	let mut out = BoundsAllProven {
 		indices: collections::BTreeSet(),
@@ -499,6 +499,7 @@ fn bp_proven_run(
 	// A grammar's walks search from every candidate: what they keep is not
 	// in the book.
 	context.around.rule_phase = "grammar"
+	let mut items: collections::BTreeMap[String, collections::BTreeMap[String, Range]] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -507,6 +508,7 @@ fn bp_proven_run(
 					rules.insert(words.resolve(rule.name).clone())
 				}
 				let ranges = bp_rule_ranges(def, rules, context, program, words, ask)
+				bp_item_ranges(def, rules, ranges, context, program, words, ask, items)
 				for rule in def.rules {
 					let function = words.resolve(rule.name).clone()
 					let at = rule.span.start as i64
@@ -539,8 +541,9 @@ fn bp_proven_run(
 			else => {},
 		}
 	}
-	// **A fold's counters, proved from the input's length** (ADR-367 D3).
-	for at in folded() {
+	// **A fold's counters, proved from the input's length** (ADR-367 D3),
+	// growing by what the folded rule's value is proved within (#3500).
+	for at in folded(items) {
 		out.arithmetic.insert(at)
 	}
 	return BpProvenRun { out: out, seen: seen, unseeded: unseeded, work: work }
@@ -1449,6 +1452,105 @@ fn bp_rule_ranges(
 		}
 		if !added {
 			break
+		}
+	}
+	return out
+}
+
+/// **What each rule of a grammar hands a fold's step** (ADR-prover-stated-facts-v1
+/// D1, ADR-367 D3, #3500), under `Grammar.RULE`: the interval of a whole
+/// number it hands back, keyed `""`, else of each whole-number field of the
+/// struct it hands back, keyed by the field, the join over its alternatives'
+/// actions. A field one alternative gives no interval has none.
+fn bp_item_ranges(
+	def: ref GrammarDef,
+	rules: ref collections::BTreeSet[String],
+	ranges: ref collections::BTreeMap[String, Range],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+	mut items: collections::BTreeMap[String, collections::BTreeMap[String, Range]],
+) {
+	let owner = words.resolve(def.name).clone()
+	for rule in def.rules {
+		let name = words.resolve(rule.name).clone()
+		let mut held: collections::BTreeMap[String, Range] = collections::BTreeMap()
+		match ranges.get(name) {
+			null => {},
+			whole => {
+				let mut one: collections::BTreeMap[String, Range] = collections::BTreeMap()
+				one.insert("", Range { lo: whole.lo, hi: whole.hi })
+				items.insert(f"{owner}.{name}", one)
+				continue
+			},
+		}
+		let ty = rule.ret_type ?? continue
+		if !rule.generics.is_empty()
+			|| ty.is_nullable
+			|| !ty.generics.is_empty()
+			|| rule.alts.is_empty() {
+			continue
+		}
+		for field in bp_whole_fields(program, words.resolve(ty.name), words) {
+			let mut joined: Range? = null
+			for alt in rule.alts {
+				if alt.action == null {
+					joined = null
+					break
+				}
+				let action = alt.action ?? break
+				let mut found = bm_empty()
+				bm_matched(words, rules, alt.pattern.node, found)
+				let mut inner = context.clone()
+				inner.given = bp_given(found, ranges)
+				inner.classes = found.classes
+				inner.text_lengths = found.text_lengths
+				inner.text_classes = found.text_classes
+				let range = bounds_action_field_range(action, field, inner, program, words, ask)
+					?? {
+						joined = null
+						break
+					}
+				joined = match joined {
+					null => range,
+					before => before.join(range),
+				}
+			}
+			if joined != null {
+				held.insert(field, joined ?? continue)
+			}
+		}
+		if !held.is_empty() {
+			items.insert(f"{owner}.{name}", held)
+		}
+	}
+}
+
+/// The whole-number fields of the struct `name` declared in `program`, of
+/// no generics.
+fn bp_whole_fields(
+	program: ref Program,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for item in program.items {
+		match item.node {
+			Item::Struct { name: declared, generics, fields, .. } => {
+				if words.resolve(declared) != name || !generics.is_empty() {
+					continue
+				}
+				for field in fields {
+					if !field.ty.is_nullable
+						&& !field.ty.is_tuple
+						&& field.ty.generics.is_empty()
+						&& is_whole_number(words.resolve(field.ty.name)) {
+						out.push(words.resolve(field.name).clone())
+					}
+				}
+			},
+			else => {},
 		}
 	}
 	return out
