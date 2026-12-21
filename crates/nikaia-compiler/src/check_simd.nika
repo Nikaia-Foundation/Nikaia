@@ -105,7 +105,11 @@ fn check_simd_bytes(ty: ref Ty) -> i64 sync {
 		return -32
 	}
 	if kind == "Fixed" {
-		return check_simd_count_of(ty) * bits / 8
+		let count = check_simd_count_of(ty)
+		if count > 4096 || count < 0 || bits > 512 || bits < 0 {
+			return 0
+		}
+		return count * bits / 8
 	}
 	return 0
 }
@@ -375,7 +379,9 @@ impl CheckState {
 				return null
 			}
 			let lane_wise = arithmetic && op != BinaryOp::Rem
-			if lane_wise && !kind.is_empty() && (left.text() == right.text() || right.is_unknown()) {
+			if lane_wise
+				&& !kind.is_empty()
+				&& (left.text() == right.text() || right.is_unknown()) {
 				return left.clone()
 			}
 			if lane_wise && !other.is_empty() && left.is_unknown() {
@@ -471,6 +477,9 @@ impl CheckState {
 			return
 		}
 		let lanes = check_simd_count_of(on)
+		if lanes > 4096 || lanes < 0 {
+			return
+		}
 		let count = if two { 2 * lanes } else { lanes }
 		let indices = check_simd_constant_indices(world, args[wanted - 1])
 		if indices == null {
@@ -860,6 +869,35 @@ impl CheckState {
 		return most
 	}
 
+	/// Whether the innermost frame binds `id`.
+	fn lanes_in_frame(ref self, id: i64) -> bool sync {
+		if self.scope.len() == 0 {
+			return false
+		}
+		for local in self.scope[self.scope.len() - 1] {
+			if local.id == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// Sets the bound of the innermost frame's binding `id`.
+	fn lanes_set(ref mut self, id: i64, most: i64?) sync {
+		if self.scope.len() == 0 {
+			return
+		}
+		let frame = self.scope.len() - 1
+		let mut at = self.scope[frame].len()
+		while at > 0 {
+			at = at - 1
+			if self.scope[frame][at].id == id {
+				self.scope[frame][at].lanes_at_most = most
+				return
+			}
+		}
+	}
+
 	/// **A `let mut` byte vector's bound** (D10, #4299): the most of its
 	/// first value and of every value the rest of `block` assigns to it,
 	/// each read with the binding's own bound assumed, so a vector permuted
@@ -880,32 +918,25 @@ impl CheckState {
 		if self.scope.len() == 0 {
 			return
 		}
-		let frame = self.scope.len() - 1
-		let mut slot = self.scope[frame].len()
-		while slot > 0 {
-			slot = slot - 1
-			if self.scope[frame][slot].name == name {
-				break
-			}
-		}
-		if slot >= self.scope[frame].len() || self.scope[frame][slot].name != name {
+		let local: CheckLocal = self.binding(name) ?? return
+		let id = local.id
+		if !self.lanes_in_frame(id) {
 			return
 		}
-		let first: i64 = self.scope[frame][slot].lanes_at_most ?? return
+		let first: i64 = local.lanes_at_most ?? return
 		let mut assigned: Vec[ref Expr] = []
 		let mut next = at + 1
 		while next < block.stmts.len() as i64 {
 			if !check_simd_assigned_into(world, block.stmts[next].node, name, assigned) {
-				self.scope[frame][slot].lanes_at_most = null
+				self.lanes_set(id, null)
 				return
 			}
 			next += 1
 		}
-		let id = self.scope[frame][slot].id
 		let mut most = first
 		let mut round = 0
 		while round < 8 {
-			self.scope[frame][slot].lanes_at_most = most
+			self.lanes_set(id, most)
 			let mut grown = most
 			// The other `let mut` vectors an assigned value's bound rests on
 			// (`first = flip.lookup(first)`): the binding rests on them too,
@@ -915,7 +946,7 @@ impl CheckState {
 				let mut resting: Vec[i64] = []
 				let one: i64? = self.lanes_at_most_resting(world, value, resting)
 				if one == null {
-					self.scope[frame][slot].lanes_at_most = null
+					self.lanes_set(id, null)
 					return
 				}
 				if (one ?? 0) > grown {
@@ -942,7 +973,7 @@ impl CheckState {
 			most = grown
 			round += 1
 		}
-		self.scope[frame][slot].lanes_at_most = null
+		self.lanes_set(id, null)
 	}
 
 	/// **An assignment to a `let mut` byte vector keeps its bound** (D10,
@@ -983,7 +1014,7 @@ impl CheckState {
 			}
 		}
 		let mut at = self.flow.changes_bound.len() as i64
-		while at > from {
+		while at > from && at > 0 {
 			at = at - 1
 			if self.flow.changes_bound[at].1 == local.id {
 				self.flow.lanes_kept.insert(at)
@@ -1186,6 +1217,9 @@ fn check_simd_shuffle_outside(two: bool, index: i64, count: i64, on: ref Ty) -> 
 /// What a shuffle index names (D3, D12): a lane of one vector, or of the two
 /// written one after the other.
 fn check_simd_shuffle_names(two: bool, lanes: i64) -> String sync {
+	if lanes > 4096 || lanes < 0 {
+		return "Each index names a lane."
+	}
 	if two {
 		return f"Each index names a lane of the two vectors written one after the other: 0 to {lanes - 1} one of `self`, {lanes} to {2 * lanes - 1} one of the other."
 	}
