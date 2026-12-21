@@ -750,3 +750,48 @@ propagations to 30,000 conflicts differ from the table above.
 Clause propagation per propagated literal falls by 18 %, 21 % and 20 %,
 and is now below kissat's on bitvector (302) and termination-analysis
 (483); on hardware-verification it is still 1.6 times kissat's 180.
+
+**The replacement watch search resumed, and one byte per literal (#4443).**
+Measured 2026-12-21 the same way, against 9d54041ae (the figures of the
+table above, measured again: the same counts). Two changes, each measured
+alone:
+
+* *The search for a replacement watch resumes where the last one found
+  one* and wraps to the third literal (Gent, JAIR 2013), its place a word
+  in front of each clause's header. It reads fewer words in
+  `propagate_clauses` on all three files (51.7, 64.3 and 79.1 data reads
+  per propagation, from 59.0, 70.4 and 81.9) but changes the search, and
+  its instructions per propagation fall on one file and rise on two. A
+  variant that resumes only in clauses of more than ten literals was no
+  better (273, 298 and 409 in `propagate_clauses`). Not kept: the package's
+  recorded searches change with it, and one query
+  (`a_c_inference_query_is_refuted_with_its_model_checked`) then runs out
+  of its case budget.
+
+  | file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | bitvector | 12.05 G | 24,126,265 | 500 (522) | 51.2 % | 263 (271) | 39.0 % |
+  | hardware-verification | 12.60 G | 21,896,004 | 575 (577) | 41.8 % | 301 (295) | 30.6 % |
+  | termination-analysis | 7.59 G | 10,953,235 | 693 (680) | 56.0 % | 394 (375) | 25.5 % |
+
+* *The assignment is one `u8` per literal* (`2` true, `0` false, `1`
+  open; Part I has no `i8`), so `lit_value(l)` is one load less one, with
+  no sign test; it was an `i64` per variable. The search is the same (the
+  same decisions and propagations), and clause propagation per propagated
+  literal falls by 12 %, 16 % and 14 %:
+
+  | file | search Ir | propagations | Ir per propagation (before) | `propagate_clauses` (inclusive) | its Ir per propagation (before) | `learn_conflict` (inclusive) |
+  | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | bitvector | 11.15 G | 22,460,327 | 497 (522) | 46.3 % | 237 (271) | 43.9 % |
+  | hardware-verification | 12.04 G | 22,415,415 | 537 (577) | 36.5 % | 247 (295) | 35.4 % |
+  | termination-analysis | 6.96 G | 10,955,664 | 636 (680) | 49.7 % | 321 (375) | 30.0 % |
+
+  `propagate_clauses` is now below kissat's 302 and 483 on bitvector and
+  termination-analysis by a fifth and a third, and 1.4 times kissat's 180
+  on hardware-verification. Its bounds checks left (`check --bounds`) are
+  each one a decision leaves: `lit_value`'s index (a parameter,
+  ADR-prover-found-facts-v1 D11; a literal read out of the mixed arena), the trail's
+  `self.trail[self.head]` (no found floor of `head`, which `backjump` sets
+  from `limits`, ADR-369 D4), the arena's header and literal reads (a value
+  read out of a list, #797, #798; the search's counter, ADR-prover-loops-v1
+  D13) and the watch lists' inner lengths (#385).

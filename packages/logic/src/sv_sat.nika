@@ -96,13 +96,15 @@ pub struct SvSat {
 	/// with its other literal.
 	watches: Vec[Vec[SvWatch]],
 	binaries: Vec[Vec[SvWatch]],
-	/// Per variable: `1` true, `-1` false, `0` open, read and written only
-	/// through `lit_value`, `var_value`, `is_open`, `set_value`, `backjump`
-	/// and `var_count`; its level; the clause that implied it, `-2 - r`
+	/// Per literal, one byte: `2` true, `0` false, `1` open, so that
+	/// `lit_value(l)` is one load less one (a `u8`: Part I has no `i8`).
+	/// Read and written only through `lit_value`, `var_value`, `is_open`,
+	/// `set_value`, `backjump` and `var_count`.
+	value: Vec[u8],
+	/// Per variable: its level; the clause that implied it, `-2 - r`
 	/// where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where
 	/// constraint `k` did (`sv_pb.nika`), or `-1`; the log entry of its
 	/// unit clause at level zero or `-1`.
-	value: Vec[i64],
 	level: Vec[i64],
 	reason: Vec[i64],
 	unit: Vec[i64],
@@ -220,7 +222,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.binaries.push([])
 		s.watches.push([])
 		s.binaries.push([])
-		s.value.push(0)
+		s.value.push(1)
+		s.value.push(1)
 		s.level.push(0)
 		s.reason.push(-1)
 		s.unit.push(-1)
@@ -252,29 +255,29 @@ fn sv_sat_of(query: ref SvQuery) -> SvSat? {
 impl SvSat {
 	/// `1` where literal `l` is true, `-1` where false, `0` where open.
 	fn lit_value(ref self, l: u32) -> i64 {
-		let v = self.value[sv_sat_var(l)]
-		return if l % 2 == 0 { v } else { -v }
+		return self.value[l as i64] as i64 - 1
 	}
 
 	/// `1` where variable `v` is true, `-1` where false, `0` where open.
 	fn var_value(ref self, v: i64) -> i64 {
-		return self.value[v]
+		return self.value[v * 2] as i64 - 1
 	}
 
 	/// Whether variable `v` is open.
 	fn is_open(ref self, v: i64) -> bool {
-		return self.value[v] == 0
+		return self.value[v * 2] == 1
 	}
 
 	/// Makes variable `v` true where `truth`, else false, and nothing
 	/// else: no trail, no level, no reason (`assign` does those).
 	fn set_value(ref mut self, v: i64, truth: bool) {
-		self.value[v] = if truth { 1 } else { -1 }
+		self.value[v * 2] = if truth { 2 } else { 0 }
+		self.value[v * 2 + 1] = if truth { 0 } else { 2 }
 	}
 
 	/// The number of variables.
 	fn var_count(ref self) -> i64 {
-		return self.value.len()
+		return self.value.len() / 2
 	}
 
 	/// Whether literal `l` is true in the assignment (the model, after
@@ -668,7 +671,8 @@ impl SvSat {
 		while at >= start {
 			let l = self.trail[at]
 			let v = sv_sat_var(l)
-			self.value[v] = 0
+			self.value[v * 2] = 1
+			self.value[v * 2 + 1] = 1
 			self.reason[v] = -1
 			self.phase[v] = l % 2 == 0
 			if self.place[v] < 0 {
