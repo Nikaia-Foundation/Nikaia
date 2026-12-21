@@ -201,7 +201,7 @@ fn check() -> String {
 /// short, the last one with no newline.
 fn data() -> String {
 	let mut lines: Vec[String] = ["##fileformat=VCFv4.3", "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"]
-	for i in 1..200000 {
+	for i in 1..<200001 {
 		if i % 9 == 0 {
 			lines.push(f"chr1\t{i}\t.")
 		} else {

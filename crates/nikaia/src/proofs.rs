@@ -398,21 +398,46 @@ mod tests {
     #[allow(unused_imports)]
     use nikaia_std::block::names::{format, vec};
 
-    /// `0 <= i < n <= len` ⊢ `i < len`, and `x >= 3` ⊢ `x > 10`.
+    /// Two questions only the search answers (ADR-prover-graph-v1 D6,
+    /// #4428): Fourier-Motzkin and the fast paths decide neither, so both are
+    /// searched and recorded. Twelve numbers, each 1 or -1, never sum to 1:
+    /// proved. A number that leaves 3 by 7 and 5 by 11 can stay at most 1000
+    /// (38 does): refuted, by a model only an integer search finds.
     fn ask_two() {
         let mut a = TermArena::empty();
-        let (i, n, len, zero) = (a.var("i"), a.var("n"), a.var("len"), a.int(0));
-        let facts = vec![a.ge(i, zero), a.lt(i, n), a.le(n, len)];
-        let goal = a.lt(i, len);
+        let (one, minus, zero) = (a.int(1), a.int(-1), a.int(0));
+        let mut facts = vec![];
+        let mut sum = zero;
+        for k in 0..PARITY {
+            let x = a.var(&format!("x{k}"));
+            let (up, down) = (a.equal(x, one), a.equal(x, minus));
+            facts.push(a.or(vec![up, down]));
+            sum = a.add(sum, x);
+        }
+        let goal = a.unequal(sum, one);
         assert_eq!(ask(&a, &facts, goal), Asked::Proved);
-        let (x, three, ten) = (a.var("x"), a.int(3), a.int(10));
-        let low = vec![a.ge(x, three)];
-        let high = a.gt(x, ten);
-        let Asked::Refuted(model) = ask(&a, &low, high) else {
-            panic!("x = 3 is a model");
+        let x = a.var("x");
+        let mut rests = vec![];
+        for (m, r) in REMAINDERS {
+            let (q, mk, rk) = (a.quot(x, m), a.int(m), a.int(r));
+            let back = a.mul(mk, q);
+            let left = a.sub(x, rk);
+            rests.push(a.equal(back, left));
+        }
+        let limit = a.int(1000);
+        let beyond = a.gt(x, limit);
+        let Asked::Refuted(model) = ask(&a, &rests, beyond) else {
+            panic!("38 leaves 3 by 7 and 5 by 11");
         };
-        assert_eq!(model.values.get("x"), Some(&3), "named back: {model:?}");
+        let x = *model.values.get("x").expect("the model names x");
+        assert!(
+            x <= 1000 && REMAINDERS.iter().all(|&(m, r)| x.rem_euclid(m) == r),
+            "a model that holds: {model:?}"
+        );
     }
+
+    const REMAINDERS: [(i64, i64); 2] = [(7, 3), (11, 5)];
+    const PARITY: i64 = 12;
 
     fn scratch(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("nikaia-proofs-{name}-{}", std::process::id()));
@@ -447,13 +472,22 @@ mod tests {
         first.write(&dir).expect("written");
         let text = std::fs::read_to_string(dir.join(FILE)).expect("the file");
         assert!(
-            text.contains(" refuted d3\n"),
-            "the model x = 3 as its values: {text}"
+            text.contains(" refuted ") && text.contains(" proved "),
+            "a refuted and a proved entry: {text}"
         );
-        let broken =
-            text.replace(" refuted d3", " refuted d11")
-                .replacen(" proved R(", " proved R(h9,", 1)
-                + &format!("{} proved R(h0)\n", "0".repeat(64));
+        let broken = text
+            .lines()
+            .map(|line| match line.split_once(' ') {
+                Some((key, answer)) if answer.starts_with("refuted ") => {
+                    format!("{key} refuted v0=39\n")
+                }
+                Some((key, answer)) if answer.starts_with("proved ") => {
+                    format!("{key} proved R(h9)\n")
+                }
+                _ => format!("{line}\n"),
+            })
+            .collect::<String>()
+            + &format!("{} proved R(h0)\n", "0".repeat(40));
         std::fs::write(dir.join(FILE), broken).expect("rewritten");
         let ((), again) = with_book(Book::read(&dir), ask_two);
         assert_eq!(again.searched, 2);
