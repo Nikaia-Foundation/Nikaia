@@ -168,7 +168,7 @@ macro_rules! itself {
         $(
             impl Value for $t {
                 type Out = $t;
-                #[inline]
+                #[inline(always)]
                 fn value(self) -> $t {
                     self
                 }
@@ -188,14 +188,19 @@ itself!(
 /// the same shape [`crate::index::At`]'s own `&T` impl has.
 impl<T: Value + Copy> Value for &T {
     type Out = T::Out;
-    #[inline]
+    #[inline(always)]
     fn value(self) -> T::Out {
         (*self).value()
     }
 }
 
 /// The emitted spelling: `nikaia_std::num::value(n) as i64`.
-#[inline]
+///
+/// `#[inline(always)]` on it and on each `Value` step (#3772): at opt-level 0
+/// a plain `#[inline]` stays a call chain (`value`, `<&T as Value>::value`,
+/// `<i64 as Value>::value`), +17 `Ir` a read against `*x`; inlined it is +7,
+/// the same at opt-level 3 (docs/generated-code.md).
+#[inline(always)]
 pub fn value<T: Value>(operand: T) -> T::Out {
     operand.value()
 }
