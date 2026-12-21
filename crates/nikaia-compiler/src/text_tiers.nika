@@ -354,12 +354,21 @@ pub fn tier_beside_calls(files: ref Vec[ParsedView]) -> collections::BTreeSet[St
 		declared.push(own)
 		called.push(names)
 	}
+	// **How many files call or name each name** (#4384): a declared name is
+	// called beside its file when another file names it, so when more files
+	// than its own name it, or one does and that is not its own. Counted
+	// once, so the cross check does not scan every file per name.
+	let mut naming: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for names in called.iter() {
+		for name in names {
+			naming.entry(name.clone()).and_modify(fn(n) { n += 1 }).or_insert(1)
+		}
+	}
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	for (at, own) in declared.iter().enumerate() {
+	for (own, names) in declared.iter().zip(called.iter()) {
 		for name in own {
-			if called.iter().enumerate().any(fn(other) {
-				other.0 != at && other.1.contains(name)
-			}) {
+			let count = naming.get(name) ?? 0
+			if count > 1 || (count == 1 && !names.contains(name)) {
 				out.insert(name.clone())
 			}
 		}

@@ -19,6 +19,10 @@ pub(super) struct Host<'a> {
     pub(super) reads: &'a Reads,
     pub(super) own: &'a Ledger,
     pub(super) library: &'a Ledger,
+    /// The two ledgers' method indexes the walk holds: the package's where it
+    /// made them once (#2685), else the walk's own (#4396).
+    pub(super) own_methods: &'a nikaia_compiler::ty::MethodIndex,
+    pub(super) library_methods: &'a nikaia_compiler::ty::MethodIndex,
     /// The package's facts, made once for all its files (#2685), or `None`
     /// where each check makes its own.
     pub(super) package: Option<&'a super::PackageFacts>,
@@ -475,24 +479,24 @@ impl CheckWalkedPasses for Host<'_> {
         Option<Vec<nikaia_compiler::buffers::BufferPlan>>,
         Vec<Finding>,
     ) {
-        let plans = match self.package {
-            // The views the package declares and the ledgers' method
-            // indexes, made once for all its files (#2685).
-            Some(package) => crate::contracts::keep::buffer_plans_indexed(
-                self.parsed,
-                Some(&package.keep),
-                self.own,
-                self.library,
-                &package.own_methods,
-                &package.library_methods,
-            ),
-            None => crate::contracts::keep::buffer_plans(
-                self.parsed,
-                Some(&crate::contracts::keep::beside(self.beside)),
-                self.own,
-                self.library,
-            ),
+        // The views the package declares, made once for all its files
+        // (#2685), and the ledgers' method indexes the walk holds (#4396).
+        let made;
+        let beside = match self.package {
+            Some(package) => &package.keep,
+            None => {
+                made = crate::contracts::keep::beside(self.beside);
+                &made
+            }
         };
+        let plans = crate::contracts::keep::buffer_plans_indexed(
+            self.parsed,
+            Some(beside),
+            self.own,
+            self.library,
+            self.own_methods,
+            self.library_methods,
+        );
         let std = crate::contracts::std_ledger();
         let kept = (std::ptr::eq(self.library, std) || self.library == std).then(|| plans.clone());
         (kept, crate::contracts::tether::refusals_of(plans))

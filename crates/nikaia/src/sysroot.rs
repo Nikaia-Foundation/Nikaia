@@ -907,13 +907,25 @@ fn lowered_elsewhere_ledger(
     }
     let manifest = dependency.manifest()?;
     let (_, ledger) = lower_package(&sources, &manifest, build, threads, cache, &mut 0, false)?;
+    keep_lowered_elsewhere_ledger(cache, key.as_deref(), &ledger);
+    Ok(ledger)
+}
+
+/// **The ledger [`lowered_elsewhere_ledger`] reads back, kept under `key`**:
+/// by it on a miss, and by `lower_std` for each toolchain package it lowered
+/// (#4261), so a later package of the same run that reads one as lowered
+/// elsewhere does not infer it a second time.
+fn keep_lowered_elsewhere_ledger(
+    cache: &LoweredBefore,
+    key: Option<&str>,
+    ledger: &crate::contracts::Ledger,
+) {
     // Only the ledger is read back: the trust the text says is not this
     // entry's.
     let trust = nikaia_compiler::ty::Provenance::Trusted;
-    if let Some(text) = sysroot_cache::sysroot_ledger_text(&ledger, &trust, &[]) {
-        cache.put(key.as_deref(), &text);
+    if let Some(text) = sysroot_cache::sysroot_ledger_text(ledger, &trust, &[]) {
+        cache.put(key, &text);
     }
-    Ok(ledger)
 }
 
 /// [`lower_package`] on the book this thread has open; `writes` where it is the
@@ -961,6 +973,9 @@ fn lower_package_in_book(
     let mut timer = sysroot_cache::sysroot_phases_from_env();
     let (sizes, texts, parsed, beside) = read_tools_package(paths)?;
     timer.lap("parse");
+    // **The bundle a `comptime` links against, started now** (#4407): it
+    // builds while the ledger is inferred, not alone in a file's check.
+    crate::comptime_run::bundle_ahead_for(&parsed);
     let (described, mut library, facts_reusable) = tools_library(manifest)?;
     // **A path into the crate's own Rust** (ADR-294 D23, ADR-rust-boundary-1
     // D24): where the described ledger is `crate.contracts` (D25), the first
@@ -993,12 +1008,23 @@ fn lower_package_in_book(
     // (`modules_test_wrappers`), from the file parsed again. Parsed once,
     // here: the ledger proves that parse and keeps the proof for its
     // lowering (ADR-prover-loops-v1 D17).
+    //
+    // **The package's tiers as its files read after their own refine**
+    // (#4384): what each tested file is refined against, the same for all of
+    // them, so computed once for the package, not once per tested file.
+    let has_tests: Vec<bool> = parsed
+        .iter()
+        .map(|unit| nikaia_compiler::modules::modules_test_count(&unit.program.items) > 0)
+        .collect();
+    let refined = has_tests
+        .contains(&true)
+        .then(|| crate::text_tiers::beside_fields(&units));
     let tested: Vec<Option<Result<TestedParse>>> = paths
         .iter()
-        .zip(&parsed)
-        .map(|(path, unit)| {
-            let has_tests = nikaia_compiler::modules::modules_test_count(&unit.program.items) > 0;
-            has_tests.then(|| with_tests_as_functions(path, &parsed))
+        .zip(&has_tests)
+        .map(|(path, has_tests)| {
+            let refined = refined.as_ref().filter(|_| *has_tests)?;
+            Some(with_tests_as_functions(path, refined))
         })
         .collect();
     let proved_as: Vec<Option<&crate::parser::Parsed>> = tested
@@ -1179,6 +1205,9 @@ fn lower_package_in_book(
             .collect();
         // **Checked before it is lowered** (Part III C.1), with the package
         // beside it.
+        let package_facts = facts
+            .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &library))
+            .as_ref();
         let checked = check_tools_file(
             unit,
             &beside,
@@ -1186,9 +1215,7 @@ fn lower_package_in_book(
             &library,
             &packages,
             manifest.within_std,
-            facts
-                .get_or_init(|| crate::check::PackageFacts::of(&units, &own, &library))
-                .as_ref(),
+            package_facts,
         );
         let refusals: Vec<&crate::check::Finding> = checked
             .findings
@@ -1227,15 +1254,19 @@ fn lower_package_in_book(
         // inferred here, against it and `std`, and the list runs a pausing
         // one through `block_on`.
         let with_tests;
-        let (unit, own, wrappers) = match tests {
+        // Whether the file's ledger names the package's functions and no
+        // other, so that the package's method index is its index (#4396): a
+        // test that pauses adds a function.
+        let (unit, own, wrappers, own_keys) = match tests {
             Some(Ok((again, titles, stem))) => {
                 let (ledger, pausing) = with_test_contracts(again, &own, &library, titles.len());
                 with_tests = ledger;
                 let wrappers =
                     nikaia_compiler::modules::modules_test_wrappers(titles, stem, &pausing);
-                (again, &with_tests, wrappers)
+                let own_keys = with_tests.functions.len() == own.functions.len();
+                (again, &with_tests, wrappers, own_keys)
             }
-            _ => (unit, &own, String::new()),
+            _ => (unit, &own, String::new(), true),
         };
         // A file lowered with its tests as functions holds functions the
         // package's graphs were not drawn over, so its own are drawn.
@@ -1252,6 +1283,13 @@ fn lower_package_in_book(
                 })
                 .clone()
         });
+        // The package's index of `own`'s methods, made once with its check
+        // facts (#4388); a file lowered with a pausing test has a ledger of
+        // its own (#4396).
+        let file_methods = own_keys
+            .then_some(package_facts)
+            .flatten()
+            .map(|package| &package.own_methods);
         let lowered = crate::emit::emit_std_items_against_at(
             unit,
             &beside,
@@ -1262,6 +1300,7 @@ fn lower_package_in_book(
             facts,
             file_graphs,
             file_seeds,
+            file_methods,
         )
         .map(|lowered| {
             let rust = format!("{}{wrappers}", lowered.rust);
@@ -1335,13 +1374,15 @@ type TestedParse = (crate::parser::Parsed, Vec<String>, String);
 
 /// The file at `path` parsed again with its `test` blocks as functions, and
 /// the text of the list that names them, which `nikaia test --std` runs
-/// (#2082): compiled into the compiler, no `#[cfg(test)]`.
-fn with_tests_as_functions(path: &Path, all: &[crate::parser::Parsed]) -> Result<TestedParse> {
+/// (#2082): compiled into the compiler, no `#[cfg(test)]`. Refined against
+/// `refined`, the package's tiers read from its files once refined.
+fn with_tests_as_functions(
+    path: &Path,
+    refined: &nikaia_compiler::text_tiers_write::TierBeside,
+) -> Result<TestedParse> {
     let source = std::fs::read_to_string(path)?;
     let mut again = crate::parser::parse_unrefined(&source).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let read: Vec<&crate::parser::Parsed> = all.iter().collect();
-    let beside = crate::text_tiers::beside_fields(&read);
-    crate::text_tiers::refine_with(&mut again, &beside);
+    crate::text_tiers::refine_with(&mut again, refined);
     let interner = &again.interner;
     let found = nikaia_compiler::modules::modules_tests_as_functions(
         &mut again.program.items,
@@ -1597,7 +1638,7 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
             }
             None => {
                 let mut reused = 0;
-                let (rust, _) = lower_package(
+                let (rust, ledger) = lower_package(
                     &paths,
                     &ToolsManifest::of(&package)?,
                     tools_build(),
@@ -1617,8 +1658,16 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
                 );
                 // Under the key of the book as written, which the next run
                 // reads.
-                let whole = cache.key("tools-modules", &tools_inputs(&package, &paths)?);
+                let inputs = tools_inputs(&package, &paths)?;
+                let whole = cache.key("tools-modules", &inputs);
                 cache.put(whole.as_deref(), &rust.pack());
+                // **Its ledger, for a later package that reads it as lowered
+                // elsewhere** (#4261, ADR-toolchain-package-reach-v1 D2): the
+                // same manifest, sources, book (as written) and build that
+                // `lowered_elsewhere_ledger` infers it from, under the key it
+                // reads, so the package is not inferred again as a dependency.
+                let elsewhere = cache.key("lowered-elsewhere-ledger-v1", &inputs);
+                keep_lowered_elsewhere_ledger(&cache, elsewhere.as_deref(), &ledger);
                 rust
             }
         };
@@ -1646,6 +1695,8 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
             changed.push(rs);
         }
     }
+    // A bundle started ahead and never asked for ends with the run.
+    crate::comptime_run::ahead_ended();
     Ok(changed)
 }
 

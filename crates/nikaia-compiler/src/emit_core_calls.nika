@@ -4369,7 +4369,7 @@ impl EmitState {
 		// **And a method that takes a keep is given one** (D2).
 		let keeping = keeping_method_key(
 			self.own_contracts,
-			self.own_methods,
+			world.own_methods,
 			emit_call_owner(scope.function),
 			emit_call_on_self(world, receiver),
 			name,

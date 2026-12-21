@@ -82,48 +82,83 @@ fn bindings_read_off_impls(
 	mut bound: collections::BTreeMap[String, Ty],
 ) -> Vec[(String, String, String, String)] {
 	let mut unmet: Vec[(String, String, String, String)] = []
-	if read_off_impls_in(world, world.here, key, bound, unmet) {
+	let wanted = type_last_segment(key)
+	let owner: String = (key.strip_suffix(f"::{wanted}") ?? "").clone()
+	let declared = match owner == "" {
+		true => wanted,
+		false => f"{owner}::{wanted}",
+	}
+	let callee = world.callees.get(declared) ?? return unmet
+	if !callee.bounded {
 		return unmet
 	}
-	for view in world.beside {
-		if read_off_impls_in(world, view, key, bound, unmet) {
-			return unmet
-		}
+	if callee.file < 0 {
+		read_off_callee(world, world.here, callee, bound, unmet)
+	} else {
+		read_off_callee(world, world.beside[callee.file], callee, bound, unmet)
 	}
 	return unmet
 }
 
-// Whether `view` declares the callee `key` (`size`, or `Shelf::size` for a
-// method); if so, what each of its bounds' `impl`s binds is in `bound`.
-fn read_off_impls_in(
-	world: ref CheckWorld,
+/// **Where each callee of a file is declared, indexed once for its check**
+/// (#4452): by its key (`size`, or `Shelf::size` for a method of `impl
+/// Shelf`), the first declaration in `here`, then in each of `beside` in
+/// order, the same one whether or not its generics carry a bound. What
+/// `bindings_read_off_impls` looks a call's callee up in, where it walked
+/// every file's items by text for each call.
+pub fn check_callees(
+	here: ref ParsedView,
+	beside: ref Vec[ParsedView],
+) -> collections::BTreeMap[String, CheckCallee] {
+	let mut callees: collections::BTreeMap[String, CheckCallee] = collections::BTreeMap()
+	index_callees(here, -1, callees)
+	for (at, view) in beside.iter().enumerate() {
+		index_callees(view, at, callees)
+	}
+	return callees
+}
+
+// The free functions and the `impl`s' methods `view` declares, each under
+// its key unless a file before it declared that key already.
+fn index_callees(
 	view: ref ParsedView,
-	key: ref String,
-	mut bound: collections::BTreeMap[String, Ty],
-	mut unmet: Vec[(String, String, String, String)],
-) -> bool {
-	let wanted = type_last_segment(key)
-	let owner: String = (key.strip_suffix(f"::{wanted}") ?? "").clone()
-	for item in view.items {
+	file: i64,
+	mut callees: collections::BTreeMap[String, CheckCallee],
+) {
+	for (at, item) in view.items.iter().enumerate() {
 		match item.node {
 			Item::Fn { name, generics, .. } => {
 				let own = name ?? continue
-				if owner == "" && view.text(own) == wanted {
-					read_off_bounds(world, view, generics, bound, unmet)
-					return true
+				let key = view.text(own)
+				if callees.get(key) == null {
+					callees.insert(
+						key,
+						CheckCallee {
+							file: file,
+							item: at,
+							method: -1,
+							bounded: carries_bounds(generics),
+						},
+					)
 				}
 			},
 			Item::Impl { target, methods, .. } => {
-				if owner == "" || view.text(target.name) != owner {
-					continue
-				}
-				for method in methods {
+				let owner = view.text(target.name)
+				for (m, method) in methods.iter().enumerate() {
 					match method.node {
 						Item::Fn { name, generics, .. } => {
 							let own = name ?? continue
-							if view.text(own) == wanted {
-								read_off_bounds(world, view, generics, bound, unmet)
-								return true
+							let key = f"{owner}::{view.text(own)}"
+							if callees.get(key) == null {
+								callees.insert(
+									key,
+									CheckCallee {
+										file: file,
+										item: at,
+										method: m,
+										bounded: carries_bounds(generics),
+									},
+								)
 							}
 						},
 						else => {},
@@ -133,7 +168,35 @@ fn read_off_impls_in(
 			else => {},
 		}
 	}
-	return false
+}
+
+// Whether a generic of the declaration carries a bound: without one,
+// `read_off_bounds` reads nothing off an `impl`.
+fn carries_bounds(generics: ref Vec[GenericParam]) -> bool {
+	return generics.iter().any(fn(g) { !g.bounds.is_empty() })
+}
+
+// What each bound of the callee `view` declares where `callee` says binds,
+// read off its `impl`s into `bound` (`read_off_bounds`).
+fn read_off_callee(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	callee: ref CheckCallee,
+	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
+) {
+	let item = view.items.get(callee.item) ?? return
+	match item.node {
+		Item::Fn { generics, .. } => read_off_bounds(world, view, generics, bound, unmet),
+		Item::Impl { methods, .. } => {
+			let method = methods.get(callee.method) ?? return
+			match method.node {
+				Item::Fn { generics, .. } => read_off_bounds(world, view, generics, bound, unmet),
+				else => {},
+			}
+		},
+		else => {},
+	}
 }
 
 // Each bound with arguments, in bracket order: the `impl` of its trait for

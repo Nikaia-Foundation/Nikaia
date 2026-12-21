@@ -233,10 +233,21 @@ impl Plan {
 /// a keep once it does - so it ends.
 pub fn infer(ledger: &mut Ledger, units: &[&Parsed], library: &Ledger) {
     let package = beside(units);
+    // **The ledgers' method indexes, made once** (#4388): the fixpoint below
+    // changes the `views` of a function, never which functions there are.
+    let own_methods = nikaia_compiler::ty::method_index(ledger);
+    let library_methods = nikaia_compiler::ty::method_index(library);
     for _ in 0..32 {
         let mut changed = false;
         for parsed in units.iter().copied() {
-            let found = buffer_plans(parsed, Some(&package), ledger, library);
+            let found = buffer_plans_indexed(
+                parsed,
+                Some(&package),
+                ledger,
+                library,
+                &own_methods,
+                &library_methods,
+            );
             for plan in found.into_iter().map(from_nikaia) {
                 let Some(contract) = ledger.functions.get_mut(&plan.key) else {
                     continue;

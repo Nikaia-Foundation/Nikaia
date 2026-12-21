@@ -45,6 +45,11 @@ pub struct EmitWorld {
 	pub items: ref Vec[Spanned[Item]],
 	/// `std`'s contracts, as `std` ships them.
 	pub library: ref Ledger,
+	/// The own contracts' functions by a method's name, the package's index
+	/// where it made one for all its files (#4388).
+	pub own_methods: ref MethodIndex,
+	/// `library`'s functions by a method's name, made once (#4388).
+	pub library_methods: ref MethodIndex,
 	/// **The conditions a weight stood around**, by their nodes, `true` for
 	/// `@likely` (ADR-370 D3).
 	pub weights: ref collections::BTreeMap[i64, bool],
@@ -56,10 +61,6 @@ pub struct EmitState {
 	pub facts: CheckFacts,
 	/// This unit's own contracts, inferred from the source.
 	pub own_contracts: Ledger,
-	/// `own_contracts`' functions by a method's name.
-	pub own_methods: MethodIndex,
-	/// The library's functions by a method's name.
-	pub library_methods: MethodIndex,
 	/// A described crate's contracts (ADR-rust-boundary-1).
 	pub described: Ledger,
 	/// The structs and enums that hold a view, and so take a lifetime.

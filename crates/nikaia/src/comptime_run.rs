@@ -1074,10 +1074,62 @@ impl From<&Bundle> for ComptimeBundle {
 
 /// Build the bundle, or say why it could not be built
 /// (`comptime_bundle_bundle`): once per machine, under the user cache.
+///
+/// **After the build started ahead has ended** (#4407): that one writes the
+/// record this one then reads, so two builds of the bundle never run at once.
 pub(crate) fn bundle(_build_time_dir: &Path) -> Result<Bundle, String> {
+    ahead_ended();
+    bundle_now()
+}
+
+fn bundle_now() -> Result<Bundle, String> {
     block_on(moved::comptime_bundle_bundle(&BundleHost))
         .map(Bundle::from)
         .map_err(|e| e.split().0.to_text())
+}
+
+/// **The bundle's build started ahead, on its own worker** (#4407): a
+/// platform primitive (ADR-platform-layer-v1), the spawn and nothing else.
+/// When to start it is Nikaia's (`comptime_bundle_wanted`).
+static BUNDLE_AHEAD: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> =
+    std::sync::Mutex::new(None);
+
+/// Start building the bundle on a worker of its own, where none is running.
+/// What it builds is what [`bundle`] would: it ends by writing the record.
+pub(crate) fn bundle_ahead() {
+    let Ok(mut held) = BUNDLE_AHEAD.lock() else {
+        return;
+    };
+    if held.is_some() {
+        return;
+    }
+    *held = std::thread::Builder::new()
+        .name(std::string::String::from("comptime-bundle"))
+        .spawn(|| {
+            let _ = bundle_now();
+        })
+        .ok();
+}
+
+/// Wait for the build started ahead, where one was. The lock is held while
+/// it is waited for, so a second caller waits for the same end.
+pub(crate) fn ahead_ended() {
+    if let Ok(mut held) = BUNDLE_AHEAD.lock()
+        && let Some(running) = held.take()
+    {
+        let _ = running.join();
+    }
+}
+
+/// Start the bundle ahead where one of `parsed`'s files runs code at build
+/// time (`comptime_bundle_wanted`).
+pub(crate) fn bundle_ahead_for<'a>(parsed: impl IntoIterator<Item = &'a Parsed>) {
+    if parsed
+        .into_iter()
+        .any(|parsed| moved::comptime_bundle_wanted(&parsed.program.items))
+    {
+        bundle_ahead();
+    }
 }
 
 /// **The bundle `nikaia run` links a program against**
