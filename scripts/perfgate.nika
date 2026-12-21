@@ -273,11 +273,33 @@ fn summed(perf: bool, out: String) -> Vec[i64] throws {
 		}
 		return [sum, files]
 	}
-	let totals = sh(f"cat {out}.*.callgrind 2>/dev/null | grep -E '^(totals|summary):'").stdout
-	for line in totals.split("\n") {
-		let fields: Vec[String] = line.split_whitespace().collect()
-		if fields.len() < 2 { continue }
-		sum += text::parse_i64(fields[1]) ?? 0
+	// Each `{out}.<pid>.callgrind` ends with a `summary:` and a `totals:`
+	// line holding the same figure: one per file is summed, `totals:` where
+	// the file has it, else `summary:` (#2904: both were summed, twice the count).
+	let mut dir: String = "."
+	let mut stem = out.clone()
+	match out.rfind("/") {
+		slash => {
+			dir = out.before(slash.start).clone()
+			stem = out.after(slash.end).clone()
+		}
+		null => {}
+	}
+	let at = fs::Root::Dir(dir)
+	for entry in fs::read_dir(".", at) {
+		let name = entry.to_text()
+		if !name.starts_with(f"{stem}.") || !name.ends_with(".callgrind") { continue }
+		let mut total = -1
+		let mut summary = -1
+		for line in fs::read_to_string(name, at).lines() {
+			let fields: Vec[String] = line.split_whitespace().collect()
+			if fields.len() < 2 { continue }
+			if fields[0] == "totals:" { total = text::parse_i64(fields[1]) ?? -1 }
+			if fields[0] == "summary:" { summary = text::parse_i64(fields[1]) ?? -1 }
+		}
+		if total < 0 { total = summary }
+		if total < 0 { continue }
+		sum += total
 		files += 1
 	}
 	return [sum, files]

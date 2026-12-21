@@ -88,11 +88,12 @@ fn main() throws {
 	let nikaia = toolchain()
 	sh(f"mkdir -p {work}/w/counts")
 	// The stand-in valgrind: skips its options, writes the row's count as the
-	// totals of the output file it was given and runs the rest.
+	// `summary:` and the `totals:` line of the output file it was given, as
+	// callgrind does (the gate sums one of them, #2904), and runs the rest.
 	fs::write(
 		f"{work}/valgrind",
 		fs::Root::Anywhere,
-		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nprintf 'events: Ir\\nsummary: %s\\n' \"$(cat $(dirname \"$out\")/../counts/$row)\" > \"$file\"\nexec \"$@\"\n",
+		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nn=$(cat $(dirname \"$out\")/../counts/$row)\nprintf 'events: Ir\\nsummary: %s\\ntotals: %s\\n' \"$n\" \"$n\" > \"$file\"\nexec \"$@\"\n",
 	)
 	// The stand-in perf: `stat -x, -e instructions:u --append -o <file>`,
 	// appends the row's count (1 for a row without one) in perf's CSV and runs
