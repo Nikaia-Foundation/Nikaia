@@ -436,6 +436,9 @@ fn a_better_reading(
 // Where `a` and `b` (a two-scalar token, `b` a space for one scalar) first
 // stand in `c[from..to]` outside a string, or -1.
 fn outside_strings(c: ref Array[scalar], from: i64, to: i64, a: scalar, b: scalar) -> i64 {
+	if from < 0 || to > c.len() {
+		return -1
+	}
 	let mut in_string = false
 	let mut i = from
 	while i < to {
@@ -462,6 +465,9 @@ fn outside_strings(c: ref Array[scalar], from: i64, to: i64, a: scalar, b: scala
 // line gives none. Nothing where the line is not such a rule, or the
 // alternative before the `|` has its action.
 fn alternatives_grouped(c: ref Array[scalar], at: i64) -> String? {
+	if at < 0 || at >= c.len() {
+		return null
+	}
 	let mut start = at
 	while start > 0 && c[start - 1] != '\n' {
 		start -= 1

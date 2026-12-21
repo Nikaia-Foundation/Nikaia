@@ -173,28 +173,30 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
 }
 
 pub(crate) fn outside_strings(c: &[scalar], from: i64, to: i64, a: scalar, b: scalar) -> i64 {
+    if from < 0 || ((to) as usize) > c.len() { return -1; }
     let mut in_string = false;
     let mut i = from;
     while i < to {
-        let ch = *(&c[nikaia_std::index::at(i)]);
+        let ch = *unsafe { nikaia_std::proven::read(&c, (i) as usize) };
         if in_string { if ch == '\\' { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; } else if ch == '"' { in_string = false; } } else if ch == '"' { in_string = true; } else if ch == a && (b == ' ' || unsafe { nikaia_std::proven::add::<i64>(i, 1) } < to && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(i, 1)) as usize) } == b) { return i; }
-        i += 1;
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     -1
 }
 
 pub(crate) fn alternatives_grouped(c: &[scalar], at: i64) -> Option<String> {
+    if at < 0 || at >= c.len() as i64 { return None; }
     let mut start = at;
     while start > 0 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) } != '\n' { start = unsafe { nikaia_std::proven::sub::<i64>(start, 1) }; }
     let mut end = at;
-    while end < c.len() as i64 && *(&c[nikaia_std::index::at(end)]) != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    while end < c.len() as i64 && *unsafe { nikaia_std::proven::read(&c, (end) as usize) } != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
     let eq = outside_strings(c, start, at, '=', ' ');
     if eq < 0 { return None; }
     let __nikaia_held_1 = slice(c, start, eq);
     let head = __nikaia_held_1.trim();
     if !(head.starts_with("rule ") || head.contains(" rule ")) { return None; }
-    if outside_strings(c, eq + 1, at, '-', '>') >= 0 { return None; }
-    let __nikaia_held_2 = slice(c, eq + 1, at);
+    if outside_strings(c, unsafe { nikaia_std::proven::add::<i64>(eq, 1) }, at, '-', '>') >= 0 { return None; }
+    let __nikaia_held_2 = slice(c, unsafe { nikaia_std::proven::add::<i64>(eq, 1) }, at);
     let first = __nikaia_held_2.trim();
     let arrow = outside_strings(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, end, '-', '>');
     if arrow < 0 {
@@ -204,7 +206,7 @@ pub(crate) fn alternatives_grouped(c: &[scalar], at: i64) -> Option<String> {
     }
     let __nikaia_held_4 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, arrow);
     let rest = __nikaia_held_4.trim();
-    let __nikaia_held_5 = slice(c, arrow + 2, end);
+    let __nikaia_held_5 = slice(c, unsafe { nikaia_std::proven::add::<i64>(arrow, 2) }, end);
     let action = __nikaia_held_5.trim();
     Some(format!("({} | {}) -> {}", first, rest, action))
 }
