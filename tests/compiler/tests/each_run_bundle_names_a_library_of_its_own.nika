@@ -5,7 +5,8 @@
 // record of another still named beside that `std`'s `rlib`, and a script
 // compiled against the `rlib` failed to link (`undefined symbol:
 // nikaia_std::error::crossed_lines`). Now each bundle's library is named for
-// the `std` it is built from: the record names `libnikaia_run_bundle_<key>`.
+// the `std` it is built from. A program that reads no counts links the plain
+// bundle (#2379), so its record names `libnikaia_run_plain_bundle_<key>`.
 use std::env
 use std::fs
 use std::process
@@ -40,9 +41,9 @@ fn main() throws {
 	).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", cache).run()
 	println(out.stdout.trim())
 	println(f"exit {out.code}")
-	let bundles = fs::read_dir("cache/run-bundle", tmp)
+	let bundles = fs::read_dir("cache/run-plain-bundle", tmp)
 	for bundle in bundles {
-		let record = fs::read_to_string(f"cache/run-bundle/{bundle.display()}/built", tmp)
+		let record = fs::read_to_string(f"cache/run-plain-bundle/{bundle.display()}/built", tmp)
 		println(library_of(record))
 	}
 }
