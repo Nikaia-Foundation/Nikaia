@@ -118,12 +118,6 @@ fn rules_changed_name(
 	return f"{ty}.{field}"
 }
 
-/// The most rounds a type's candidates are checked: each drops at least
-/// one, so this bounds only a type with many.
-fn rules_rounds() -> i64 {
-	return 8
-}
-
 // --- The candidates, read off the source -------------------------------------
 
 /// Whether the package is a program: a `main` in this file or a file
@@ -3077,12 +3071,10 @@ fn rules_holding(
 
 /// **Why each candidate of a type held or not** (ADR-369 D5), for
 /// `--asserts`: the bodies walked to check the candidates, and of each
-/// candidate dropped (by `rules_key`) the bodies that did not keep it;
-/// `rounds` where the search ran out of rounds before it settled.
+/// candidate dropped (by `rules_key`) the bodies that did not keep it.
 pub struct RulesWhy {
 	pub bodies: Vec[String],
 	pub broken: collections::BTreeMap[String, Vec[String]],
-	pub rounds: bool,
 	/// **The derived preconditions the walks read** (#3326), by the
 	/// `derived_key` of each body walked to check the candidates: a held set
 	/// is found again only where one of these changes.
@@ -3096,7 +3088,6 @@ fn rules_why_none() -> RulesWhy {
 	return RulesWhy {
 		bodies: [],
 		broken: collections::BTreeMap(),
-		rounds: false,
 		reads: collections::BTreeSet(),
 		lost: [],
 	}
@@ -3355,8 +3346,10 @@ fn rules_holding_why(
 			ids.push(k)
 		}
 	}
-	let mut round = 0
-	while !held.is_empty() && round < rules_rounds() {
+	// **Settled by removal** (ADR-prover-graph-v1 D4): each round drops
+	// at least one candidate, so the rounds end where one keeps them all,
+	// at the latest with none left.
+	while !held.is_empty() {
 		let mut failed: collections::BTreeSet[i64] = collections::BTreeSet()
 		// **The candidates in batches under the cap** (#2786): a batch whose
 		// walk evicted a given fact checks what it failed again in halves,
@@ -3481,11 +3474,6 @@ fn rules_holding_why(
 		}
 		held = kept
 		ids = kept_ids
-		round += 1
-	}
-	if round >= rules_rounds() {
-		why.rounds = true
-		return []
 	}
 	return held
 }
@@ -3542,8 +3530,6 @@ pub fn rules_report(
 			let by = why.broken.get(key)?.clone() ?? []
 			let broken = if !by.is_empty() {
 				f"{by.join(", ")} does not keep it"
-			} else if why.rounds {
-				"the search ran out of rounds before it settled"
 			} else {
 				"a rule it rests on is not found"
 			}

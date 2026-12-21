@@ -27,13 +27,6 @@ fn frame_depth() -> i64 {
 	return 4
 }
 
-/// The most rounds the search takes; one that has not settled by then
-/// leaves the program without frames, every call writing what it wrote
-/// before.
-fn frame_rounds() -> i64 {
-	return 64
-}
-
 /// **What the program around every body says about a call**: each free
 /// function's parameters, `true` where one is `mut`; the methods that take a
 /// parameter `mut`, of this program and of what `ledgers` describe; those
@@ -137,20 +130,21 @@ fn bounds_around(
 		context.around.frames.insert(key.clone(), nothing_changed())
 	}
 	frames_beside(context.around.frames, beside)
-	let mut round = 0
-	let mut settled = false
-	while round < frame_rounds() {
+	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
+	// that its function writes no path outside it, assumed while it stands; a
+	// round that finds a write outside removes that claim, joining the path
+	// in. Paths are cut at `frame_depth`, so there are finitely many, and a
+	// frame only grows: the search settles without a cap on its rounds.
+	while true {
 		let mut next = frames_round(program, context, words)
 		frames_beside(next, beside)
+		for (key, before) in context.around.frames {
+			frame_join(next, key.clone(), before.clone())
+		}
 		if next == context.around.frames {
-			settled = true
 			break
 		}
 		context.around.frames = next
-		round += 1
-	}
-	if !settled {
-		context.around.frames.clear()
 	}
 	// **The rules between list fields** read with the frames found
 	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.

@@ -56,8 +56,6 @@ pub(crate) fn rules_changed_name(name: &str, returns: &collections::BTreeMap<Str
     format!("{}.{}", ty, field)
 }
 
-pub(crate) fn rules_rounds() -> i64 { 8 }
-
 pub(crate) fn rules_a_program(program: &Program, beside: &[&BoundsBeside], words: &winnow_grammar::InternerContext) -> bool {
     for other in beside.iter() {
         let other = *other;
@@ -1770,12 +1768,11 @@ pub(crate) fn rules_holding(owner: &str, context: &BoundsContext, program: &Prog
 pub struct RulesWhy {
     pub bodies: Vec<String>,
     pub broken: collections::BTreeMap<String, Vec<String>>,
-    pub rounds: bool,
     pub reads: collections::BTreeSet<i64>,
     pub lost: Vec<(BoundsRule, String)>,
 }
 
-pub(crate) fn rules_why_none() -> RulesWhy { RulesWhy { bodies: vec![], broken: collections::BTreeMap::new(), rounds: false, reads: collections::BTreeSet::new(), lost: vec![] } }
+pub(crate) fn rules_why_none() -> RulesWhy { RulesWhy { bodies: vec![], broken: collections::BTreeMap::new(), reads: collections::BTreeSet::new(), lost: vec![] } }
 
 pub(crate) fn rules_why_read(why: &mut RulesWhy, args: &[FnArg], body: &Block) {
     let at = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1879,8 +1876,7 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
             ids.push_in(k, nikaia_std::block::place::Block);
         }
     } } } }
-    let mut round: i64 = 0;
-    while !held.is_empty() && round < rules_rounds() {
+    while !held.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut failed: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut batches: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -1963,11 +1959,6 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
         } } } }
         held = kept;
         ids = kept_ids;
-        round = unsafe { nikaia_std::proven::add::<i64>(round, 1) };
-    }
-    if round >= rules_rounds() {
-        why.rounds = true;
-        return vec![];
     }
     held
 }
@@ -2000,7 +1991,7 @@ pub fn rules_report(context: &BoundsContext, program: &Program, words: &winnow_g
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            let broken = if !by.is_empty() { format!("{} does not keep it", nikaia_std::block::Text::from(by.join(", "))) } else if why.rounds { String::from("the search ran out of rounds before it settled") } else { String::from("a rule it rests on is not found") };
+            let broken = if !by.is_empty() { format!("{} does not keep it", nikaia_std::block::Text::from(by.join(", "))) } else { String::from("a rule it rests on is not found") };
             out.push(format!("not found\t{}\t{}\t{}, so what it would prove is checked", owner, claim, broken));
         }
     }

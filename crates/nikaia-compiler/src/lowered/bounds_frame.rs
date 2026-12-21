@@ -3,8 +3,6 @@
 
 pub(crate) fn frame_depth() -> i64 { 4 }
 
-pub(crate) fn frame_rounds() -> i64 { 64 }
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, ledgers: &[&Ledger], std_receivers: &collections::BTreeMap<i64, String>, simd_loads: &collections::BTreeMap<i64, i64>, opened: bool, words: &winnow_grammar::InternerContext) -> Around {
     let mut around = Around { functions: bm_free_functions(ledgers), changing_methods: bm_changing_methods(ledgers), changing_params: bm_changing_params(ledgers), changing_receivers: collections::BTreeSet::new(), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false };
@@ -47,19 +45,13 @@ pub(crate) fn bounds_around(program: &Program, beside: &[&BoundsBeside], foreign
     let mut context = frame_context(around, std_receivers, simd_loads);
     for (key, _) in frames_round(program, &context, words) { context.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), nothing_changed()); }
     frames_beside(&mut context.around.frames, beside);
-    let mut round: i64 = 0;
-    let mut settled = false;
-    while round < frame_rounds() {
+    loop {
         let mut next = frames_round(program, &context, words);
         frames_beside(&mut next, beside);
-        if next == context.around.frames {
-            settled = true;
-            break;
-        }
+        for (key, before) in context.around.frames.iter() { frame_join(&mut next, nikaia_std::block::Text::from(key.to_string()), &before.clone()); }
+        if next == context.around.frames { break; }
         context.around.frames = next;
-        round = unsafe { nikaia_std::proven::add::<i64>(round, 1) };
     }
-    if !settled { context.around.frames.clear(); }
     let rules = rules_candidates(program, beside, &context, opened, words);
     context.around.rules = rules.0;
     context.around.rules_unread = rules.1;

@@ -5,10 +5,11 @@
 // about the arguments is a fact at the callee's entry. The compiler walks
 // the bodies in the order `derived_order` gives, hands each walk's answers
 // at its call sites to `derived_note`, and reads the derived preconditions
-// back for `--bounds` with `derived_rows`. A caller walked again later
-// (its type's rules found anew, or its own entry grown) adds its answers
-// with `derived_renote`, and `derived_settle` settles the entries again, in
-// rounds until none grows (widened on #3386, #3454). Never published, never checked
+// back for `--bounds` with `derived_rows`. Each claim is a candidate
+// (ADR-prover-graph-v1 D4): a call site not walked yet assumes it, one that
+// did not prove it removes it (`derived_settle`), and the callee's body is
+// walked again with what stands, its answers in place of the last
+// (`derived_renote`), until none is removed. Never published, never checked
 // when the program runs (D4).
 //
 // **Sound only where every call is seen**: a function derives anything only
@@ -21,9 +22,9 @@
 // stands is handed in as `taken`. And only where every call site
 // was answered by a finished walk: a call inside a lambda or a task, which
 // the walk does not enter, leaves a site unanswered and the function
-// derives nothing. A call in a recursive group is answered by a walk of the
-// group, and settles in the next round (#3454): what it proves there it
-// proves from an entry that held at the activation before.
+// derives nothing. A call in a recursive group is walked with the group's
+// claims assumed (#3454): what it proves there it proves from an entry that
+// held at the activation before, and a claim it does not prove is removed.
 
 use std::collections
 use std::text
@@ -3098,10 +3099,12 @@ fn derived_order(around: ref Around, starts: ref Vec[i64]) -> Vec[i64] {
 
 /// **What one walk proved at its call sites**, kept for the callees walked
 /// after it; and where the next body is a function every call of which is
-/// answered, the claims all of them proved are the facts at its entry.
-/// Hands back the `derived_key` of the entry it wrote, the one derived
-/// precondition a walk reads that it changes (#3326); none where it wrote
-/// none.
+/// answered, the claims all of them proved are the facts at its entry; a
+/// site no walk answered yet, a caller walked after it in a recursive group,
+/// assumes them (ADR-prover-graph-v1 D4), and `derived_settle` removes what
+/// it then does not prove. Hands back the `derived_key` of the entry it
+/// wrote, the one derived precondition a walk reads that it changes
+/// (#3326); none where it wrote none.
 fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 	for (node, proved) in walked.derived {
 		if around.derived.answers.contains_key(node) {
@@ -3130,7 +3133,7 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 		for k in 0..<function.claims.len() {
 			let mut everywhere = derived_across_holds(function, k)
 			for site in function.sites {
-				let answer = around.derived.answers[site.0]?.clone() ?? collections::BTreeSet()
+				let answer = around.derived.answers.get(site.0) ?? continue
 				if !answer.contains(k) {
 					everywhere = false
 					break
@@ -3149,14 +3152,18 @@ fn derived_note(mut around: Around, walked: ref BoundsProven) -> i64? {
 	return null
 }
 
-/// **What a walk of a later round proved at its call sites**
-/// (ADR-prover-found-facts-v1 D11, widened on #3386, #3454): added to what
-/// the walks before proved there. Every walk starts from facts that hold,
-/// so each claim one of them proved at a site holds there; a walk started
-/// from more facts only adds to them, and the answers never shrink.
-fn derived_renote(mut around: Around, walked: ref BoundsProven) {
+/// **What a body walked again proved at its call sites**
+/// (ADR-prover-graph-v1 D4, #3454). Walked again because what its walk read
+/// was removed (`fresh`: its own entry shrank, or a type's rules it used
+/// were dropped), its answers replace the last walk's, which read what no
+/// longer stands. Walked again with more rules of a type held and its
+/// entry the same, they are added to the last walk's: both walks start from
+/// facts that stand.
+fn derived_renote(mut around: Around, walked: ref BoundsProven, fresh: bool) {
 	for (node, proved) in walked.derived {
-		let mut kept = around.derived.answers.get(node)?.clone() ?? collections::BTreeSet()
+		let mut kept = if fresh { collections::BTreeSet() } else {
+			around.derived.answers.get(node)?.clone() ?? collections::BTreeSet()
+		}
 		for claim in proved {
 			kept.insert(claim)
 		}
@@ -3164,18 +3171,25 @@ fn derived_renote(mut around: Around, walked: ref BoundsProven) {
 	}
 }
 
-/// **The derived preconditions settled again** (ADR-prover-found-facts-v1
-/// D11, widened on #3386, #3454): of each function, the claims every call
-/// site proved by now, from the answers of all the walks so far. Hands back
-/// the `derived_key` and the place of each function whose entry grew: its
-/// body is walked again in the next round, with the facts this round
-/// settled.
+/// **The derived preconditions settled by removal** (ADR-prover-graph-v1
+/// D4, ADR-prover-found-facts-v1 D11): of each function's entry, the claims
+/// every call site proved in its last walk; a site no walk answered (in a
+/// lambda or a task) proves none. Hands back the `derived_key` and the place
+/// of each function whose entry lost a claim: its body is walked again with
+/// what stands. Entries only shrink, so this settles.
 fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
-	let mut grew: Vec[(i64, i64)] = []
+	let mut shrunk: Vec[(i64, i64)] = []
 	for (_, function) in around.derived.functions {
-		let had = around.derived.entry.get(function.key)?.len() ?? 0
+		let had = around.derived.entry.get(function.key) ?? continue
+		let mut standing: collections::BTreeSet[String] = collections::BTreeSet()
+		for claim in had {
+			standing.insert(derived_written(claim))
+		}
 		let mut held: Vec[DerivedClaim] = []
 		for k in 0..<function.claims.len() {
+			if !standing.contains(derived_written(function.claims[k])) {
+				continue
+			}
 			let mut everywhere = (!function.sites.is_empty() || function.across != null)
 				&& derived_across_holds(function, k)
 			for site in function.sites {
@@ -3192,12 +3206,18 @@ fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
 				held.push(function.claims[k].clone())
 			}
 		}
-		if held.len() > had {
-			around.derived.entry.insert(function.key, held)
-			grew.push((function.key, function.position))
+		if held.len() < had.len() {
+			// A function left with no claim has no entry, as one never given
+			// any: the reports list only what holds.
+			if held.is_empty() {
+				around.derived.entry.remove(function.key)
+			} else {
+				around.derived.entry.insert(function.key, held)
+			}
+			shrunk.push((function.key, function.position))
 		}
 	}
-	return grew
+	return shrunk
 }
 
 /// **Whether the other files' calls proved claim `k`** of `function`
