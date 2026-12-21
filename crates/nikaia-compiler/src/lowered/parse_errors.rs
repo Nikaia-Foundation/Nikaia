@@ -83,6 +83,10 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let in_head = head.starts_with("if ") || head.starts_with("while ") || head.starts_with("} else if ");
         if word == "let" && (prev == "if" || prev == "while") || word == "is" && in_head && lists(&error.expected, "`{`") { return Some(reading_at(at, &word, "A condition can't bind a name: `match` binds the value an enum or a `T?` holds.", "Write `match x { ... }`, or test a `T?` with `x != null`.")); }
     }
+    if has_found && found_word == "|" {
+        let grouped = alternatives_grouped(c, at);
+        if grouped.is_some() { return Some(reading_at(at, "|", "Each alternative of a rule ends with its own action.", &format!("To give them one action, group them: `{}`.", nikaia_std::index::or(grouped.as_deref(), || "")))); }
+    }
     if has_found && found_word == "let" {
         let constant = a_top_level_let(c, at, &before, &mut *stops_at);
         if constant.is_some() { return Some(reading_at(at, "let", &what_was_expected(error), &format!("A value at the top level of a file is a constant, written `{}`; `let` is for a name inside a function.", nikaia_std::index::or(constant.as_deref(), || "")))); }
@@ -168,12 +172,49 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     None
 }
 
+pub(crate) fn outside_strings(c: &[scalar], from: i64, to: i64, a: scalar, b: scalar) -> i64 {
+    let mut in_string = false;
+    let mut i = from;
+    while i < to {
+        let ch = *(&c[nikaia_std::index::at(i)]);
+        if in_string { if ch == '\\' { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; } else if ch == '"' { in_string = false; } } else if ch == '"' { in_string = true; } else if ch == a && (b == ' ' || unsafe { nikaia_std::proven::add::<i64>(i, 1) } < to && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::add::<i64>(i, 1)) as usize) } == b) { return i; }
+        i += 1;
+    }
+    -1
+}
+
+pub(crate) fn alternatives_grouped(c: &[scalar], at: i64) -> Option<String> {
+    let mut start = at;
+    while start > 0 && *unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(start, 1)) as usize) } != '\n' { start = unsafe { nikaia_std::proven::sub::<i64>(start, 1) }; }
+    let mut end = at;
+    while end < c.len() as i64 && *(&c[nikaia_std::index::at(end)]) != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
+    let eq = outside_strings(c, start, at, '=', ' ');
+    if eq < 0 { return None; }
+    let __nikaia_held_1 = slice(c, start, eq);
+    let head = __nikaia_held_1.trim();
+    if !(head.starts_with("rule ") || head.contains(" rule ")) { return None; }
+    if outside_strings(c, eq + 1, at, '-', '>') >= 0 { return None; }
+    let __nikaia_held_2 = slice(c, eq + 1, at);
+    let first = __nikaia_held_2.trim();
+    let arrow = outside_strings(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, end, '-', '>');
+    if arrow < 0 {
+        let __nikaia_held_3 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, end);
+        let rest = __nikaia_held_3.trim();
+        return Some(format!("({} | {}) -> {{ ... }}", first, rest));
+    }
+    let __nikaia_held_4 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, arrow);
+    let rest = __nikaia_held_4.trim();
+    let __nikaia_held_5 = slice(c, arrow + 2, end);
+    let action = __nikaia_held_5.trim();
+    Some(format!("({} | {}) -> {}", first, rest, action))
+}
+
 pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mut impl FnMut(&str) -> i64) -> Option<String> {
     if !last_line_to(c, at).trim().is_empty() || unclosed_bracket(before) >= 0 { return None; }
     let mut end = at;
     while end < c.len() as i64 && *(&c[nikaia_std::index::at(end)]) != '\n' { end = unsafe { nikaia_std::proven::add::<i64>(end, 1) }; }
-    let __nikaia_held_1 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 3) }, end);
-    let mut rest = __nikaia_held_1.trim();
+    let __nikaia_held_6 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 3) }, end);
+    let mut rest = __nikaia_held_6.trim();
     if rest.starts_with("mut ") {
         rest = nikaia_std::index::or(rest.strip_prefix("mut "), || "");
         rest = rest.trim_start();

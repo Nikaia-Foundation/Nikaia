@@ -26,7 +26,13 @@ impl EmitState {
             Pattern::Bind { .. } => nested,
             _ => true,
         };
+        let read = walk.grammar_read;
+        match &pattern.node {
+            Pattern::Bind { .. } => { walk.grammar_read = true; },
+            _ => { },
+        }
         self.emit_pattern_body(world, walk, out, host, pattern)?;
+        walk.grammar_read = read;
         walk.grammar_nested = nested;
         out.record(&pattern.span, st);
         Ok(())
@@ -331,7 +337,7 @@ impl EmitState {
         }
         let over_bytes = walk.grammar_bytes && (called == "until" || called == "text");
         if generics.is_empty() && !args.is_empty() && (called == "bytes" || over_bytes) {
-            let wrap = called == "until";
+            let wrap = called == "until" && walk.grammar_read;
             let written = if called == "bytes" && !walk.grammar_bytes { String::from("text") } else { nikaia_std::block::Text::from(called.to_string()) };
             if wrap { out.push("text(until("); } else {
                 out.push(&written);

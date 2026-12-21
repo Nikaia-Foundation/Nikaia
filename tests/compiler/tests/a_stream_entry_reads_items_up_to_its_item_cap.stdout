@@ -1,0 +1,9 @@
+2
+cap 1024: the parse looked more than 1024 bytes ahead of where this step began; the input read so far does not decide it (give the call a larger `item_cap:`) at line 1, column 6
+   1 | [ab];[xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+            ^
+-1
+2
+200000
+1
+3

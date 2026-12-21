@@ -353,28 +353,6 @@ mod cexport_python_lowered {
 pub use cexport_python_lowered::*;
 
 #[allow(unsafe_code)]
-mod cexport_wasm_js_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
-    include!("lowered/cexport_wasm_js.rs");
-}
-#[allow(unused_imports)]
-pub use cexport_wasm_js_lowered::*;
-
-#[allow(unsafe_code)]
-mod cexport_wasm_js_text_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
-    include!("lowered/cexport_wasm_js_text.rs");
-}
-#[allow(unused_imports)]
-pub use cexport_wasm_js_text_lowered::*;
-
-#[allow(unsafe_code)]
 mod check_access_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3330,11 +3308,6 @@ pub mod cexport_python {
     #[allow(unused_imports)]
     pub use super::{CxPython};
 }
-pub mod cexport_wasm_js {
-    #[allow(unused_imports)]
-    pub use super::{CxJsBack, CxWasmJs};
-}
-pub mod cexport_wasm_js_text {}
 pub mod check_access {
     #[allow(unused_imports)]
     pub use super::{check_access_inside_std, check_access_in_own_tests};
@@ -3560,7 +3533,7 @@ pub mod check_words {
 pub mod claim_names {}
 pub mod cli_commands {
     #[allow(unused_imports)]
-    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
+    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal};
 }
 pub mod comptime_bundle {
     #[allow(unused_imports)]
@@ -3621,7 +3594,7 @@ pub mod dump {
 pub mod emit_below {}
 pub mod emit_build {
     #[allow(unused_imports)]
-    pub use super::{ReentrancyCheck, TaskView, emit_build_parallelism, Target, target_levels, BoundsChecks, OverflowChecks};
+    pub use super::{ReentrancyCheck, TaskView, emit_build_parallelism, Target, BoundsChecks, OverflowChecks};
 }
 pub mod emit_calls {}
 pub mod emit_contracts {
@@ -3791,7 +3764,7 @@ pub mod keeps {
 pub mod leaves {}
 pub mod ledger {
     #[allow(unused_imports)]
-    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, ledger_paused_on, ledger_pauses_on_any, ledger_level_without_pause, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell};
+    pub use super::{LedgerLine, Refused, LedgerText, LedgerValue, list, read, impl_key_brackets, returns_sources, touch_of, class_of, variant_of, signature_of, Spelling, SignatureText, Spelled, spell};
 }
 pub mod ledger_defaults {
     #[allow(unused_imports)]
@@ -4205,4 +4178,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "334a1f8ad2a818d59330594f15db6a58b100053d245562b93eccb6410d54baaa";
+pub const LOWERED_DIGEST: &str = "e14bce401c157d7ac758b3b000c9332a48ed38872c495a168ead03ec657e30f3";

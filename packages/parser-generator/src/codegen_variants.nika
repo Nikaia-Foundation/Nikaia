@@ -33,7 +33,7 @@ impl Codegen {
 		// Hoisted without a label to wrap it: the skip still happens once,
 		// before the alternation, rather than once inside each of its
 		// arms.
-		if hoist && label == null && !is_lexical {
+		if hoist && label == null && !is_lexical && !self.ws_empty {
 			body = q("
 				{
 					::winnow_grammar::rt::skip_trivia(#ws, input)?;
@@ -53,7 +53,7 @@ impl Codegen {
 		let mut steps_code: Vec[Tok] = []
 
 		// 1. Optional Leading WS
-		if skip_inside && !is_lexical {
+		if skip_inside && !is_lexical && !self.ws_empty {
 			append(steps_code, q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws)]))
 		}
 
@@ -193,7 +193,7 @@ impl Codegen {
 		let input_ty = self.input_ty()
 		let l = label ?? return body
 		let mut lead: Vec[Tok] = []
-		if is_rule_start && !is_lexical {
+		if is_rule_start && !is_lexical && !self.ws_empty {
 			lead = q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws)])
 		}
 		return q("
@@ -239,7 +239,7 @@ impl Codegen {
 			// In recursive step, LHS is already parsed.
 			// pattern[1] follows LHS.
 			// If !is_lexical, we must consume ws between LHS and pattern[1].
-			if !is_lexical {
+			if !is_lexical && !self.ws_empty {
 				append(steps_code, q("::winnow_grammar::rt::skip_trivia(#ws, input)?;", [("ws", ws.clone())]))
 			}
 

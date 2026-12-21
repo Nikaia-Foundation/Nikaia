@@ -237,23 +237,23 @@ pub fn replace_type(ty: ref Vec[Tok], subst: ref collections::HashMap[String, Ve
 // scan can *find* rather than *try* at every position. See
 // `Codegen::scan_terminator` for what qualifies and
 // `Codegen::generate_skip_to` for the parser it becomes.
-struct ScanSet {
+pub struct ScanSet {
 	// String and char literals, deduplicated. `"\n"` is folded into
 	// `line_ending` when both are present.
-	lits: Vec[String],
+	pub lits: Vec[String],
 	// The built-in `line_ending`: `\n`, with one look back for `\r`.
-	line_ending: bool,
+	pub line_ending: bool,
 	// An ASCII class built-in (`digit`, `hex_digit`, `alpha1`, ...), as the
 	// constant of `ascii::AsciiClass`: the scan stops at its first byte.
 	// Only alone - a class with a literal beside it is no scan set.
-	class: String?,
+	pub class: String?,
 }
 
 impl ScanSet {
 	// How many distinct byte strings the scan has to look for. The one-pass
 	// scan handles up to three (`memchr3` over the first bytes, then a
 	// check); more than that takes the position-by-position path.
-	fn needles(ref self) -> i64 {
+	pub fn needles(ref self) -> i64 {
 		let mut n = self.lits.len()
 		if self.line_ending {
 			n += 1
@@ -568,6 +568,16 @@ impl Codegen {
 
 		let mut i = 0
 		while i < patterns.len() {
+			// A run of fields is one scan (Nikaia #4532); only in a lexical
+			// sequence, so there is no skip inside it.
+			match self.field_run(patterns, i, is_lexical) {
+				n => {
+					append(steps, self.field_run_steps(patterns, i, n, in_cut))
+					i += 2 * n
+					continue
+				}
+				null => {}
+			}
 			let p = patterns[i]
 			// The skip in front of `=>` comes before the commitment; every
 			// skip after it is under the cut (`rt::skip_trivia_cut`).
@@ -590,6 +600,9 @@ impl Codegen {
 	// failing skip is a cut failure.
 	pub fn skip_stmt(ref self, input: ref Vec[Tok], in_cut: bool) -> Vec[Tok] {
 		let ws = self.ws()
+		if self.ws_empty {
+			return q("", [])
+		}
 		if in_cut {
 			return q("::winnow_grammar::rt::skip_trivia_cut(#ws, #input)?;", [("ws", ws), ("input", input.clone())])
 		}
@@ -802,7 +815,7 @@ impl Codegen {
 	// the grammar's own under one of those names is that rule, not the
 	// built-in - the same precedence `generate_rule_call_parser` gives it -
 	// and takes the slow path.
-	fn scan_terminator(ref self, pattern: ref ModelPattern) -> ScanSet? {
+	pub fn scan_terminator(ref self, pattern: ref ModelPattern) -> ScanSet? {
 		return self.scan_set_of([pattern.clone()])
 	}
 
@@ -1760,7 +1773,7 @@ impl Codegen {
 		}
 		let p = self.generate_parser_expr(inner, is_lexical, is_discarded)
 		let mut elem = p.clone()
-		if !is_lexical {
+		if !is_lexical && !self.ws_empty {
 			// `WS` is a function and `preceded` wants a parser.
 			elem = q("::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)", [("input_ty", input_ty), ("ws", ws), ("p", p)])
 		}
@@ -1943,7 +1956,7 @@ impl Codegen {
 		let input_ty = self.input_ty()
 		// Only the matches are counted; their values are never read.
 		let p = self.generate_parser_expr(pattern, is_lexical, true)
-		if !is_lexical {
+		if !is_lexical && !self.ws_empty {
 			return q("::winnow_grammar::rt::repeat_counting(0, ::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p))", [("input_ty", input_ty), ("ws", ws), ("p", p)])
 		}
 		return q("::winnow_grammar::rt::repeat_counting(0, #p)", [("p", p)])
@@ -2033,7 +2046,7 @@ impl Codegen {
 		// Whether an item can match the empty input: only where none can is
 		// the fold's zero-progress guard left out (`rt::fold_recording`).
 		let may_be_empty = bool_lit(!always_consumes(f.pattern, self.consuming_rules))
-		if !is_lexical {
+		if !is_lexical && !self.ws_empty {
 			p = q("::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)", [("input_ty", input_ty.clone()), ("ws", ws.clone()), ("p", p)])
 		}
 		let init = expr_toks(f.init)
@@ -2053,7 +2066,7 @@ impl Codegen {
 			let sep = match f.sep {
 				s => {
 					let sq = self.generate_parser_expr(s, is_lexical, true)
-					if is_lexical {
+					if is_lexical || self.ws_empty {
 						sq
 					} else {
 						q("::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #q)", [("input_ty", input_ty.clone()), ("ws", ws), ("q", sq)])
@@ -2127,9 +2140,29 @@ impl Codegen {
 		let mut i = 0
 		while i < seq.len() {
 			let p = seq[i]
+			// A run of fields is one scan (Nikaia #4532), where nobody reads
+			// the values it would have yielded: one parser in the place of
+			// the run's elements.
+			if discard && !bound {
+				match self.field_run(seq, i, is_lexical) {
+					n => {
+						let input = ident(self.input_ident)
+						let steps = self.field_run_steps(seq, i, n, in_cut)
+						parsers.push(q("
+							(|#input: &mut #input_ty| -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
+								#steps
+								::core::result::Result::Ok(())
+							})
+						", [("input", input), ("input_ty", input_ty.clone()), ("steps", steps)]))
+						i += 2 * n
+						continue
+					}
+					null => {}
+				}
+			}
 			if is_cut(p) {
 				in_cut = true
-				if i > 0 && !is_lexical {
+				if i > 0 && !is_lexical && !self.ws_empty {
 					parsers.push(q("(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))", [("input_ty", input_ty.clone()), ("ws", ws.clone())]))
 				}
 				let p_expr = self.generate_parser_expr(p, is_lexical, discard)
@@ -2139,7 +2172,7 @@ impl Codegen {
 			}
 
 			// Infix WS - under the cut once it is passed
-			if i > 0 && !is_lexical {
+			if i > 0 && !is_lexical && !self.ws_empty {
 				if in_cut {
 					parsers.push(q("(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia_cut(#ws, i))", [("input_ty", input_ty.clone()), ("ws", ws.clone())]))
 				} else {
@@ -2195,14 +2228,14 @@ impl Codegen {
 		// A cut inside holds up to the closing delimiter, as in
 		// `generate_delimited_step`.
 		let mut close_t = close_p.clone()
-		if !is_lexical {
+		if !is_lexical && !self.ws_empty {
 			close_t = q("preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #close_p)", [("input_ty", input_ty.clone()), ("ws", ws.clone()), ("close_p", close_p)])
 		}
 		if has_cut(inner) {
 			close_t = q("::winnow::combinator::cut_err(#close)", [("close", close_t)])
 		}
 
-		if is_lexical {
+		if is_lexical || self.ws_empty {
 			return q("
 				delimited(#open_p, #inner_parser, #close)
 			", [("open_p", open_p), ("inner_parser", inner_parser), ("close", close_t)])
