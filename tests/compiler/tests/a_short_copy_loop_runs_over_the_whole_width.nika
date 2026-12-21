@@ -4,7 +4,7 @@
 // with the turns from `r` on skipped, so the code generator does not turn
 // it into a `memmove` call (fannkuch_bytes at x86-64: 204.7 instructions a
 // permutation as `0..r`, 171.9 so). The loops below run the same turns as
-// written: a rotation, a shift down (`i - 1`), an end included (`0..r`), a
+// written: a rotation, a shift down (`i - 1`), an end included (`0..<r + 1`), a
 // `break` and a `continue` in the body. The lowering of the rotation is
 // read back from `nikaia lower`.
 use std::env
@@ -48,7 +48,7 @@ fn included(r: i64) -> Array[u8, 16] {
 	if r < 0 || r > 13 {
 		return perm
 	}
-	for i in 0..r {
+	for i in 0..<r + 1 {
 		perm[i] = perm[i + 2]
 	}
 	return perm
