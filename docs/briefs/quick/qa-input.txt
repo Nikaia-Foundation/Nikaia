@@ -1,0 +1,35 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/quick/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+PERF check.gate 1077319983 1029607107 +4.63 over 2%
+PERF check.chain 595729459 595717325 +0.00
+PERF brc.nikaia 16478286 16468520 +0.06
+Perf: red check.gate
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+5d8498a57 emit_expr_written takes a plain method call ahead of its large dispatch, so a 1,000-link chain fits the default stack
+a199757c9 Merge origin/develop into the quick lane
+088b905bf A count written as a literal Rust cannot read as a usize goes through count::of
+c12a7d6b0 commit.nika writes every Fixes: and Part: line and reads a report below $TMPDIR
+a19d2db7a decision-2383: the bumpalo row's figure from the corrected perf baseline
+b0b92e590 perf.baseline: re-record the callgrind counts after the double count's fix; nothing got faster
+f17fee56f perfgate: sum one totals line per callgrind file, not summary and totals both
+eaed8ff0a Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+fa6d3e8f6 raw-sink help names a root apart from the value it joins (base.join(root), never dir.join(dir))
+5d1906730 toml test: a field given twice is refused at the second key (line 3)
+f5b044e40 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+62573841e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b65e7672a grammar: a members field given twice fails at the second key, not at the list's end
+c0cb04ef4 supervisor: the quick lane takes small, decision-free ready issues no lane holds
+
+Briefs and reports of this batch (docs/briefs/quick/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/quick/issue-4084.md
+/home/user/Nikaia/docs/briefs/quick/issue-4084.md.report.md
+docs/briefs/quick/qa/qa-task.md
+docs/briefs/quick/qa/qa-task.md.report.md
