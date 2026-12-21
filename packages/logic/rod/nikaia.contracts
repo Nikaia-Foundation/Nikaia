@@ -6612,7 +6612,7 @@ signature = "() -> logic::SvPre"
 
 [fn."logic::sv_pre_theory_atom"]
 sync = "inferred"
-panics = true
+panics = false
 touches = []
 views = ["cnf: borrowed"]
 signature = "(cnf: ref logic::SvCnf, a: i64) -> bool"
