@@ -1,0 +1,6 @@
+/home/user/Nikaia/docs/briefs/quick/issue-2625.md 533412 7 526448 4491 2459
+/home/user/Nikaia/docs/briefs/quick/issue-2760.md 341200 9 311140 26868 3174
+/home/user/Nikaia/docs/briefs/quick/qa/qa-task.md 437465 13 397721 37279 2439
+/home/user/Nikaia/docs/briefs/quick/issue-2762.md 398587 6 392105 4312 2158
+/home/user/Nikaia/docs/briefs/quick/issue-2856.md 491506 12 454542 31840 5100
+/home/user/Nikaia/docs/briefs/quick/issue-2904.md 850909 12 836752 8745 5390

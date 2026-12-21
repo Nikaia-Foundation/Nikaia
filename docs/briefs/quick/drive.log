@@ -1,0 +1,123 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 14893
+BACKUP c0cb04ef and docs/briefs/quick pushed to drive-backup/quick
+SKIPPED #690 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1059 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1086 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1096 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1110 issue-check: no *Done when* (docs/issues.md I8)
+SKIPPED #1156 issue-check: no *Done when* (docs/issues.md I8)
+QUEUED #2625 quick
+QUEUED #2760 quick
+QUEUED #2762 quick
+QUEUED #2856 quick
+QUEUED #2904 quick
+QUEUED #3646 quick
+QUEUED #4084 quick
+QUEUED-FLAG +#2625
+QUEUED-FLAG +#2760
+QUEUED-FLAG +#2762
+QUEUED-FLAG +#2856
+QUEUED-FLAG +#2904
+QUEUED-FLAG +#3646
+QUEUED-FLAG +#4084
+MERGE skipped before the next issue: develop red at 902781a9
+BINS c0cb04ef45ca made
+builder done b65e7672 report /home/user/Nikaia/docs/briefs/quick/issue-2625.md.report.md cost 1.4228290000000001 turns 7
+BACKUP b65e7672 and docs/briefs/quick pushed to drive-backup/quick
+BACKUP b65e7672 and docs/briefs/quick pushed to drive-backup/quick
+CLEANUP after the ledgers freed 1327 MB, 49053 MB free: target/ledger-target/fast/incremental 1479 MB, 0 stale sandboxes
+MERGE timing build 37s, round 1 build 1s, lower-std 481s, badges 1s, ledgers 420s, total 941s
+MERGE 62573841 regenerated benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 62573841 pulled 2 commits
+BINS 62573841e057 made
+builder done 62573841 report /home/user/Nikaia/docs/briefs/quick/issue-2760.md.report.md cost 0.340724 turns 9
+COMMENT #2760 issue-2760
+BACKUP 62573841 and docs/briefs/quick pushed to drive-backup/quick
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 48989 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, no cache
+MERGE f5b044e4 pulled 1 commits
+CLEANUP after the ledgers freed 0 MB, 48989 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE f5b044e4 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+SUITE f5b044e4 red in the short checks, not pushed
+BACKUP f5b044e4 and docs/briefs/quick pushed to drive-backup/quick
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49412 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 392 MiB in entries, limit 2.0 GiB, 0 removed
+SUITE f5b044e4 red short-checks
+BINS f5b044e40a8e made
+no issue for qa-task
+qa done 5d190673 report /home/user/Nikaia/docs/briefs/quick/qa/qa-task.md.report.md cost 0.21333009999999997 turns 13
+WATCH the driver 14893 runs: watched
+CLEANUP after the ledgers freed 1190 MB, 48966 MB free: target/ledger-target/fast/incremental 1334 MB, 4 stale sandboxes
+MERGE 5d190673 short checks
+LOCAL tests solver_ prover_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL page examples
+LOCAL tests grammar_members_a_member_twice_fails grammar_members_twice_points_at_the_key
+LOCAL warnings (3 .nika files)
+KNOWN timing 6 s
+BLAME develop red at 13ecdf6a run 50799391392 by (no commit of develop missing here)
+SUITE 5d190673 short checks green, develop red at 13ecdf6a: pushed
+QUEUED 5d190673 on queue/quick, 1 reports
+RELEASE ROWS none
+SUITE 5d190673 queued for the integration
+MERGE skipped before the suite: develop red at 13ecdf6a
+ESCALATE CUT issue-2760.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika f59f63014)
+WAKE CUT read=docs/briefs/quick/issue-2760.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-2760.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika f59f63014)
+WATCH the driver 14893 has ended: started again
+STARTED 28180
+RESUME f5b044e4 from drive-backup/quick: 0 commits, 0 lane files
+BACKUP 5d190673 and docs/briefs/quick pushed to drive-backup/quick
+MERGE skipped before the next issue: develop red at 13ecdf6a
+BINS 5d1906730c7b made
+builder done fa6d3e8f report /home/user/Nikaia/docs/briefs/quick/issue-2762.md.report.md cost 1.1319604000000003 turns 6
+FOUND issue-2762: Found: a closure handed to `String.split` without a parameter type passes the checker and rustc refuses the lowering (NK1343 "type annotatio...
+FILED #4559 issue-2762
+BACKUP fa6d3e8f and docs/briefs/quick pushed to drive-backup/quick
+BACKUP fa6d3e8f and docs/briefs/quick pushed to drive-backup/quick
+MERGE skipped before the next issue: develop red at 13ecdf6a
+BINS fa6d3e8f6622 made
+builder done fa6d3e8f report /home/user/Nikaia/docs/briefs/quick/issue-2856.md.report.md cost 0.4477244 turns 12
+COMMENT #2856 issue-2856
+BACKUP fa6d3e8f and docs/briefs/quick pushed to drive-backup/quick
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 48836 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 392 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 13ecdf6a
+CLEANUP after the ledgers freed 1189 MB, 48659 MB free: target/ledger-target/fast/incremental 1334 MB, 0 stale sandboxes
+MERGE fa6d3e8f short checks
+LOCAL tests solver_ prover_ bounds_
+LOCAL watched tests fold_lambdas::nothing_in_the_corpus_is_newly_refused specification::the_specifications_programs_are_the_ones_in_expected_txt typecheck::no_program_in_the_repository_has_a_type_error stored_views::no_program_in_the_repository_keeps_a_naked_view one_brc::the_1brc_example_means_the_same_under_every_order_and_setting contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL tests with a .bounds file (306)
+LOCAL page examples
+LOCAL tests a_function_handing_back_the_empty_text_proves_no_start a_guard_holds_past_a_call_that_only_lends_the_name a_let_handed_to_a_call_in_a_loop_keeps_its_guard a_parameter_pushed_into_a_list_for_process_run_carries_the_sink a_parameter_read_back_through_a_loop_carries_the_option_sink a_pub_parameter_at_a_raw_sink_is_from_outside a_raw_sink_help_names_a_root_apart_from_the_value a_returned_local_or_a_mut_name_keeps_its_operand_proof an_empty_text_or_a_match_binding_proves_no_start grammar_members_a_member_twice_fails grammar_members_twice_points_at_the_key
+LOCAL warnings (6 .nika files)
+KNOWN timing 5 s
+SUITE fa6d3e8f short checks green, develop red at 13ecdf6a: pushed
+QUEUED fa6d3e8f on queue/quick, 2 reports
+RELEASE ROWS none
+SUITE fa6d3e8f queued for the integration
+BACKUP fa6d3e8f and docs/briefs/quick pushed to drive-backup/quick
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 0 MB, 49117 MB free: target/debug, target/nikaia-example-tests, 1 stale sandboxes, target/nikaia-project-tests: 392 MiB in entries, limit 2.0 GiB, 0 removed
+MERGE skipped before the suite: develop red at 13ecdf6a
+ESCALATE CUT issue-2856.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika f59f63014)
+WAKE CUT read=docs/briefs/quick/issue-2856.md.report.md do=accept it with a Supervisor line in the report or file what it names, then restart the driver: ESCALATE CUT issue-2856.md: Pushed: none -> SUPERVISOR: the supervisor accepts the report with a Supervisor line or files what it names (drive.nika f59f63014)
+WATCH the driver 28180 has ended: started again
+STARTED 5859
+RESUME fa6d3e8f from drive-backup/quick: 0 commits, 0 lane files
+BACKUP fa6d3e8f and docs/briefs/quick pushed to drive-backup/quick
+CLEANUP after the ledgers freed 1189 MB, 48767 MB free: target/ledger-target/fast/incremental 1334 MB, 0 stale sandboxes
+MERGE timing build 340s, round 1 build 0s, lower-std 542s, badges 1s, ledgers 419s, total 1305s
+MERGE eaed8ff0 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE eaed8ff0 pulled 6 commits
+BINS eaed8ff0aaf8 made
+builder done a19d2db7 report /home/user/Nikaia/docs/briefs/quick/issue-2904.md.report.md cost 1.5638992 turns 12
