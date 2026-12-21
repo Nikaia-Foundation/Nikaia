@@ -575,14 +575,15 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	// **The ways out in views-3's words** (ADR-views-v5 D2, D4, D8, #1403):
 	// a view handed back on every way out needs no mark, and a parameter
 	// that only reads is lent without `keep`; none of them writes `ref`.
-	let mut help: String = f"Write `{path}.clone()` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark."
+	let copy = check_core_clone_word(ty)
+	let mut help: String = f"Write `{path}{copy}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark."
 	// **A lambda's result is no view of its parameters** (#1872): only the
 	// copy is offered.
 	if handed_back && state.flow.lambda_returns.len() > 0 {
-		help = f"Write `{path}.clone()` for a copy: a lambda hands back a value of its own."
+		help = f"Write `{path}{copy}` for a copy: a lambda hands back a value of its own."
 	}
 	if !handed_back {
-		help = f"Write `{path}.clone()` to pass a copy, or take the parameter without `keep` if the function called only reads it."
+		help = f"Write `{path}{copy}` to pass a copy, or take the parameter without `keep` if the function called only reads it."
 	}
 	state.findings.push(check_refusal(
 		"NK1131",
@@ -1559,7 +1560,10 @@ fn check_core_a_lent_tuple_handed_back(
 /// **Whether a name is a tuple lent to this body** (#3566, #3978): bound
 /// through the reference, by a `let` over a place, an arm or a walk, of a
 /// tuple (or an option of one) that does not copy and holds no view part.
-/// A tuple whose parts are views already is said so by `expect_type`.
+/// A tuple whose parts are views already is said so by `expect_type`. An
+/// option of any value is one too (#3742): `let n = v[j]` over a `ref
+/// Vec[String?]` binds the option through the reference, and an option has
+/// no view type to say so either.
 fn check_core_a_lent_tuple(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -1567,7 +1571,7 @@ fn check_core_a_lent_tuple(
 	found: ref Ty,
 ) -> bool sync {
 	let a_tuple = match found {
-		Ty::Nullable(inner) => check_core_a_tuple_type(inner),
+		Ty::Nullable(_) => true,
 		else => check_core_a_tuple_type(found),
 	}
 	if !a_tuple
@@ -1579,7 +1583,13 @@ fn check_core_a_lent_tuple(
 		Ty::Nullable(inner) => inner.clone(),
 		else => found.clone(),
 	}
-	return state.does_not_copy(world, held)
+	// Text of its own in an option is bound through the reference too, as
+	// `return v[j]` gives it away (#3741): the option is no view of text.
+	let text_of_its_own = match found {
+		Ty::Nullable(inner) => inner == a_string_type(),
+		else => false,
+	}
+	return state.does_not_copy(world, held) || (text_of_its_own && state.takes_away(world, held))
 }
 
 /// **Whether a name is an arm's binding out of a `std` `get`** (#1562,
@@ -1653,7 +1663,7 @@ fn check_core_a_lent_value_handed_back(
 	let mut help: String = f"Make it {article_of(wanted)} `{wanted}`."
 	if shown == wanted {
 		said = f"{article_of(wanted)} `{wanted}` of its own"
-		help = "Write `.clone()` to turn this view into a value of its own."
+		help = f"Write `{check_core_clone_word(found)}` to turn this view into a value of its own."
 	}
 	state.findings.push(check_refusal(
 		"NK1104",
@@ -1662,6 +1672,16 @@ fn check_core_a_lent_value_handed_back(
 		[],
 		help,
 	))
+}
+
+/// **The copy of a value of this type, as written after it**: `.clone()`,
+/// and `?.clone()` on an option (#3742), whose own members are not the
+/// value's (`NK1125`).
+fn check_core_clone_word(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Nullable(_) => "?.clone()",
+		else => ".clone()",
+	}
 }
 
 /// Whether an operand is a number literal, negated.
