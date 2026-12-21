@@ -58,6 +58,8 @@ struct SvReplay {
 	/// Per atom while an XOR sum is added up: whether it is in the sum so
 	/// far; all `false` between sums.
 	odd_in: Vec[bool],
+	/// The query's applications for the congruence rule, built once.
+	euf: SvEufIndex,
 }
 
 /// An XOR sum's atoms, ascending, and parity, or why there is none.
@@ -96,6 +98,7 @@ fn sv_check_from(query: ref SvQuery, log: ref SvSteps, inputs: bool) -> SvVerdic
 		value: [],
 		walk: sv_assumes(),
 		odd_in: [],
+		euf: sv_euf_index(query.apps, query.columns),
 	}
 	for atom in query.atoms {
 		let why = replay.row_known(atom.row)
@@ -288,7 +291,7 @@ impl SvReplay {
 		if why != "" {
 			return why
 		}
-		let held = sv_check_euf(self.atoms, query.apps, self.columns, lits)
+		let held = sv_check_euf(self.atoms, query.apps, self.euf, self.columns, lits)
 		if held != "" {
 			return held
 		}
