@@ -1,0 +1,24 @@
+// Known defect: A Bytes view goes nowhere a Bytes is kept (#4526)
+// A stream item's `Bytes` payload views the input, as a `String` one does.
+use std::io
+
+enum Col {
+    Ref(Bytes),
+    Pair { r: Bytes, n: i64 },
+}
+
+grammar G {
+    rule WS = "" -> { }
+    @stream entry rule cols -> Col = col*
+    rule col -> Col = "=" r:bytes(until("\n")) "\n" -> { Col::Pair { r: r, n: 2 } }
+                    | b:bytes(until("\n")) "\n" -> { Col::Ref(b) }
+}
+
+fn main() throws {
+    for c in G::cols(io::Stream::stdin()) {
+        match c {
+            Col::Ref(b) => println(f"ref: {b.len()} bytes")
+            Col::Pair { r, n } => println(f"pair: {r.len()} bytes times {n}")
+        }
+    }
+}
