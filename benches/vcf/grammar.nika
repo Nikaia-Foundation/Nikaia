@@ -1,0 +1,181 @@
+// The nine counts of `bcftools stats`' SN section, read from a VCF on standard input
+// by a grammar:
+//
+//     bgzip -dc file.vcf.gz | nikaia run --release grammar.nika
+//
+// The grammar walks each record's first five columns and skips the rest of the line;
+// `until("\t")` and `until("\n")` jump to the next tab or newline with `memchr`.
+// `positions: Offsets` at the call: an error names the byte offset rather than the
+// line, so the stream does not count newlines.
+//
+// The counting rules, `upper`, `same` and `alt_type`, are nikaia-vcf's
+// (https://github.com/SiliconScaffolding/nikaia-vcf, Apache 2.0), unchanged.
+
+use std::io
+
+comptime TAB: u8 = 9
+
+// ALT types, as bits (a record is the OR of its ALTs' types; REF is 0)
+comptime T_SNP: i64 = 1
+comptime T_MNP: i64 = 2
+comptime T_INDEL: i64 = 4
+comptime T_OTHER: i64 = 8
+comptime T_BND: i64 = 16
+comptime T_OVERLAP: i64 = 32
+
+fn upper(b: u8) -> u8 {
+    return if b >= 97 && b <= 122 { b - 32 } else { b }
+}
+
+fn same(a: u8, b: u8) -> bool {
+    return upper(a) == upper(b)
+}
+
+// The type of one ALT against REF: htslib's bcf_set_variant_type, as far as the oracle shows it.
+// `r` and `a` are the REF and ALT bytes.
+fn alt_type(r: Bytes, a: Bytes) -> i64 {
+    let rn = r.len()
+    let an = a.len()
+    if an == 1 && a[0] == 42 {          // "*": a spanning deletion
+        return T_OVERLAP
+    }
+    if an == 1 && a[0] == 46 {          // ".": no ALT, whatever REF's length (a gVCF block: AT -> .)
+        return 0
+    }
+    if rn == 1 && an == 1 {
+        if r[0] == a[0] || a[0] == 88 {   // the same base (case kept), or mpileup's "X"
+            return 0
+        }
+        return T_SNP
+    }
+    if an > 0 && a[0] == 60 {           // "<…>": symbolic
+        if an == 3 && (a[1] == 88 || a[1] == 42) && a[2] == 62 {    // <X>, <*>
+            return 0
+        }
+        if an == 9 && a[1] == 78 && a[2] == 79 && a[3] == 78 && a[4] == 95 && a[5] == 82 && a[6] == 69 && a[7] == 70 && a[8] == 62 {
+            return 0                    // <NON_REF>
+        }
+        return T_OTHER
+    }
+    if an > 0 && (a[0] == 91 || a[0] == 93) {   // "[" or "]": a breakend
+        return T_BND
+    }
+    // skip what REF and ALT share at the start
+    let mut i = 0
+    while i < rn && i < an && same(r[i], a[i]) {
+        i += 1
+    }
+    if i == rn && i == an {
+        return 0
+    }
+    if i == rn {
+        if a[i] == 91 || a[i] == 93 {
+            return T_BND
+        }
+        return T_INDEL
+    }
+    if i == an {
+        return T_INDEL
+    }
+    // and at the end
+    let mut re = rn - 1
+    let mut ae = an - 1
+    while re > i && ae > i && same(r[re], a[ae]) {
+        re -= 1
+        ae -= 1
+    }
+    if ae == i {
+        if re == i {
+            return T_SNP
+        }
+        return if same(r[re], a[ae]) { T_INDEL } else { T_OTHER }
+    }
+    if re == i {
+        // the mirror of the branch above (GIAB HG002, 2026-12-19: 21 records like G -> AAA and
+        // C -> TT, a length change whose boundary bases differ, are "other" to bcftools, not indels)
+        return if same(r[re], a[ae]) { T_INDEL } else { T_OTHER }
+    }
+    if re - i == ae - i {
+        return T_MNP
+    }
+    return T_OTHER
+}
+
+// A record's ALT types (bits) and its ALT count, as one item: kinds + 256 * n_alt.
+// `a` is the ALT column, comma-separated.
+fn classify(r: Bytes, a: Bytes) -> i64 sync {
+    let mut kinds = 0
+    let mut n_alt = 0
+    let mut a0 = 0
+    let mut j = 0
+    let n = a.len()
+    while j <= n {
+        if j == n || a[j] == 44 {       // ","
+            kinds = kinds | alt_type(r, a[a0..<j])
+            n_alt += 1
+            a0 = j + 1
+        }
+        j += 1
+    }
+    return kinds + 256 * n_alt
+}
+
+fn tabs(b: Bytes) -> i64 sync {
+    let mut t = 0
+    for c in b {
+        if c == TAB { t += 1 }
+    }
+    return t
+}
+
+// One item per line: a record's classify(REF, ALT); -1 for a meta line;
+// -1 - tabs for the #CHROM line, whose columns after the ninth are the samples.
+grammar Vcf {
+    @stream entry rule lines -> i64 = L*
+    rule L -> i64 = h:H -> { h } | r:R -> { r }
+    rule H -> i64 = "#CHROM" b:bytes(until("\n")) "\n" -> { -1 - tabs(b) }
+                  | "#" bytes(until("\n")) "\n" -> { -1 }
+    rule R -> i64 = bytes(until("\t")) "\t" bytes(until("\t")) "\t" bytes(until("\t")) "\t"
+                    r:bytes(until("\t")) "\t" a:bytes(until("\t")) bytes(until("\n")) "\n"
+                    -> { classify(r, a) }
+}
+
+fn main() throws {
+    let mut samples = 0
+    let mut records = 0
+    let mut no_alts = 0
+    let mut snps = 0
+    let mut mnps = 0
+    let mut indels = 0
+    let mut others = 0
+    let mut multi = 0
+    let mut multi_snp = 0
+    for v in Vcf::lines(io::Stream::stdin(); positions: winnow_grammar::Positions::Offsets) {
+        if v < -1 {
+            let t = -1 - v
+            samples = if t >= 9 { t - 8 } else { 0 }
+        } else if v >= 0 {
+            let kinds = v % 256
+            let n_alt = v / 256
+            records += 1
+            if kinds == 0 { no_alts += 1 }
+            if (kinds & T_SNP) != 0 { snps += 1 }
+            if (kinds & T_MNP) != 0 { mnps += 1 }
+            if (kinds & T_INDEL) != 0 { indels += 1 }
+            if (kinds & T_OTHER) != 0 { others += 1 }
+            if n_alt > 1 {
+                multi += 1
+                if kinds == T_SNP { multi_snp += 1 }
+            }
+        }
+    }
+    println(f"samples\t{samples}")
+    println(f"records\t{records}")
+    println(f"no-ALTs\t{no_alts}")
+    println(f"SNPs\t{snps}")
+    println(f"MNPs\t{mnps}")
+    println(f"indels\t{indels}")
+    println(f"others\t{others}")
+    println(f"multiallelic sites\t{multi}")
+    println(f"multiallelic SNP sites\t{multi_snp}")
+}

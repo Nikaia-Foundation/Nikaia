@@ -132,7 +132,10 @@ grammar Vcf {
 | the grammar, winnow-grammar `e904654` | 167593219 | 838 | 473 k | 2.36 |
 | the grammar called with `positions: winnow_grammar::Positions::Offsets`, winnow-grammar `43ff9cd` | 134648357 | 673 | 472 k | 2.36 |
 
-`classify` is nikaia-vcf's `alt_type` over the ALTs. The grammar walks the
+`classify` is nikaia-vcf's `alt_type` over the ALTs. The whole program,
+with `classify`, `tabs` and the counting, is [`grammar.nika`](grammar.nika):
+`nikaia run --release grammar.nika < file.vcf` prints the same lines as
+nikaia-vcf. The grammar walks the
 columns in 223 instructions a record where the loop takes about 400, and
 mispredicts a third as often; the rest is the stream's line count for
 error positions (`count_lines`, every byte once: 419 instructions a record
