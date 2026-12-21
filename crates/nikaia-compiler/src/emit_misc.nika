@@ -804,6 +804,7 @@ impl EmitState {
 			let ty = emit_field_type(self.field_contract(world, name, field))
 			fields.push(f"{escaped_name(field)}: {held_literal(value, ty)}")
 		}
+		fields.extend(self.phantom_inits(name))
 		return f"{name} {{ {fields.join(", ")} }}"
 	}
 }

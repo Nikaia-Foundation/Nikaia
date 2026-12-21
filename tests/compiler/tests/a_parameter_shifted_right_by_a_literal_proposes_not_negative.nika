@@ -1,0 +1,21 @@
+// Known defect: A parameter shifted right gets no derived `0 <= x` (#3626)
+// ADR-prover-found-facts-v1 D11 (widened for #3626): a signed parameter read
+// as the dividend of `/` or `%` by a positive literal, or shifted right by
+// one, proposes `0 <= p`; every caller here passes a counter, so the claim
+// is proved at the calls and its row is printed under `derived`.
+fn half(k: i64) -> i64 sync {
+	return k >> 1
+}
+
+fn rest(k: i64) -> i64 sync {
+	return k % 8
+}
+
+fn main() throws {
+	let v = [1, 2, 3, 4, 5]
+	let mut s = 0
+	for a in 0..<v.len() {
+		s = s + half(a) + rest(a)
+	}
+	println(s)
+}

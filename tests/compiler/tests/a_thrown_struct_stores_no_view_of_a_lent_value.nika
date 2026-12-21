@@ -1,0 +1,68 @@
+// A struct thrown as an error stores no view of a lent value: its text is its
+// own, whatever tier the lent value's text has, so `text: n.raw` is refused
+// with a `.clone()` help, as for owned text (#2659).
+struct Node {
+	raw: String,
+	start: i64,
+}
+
+struct Error {
+	message: String,
+	text: String,
+}
+
+impl Error for Error {
+	fn message(ref self) -> String {
+		return self.message.clone()
+	}
+}
+
+fn parsed(input: String) -> Node sync {
+	return Node { raw: input.strip_prefix("!") ?? "", start: 0 }
+}
+
+fn invalid(n: ref Node, core: String) -> Error sync {
+	return Error { message: f"`{n.raw}` does not fit {core}", text: n.raw }
+}
+
+fn checked(input: String) -> i64 sync throws {
+	let n = parsed(input)
+	if n.raw == "x" {
+		throw invalid(n, "bool")
+	}
+	return n.start
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("!x")
+	let r = checked(s) catch {
+		println(error.text)
+		0
+	}
+	println(r)
+	let mut t = String()
+	t.push_str("x")
+	println(checked_owned(t) catch { 0 })
+}
+
+// The same with the lent value's text of its own.
+struct Owned {
+	raw: String,
+}
+
+fn owned(input: String) -> Owned sync {
+	return Owned { raw: input }
+}
+
+fn invalid_owned(n: ref Owned) -> Error sync {
+	return Error { message: "no", text: n.raw }
+}
+
+fn checked_owned(input: String) -> i64 sync throws {
+	let n = owned(input)
+	if n.raw == "x" {
+		throw invalid_owned(n)
+	}
+	return 1
+}

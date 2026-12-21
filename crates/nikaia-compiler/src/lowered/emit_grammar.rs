@@ -45,7 +45,7 @@ pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
 
 pub(crate) fn emit_count_rule() -> String { String::from("__nikaia_count") }
 
-pub(crate) fn emit_here_rule() -> String { String::from("__nikaia_here") }
+pub(crate) fn emit_here_rule() -> String { String::from("NIKAIA_HERE") }
 
 pub(crate) fn emit_same_line_rule() -> String { String::from("__nikaia_same_line") }
 

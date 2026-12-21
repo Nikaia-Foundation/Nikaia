@@ -620,6 +620,10 @@ impl CheckState {
 		let mut spelled = CodeNames::none()
 		for param in signature.params {
 			spelled.params.push(param.0.clone())
+			// **What it keeps, written or inferred** (ADR-views-v5 D2, #2428):
+			// code that keeps its code parameter fits only a type that says
+			// `keep` there.
+			spelled.keeps.push(contract.keeps.contains(param.0))
 			// **A `mut` parameter is lent `mut`** (#1134): the value is a
 			// `fn(mut S)`, which a `fn(S)` is not.
 			if signature.mutable.contains(param.0) {

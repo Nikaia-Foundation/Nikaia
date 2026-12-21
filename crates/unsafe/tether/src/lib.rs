@@ -599,6 +599,17 @@ impl Viewed for String {
     }
 }
 
+/// An optional buffer (ADR-tether-v1 D9/D23, #3598): `None` holds no bytes,
+/// `Some` the buffer's own, so a view cut from it is found as in the buffer.
+impl<B: Viewed> Viewed for Option<B> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Some(buffer) => buffer.bytes(),
+            None => &[],
+        }
+    }
+}
+
 impl Viewed for Box<str> {
     fn bytes(&self) -> &[u8] {
         self.as_bytes()

@@ -2874,7 +2874,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_reference_nullable(local.ty)
 		&& state.leaves_hand_on_lent_names(world, value, -1)
-	local.lent = read_through_a_jump || lent_option
+	// **A sequence a list's `get`, `first` or `last` hands back is lent**
+	// (ADR-views-v5 D5, #2605): the element stays in the list, so a walk of the
+	// name would take it out of it (`NK2702`), as `for v in ws` says.
+	let lent_sequence = (got || got_by_a_match)
+		&& !mutable
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& a_sequence_that_is_used_up(local.ty)
+	local.lent = read_through_a_jump || lent_option || lent_sequence
 	local.empty_list = pending
 	if ty == null && names.len() == 1 && shape.len() == 0 {
 		let texts = check_core_stmt_listed_texts(value)
@@ -5031,6 +5039,16 @@ fn check_core_stmt_for[H: CheckHost](
 			&& parts_copy {
 			state.facts.copied_view_bindings.insert((id_of(iter) as i64, name.clone()))
 		}
+		// **A sequence a lending walk hands is lent** (ADR-views-v5 D5, #2605):
+		// `for (i, v) in ws.iter().enumerate()` hands each element of `ws`
+		// as `for v in ws` does, so a walk of `v` is `NK2702`.
+		let sequence_lent = !mutable
+			&& name != "_"
+			&& a_sequence_that_is_used_up(element)
+			&& (lent_by_a_call
+					|| parts_of_a_lent_item
+					|| walk_lent
+					|| check_core_stmt_a_lending_walk(state, iter))
 		let mut local = CheckLocal::free(name, bound, id)
 		local.written_mut = name_mut
 		if mut_view {
@@ -5038,7 +5056,7 @@ fn check_core_stmt_for[H: CheckHost](
 		}
 		// A viewed option is lent as a match binds one: handed to a `ref
 		// Bytes?` it is opened, `b.as_deref()` (#2902).
-		local.lent = lent && !mut_view && !copied && !a_view || option_lent
+		local.lent = lent && !mut_view && !copied && !a_view || option_lent || sequence_lent
 		if lent_by_the_walk {
 			state.flow.walk_lent_tuples.insert(id)
 		}
