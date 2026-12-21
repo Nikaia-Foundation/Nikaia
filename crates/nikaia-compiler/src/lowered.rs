@@ -3603,7 +3603,10 @@ pub mod emit_core_places {}
 pub mod emit_core_reads {}
 pub mod emit_core_types {}
 pub mod emit_core_wide {}
-pub mod emit_entry {}
+pub mod emit_entry {
+    #[allow(unused_imports)]
+    pub use super::{emit_entry_counts_outside};
+}
 pub mod emit_expr {}
 pub mod emit_exprs {}
 pub mod emit_fold {}
@@ -3658,7 +3661,7 @@ pub mod emit_out {
 pub mod emit_pattern {}
 pub mod emit_program {
     #[allow(unused_imports)]
-    pub use super::{EMIT_PROGRAM_COUNTING_HEAP, EMIT_PROGRAM_RECURSION_LIMIT, EMIT_PROGRAM_GLOB_SHADOWING, EMIT_PROGRAM_KANI_FEATURES};
+    pub use super::{EMIT_PROGRAM_COUNTING_HEAP, EMIT_PROGRAM_PLAIN_HEAP, EMIT_PROGRAM_RECURSION_LIMIT, EMIT_PROGRAM_GLOB_SHADOWING, EMIT_PROGRAM_KANI_FEATURES};
 }
 pub mod emit_reach {
     #[allow(unused_imports)]
@@ -3786,7 +3789,7 @@ pub mod lsp {
 }
 pub mod manifest {
     #[allow(unused_imports)]
-    pub use super::{Switch, known, targets, codegen_units, DependencyShape, dependency, crate_name, ManifestItem, ManifestGit, ManifestDependency, ManifestFile, manifest_empty, ManifestFeature, ManifestRustLibrary, manifest_parse, manifest_described_at, manifest_has_build_section, manifest_foreign_crates};
+    pub use super::{Switch, known, targets, codegen_units, DependencyShape, dependency, crate_name, ManifestItem, ManifestGit, ManifestDependency, ManifestFile, manifest_empty, ManifestFeature, ManifestRustLibrary, manifest_parse, manifest_described_at, manifest_has_build_section, manifest_foreign_crates, manifest_codegen_for};
 }
 pub mod maps {
     #[allow(unused_imports)]
@@ -4160,4 +4163,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "86a051d0e9c6d30f89ccd93e764112505ee724f67f579ced9473e3333aa46721";
+pub const LOWERED_DIGEST: &str = "e42c64d428158232c6e3c1c746b7cf8f37f9236f8cad79ba2d05dffcdbe4098f";

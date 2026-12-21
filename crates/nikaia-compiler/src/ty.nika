@@ -2117,7 +2117,9 @@ pub struct FnContract {
 	/// (ADR-threads-v3 D9, Part III 13.5 `reaches`): `"tasks"` (a task, a
 	/// parallel walk or fold), `"timers"`, `"readiness"` (a socket), in
 	/// that order, each a callee's or its own; every part where it calls
-	/// what nobody can see into. Written only where it holds.
+	/// what nobody can see into. And `"counts"`, a read of
+	/// `std::mem::allocations` or `usage`, which keeps the counting
+	/// allocator on (ADR-327 D9 as amended). Written only where it holds.
 	pub reaches: Vec[String],
 	pub threads: Threads,
 	pub views: Vec[Held],

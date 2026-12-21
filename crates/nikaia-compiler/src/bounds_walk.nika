@@ -2032,25 +2032,35 @@ fn bounding_end_write(
 	let term = bounding_lin(walk, value, facts, context, program, words)
 	if term != null {
 		let v = term ?? 0
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		// By the variables' numbers, in the order of their names (#4297).
+		let mut numbers: collections::BTreeSet[i64] = collections::BTreeSet()
 		for fact in facts.facts {
-			walk.arena.variables(fact, read)
+			for n in walk.arena.variable_ids(fact) {
+				numbers.insert(n)
+			}
 		}
+		let mut read: Vec[i64] = Vec(capacity: numbers.len())
+		for n in numbers {
+			read.push(n)
+		}
+		walk.arena.by_name(read)
 		let zero = walk.arena.int(0)
-		for name in read {
-			let list = name.strip_suffix(".len()") ?? continue
-			if only != null && !(only?.contains(list) ?? false) {
+		for n in read {
+			let name = walk.arena.variable_name(n)
+			let lengthed = name.strip_suffix(".len()") ?? continue
+			if only != null && !(only?.contains(lengthed) ?? false) {
 				continue
 			}
-			if !bounding_end_list(walk, list, key) {
+			if !bounding_end_list(walk, lengthed, key) {
 				continue
 			}
+			let list = lengthed.clone()
 			let low = walk.arena.ge(v, zero)
-			let len = walk.arena.var(name)
+			let len = walk.arena.variable_node(n)
 			let high = walk.arena.lt(v, len)
 			let goal = walk.arena.and([low, high])
 			if bounding_proves(walk, facts, goal, ask) {
-				below.insert(list.clone())
+				below.insert(list)
 			}
 		}
 	} else {
@@ -2689,14 +2699,15 @@ fn bounding_missed(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64) {
 		while !from.is_empty() {
 			let mut next: Vec[String] = []
 			for fact in facts.facts {
-				let mut names: collections::BTreeSet[String] = collections::BTreeSet()
-				walk.arena.variables(fact, names)
-				if names.len() != 2 {
+				// By the numbers, no name copied for a fact that ties none
+				// (#4297).
+				if walk.arena.variable_ids(fact).len() != 2 {
 					continue
 				}
+				let numbers = walk.arena.variable_numbers(fact)
 				let mut touches = false
-				for name in names {
-					if from.contains(name) {
+				for n in numbers {
+					if from.contains(walk.arena.variable_name(n)) {
 						touches = true
 					}
 				}
@@ -2705,7 +2716,8 @@ fn bounding_missed(mut walk: BoundsWalk, facts: ref BoundsFacts, goal: i64) {
 					else => false,
 				}
 				if touches {
-					for name in names {
+					for n in numbers {
+						let name = walk.arena.variable_name(n)
 						if !read.contains(name) && !tied.contains(name) {
 							tied.push(name.clone())
 							if equal || name.contains("#") || name.contains("@") {
@@ -3540,7 +3552,7 @@ fn bounding_open_pop(mut open: Vec[i64]) -> i64 {
 
 /// The numbers of `a` and of `b`, both sorted, in one sorted list without
 /// repeats.
-fn bounding_merged_ids(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64] {
+fn bounding_merged_ids(a: ref Vec[i64], b: ref Array[i64]) -> Vec[i64] {
 	let mut out: Vec[i64] = []
 	let mut i = 0
 	let mut j = 0
@@ -3681,7 +3693,7 @@ fn bounding_linked(walk: ref BoundsWalk, asked: i64, mut all: Vec[i64]) {
 /// **Whether `v` is an element whose read the goal makes**: a name tied to
 /// its read `xs[][j]` (`element_links`) whose list and index the goal's
 /// names `goal_names` hold.
-fn bounding_element_asked(walk: ref BoundsWalk, v: i64, goal_names: ref Vec[i64]) -> bool {
+fn bounding_element_asked(walk: ref BoundsWalk, v: i64, goal_names: ref Array[i64]) -> bool {
 	let (_, link) = walk.element_links.get(v) ?? return false
 	return walk.arena.variable_ids(link).iter().all(fn(w) { w == v || goal_names.contains(w) })
 }
@@ -4513,30 +4525,34 @@ fn bounding_relatives(
 	if walk.typed.is_empty() {
 		return out
 	}
-	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(t, own)
-	let mut tried: collections::BTreeSet[String] = collections::BTreeSet()
+	// By the variables' numbers, in the order of their names (#4297).
+	let own = walk.arena.variable_numbers(t)
+	let mut tried: collections::BTreeSet[i64] = collections::BTreeSet()
 	for near in [true, false] {
 		let mut at = facts.facts.len()
 		while at > 0 && tried.len() < most_relatives() {
 			at -= 1
-			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-			walk.arena.variables(facts.facts[at], read)
-			let shares = read.iter().any(fn(name) { own.contains(name) })
+			let read = walk.arena.variable_numbers(facts.facts[at])
+			let mut shares = false
+			for n in read {
+				if own.contains(n) {
+					shares = true
+				}
+			}
 			if shares != near {
 				continue
 			}
-			for y in read {
-				if own.contains(y) || tried.contains(y) || tried.len() >= most_relatives() {
+			for n in read {
+				if own.contains(n) || tried.contains(n) || tried.len() >= most_relatives() {
 					continue
 				}
-				let ty = walk.typed.get(y) ?? continue
+				let ty = walk.typed.get(walk.arena.variable_name(n)) ?? continue
 				let held = Range::held_by_type(ty) ?? continue
 				if !bounds.holds(held) {
 					continue
 				}
-				tried.insert(y.clone())
-				let v = walk.arena.var(y)
+				tried.insert(n)
+				let v = walk.arena.variable_node(n)
 				if side < 0 {
 					out.push(walk.arena.ge(t, v))
 				} else {
@@ -4552,18 +4568,16 @@ fn bounding_relatives(
 /// each name of a whole-number type the solver can state, a field `u32`
 /// as a parameter's; `null` where `t` reads none.
 fn bounding_typed_goal(mut walk: BoundsWalk, t: i64, goal: i64) -> i64? {
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(t, read)
 	let mut parts: Vec[i64] = []
-	for y in read {
-		let ty = walk.typed.get(y) ?? continue
+	for n in walk.arena.variable_numbers(t) {
+		let ty = walk.typed.get(walk.arena.variable_name(n)) ?? continue
 		let held = Range::held_by_type(ty) ?? continue
 		let lo = held.lo ?? continue
 		let hi = held.hi ?? continue
 		if lo < 0 - solvable() || hi > solvable() {
 			continue
 		}
-		let v = walk.arena.var(y)
+		let v = walk.arena.variable_node(n)
 		let low = walk.arena.int(lo)
 		let high = walk.arena.int(hi)
 		parts.push(walk.arena.lt(v, low))
@@ -4769,31 +4783,29 @@ fn bounding_push(walk: ref BoundsWalk, mut facts: BoundsFacts, fact: i64) {
 		},
 		else => {},
 	}
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(fact, read)
-	for name in read {
-		if walk.pinned.contains(path_root(name)) {
+	// By the variables' numbers, in the order of their names: no name is
+	// copied (#4297).
+	for n in walk.arena.variable_ids(fact) {
+		if walk.pinned.contains(path_root(walk.arena.variable_name(n))) {
 			return
 		}
 	}
 	// **A number of its own the statement named comes with what it is**
 	// (#1631), held as facts so that they go when what they read changes.
 	// What one reads may be another's (`l >> 1 >> 1`): each name once.
-	let mut pending: Vec[String] = read.iter().cloned().collect()
-	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut pending = walk.arena.variable_numbers(fact)
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
 	while !pending.is_empty() {
-		let name = pending.pop() ?? break
-		if !seen.insert(name.clone()) {
+		let n = pending.pop() ?? break
+		if !seen.insert(n) {
 			continue
 		}
-		let defined = walk.defining.get(name) ?? continue
+		let defined = walk.defining.get(walk.arena.variable_name(n)) ?? continue
 		for part in defined {
 			if part != fact && !facts.facts.contains(part) {
 				bounding_hold(walk.arena, facts, part, walk.rule_given)
-				let mut more: collections::BTreeSet[String] = collections::BTreeSet()
-				walk.arena.variables(part, more)
-				for other in more {
-					pending.push(other.clone())
+				for other in walk.arena.variable_numbers(part) {
+					pending.push(other)
 				}
 			}
 		}
@@ -4906,9 +4918,8 @@ fn bounding_rename_axioms(
 			if !bounding_reads_other(walk, fact, key) {
 				continue
 			}
-			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-			walk.arena.variables(fact, read)
-			for v in read {
+			for n in walk.arena.variable_ids(fact) {
+				let v = walk.arena.variable_name(n)
 				let near = path_within(v, name) || bounding_in_elements(v, name)
 				if v != key && (v == name || (!exact && near)) {
 					picked.insert(v.clone())
@@ -4954,10 +4965,9 @@ fn bounding_rename_axioms(
 
 /// Whether `term` reads a name besides `own`.
 fn bounding_reads_other(walk: ref BoundsWalk, term: i64, own: ref String) -> bool {
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(term, read)
-	for v in read {
-		if v != own {
+	// By the numbers the term reads: no set of its names is made (#4297).
+	for n in walk.arena.variable_ids(term) {
+		if walk.arena.variable_name(n) != own {
 			return true
 		}
 	}
@@ -5253,13 +5263,14 @@ fn bounding_forget_written(
 	let mut apart: collections::BTreeMap[i64, i64] = collections::BTreeMap()
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-		walk.arena.variables(fact, read)
 		let mut touched = false
-		for v in read {
-			if touched || !bounding_element_hit(v, place, true) {
+		// By the variables' numbers, in the order of their names: a name
+		// is copied only where the write may reach it (#4297).
+		for n in walk.arena.variable_numbers(fact) {
+			if touched || !bounding_element_hit(walk.arena.variable_name(n), place, true) {
 				continue
 			}
+			let v = walk.arena.variable_name(n).clone()
 			if v == version {
 				let mut indexes: Vec[i64] = []
 				bounding_reads_of(walk.arena, fact, version, indexes)
@@ -5423,11 +5434,9 @@ fn bounding_forget_element(
 ) {
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-		walk.arena.variables(fact, read)
 		let mut touched = false
-		for v in read {
-			if bounding_element_hit(v, place, keep_own) {
+		for n in walk.arena.variable_ids(fact) {
+			if bounding_element_hit(walk.arena.variable_name(n), place, keep_own) {
 				touched = true
 			}
 		}
@@ -5480,11 +5489,9 @@ fn bounding_element_hit(v: ref String, place: ref String, keep_own: bool) -> boo
 fn bounding_forget_elements_at(walk: ref BoundsWalk, mut facts: BoundsFacts, name: ref String) {
 	let mut kept: Vec[i64] = []
 	for fact in facts.facts {
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-		walk.arena.variables(fact, read)
 		let mut touched = false
-		for v in read {
-			if v.contains(f"[{name}]") {
+		for n in walk.arena.variable_ids(fact) {
+			if walk.arena.variable_name(n).contains(f"[{name}]") {
 				touched = true
 			}
 		}
@@ -7855,9 +7862,8 @@ fn bounding_combined(mut walk: BoundsWalk, op: ref BinaryOp, l: i64, r: i64) -> 
 /// Whether `term` reads a number of its own a `/`, `>>`, `^` or `&` made
 /// (`bounding_defined`, #1631, #3105).
 fn bounding_reads_own(walk: ref BoundsWalk, term: i64) -> bool {
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(term, read)
-	for name in read {
+	for n in walk.arena.variable_ids(term) {
+		let name = walk.arena.variable_name(n)
 		if name.starts_with("quotient#")
 			|| name.starts_with("shifted#")
 			|| name.starts_with("half#")
@@ -7871,10 +7877,8 @@ fn bounding_reads_own(walk: ref BoundsWalk, term: i64) -> bool {
 /// Whether `term` reads an element of a list (`chars[i]`), which a change
 /// of the list or of the index forgets (#3155).
 fn bounding_reads_element(walk: ref BoundsWalk, term: i64) -> bool {
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(term, read)
-	for name in read {
-		if name.contains("[") {
+	for n in walk.arena.variable_ids(term) {
+		if walk.arena.variable_name(n).contains("[") {
 			return true
 		}
 	}
@@ -15048,9 +15052,8 @@ fn bounding_unchanged(walk: ref BoundsWalk, t: i64, changed: ref BoundsChanged) 
 			return false
 		}
 	}
-	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-	walk.arena.variables(t, read)
-	for v in read {
+	for n in walk.arena.variable_ids(t) {
+		let v = walk.arena.variable_name(n)
 		for place in changed.elements {
 			if bounding_element_hit(v, place, false) {
 				return false
@@ -15220,10 +15223,8 @@ fn bounding_assign(
 		// { left }` and `left == 2 * i + 1` keeps those over `i#k`, so `i`
 		// is still known at least zero; forgotten, `child` was unbounded.
 		let mut given = value_lin ?? 0
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-		walk.arena.variables(given, read)
 		let mut old: i64? = null
-		if walk.arena.mentions(given, name) || !read.is_empty() {
+		if walk.arena.mentions(given, name) || walk.arena.variable_ids(given).len() != 0 {
 			let was = bounding_rename(walk, facts, name)
 			let mut renamed: collections::BTreeMap[String, i64] = collections::BTreeMap()
 			renamed.insert(name.clone(), was)
@@ -15650,12 +15651,12 @@ fn bounding_flag_names(
 	mut flags: collections::BTreeSet[String],
 ) {
 	for fact in branch.facts {
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-		walk.arena.variables(fact, read)
+		let read = walk.arena.variable_ids(fact)
 		if read.len() != 1 {
 			continue
 		}
-		for name in read {
+		for n in read {
+			let name = walk.arena.variable_name(n)
 			let list = name.strip_suffix(".len()") ?? name
 			if !list.contains(".")
 				&& !list.contains("#")
@@ -16435,13 +16436,11 @@ fn bounding_join_candidates(
 	}
 	let mut settled: Vec[i64] = []
 	for fact in out {
-		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
-		walk.arena.variables(fact, read)
 		let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
-		for v in read {
-			if pinned.contains_key(v) {
-				given.insert(v.clone(), walk.arena.int(pinned[v] ?? 0))
-			}
+		for n in walk.arena.variable_numbers(fact) {
+			let value = pinned.get(walk.arena.variable_name(n)) ?? continue
+			let v = walk.arena.variable_name(n).clone()
+			given.insert(v, walk.arena.int(value))
 		}
 		if given.is_empty() {
 			continue
