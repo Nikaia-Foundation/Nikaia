@@ -3,19 +3,24 @@
 // (ADR-collections-v4 D23).
 
 fn main() throws {
-	let names: Vec[String?] = ["a", null, "c"]
-	let head: String? = names.first()
-	let tail: String? = names.last()
+	let words: Vec[String?] = ["a"]
+	let head: String? = words.first()
+	let tail: String? = words.last() ?? null
 	println(f"{head ?? "none"} {tail ?? "none"}")
-	let holes: Vec[String?] = [null]
-	let hole: String? = holes.first()
-	println(hole ?? "none")
+	let names: Vec[String?] = ["a", null, "c"]
+	let first: String? = names.first()?.clone()
+	let held = names.last()
+	println(f"{first ?? "none"} {held ?? "none"}")
+	let holes: Vec[String?] = ["b", null]
+	println(holes.last() ?? "hole")
 	let empty: Vec[String?] = []
 	println(empty.last() ?? "empty")
 	let numbers: Vec[i64?] = [null, 7]
 	let n: i64? = numbers.last()
 	let m: i64? = numbers.first()
 	println(f"{n ?? 0} {m ?? -1}")
-	let fallback: String? = names.first() ?? null
-	println(fallback ?? "none")
+	match names.first() {
+		null => println("null"),
+		one => println(one),
+	}
 }

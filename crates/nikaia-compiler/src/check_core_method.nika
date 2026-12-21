@@ -793,6 +793,18 @@ fn check_core_method_summed(name: String, on: ref Ty, value: ref Ty) -> String {
 	}
 }
 
+/// The `T` of a `T??`, where a list's end hands one back (#4539); `null`
+/// for any other result.
+fn check_core_method_held_by_a_flat_end(value: ref Ty) -> Ty? {
+	return match value {
+		Ty::Nullable(inner) => match inner {
+			Ty::Nullable(held) => held.clone(),
+			else => null,
+		},
+		else => null,
+	}
+}
+
 /// Whether `on` is a list of views of text: `Vec[ref String]`, `&[&str]`
 /// below.
 fn check_core_method_views_of_text(on: ref Ty) -> bool {
@@ -1478,7 +1490,24 @@ fn check_core_method_called[H: CheckHost](
 		let lent_walk = state.flow.lent_walks.contains(id_of(receiver) as i64)
 		walked = check_core_method_cloned(state, expr, on, walked, lent_walk)
 	}
-	if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
+	// **A list's end over `T?` elements is one `T?`** (Part I 3.5, #4539):
+	// `check_core_expr_flat_get` flattens it, and an element that copies is
+	// copied out of the flat view, as a `get`'s is (`flat(…).copied()`).
+	let an_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
+	let held: Ty? = if an_end {
+		check_core_method_held_by_a_flat_end(value)
+	} else {
+		null
+	}
+	if held != null {
+		let element: Ty = held ?? Ty::Unknown
+		if a_copy_by_value(element)
+			|| state.a_word_by_its_kind(world, element)
+			|| state.a_tuple_of_copies(world, element)
+			|| (element.is_a_view() && is_text_type(element)) {
+			let added = state.facts.copied_reads.insert(id_of(expr) as i64)
+		}
+	} else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
 		match value {
 			Ty::Nullable(inner) => {
 				// **So is an element that is a view of text** (#1189): a

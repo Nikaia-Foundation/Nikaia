@@ -296,9 +296,13 @@ pub(crate) fn check_core_expr_inside(ty: &Ty) -> Ty {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_flat_get(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, ty: Ty) -> Ty {
     match expr {
-        Expr::MethodCall { method, args, .. } => {
-            let method = *method;
-            if world.words.resolve(method) == "get" && args.len() == 1 && check_core_expr_doubly(&ty) {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let name = world.words.resolve(method);
+            let a_get = name == "get" && args.len() == 1;
+            let key: String = nikaia_std::block::Text::from(nikaia_std::index::or(state.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string());
+            let an_end = (key == "Vec::first" || key == "Vec::last") && args.is_empty();
+            if (a_get || an_end) && check_core_expr_doubly(&ty) {
                 state.facts.flat_reads.insert(id_of(expr) as i64);
                 return check_core_expr_inside(&ty);
             }

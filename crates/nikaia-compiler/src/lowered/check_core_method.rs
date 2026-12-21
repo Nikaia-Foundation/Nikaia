@@ -494,6 +494,16 @@ pub(crate) fn check_core_method_summed(name: &str, on: &Ty, value: &Ty) -> Strin
     }
 }
 
+pub(crate) fn check_core_method_held_by_a_flat_end(value: &Ty) -> Option<Ty> {
+    match value {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); Some(held.clone()) },
+            _ => None,
+        } },
+        _ => None,
+    }
+}
+
 pub(crate) fn check_core_method_views_of_text(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
@@ -878,7 +888,12 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         let lent_walk = state.flow.lent_walks.contains(&(id_of(receiver) as i64));
         walked = check_core_method_cloned(state, expr, &on, walked, lent_walk);
     }
-    if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
+    let an_end = (key == "Vec::first" || key == "Vec::last") && args.is_empty();
+    let held: Option<Ty> = if an_end { check_core_method_held_by_a_flat_end(&value) } else { None };
+    if held.is_some() {
+        let element: Ty = nikaia_std::index::or(held, || Ty::Unknown);
+        if a_copy_by_value(&element) || state.a_word_by_its_kind(world, &element) || state.a_tuple_of_copies(world, &element) || element.is_a_view() && is_text_type(&element) { let added = state.facts.copied_reads.insert(id_of(expr) as i64); }
+    } else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
