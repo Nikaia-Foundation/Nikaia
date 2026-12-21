@@ -1393,7 +1393,27 @@ fn check_core_method_called[H: CheckHost](
 					parallel: parallel,
 					shape: shape.clone(),
 				}
-			}
+			} else if a_run != null
+				&& name == "iter"
+				&& args.len() == 0
+				&& item.is_unknown()
+				&& a_copy_by_value(a_run ?? Ty::Unknown) {
+					// **A run's `iter` lends its numbers as a list's does**
+					// (ADR-231 D1, ADR-views-v5 D11, #4256): `Array::iter`'s
+					// `T` is bound by nothing on a `ref Array[i64]` parameter
+					// or result, which is Rust's `&[i64]`, whose walk hands
+					// `&i64` out. The walk is of the run's numbers, read out.
+					walked = Ty::Seq {
+						item: a_run ?? Ty::Unknown,
+						is_sync: is_sync,
+						pauses: pauses,
+						fails: fails.clone(),
+						resumes: resumes.clone(),
+						parallel: parallel,
+						shape: shape,
+					}
+					state.facts.copied_walks.insert(id_of(expr) as i64)
+				}
 		},
 		else => {},
 	}

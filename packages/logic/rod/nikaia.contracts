@@ -40,19 +40,18 @@ signature = "(ref self, alternatives: ref Vec[Vec[logic::LgItem]]) -> Vec[logic:
 
 [fn."logic::LgIndexed::items"]
 sync = "inferred"
+keeps = ["formula"]
 panics = true
 places = true
 touches = []
-views = ["formula: borrowed"]
-signature = "(ref mut self, formula: ref logic::LgFormula) -> Vec[logic::LgItem]"
+signature = "(ref mut self, keep formula: logic::LgFormula) -> Vec[logic::LgItem]"
 
 [fn."logic::LgIndexed::items_of_or"]
 sync = "inferred"
 panics = true
 places = true
 touches = []
-views = ["parts: borrowed"]
-signature = "(ref mut self, parts: ref Vec[logic::LgFormula]) -> Vec[logic::LgItem]"
+signature = "(ref mut self, mut parts: Vec[logic::LgFormula]) -> Vec[logic::LgItem]"
 
 [fn."logic::LgIndexed::strongest"]
 sync = "inferred"
@@ -3124,6 +3123,13 @@ panics = true
 touches = []
 signature = "(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut visits: i64) -> bool"
 
+[fn."logic::TermArena::by_name"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, mut numbers: Vec[i64])"
+
 [fn."logic::TermArena::constant"]
 pub = true
 sync = true
@@ -3143,6 +3149,12 @@ sync = true
 panics = false
 touches = []
 signature = "(ref self, id: i64) -> bool"
+
+[fn."logic::TermArena::counted_len"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
 
 [fn."logic::TermArena::empty"]
 pub = true
@@ -3273,7 +3285,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["parts: borrowed"]
-signature = "(ref self, parts: ref Vec[i64]) -> Vec[i64]"
+signature = "(ref mut self, parts: ref Vec[i64])"
 
 [fn."logic::TermArena::parts_size"]
 sync = "inferred"
@@ -3321,7 +3333,13 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["node: borrowed"]
-signature = "(ref mut self, node: ref logic::SolverTerm, at: i64) -> Vec[i64]"
+signature = "(ref mut self, node: ref logic::SolverTerm, at: i64)"
+
+[fn."logic::TermArena::read_merged"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, a: i64, b: i64)"
 
 [fn."logic::TermArena::size"]
 pub = true
@@ -3397,7 +3415,7 @@ sync = true
 panics = true
 touches = []
 views = ["<result>: borrowed"]
-signature = "(ref self, id: i64) -> Vec[i64] from self"
+signature = "(ref self, id: i64) -> Array[i64] from self"
 
 [fn."logic::TermArena::variable_name"]
 pub = true
@@ -3406,6 +3424,20 @@ panics = true
 touches = []
 views = ["<result>: borrowed"]
 signature = "(ref self, n: i64) -> String from self"
+
+[fn."logic::TermArena::variable_node"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, n: i64) -> i64"
+
+[fn."logic::TermArena::variable_numbers"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> Vec[i64]"
 
 [fn."logic::TermArena::variables"]
 pub = true
@@ -3622,7 +3654,7 @@ sync = "inferred"
 panics = true
 touches = []
 views = ["from: borrowed"]
-signature = "(mut normal: logic::LgNormal, from: ref logic::TermArena, id: i64, mut renamed: collections::BTreeMap[String, String], turn: bool) -> i64"
+signature = "(mut normal: logic::LgNormal, from: ref logic::TermArena, id: i64, mut renamed: logic::LgRenamed, turn: bool) -> i64"
 
 [fn."logic::lg_count_ranks"]
 sync = "inferred"
@@ -4119,10 +4151,11 @@ signature = "(mut stop: Vec[logic::LgClosed], keep why: logic::LgUnknown) -> Vec
 
 [fn."logic::lg_sub"]
 sync = "inferred"
+keeps = ["a"]
 panics = false
 touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref logic::LgLin, b: ref logic::LgLin) -> logic::LgLin?"
+views = ["b: borrowed"]
+signature = "(keep a: logic::LgLin, b: ref logic::LgLin) -> logic::LgLin?"
 
 [fn."logic::lg_symbol"]
 sync = "inferred"
@@ -4240,20 +4273,6 @@ panics = true
 touches = []
 views = ["op: borrowed", "arena: borrowed", "parts: borrowed"]
 signature = "(op: ref String, arena: ref logic::TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut out: String)"
-
-[fn."logic::lg_written"]
-sync = "inferred"
-panics = true
-touches = []
-views = ["arena: borrowed"]
-signature = "(arena: ref logic::TermArena, id: i64, shape: bool, turn: bool) -> String"
-
-[fn."logic::merged_ids"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64]"
 
 [fn."logic::moved_by"]
 sync = "inferred"
@@ -8722,10 +8741,11 @@ equates = true
 hashes = true
 
 [type."logic::LgOrdered"]
-fields = ["shape: String", "named: String", "fact: i64"]
+fields = ["shape_at: i64", "named_at: i64", "end: i64", "fact: i64"]
 compares = true
 equates = true
 hashes = true
+copies = true
 
 [type."logic::LgParsed"]
 fields = ["certificate: logic::LgCertificate", "rest: String"]
@@ -8793,6 +8813,12 @@ compares = true
 equates = true
 hashes = true
 copies = true
+
+[type."logic::LgRenamed"]
+fields = ["numbered: collections::BTreeMap[i64, i64]", "named: collections::BTreeMap[String, i64]"]
+compares = true
+equates = true
+hashes = true
 
 [type."logic::LgReplayed"]
 fields = ["lin: logic::LgLin?", "rejected: logic::LgRejected?"]
@@ -9781,7 +9807,7 @@ hashes = true
 
 [type."logic::TermArena"]
 pub = true
-fields = ["pub nodes: Vec[logic::SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "var_names: Vec[String]", "reads: Vec[Vec[i64]]"]
+fields = ["pub nodes: Vec[logic::SolverTerm]", "var_ids: collections::BTreeMap[String, i64]", "var_nodes: Vec[i64]", "read_ids: Vec[i64]", "read_at: Vec[i64]"]
 compares = true
 equates = true
 hashes = true
