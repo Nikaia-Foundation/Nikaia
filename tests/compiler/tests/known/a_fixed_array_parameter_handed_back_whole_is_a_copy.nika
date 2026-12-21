@@ -1,0 +1,45 @@
+// Known defect: A function that returns its fixed-array parameter whole lowers the result as a view (#3767)
+//
+// An array of copied elements copies (ADR-152 D2), so a result that hands
+// back such a parameter on every way out is a copy of its own, not a view of
+// the caller's array (ADR-views-v5 D12 makes a view only of what can be one):
+// changing the copy leaves the argument as it was, at every size.
+
+fn back(t: Array[u8, 8]) -> Array[u8, 8] {
+	return t
+}
+
+fn either(t: Array[u8, 2], u: Array[u8, 2], first: bool) -> Array[u8, 2] {
+	if first {
+		return t
+	}
+	return u
+}
+
+fn wide(t: Array[i64, 40]) -> Array[i64, 40] {
+	return t
+}
+
+fn grid(t: Array[Array[u8, 2], 2]) -> Array[Array[u8, 2], 2] {
+	return t
+}
+
+fn main() throws {
+	let t: Array[u8, 8] = [1; 8]
+	let mut x = back(t)
+	x[0] = 5
+	println(x[0] + t[0])
+	let a: Array[u8, 2] = [1; 2]
+	let b: Array[u8, 2] = [2; 2]
+	let mut y = either(a, b, false)
+	y[1] = 7
+	println(y[1] + b[1])
+	let w: Array[i64, 40] = [3; 40]
+	let mut z = wide(w)
+	z[39] = 10
+	println(z[39] + w[39])
+	let g: Array[Array[u8, 2], 2] = [[4; 2]; 2]
+	let mut h = grid(g)
+	h[0][0] = 9
+	println(h[0][0] + g[0][0])
+}
