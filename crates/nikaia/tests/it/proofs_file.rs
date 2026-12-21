@@ -22,9 +22,17 @@ const SOURCE: &str = "fn half(n: i64) -> i64 {\n\
      \x20   return sum\n\
      }\n\
      \n\
+     fn even(x0: i64, x1: i64, x2: i64, x3: i64, x4: i64, x5: i64, x6: i64, x7: i64, x8: i64, x9: i64, x10: i64, x11: i64) -> i64 sync {\n\
+     \x20   if (x0 == 1 || x0 == -1) && (x1 == 1 || x1 == -1) && (x2 == 1 || x2 == -1) && (x3 == 1 || x3 == -1) && (x4 == 1 || x4 == -1) && (x5 == 1 || x5 == -1) && (x6 == 1 || x6 == -1) && (x7 == 1 || x7 == -1) && (x8 == 1 || x8 == -1) && (x9 == 1 || x9 == -1) && (x10 == 1 || x10 == -1) && (x11 == 1 || x11 == -1) {\n\
+     \x20       assert(x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 != 1)\n\
+     \x20       return 1\n\
+     \x20   }\n\
+     \x20   return 0\n\
+     }\n\
+     \n\
      fn main() throws {\n\
      \x20   let xs = [1, 2, 3]\n\
-     \x20   println(f\"{half(4)} {total(xs)}\")\n\
+     \x20   println(f\"{half(4)} {total(xs)} {even(1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1)}\")\n\
      }\n";
 
 /// A probe with no loop, for the tests that take an entry out of the file
@@ -70,8 +78,11 @@ fn a_build_records_the_provers_answers_and_a_second_one_keeps_them() {
     );
     let written = std::fs::read_to_string(dir.join("nikaia.proofs")).expect("the file is written");
     let entries: Vec<&str> = written.lines().filter(|l| !l.starts_with("# ")).collect();
-    // The index `xs[i]` in a loop over `xs.len()` is proved, and the
-    // `assert`'s question at `half(4)` is one of the others.
+    // The bounds walk proves `xs[i]` in a loop over `xs.len()` and the
+    // cheap tier what Fourier-Motzkin decides, and neither is written to
+    // the book (ADR-prover-graph-v1 D6, #4428); `even`'s parity argument
+    // (twelve numbers, each 1 or -1, never sum to 1) is the solver's, and
+    // its answers are written proved.
     assert!(entries.iter().any(|l| l.contains(" proved ")), "{written}");
     for line in &entries {
         let words: Vec<&str> = line.split(' ').collect();
