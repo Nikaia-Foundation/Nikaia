@@ -9028,7 +9028,7 @@ fn bounding_nullable_call(
 fn bounding_held_only(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
-	name: ref String,
+	name: String,
 	before: ref Vec[i64],
 ) {
 	let flag_name = f"{name}.null#"

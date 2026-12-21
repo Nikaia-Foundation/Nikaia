@@ -3689,7 +3689,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
             let at = *at;
             plan.puts.insert(at.clone(), keep.clone());
             if !a_viewed_buffer(ty) { plan.opaque_puts.insert(at.clone()); }
-            if ty.ends_with('?') { plan.optional_puts.insert(at.clone()); }
+            if ty.ends_with('?') { plan.optional_puts.insert(at); }
         },
         Source::Call { at, callee, .. } => {
             let at = *at;
