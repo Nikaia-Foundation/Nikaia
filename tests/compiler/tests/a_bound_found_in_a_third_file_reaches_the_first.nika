@@ -1,0 +1,43 @@
+/// One worklist over the package's found returns (ADR-prover-graph-v1 D3,
+/// #4043): `a.nika` indexes with what `middle` in `b.nika` returns, which
+/// is what `digit` in `c.nika` returns, `0 <= v < 4`. `b`'s found return
+/// narrows only once `c`'s is known; it then wakes `a`, whose index is
+/// proved, as it is when the three functions share one file.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(files: Vec[(String, String)]) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"third\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	return tmp
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let three = package([
+		("a.nika", "pub fn pick(xs: Array[i64, 4], v: i64) -> i64 {\n\tlet i = middle(v)\n\treturn xs[i]\n}\n"),
+		("b.nika", "pub fn middle(v: i64) -> i64 {\n\tlet k = digit(v)\n\treturn k\n}\n"),
+		("c.nika", "pub fn digit(v: i64) -> i64 {\n\tif v >= 0 && v < 4 {\n\t\treturn v\n\t}\n\treturn 0\n}\n"),
+		("main.nika", "fn main() throws {\n\tprintln(pick([1, 2, 3, 4], 2))\n}\n"),
+	])
+	let out = process::run(nikaia, ["check", "--bounds", "src/main.nika"]; dir: three.path().to_text())
+	println(f"three files: exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("xs[i]") {
+			println(line)
+		}
+	}
+}

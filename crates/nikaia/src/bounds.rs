@@ -164,7 +164,7 @@ pub fn proven_for_lowering(
         None => {
             let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
             if let Some(key) = key.as_deref() {
-                let text = walk_text(&out, &crate::proofs::recorded());
+                let text = walk_text(&out, &walk_recorded());
                 crate::sysroot::kept_put(&walks_root(), key, &text);
             }
             out
@@ -266,8 +266,9 @@ fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
 /// where this run may take a kept walk ([`walks_read`]). Where the build
 /// writes the book after (`book_written`), only if the book still holds
 /// every answer the walk asked and none of the questions it left open
-/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931): those it asked
-/// are then marked asked, so the book written is the same. Else the walk is
+/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), and this
+/// walker's `x.y` asked them (`bounds_walk_record_ours`, #4401): those it
+/// asked are then marked asked, so the book written is the same. Else the walk is
 /// taken as kept: its answers were checked when it was walked, and the walk
 /// is trusted by its version (D19), whatever the book holds now; `nikaia
 /// test` walks with the test functions' checker facts, so it asks what the
@@ -278,7 +279,15 @@ fn kept_text(key: &str, book_written: bool) -> Option<String> {
     }
     let text = crate::sysroot::kept_get(&walks_root(), key)?;
     let (facts, recorded) = text.split_once("\nrecorded\n")?;
-    (crate::proofs::keep_recorded(recorded) || !book_written).then(|| format!("{facts}\n"))
+    let ours = nikaia_compiler::bounds_proven::bounds_walk_record_ours(recorded);
+    (ours.is_some_and(|recorded| crate::proofs::keep_recorded(&recorded)) || !book_written)
+        .then(|| format!("{facts}\n"))
+}
+
+/// What the book was asked so far, marked with this walker
+/// (`bounds_walk_recorded`): a kept walk's record.
+fn walk_recorded() -> String {
+    nikaia_compiler::bounds_proven::bounds_walk_recorded(&crate::proofs::recorded())
 }
 
 /// A word of a kept walk: `\`, a space and a line break escaped.
@@ -552,11 +561,7 @@ pub fn found(
     }
     let out = found_walked(parsed, beside, facts, ledgers);
     if let Some(key) = key.as_deref() {
-        let text = format!(
-            "{}recorded\n{}",
-            bounds_found_text(&out),
-            crate::proofs::recorded()
-        );
+        let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
         crate::sysroot::kept_put(&walks_root(), key, &text);
     }
     out
@@ -580,6 +585,7 @@ fn found_walked(
             .collect::<Vec<_>>(),
         &across.foreign.iter().collect::<Vec<_>>(),
         &across.taken,
+        &across.returns,
         facts,
         ledgers,
         &crate::proofs::rules_here(),

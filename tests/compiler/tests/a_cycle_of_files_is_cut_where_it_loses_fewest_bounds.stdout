@@ -3,10 +3,12 @@
 9  xs[at]                               proved
 derived  ta: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
 --- src/b.nika
-9  xs[at]  checked: a parameter no precondition bounds, of a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+9  xs[at]  proved
+derived  tb: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
 --- src/beside.nika
 2  xs[at]  proved
 derived  pick: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
 --- src/c.nika
-9  xs[at]  checked: a parameter no precondition bounds, of a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+9  xs[at]  proved
+derived  tc: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
 4 1 3

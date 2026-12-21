@@ -1,0 +1,6 @@
+exit 0
+--- src/main.nika
+--- src/a.nika
+     3  xs[i]  proved
+--- src/b.nika
+     2  ys[j]  proved

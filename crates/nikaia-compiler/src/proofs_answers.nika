@@ -894,6 +894,21 @@ fn proofs_ask_normal(
 			}
 		}
 	}
+	{
+		// The cheap tier first (ADR-prover-graph-v1 D6 as amended, #4428),
+		// in the walk with the book alone and in the searching one alike:
+		// what it decides is decided again on every walk, so it is no miss,
+		// is not searched, writes no entry and is not in the walk's trace;
+		// only what it leaves is looked up in the trace or searched.
+		let cheap = proofs_cheap(t, normal, key)
+		if cheap != null {
+			if walk {
+				t.trail.remove(written)
+			}
+			logic::sv_count("book.cheap")
+			return cheap ?? ProofsAsked::Unknown
+		}
+	}
 	if recorded == null {
 		// Asked again unsearched, it is not normalised again (#3096).
 		if t.unrecorded.len() >= PROOFS_UNRECORDED {
@@ -931,6 +946,33 @@ fn proofs_ask_normal(
 			book.dropped.insert(key.clone())
 		}
 	}
+	return found.asked
+}
+
+/// **The cheap tier's answer to a question the book holds no entry for**,
+/// asked before any search (ADR-prover-graph-v1 D6): Fourier-Motzkin and the
+/// fast paths run whether a book is open or not, only the engine's search is
+/// gated by the book. Its decision is kept on this thread, not written into
+/// the book, which a walk reads only; none where it does not decide. It is
+/// kept apart from what a search found (`cheap ` before the key), so the
+/// answer depends on the question alone (D7), never on what this thread
+/// searched before.
+fn proofs_cheap(
+	mut t: ProofsThread,
+	normal: ref logic::LgNormal,
+	key: String,
+) -> ProofsAsked? {
+	let apart = f"cheap {key}"
+	let again = proofs_answered(t, normal, apart)
+	if again != null {
+		return again
+	}
+	let found = proofs_solved(normal, true)
+	match found.asked {
+		ProofsAsked::Unknown => return null
+		else => {}
+	}
+	proofs_remember(t, apart, found.asked, found.entry)
 	return found.asked
 }
 
@@ -1288,7 +1330,20 @@ fn proofs_entry_text(entry: ref ProofsEntry) -> (String, String) {
 /// from the empty clause (ADR-270 D19 as amended, #2939) and checked through
 /// its text, as a later build reads it.
 fn proofs_solve(normal: ref logic::LgNormal) -> ProofsSearch {
-	let answer = match logic::sv_ask(normal.arena, normal.facts, normal.goal, logic::lg_budget()) {
+	return proofs_solved(normal, false)
+}
+
+/// [`proofs_solve`] of the cheap tier alone (ADR-prover-graph-v1 D6,
+/// `sv_ask_cheap`: Fourier-Motzkin, then the engine's fast paths) where
+/// `cheap`, its answer checked as the solvers' is.
+fn proofs_solved(normal: ref logic::LgNormal, cheap: bool) -> ProofsSearch {
+	let budget = logic::lg_budget()
+	let driven = if cheap {
+		logic::sv_ask_cheap(normal.arena, normal.facts, normal.goal, budget)
+	} else {
+		logic::sv_ask(normal.arena, normal.facts, normal.goal, budget)
+	}
+	let answer = match driven {
 		logic::SvDriven::Answer(answer) => answer,
 		logic::SvDriven::Proved(_, steps) => {
 			let trimmed = logic::sv_log_trimmed(normal.arena, normal.facts, normal.goal, steps)

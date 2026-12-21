@@ -2851,18 +2851,29 @@ fn rules_settle(
 	// **Where `--bounds-trace` asks about a line of this body** (#3491),
 	// the rules are found again from every candidate, not taken from those
 	// kept or from the book, so that the walks that lose one write where
-	// (`rules_lost`).
+	// (`rules_lost`). **That search only prints** (#4340, ADR-prover-graph-v1
+	// D4): it runs on copies, and the body walks with the rules it would
+	// walk with untraced.
 	let tracing = rules_traced_body(walk, body)
 	for of in owners {
+		if tracing {
+			let mut spare_checked = checked.clone()
+			let mut spare_read: collections::BTreeSet[i64] = collections::BTreeSet()
+			let mut shown: Vec[(BoundsRule, String)] = []
+			rules_holding(of, context, program, words, ask, spare_checked, spare_read, shown, false)
+			walk.rule_lost.extend(shown)
+		}
 		let given = context.around.held.get(of)
-		if given != null && !tracing {
+		if given != null {
 			held.extend(given?.clone() ?? [])
 			continue
 		}
 		let mut read: collections::BTreeSet[i64] = collections::BTreeSet()
 		let mut lost: Vec[(BoundsRule, String)] = []
-		let holding = rules_holding(of, context, program, words, ask, checked, read, lost, !tracing)
-		walk.rule_lost.extend(lost)
+		let holding = rules_holding(of, context, program, words, ask, checked, read, lost, true)
+		if !tracing {
+			walk.rule_lost.extend(lost)
+		}
 		found.insert(of.clone(), holding.clone())
 		reads.insert(of.clone(), read)
 		held.extend(holding)
