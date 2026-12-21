@@ -217,7 +217,7 @@ impl SvSat {
 		if encoded.pb_lits.len() == 0 {
 			return
 		}
-		let lits = self.value.len() * 2
+		let lits = self.var_count() * 2
 		for _ in 0..<lits {
 			self.pb.occ.push([])
 			self.pb.occ_k.push([])
@@ -763,7 +763,7 @@ impl SvSat {
 	/// written now.
 	fn pb_reason(ref mut self, v: i64) -> i64 {
 		let k = sv_pb_reason() - self.reason[v]
-		let l = if self.value[v] > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
+		let l = if self.var_value(v) > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
 		let name = self.pb_clause(k, l, self.pb.pos[v])
 		self.reason[v] = name
 		return name

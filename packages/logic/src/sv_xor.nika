@@ -630,7 +630,7 @@ impl SvSat {
 	/// `entries[k]` of the log: split into components, the small ones eliminated at level
 	/// zero. An XOR that sums to `0 = 1` refutes the query.
 	fn xor_setup(ref mut self, xors: ref Vec[SvXor], entries: ref Vec[u32]) {
-		let nvars = self.value.len()
+		let nvars = self.var_count()
 		while self.gauss.var_in.len() < nvars {
 			self.gauss.var_in.push([])
 			self.gauss.col_tmp.push(-1)
@@ -810,7 +810,7 @@ impl SvSat {
 		let m0 = self.gauss.c_mask0[c]
 		let mut col = 0
 		while col < self.gauss.c_cols[c] {
-			let v = self.value[self.gauss.comp_var[col0 + col] as i64]
+			let v = self.var_value(self.gauss.comp_var[col0 + col] as i64)
 			if v != 0 {
 				let bit = sv_xor_bit(col)
 				self.gauss.unset[m0 + col / 64] = self.gauss.unset[m0 + col / 64] & (bit ^ 18446744073709551615)
@@ -1456,7 +1456,7 @@ impl SvSat {
 			return self.xor_full(r, parity)
 		}
 		let col0 = self.gauss.c_col0[c]
-		if self.value[self.gauss.t1[r] as i64] != 0 {
+		if !self.is_open(self.gauss.t1[r] as i64) {
 			// The basic variable is assigned and another column is open:
 			// the basis moves there.
 			let y = self.gauss.opens[0]
@@ -1471,7 +1471,7 @@ impl SvSat {
 			return self.xor_imply(r, basic, parity)
 		}
 		let t2 = self.gauss.t2[r]
-		if t2 != basic && self.value[t2 as i64] == 0 {
+		if t2 != basic && self.is_open(t2 as i64) {
 			return -1
 		}
 		let mut i = 0
@@ -1497,7 +1497,7 @@ impl SvSat {
 		let mut i = 0
 		while i < n {
 			let v = self.gauss.plain[at + i]
-			let x = self.value[v as i64]
+			let x = self.var_value(v as i64)
 			if x == 0 {
 				open += 1
 				if self.gauss.opens.len() < 3 {
@@ -1518,8 +1518,8 @@ impl SvSat {
 		let b = self.gauss.opens[1] as u32
 		let t1 = self.gauss.t1[r]
 		let t2 = self.gauss.t2[r]
-		let t1_open = t1 != t2 && self.value[t1 as i64] == 0
-		let t2_open = t1 != t2 && self.value[t2 as i64] == 0
+		let t1_open = t1 != t2 && self.is_open(t1 as i64)
+		let t2_open = t1 != t2 && self.is_open(t2 as i64)
 		if t1_open && t2_open {
 			return -1
 		}
@@ -1615,7 +1615,7 @@ impl SvSat {
 	/// `-2 - r`), written to the log and the arena and made `v`'s reason.
 	fn xor_reason(ref mut self, v: i64) -> i64 {
 		let r = -2 - self.reason[v]
-		let l = if self.value[v] > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
+		let l = if self.var_value(v) > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
 		let mut lits: Vec[u32] = [l]
 		for q in self.xor_false_lits(r, v) {
 			lits.push(q)
@@ -1677,7 +1677,7 @@ impl SvSat {
 			if v as i64 == skip {
 				continue
 			}
-			let l = if self.value[v as i64] > 0 { (v << 1) | 1 } else { v << 1 }
+			let l = if self.var_value(v as i64) > 0 { (v << 1) | 1 } else { v << 1 }
 			keys.push((1073741824 - self.level[v as i64]) * 4294967296 + l as i64)
 		}
 		keys.sort()
@@ -1713,7 +1713,7 @@ impl SvSat {
 	/// sets it, and leaves the decision heap.
 	fn xor_concat(ref mut self, mut xors: Vec[SvXor], mut entries: Vec[u32], clauses: ref Vec[Vec[u32]]) {
 		let limit = self.gauss.concat
-		let nvars = self.value.len()
+		let nvars = self.var_count()
 		let mut held: Vec[bool] = []
 		let mut queued: Vec[bool] = []
 		let mut out: Vec[bool] = []
@@ -1866,11 +1866,11 @@ impl SvSat {
 			let v = self.gauss.elim_var[at] as i64
 			let mut parity = false
 			for w in self.gauss.elim[at].vars {
-				if w as i64 != v && self.value[w as i64] > 0 {
+				if w as i64 != v && self.var_value(w as i64) > 0 {
 					parity = !parity
 				}
 			}
-			self.value[v] = if parity != self.gauss.elim[at].odd { 1 } else { -1 }
+			self.set_value(v, parity != self.gauss.elim[at].odd)
 		}
 	}
 
@@ -1879,7 +1879,7 @@ impl SvSat {
 		for x in xors {
 			let mut parity = false
 			for v in x.vars {
-				if self.value[v as i64] > 0 {
+				if self.var_value(v as i64) > 0 {
 					parity = !parity
 				}
 			}
