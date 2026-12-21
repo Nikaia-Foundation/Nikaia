@@ -8960,7 +8960,7 @@ fn raw_sink_carried_param(
 /// that text (`for a in lines(dir)`).
 fn raw_sink_carried_each(
 	walk: ref ProverWalk,
-	kind: ref String,
+	kind: String,
 	text: bool,
 	part: ref Expr,
 ) -> bool {
