@@ -687,7 +687,15 @@ Twelve files gained, one lost. PAR-2 is wall time, one run per file: two
 gained files end near the limit (erdos-discrepancy 58 s, the second
 multiplier-verification 59 s) and may go either way on another run; the
 other ten are solved in 1 to 43 s. The lost crafted-cec file took 37 s with
-one mode, far from the limit: likely a real loss of the new search.
+one mode, far from the limit, yet it is path luck, not a loss of the new
+search (#4471, measured 2026-12-21 at c0ae8c23, one file alone, 60 s unless
+said): 47e13fdfc's one mode solves `crafted-cec/0876c518` in 45.0 s with its
+Luby unit of 100 conflicts, in 30.6 s with 110, and runs past 120 s with 90;
+on c0ae8c23 the focused mode alone (never switching, so never deciding by
+`target`) and 47e13fdfc's Luby-100 restarts with saved phases both time out
+too, the latter still at 150 s. Neither the glue restarts nor the target
+phases are the cause: the file's answer hangs on which path the search
+happens to take.
 
 **Recursive minimisation of learned clauses (#4436).** Measured
 2026-12-21, ours only, the same 128 files, limit and three at once:
