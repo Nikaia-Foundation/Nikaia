@@ -1,0 +1,12 @@
+pigeonhole 7-into-6: unsat
+stats: decisions 2780, propagations 17481, conflicts 983, restarts 219, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 6362, minimised literals 3175, shrinkable literals 3376, shrunken literals 1099; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1146
+  1099 of 3376 literals on shared levels shrunk
+random 3-SAT 100/426 seed 2: unsat
+stats: decisions 856, propagations 13464, conflicts 576, restarts 33, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 3175, minimised literals 1018, shrinkable literals 1197, shrunken literals 66; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 1056
+  66 of 1197 literals on shared levels shrunk
+random 3-SAT 100/426 seed 5: sat
+stats: decisions 161, propagations 3253, conflicts 133, restarts 0, mode switches 0, stable restarts 0, rephases 0, reductions 0, learned literals 888, minimised literals 193, shrinkable literals 360, shrunken literals 3; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 559
+  3 of 360 literals on shared levels shrunk
+random 3-SAT 150/639 seed 7: sat
+stats: decisions 9489, propagations 138360, conflicts 3829, restarts 594, mode switches 3, stable restarts 2, rephases 1, reductions 1, learned literals 31485, minimised literals 10882, shrinkable literals 12546, shrunken literals 503; xor: gathered 0, eliminated 0, dense rows 0, plain rows 0, pivots 0, row additions 0, implied 0, conflicts 0; log steps 5468
+  503 of 12546 literals on shared levels shrunk

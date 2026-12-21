@@ -63,6 +63,11 @@ pub struct SvSatStats {
 	/// minimisation dropped from them (#4436).
 	learned_literals: i64,
 	minimised: i64,
+	/// The literals of the minimised clauses on levels holding more than
+	/// one of them (what shrinking may reduce), and those shrinking
+	/// dropped (#4487).
+	shrinkable: i64,
+	shrunk: i64,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -169,8 +174,9 @@ pub struct SvSat {
 }
 
 /// The marks of recursive minimisation: a variable whose literal follows
-/// from the clause, one whose does not, a literal of the clause dropped,
-/// and one whose reason is already among the hints.
+/// from the clause, one whose does not, a literal of the clause dropped
+/// (by minimisation or shrinking), and one whose reason is already among
+/// the hints.
 fn sv_mark_removable() -> i64 {
 	return 1
 }
@@ -185,6 +191,11 @@ fn sv_mark_dropped() -> i64 {
 
 fn sv_mark_hinted() -> i64 {
 	return 8
+}
+
+/// The mark of a variable of the level shrinking works on (#4487).
+fn sv_mark_shrinkable() -> i64 {
+	return 16
 }
 
 /// The deepest chain of reasons minimisation follows (kissat's
@@ -253,6 +264,8 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			rephases: 0,
 			learned_literals: 0,
 			minimised: 0,
+			shrinkable: 0,
+			shrunk: 0,
 		},
 		refuted: false,
 		reduce_first: 2000,
@@ -691,9 +704,14 @@ impl SvSat {
 		}
 		lits[0] = p ^ 1
 		let before = lits.len()
-		let dropped = self.minimise(lits, zero)
-		self.stats.learned_literals += lits.len()
+		let mut gone = self.minimise(lits)
 		self.stats.minimised += before - lits.len()
+		self.stats.shrinkable += self.shrinkable(lits)
+		let minimised = lits.len()
+		self.shrink(lits, gone)
+		self.stats.shrunk += minimised - lits.len()
+		self.stats.learned_literals += lits.len()
+		let dropped = self.hint_dropped(gone, zero)
 		// The hints: the level-zero units, the reasons of the dropped
 		// literals, the reasons in trail order, the conflict.
 		let mut hints: Vec[u32] = []
@@ -734,19 +752,13 @@ impl SvSat {
 	/// Recursive minimisation of the first-UIP clause `lits` (#4436,
 	/// kissat's `minimize`): drops each literal after the first whose
 	/// reason's other literals are in the clause, at level zero or
-	/// themselves follow so. Returns the log entries of the reasons that
-	/// derive the dropped literals, each after those it needs; the
-	/// level-zero variables they name join `zero`, marked seen.
-	fn minimise(ref mut self, mut lits: Vec[u32], mut zero: Vec[i64]) -> Vec[u32] {
-		let mut levels: i64 = 0
-		let mut i = 1
-		while i < lits.len() {
-			levels = levels | self.level_bit(sv_sat_var(lits[i]))
-			i += 1
-		}
+	/// themselves follow so. Returns the variables dropped, marked so; the
+	/// marks stay until `hint_dropped`.
+	fn minimise(ref mut self, mut lits: Vec[u32]) -> Vec[i64] {
+		let levels = self.clause_levels(lits)
 		let mut dropped: Vec[i64] = []
 		let mut kept = 1
-		i = 1
+		let mut i = 1
 		while i < lits.len() {
 			let q = lits[i]
 			let v = sv_sat_var(q)
@@ -760,9 +772,182 @@ impl SvSat {
 			i += 1
 		}
 		lits.truncate(kept)
+		return dropped
+	}
+
+	/// The abstract set of the levels of the literals of `lits` after the
+	/// first.
+	fn clause_levels(ref self, lits: Vec[u32]) -> i64 {
+		let mut levels: i64 = 0
+		let mut i = 1
+		while i < lits.len() {
+			levels = levels | self.level_bit(sv_sat_var(lits[i]))
+			i += 1
+		}
+		return levels
+	}
+
+	/// Shrinking of the minimised clause `lits` (#4487, kissat 4.0.5's
+	/// `shrink`, option `shrink=3`): the literals of each level below the
+	/// asserting one, where more than one, are replaced by the negation of
+	/// a single implication point of that level, found by resolving their
+	/// reasons along the trail as long as each other literal of a reason
+	/// is on that level, in the clause, at level zero or follows from the
+	/// clause (`follows`). The variables dropped join `dropped`, marked so.
+	fn shrink(ref mut self, mut lits: Vec[u32], mut dropped: Vec[i64]) {
+		let keys = self.level_keys(lits)
+		let levels = self.clause_levels(lits)
+		let mut out: Vec[u32] = [lits[0]]
+		let mut end = keys.len()
+		while end > 0 {
+			let level = keys[end - 1] >> 32
+			let mut begin = end - 1
+			while begin > 0 && (keys[begin - 1] >> 32) == level {
+				begin -= 1
+			}
+			let uip = if end - begin > 1 {
+				self.shrink_block(keys, begin, end, level, levels)
+			} else {
+				-1
+			}
+			if uip < 0 {
+				let mut k = begin
+				while k < end {
+					out.push((keys[k] & 4294967295) as u32)
+					k += 1
+				}
+			} else {
+				let kept = (uip as u32) ^ 1
+				let u = sv_sat_var(kept)
+				let mut k = begin
+				while k < end {
+					let q = (keys[k] & 4294967295) as u32
+					if q != kept {
+						let v = sv_sat_var(q)
+						self.add_mark(v, sv_mark_dropped())
+						dropped.push(v)
+					}
+					k += 1
+				}
+				// The point may be a literal minimisation dropped: it is
+				// in the clause again.
+				if (self.mark[u] & sv_mark_dropped()) != 0 {
+					self.mark[u] = self.mark[u] - sv_mark_dropped()
+				}
+				// A point new to the analysis is bumped as kissat bumps it
+				// (`kissat_push_analyzed` in `shrunken_block`).
+				if !self.seen[u] {
+					self.bump_var(u)
+				}
+				self.seen[u] = true
+				out.push(kept)
+			}
+			end = begin
+		}
+		lits.clear()
+		for q in out {
+			lits.push(q)
+		}
+	}
+
+	/// Shrinks the literals `keys[begin..<end]` of `level` (kissat's
+	/// `shrink_block`): returns the trail literal of their single
+	/// implication point, or `-1` where a reason has a literal below
+	/// `level` that is not in the clause, at level zero or following from
+	/// it, or is not a clause.
+	fn shrink_block(
+		ref mut self,
+		keys: Vec[i64],
+		begin: i64,
+		end: i64,
+		level: i64,
+		levels: i64,
+	) -> i64 {
+		let mut open = end - begin
+		let mut marked: Vec[i64] = []
+		let mut k = begin
+		while k < end {
+			let v = sv_sat_var((keys[k] & 4294967295) as u32)
+			self.add_mark(v, sv_mark_shrinkable())
+			marked.push(v)
+			k += 1
+		}
+		let mut t = self.limits[level] - 1
+		let mut failed = false
+		let mut uip: u32 = 0
+		while true {
+			while (self.mark[sv_sat_var(self.trail[t])] & sv_mark_shrinkable()) == 0 {
+				t -= 1
+			}
+			uip = self.trail[t]
+			t -= 1
+			if open == 1 {
+				break
+			}
+			let v = sv_sat_var(uip)
+			let c = self.reason[v]
+			if c < 0 {
+				failed = true
+				break
+			}
+			let size = self.arena[c] as i64
+			let mut j = 0
+			while j < size {
+				let w = sv_sat_var(self.arena[c + 3 + j])
+				j += 1
+				if w == v || self.level[w] == 0 {
+					continue
+				}
+				let m = self.mark[w]
+				if (m & sv_mark_shrinkable()) != 0 {
+					continue
+				}
+				if self.level[w] == level {
+					self.add_mark(w, sv_mark_shrinkable())
+					marked.push(w)
+					open += 1
+					continue
+				}
+				if self.seen[w] || (m & sv_mark_removable()) != 0 {
+					continue
+				}
+				if (m & sv_mark_poison()) != 0 {
+					failed = true
+					break
+				}
+				if (levels & self.level_bit(w)) == 0 || !self.follows(w, levels, 0) {
+					self.add_mark(w, sv_mark_poison())
+					failed = true
+					break
+				}
+				self.add_mark(w, sv_mark_removable())
+			}
+			if failed {
+				break
+			}
+			open -= 1
+		}
+		for v in marked {
+			self.mark[v] = self.mark[v] - sv_mark_shrinkable()
+			if !failed && (self.mark[v] & sv_mark_removable()) == 0 {
+				self.add_mark(v, sv_mark_removable())
+			}
+		}
+		if failed {
+			return -1
+		}
+		return uip as i64
+	}
+
+	/// The log entries of the reasons that derive the dropped variables
+	/// still marked dropped, each after those it needs; the level-zero
+	/// variables they name join `zero`, marked seen. Clears the marks.
+	fn hint_dropped(ref mut self, dropped: Vec[i64], mut zero: Vec[i64]) -> Vec[u32] {
 		let mut proof: Vec[u32] = []
 		for v in dropped {
-			self.hint_reason(v, proof, zero)
+			if (self.mark[v] & sv_mark_dropped()) != 0 {
+				self.hint_reason(v, proof, zero)
+			}
 		}
 		let mut j = 0
 		while j < self.marked.len() {
@@ -775,6 +960,39 @@ impl SvSat {
 		}
 		self.marked.clear()
 		return proof
+	}
+
+	/// The literals of `lits` after the first on levels holding more than
+	/// one of them.
+	fn shrinkable(ref self, lits: Vec[u32]) -> i64 {
+		let keys = self.level_keys(lits)
+		let mut count: i64 = 0
+		let mut i = 0
+		while i < keys.len() {
+			let mut j = i + 1
+			while j < keys.len() && (keys[j] >> 32) == (keys[i] >> 32) {
+				j += 1
+			}
+			if j - i > 1 {
+				count += j - i
+			}
+			i = j
+		}
+		return count
+	}
+
+	/// The literals of `lits` after the first, each as its level times
+	/// `2^32` plus the literal, sorted: the literals of a level together,
+	/// the levels rising.
+	fn level_keys(ref self, lits: Vec[u32]) -> Vec[i64] {
+		let mut keys: Vec[i64] = []
+		let mut i = 1
+		while i < lits.len() {
+			keys.push((self.level[sv_sat_var(lits[i])] << 32) | (lits[i] as i64))
+			i += 1
+		}
+		keys.sort()
+		return keys
 	}
 
 	/// The bit of variable `v`'s level in an abstract set of levels.
@@ -1698,7 +1916,7 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	let out = sv_sat_test_run("random 3-SAT, 150 variables, 600 clauses", random, s, 100000)
 	let expected = [
 		"random 3-SAT, 150 variables, 600 clauses: sat",
-		"  work: decisions 320, propagations 7421, conflicts 241, learned 241, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 321, propagations 7436, conflicts 243, learned 243, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 		"  model: 600 of 600 clauses true",
 	]
 	assert(out == expected.join("\n") + "\n")
@@ -1714,9 +1932,9 @@ test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
 	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
 	let expected = [
 		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 277, propagations 2405, conflicts 207, learned 230, deleted 148, restarts 5, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
-		"  log: 459 steps, longest hint chain 22",
-		"  sv_check: accepted (459 steps)",
+		"  work: decisions 665, propagations 3413, conflicts 215, learned 232, deleted 147, restarts 66, reductions 5, compactions 1, mode switches 0, stable restarts 0, rephases 0",
+		"  log: 460 steps, longest hint chain 24",
+		"  sv_check: accepted (460 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
@@ -1759,7 +1977,7 @@ test "a search stopped by its budget answers unknown" {
 	let out = sv_sat_test_run("pigeonhole 7-into-6 within 50 conflicts", seven, s, 50)
 	let expected = [
 		"pigeonhole 7-into-6 within 50 conflicts: unknown",
-		"  work: decisions 82, propagations 596, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
+		"  work: decisions 82, propagations 563, conflicts 50, learned 50, deleted 0, restarts 0, reductions 0, compactions 0, mode switches 0, stable restarts 0, rephases 0",
 	]
 	assert(out == expected.join("\n") + "\n")
 }

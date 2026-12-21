@@ -969,6 +969,12 @@ panics = true
 touches = []
 signature = "(ref self, c: i64) -> u32"
 
+[fn."SvSat::clause_levels"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, lits: Vec[u32]) -> i64"
+
 [fn."SvSat::compact"]
 sync = "inferred"
 panics = true
@@ -1024,6 +1030,12 @@ panics = true
 touches = []
 signature = "(ref mut self, start: i64)"
 
+[fn."SvSat::hint_dropped"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, dropped: Vec[i64], mut zero: Vec[i64]) -> Vec[u32]"
+
 [fn."SvSat::hint_reason"]
 sync = "inferred"
 panics = true
@@ -1062,6 +1074,12 @@ panics = true
 touches = []
 signature = "(ref self, v: i64) -> i64"
 
+[fn."SvSat::level_keys"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, lits: Vec[u32]) -> Vec[i64]"
+
 [fn."SvSat::level_of"]
 sync = "inferred"
 panics = true
@@ -1077,9 +1095,8 @@ signature = "(ref self, l: u32) -> i64"
 [fn."SvSat::minimise"]
 sync = "inferred"
 panics = true
-places = true
 touches = []
-signature = "(ref mut self, mut lits: Vec[u32], mut zero: Vec[i64]) -> Vec[u32]"
+signature = "(ref mut self, mut lits: Vec[u32]) -> Vec[i64]"
 
 [fn."SvSat::mode_due"]
 sync = "inferred"
@@ -1273,6 +1290,26 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref mut self, v: i64, phase: bool)"
+
+[fn."SvSat::shrink"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, mut lits: Vec[u32], mut dropped: Vec[i64])"
+
+[fn."SvSat::shrink_block"]
+sync = "inferred"
+panics = true
+places = true
+touches = []
+signature = "(ref mut self, keys: Vec[i64], begin: i64, end: i64, level: i64, levels: i64) -> i64"
+
+[fn."SvSat::shrinkable"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, lits: Vec[u32]) -> i64"
 
 [fn."SvSat::solve"]
 pub = true
@@ -6277,6 +6314,15 @@ inferred = ["result == 1"]
 from = ["return"]
 signature = "() -> i64"
 
+[fn."sv_mark_shrinkable"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 16"]
+inferred = ["result == 16"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."sv_max_abs"]
 sync = "inferred"
 panics = false
@@ -9501,7 +9547,7 @@ copies = true
 
 [type."SvSatStats"]
 pub = true
-fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "learned_literals: i64", "minimised: i64"]
+fields = ["decisions: i64", "propagations: i64", "conflicts: i64", "learned: i64", "deleted: i64", "restarts: i64", "reductions: i64", "compactions: i64", "mode_switches: i64", "stable_restarts: i64", "rephases: i64", "learned_literals: i64", "minimised: i64", "shrinkable: i64", "shrunk: i64"]
 compares = true
 equates = true
 hashes = true

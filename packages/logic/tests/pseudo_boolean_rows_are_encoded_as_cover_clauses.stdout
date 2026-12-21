@@ -1,5 +1,5 @@
 K4: proved 0/pre:l24f0+enc:o12a12c0p22
 K4, encode=false: proved 302/pre:l24f0
 K4 less an edge: refuted 1/pre:l24f0+enc:o12a12c0p19
-K4, pb=off: proved 87/pre:l24f0+enc:o12a12c22
+K4, pb=off: proved 76/pre:l24f0+enc:o12a12c22
 K4 less an edge, pb=off: refuted 33/pre:l24f0+enc:o12a12c19

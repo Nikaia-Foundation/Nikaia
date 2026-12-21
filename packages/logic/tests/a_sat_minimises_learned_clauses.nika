@@ -4,7 +4,8 @@
 // reasons of the dropped literals join the clause's hints, each after those
 // it needs, so `sv_check` replays the log. An unsat answer is printed only
 // where `sv_check` accepts the log, a sat one only where the model holds;
-// the stats line counts the literals learned and those dropped.
+// the stats line counts the literals learned and those dropped (the
+// literals learned counted after shrinking, #4487).
 use logic
 use std::text
 
@@ -66,8 +67,9 @@ fn report(label: String, source: String) throws {
 	println(label + ": " + line)
 	let learned = counted(line, "learned literals")
 	let dropped = counted(line, "minimised literals")
+	let shrunk = counted(line, "shrunken literals")
 	if dropped > 0 {
-		println(f"  {learned} learned literals, {dropped} fewer than the first-UIP clauses")
+		println(f"  {learned} learned literals, {dropped} fewer by minimisation and {shrunk} by shrinking than the first-UIP clauses")
 	} else {
 		println("  no literal minimised")
 	}
