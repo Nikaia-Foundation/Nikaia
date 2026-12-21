@@ -14258,6 +14258,12 @@ fn hb_type_may_be_a_view(
 	if plain.contains(name) {
 		return false
 	}
+	// **A fixed array of copied elements copies** (ADR-152 D2, #3767): handed
+	// back whole it is a value of its own, as a number is, not a view of the
+	// caller's array.
+	if hb_a_copied_fixed_array(t, words, plain) {
+		return false
+	}
 	let refused = [
 		"String",
 		"str",
@@ -14281,6 +14287,66 @@ fn hb_type_may_be_a_view(
 		"scalar",
 	]
 	return !refused.iter().any(fn(word) { word == name })
+}
+
+/// Whether `t` is an `Array[T, N]` whose elements are copied: numbers, `bool`,
+/// `char`, a plain enum, or fixed arrays of them (ADR-152 D2). Its length is
+/// the `count` of its second argument (ADR-152 D1).
+fn hb_a_copied_fixed_array(
+	t: ref Type,
+	words: ref winnow_grammar::InternerContext,
+	plain: ref collections::BTreeSet[String],
+) -> bool {
+	if t.is_view
+		|| t.is_nullable
+		|| t.is_tuple
+		|| t.is_slice
+		|| t.code != null
+		|| t.generics.len() != 2
+		|| t.generics[1].count == null
+		|| words.resolve(t.name) != "Array" {
+			return false
+		}
+	let element = t.generics[0]
+	if element.is_view
+		|| element.is_nullable
+		|| element.is_tuple
+		|| element.is_slice
+		|| element.is_mut
+		|| element.code != null
+		|| element.count != null {
+			return false
+		}
+	if hb_a_copied_fixed_array(element, words, plain) {
+		return true
+	}
+	let name = words.resolve(element.name)
+	if element.generics.len() > 0 {
+		return false
+	}
+	if plain.contains(name) {
+		return true
+	}
+	let copied = [
+		"char",
+		"i8",
+		"i16",
+		"i32",
+		"i64",
+		"i128",
+		"u8",
+		"u16",
+		"u32",
+		"u64",
+		"u128",
+		"isize",
+		"usize",
+		"f32",
+		"f64",
+		"bool",
+		"scalar",
+	]
+	return copied.iter().any(fn(word) { word == name })
 }
 
 /// The parameters every way out of `body` is a place of; `null` where one
