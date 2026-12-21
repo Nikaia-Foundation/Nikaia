@@ -210,7 +210,7 @@ pub fn number_at(text: &str, signed: bool) -> Number {
                 let product = without_leading_zeros(&times(&digits, scale_by));
                 if !past(&product, &limit) { magnitude = magnitude_of(&product); } else if scale.is_some() {
                     let mut said = nikaia_std::block::Text::from(product.to_string());
-                    if past(&product, &widest) { said = nikaia_std::block::Text::from(widest.to_string()); }
+                    if past(&product, &widest) { said = widest; }
                     let mut sign = "";
                     if signed { sign = "-"; }
                     wrong = format!("`{}{}{}` is {}{}, which is too big: the largest integer types are `u64` and `i64`", sign, value, slice(&c, at, at + scale_len), sign, said);

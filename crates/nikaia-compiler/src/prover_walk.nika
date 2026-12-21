@@ -8631,7 +8631,7 @@ fn raw_sink_checked_parts(
 fn raw_sink_checked_part(
 	mut walk: ProverWalk,
 	sink: ref ParamSink,
-	shown: ref String,
+	shown: String,
 	part: ref Expr,
 	whole: ref Expr,
 	check: i64,
@@ -8846,7 +8846,7 @@ fn raw_sink_stated_findings(
 fn raw_sink_part(
 	mut walk: ProverWalk,
 	sink: ref ParamSink,
-	shown: ref String,
+	shown: String,
 	part: ref Expr,
 	span: Span,
 	scope: ref ProverScope,
