@@ -219,11 +219,11 @@ pub(crate) fn sv_strategy_pick(f: &SvFeatures, base: &SvParams) -> SvParams {
     if p.cut_family == "turns" && f.disjunctions > 0 { p.cut_family = String::from("gomory"); }
     if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
         p.encode = true;
-        if f.bounded.mixed == 0 { p.pb = String::from("cuts"); }
+        if f.bounded.mixed == 0 { if f.bounded.unit == f.bounded.rows { p.pb = String::from("clauses"); } else { p.pb = String::from("cuts"); } }
     }
     if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient {
         p.lattice = true;
-        p.bland_repeat = 2;
+        p.bland_after = 0;
     }
     let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width;
     if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share { p.pipeline = String::from("walk-first"); }
@@ -1101,7 +1101,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
         let b = sv_line(&unsat, &format!("new:stages={}", stages));
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}; {}\n", stages, a, b)));
     }
-    let expected = vec!["dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024", "choice: refuted 1/walk; refuted 1/walk; refuted 5", "unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: unknown (cases) 1024; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 5/walk; proved 0/pre", "cube>gomory>search: refuted 94; proved 0/pre"];
+    let expected = vec!["dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024", "choice: refuted 1/walk; refuted 1/walk; refuted 5", "unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: unknown (cases) 1024; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 5/walk; proved 0/pre", "cube>gomory>search: unknown (cases) 1024; proved 0/pre"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }

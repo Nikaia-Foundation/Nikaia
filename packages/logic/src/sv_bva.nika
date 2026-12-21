@@ -110,7 +110,7 @@ pub fn sv_bva(clauses: ref Vec[Vec[u32]], atoms: i64, budget: i64) -> SvBvaPlan 
 	while todo.len() > 0 && b.work < b.budget {
 		let lit = todo[todo.len() - 1]
 		todo.pop()
-		if b.replace(lit, atoms) {
+		if b.shrink(lit, atoms) {
 			todo.push(lit)
 		}
 	}
@@ -179,8 +179,10 @@ impl SvBva {
 	}
 
 	/// Looks for a product through `l` and replaces it where it shrinks the
-	/// clauses; whether it did.
-	fn replace(ref mut self, l: u32, atoms: i64) -> bool {
+	/// clauses; whether it did. Not named `replace`: a method of that name that mutates
+	/// makes every `(x ?? "").replace(..)` of the compiler own its `x` (`only_reads_its_receiver`
+	/// looks methods up by name).
+	fn shrink(ref mut self, l: u32, atoms: i64) -> bool {
 		let mut rests: Vec[SvBvaRest] = []
 		for c in self.live(l) {
 			rests.push(SvBvaRest { c: c, others: [] })

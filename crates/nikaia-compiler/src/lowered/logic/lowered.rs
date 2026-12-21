@@ -147,6 +147,17 @@ mod sv_ask_lowered {
 pub use sv_ask_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_bva_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_bva.rs");
+}
+#[allow(unused_imports)]
+pub use sv_bva_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_check_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -156,6 +167,17 @@ mod sv_check_lowered {
 }
 #[allow(unused_imports)]
 pub use sv_check_lowered::*;
+
+#[allow(unsafe_code)]
+mod sv_check_tests_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_check_tests.rs");
+}
+#[allow(unused_imports)]
+pub use sv_check_tests_lowered::*;
 
 #[allow(unsafe_code)]
 mod sv_cnf_lowered {
@@ -400,6 +422,17 @@ mod sv_strategy_table_lowered {
 pub use sv_strategy_table_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_sym_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/sv_sym.rs");
+}
+#[allow(unused_imports)]
+pub use sv_sym_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_theory_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -491,17 +524,22 @@ pub mod sv_ask {
     #[allow(unused_imports)]
     pub use super::{SV_ASK_COMPARE, SV_ASK_COUNT, sv_count, SV_LOG_PREFIX, sv_ask, sv_log_verified, sv_log_written, sv_log_untrimmed, sv_log_text, sv_log_of, SV_TRIMMED_PREFIX, sv_log_trimmed, sv_trimmed_verified, sv_trimmed_text, sv_trimmed_of};
 }
+pub mod sv_bva {
+    #[allow(unused_imports)]
+    pub use super::{SvBvaDef, SvBvaPlan, sv_bva};
+}
 pub mod sv_check {
     #[allow(unused_imports)]
     pub use super::{SvBound, SvEntry, SvVerdict};
 }
+pub mod sv_check_tests {}
 pub mod sv_cnf {
     #[allow(unused_imports)]
     pub use super::{SvCnf};
 }
 pub mod sv_dimacs {
     #[allow(unused_imports)]
-    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited};
+    pub use super::{SvDimacsRead, sv_dimacs_read, sv_dimacs_line, sv_dimacs_line_with, sv_dimacs_line_tuned, sv_dimacs_line_limited, sv_dimacs_line_set, sv_dimacs_check};
 }
 pub mod sv_elim {}
 pub mod sv_encode {
@@ -542,7 +580,7 @@ pub mod sv_pre {
 }
 pub mod sv_proof {
     #[allow(unused_imports)]
-    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
+    pub use super::{SvRel, SvAtom, SvQuery, SvXor, sv_xor_of_lits, SvSrc, SvStep, SV_TRUE, SV_FALSE, SvSteps, sv_steps, sv_steps_of, SvLog, SvAssumes, SvBook, SvClause, SvAsserted, SvExtended};
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
@@ -577,6 +615,10 @@ pub mod sv_strategy {
     pub use super::{SvParams, SvFeatures, SvStage, SvPipeline};
 }
 pub mod sv_strategy_table {}
+pub mod sv_sym {
+    #[allow(unused_imports)]
+    pub use super::{SvBreak, sv_sym_breaks};
+}
 pub mod sv_theory {
     #[allow(unused_imports)]
     pub use super::{SvHeld, SvChecked, SvSolved, SvTheory, SvTh};
@@ -588,7 +630,7 @@ pub mod sv_walk {
 }
 pub mod sv_xor {
     #[allow(unused_imports)]
-    pub use super::{SvXorStats, SvGauss, sv_sat_xor_of, sv_sat_xor_with, sv_sat_xor_tuned};
+    pub use super::{SvXorStats, SvGauss, sv_sat_xor_of, sv_sat_xor_with, sv_sat_xor_tuned, sv_sat_xor_sym, sv_sat_xor_bva};
 }
 pub mod term_text {
     #[allow(unused_imports)]
@@ -599,7 +641,7 @@ pub mod term_text {
 /// name, as `nikaia test --std` runs them.
 pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
-    all.extend(sv_check_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(sv_check_tests_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_cnf_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_elim_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sv_fast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -657,4 +699,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0c701cd49900c7822697a473cda909961312cfc002eba2f691fa5f58aa818fcb";
+pub const LOWERED_DIGEST: &str = "1e36fafbeda760be50ca2c76840ff7c477b479baa005a485c2ff8956f328a129";

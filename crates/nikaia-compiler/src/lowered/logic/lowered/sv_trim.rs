@@ -5,6 +5,7 @@ pub(crate) fn sv_trim_made(step: &SvStep) -> i64 {
     match step {
         SvStep::Delete(_) => 0,
         SvStep::Extend(_, _, _) => 2,
+        SvStep::Define(_, flat, _) => sv_define_count(flat),
         _ => 1,
     }
 }
@@ -223,6 +224,8 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
             return sv_trim_mark_ids(ids, need, made);
         },
         SvStep::XorGather(_, _, ids) => { return sv_trim_mark_ids(ids, need, made); },
+        SvStep::Substitute(_, _) => { return false; },
+        SvStep::Define(_, _, _) => { return false; },
         _ => { },
     }
     true

@@ -117,10 +117,41 @@ impl SvRowSum {
         self.constant = match self.constant.checked_add(shift) { Some(__nikaia_value) => __nikaia_value, None => return false };
         true
     }
-    pub(crate) fn total(&self) -> Option<SvRow> {
+    pub(crate) fn total(&mut self) -> Option<SvRow> {
         if self.few.is_empty() && self.constant == 0 { return Some(self.row.clone()); }
-        let short = match sv_row_of(self.few.copy_owned(), self.constant) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        sv_row_sum(1, &self.row, 1, &short)
+        self.few.sort_by_key(|t| { t.col });
+        let room = unsafe { nikaia_std::proven::add::<i64>(self.row.cols.len() as i64, self.few.len() as i64) };
+        let mut out = SvRow { cols: Vec::with_capacity(nikaia_std::count::of(room)), ks: Vec::with_capacity(nikaia_std::count::of(room)), constant: match sv_mul_add(1, self.row.constant, 1, self.constant) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+        let n = self.row.cols.len() as i64;
+        let mut i: i64 = 0;
+        let mut j: i64 = 0;
+        while i < n || ((j) as usize) < self.few.len() {
+            let mut col: u32 = 0u32;
+            let mut k: i64 = 0;
+            if ((j) as usize) >= self.few.len() || i < n && *unsafe { nikaia_std::proven::read(&self.row.cols, (i) as usize) } < unsafe { nikaia_std::proven::read(&self.few, (j) as usize) }.col {
+                col = *unsafe { nikaia_std::proven::read(&self.row.cols, (i) as usize) };
+                k = *(&self.row.ks[(i) as usize]);
+                i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+            } else {
+                col = unsafe { nikaia_std::proven::read(&self.few, (j) as usize) }.col;
+                let mut short = unsafe { nikaia_std::proven::read(&self.few, (j) as usize) }.k;
+                j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                while ((j) as usize) < self.few.len() && unsafe { nikaia_std::proven::read(&self.few, (j) as usize) }.col == col {
+                    short = match short.checked_add(unsafe { nikaia_std::proven::read(&self.few, (j) as usize) }.k) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
+                }
+                k = short;
+                if i < n && *unsafe { nikaia_std::proven::read(&self.row.cols, (i) as usize) } == col {
+                    k = match (*(&self.row.ks[(i) as usize])).checked_add(short) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+                }
+            }
+            if k != 0 {
+                out.cols.push(col);
+                out.ks.push(k);
+            }
+        }
+        Some(out)
     }
 }
 

@@ -151,6 +151,8 @@ pub(crate) fn sv_step_text(step: &SvStep) -> String {
             let parity = if odd { 1 } else { 0 };
             format!("G{}/{}/{}", sv_u32s_text(vars), parity, sv_u32s_text(ids))
         },
+        SvStep::Substitute(lits, witness) => format!("u{}/{}", sv_u32s_text(lits), sv_u32s_text(witness)),
+        SvStep::Define(atom, flat, hints) => { let atom = *atom; format!("D{}/{}/{}", atom, sv_u32s_text(flat), sv_u32s_text(hints)) },
     }
 }
 
@@ -205,7 +207,7 @@ pub fn sv_log_of(text: &str) -> Option<Vec<SvStep>> {
 
 #[inline(always)]
 pub(crate) fn sv_step_of(word: &str) -> Option<SvStep> {
-    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G"] {
+    for letter in ["i", "l", "d", "f", "F", "c", "r", "b", "s", "x", "X", "S", "C", "G", "u", "D"] {
         let rest = match word.strip_prefix(AsRef::<str>::as_ref(letter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let fields: Vec<&str> = rest.split('/').collect::<Vec<_>>();
         return sv_step_from(letter, &fields);
@@ -226,6 +228,8 @@ pub(crate) fn sv_step_from(kind: &str, fields: &[&str]) -> Option<SvStep> {
     if kind == "X" && fields.len() == 1 { return Some(SvStep::XorInput(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "S" && fields.len() == 1 { return Some(SvStep::XorSum(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "C" && fields.len() == 2 { return Some(SvStep::XorClause(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "u" && fields.len() == 2 { return Some(SvStep::Substitute(match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
+    if kind == "D" && fields.len() == 3 { return Some(SvStep::Define(match sv_u32_of(*unsafe { nikaia_std::proven::read(&fields, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }, match sv_u32s_of(*unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None })); }
     if kind == "G" && fields.len() == 3 {
         let parity = match text::parse_i64(*unsafe { nikaia_std::proven::read(&fields, (1) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if parity != 0 && parity != 1 { return None; }

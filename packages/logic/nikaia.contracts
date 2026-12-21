@@ -401,7 +401,7 @@ panics = true
 touches = []
 signature = "(ref mut self, l: u32) -> Vec[i64]"
 
-[fn."SvBva::replace"]
+[fn."SvBva::shrink"]
 sync = "inferred"
 panics = true
 places = true
