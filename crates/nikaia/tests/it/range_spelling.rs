@@ -142,10 +142,15 @@ fn no_nika_source_in_the_tree_was_left_on_the_old_meaning() {
                         blanked.push(c);
                     }
                 }
+                // A head whose range starts at a `#hole` is a line of a quoted
+                // Rust template (`q("for _ in #found..#n { ... }")` in the
+                // parser generator), whose string began on an earlier line:
+                // Rust's `..`, not Nikaia's.
                 if code.starts_with("for ")
                     && blanked.contains(" in ")
                     && blanked.contains("..")
                     && !blanked.contains("..<")
+                    && !blanked.contains(" in #")
                 {
                     left.push(format!("{}:{}: {}", path.display(), n + 1, code));
                 }
