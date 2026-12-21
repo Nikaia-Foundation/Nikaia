@@ -132,10 +132,7 @@ grammar Vcf {
 | the grammar, winnow-grammar `e904654` | 167593219 | 838 | 473 k | 2.36 |
 | the grammar called with `positions: winnow_grammar::Positions::Offsets`, winnow-grammar `43ff9cd` | 134648357 | 673 | 472 k | 2.36 |
 
-`classify` is nikaia-vcf's `alt_type` over the ALTs. The whole program,
-with `classify`, `tabs` and the counting, is [`grammar.nika`](grammar.nika):
-`nikaia run --release grammar.nika < file.vcf` prints the same lines as
-nikaia-vcf. The grammar walks the
+`classify` is nikaia-vcf's `alt_type` over the ALTs. The grammar walks the
 columns in 223 instructions a record where the loop takes about 400, and
 mispredicts a third as often; the rest is the stream's line count for
 error positions (`count_lines`, every byte once: 419 instructions a record
@@ -150,3 +147,42 @@ newlines, and an error names the byte offset and the column instead. The line
 count's 165 instructions a record go, the same nine counts come out, and the
 grammar is within 4 % of the hand-written loop. 2026-12-20, the compiler built
 from commit `96d83623f` with #4412 and the pin at `43ff9cd`.
+
+**Broken lines, as nikaia-vcf counts them.** The grammar above stops on a
+line nikaia-vcf passes over. [`grammar.nika`](grammar.nika) counts exactly
+what nikaia-vcf counts: a record of fewer than four columns is skipped, one
+of exactly four counts with an empty ALT, empty lines pass, the last line
+may lack its `\n`, and with CRLF the `\r` is not part of REF or ALT. Its
+items are an `enum`, and `main` matches on them:
+
+```nika
+grammar Vcf {
+    rule WS = "" -> { }
+    @stream entry rule lines -> Line = L*
+    rule L = not(eof) B -> { }
+    rule B = "#C" n:count(F "\t") REST -> { emit Line::Samples(if n >= 9 { n - 8 } else { 0 }) }
+           | "#" REST -> { }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | "\r\n" | "\n" | eof))
+             "\t" a:bytes(until("\t" | "\r\n" | "\n" | eof)) REST
+             -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | "\r\n" | "\n" | eof)) "\r"? NL
+             -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
+           | REST -> { }
+    rule F = bytes(until("\t" | "\n" | eof)) -> { }
+    rule REST = bytes(until("\n" | eof)) NL -> { }
+    rule NL = ("\n" | eof) -> { }
+}
+```
+
+`nikaia run --release grammar.nika < file.vcf` prints the same lines as
+nikaia-vcf, on the 200,000 records above and on a file of every broken case.
+On the same records it counts 235428949 instructions, 1,177 a record, and
+645 k mispredicted branches, 3.22 a record; the loop, built the same day,
+133872940 (669 a record) and 1,763 k (8.82): the grammar takes 1.76 times
+its instructions and mispredicts 0.37 times as often. Only REF and ALT look for
+`"\r\n"`, and that search is much of the difference: `until` over single bytes
+jumps with `memchr`, over `"\r\n"` with `memmem`; with a rule
+`EOL = "\r"? ("\n" | eof)` inside `until` the grammar tries the rule at
+every byte, 12.7 billion instructions. Unlike `io::byte_lines`, the stream
+caps no line: one longer than the reader's 16 MiB frame stops the parse.
+2026-12-21, the compiler built from commit `b8724d35a`, the pin at `43ff9cd`.
