@@ -1,0 +1,106 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/fannkuch/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+    crates/nikaia-compiler/src/bounds_walk.nika:3906  NK1350  `ty` is a copy of a part of `context` that is only read: nothing changes `context` while `ty` is in use.
+    crates/nikaia-compiler/src/bounds_walk.nika:6205  NK1350  `ty` is a copy of a part of `context` that is only read: nothing changes `context` while `ty` is in use.
+    crates/nikaia-compiler/src/bounds_walk.nika:9763  NK1350  This `.clone()` is the last use of `proven`: it copies `proven` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:9764  NK1350  This `.clone()` is the last use of `written`: it copies `written` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:9765  NK1350  This `.clone()` is the last use of `poisoned`: it copies `poisoned` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:13565  NK1350  This `.clone()` is the last use of `name`: it copies `name` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:15826  NK1350  This `.clone()` is the last use of `name`: it copies `name` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:18655  NK1350  This `.clone()` is the last use of `reads`: it copies `reads` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:18656  NK1350  This `.clone()` is the last use of `rules`: it copies `rules` only to drop it.
+    crates/nikaia-compiler/src/bounds_walk.nika:18740  NK1350  This `.clone()` is the last use of `key`: it copies `key` only to drop it.
+  crates/nikaia-compiler/src/check_simd.nika NK1261: 18, the census says 15
+    crates/nikaia-compiler/src/check_simd.nika:35  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:44  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:57  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:114  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:123  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:136  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:152  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:228  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:302  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:443  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:489  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:741  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:913  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:945  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:1065  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:1078  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:1087  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/check_simd.nika:1132  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/dump.nika NK1261: 14, the census says 13
+    crates/nikaia-compiler/src/dump.nika:66  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:102  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:127  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:151  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:157  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:157  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:226  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:249  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:275  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:275  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:324  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:324  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:357  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/dump.nika:370  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+  crates/nikaia-compiler/src/emit_core_places.nika NK1261: 14, the census says 13
+    crates/nikaia-compiler/src/emit_core_places.nika:12  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:19  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:88  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:100  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:105  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:105  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:161  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:183  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:1171  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:1431  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:1431  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:1431  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:1448  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    crates/nikaia-compiler/src/emit_core_places.nika:1546  NK1261  `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+d587d8ce4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+aa03f788a fannkuch-redux speed.nika: C #6's flip in registers, two flips a turn: 3.5 cycles a flip (was 14.0), 75.4 instructions a permutation at x86-64-v3 (was 67.6), time 1275 against C #6's 1000 (was 2120)
+4c03bedf2 comptime: a kept value is keyed by the target's architecture as well as its CPU level, so a cross build no longer answers target::has for this machine (ADR-371 D6)
+f224ef773 check_simd: a let-mut byte vector assigned a lookup from another let-mut vector keeps its bound, resting on that one's (ADR-377 D10)
+2bbb62660 simd: sixteen byte lanes add, subtract and mask in one register, as they compare
+b07d679d5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e5000accd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3389d2d0c lowering: a short copy loop over an Array runs over its whole width, so it does not become a memmove call (fannkuch_bytes with the `>=` exit 204.7 -> 171.9 at x86-64)
+bb6a01617 parser: a struct pattern takes a trailing comma, as `nikaia fmt` writes one broken over lines
+f46040658 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+adeaedb31 fannkuch-redux speed.nika: the counts are i8 lanes compared signed, 67.6 instructions a permutation at x86-64-v3 (#4372)
+aee3e171e ADR-377 D7: an i64 splatted into i8, u16 or i16 lanes converts as a narrowing cast does (#4372)
+6d38c547f Known defect: an i64 splatted into i8, u16 or i16 lanes is refused by rustc (#4372)
+5db88c830 fannkuch-redux speed.nika: n blocks by the first item on every core with par_iter fold, 69.6 instructions a permutation and 2120 against C #6's 1000
+a48c8537d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0f28fb7d1 ADR-377 D7: a splat into i8, u16 or i16 lanes takes an i64 the prover keeps in range (#4372)
+ba07f1d81 bounds walk: a local Array's literal bounds its moved items, and a check that is its loop's only constant exit stays (fannkuch_bytes 181.5 -> 170.2 at x86-64)
+9566ac047 fannkuch-redux speed.nika: the next permutation by vector counts as C gcc #6, 69.6 instructions a permutation
+bcfa6cd2b simd: sixteen byte lanes compare and select in one register, a mask of them read four bits a lane on aarch64
+f18fdb6b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f0574f6fa Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+9b88f9417 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+eafbb4dc4 tests: known defect, a local Array whose writes move its own items keeps no element bound (#4342)
+ffef6faf0 fannkuch-redux: speed.nika serves the unsafe row too, speed-unsafe.nika deleted
+6953faa0e fannkuch-redux speed.nika: the tables of flips and turns computed at the build, n bounded by 16 on both paths
+e9fd94f7b check: a vector repeated in a list of vectors takes the element type, as a list written out does (ADR-377 D3)
+6976ecd80 ledgers: regenerate for the tree under test
+46c3aad84 sv_ask: the compiler's questions use the hand pick's pipeline, not the strategy table's rows
+114b979b3 ledgers: regenerate for the tree under test
+54609beee A comptime simd::Fixed crosses as its lanes, and its lanes prove a lookup's index (ADR-311 D17, ADR-377 D10)
+c0f9ede99 A let-mut byte vector keeps its lane bound, and a lane read of a proved vector is bounded for the bounds walk (ADR-377 D10)
+fcffa72bd Fannkuch lane; ADR-377 D10 reads a let-mut vector, a comptime constant and a lane read; ADR-311 D17: a simd::Fixed crosses as its lanes
+
+Briefs and reports of this batch (docs/briefs/fannkuch/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4417.md
+/home/user/Nikaia/docs/briefs/fannkuch/issue-4417.md.report.md
