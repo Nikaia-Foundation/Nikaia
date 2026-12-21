@@ -32,6 +32,36 @@ pub fn sv_ask(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) ->
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn sv_ask_cheap(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvDriven {
+    let fm = lg_check(arena, facts, goal, budget);
+    match fm {
+        LgAnswer::Unknown { .. } => { },
+        _ => { return SvDriven::Answer(fm); },
+    }
+    let reals: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let apps: Vec<SvUfTerm> = vec![];
+    let unames: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut why = lg_why();
+    let cnf = match sv_cnf_euf(arena, facts, goal, &reals, &apps, &unames, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return SvDriven::Answer(fm) };
+    if !sv_fast_applies(&cnf) { return SvDriven::Answer(fm); }
+    let mut book = match sv_book(&cnf.query) { Some(__nikaia_value) => __nikaia_value, None => return SvDriven::Answer(fm) };
+    book.log.limit = sv_params().steps;
+    let mut ids: Vec<u32> = vec![];
+    let mut c: u32 = 0u32;
+    ids.reserve(cnf.query.clauses.iter().size_hint().0); for _ in cnf.query.clauses.iter() {
+        ids.push(book.input(c));
+        c += 1;
+    }
+    let fast = sv_fast(&mut book, &cnf, &ids);
+    match fast.end {
+        SvFastEnd::Unsat => SvDriven::Proved(cnf.query.clone(), book.log.steps.clone()),
+        SvFastEnd::Sat(ref values) => SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, values)),
+        SvFastEnd::Skip => SvDriven::Answer(fm),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, fm: LgAnswer) -> SvDriven {
     match fm {
         LgAnswer::Proved { .. } => { sv_count("solver.fm proved"); },

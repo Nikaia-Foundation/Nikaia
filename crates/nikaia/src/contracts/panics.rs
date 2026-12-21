@@ -162,8 +162,8 @@ pub fn infer(
     };
     // **The package's proof, planned in Nikaia** (ADR-prover-found-facts-v1
     // D4, D11, ADR-prover-graph-v1 D9, #4040; `package_plan.nika`): which
-    // files are walked for their found returns, which are proved, in which
-    // waves and order, and what each takes of the others. What stays here
+    // files are walked for their found returns, which are proved and in
+    // which order, and what each takes of the others. What stays here
     // are the platform calls that hold the build's state and the book
     // (ADR-platform-layer-v1).
     use nikaia_compiler::package_plan as plan_of;
@@ -228,6 +228,46 @@ pub fn infer(
         for (at, one) in crate::proofs::in_parallel(&order, None, |at| (at, found(at))) {
             founds[at] = Some(one);
         }
+        // **One worklist over the files' found returns** (ADR-prover-graph-v1
+        // D3, #4043; `package_plan.nika`): a file whose reads of the other
+        // files' returns narrowed is walked again with them, on every core,
+        // and what it finds is met with what it found; up to its limit of
+        // narrowings.
+        let mut walked_with = vec![String::new(); walking.len()];
+        let mut narrowed = vec![0i64; walking.len()];
+        loop {
+            let woken = plan_of::bounds_package_wake(
+                &offered,
+                &besides,
+                &founds,
+                &plan.finding,
+                &mut walked_with,
+                &mut narrowed,
+            );
+            if woken.is_empty() {
+                break;
+            }
+            let order: Vec<usize> = woken.iter().map(|at| *at as usize).collect();
+            for &at in &order {
+                let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
+                crate::bounds::set_across(
+                    walking[at],
+                    crate::bounds::Across {
+                        foreign: handed.foreign,
+                        returns: plan_of::bounds_package_reads(
+                            &offered, &besides, &founds, at as i64,
+                        ),
+                        ..Default::default()
+                    },
+                );
+            }
+            for (at, one) in crate::proofs::in_parallel(&order, None, |at| (at, found(at))) {
+                founds[at] = Some(match founds[at].take() {
+                    Some(old) => plan_of::bounds_found_meet(&old, &one),
+                    None => one,
+                });
+            }
+        }
         for (at, unit) in walking.iter().enumerate() {
             let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
             crate::bounds::set_across(
@@ -241,16 +281,33 @@ pub fn infer(
             );
         }
     }
+    // **One worklist over the derived preconditions** (ADR-prover-graph-v1
+    // D4, #4043; `package_plan.nika`): every file is proved at once with
+    // each claim of its candidates its callers' files may prove; a file
+    // whose standing claims a caller's report removed is proved again, on
+    // every core, until none is removed.
+    let proving: Vec<bool> = plan.proving.clone();
     let mut reports: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; walking.len()];
+    let mut taken: Vec<Option<BTreeMap<String, Vec<String>>>> = vec![None; walking.len()];
+    let mut narrowed = vec![0i64; walking.len()];
     let mut proofs: BTreeMap<usize, crate::bounds::Proven> = BTreeMap::new();
-    for (wave, order) in plan.waves.iter().zip(&plan.proved) {
-        for &at in wave {
-            let taken = plan_of::bounds_package_taken(&offered, &besides, &reports, at);
-            if !taken.is_empty() {
-                crate::bounds::add_taken(walking[at as usize], taken);
-            }
+    loop {
+        let woken = plan_of::bounds_package_settle(
+            &offered,
+            &besides,
+            &proving,
+            &plan.proved,
+            &reports,
+            &mut taken,
+            &mut narrowed,
+        );
+        if woken.is_empty() {
+            break;
         }
-        let order: Vec<usize> = order.iter().map(|at| *at as usize).collect();
+        let order: Vec<usize> = woken.iter().map(|at| *at as usize).collect();
+        for &at in &order {
+            crate::bounds::add_taken(walking[at], taken[at].clone().unwrap_or_default());
+        }
         for (at, proven) in crate::proofs::in_parallel(&order, None, |at| (at, prove(at))) {
             reports[at] = Some(proven.across.clone());
             proofs.insert(at, proven);

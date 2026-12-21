@@ -33,7 +33,6 @@ crates/nikaia-compiler/src/bounds_derived.nika NK1350 2
 crates/nikaia-compiler/src/bounds_frame.nika NK1261 18
 crates/nikaia-compiler/src/bounds_interval.nika NK1261 3
 crates/nikaia-compiler/src/bounds_matched.nika NK1261 1
-crates/nikaia-compiler/src/bounds_proven.nika NK1261 12
 crates/nikaia-compiler/src/bounds_proven.nika NK1308 1
 crates/nikaia-compiler/src/bounds_proven.nika NK1350 2
 crates/nikaia-compiler/src/bounds_reasons.nika NK1261 48
@@ -44,8 +43,6 @@ crates/nikaia-compiler/src/bounds_rules.nika NK1350 1
 crates/nikaia-compiler/src/bounds_shape.nika NK1261 15
 crates/nikaia-compiler/src/bounds_shape.nika NK1350 1
 crates/nikaia-compiler/src/bounds_walk.nika NK1216 1
-crates/nikaia-compiler/src/bounds_walk.nika NK1261 153
-crates/nikaia-compiler/src/bounds_walk.nika NK1350 18
 crates/nikaia-compiler/src/bounds_walk.nika NK1385 1
 crates/nikaia-compiler/src/buffers.nika NK1261 79
 crates/nikaia-compiler/src/buffers.nika NK1350 38

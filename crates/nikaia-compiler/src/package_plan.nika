@@ -1,7 +1,7 @@
 // The package's bounds proof, planned (ADR-prover-found-facts-v1 D4, D11;
 // ADR-prover-graph-v1 D9, #4040): which files are walked for their found
-// returns, which are proved, in which waves and order, and what each file
-// takes from the others. `contracts::panics::infer` (Rust) follows the plan
+// returns, which are proved and in which order, and what each file takes
+// from the others, settled by one worklist (ADR-prover-graph-v1 D3, D4). `contracts::panics::infer` (Rust) follows the plan
 // with the platform calls that hold the build's state (ADR-platform-layer-v1).
 
 use std::collections
@@ -13,12 +13,10 @@ pub struct BoundsPlan {
 	/// The files whose functions' returns are found before any file is
 	/// proved (ADR-prover-found-facts-v1 D4, #3840), in file order.
 	pub finding: Vec[i64],
-	/// The waves (ADR-prover-found-facts-v1 D11, #1402): every file of each,
-	/// each handed what the earlier waves' calls proved of it.
-	pub waves: Vec[Vec[i64]],
-	/// Of each wave, the files proved, the largest first, so no core is left
-	/// with a long file at the end.
-	pub proved: Vec[Vec[i64]],
+	/// The files proved, the largest first, so no core is left with a long
+	/// file at the end: all at once, each with what stands of its
+	/// candidates (`bounds_package_settle`, ADR-prover-graph-v1 D4).
+	pub proved: Vec[i64],
 }
 
 /// **What a file is handed of the other files before any is proved**:
@@ -79,19 +77,14 @@ pub fn bounds_package_plan(
 			}
 		}
 	}
-	let waves = derived_waves(offered, besides)
-	let mut proved: Vec[Vec[i64]] = []
-	for wave in waves {
-		let mut order: Vec[i64] = []
-		for at in wave {
-			if at < proving.len() && proving[at] {
-				order.push(at)
-			}
+	let mut proved: Vec[i64] = []
+	for at in 0..<n {
+		if proving[at] {
+			proved.push(at)
 		}
-		order.sort_by_key(fn(at) { 0 - sizes[at] })
-		proved.push(order)
 	}
-	BoundsPlan { proving, finding, waves, proved }
+	proved.sort_by_key(fn(at) { 0 - sizes[at] })
+	BoundsPlan { proving, finding, proved }
 }
 
 /// Whether another file than `at` says one of `at`'s free functions.
@@ -151,22 +144,229 @@ pub fn bounds_package_handed(
 	BoundsHanded { foreign, returns }
 }
 
-/// **What file `at` takes of the calls the earlier waves proved**
-/// (ADR-prover-found-facts-v1 D11, #1402): `derived_taken` over the other
-/// files and their reports (`null` for a file not proved yet).
-pub fn bounds_package_taken(
+/// **The files proved again, with what stands of their candidates**
+/// (ADR-prover-graph-v1 D4, #4043): of the files proved (`proved`), each
+/// whose standing claims (`derived_standing` over the reports, met with
+/// what it was last proved with) differ from those it was last proved with
+/// (`taken`, `null` for a file not proved yet), every file at first. A
+/// claim is only removed, so the files settle; a file past its limit of
+/// narrowings (`BOUNDS_NARROWINGS`) is proved once more with none of its
+/// candidates' claims, which needs nothing of its callers and stands.
+/// `taken` and `narrowed` are updated for the files woken.
+pub fn bounds_package_settle(
 	offered: ref Vec[Vec[DerivedFunction]],
 	besides: ref Vec[ref BoundsBeside],
+	proving: ref Vec[bool],
+	proved: ref Vec[i64],
 	reports: ref Vec[collections::BTreeMap[String, Vec[String]]?],
+	mut taken: Vec[collections::BTreeMap[String, Vec[String]]?],
+	mut narrowed: Vec[i64],
+) -> Vec[i64] {
+	let mut woken: Vec[i64] = []
+	for at in proved {
+		if at < 0 || at >= taken.len() || at >= narrowed.len() {
+			continue
+		}
+		let standing = derived_standing(offered, besides, proving, reports, at)
+		let was = taken[at] ?? {
+			taken[at] = standing
+			woken.push(at)
+			continue
+		}
+		let mut now: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+		for (name, claims) in standing {
+			let before = was.get(name) ?? continue
+			let mut kept: Vec[String] = []
+			for claim in claims {
+				if before.contains(claim) {
+					kept.push(claim.clone())
+				}
+			}
+			now.insert(name.clone(), kept)
+		}
+		if now == was {
+			continue
+		}
+		if narrowed[at] >= BOUNDS_NARROWINGS {
+			let mut none: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+			for (name, _) in now {
+				none.insert(name.clone(), [])
+			}
+			if none == was {
+				continue
+			}
+			now = none
+		}
+		taken[at] = now
+		narrowed[at] = narrowed[at] + 1
+		woken.push(at)
+	}
+	woken
+}
+
+/// **How many times a file's found returns are walked again**
+/// (ADR-prover-graph-v1 D3, #4043): past it, the file keeps what it found,
+/// which holds, and wakes nobody more.
+pub comptime BOUNDS_NARROWINGS: i64 = 4
+
+/// **What file `at` reads of the returns the other files are found to
+/// return** (ADR-prover-graph-v1 D3, #4043): of `bounds_package_handed`'s,
+/// those of a name the file says (a method's `Owner.name` by its name, a
+/// struct result's field `name#field` by its function).
+pub fn bounds_package_reads(
+	offered: ref Vec[Vec[DerivedFunction]],
+	besides: ref Vec[ref BoundsBeside],
+	founds: ref Vec[BoundsFound?],
 	at: i64,
-) -> collections::BTreeMap[String, Vec[String]] {
-	let mut others: Vec[ref BoundsBeside] = []
-	let mut heard: Vec[collections::BTreeMap[String, Vec[String]]?] = []
-	for other in 0..<besides.len() {
-		if other != at {
-			others.push(besides[other])
-			heard.push(reports[other]?.clone())
+) -> collections::BTreeMap[String, BoundsReturns] {
+	let handed = bounds_package_handed(offered, founds, at)
+	let mut out: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	for (key, one) in handed.returns {
+		let function = (key.split("#").next() ?? "").clone()
+		let name = (function.split(".").last() ?? "").clone()
+		if besides[at].names.contains(name) {
+			out.insert(key.clone(), one.clone())
 		}
 	}
-	derived_taken(offered[at], others, heard)
+	out
+}
+
+/// **The files whose found returns are walked again** (ADR-prover-graph-v1
+/// D3, #4043): of `finding`, each whose reads (`bounds_package_reads`)
+/// narrowed since it was last walked, below its limit of narrowings
+/// (`BOUNDS_NARROWINGS`). `walked_with` holds the text of the reads each
+/// file was last walked with, `""` for none, and `narrowed` how often each
+/// was walked again; both are updated for the files woken.
+pub fn bounds_package_wake(
+	offered: ref Vec[Vec[DerivedFunction]],
+	besides: ref Vec[ref BoundsBeside],
+	founds: ref Vec[BoundsFound?],
+	finding: ref Vec[i64],
+	mut walked_with: Vec[String],
+	mut narrowed: Vec[i64],
+) -> Vec[i64] {
+	let mut woken: Vec[i64] = []
+	for at in finding {
+		if at < 0 || at >= walked_with.len() || at >= narrowed.len() || at >= besides.len() {
+			continue
+		}
+		if narrowed[at] >= BOUNDS_NARROWINGS {
+			continue
+		}
+		let reads = bounds_package_reads(offered, besides, founds, at)
+		let mut text: String = ""
+		if !reads.is_empty() {
+			let none: collections::BTreeMap[String, Range] = collections::BTreeMap()
+			let nothing: collections::BTreeSet[String] = collections::BTreeSet()
+			text = bounds_found_text(BoundsFound {
+				field_bounds: none,
+				returning: nothing,
+				returns: reads,
+			})
+		}
+		if text != walked_with[at] {
+			walked_with[at] = text
+			narrowed[at] = narrowed[at] + 1
+			woken.push(at)
+		}
+	}
+	woken
+}
+
+/// **A file's found returns, walked again, met with what it found before**
+/// (ADR-prover-graph-v1 D3, #4043): each holds, so what both say holds;
+/// a found return only narrows: its interval is the meet of both, and of
+/// its relations to arguments and lengths, those either found.
+pub fn bounds_found_meet(old: ref BoundsFound, new: ref BoundsFound) -> BoundsFound {
+	let mut field_bounds = new.field_bounds.clone()
+	for (name, range) in old.field_bounds {
+		let met = match new.field_bounds.get(name) {
+			null => range,
+			now => bounds_range_met(range, now),
+		}
+		field_bounds.insert(name.clone(), met)
+	}
+	let mut returning = new.returning.clone()
+	for name in old.returning {
+		returning.insert(name.clone())
+	}
+	let mut returns = new.returns.clone()
+	for (name, before) in old.returns {
+		let met = match new.returns.get(name) {
+			null => before.clone(),
+			now => bounds_returns_met(before, now),
+		}
+		returns.insert(name.clone(), met)
+	}
+	BoundsFound { field_bounds, returning, returns }
+}
+
+/// The meet of two intervals that hold; where they share no value (a
+/// return never reached), the newer.
+fn bounds_range_met(old: ref Range, new: ref Range) -> Range {
+	let met = old.meet(new)
+	if met.lo != null && met.hi != null && (met.lo ?? 0) > (met.hi ?? 0) {
+		return new.clone()
+	}
+	met
+}
+
+/// [`bounds_found_meet`] of one function's found return: the shape
+/// (`each`, `plain`, the measures and fields read) is the newer walk's;
+/// the claims are those of both.
+fn bounds_returns_met(old: ref BoundsReturns, new: ref BoundsReturns) -> BoundsReturns {
+	let mut out = new.clone()
+	if old.pending || new.pending || old.each != new.each || old.plain != new.plain {
+		return out
+	}
+	out.range = match old.range {
+		null => new.range,
+		held => match new.range {
+			null => held,
+			now => bounds_range_met(held, now),
+		},
+	}
+	bounds_set_join(out.below, old.below)
+	bounds_set_join(out.sized, old.sized)
+	bounds_set_join(out.at_least, old.at_least)
+	bounds_set_join(out.within, old.within)
+	bounds_set_join(out.under, old.under)
+	bounds_set_join(out.at_most, old.at_most)
+	bounds_set_join(out.listed, old.listed)
+	bounds_set_join(out.filled, old.filled)
+	bounds_set_join(out.alike, old.alike)
+	// `result < scale * p.len()` holds of either's lists under the larger
+	// scale.
+	if old.scale > out.scale {
+		out.scale = old.scale
+	}
+	bounds_set_join(out.scaled, old.scaled)
+	// The lengths hold where their guards do: more guards only weaken them.
+	bounds_set_join(out.guards, old.guards)
+	for (key, positions) in old.lengths {
+		let mut all = out.lengths.get(key)?.clone() ?? collections::BTreeSet()
+		bounds_set_join(all, positions)
+		out.lengths.insert(key.clone(), all)
+	}
+	for (key, positions) in old.reaches {
+		let mut all = out.reaches.get(key)?.clone() ?? collections::BTreeSet()
+		bounds_set_join(all, positions)
+		out.reaches.insert(key.clone(), all)
+	}
+	for (key, n) in old.fixed {
+		if !out.fixed.contains_key(key) {
+			out.fixed.insert(key.clone(), n)
+		}
+	}
+	out
+}
+
+/// Adds each of `more` to `into`.
+fn bounds_set_join[T: Ord + Clone](
+	mut into: collections::BTreeSet[T],
+	more: ref collections::BTreeSet[T],
+) {
+	for one in more {
+		into.insert(one.clone())
+	}
 }

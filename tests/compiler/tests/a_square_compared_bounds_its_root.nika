@@ -1,0 +1,27 @@
+// A product of two unknowns compared is a fact of the walk (#386): the
+// square `i * i` is at least `i`, so `i * i <= n` says `i <= n`, and the
+// index below proves, in a loop's condition and past a denied `i * i > n`.
+// The square's own operation keeps its check.
+pub fn roots(xs: Vec[i64]) -> i64 sync {
+	let n = xs.len() - 1
+	let mut i = 1
+	let mut last = 0
+	while i * i <= n {
+		last = xs[i]
+		i = i + 1
+	}
+	return last
+}
+
+pub fn pick(xs: Vec[i64], i: i64) -> i64 sync {
+	let n = xs.len() - 1
+	if i < 0 || i * i > n {
+		return 0
+	}
+	return xs[i]
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+	println(f"{roots(xs)} {pick(xs, 3)} {pick(xs, 4)}")
+}

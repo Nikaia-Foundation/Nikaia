@@ -1,0 +1,54 @@
+/// The package's graph of places joins its files (ADR-prover-graph-v1 D2,
+/// #4042; `package_graph.nika`): `Stack.items` is filled in `a.nika` and
+/// indexed in `b.nika`, so `--bounds-trace` of the index names the field's
+/// length and elements places, the ports of both files on them, and `at`
+/// of `b.nika` as the one reader of its length (D3 wakes it).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn a_source() -> String {
+	return "pub struct Stack {\n\tpub items: Vec[i64],\n}\n\npub fn filled(n: i64) -> Stack {\n\tlet mut s = Stack { items: [] }\n\tfor k in 0..<n {\n\t\ts.items.push(k)\n\t}\n\treturn s\n}\n"
+}
+
+fn b_source() -> String {
+	return "pub fn at(s: Stack, i: i64) -> i64 {\n\tif i >= 0 && i < s.items.len() {\n\t\treturn s.items[i]\n\t}\n\treturn 0\n}\n"
+}
+
+fn main_source() -> String {
+	return "fn main() throws {\n\tlet s = filled(3)\n\tprintln(at(s, 1))\n}\n"
+}
+
+fn package(files: Vec[(String, String)]) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"graphed\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	return tmp
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let two = package([
+		("a.nika", a_source()),
+		("b.nika", b_source()),
+		("main.nika", main_source()),
+	])
+	let out = process::run(
+		nikaia,
+		["check", "--bounds", "--bounds-trace", "src/b.nika:3", "src/main.nika"];
+		dir: two.path().to_text(),
+	)
+	println(f"two files: exit {out.code}")
+	print(out.stdout)
+}

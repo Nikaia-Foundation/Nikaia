@@ -176,6 +176,16 @@ open or not; only the search of the engine is gated by the book and its
 budget, as today. The 79,452 questions a book left unsearched in #4013 are
 thus decided where the cheap tier decides them.
 
+A cheap answer is decided again on adoption, never searched, and is no book
+entry (supervisor, December 20, 2026, #4428). The cheap tier needs no book
+and gives the same answer to the same question (D7), so every walk, the one
+with the book alone and the searching one alike, runs it on each question the
+book holds no entry for, before anything else: what it decides is no miss, is not searched (a `--locked` build still
+searches nothing), and stays out of the walk's trace (ADR-270 D19 as
+amended). Only what the cheap tier leaves is looked up in the trace or the
+book, so a cheap answer that changes the walk's path does not make the walk
+search again.
+
 ### D7 — The prover's run is a function of its request; its state is data.
 
 A run takes a request (the package's fact programs, the published places of

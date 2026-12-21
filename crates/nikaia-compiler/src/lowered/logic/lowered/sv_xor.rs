@@ -1151,8 +1151,8 @@ impl SvSat {
         -1
     }
     pub(crate) fn xor_reason(&mut self, v: i64) -> i64 {
-        let r = -2 - *(&self.reason[nikaia_std::index::at(v)]);
-        let l = if *(&self.value[nikaia_std::index::at(v)]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
+        let r = -2 - *unsafe { nikaia_std::proven::read(&self.reason, (v) as usize) };
+        let l = if *(&self.value[(v) as usize]) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let mut lits: Vec<u32> = vec![l];
         for q in self.xor_false_lits(r, v) { lits.push(q); }
         let e = self.xor_row_entry(r);
@@ -1160,7 +1160,7 @@ impl SvSat {
         self.stats.learned += 1;
         let name = self.attach(&lits, id, 0, false);
         self.gauss.reasons.push(name);
-        { let __nikaia_stored = name as i64; (self.reason)[nikaia_std::index::at(v)] = __nikaia_stored; }
+        { let __nikaia_stored = name as i64; (self.reason)[(v) as usize] = __nikaia_stored; }
         name as i64
     }
     pub(crate) fn xor_row_size(&self, r: i64) -> i64 {
