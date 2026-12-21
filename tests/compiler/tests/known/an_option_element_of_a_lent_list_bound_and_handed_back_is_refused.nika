@@ -1,0 +1,35 @@
+// Known defect: `let n = v[j]` of a `ref Vec[String?]` lowers to Rust with mismatched types (#3742)
+// A `let` over an element of a lent list binds it through the reference
+// (ADR-views-v5 D5), and a copy is written, never inserted
+// (ADR-text-representation-v2 D7): an option handed back by value, by a
+// `return` or as the last value, is refused with `NK1104` and its
+// `?.clone()` help, as the `String`, the struct and the tuple option are.
+
+struct S {
+	name: String,
+}
+
+fn pick(v: ref Vec[String?], j: i64) -> String? {
+	let n = v[j]
+	return n
+}
+
+fn last(v: ref Vec[String?], j: i64) -> String? {
+	let n = v[j]
+	n
+}
+
+fn held(v: ref Vec[S?], j: i64) -> S? {
+	let n = v[j]
+	return n
+}
+
+fn main() throws {
+	let v: Vec[String?] = ["a", null]
+	print(pick(v, 0) ?? "-")
+	print(last(v, 0) ?? "-")
+	let mut s = String()
+	s.push_str("a")
+	let w: Vec[S?] = [S { name: s }, null]
+	print(held(w, 0)?.name ?? "-")
+}
