@@ -346,6 +346,25 @@ measurement, not a narrower arm.
 A platform arm under `cfg(kani)` is decided after a probe has been measured
 with it, not before: amendment 7 was decided unmeasured and did not verify.
 
+**Amendment 9 (supervisor, 2026-12-21, from #4521).** Amendment 8's arm,
+built, still gives no verdict: the drop of even a simple `io::Error` runs
+CBMC out of memory (196 s, recursion through `CustomOwner::drop` and
+`drop_glue::<std::io::Error>`), while the same probe with the arm cut to
+`Ok(())` verifies (284 s). The cost is `io::Error` itself: its bit-packed
+representation hides the kind in the bits of a pointer, so CBMC cannot rule
+out the `Custom` branch for any `io::Error` it did not see built, and every
+`io::Error` in a checked path costs the verdict. Under `cfg(kani)` standard
+output's write failure is therefore not an `io::Error`: `io.rs` names the
+write error's type once (`not(kani)`: `std::io::Error`, unchanged, D1;
+`kani`: a plain struct with the same uses the buffer code makes of it, its
+`Display` and a constructor for a message, no payload behind a pointer), and
+`Fd::write`'s arm stays arbitrary between `Ok(())` and that error. The
+caller's handling of a failed write is still checked (amendment 8 holds); only
+the platform's error representation changes, so this is a platform arm per
+ADR-platform-layer-v1 with no decision in it. It is measured on the probe of
+#4521 on a scratch copy before it is committed; if it does not verify, that is
+again a D8 finding with its measurement.
+
 ### D5 — a loop Kani's contracts do not cover is unwound and reported
 
 A loop over a form outside Kani's list (a map's `values_mut()`,
