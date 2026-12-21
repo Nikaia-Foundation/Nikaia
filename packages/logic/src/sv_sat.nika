@@ -96,10 +96,12 @@ pub struct SvSat {
 	/// with its other literal.
 	watches: Vec[Vec[SvWatch]],
 	binaries: Vec[Vec[SvWatch]],
-	/// Per variable: `1` true, `-1` false, `0` open; its level; the clause
-	/// that implied it, `-2 - r` where XOR row `r` did (`sv_xor.nika`),
-	/// `sv_pb_reason() - k` where constraint `k` did (`sv_pb.nika`), or
-	/// `-1`; the log entry of its unit clause at level zero or `-1`.
+	/// Per variable: `1` true, `-1` false, `0` open, read and written only
+	/// through `lit_value`, `var_value`, `is_open`, `set_value`, `backjump`
+	/// and `var_count`; its level; the clause that implied it, `-2 - r`
+	/// where XOR row `r` did (`sv_xor.nika`), `sv_pb_reason() - k` where
+	/// constraint `k` did (`sv_pb.nika`), or `-1`; the log entry of its
+	/// unit clause at level zero or `-1`.
 	value: Vec[i64],
 	level: Vec[i64],
 	reason: Vec[i64],
@@ -254,6 +256,27 @@ impl SvSat {
 		return if l % 2 == 0 { v } else { -v }
 	}
 
+	/// `1` where variable `v` is true, `-1` where false, `0` where open.
+	fn var_value(ref self, v: i64) -> i64 {
+		return self.value[v]
+	}
+
+	/// Whether variable `v` is open.
+	fn is_open(ref self, v: i64) -> bool {
+		return self.value[v] == 0
+	}
+
+	/// Makes variable `v` true where `truth`, else false, and nothing
+	/// else: no trail, no level, no reason (`assign` does those).
+	fn set_value(ref mut self, v: i64, truth: bool) {
+		self.value[v] = if truth { 1 } else { -1 }
+	}
+
+	/// The number of variables.
+	fn var_count(ref self) -> i64 {
+		return self.value.len()
+	}
+
 	/// Whether literal `l` is true in the assignment (the model, after
 	/// `Sat`).
 	pub fn holds(ref self, l: u32) -> bool sync {
@@ -263,8 +286,8 @@ impl SvSat {
 	/// Per variable, whether it is true; an open variable counts as false.
 	pub fn model(ref self) -> Vec[bool] sync {
 		let mut out: Vec[bool] = []
-		for v in self.value {
-			out.push(v > 0)
+		for v in 0..<self.var_count() {
+			out.push(self.var_value(v) > 0)
 		}
 		return out
 	}
@@ -370,7 +393,7 @@ impl SvSat {
 	/// `-1`). At level zero its unit clause is learned from the reason.
 	fn assign(ref mut self, l: u32, reason: i64) {
 		let v = sv_sat_var(l)
-		self.value[v] = if l % 2 == 0 { 1 } else { -1 }
+		self.set_value(v, l % 2 == 0)
 		self.level[v] = self.decision_level()
 		self.reason[v] = reason
 		self.pb.pos[v] = self.trail.len()
@@ -395,7 +418,7 @@ impl SvSat {
 	/// Makes `l` true at level zero, its unit clause entry `id` of the log.
 	fn assign_unit(ref mut self, l: u32, id: u32) {
 		let v = sv_sat_var(l)
-		if self.value[v] != 0 {
+		if !self.is_open(v) {
 			if self.lit_value(l) < 0 {
 				// Its negation is a unit already: the two make the empty
 				// clause.
@@ -804,7 +827,7 @@ impl SvSat {
 
 	/// Whether `l`'s variable is one of the solver's.
 	fn knows(ref self, l: u32) -> bool {
-		return sv_sat_var(l) < self.value.len()
+		return sv_sat_var(l) < self.var_count()
 	}
 
 	/// A decision: a new level, `l` true on it.
@@ -918,7 +941,7 @@ impl SvSat {
 	fn pick(ref mut self) -> u32? {
 		while self.heap.len() > 0 {
 			let v = self.heap_pop()
-			if self.value[v as i64] == 0 {
+			if self.is_open(v as i64) {
 				return if self.phase[v as i64] { v << 1 } else { (v << 1) | 1 }
 			}
 		}

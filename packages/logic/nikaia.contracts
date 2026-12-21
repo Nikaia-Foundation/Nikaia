@@ -1014,6 +1014,12 @@ panics = true
 touches = []
 signature = "(ref self, l: u32) -> bool"
 
+[fn."SvSat::is_open"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> bool"
+
 [fn."SvSat::knows"]
 sync = "inferred"
 panics = false
@@ -1042,7 +1048,7 @@ signature = "(ref self, l: u32) -> i64"
 [fn."SvSat::model"]
 pub = true
 sync = true
-panics = false
+panics = true
 touches = []
 signature = "(ref self) -> Vec[bool]"
 
@@ -1220,6 +1226,12 @@ panics = false
 touches = []
 signature = "(ref mut self, v: i64, phase: bool)"
 
+[fn."SvSat::set_value"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref mut self, v: i64, truth: bool)"
+
 [fn."SvSat::solve"]
 pub = true
 sync = true
@@ -1239,6 +1251,18 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(ref self) -> i64"
+
+[fn."SvSat::var_count"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> i64"
+
+[fn."SvSat::var_value"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, v: i64) -> i64"
 
 [fn."SvSat::watch"]
 sync = "inferred"
