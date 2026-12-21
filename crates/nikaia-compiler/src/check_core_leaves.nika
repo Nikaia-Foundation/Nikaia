@@ -210,6 +210,71 @@ fn check_core_leaves_an_element_read_given_away(
 	))
 }
 
+/// **An element of a list that is not lent here, handed back by value**
+/// (#3724, Part I 5.3): `return xs[1]` out of a local list, or out of a
+/// parameter the function only reads, where the result is no view of it.
+/// What a list keeps is lent, whether the list is owned or borrowed, and
+/// Nikaia never copies behind your back: `NK1131`, as `return xs.first()`
+/// and `keep(xs[1])` are (was an internal compiler error: a move out of a
+/// borrow). A `mut` parameter's element is `NK1131`'s already; an element
+/// that copies, an option of one included, is copied out.
+fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	base: ref Expr,
+	read: String,
+	list: String,
+	root: String,
+	span: ref Span,
+) sync {
+	if state.a_mut_parameter(world, root) {
+		return
+	}
+	// A list read out of a lock is stamped `Seen` (ADR-281 D26): its
+	// element is judged by the type under the stamp.
+	let ty = check_core_expr(state, world, host, value, span).unseen()
+	if !state.facts.list_indices.contains(id_of(base) as i64) {
+		return
+	}
+	let held: Ty = match ty {
+		Ty::Nullable(inner) => inner.clone(),
+		else => ty.clone(),
+	}
+	if ty.is_a_view() || !state.does_not_copy(world, held) {
+		return
+	}
+	// A type parameter has `clone` only where it is bounded `Clone`
+	// (`NK1126` otherwise), so the help names the bound it lacks.
+	let unbounded: String? = match held {
+		Ty::Named { name, args, .. } => {
+			let bounds = state.type_parameters.get(name)
+			if args.len() > 0 || bounds == null {
+				null
+			} else if (bounds ?? return).iter().any(fn(b) { b == "Clone" }) {
+				null
+			} else {
+				name.clone()
+			}
+		},
+		else => null,
+	}
+	if unbounded == null {
+		check_core_leaves_an_element_read_given_away(state, read, list, read, read, false, span)
+		return
+	}
+	let parameter = unbounded ?? return
+	let notes: Vec[String] = [f"`{read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
+	state.findings.push(check_refusal(
+		"NK1131",
+		span,
+		f"You can't give away `{read}` here: it is an element of `{list}`, which keeps it.",
+		notes,
+		f"Declare `{parameter}: Clone` and write `{read}.clone()` for a copy.",
+	))
+}
+
 fn check_core_a_lent_place_given_away[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -393,12 +458,33 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			)
 			return
 		}
-		Expr::Index { base, .. } => {
+		Expr::Index { base, index, .. } => {
 			let list = state.place_path(world, base) ?? return
 			path = f"{list}[…]"
 			root = state.rooted_at(world, base) ?? return
 			element = true
 			in_an_element = true
+			if handed_back && keeps && root != "self" && !state.lent_here(root) {
+				let at: String = match index {
+					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
+						f"{n}"
+					},
+					Expr::Variable(name, _) => world.words.resolve(name).clone(),
+					else => "…",
+				}
+				check_core_leaves_an_owned_element_handed_back(
+					state,
+					world,
+					host,
+					value,
+					base,
+					f"{list}[{at}]",
+					list,
+					root,
+					span,
+				)
+				return
+			}
 		}
 		else => return,
 	}
