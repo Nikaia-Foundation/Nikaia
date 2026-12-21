@@ -1,4 +1,4 @@
-// Known defect: `let n = v[j]` of a `ref Vec[String?]` lowers to Rust with mismatched types (#3742)
+// `let n = v[j]` of a `ref Vec[String?]` handed back is refused, not an internal compiler error (#3742).
 // A `let` over an element of a lent list binds it through the reference
 // (ADR-views-v5 D5), and a copy is written, never inserted
 // (ADR-text-representation-v2 D7): an option handed back by value, by a
