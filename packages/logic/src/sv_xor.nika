@@ -421,63 +421,240 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 		return out
 	}
 	let missing: u32 = 4294967295
-	let mut group_of: collections::BTreeMap[String, u32] = collections::BTreeMap()
-	let mut groups: Vec[Vec[u32]] = []
-	let mut sorted: Vec[Vec[u32]] = []
-	// The clauses shorter than `limit`, by their literals, for the
-	// subsumed ones.
-	let mut short_of: collections::BTreeMap[String, u32] = collections::BTreeMap()
+	let n = clauses.len()
+	// The keys are numbers: a clause's atoms (or literals) hash to the
+	// wrapping sum of a mix of each, which needs no sorting, and a hit is
+	// compared against the clause it names. A first pass counts the clauses
+	// of 3 to `limit` distinct atoms per hash, up to 255: a group of k atoms
+	// needs at least 2 and 2^(k-2) clauses, and a count below that
+	// (collisions only add to it) leaves the clause out of the grouping.
+	let mut size: i64 = 1
+	while size < 2 * n {
+		size = 2 * size
+	}
+	let mut count: Vec[u8] = []
+	for _ in 0..<size {
+		count.push(0)
+	}
+	let mut hash_of: Vec[u64] = []
 	let mut c = 0
-	while c < clauses.len() {
-		let mut lits = clauses[c].clone()
-		lits.sort()
-		let k = lits.len()
-		let mut key = ""
-		let mut lit_key = ""
-		let mut ok = k >= 1 && k <= limit
-		if ok {
+	while c < n {
+		let k = clauses[c].len()
+		let mut h: u64 = 0
+		if k >= 3 && k <= limit {
+			let mut ok = true
 			let mut i = 0
 			while i < k {
-				if i > 0 && lits[i - 1] / 2 == lits[i] / 2 {
-					ok = false
+				let a = clauses[c][i] / 2
+				let mut j = 0
+				while j < i {
+					if clauses[c][j] / 2 == a {
+						ok = false
+						break
+					}
+					j += 1
+				}
+				if !ok {
 					break
 				}
-				key = key + f"{lits[i] / 2},"
-				lit_key = lit_key + f"{lits[i]},"
+				let v = (a as u64 + 1).wrapping_mul(11400714819323198485)
+				h = h.wrapping_add(v ^ (v >> 29))
 				i += 1
 			}
-		}
-		if ok && k < limit && !short_of.contains_key(lit_key) {
-			short_of.insert(lit_key, c as u32)
-		}
-		if ok && k >= 3 {
-			let known: u32 = group_of.get(key) ?? missing
-			if known == missing {
-				group_of.insert(key, groups.len() as u32)
-				groups.push([c as u32])
-			} else {
-				groups[known as i64].push(c as u32)
+			// 0 marks a clause outside the grouping.
+			if !ok {
+				h = 0
+			} else if h == 0 {
+				h = 1
+			}
+			if h != 0 {
+				let at = (h % (count.len() as u64)) as i64
+				if count[at] < 255 {
+					count[at] += 1
+				}
 			}
 		}
-		sorted.push(lits)
+		hash_of.push(h)
 		c += 1
 	}
-	for group in groups {
-		let first = sorted[group[0] as i64]
-		let k = first.len()
+	// The clauses that may share their atoms, grouped by them: `group_of`
+	// holds a hash's first group, `group_next` the next group of the same
+	// hash.
+	let mut group_of: collections::HashMap[u64, u32] = collections::HashMap()
+	let mut group_next: Vec[u32] = []
+	let mut groups: Vec[Vec[u32]] = []
+	c = 0
+	while c < n {
+		let h = hash_of[c]
+		if h != 0 {
+			let k = clauses[c].len()
+			let need: i64 = if k == 3 { 2 } else { 1 << (k - 2) }
+			if count[(h % (count.len() as u64)) as i64] as i64 >= need {
+				let head: u32 = group_of.get(h) ?? missing
+				let mut g = head
+				while g != missing {
+					let other = groups[g as i64][0] as i64
+					let mut same = clauses[other].len() == k
+					if same {
+						for l in clauses[c] {
+							let mut found = false
+							for m in clauses[other] {
+								if m / 2 == l / 2 {
+									found = true
+									break
+								}
+							}
+							if !found {
+								same = false
+								break
+							}
+						}
+					}
+					if same {
+						break
+					}
+					g = group_next[g as i64]
+				}
+				if g == missing {
+					group_of.insert(h, groups.len() as u32)
+					group_next.push(head)
+					groups.push([c as u32])
+				} else {
+					groups[g as i64].push(c as u32)
+				}
+			}
+		}
+		c += 1
+	}
+	let mut kept: Vec[u32] = []
+	let mut atoms = 0
+	let mut g = 0
+	while g < groups.len() {
+		let group = groups[g]
+		g += 1
+		let k = clauses[group[0] as i64].len()
 		let half: i64 = 1 << (k - 1)
 		if group.len() < 2 || 2 * group.len() < half {
 			continue
 		}
+		for l in clauses[group[0] as i64] {
+			if (l / 2) as i64 >= atoms {
+				atoms = (l / 2) as i64 + 1
+			}
+		}
+		kept.push((g - 1) as u32)
+	}
+	if kept.len() == 0 {
+		return out
+	}
+	// The clauses shorter than `limit` with distinct atoms, all of kept
+	// groups, by a hash of their literals, for the subsumed ones: `short_of`
+	// holds a hash's first entry, `short_clause` each entry's clause (the
+	// first of its literals) and `short_next` the next entry of the hash.
+	let mut in_group: Vec[bool] = []
+	for _ in 0..<atoms {
+		in_group.push(false)
+	}
+	for gi in kept {
+		for l in clauses[groups[gi as i64][0] as i64] {
+			in_group[(l / 2) as i64] = true
+		}
+	}
+	let mut short_of: collections::HashMap[u64, u32] = collections::HashMap()
+	let mut short_clause: Vec[u32] = []
+	let mut short_next: Vec[u32] = []
+	c = 0
+	while c < n {
+		let k = clauses[c].len()
+		if k >= 1 && k < limit {
+			let mut h: u64 = 0
+			let mut ok = true
+			let mut i = 0
+			while i < k {
+				let l = clauses[c][i]
+				let a = (l / 2) as i64
+				if a >= atoms || !in_group[a] {
+					ok = false
+					break
+				}
+				let mut j = 0
+				while j < i {
+					if clauses[c][j] / 2 == l / 2 {
+						ok = false
+						break
+					}
+					j += 1
+				}
+				if !ok {
+					break
+				}
+				let v = (l as u64 + 1).wrapping_mul(11400714819323198485)
+				h = h.wrapping_add(v ^ (v >> 29))
+				i += 1
+			}
+			if ok {
+				let head: u32 = short_of.get(h) ?? missing
+				let mut e = head
+				while e != missing {
+					let other = short_clause[e as i64] as i64
+					let mut same = clauses[other].len() == k
+					if same {
+						for l in clauses[c] {
+							let mut found = false
+							for m in clauses[other] {
+								if m == l {
+									found = true
+									break
+								}
+							}
+							if !found {
+								same = false
+								break
+							}
+						}
+					}
+					if same {
+						break
+					}
+					e = short_next[e as i64]
+				}
+				if e == missing {
+					short_of.insert(h, short_clause.len() as u32)
+					short_clause.push(c as u32)
+					short_next.push(head)
+				}
+			}
+		}
+		c += 1
+	}
+	let mut lits: Vec[u32] = []
+	let mut vars: Vec[u32] = []
+	let mut slot: Vec[u32] = []
+	let mut ids: Vec[u32] = []
+	let mut covered: Vec[bool] = []
+	let mut open: Vec[i64] = []
+	for gi in kept {
+		let group = groups[gi as i64]
+		vars.clear()
+		for l in clauses[group[0] as i64] {
+			vars.push(l / 2)
+		}
+		vars.sort()
+		let k = vars.len()
+		let half: i64 = 1 << (k - 1)
 		// Per assignment (bit j: atom j of the XOR true), the first clause
 		// that forbids it; a clause forbids the assignment setting exactly
 		// its negated atoms.
-		let mut slot: Vec[u32] = []
+		slot.clear()
 		for _ in 0..<(2 * half) {
 			slot.push(missing)
 		}
 		for at in group {
-			let lits = sorted[at as i64]
+			lits.clear()
+			for l in clauses[at as i64] {
+				lits.push(l)
+			}
+			lits.sort()
 			let mut mask: i64 = 0
 			let mut j = 0
 			while j < k {
@@ -490,18 +667,14 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 				slot[mask] = at
 			}
 		}
-		let mut vars: Vec[u32] = []
-		for l in first {
-			vars.push(l / 2)
-		}
 		// The XOR of parity `odd` forbids the assignments of the other:
 		// the clauses of the group first, then for each assignment still
 		// allowed a shorter clause that forbids it, with every other
 		// assignment of that parity it forbids.
 		for odd in [false, true] {
-			let mut ids: Vec[u32] = []
-			let mut covered: Vec[bool] = []
-			let mut open: Vec[i64] = []
+			ids.clear()
+			covered.clear()
+			open.clear()
 			let mut mask: i64 = 0
 			while mask < 2 * half {
 				covered.push(false)
@@ -523,7 +696,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 				if covered[m] {
 					continue
 				}
-				let found = sv_xor_subsumer(short_of, vars, m)
+				let found = sv_xor_subsumer(clauses, short_of, short_clause, short_next, vars, m)
 				if found.len() == 0 {
 					whole = false
 					break
@@ -545,7 +718,7 @@ fn sv_xor_gather(clauses: ref Vec[Vec[u32]], max_len: i64) -> Vec[SvGathered] {
 				}
 			}
 			if whole {
-				out.push(SvGathered { vars: vars.clone(), odd: odd, clauses: ids })
+				out.push(SvGathered { vars: vars.clone(), odd: odd, clauses: ids.clone() })
 			}
 		}
 	}
@@ -563,12 +736,14 @@ fn sv_xor_odd(mask: i64) -> bool {
 	return parity
 }
 
-/// A clause of `short_of` that forbids the assignment `mask` of the atoms
-/// `vars` (bit j: atom j true) and names some of them, not all: `[its index,
-/// the atoms it names as a mask]`, or `[]` where there is none. The clause
-/// that assignment falsifies negates exactly its true atoms; one of its
-/// sub-clauses is looked up, the shortest first.
-fn sv_xor_subsumer(short_of: ref collections::BTreeMap[String, u32], vars: ref Vec[u32], mask: i64) -> Vec[i64] {
+/// A clause of `sv_xor_gather`'s short clauses (`short_of`, `short_clause`,
+/// `short_next`) that forbids the assignment `mask` of the atoms `vars`
+/// (bit j: atom j true) and names some of them, not all: `[its index, the
+/// atoms it names as a mask]`, or `[]` where there is none. The clause that
+/// assignment falsifies negates exactly its true atoms; one of its
+/// sub-clauses is looked up by the hash of its literals, the shortest first.
+fn sv_xor_subsumer(clauses: ref Vec[Vec[u32]], short_of: ref collections::HashMap[u64, u32], short_clause: ref Vec[u32], short_next: ref Vec[u32], vars: ref Vec[u32], mask: i64) -> Vec[i64] {
+	let missing: u32 = 4294967295
 	let k = vars.len()
 	let all: i64 = (1 << k) - 1
 	let mut size = 1
@@ -576,18 +751,44 @@ fn sv_xor_subsumer(short_of: ref collections::BTreeMap[String, u32], vars: ref V
 		let mut named: i64 = 1
 		while named < all {
 			if sv_xor_count(named) == size {
-				let mut key = ""
+				let mut h: u64 = 0
 				let mut j = 0
 				while j < k {
 					if (named & (1 << j)) != 0 {
 						let neg: u32 = if (mask & (1 << j)) != 0 { 1 } else { 0 }
-						key = key + f"{2 * vars[j] + neg},"
+						let v = ((2 * vars[j] + neg) as u64 + 1).wrapping_mul(11400714819323198485)
+						h = h.wrapping_add(v ^ (v >> 29))
 					}
 					j += 1
 				}
-				let at = short_of.get(key) ?? 4294967295
-				if at != 4294967295 {
-					return [at as i64, named]
+				let mut e: u32 = short_of.get(h) ?? missing
+				while e != missing {
+					let at = short_clause[e as i64]
+					let mut same = clauses[at as i64].len() == size
+					if same {
+						for l in clauses[at as i64] {
+							let mut found = false
+							j = 0
+							while j < k {
+								if (named & (1 << j)) != 0 {
+									let neg: u32 = if (mask & (1 << j)) != 0 { 1 } else { 0 }
+									if l == 2 * vars[j] + neg {
+										found = true
+										break
+									}
+								}
+								j += 1
+							}
+							if !found {
+								same = false
+								break
+							}
+						}
+					}
+					if same {
+						return [at as i64, named]
+					}
+					e = short_next[e as i64]
 				}
 			}
 			named += 1

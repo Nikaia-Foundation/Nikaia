@@ -795,3 +795,28 @@ alone:
   from `limits`, ADR-369 D4), the arena's header and literal reads (a value
   read out of a list, #797, #798; the search's counter, ADR-prover-loops-v1
   D13) and the watch lists' inner lengths (#385).
+
+**The XOR gathering keyed by numbers (#4473).** Measured 2026-12-21 against
+0058ae6da with the pinned compiler (73dea255), the rod built by `solver.nika
+-- build`, callgrind to 30,000 conflicts as above; `sv_xor_gather`
+inclusive. `sv_xor_gather` and `sv_xor_subsumer` build no `String`: a clause's
+atoms (or literals) hash to the wrapping sum of a mix of each, which needs no
+sorting, into a `HashMap[u64, u32]` holding a hash's first entry, with a list
+of the next entry per hash and each hit compared against the clause it names.
+A first pass counts clauses per hash of their atoms in a `Vec[u8]`; a clause
+whose count is below what a group of its size needs (2 and 2^(k-2)) is not
+grouped, the short clauses are indexed only when a group survives and only
+over that group's atoms, and no sorted copy of a clause is kept. The search
+is the same on all three files (the same decisions, propagations and log
+steps; termination-analysis gathers the same 854 XORs).
+
+| file | before | after | share of the run, before | after |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 255,775,058 | 4,424,285 | 2.22 % | 0.04 % |
+| hardware-verification | 2,300,316,038 | 90,990,985 | 15.15 % | 0.70 % |
+| termination-analysis | 77,891,461 | 7,167,627 | 1.10 % | 0.10 % |
+
+A first try keyed the maps by a `Vec[u32]` of the sorted atoms or literals
+(`HashMap[Vec[u32], u32]`): 7.7 M, 269.7 M and 15.1 M. On
+hardware-verification 12,279 groups survive the count and gather no XOR, and
+the 344 k key lists allocated and freed then took most of it.

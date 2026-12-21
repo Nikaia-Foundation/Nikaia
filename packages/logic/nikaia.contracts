@@ -8317,8 +8317,8 @@ signature = "(words: ref Vec[u64], at: i64, n: i64) -> Vec[i64]"
 sync = "inferred"
 panics = true
 touches = []
-views = ["short_of: borrowed", "vars: borrowed"]
-signature = "(short_of: ref collections::BTreeMap[String, u32], vars: ref Vec[u32], mask: i64) -> Vec[i64]"
+views = ["clauses: borrowed", "short_of: borrowed", "short_clause: borrowed", "short_next: borrowed", "vars: borrowed"]
+signature = "(clauses: ref Vec[Vec[u32]], short_of: ref collections::HashMap[u64, u32], short_clause: ref Vec[u32], short_next: ref Vec[u32], vars: ref Vec[u32], mask: i64) -> Vec[i64]"
 
 [fn."sv_xor_table_pivots"]
 sync = "inferred"
