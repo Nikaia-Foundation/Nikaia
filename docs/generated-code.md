@@ -87,7 +87,7 @@ glue of each `main`), which carry a site or a platform call. The casts
 | `index::or` on `Option<i64>` | 7 / 46.3 | 7 / 36.7 | +10; since #3771 `Or` is `#[inline(always)]` and a `match`, -10 at 0 in a one-file kernel (51.3 to 41.3 against plain 33.3, 2026-12-21), 3 unchanged |
 | `index::or` to a view | 9 / 98 | 9 / 82 | +16; since #3771 -31 at 0 in the one-file kernel (84 to 53 against plain 46.3), 3 unchanged |
 | `num::value` | 1.75 / 53 | 1.75 / 41; a lent loop binding emits `*x` since #3808, recounted -11 at 0 (152.6 to 141.6 M over 10^6 turns), 3 unchanged (21.08 M) | +12, **replaced** at the loop binding |
-| `index::as_text` | 5 / 66 | merged / 58 | +8 |
+| `index::as_text` | 5 / 66 | merged / 58 | +8; since #3773 through the inlined `AsText`, recounted in a one-file kernel 10^6 turns at 0 (helper before / after / plain): `String` 10 / 10 / 9, `&String` 15 / 11 / 10, `&str` 10 / 7 / 2, an owned `EitherText` 31 / 26 / 26, a viewing one 28 / 18 / 23; 3 unchanged |
 | `count::of` | 8 / 23 | 5 / 19 (no check) | +4, the check |
 | `concat::plus` | 291 / 1 185 | 295 / 1 172 | +13 of 1 172 |
 | `either_text::either` | 14 / 82 | merged / 108 | -26 |
@@ -129,7 +129,7 @@ index, and the cuts and copies half of the checked form.
 | `index::or` | keep, fact missing (#3808); **inlined** (#3771) | +10 to +16 at 0 before #3771, which inlines the helper and its `Or` and writes each as a `match`, so the call chain (`or`, `Or::or`, `copied`, `unwrap_or_else`) that a program's opt-level 0 instantiated is gone and what is left is the fallback's closure; a `match` needs the option's Rust type (owned, `&T` copied, a view, `EitherText`, a block's `Text`, a stream's `Held`), and the checker names only the language's `T?`, so no fact exists to emit it from |
 | `num::value`, a lent loop binding | **replaced** | `let x = *x;` (#3808), -11 `Ir` a turn at 0, the same at 3; the checker marks the binding only where the walk lends (`copied_loop_bindings`), so the item is `&T`; it also gave rustc back an open list's element type |
 | `num::value`, a compared number, a jump read, a tuple's part | keep, fact missing (#3808) | `compared_numbers` stands where the type is open (#531), `copied_jump_reads` matches any `.get` (a declared one answers an owned `T?`), a lent tuple's part may be `&&T` |
-| `index::as_text` | keep, fact missing (#3808) | +8 at 0; the plain form needs the text's Rust type, and the checker reads a mixed text as `String` (ADR-text-representation-v2 D15), so `String`, `&str`, `&String` and `EitherText` look alike at emit |
+| `index::as_text` | keep, fact missing (#3808); **inlined** (#3773) | +8 at 0 before #3773, which reads the key through `AsText`, a trait of each text type with `#[inline(always)]` steps, in place of std's `AsRef` calls; the plain form needs the text's Rust type, and the checker reads a mixed text as `String` (ADR-text-representation-v2 D15), so `String`, `&str`, `&String` and `EitherText` look alike at emit |
 | `index::at`, `count::of` | keep | the check for a negative and its message are the language's (ADR-285 D5) |
 | `proven::*` | keep | no cost at 3, a gain against the checked form (ADR-218 D1) |
 | `concat::plus` | keep | within 1 % |
