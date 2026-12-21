@@ -1,0 +1,258 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/safety/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+program "grammar_text_literal_alternative" (tests/grammar_text_literal_alternative.nika) ... ok
+program "grammar_text_over_unlike_alternatives" (tests/grammar_text_over_unlike_alternatives.nika) ... ok
+program "grammar_values_are_checked_where_they_stand" (tests/grammar_values_are_checked_where_they_stand.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "json_cut_copies_text_without_checking_it_again" (tests/json_cut_copies_text_without_checking_it_again.nika) ... ok
+program "kani_compiler_runs_past_the_rustc_store" (tests/kani_compiler_runs_past_the_rustc_store.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec" (tests/kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec.nika) ... ok
+program "kani_mode_off_writes_the_same_rust" (tests/kani_mode_off_writes_the_same_rust.nika) ... ok
+program "kani_mode_runs_a_contracted_loop_in_a_closure" (tests/kani_mode_runs_a_contracted_loop_in_a_closure.nika) ... ok
+program "kani_mode_spells_a_scaled_loop_by_its_turns" (tests/kani_mode_spells_a_scaled_loop_by_its_turns.nika) ... ok
+program "kani_mode_writes_a_harness_for_each_proved_function" (tests/kani_mode_writes_a_harness_for_each_proved_function.nika) ... ok
+program "kani_mode_writes_requires_and_ensures" (tests/kani_mode_writes_requires_and_ensures.nika) ... ok
+program "kani_mode_writes_the_frame" (tests/kani_mode_writes_the_frame.nika) ... ok
+program "kani_mode_writes_the_loop_invariant" (tests/kani_mode_writes_the_loop_invariant.nika) ... ok
+program "lambda_result_checked" (tests/lambda_result_checked.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "lower_std_cache_count_leaves_dependencies_out" (tests/lower_std_cache_count_leaves_dependencies_out.nika) ... ok
+program "lower_std_doc_edit_relowers_one_file" (tests/lower_std_doc_edit_relowers_one_file.nika) ... ok
+program "lower_std_signature_change_relowers_namers" (tests/lower_std_signature_change_relowers_namers.nika) ... ok
+program "lower_std_test_block_grown_literal" (tests/lower_std_test_block_grown_literal.nika) ... ok
+program "lower_std_tested_file_proved_once" (tests/lower_std_tested_file_proved_once.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "lsp_lifecycle" (tests/lsp_lifecycle.nika) ... ok
+program "map_get_declared_returned_after_null_check" (tests/map_get_declared_returned_after_null_check.nika) ... ok
+program "map_get_returned_after_null_check" (tests/map_get_returned_after_null_check.nika) ... ok
+program "match_on_a_kind_arm_checked" (tests/match_on_a_kind_arm_checked.nika) ... ok
+program "memory_nobody_checks_touches_everything_and_may_lock" (tests/memory_nobody_checks_touches_everything_and_may_lock.nika) ... ok
+program "mutually_recursive_builders_are_placed_as_a_fixed_point" (tests/mutually_recursive_builders_are_placed_as_a_fixed_point.nika) ... ok
+program "nikaia_test_known_moves_the_fixed_defects" (tests/nikaia_test_known_moves_the_fixed_defects.nika) ... ok
+program "par_iter_gate_options" (tests/par_iter_gate_options.nika) ... ok
+program "pausing_cycle_across_files" (tests/pausing_cycle_across_files.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... ok
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "pre_push_area_tests" (tests/pre_push_area_tests.nika) ... ok
+program "pre_push_expectations" (tests/pre_push_expectations.nika) ... ok
+program "pre_push_generated" (tests/pre_push_generated.nika) ... ok
+program "pre_push_staged_only" (tests/pre_push_staged_only.nika) ... ok
+program "pre_push_walk_version" (tests/pre_push_walk_version.nika) ... ok
+program "precondition_carried_unproved" (tests/precondition_carried_unproved.nika) ... ok
+program "probe_names_a_stale_binary" (tests/probe_names_a_stale_binary.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_surrogate_pair_decodes_to_a_scalar" (tests/prove_a_surrogate_pair_decodes_to_a_scalar.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "quiet_locks_skip_the_waiter_check" (tests/quiet_locks_skip_the_waiter_check.nika) ... ok
+program "races_report_filter_status" (tests/races_report_filter_status.nika) ... ok
+program "raw_sink_variants_one_test" (tests/raw_sink_variants_one_test.nika) ... ok
+program "release_heading" (tests/release_heading.nika) ... ok
+program "release_released_list" (tests/release_released_list.nika) ... ok
+program "release_rows_added" (tests/release_rows_added.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "release_sha" (tests/release_sha.nika) ... ok
+program "release_stages_own_version_lines" (tests/release_stages_own_version_lines.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "scalar_from_an_unproved_code_point_is_refused" (tests/scalar_from_an_unproved_code_point_is_refused.nika) ... ok
+program "slot_fixed_dir" (tests/slot_fixed_dir.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "some_lowercase_beside_none_is_refused" (tests/some_lowercase_beside_none_is_refused.nika) ... ok
+program "some_lowercase_beside_null_is_refused" (tests/some_lowercase_beside_null_is_refused.nika) ... ok
+program "spec_coverage_table" (tests/spec_coverage_table.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+program "text_pos_cut_at_proven_positions_has_no_boundary_check" (tests/text_pos_cut_at_proven_positions_has_no_boundary_check.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_committed_lsp_uri_path_writes_its_proved_addition" (tests/the_committed_lsp_uri_path_writes_its_proved_addition.nika) ... ok
+program "the_default_strategy_shares_the_reported_memory" (tests/the_default_strategy_shares_the_reported_memory.nika) ... ok
+program "the_old_check_words_are_refused_naming_checks" (tests/the_old_check_words_are_refused_naming_checks.nika) ... ok
+program "the_scratch_root_tool_rewrites_a_temporary_directory" (tests/the_scratch_root_tool_rewrites_a_temporary_directory.nika) ... ok
+program "the_unproved_claims_flag_wins_over_the_manifest" (tests/the_unproved_claims_flag_wins_over_the_manifest.nika) ... ok
+program "tokenspeed_row_formatting" (tests/tokenspeed_row_formatting.nika) ... ok
+program "try_send_and_a_reply_slot" (tests/try_send_and_a_reply_slot.nika) ... ok
+program "twins_counts_the_checked_entries" (tests/twins_counts_the_checked_entries.nika) ... ok
+program "unproved_checks_error_refuses_what_is_not_proved" (tests/unproved_checks_error_refuses_what_is_not_proved.nika) ... ok
+program "unproved_checks_warn_names_the_pub_field_another_package_may_write" (tests/unproved_checks_warn_names_the_pub_field_another_package_may_write.nika) ... ok
+program "unproved_ratchet_fails_when_a_count_grows" (tests/unproved_ratchet_fails_when_a_count_grows.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_takes_only_a_fixed_width_integer" (tests/wide_takes_only_a_fixed_width_integer.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "drive_watch" (tests/drive_watch.nika)
+standard output (- expected, + printed):
+  …
+  WATCH AGAIN
+  -- lane/drive.log
++ WATCH the driver N has ended: started again
++ STARTED N
+- WATCH the driver N runs: watched
+  == gone twice (exit 0)
+  DRIVER GONE
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_watch.nika:89:8
+    |
+ 89 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "dry run", "dry", quick.clone())
+    |        ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_watch.nika:89:40
+    |
+ 89 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "dry run", "dry", quick.clone())
+    |                                        ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_watch.nika:94:8
+    |
+ 94 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "runs", "run", quick.clone())
+    |        ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_watch.nika:94:40
+    |
+ 94 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "runs", "run", quick.clone())
+    |                                        ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_watch.nika:95:8
+    |
+ 95 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "a second watch", "run", quick.clone())
+    |        ^^^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_watch.nika:95:40
+    |
+ 95 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "a second watch", "run", quick.clone())
+    |                                        ^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_watch.nika:102:3
+     |
+ 102 | \t\tnikaia.clone(),
+     |   ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_watch.nika:104:3
+     |
+ 104 | \t\tdir.clone(),
+     |   ^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_watch.nika:111:8
+     |
+ 111 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "stop at once", "stop", quick)
+     |        ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: This `.clone()` is the last use of `script`: it copies `script` only to drop it.
+    --> tests/drive_watch.nika:111:24
+     |
+ 111 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "stop at once", "stop", quick)
+     |                        ^^^^^^^^^^^^^^
+     |
+     = note: Nothing reads `script` after it, so it can be handed over itself.
+     = help: Hand `script` itself: write `script` for `script.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_watch.nika:111:40
+     |
+ 111 | \twatch(nikaia.clone(), script.clone(), dir.clone(), at, "stop at once", "stop", quick)
+     |                                        ^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+
+test result: FAILED. 343 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+899855803 ADR-process-command-v1 D7: a literal program name that reads as shell text is refused (NK2733)
+42316d28c The test programs with a pointer operation run under Miri, Stacked and Tree Borrows, in Stage (ADR-pointers-v1 D11)
+d87e0aff6 task-block: a freed block's page header and free-list link are reached by the chunk's exposed provenance (Miri, ADR-pointers-v1 D11)
+c58ac28f2 Raw pointers: raw::address of a list element carries the whole run's provenance, so offset reaches the other elements (ADR-pointers-v1 D2, D11)
+2a2362592 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+78173f536 Raw pointers: a pointer taken again after the move into the keep runs (test)
+d935356c7 std: a joined command's spawn is one process::Child over every step (ADR-process-command-v1 D3, D4)
+f4a34e2dd std: process::run and process::spawn removed, their calls refused with the edit to process::command (NK2732, ADR-process-command-v1 D6)
+ea04317da Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a503404f3 tests/compiler (7/7, rustc_store_reads_only_below_the_generated_sources .. yaml_and_lowering_from_no_book_give_the_committed_contracts): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+7811169be tests/compiler (6/7, nikaia_test_std .. rustc_runs_once_on_the_same_rust): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+0f7672d36 tests/compiler (5/7, error_with_the_trace_switch_the_note_is_gone .. nikaia_test_proves_as_the_build): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+903df84df tests/compiler (4/7, bench_history_page .. error_sum_leaving_main): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+bc8f012f0 tests/compiler (3/7, a_rust_library_splice_is_refused_without_a_root_file .. bench_history_marks): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+a2010ca2b tests/compiler (2/7, a_lent_fixed_array_is_lowered_as_a_reference .. a_rust_library_reads_a_stream_entry): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+0984d1dc6 tests/compiler (1/7, a_batched_test_program_keeps_a_rustc_warning .. a_kept_text_parameter_is_proved_once): process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+d8310e7d9 tools/process-command.nika: --strings moves the calls of a child program written as a plain string literal (ADR-process-command-v1 D6)
+eb46ca584 process::Command: envs takes a list of literals, a view of run()'s Output is held, NK1286 at the env links (ADR-process-command-v1 D2, D3)
+c0eac2a34 page-examples: ledgers for the source moved to process::command
+6c698cd05 benches and page-examples: process::run calls moved to process::command (ADR-process-command-v1 D6)
+86a6302b0 crates/nikaia-compiler/src: process::run calls moved to process::command (ADR-process-command-v1 D6)
+e06841898 tests: process_command_tool asks exe.is_empty() instead of exe.len() (NK1383)
+47036f4d4 ledgers: regenerate for the tree under test
+fbc2a12d2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5f7273c88 ledgers: regenerate for the tree under test
+8f59ad560 strategy table: the d-lin-small-sparse row loses its hermite stage, which left the walk's l ^ 1 question unknown (a_shift_a_flip_and_a_quotient_are_numbers_the_walk_bounds)
+4752ffb9f ledgers: regenerate for the tree under test
+415aba001 strategy table: the d-lin-small-sparse row ends at search@250, its closing search[theory=fm] stage did not end on the lowering of lsp_uri_path (a_cached_lowering_is_lowered_again timed out at 300 s)
+8893b27ba ledgers: regenerate for the tree under test
+c975446f4 tools and packages: process::run calls moved to process::command (ADR-process-command-v1 D6)
+c26f74320 scripts: process::run and process::spawn calls moved to process::command (ADR-process-command-v1 D6)
+86fd4b49a views: a list moved into the receiver of a method call is not dropped again after it (E0382)
+f5c8b762e tools/process-command.nika: a value lent to dir, env or env_remove drops its last .clone()
+1eff1f3b0 std: process::Command's envs and env_removes keep their list, as process::run's env did (ADR-process-command-v1 D2)
+16b59516f tools/process-command.nika: moves process::run and process::spawn calls to process::command (ADR-process-command-v1 D6)
+1eaa24d56 prover: the raw-sink checks of process::run hold at process::command and the files of Input::File, Stream::Append and Tee (ADR-process-command-v1 D5)
+bf193aee8 std: process::Command's pipe, and, or, joined without a shell (ADR-process-command-v1 D2, D4)
+f2f916536 std: process::Command's list links envs and env_removes (ADR-process-command-v1 D2)
+635f51575 ADR-process-command-v1 D2: the list forms envs and env_removes (#4314)
+3f5f46f66 std: process::command, a command as a value with its links and the endings run, text, spawn (ADR-process-command-v1 D1-D3)
+71a4b2f42 views: a library type that is copied and tethers no view holds no text (NK2302 refused a time::Duration parameter kept in a std struct)
+09845a42c Raw pointers: a pointer used after the move into the keep the compiler inserted is refused (NK2306)
+aebaca46a Raw pointers: taking one with raw::address_mut and a write through it move a late put after them
+c2ddcb876 ledgers: regenerate for the tree under test
+36fd21ef2 ADR-process-command-v1: a command is a value built by a chain; the ending runs it
+
+Briefs and reports of this batch (docs/briefs/safety/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/safety/issue-2575.md
+/home/user/Nikaia/docs/briefs/safety/issue-2575.md.report.md

@@ -1,0 +1,461 @@
+diff --git a/crates/nikaia-std/src/compiler/emit_expr.nika b/crates/nikaia-std/src/compiler/emit_expr.nika
+index 9562f00229..d0fb182f26 100644
+--- a/crates/nikaia-std/src/compiler/emit_expr.nika
++++ b/crates/nikaia-std/src/compiler/emit_expr.nika
+@@ -418,10 +418,38 @@ impl EmitState {
+ 		// not a `let`: a temporary lent there lives to the end of the
+ 		// statement, as it does in the call written without the check.
+ 		let each = check == raw_check_options()
+-		let lent = (check == raw_check_option() || each) && out.take_lend()
++		let shell = check == raw_check_shell() || check == raw_check_shells()
++		let lent = (check == raw_check_option() || each || shell) && out.take_lend()
+ 		if breaks {
+ 			out.push("match ")
+ 		}
++		// **An argument a shell runs as code** (ADR-raw-sinks-1 D19): no
++		// check passes it, so the call throws `io::IoError::Other`, naming
++		// the program and the argument, before the process starts.
++		if shell {
++			let named = self.facts.raw_paths[node_key(node)]?.program?.clone() ?? ""
++			let shown = named.replace("\\", "\\\\").replace("\"", "\\\"")
++			out.push("match ::std::convert::identity(")
++			if lent {
++				out.push("&(")
++			}
++			self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)
++			if lent {
++				out.push(")")
++			}
++			if check == raw_check_shells() {
++				out.push(") { __value => { let __part = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).collect::<::std::vec::Vec<_>>().join(\" \");")
++			} else {
++				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value);")
++			}
++			out.push(f" if ::std::hint::black_box(true) {{ Err(nikaia_std::io::IoError::Other(::std::convert::Into::into(nikaia_std::runtime::shell_refusal(\"{shown}\", &__part)))) }} else {{ Ok(__value) }} }} }}")
++			if breaks {
++				self.emit_expr_break_close(out, flow)
++			} else {
++				out.push("?")
++			}
++			return
++		}
+ 		if check == raw_check_option() || each {
+ 			// `identity(…)`, not bare parentheses, which rustc warns of
+ 			// (`unused_parens`) around a plain name; `&(…)` it does not.
+diff --git a/crates/nikaia-std/src/compiler/prover_claims.nika b/crates/nikaia-std/src/compiler/prover_claims.nika
+index fe4d3fcb8f..439f746dfc 100644
+--- a/crates/nikaia-std/src/compiler/prover_claims.nika
++++ b/crates/nikaia-std/src/compiler/prover_claims.nika
+@@ -74,6 +74,10 @@ pub struct RawPathCheck {
+ 	/// Each `NK1308`'s help at the call, which names the `[allow]` key and
+ 	/// the source (`untrusted-paths-read = ["args"]`).
+ 	pub helps: Vec[String],
++	/// **The shell or interpreter the call starts** (ADR-raw-sinks-1 D19),
++	/// as written, where the check is `raw_check_shell()`: its error names
++	/// it. Empty for every other check.
++	pub program: String,
+ }
+ 
+ /// **An index that data from outside the program reaches, and what became
+diff --git a/crates/nikaia-std/src/compiler/prover_scope.nika b/crates/nikaia-std/src/compiler/prover_scope.nika
+index 213c61f77b..2472eadf13 100644
+--- a/crates/nikaia-std/src/compiler/prover_scope.nika
++++ b/crates/nikaia-std/src/compiler/prover_scope.nika
+@@ -56,6 +56,11 @@ pub struct ProverScope {
+ 	/// new binding of that name forgets the entry, since the value was
+ 	/// written with the old one.
+ 	pub start_names: collections::BTreeMap[String, String],
++	/// **Names bound to a program written as literals** (ADR-raw-sinks-1
++	/// D19 item 5): `editor` of `let editor = match x { "vim" => "vim",
++	/// else => "vi" }`, with each literal, so that `process::run(editor,
++	/// ..)` is checked for each against the list of shells.
++	pub programs: collections::BTreeMap[String, Vec[String]],
+ 	/// Names bound anywhere in this body, so a callee's name that a local
+ 	/// shadows is not the callee.
+ 	pub locals: collections::BTreeSet[String],
+@@ -163,6 +168,7 @@ impl ProverScope {
+ 			root_joins: collections::BTreeMap(),
+ 			starts: collections::BTreeMap(),
+ 			start_names: collections::BTreeMap(),
++			programs: collections::BTreeMap(),
+ 			locals: collections::BTreeSet(),
+ 			facts: [],
+ 			entry: collections::BTreeMap(),
+@@ -236,6 +242,7 @@ impl ProverScope {
+ 		self.root_joins.remove(name)
+ 		self.starts.remove(name)
+ 		self.start_names.remove(name)
++		self.programs.remove(name)
+ 		let mut started: Vec[String] = []
+ 		for (bound, start) in self.start_names {
+ 			if start == name {
+@@ -655,6 +662,7 @@ impl ProverScope {
+ 		scope.root_joins = self.root_joins.clone()
+ 		scope.starts = self.starts.clone()
+ 		scope.start_names = self.start_names.clone()
++		scope.programs = self.programs.clone()
+ 		scope.locals = self.locals.clone()
+ 		scope.maps = self.maps.clone()
+ 		return scope
+diff --git a/crates/nikaia-std/src/compiler/prover_walk.nika b/crates/nikaia-std/src/compiler/prover_walk.nika
+index 3baee02c11..f8baf39461 100644
+--- a/crates/nikaia-std/src/compiler/prover_walk.nika
++++ b/crates/nikaia-std/src/compiler/prover_walk.nika
+@@ -15,6 +15,7 @@
+ // The checker keys an expression by its id (`node_key`, ADR-340).
+ 
+ use std::collections
++use std::process
+ use logic
+ 
+ /// The walk's answers, and what it keeps from one function to the next.
+@@ -275,7 +276,7 @@ fn raw_sink_carried_checks(mut walk: ProverWalk) sync {
+ 			continue
+ 		}
+ 		let mut kept = walk.raw_paths.remove(site.part)
+-			?? RawPathCheck { root: site.check, helps: [] }
++			?? RawPathCheck { root: site.check, helps: [], program: "" }
+ 		for k in found {
+ 			let help = walk.findings[k].help ?? continue
+ 			if !kept.helps.contains(help) {
+@@ -1832,6 +1833,8 @@ fn prover_let(
+ 			start_name = raw_sink_name(first, words) ?? ""
+ 		}
+ 	}
++	// D19 item 5: a program written as literals, by name.
++	let programs = if !mutable && names.len() == 1 { raw_sink_programs(value, scope, words) } else { null }
+ 	for name in names {
+ 		let n = words.resolve(name).clone()
+ 		scope.rebind(walk.arena, n)
+@@ -1855,6 +1858,12 @@ fn prover_let(
+ 			scope.starts.insert(n.clone(), value.clone())
+ 			scope.start_names.insert(n.clone(), start_name.clone())
+ 		}
++		match programs {
++			found => {
++				scope.programs.insert(n.clone(), found.clone())
++			},
++			null => {},
++		}
+ 		if !mutable {
+ 			scope.fixed.insert(n.clone())
+ 		}
+@@ -6890,6 +6899,24 @@ fn prover_raw_sink(
+ 				ask,
+ 				written_of,
+ 			)
++			// D19: a shell or an interpreter named as the program, or as the
++			// operand of a runner, runs its arguments as code.
++			let programs = raw_sink_programs(args[0], scope, words) ?? []
++			raw_sink_shell(
++				walk,
++				programs,
++				args[1],
++				0,
++				span,
++				scope,
++				at,
++				program,
++				words,
++				library,
++				holes_of,
++				ask,
++				written_of,
++			)
+ 		}
+ 	} else if callee == "process::Stream::File" && !args.is_empty() {
+ 		// ADR-243 D11: the file a child's stream goes to is opened by this
+@@ -7097,7 +7124,7 @@ fn prover_raw_sink(
+ 			}
+ 			if anywhere && walk.findings.len() > before {
+ 				let call = node_key(written)
+-				let mut kept = walk.raw_paths.remove(call) ?? RawPathCheck { root: i, helps: [] }
++				let mut kept = walk.raw_paths.remove(call) ?? RawPathCheck { root: i, helps: [], program: "" }
+ 				for one in walk.findings[before..] {
+ 					if one.code == "NK1308" {
+ 						kept.helps.push((one.help ?? "").clone())
+@@ -7462,6 +7489,19 @@ pub fn raw_check_options() -> i64 sync {
+ 	return -4
+ }
+ 
++/// The check an argument of a shell or an interpreter stands for in
++/// `raw_paths` (D19): none passes it, so under `warn` the call throws.
++pub fn raw_check_shell() -> i64 sync {
++	return -5
++}
++
++/// The check a list of arguments of a shell stands for in `raw_paths`
++/// (D19): a list bound or handed through a parameter, which no literal
++/// shows.
++pub fn raw_check_shells() -> i64 sync {
++	return -6
++}
++
+ /// **The parts of an `html::Raw(...)` or a `db::raw(...)`, each checked
+ /// where it runs if it stays unproved** (ADR-raw-sinks-1 D7, #2524): in a
+ /// function that `throws`, each part with an `NK1308` is kept in
+@@ -7564,7 +7604,16 @@ fn raw_sink_checked_part(
+ 		}
+ 	}
+ 	if !helps.is_empty() {
+-		walk.raw_paths.insert(node_key(whole), RawPathCheck { root: check, helps: helps })
++		// D19: the shell the call starts, named by its error.
++		let shell = if check == raw_check_shell() || check == raw_check_shells() {
++			sink.operation.clone()
++		} else {
++			""
++		}
++		walk.raw_paths.insert(
++			node_key(whole),
++			RawPathCheck { root: check, helps: helps, program: shell },
++		)
+ 	}
+ 	// #2773: a part that reads a parameter is judged by the calls, once
+ 	// every body is walked (`raw_sink_carried_checks`).
+@@ -7944,6 +7993,9 @@ fn raw_sink_finding(
+ 	} else if sink.kind == "options" {
+ 		notes.push("A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `\"--\"` in it ends only the `-` options.")
+ 		help = f"Push into `{first}` only values checked where they arrive, `if !process::is_operand(name) {{ process::exit(2) }}`, which refuses a leading `-` and `/`, or files as `\"./\" + name` or as the paths of a root they are joined under (`dir.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it."
++	} else if sink.kind == "shell" {
++		notes.push(f"A shell or an interpreter runs its arguments as code, and text from outside can carry a command of its own: `x; rm -rf ~`. No check proves it. Those programs are `process::shells()`: {process::shells().join(", ")}; each runner of `process::runners()` ({process::runners().join(", ")}) passes the check on to the program it starts, and one whose options its table does not know is checked as a shell.")
++		help = f"Run each command with `process::run` itself, one by one, its arguments as a list: `process::run(\"git\", [\"log\", {first}])`; a pipe as two runs, the output of the first handed to the second as its `stdin`; a glob through `fs::read_dir`. If the program means to hand a shell text from outside, `untrusted-shell = true` under `[allow]` in the manifest builds it."
+ 	} else {
+ 		notes.push("No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.")
+ 		help = "Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var(\"EDITOR\") ?? \"\" { \"vim\" => \"vim\", \"nano\" => \"nano\", else => \"vi\", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it."
+@@ -7959,6 +8011,170 @@ fn raw_sink_finding(
+ 	})
+ }
+ 
++/// **The literals a program is written as** (ADR-raw-sinks-1 D19 item 5,
++/// D10): a literal, a `match` whose arms are literals, or a name bound to
++/// one (`ProverScope::programs`); null for any other program, which D10
++/// judges.
++fn raw_sink_programs(
++	expr: ref Expr,
++	scope: ref ProverScope,
++	words: ref winnow_grammar::InternerContext,
++) -> Vec[String]? {
++	match expr {
++		Expr::LitStr { text, .. } => {
++			let one: Vec[String] = [text.clone()]
++			return one
++		},
++		Expr::Match { arms, .. } => {
++			let mut found: Vec[String] = []
++			for arm in arms {
++				match arm.body {
++					Expr::LitStr { text, .. } => found.push(text.clone()),
++					else => return null,
++				}
++			}
++			return found
++		},
++		Expr::Variable(name, _) => return scope.programs[words.resolve(name)]?.clone(),
++		else => return null,
++	}
++}
++
++/// **A shell or an interpreter named as the program of `process::run`**
++/// (ADR-raw-sinks-1 D19): where one of `programs` is on `process::shells()`,
++/// each part from outside of each element of `list` from `from` on is
++/// `NK1308`, which no predicate proves; a list built out of sight is one
++/// part. A runner of `process::runners()` passes the check on to its first
++/// operand (`process::runner_operand`, item 4): a literal, or a `match` of
++/// literals, checked as the program. Where the runner's table does not
++/// know an option, or the operand is missing or no literal, the program is
++/// unknown and the runner is checked as a shell: the check fails closed.
++/// Each refused element is kept in `raw_paths` with `raw_check_shell()`,
++/// so that under `raw-sinks = "warn"` the call throws before it starts.
++fn raw_sink_shell(
++	mut walk: ProverWalk,
++	programs: ref Vec[String],
++	list: ref Expr,
++	from: i64,
++	span: Span,
++	scope: ref ProverScope,
++	at: ref ProverWhere,
++	program: ref Program,
++	words: ref winnow_grammar::InternerContext,
++	library: ref Ledger,
++	holes_of: fn(ref Expr) -> Vec[Expr] sync,
++	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
++	written_of: fn(ref Expr) -> String sync,
++) {
++	for name in programs {
++		let mut shell = process::is_shell(name.clone())
++		let mut start = from
++		if process::is_runner(name.clone()) {
++			shell = true
++			start = 0
++			match list {
++				Expr::ListLit { items, .. } => {
++					let mut written: Vec[String] = []
++					let mut k = from
++					while k < items.len() {
++						match items[k] {
++							Expr::LitStr { text, .. } => written.push(text.clone()),
++							else => break,
++						}
++						k += 1
++					}
++					let operand = process::runner_operand(name.clone(), written)
++					if operand >= 0 && from + operand < items.len() {
++						match raw_sink_programs(items[from + operand], scope, words) {
++							found => {
++								shell = false
++								raw_sink_shell(
++									walk,
++									found,
++									list,
++									from + operand + 1,
++									span,
++									scope,
++									at,
++									program,
++									words,
++									library,
++									holes_of,
++									ask,
++									written_of,
++								)
++							},
++							null => {},
++						}
++					}
++				},
++				else => {},
++			}
++		}
++		if !shell {
++			continue
++		}
++		let sink = ParamSink {
++			index: -1,
++			kind: "shell",
++			sink: f"an argument of `{name}`, which runs it as code",
++			operation: name.clone(),
++			root_part: false,
++			guard: "",
++		}
++		let checked = raw_sink_option_checked(walk, at)
++		match list {
++			Expr::ListLit { items, .. } => {
++				for k in start..<items.len() {
++					let mut parts: Vec[Expr] = []
++					raw_sink_parts(items[k], holes_of, parts)
++					for part in parts {
++						raw_sink_checked_part(
++							walk,
++							sink,
++							sink.sink,
++							part,
++							items[k],
++							raw_check_shell(),
++							checked,
++							raw_sink_unchecked_option_note(),
++							span,
++							scope,
++							at,
++							program,
++							words,
++							library,
++							holes_of,
++							ask,
++							written_of,
++						)
++					}
++				}
++			},
++			else => raw_sink_checked_part(
++				walk,
++				sink,
++				sink.sink,
++				list,
++				list,
++				raw_check_shells(),
++				checked,
++				raw_sink_unchecked_option_note(),
++				span,
++				scope,
++				at,
++				program,
++				words,
++				library,
++				holes_of,
++				ask,
++				written_of,
++			),
++		}
++		return
++	}
++}
++
+ /// **The arguments of `process::run`** (ADR-raw-sinks-1 D18): the start of
+ /// each element of a list literal is a raw sink, its guard
+ /// `process::is_operand`. A literal `"--"` proves no element after it: it
+diff --git a/docs/specification/30-nikaia-tooling.md b/docs/specification/30-nikaia-tooling.md
+index 5bbeccade7..490cb60617 100644
+--- a/docs/specification/30-nikaia-tooling.md
++++ b/docs/specification/30-nikaia-tooling.md
+@@ -80,7 +80,7 @@ The manifest carries what the **compiler** must know. How the program behaves on
+ 
+ `reentrancy-check` is a build option. It changes what the compiler emits and is a cache-key dimension like `target`. `refuted-claims` is one too ([ADR-269](adr/adr-269.md) D8): at `error`, the default, a claim the compiler shows false with values (`NK1207`, 14.2) refuses the program, and so does an index or an arithmetic operation it shows fails for a value the program reaches; at `warn` the program builds, each such claim a warning and a check where it is reached. `--refuted-claims` overrides it for a single build. It is the bypass for the day a better prover refutes what an older one built, and for that emergency only: a claim newly refuted in code is fixed in that code ([ADR-359](adr/adr-359.md) D9). `unproved-claims` is a cache-key dimension as well ([ADR-380](adr/adr-380.md) D2): at `error`, the default, an `assert` the compiler does not prove refuses the program (`NK1300`, 14.2), and so does an index reached by data from outside the program that it does not prove in bounds (`NK1302`, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D8), or a divisor or an overflow it does not prove safe (`NK1303`, D7); at `warn` the program builds, each such claim a warning and a check where it is reached. `--unproved-claims` overrides it for a single build. `unproved-checks` is a cache-key dimension as well ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D5): at `allow`, the default, an index, an overflow or a division the compiler does not prove builds with its check; at `error` each such site, every one `nikaia check --bounds` reports as checked, refuses the program (`NK1313`, 14.2) with the walk's reason and the guard that proves it where the value arrives. `--unproved-checks` overrides it for a single build. It applies to the package built; its dependencies, `std` and the toolchain are built at `allow` (D27). `raw-sinks` is a cache-key dimension too ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D3): at `warn`, the default, data from outside the program at a raw sink that no `[allow]` key admits and the compiler does not prove is a warning (`NK1308`, 14.2) and a check where it is reached; at `error` it refuses the program. `--raw-sinks` overrides it for a single build. `cleanup-deadline` is runtime configuration. It changes what a running program waits for; the compiler does not read it.
+ 
+-**`[allow]`** names the raw sinks a package passes data from outside the program to without a proof ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D4, D5): `untrusted-shell` (no sink yet: kept for a shell library, D9), `untrusted-sql` (`db::raw`), `untrusted-markup` (`html::Raw`), `untrusted-program` (an outside `program` of `process::run`, D10), `untrusted-option` (an argument of `process::run` whose start is outside and not proved by `process::is_operand`, D18), and for a path from outside at a file operation (D15) `untrusted-paths-read`, `untrusted-paths-write` (a write, a create, the target of a copy or a rename), `untrusted-paths-remove` (a remove, the source of a rename) and `untrusted-paths-anywhere` (every operation). A key is `= true`; a path key may instead list the sources it admits, `untrusted-paths-read = ["args"]`, out of `args`, `stdin`, `env`, `request`, `file`, `process` and `network`, and another word there is a manifest error. A key admits every such call of the package's own code, with no check. `--allow=KEY` (a path key also `--allow=KEY=SOURCE`) admits one key for a single build and may be given more than once. A dependency's keys hold in a program only where the program's manifest repeats them under `[allow.packages.NAME]`, or `--allow=NAME:KEY` gives them; otherwise the dependency's call is refused, `NK1309`. `--trust` lists every call a key admits, with its place and its key. One key stands only under `[allow.packages.NAME]` or as `--allow=NAME:unsafe-pointers`: `unsafe-pointers = true` admits that dependency's operations on raw pointers (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D10), which are otherwise `NK1309`; a package's own pointer code needs no key.
++**`[allow]`** names the raw sinks a package passes data from outside the program to without a proof ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D4, D5): `untrusted-shell` (an argument from outside of a shell or an interpreter of `process::shells()` named as the `program` of `process::run`, or as a runner's first operand, D19), `untrusted-sql` (`db::raw`), `untrusted-markup` (`html::Raw`), `untrusted-program` (an outside `program` of `process::run`, D10), `untrusted-option` (an argument of `process::run` whose start is outside and not proved by `process::is_operand`, D18), and for a path from outside at a file operation (D15) `untrusted-paths-read`, `untrusted-paths-write` (a write, a create, the target of a copy or a rename), `untrusted-paths-remove` (a remove, the source of a rename) and `untrusted-paths-anywhere` (every operation). A key is `= true`; a path key may instead list the sources it admits, `untrusted-paths-read = ["args"]`, out of `args`, `stdin`, `env`, `request`, `file`, `process` and `network`, and another word there is a manifest error. A key admits every such call of the package's own code, with no check. `--allow=KEY` (a path key also `--allow=KEY=SOURCE`) admits one key for a single build and may be given more than once. A dependency's keys hold in a program only where the program's manifest repeats them under `[allow.packages.NAME]`, or `--allow=NAME:KEY` gives them; otherwise the dependency's call is refused, `NK1309`. `--trust` lists every call a key admits, with its place and its key. One key stands only under `[allow.packages.NAME]` or as `--allow=NAME:unsafe-pointers`: `unsafe-pointers = true` admits that dependency's operations on raw pointers (15.1, [ADR-pointers-v1](adr/adr-pointers-v1.md) D10), which are otherwise `NK1309`; a package's own pointer code needs no key.
+ 
+ **`[features]`** names the parts of a rust-library a Rust user may choose ([ADR-393](adr/adr-393.md)). Each feature lists roots: a module, standing for all its `pub` items, or one `pub` item by its path; `default` lists features. Every item a root reaches is in its feature, and a `pub` item no feature reaches is the core, always present; without `[features]` everything `pub` is core. The compiler derives the rest and records it in the ledger: an item several features reach is written under `#[cfg(any(…))]`, a feature that reaches all of another's roots implies it, and a dependency that only a feature's items use is `optional` and listed `dep:<name>` in each feature that reaches it. The source holds no condition. A feature only adds items. A root names a `@stream` entry of a `pub grammar` by its path, `<package>::<Grammar>::<rule>`, or all of a grammar's such entries as `<package>::<Grammar>`; the feature adds the entry's reader, `<Grammar>::<rule>_reader(r)`, which takes `impl std::io::Read + Send + 'static` and returns an iterator of `Result<Item, ParseError>`. Without such a feature the crate holds no reader. A rust-library build compiles the core alone, each feature alone and all features together; a combination that does not build is `NK1345` on the feature's root. A root that names nothing or an item that is not `pub` is `NK1344`, `[features]` in a program is `NK1346`, and a list that names an undeclared feature or a name Cargo does not accept is `NK1347`. `nikaia bind` takes a set of features (13.2); a C library is built whole.
+ 
+@@ -574,7 +574,7 @@ Each test runs at the `user-pool` its runtime configuration names (13.3b). `nika
+ 
+ **A claim about data from outside the program is refused** (`NK1202`, ADR-269 D6; standard input and files are such data unless the manifest's `[trust]` names them, [ADR-365](adr/adr-365.md), [ADR-trust-v1](adr/adr-trust-v1.md)): it is not a defect when such data is wrong, so it is checked where it arrives, with a guard the program handles (ADR-010); after the guard, the claim is proved. **`main`'s parameters are such data, and the check is made for them** (Part I 5.5, [ADR-cli-v1](adr/adr-cli-v1.md) D3, D4): `main`'s preconditions are derived as any function's are, carried back to its entry, and are checked after the words the program was started with are read and before the body runs; a breach ends the program with exit status 2 (A.2). `--asserts` reports each as a precondition of `main` checked where the words arrive. **An index reached by data from outside the program is refused unless it is proved** (`NK1302`, [ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D6, D7): a list, string or slice index whose value depends on such data, followed through every call whose body the compiler reads. The refusal stands at the call where the outside value enters, or at the index when both are in one function; it names the source and a value that breaks the index, and the help writes the guard to put where the value arrives, a `return if` or a `match`, not an `assert`. An index with no outside data behind it keeps `NK1207` and `NK1300` as before. `unproved-claims = "warn"` makes it a warning and a check where the index is reached (13.3).
+ 
+-**Data from outside the program at a raw sink is proved, or admitted by `[allow]`** (`NK1308`, [ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D2-D6). The raw sinks are `db::raw`, `html::Raw`, a path under `fs::Root::Anywhere` or `Dir("/")`, the directory of a `Dir` root (D11) the `program` of `process::run` and the start of each of its arguments (D18); each states its precondition where its module is described (17). The parts of the sink's text are each hole of an f-string and each operand of `+` on `String` where the text is built in the function, a value built out of sight being one part, followed through every call whose body the compiler reads, as for `NK1302`. A part passes when it is not outside data, when its type is a whole number, a float, a `bool` or an `enum`, or when the compiler proves the precondition from a guard where the value arrives. A `pub` function's parameter at a sink is outside data; a guard in the body or an `assert` of the precondition, published as `requires`, passes it. A path's part passes after `path::is_component(part)` or `path::is_below(part)` where it is joined to a part that is not outside data (D14); alone under `Anywhere` it does not, being relative to the working directory. Any other part is reported at the sink, unless the package's `[allow]` names the sink's key, for a path the key of its operation and source (13.3, D15); the message names the part, its source and the sink, and the help writes the escaping form (a parameter, an argument list, a root the program chose, `html::escape`), the guard and the `[allow]` line. At `raw-sinks = "warn"`, the default, it is a warning and a check at the call that throws the sink's error, `io::IoError::Outside` for a path (13.3); at `error` it refuses the program.
++**Data from outside the program at a raw sink is proved, or admitted by `[allow]`** (`NK1308`, [ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D2-D6). The raw sinks are `db::raw`, `html::Raw`, a path under `fs::Root::Anywhere` or `Dir("/")`, the directory of a `Dir` root (D11) the `program` of `process::run` and the start of each of its arguments (D18), and each of its arguments where the program is a shell (D19); each states its precondition where its module is described (17). The parts of the sink's text are each hole of an f-string and each operand of `+` on `String` where the text is built in the function, a value built out of sight being one part, followed through every call whose body the compiler reads, as for `NK1302`. A part passes when it is not outside data, when its type is a whole number, a float, a `bool` or an `enum`, or when the compiler proves the precondition from a guard where the value arrives. A `pub` function's parameter at a sink is outside data; a guard in the body or an `assert` of the precondition, published as `requires`, passes it. A path's part passes after `path::is_component(part)` or `path::is_below(part)` where it is joined to a part that is not outside data (D14); alone under `Anywhere` it does not, being relative to the working directory. Any other part is reported at the sink, unless the package's `[allow]` names the sink's key, for a path the key of its operation and source (13.3, D15); the message names the part, its source and the sink, and the help writes the escaping form (a parameter, an argument list, a root the program chose, `html::escape`), the guard and the `[allow]` line. At `raw-sinks = "warn"`, the default, it is a warning and a check at the call that throws the sink's error, `io::IoError::Outside` for a path, `io::IoError::Other` for a shell's argument (13.3); at `error` it refuses the program.
+ 
+ **A claim the program vouches for is `unsafe { assume(claim) }`** ([ADR-376](adr/adr-376.md)). Written only inside `unsafe` (`NK1294`) and never in `std` (`NK1295`), it is read as an `assert`'s claim is, may speak of data from outside the program, and is a fact from where it stands. In a build with `remove-bounds-checks:off` and `remove-overflow-checks:off` it is checked as an `assert` is; in a build with either `on` it is not checked, and a false claim is undefined behaviour. `nikaia check --asserts` lists every `assume`, and `--bounds` and `--asserts` name a check or claim proved only with an `assume`'s fact as *proved from an assume*, with its line ([ADR-381](adr/adr-381.md) D6).
+ 
+@@ -1862,7 +1862,29 @@ Some modules are available, or behave restrictively, depending on the target. *N
+   are not in sight (each element then asked), is checked where it runs, in a
+   function that `throws` or under a `catch` that guards the call: one that
+   `process::is_operand` refuses makes `run` start nothing and throw
+-  `io::IoError::Other` naming it (D7). A `program` with no path separator is looked up on the
++  `io::IoError::Other` naming it (D7).
++  **A shell or an interpreter named as the program makes every argument a
++  raw sink** ([ADR-raw-sinks-1](adr/adr-raw-sinks-1.md) D19): where the
++  literal `program`, or each literal of a `match` that chooses it, is on
++  `process::shells()` (`sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `cmd`,
++  `powershell`, `pwsh`, `python`, `python3`, `perl`, `ruby`, `node`, `ssh`),
++  matched on its base name without case and `.exe` on every target, each
++  element of `args` with a part from outside is refused, `NK1308`, and no
++  predicate proves it; `[allow] untrusted-shell` admits it. A runner of
++  `process::runners()` (`env`, `sudo`, `nohup`, `timeout`, `nice`, `xargs`)
++  passes the check on to its first operand, read past the options
++  `process::runner_options(runner)` knows (an entry ending in `=` takes a
++  value), `env`'s and `sudo`'s `NAME=VALUE`, `timeout`'s duration and a
++  `--`; `process::runner_operand` finds it. The call is checked as a shell
++  when the runner meets an option it does not know, an option that runs a
++  command line (`env -S`, `sudo -s`, `sudo -i`), an element from outside
++  before the operand, or no operand. Under `raw-sinks = "warn"` such a call,
++  with the list written at the call, throws `io::IoError::Other`, naming the
++  program and the argument, before the process starts; a shell's argument
++  handed on through a parameter is refused at compile time only, with no
++  check where it runs. The help says to run each command with
++  `process::run` itself, one by one: a pipe as two runs, the first's output
++  handed as `stdin`, a glob through `fs`. A `program` with no path separator is looked up on the
+   **caller's** `PATH` as it is at the call, never on the child's, and started
+   by the full name found. A name that is empty or holds `=` or a NUL, or a
+   value that holds a NUL, is invalid: every entry is checked before anything
+diff --git a/website/safe/index.html b/website/safe/index.html
+index 7b905ed63d..c99d69b0f6 100644
+--- a/website/safe/index.html
++++ b/website/safe/index.html
+@@ -167,7 +167,7 @@ assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre clas
+ <p><span class="why why-limit">Where the check ends today</span> The check warns by default; <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2332">The raw path sink check (NK1308) is switched from warn to deny (#2332)</a> makes it a refusal. A shell or an interpreter named as the program of <code>process::run</code>, such as <code>sh</code> with <code>-c</code>, is not caught yet (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2723">#2723</a>), and the run-time check on an argument's start is still open (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2722">#2722</a>). The platform calls below <code>std</code> are written in Rust; each is one call with its error mapping and is trusted, not proved (ADR-platform-layer-v1).</p>
+ </details>
+         <h3>Raw markup, SQL, paths and programs</h3>
+-        <p>Every boundary escapes by default: SQL takes its values as parameters, a process its arguments as a list, a path its root, a template escapes what it inserts. What reaches past that is a raw sink: <code>html::Raw</code>, <code>db::raw</code>, a path under <code>fs::Root::Anywhere</code>, the program of <code>process::run</code> and the start of each of its arguments, which that program may read as an option: one that starts with <code>-</code>, or with <code>/</code> on Windows, so <code>process::is_operand</code> refuses both on every target, and a path that is meant goes as <code>"./" + name</code> or under a root. Data from outside goes there only when it is proved to meet the sink's precondition, or when the manifest allows the sink's key under <code>[allow]</code>; else the compiler reports it, <code>NK1308</code>, and follows the data into called functions, through lists and through a library's public parameters. While the check warns, <code>db::raw</code> and <code>html::Raw</code> check the part again while the program runs and throw when it is not one SQL identifier or not plain text. A library's own <code>[allow]</code> does not count in the application that uses it: the application allows it under <code>[allow.packages.lib]</code>, or the build is refused with <code>NK1309</code>. <code>std</code> starts no shell; <code>process::shell</code> is refused with <code>NK1314</code>, and a command is written as <code>process::run</code> with its arguments as a list.</p>
++        <p>Every boundary escapes by default: SQL takes its values as parameters, a process its arguments as a list, a path its root, a template escapes what it inserts. What reaches past that is a raw sink: <code>html::Raw</code>, <code>db::raw</code>, a path under <code>fs::Root::Anywhere</code>, the program of <code>process::run</code> and the start of each of its arguments, which that program may read as an option: one that starts with <code>-</code>, or with <code>/</code> on Windows, so <code>process::is_operand</code> refuses both on every target, and a path that is meant goes as <code>"./" + name</code> or under a root. A shell or an interpreter named as that program (<code>sh</code>, <code>bash</code>, <code>cmd</code>, <code>python3</code>, <code>ssh</code>, the list <code>process::shells()</code>, also behind <code>env</code> or <code>timeout</code>) runs its arguments as code, so no argument of it may come from outside at all: the program runs each command with <code>process::run</code> itself, one by one. Data from outside goes there only when it is proved to meet the sink's precondition, or when the manifest allows the sink's key under <code>[allow]</code>; else the compiler reports it, <code>NK1308</code>, and follows the data into called functions, through lists and through a library's public parameters. While the check warns, <code>db::raw</code> and <code>html::Raw</code> check the part again while the program runs and throw when it is not one SQL identifier or not plain text. A library's own <code>[allow]</code> does not count in the application that uses it: the application allows it under <code>[allow.packages.lib]</code>, or the build is refused with <code>NK1309</code>. <code>std</code> starts no shell; <code>process::shell</code> is refused with <code>NK1314</code>, and a command is written as <code>process::run</code> with its arguments as a list.</p>
+ <div class="home-code markdown-body"><pre><code class="language-nika">let column = form.get("sort") ?? "name"
+ throw BadInput(column) if !db::is_identifier(column)
+ db::raw(f"ORDER BY {column}")</code></pre></div><p>The guard where the value arrives is the proof; past it, the call builds. Where no proof can hold, as for a program named by another program's output, only the manifest's key lets it through:</p><div class="home-code markdown-body"><pre><code class="language-toml">[allow]

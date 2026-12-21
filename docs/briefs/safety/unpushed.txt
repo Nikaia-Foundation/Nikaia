@@ -1,0 +1,2 @@
+/home/user/Nikaia/docs/briefs/safety/issue-2575.md
+docs/briefs/safety/qa/qa-task.md

@@ -1,0 +1,201 @@
+Gate: red short-checks
+program "use_refused_no_dependency_nk1341" (tests/use_refused_no_dependency_nk1341.nika) ... ok
+program "use_refused_path_nk1337" (tests/use_refused_path_nk1337.nika) ... ok
+program "use_refused_twice_nk1338" (tests/use_refused_twice_nk1338.nika) ... ok
+program "warnings_census_holds_the_count" (tests/warnings_census_holds_the_count.nika) ... ok
+program "wasm_entry_point_that_prints_is_refused" (tests/wasm_entry_point_that_prints_is_refused.nika) ... ok
+program "wasm_library_exports_its_entry_points" (tests/wasm_library_exports_its_entry_points.nika) ... ok
+program "wasm_program_is_refused_naming_the_library_artifact" (tests/wasm_program_is_refused_naming_the_library_artifact.nika) ... ok
+program "where_outline" (tests/where_outline.nika) ... ok
+program "workgate_baseline" (tests/workgate_baseline.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "async_group_a_crash_is_thrown_at_its_end_at_each_setting" (tests/async_group_a_crash_is_thrown_at_its_end_at_each_setting.nika)
+standard output (- expected, + printed):
+  …
+  == cleanup.nika at user-pool default: exit 0
+  thrown: after a pause
++ == crossing.nika at user-pool 1: exit 101
++ == crossing.nika at user-pool default: exit 101
+- == crossing.nika at user-pool 1: exit 0
+- total: 5
+- == crossing.nika at user-pool default: exit 0
+- total: 5
+
+--- program "drive_cleanup" (tests/drive_cleanup.nika)
+standard output (- expected, + printed):
++ exit 101
++ 
++ target/debug: true
++ target/nikaia-example-tests: true
++ tmp/nikaia-test-999999999-0: true
+- exit 0
+- CLEANUP freed 0 MB, 9000 MB free: target/debug, target/nikaia-example-tests, 2 stale sandboxes, no cache
+- target/debug: false
+- target/nikaia-example-tests: false
+- tmp/nikaia-test-999999999-0: false
+  tmp/nikaia-test-1-0: true
++ tmp/nikaia-scratch-999999999-0-7: true
+- tmp/nikaia-scratch-999999999-0-7: false
+  tmp/nikaia-scratch-1-0-7: true
+  tmp/other: true
++ 
+- CLEANUP freed 0 MB, 9000 MB free: target/debug kept (a cargo builds into it), target/nikaia-example-tests, 0 stale sandboxes, no cache
+  target/debug with a cargo running: true
++ 
++ incremental: true, scratch of a dead process: true, of a live one: true
++ 
+- CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental 0 MB, 1 stale sandboxes
+- incremental: false, scratch of a dead process: false, of a live one: true
+- CLEANUP after --drop-incremental freed 0 MB, 9000 MB free: target/ledger-target/fast/incremental kept (a cargo or rustc builds into target/ledger-target/fast), 0 stale sandboxes
+  incremental with a cargo building there: true
++ == 5000 MB free (exit 101)
++ == 2000 MB free (exit 101)
++ 
+- == 5000 MB free (exit 0)
+- DISK 5000 MB free, under 6 GB: cleanup
+- would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+- DRY-RUN NEXT b1
+- == 2000 MB free (exit 2)
+- DISK 2000 MB free, under 6 GB: cleanup
+- would run: rm -rf target/debug (unless a cargo in this checkout builds into it) target/nikaia-example-tests target/gate-tests-* target/pre-push-*; rm -rf each $TMPDIR/nikaia-test-<pid>-<n> and $TMPDIR/nikaia-scratch-<pid>-<n>-<nanos> whose pid is gone; NIKAIA_CACHE_DIR=target/nikaia-project-tests NIKAIA_CACHE_LIMIT=2G target/fast/nikaia cache prune; under 6 GB after it and no cargo or rustc building into target/fast or target/release, rm -rf target/fast/incremental target/release/incremental target/ledger-target/fast/incremental, and in target/fast/deps target/release/deps target/ledger-target/fast/deps rm each <name>-<16 hex><rest> last changed over 3 h ago whose <name> has a newer file of another hash; print CLEANUP freed <N> MB, <M> MB free
+- ESCALATE drive: less than 3 GB free after the cleanup (2000 MB) (drive.nika SHA)
+- CLEANUP removed 1 briefs, 1 MB
+  bins of HEAD~0: true
+  bins of HEAD~1: true
+  bins of HEAD~2: true
++ bins of HEAD~3: true
+- bins of HEAD~3: false
+  bins of HEAD~4: true
++ bins of another commit: true
++ issue-1.md: true
++ issue-1.md.posted: true
++ issue-1.md.run.json: true
++ issue-1.md.report.md: true
++ issue-1.md.run2.report.md: true
++ issue-1.debrief.md: true
+- bins of another commit: false
+- issue-1.md: false
+- issue-1.md.posted: false
+- issue-1.md.run.json: false
+- issue-1.md.report.md: false
+- issue-1.md.run2.report.md: false
+- issue-1.debrief.md: false
+  issue-2.md: true
+  issue-2.md.posted: true
+  …
+  issue-4.debrief.md: true
+  cost.txt: true
++ session of issue 1: true, another: true
++ 
++ nikaia-0000000000000001: true
++ nikaia-0000000000000001.d: true
++ nikaia-0000000000000002: true
+- session of issue 1: false, another: true
+- 4 old deps variants
+- nikaia-0000000000000001: false
+- nikaia-0000000000000001.d: false
+- nikaia-0000000000000002: false
+  nikaia-00000000000000a3: true
++ libfoo-00000000000000b1.rlib: true
+- libfoo-00000000000000b1.rlib: false
+  libfoo-00000000000000b2.rlib: true
+  libfoo-00000000000000b2.rmeta: true
+warning[NK1350]: `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+   --> tests/drive_cleanup.nika:63:25
+    |
+ 63 | \tlet nikaia = toolchain(repo.clone())
+    |                         ^^^^^^^^^^^^
+    |
+    = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+    = help: Delete `.clone()`.
+warning[NK1308]: `pid` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    --> tests/drive_cleanup.nika:117:2
+     |
+ 117 | \tprocess::command("kill", [pid]).run()
+     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `pid` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+     = note: `raw-sinks = "warn"` lets this build through.
+     = help: Check it where it arrives: `if !process::is_operand(pid) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + pid` or as the path of a root it is joined under (`dir.join(pid).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: This `.clone()` is the last use of `env`: it copies `env` only to drop it.
+    --> tests/drive_cleanup.nika:164:35
+     |
+ 164 | \t).dir(tmp.path().to_text()).envs(env.clone()).run()
+     |                                   ^^^^^^^^^^^
+     |
+     = note: Nothing reads `env` after it, so it can be handed over itself.
+     = help: Hand `env` itself: write `env` for `env.clone()`.
+warning[NK1308]: `builder` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    --> tests/drive_cleanup.nika:165:2
+     |
+ 165 | \tprocess::command("kill", [builder]).run()
+     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `builder` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+     = note: `raw-sinks = "warn"` lets this build through.
+     = help: Check it where it arrives: `if !process::is_operand(builder) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + builder` or as the path of a root it is joined under (`dir.join(builder).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `repo` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_cleanup.nika:192:9
+     |
+ 192 | \t\t).dir(repo.clone()).envs(faked).env_remove("NIKAIA_SUITE_DIR").run()
+     |         ^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `line` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_cleanup.nika:201:19
+     |
+ 201 | \t\t\t\tprintln(unsha(line.clone()).replace(f"{repo}/{lane}", "T").replace(
+     |                   ^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `g` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_cleanup.nika:236:8
+     |
+ 236 | \t).dir(g.clone()).run()
+     |        ^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `g` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_cleanup.nika:240:8
+     |
+ 240 | \t).dir(g.clone()).run().stdout.trim().split("\\n").collect()
+     |        ^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `nikaia` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_cleanup.nika:286:3
+     |
+ 286 | \t\tnikaia.clone(),
+     |   ^^^^^^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1350]: `g` is only lent to this call: `.clone()` copies it only to lend the copy.
+    --> tests/drive_cleanup.nika:294:8
+     |
+ 294 | \t).dir(g.clone()).envs(genv).run()
+     |        ^^^^^^^^^
+     |
+     = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+     = help: Delete `.clone()`.
+warning[NK1308]: `user` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+    --> tests/drive_cleanup.nika:295:2
+     |
+ 295 | \tprocess::command("kill", [user]).run()
+     |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `user` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+     = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+     = note: `raw-sinks = "warn"` lets this build through.
+     = help: Check it where it arrives: `if !process::is_operand(user) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + user` or as the path of a root it is joined under (`dir.join(user).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+
+test result: FAILED. 698 passed; 2 failed
