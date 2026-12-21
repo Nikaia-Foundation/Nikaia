@@ -593,7 +593,56 @@ impl EmitState {
 	}
 
 	/// `emit_expr_as_written`, past the copy of a text's bytes: the dispatch.
+	/// A plain method call is taken here, ahead of `emit_expr_written_arms`,
+	/// whose frame is large: a chain of calls crosses this function once per
+	/// link, and the default stack must hold a thousand of them
+	/// (`check_deep_nesting`).
 	fn emit_expr_written[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if !self.facts.pushed_cuts.contains(at) {
+					if self.facts.lent_reads.contains(at)
+						&& !self.emit_stmt_a_kept_name(world, walk, node) {
+						out.push("&")
+					}
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					if self.facts.never_values.contains(at) {
+						out.push(".absurd()")
+					}
+					return
+				}
+			},
+			else => {},
+		}
+		self.emit_expr_written_arms(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// The dispatch of `emit_expr_written` for every form but a plain method call.
+	fn emit_expr_written_arms[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
