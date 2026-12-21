@@ -22,6 +22,8 @@ pub(crate) struct SvTseitin {
     pub(crate) vars: SvVars,
     pub(crate) known: collections::BTreeMap<String, u32>,
     pub(crate) defined: collections::BTreeMap<i64, i64>,
+    pub(crate) gates: collections::BTreeMap<Vec<u32>, i64>,
+    pub(crate) xors: collections::BTreeMap<Vec<u32>, i64>,
     pub(crate) definitions: i64,
     pub(crate) real_names: collections::BTreeSet<String>,
     pub(crate) euf_names: collections::BTreeSet<String>,
@@ -51,7 +53,7 @@ pub(crate) fn sv_cnf_euf(arena: &TermArena, facts: &[i64], goal: i64, reals: &co
         euf_names.insert(nikaia_std::block::Text::from(app.name.to_string()));
         for arg in app.args.iter() { euf_names.insert(nikaia_std::block::Text::from(arg.to_string())); }
     }
-    let mut t = SvTseitin { atoms: vec![], definition: vec![], clauses: vec![], vars: sv_vars(), known: collections::BTreeMap::new(), defined: collections::BTreeMap::new(), definitions: 0, real_names: reals.copy_owned(), euf_names, uninterpreted: unames.copy_owned() };
+    let mut t = SvTseitin { atoms: vec![], definition: vec![], clauses: vec![], vars: sv_vars(), known: collections::BTreeMap::new(), defined: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), xors: collections::BTreeMap::new(), definitions: 0, real_names: reals.copy_owned(), euf_names, uninterpreted: unames.copy_owned() };
     for fact in facts.iter() {
         let fact = *fact;
         match t.assert(arena, fact, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -203,19 +205,26 @@ impl SvTseitin {
         let np = sv_cnf_not(p);
         let nq = sv_cnf_not(q);
         if !(r == np && s == nq) && !(r == nq && s == np) { return Some(-1); }
+        let flip = (p + q) % 2;
+        let up = u32::try_from(p / 2 * 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        let uq = u32::try_from(q / 2 * 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        let key = if up < uq { vec![up, uq] } else { vec![uq, up] };
+        let shared: i64 = nikaia_std::index::or(self.xors.get(&key), || -1);
+        if shared >= 0 { return Some(shared ^ flip); }
         let col = match self.vars.column(&format!("def#{}", self.definitions)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.definitions += 1;
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.atoms.push(SvAtom { row: SvRow { cols: vec![col], ks: vec![1], constant: 0 }, rel: SvRel::Le });
         self.definition.push(true);
         let d = sv_lit(a, false);
-        let lp = u32::try_from(p).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
-        let lq = u32::try_from(q).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        let lp = p as u32;
+        let lq = q as u32;
         for wrong in [vec![d, lp, lq], vec![d ^ 1u32, lp ^ 1u32, lq], vec![d ^ 1u32, lp, lq ^ 1u32], vec![d, lp ^ 1u32, lq ^ 1u32]] {
             let mut clause = wrong;
             clause.sort();
             self.clauses.push(clause);
         }
+        self.xors.insert(key, d as i64 ^ flip);
         Some(d as i64)
     }
     pub(crate) fn euf_atom(&mut self, row: &SvRow) -> Option<i64> {
@@ -260,17 +269,84 @@ impl SvTseitin {
         Some(out)
     }
     pub(crate) fn lit(&mut self, arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<i64> {
-        let node = arena.at(id);
-        match node {
-            SolverTerm::Bool(b) => { return if b { Some(-1) } else { Some(-2) }; },
-            SolverTerm::Not(a) => {
-                let inner = match self.lit(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                return Some(sv_cnf_not(inner));
-            },
-            _ => { },
+        let ready = self.known(arena, id);
+        if ready != -3 { return Some(ready); }
+        let mut stack: Vec<i64> = nikaia_std::block::List::from_array_in([sv_cnf_unnegated(arena, id)], nikaia_std::block::place::Block);
+        while !stack.is_empty() {
+            let top = *unsafe { nikaia_std::proven::read(&stack, (nikaia_std::proven::sub::<i64>(stack.len() as i64, 1)) as usize) };
+            let next = self.pending(arena, top);
+            if next >= 0 { stack.push_in(sv_cnf_unnegated(arena, next), nikaia_std::block::place::Block); } else {
+                stack.pop();
+                if self.known(arena, top) == -3 { match self.lit_here(arena, top, why) { Some(__nikaia_value) => __nikaia_value, None => return None }; }
+            }
         }
-        let made: i64 = nikaia_std::index::or(self.defined.get(&id), || -3);
-        if made != -3 { return Some(made); }
+        Some(self.known(arena, id))
+    }
+    pub(crate) fn known(&self, arena: &TermArena, id: i64) -> i64 {
+        let mut at = id;
+        let mut negated = false;
+        loop {
+            match arena.at(at) {
+                SolverTerm::Bool(b) => {
+                    let l: i64 = if b { -1 } else { -2 };
+                    return if negated { sv_cnf_not(l) } else { l };
+                },
+                SolverTerm::Not(a) => {
+                    at = a;
+                    negated = !negated;
+                },
+                _ => {
+                    let made: i64 = nikaia_std::index::or(self.defined.get(&at), || -3);
+                    if made == -3 { return -3; }
+                    return if negated { sv_cnf_not(made) } else { made };
+                },
+            }
+        }
+        -3
+    }
+    #[inline(always)]
+    pub(crate) fn pending(&self, arena: &TermArena, id: i64) -> i64 {
+        let items: Vec<i64> = match arena.at(id) {
+            SolverTerm::And(xs) => xs,
+            SolverTerm::Or(xs) => {
+                let inside = self.equivalence_pending(arena, &xs);
+                if inside != -2 { return inside; }
+                xs
+            },
+            _ => return -1,
+        };
+        for item in items.iter() {
+            let item = *item;
+            if self.known(arena, item) == -3 { return item; }
+        }
+        -1
+    }
+    pub(crate) fn equivalence_pending(&self, arena: &TermArena, items: &[i64]) -> i64 {
+        if items.len() != 2 { return -2; }
+        let first = match arena.at(*unsafe { nikaia_std::proven::read(&items, (0) as usize) }) {
+            SolverTerm::And(xs) => xs,
+            _ => return -2,
+        };
+        let second = match arena.at(*unsafe { nikaia_std::proven::read(&items, (1) as usize) }) {
+            SolverTerm::And(ys) => ys,
+            _ => return -2,
+        };
+        if first.len() != 2 || second.len() != 2 { return -2; }
+        let p = self.known(arena, *unsafe { nikaia_std::proven::read(&first, (0) as usize) });
+        if p == -3 { return *unsafe { nikaia_std::proven::read(&first, (0) as usize) }; }
+        let q = self.known(arena, *unsafe { nikaia_std::proven::read(&first, (1) as usize) });
+        if q == -3 { return *unsafe { nikaia_std::proven::read(&first, (1) as usize) }; }
+        if p < 0 || q < 0 || p / 2 == q / 2 { return -2; }
+        let r = self.known(arena, *unsafe { nikaia_std::proven::read(&second, (0) as usize) });
+        if r == -3 { return *unsafe { nikaia_std::proven::read(&second, (0) as usize) }; }
+        let s = self.known(arena, *unsafe { nikaia_std::proven::read(&second, (1) as usize) });
+        if s == -3 { return *unsafe { nikaia_std::proven::read(&second, (1) as usize) }; }
+        let np = sv_cnf_not(p);
+        let nq = sv_cnf_not(q);
+        if !(r == np && s == nq) && !(r == nq && s == np) { return -2; }
+        -1
+    }
+    pub(crate) fn lit_here(&mut self, arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<i64> {
         let parts = match self.parts(arena, id, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let l = match self.junction(&parts) { Some(__nikaia_value) => __nikaia_value, None => return sv_cnf_overflow_lit(why) };
         self.defined.insert(id, l);
@@ -289,12 +365,15 @@ impl SvTseitin {
             let l = *unsafe { nikaia_std::proven::read(&either, (0) as usize) } as i64;
             return Some(if parts.conjunction { sv_cnf_not(l) } else { l });
         }
+        let shared: i64 = nikaia_std::index::or(self.gates.get(&either), || -1);
+        if shared >= 0 { return Some(if parts.conjunction { sv_cnf_not(shared) } else { shared }); }
         let col = match self.vars.column(&format!("def#{}", self.definitions)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.definitions += 1;
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.atoms.push(SvAtom { row: SvRow { cols: vec![col], ks: vec![1], constant: 0 }, rel: SvRel::Le });
         self.definition.push(true);
         let d = sv_lit(a, false);
+        self.gates.insert(either.copy_owned(), d as i64);
         let mut long = either.copy_owned();
         long.push(d ^ 1u32);
         long.sort();
@@ -309,35 +388,36 @@ impl SvTseitin {
         Some(if parts.conjunction { sv_cnf_not(dl) } else { dl })
     }
     pub(crate) fn assert(&mut self, arena: &TermArena, id: i64, holds: bool, why: &mut LgWhy) -> Option<bool> {
-        match arena.at(id) {
-            SolverTerm::Bool(b) => {
-                if b != holds { self.clauses.push(vec![]); }
-                return Some(true);
-            },
-            SolverTerm::Not(a) => { return self.assert(arena, a, !holds, why); },
-            SolverTerm::And(ref items) => {
-                if holds {
-                    for item in items.iter() {
-                        let item = *item;
-                        match self.assert(arena, item, true, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    }
-                    return Some(true);
-                }
-            },
-            SolverTerm::Or(ref items) => {
-                if !holds {
-                    for item in items.iter() {
-                        let item = *item;
-                        match self.assert(arena, item, false, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                    }
-                    return Some(true);
-                }
-            },
-            _ => { },
+        let mut ids: Vec<i64> = nikaia_std::block::List::from_array_in([id], nikaia_std::block::place::Block);
+        let mut wanted: Vec<bool> = nikaia_std::block::List::from_array_in([holds], nikaia_std::block::place::Block);
+        while !ids.is_empty() {
+            let at = match ids.pop() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let want = match wanted.pop() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let split: Vec<i64> = match arena.at(at) {
+                SolverTerm::Bool(b) => {
+                    if b != want { self.clauses.push(vec![]); }
+                    vec![]
+                },
+                SolverTerm::Not(a) => vec![a],
+                SolverTerm::And(items) => if want { items } else { match self.assert_parts(arena, at, want, why) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+                SolverTerm::Or(items) => if !want { items } else { match self.assert_parts(arena, at, want, why) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+                _ => match self.assert_parts(arena, at, want, why) { Some(__nikaia_value) => __nikaia_value, None => return None },
+            };
+            let inner = match arena.at(at) {
+                SolverTerm::Not(_) => !want,
+                _ => want,
+            };
+            for item in split.iter().copied().rev() {
+                ids.push_in(item, nikaia_std::block::place::Block);
+                wanted.push_in(inner, nikaia_std::block::place::Block);
+            }
         }
+        Some(true)
+    }
+    pub(crate) fn assert_parts(&mut self, arena: &TermArena, id: i64, holds: bool, why: &mut LgWhy) -> Option<Vec<i64>> {
         let parts = match self.parts(arena, id, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.add(&parts, holds);
-        Some(true)
+        Some(vec![])
     }
     pub(crate) fn add(&mut self, parts: &SvParts, holds: bool) {
         let mut lits: Vec<i64> = vec![];
@@ -394,6 +474,18 @@ impl SvTseitin {
             },
         }
     }
+}
+
+#[inline(always)]
+pub(crate) fn sv_cnf_unnegated(arena: &TermArena, id: i64) -> i64 {
+    let mut at = id;
+    loop {
+        match arena.at(at) {
+            SolverTerm::Not(a) => { at = a; },
+            _ => { return at; },
+        }
+    }
+    at
 }
 
 pub(crate) fn sv_cnf_clause(lits: &[i64]) -> Option<Vec<u32>> {
@@ -705,6 +797,41 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut t = TermArena::empty();
+    let one = t.int(1);
+    let mut bits: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for name in ["|sv!|p:x#0", "|sv!|p:x#1", "|sv!|p:x#2"] {
+        let v = t.var(name);
+        bits.push_in(t.ge(v, one), nikaia_std::block::place::Block);
+    }
+    let b0 = *(&bits[0]);
+    let b1 = *(&bits[1]);
+    let b2 = *(&bits[2]);
+    let n0 = t.not(b0);
+    let n1 = t.not(b1);
+    let n2 = t.not(b2);
+    let g1 = t.and(vec![b0, b1]);
+    let g2 = t.and(vec![b1, b0]);
+    let g3_or = t.or(vec![n0, n1]);
+    let g3 = t.not(g3_or);
+    let same = t.and(vec![b0, b2]);
+    let neither = t.and(vec![n0, n2]);
+    let e1 = t.or(vec![same, neither]);
+    let first = t.and(vec![n0, b2]);
+    let second = t.and(vec![b0, n2]);
+    let e2 = t.or(vec![first, second]);
+    let any = t.or(vec![g1, g2, g3, e1, e2]);
+    let no = t.boolean(false);
+    let mut why = lg_why();
+    let cnf = match sv_cnf(&t, &vec![any], no, &mut why) { Some(__nikaia_value) => __nikaia_value, None => {
+        if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
+        return Ok(());
+    } };
+    if !(cnf.definition.len() == 5) { nikaia_std::abort::assertion_failed("assert(cnf.definition.len() == 5)", None, &[("cnf.definition.len()", (&&nikaia_std::abort::Operand(&(cnf.definition.len() as i64))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut t = TermArena::empty();
     let p0 = t.var("|sv!|p:x#0");
     let p1 = t.var("|sv!|p:x#1");
     let one = t.int(1);
@@ -741,6 +868,7 @@ pub(crate) fn sv_cnf_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std
     vec![
         ("sv_cnf::the_clauses_of_a_query_agree_with_its_formula_on_every_small_value", __nikaia_test_0),
         ("sv_cnf::a_query_refuted_by_its_clauses_alone_is_unsat_and_its_log_checks", __nikaia_test_1),
-        ("sv_cnf::a_bit_atom_is_a_definition_the_sat_core_decides_its_value_in_the_model", __nikaia_test_2),
+        ("sv_cnf::a_gate_built_twice_over_the_same_literals_shares_its_definition", __nikaia_test_2),
+        ("sv_cnf::a_bit_atom_is_a_definition_the_sat_core_decides_its_value_in_the_model", __nikaia_test_3),
     ]
 }

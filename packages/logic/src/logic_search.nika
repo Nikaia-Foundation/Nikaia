@@ -202,46 +202,69 @@ fn lg_consistent_answer(arena: ref TermArena, facts: ref Vec[i64], goal: i64, fo
 /// A Boolean term's value under `values`, where it has one, with the
 /// values of the terms already met in `known`: a shared term is evaluated
 /// once, where a walk of an XOR chain as a tree costs 2^n (ADR-solver-xor-v1 D7).
+/// The terms below are evaluated first, on a stack of its own: a blasted
+/// ripple adder is a chain of gates tens of thousands deep, which a call per
+/// term walked off the thread's stack (#4502). A term without a value makes
+/// the whole term without one, as each junction hands it up.
 fn lg_bool_known(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut known: collections::BTreeMap[i64, bool]) -> bool? {
-    let met = known.get(id)
-    if met != null {
-        return met
-    }
-    let node = arena.nodes[id]
-    let value = match node {
-        SolverTerm::Bool(x) => x,
-        SolverTerm::Not(a) => {
-            let x = lg_bool_known(arena, a, values, known) ?? return null
-            !x
-        },
-        SolverTerm::And(parts) => {
-            let mut all = true
-            for part in parts {
-                let x = lg_bool_known(arena, part, values, known) ?? return null
-                all = all && x
+    let mut todo: Vec[i64] = [id]
+    while todo.len() > 0 {
+        let at = todo[todo.len() - 1]
+        if known.get(at) != null {
+            todo.pop()
+        } else {
+            let node = arena.nodes[at]
+            let waiting = match node {
+                SolverTerm::Not(a) => lg_bool_pending([a], known, todo),
+                SolverTerm::And(parts) => lg_bool_pending(parts, known, todo),
+                SolverTerm::Or(parts) => lg_bool_pending(parts, known, todo),
+                else => false,
             }
-            all
-        },
-        SolverTerm::Or(parts) => {
-            let mut any = false
-            for part in parts {
-                let x = lg_bool_known(arena, part, values, known) ?? return null
-                any = any || x
+            if !waiting {
+                todo.pop()
+                let value = match node {
+                    SolverTerm::Bool(x) => x,
+                    SolverTerm::Not(a) => !(known.get(a) ?? false),
+                    SolverTerm::And(parts) => {
+                        let mut all = true
+                        for part in parts {
+                            all = all && (known.get(part) ?? false)
+                        }
+                        all
+                    },
+                    SolverTerm::Or(parts) => {
+                        let mut any = false
+                        for part in parts {
+                            any = any || (known.get(part) ?? false)
+                        }
+                        any
+                    },
+                    SolverTerm::Le(a, b) => lg_compared(arena, a, b, 1, values),
+                    SolverTerm::Lt(a, b) => lg_compared(arena, a, b, 0, values),
+                    SolverTerm::Ge(a, b) => lg_compared(arena, a, b, 3, values),
+                    SolverTerm::Gt(a, b) => lg_compared(arena, a, b, 2, values),
+                    SolverTerm::Eq(a, b) => lg_compared(arena, a, b, 4, values),
+                    SolverTerm::Ne(a, b) => lg_compared(arena, a, b, 5, values),
+                    else => null,
+                }
+                known.insert(at, value ?? return null)
             }
-            any
-        },
-        SolverTerm::Le(a, b) => lg_compared(arena, a, b, 1, values),
-        SolverTerm::Lt(a, b) => lg_compared(arena, a, b, 0, values),
-        SolverTerm::Ge(a, b) => lg_compared(arena, a, b, 3, values),
-        SolverTerm::Gt(a, b) => lg_compared(arena, a, b, 2, values),
-        SolverTerm::Eq(a, b) => lg_compared(arena, a, b, 4, values),
-        SolverTerm::Ne(a, b) => lg_compared(arena, a, b, 5, values),
-        else => null,
+        }
     }
-    if value != null {
-        known.insert(id, value ?? false)
+    return known.get(id)
+}
+
+/// Pushes onto `todo` each of `parts` without a value in `known`; `true`
+/// where it pushed one.
+fn lg_bool_pending(parts: ref Vec[i64], known: ref collections::BTreeMap[i64, bool], mut todo: Vec[i64]) -> bool {
+    let mut pushed = false
+    for part in parts {
+        if known.get(part) == null {
+            todo.push(part)
+            pushed = true
+        }
     }
-    return value
+    return pushed
 }
 
 fn lg_compared(arena: ref TermArena, a: i64, b: i64, op: i64, values: ref collections::BTreeMap[String, i64]) -> bool? {

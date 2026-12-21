@@ -2,8 +2,8 @@
 #x8 below #x7 signed: proved 0
 nothing below zero unsigned: proved 0
 nothing below #x8 signed: proved 0
-bvule is not bvugt: proved 1
-bvsge is not bvslt: proved 1
+bvule is not bvugt: proved 0
+bvsge is not bvslt: proved 0
 the orders agree on equal signs: proved 1
 the orders differ: refuted 3
 a sum that wraps is smaller: refuted 3

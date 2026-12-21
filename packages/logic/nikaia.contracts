@@ -3275,6 +3275,13 @@ panics = true
 places = true
 signature = "(ref mut self, formula: LgFormula) -> bool?"
 
+[fn."SvTseitin::assert_parts"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed"]
+signature = "(ref mut self, arena: ref TermArena, id: i64, holds: bool, mut why: LgWhy) -> Vec[i64]?"
+
 [fn."SvTseitin::atom"]
 sync = "inferred"
 keeps = ["row"]
@@ -3303,6 +3310,13 @@ places = true
 views = ["arena: borrowed", "items: borrowed"]
 signature = "(ref mut self, arena: ref TermArena, items: ref Vec[i64], mut why: LgWhy) -> i64?"
 
+[fn."SvTseitin::equivalence_pending"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed", "items: borrowed"]
+signature = "(ref self, arena: ref TermArena, items: ref Vec[i64]) -> i64"
+
 [fn."SvTseitin::euf_atom"]
 sync = "inferred"
 panics = true
@@ -3323,7 +3337,21 @@ places = true
 touches = []
 signature = "(ref mut self, parts: SvParts) -> i64?"
 
+[fn."SvTseitin::known"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(ref self, arena: ref TermArena, id: i64) -> i64"
+
 [fn."SvTseitin::lit"]
+sync = "inferred"
+panics = true
+places = true
+views = ["arena: borrowed"]
+signature = "(ref mut self, arena: ref TermArena, id: i64, mut why: LgWhy) -> i64?"
+
+[fn."SvTseitin::lit_here"]
 sync = "inferred"
 panics = true
 places = true
@@ -3343,6 +3371,13 @@ panics = true
 places = true
 views = ["arena: borrowed"]
 signature = "(ref mut self, arena: ref TermArena, id: i64, mut why: LgWhy) -> SvParts?"
+
+[fn."SvTseitin::pending"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(ref self, arena: ref TermArena, id: i64) -> i64"
 
 [fn."SvTseitin::real"]
 sync = "inferred"
@@ -3600,12 +3635,6 @@ panics = true
 touches = []
 signature = "(ref self, a: i64, b: i64, mut stack: Vec[i64])"
 
-[fn."TermArena::both_variables"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref self, a: i64, b: i64, mut names: collections::BTreeSet[String], mut seen: collections::BTreeSet[i64])"
-
 [fn."TermArena::both_variables_tree"]
 sync = "inferred"
 panics = true
@@ -3831,6 +3860,12 @@ panics = true
 touches = []
 signature = "(ref mut self, keep node: SolverTerm) -> i64"
 
+[fn."TermArena::push_below"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self, id: i64, mut todo: Vec[i64])"
+
 [fn."TermArena::quot"]
 pub = true
 sync = true
@@ -4038,6 +4073,13 @@ panics = true
 touches = []
 views = ["arena: borrowed", "values: borrowed"]
 signature = "(arena: ref TermArena, id: i64, values: ref collections::BTreeMap[String, i64], mut known: collections::BTreeMap[i64, bool]) -> bool?"
+
+[fn."lg_bool_pending"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["parts: borrowed", "known: borrowed"]
+signature = "(parts: ref Vec[i64], known: ref collections::BTreeMap[i64, bool], mut todo: Vec[i64]) -> bool"
 
 [fn."lg_bool_tree"]
 sync = "inferred"
@@ -5874,6 +5916,13 @@ panics = true
 places = true
 views = ["name: borrowed", "arena: borrowed"]
 signature = "(name: String, arena: ref TermArena, facts: Vec[i64], goal: i64) -> String"
+
+[fn."sv_cnf_unnegated"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["arena: borrowed"]
+signature = "(arena: ref TermArena, id: i64) -> i64"
 
 [fn."sv_column_cost"]
 sync = "inferred"
@@ -11098,7 +11147,7 @@ equates = true
 hashes = true
 
 [type."SvTseitin"]
-fields = ["atoms: Vec[SvAtom]", "definition: Vec[bool]", "clauses: Vec[Vec[u32]]", "vars: SvVars", "known: collections::BTreeMap[String, u32]", "defined: collections::BTreeMap[i64, i64]", "definitions: i64", "real_names: collections::BTreeSet[String]", "euf_names: collections::BTreeSet[String]", "uninterpreted: collections::BTreeSet[String]"]
+fields = ["atoms: Vec[SvAtom]", "definition: Vec[bool]", "clauses: Vec[Vec[u32]]", "vars: SvVars", "known: collections::BTreeMap[String, u32]", "defined: collections::BTreeMap[i64, i64]", "gates: collections::BTreeMap[Vec[u32], i64]", "xors: collections::BTreeMap[Vec[u32], i64]", "definitions: i64", "real_names: collections::BTreeSet[String]", "euf_names: collections::BTreeSet[String]", "uninterpreted: collections::BTreeSet[String]"]
 compares = true
 equates = true
 hashes = true
