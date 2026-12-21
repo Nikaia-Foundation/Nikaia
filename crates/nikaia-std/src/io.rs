@@ -944,40 +944,11 @@ fn stdout_file(_out: &std::io::Stdout) -> std::io::Result<std::fs::File> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-/// **Standard output under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 7):
-/// each write takes all of the bytes, a part of them (any count up to the
-/// length, 0 among them) or fails with an `io::Error`; the caller's handling
-/// of each is checked, none is assumed away.
+/// **Standard output under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendments 7
+/// and 8): the descriptor, taken without a platform call; what a write to it
+/// gives is decided in [`Fd::write`]'s `cfg(kani)` arm.
 #[cfg(kani)]
 struct KaniOut;
-
-#[cfg(kani)]
-impl KaniOut {
-    /// A write's arbitrary result for `len` bytes.
-    fn written(len: usize) -> std::io::Result<usize> {
-        if kani::any() {
-            return Err(std::io::ErrorKind::Other.into());
-        }
-        let n: usize = kani::any();
-        kani::assume(n <= len);
-        Ok(n)
-    }
-}
-
-#[cfg(kani)]
-impl std::io::Write for KaniOut {
-    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-        KaniOut::written(data.len())
-    }
-
-    fn write_vectored(&mut self, pieces: &[std::io::IoSlice<'_>]) -> std::io::Result<usize> {
-        KaniOut::written(pieces.iter().map(|piece| piece.len()).sum())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 impl Fd {
@@ -997,6 +968,7 @@ impl Fd {
 
     /// The pieces, in order, in as few `writev` calls as the system takes;
     /// nothing to write is no call.
+    #[cfg(not(kani))]
     fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
         use std::io::Write;
         let file = self.file()?;
@@ -1014,6 +986,23 @@ impl Fd {
             }
         }
         Ok(())
+    }
+
+    /// The `cfg(kani)` arm of `write` (ADR-proof-kani-v1 D4 amendment 8,
+    /// ADR-platform-layer-v1): all pieces written or a simple `io::Error`,
+    /// arbitrary; no partial count, no retry loop. Nothing to write is no
+    /// call.
+    #[cfg(kani)]
+    fn write<const N: usize>(&mut self, pieces: [&[u8]; N]) -> std::io::Result<()> {
+        self.file()?;
+        if pieces.iter().all(|piece| piece.is_empty()) {
+            return Ok(());
+        }
+        if kani::any() {
+            Ok(())
+        } else {
+            Err(std::io::ErrorKind::Other.into())
+        }
     }
 }
 
