@@ -603,6 +603,19 @@ impl EmitState {
 					lowered_fields.push((escaped_name(field_text), written.clone()))
 					body.push(f"    {field_vis}{escaped_name(field_text)}: {written},\n")
 				}
+				// **A type parameter no field names is held by a hidden
+				// field** (#3723): `fn() -> K` keeps the struct `Send`,
+				// `Sync` and copyable whatever `K` is.
+				match self.phantoms.get(text) {
+					null => {},
+					hidden => {
+						for (field, parameter) in hidden {
+							body.push(
+								f"    {field}: ::core::marker::PhantomData<fn() -> {escaped_name(parameter)}>,\n",
+							)
+						}
+					},
+				}
 				let mut hidden = 0
 				if seeded {
 					hidden = emit_seeds_finish(walk.place, 0)
