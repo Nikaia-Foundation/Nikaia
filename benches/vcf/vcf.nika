@@ -564,9 +564,10 @@ fn main() throws {
 		} else {
 			fs::write(whole, fs::Root::Anywhere, vcf(records))
 		}
-		programs.push(build_nikaia(nikaia, repo, work, true))
-		if giab {
-			programs.push(build_nikaia(nikaia, repo, work, false))
+		// the counted build first; `--giab` adds the plain one
+		let builds = if giab { 2 } else { 1 }
+		for i in 0..<builds {
+			programs.push(build_nikaia(nikaia, repo, work, i == 0))
 		}
 		programs.push(build_rust(repo, work))
 		if build_bcftools(work) {
