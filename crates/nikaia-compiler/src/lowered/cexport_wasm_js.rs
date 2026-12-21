@@ -58,7 +58,35 @@ pub(crate) fn cx_js_ts_value(kind: &str) -> String {
     String::from("number")
 }
 
-pub(crate) fn cx_js_round(at: i64, align: i64) -> i64 { (at + align - 1) / align * align }
+pub(crate) fn cx_js_round(at: i64, align: i64) -> i64 {
+    if at < 0 || at > 1073741824 || align < 1 || align > 1073741824 { return at; }
+    unsafe { nikaia_std::proven::mul::<i64>((nikaia_std::proven::sub::<i64>(nikaia_std::proven::add::<i64>(at, align), 1)) / align, align) }
+}
+
+pub(crate) fn cx_js_record_name(ctx: &CxCtx, which: i64) -> String {
+    if which < 0 || which >= ctx.records.len() as i64 { return String::from(""); }
+    nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }.name.to_string())
+}
+
+pub(crate) fn cx_js_plain_name(ctx: &CxCtx, which: i64) -> String {
+    if which < 0 || which >= ctx.plains.len() as i64 { return String::from(""); }
+    nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.plains, (which) as usize) }.name.to_string())
+}
+
+pub(crate) fn cx_js_handle_name(ctx: &CxCtx, which: i64) -> String {
+    if which < 0 || which >= ctx.handles.len() as i64 { return String::from(""); }
+    nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (which) as usize) }.name.to_string())
+}
+
+pub(crate) fn cx_js_record_layout_at(which: i64, ctx: &CxCtx) -> (i64, i64, i64) {
+    if which < 0 || which >= ctx.records.len() as i64 { return (0, 1, 0); }
+    cx_js_record_layout(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx)
+}
+
+pub(crate) fn cx_js_record_single_at(which: i64, ctx: &CxCtx) -> Option<String> {
+    if which < 0 || which >= ctx.records.len() as i64 { return None; }
+    cx_js_record_single(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx)
+}
 
 pub(crate) fn cx_js_struct_layout(fields: &[(String, CxPart)], ctx: &CxCtx) -> (i64, i64, Vec<i64>) {
     let mut at: i64 = 0;
@@ -68,10 +96,21 @@ pub(crate) fn cx_js_struct_layout(fields: &[(String, CxPart)], ctx: &CxCtx) -> (
         let (size, own) = cx_js_part_layout(part, ctx);
         at = cx_js_round(at, own);
         offsets.push(at);
-        at += size;
+        if at < 0 || at > 1073741824 || size < 0 || size > 1073741824 { break; }
+        at = cx_js_after(at, size);
         if own > align { align = own; }
     }
     (cx_js_round(at, align), align, offsets)
+}
+
+pub(crate) fn cx_js_after(at: i64, size: i64) -> i64 {
+    if at < 0 || at > 1073741824 || size < 0 || size > 1073741824 { return at; }
+    unsafe { nikaia_std::proven::add::<i64>(at, size) }
+}
+
+pub(crate) fn cx_js_times(size: i64, count: i64) -> i64 {
+    if size < 0 || size > 1073741824 || count < 0 || count > 1073741824 { return 0; }
+    unsafe { nikaia_std::proven::mul::<i64>(size, count) }
 }
 
 pub(crate) fn cx_js_part_layout(part: &CxPart, ctx: &CxCtx) -> (i64, i64) {
@@ -83,17 +122,18 @@ pub(crate) fn cx_js_part_layout(part: &CxPart, ctx: &CxCtx) -> (i64, i64) {
         CxPart::Choice(_) => (4, 4),
         CxPart::Record(which) => {
             let which = *which;
-            let (size, align, _) = cx_js_record_layout((&ctx.records[nikaia_std::index::at(which)]), ctx);
+            let (size, align, _) = cx_js_record_layout_at(which, ctx);
             (size, align)
         },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (size, align) = cx_js_part_layout(element, ctx);
-            (size * count, align)
+            (cx_js_times(size, count), align)
         },
     }
 }
 
+#[inline(always)]
 pub(crate) fn cx_js_record_layout(record: &CxRecord, ctx: &CxCtx) -> (i64, i64, i64) {
     if !record.is_enum() {
         let (size, align, _) = cx_js_struct_layout(&record.fields, ctx);
@@ -111,14 +151,16 @@ pub(crate) fn cx_js_record_layout(record: &CxRecord, ctx: &CxCtx) -> (i64, i64, 
     }
     if !any { return (4, 4, 4); }
     let union = cx_js_round(4, align);
-    (cx_js_round(union + cx_js_round(size, align), align), align, union)
+    let body = cx_js_round(size, align);
+    if union < 0 || union > 1073741824 || body < 0 || body > 1073741824 { return (union, align, union); }
+    (cx_js_round(unsafe { nikaia_std::proven::add::<i64>(union, body) }, align), align, union)
 }
 
 pub(crate) fn cx_js_single(part: &CxPart, ctx: &CxCtx) -> Option<String> {
     match part {
         CxPart::Value(shape) => Some(cx_node_scalar(shape)),
         CxPart::Choice(_) => Some(String::from("i32")),
-        CxPart::Record(which) => { let which = *which; cx_js_record_single((&ctx.records[nikaia_std::index::at(which)]), ctx) },
+        CxPart::Record(which) => { let which = *which; cx_js_record_single_at(which, ctx) },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             if count == 1 { cx_js_single(element, ctx) } else { None }
@@ -126,6 +168,7 @@ pub(crate) fn cx_js_single(part: &CxPart, ctx: &CxCtx) -> Option<String> {
     }
 }
 
+#[inline(always)]
 pub(crate) fn cx_js_record_single(record: &CxRecord, ctx: &CxCtx) -> Option<String> {
     if record.is_enum() {
         for variant in record.variants.iter() { if !variant.fields.is_empty() { return None; } }
@@ -143,7 +186,7 @@ pub(crate) fn cx_js_put(part: &CxPart, ctx: &CxCtx, at: &str, value: &str, name:
             format!("$WRITE.{}({}, $IN.{}({}, {}));", kind, at, kind, value, name)
         },
         CxPart::Choice(_) => format!("$WRITE.i32({}, $IN.i32({}, {}));", at, value, name),
-        CxPart::Record(which) => { let which = *which; format!("$rec_{}.write({}, {}, {});", (&ctx.records[nikaia_std::index::at(which)]).name, at, value, name) },
+        CxPart::Record(which) => { let which = *which; format!("$rec_{}.write({}, {}, {});", cx_js_record_name(ctx, which), at, value, name) },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (size, _) = cx_js_part_layout(element, ctx);
@@ -157,7 +200,7 @@ pub(crate) fn cx_js_get(part: &CxPart, ctx: &CxCtx, at: &str) -> String {
     match part {
         CxPart::Value(shape) => format!("$OUT.{}({})", cx_node_scalar(shape), at),
         CxPart::Choice(_) => format!("$OUT.i32({})", at),
-        CxPart::Record(which) => { let which = *which; format!("$rec_{}.read({})", (&ctx.records[nikaia_std::index::at(which)]).name, at) },
+        CxPart::Record(which) => { let which = *which; format!("$rec_{}.read({})", cx_js_record_name(ctx, which), at) },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (size, _) = cx_js_part_layout(element, ctx);
@@ -170,8 +213,8 @@ pub(crate) fn cx_js_get(part: &CxPart, ctx: &CxCtx, at: &str) -> String {
 pub(crate) fn cx_js_ts_part(part: &CxPart, ctx: &CxCtx) -> String {
     match part {
         CxPart::Value(shape) => cx_js_ts_value(&cx_node_scalar(shape)),
-        CxPart::Choice(which) => { let which = *which; nikaia_std::block::Text::from((&ctx.plains[nikaia_std::index::at(which)]).name.to_string()) },
-        CxPart::Record(which) => { let which = *which; nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string()) },
+        CxPart::Choice(which) => { let which = *which; cx_js_plain_name(ctx, which) },
+        CxPart::Record(which) => { let which = *which; cx_js_record_name(ctx, which) },
         CxPart::Array(element, _) => { let element = nikaia_std::boxed::open(element); format!("Array<{}>", cx_js_ts_part(element, ctx)) },
     }
 }
@@ -184,7 +227,8 @@ pub(crate) fn cx_js_fields(fields: &[(String, CxPart)], ctx: &CxCtx, start: i64)
     let mut types: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut puts = puts; #[allow(unused_mut, clippy::redundant_locals)] let mut gets = gets;
     let mut place: i64 = 0;
     for (field, part) in fields.iter() {
-        let at = format!("at + {}", start + *(&offsets[(place) as usize]));
+        if ((place) as usize) >= offsets.len() || start < 0 || start > 1073741824 || *unsafe { nikaia_std::proven::read(&offsets, (place) as usize) } < 0 || *unsafe { nikaia_std::proven::read(&offsets, (place) as usize) } > 1073741824 { break; }
+        let at = format!("at + {}", unsafe { nikaia_std::proven::add::<i64>(start, *nikaia_std::proven::read(&offsets, (place) as usize)) });
         place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
         puts.push(cx_js_put(part, ctx, &at, &format!("value.{}", field), &format!("name + '.{}'", field)));
         gets.push(format!("{}: {}", field, cx_js_get(part, ctx, &at)));
@@ -328,10 +372,10 @@ impl CxWasmJs {
             } else { args.push(format!("$held(self, {}, 'this')", owner_text)); }
         }
         let mut place: i64 = 0;
-        while ((place) as usize) < entry.arg_names.len() {
+        while ((place) as usize) < entry.arg_names.len() && ((place) as usize) < entry.arg_types.len() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = unsafe { nikaia_std::proven::read(&entry.arg_names, (place) as usize) };
-            let ty = (&entry.arg_types[(place) as usize]);
+            let ty = unsafe { nikaia_std::proven::read(&entry.arg_types, (place) as usize) };
             let at: i64 = place;
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
             let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty);
@@ -367,15 +411,15 @@ impl CxWasmJs {
                 },
                 CxIn::Choice(which) => {
                     args.push(format!("$IN.i32({}, {})", value, said));
-                    typed.push_in(format!("{}: {}", shown, (&ctx.plains[nikaia_std::index::at(which)]).name), nikaia_std::block::place::Block);
+                    typed.push_in(format!("{}: {}", shown, cx_js_plain_name(ctx, which)), nikaia_std::block::place::Block);
                 },
                 CxIn::Handle(which) => {
-                    let class = &(&ctx.handles[nikaia_std::index::at(which)]).name;
+                    let class = cx_js_handle_name(ctx, which);
                     args.push(format!("$held({}, {}, {})", value, class, said));
                     typed.push_in(format!("{}: {}", shown, class), nikaia_std::block::place::Block);
                 },
                 CxIn::AbsentHandle(which) => {
-                    let class = &(&ctx.handles[nikaia_std::index::at(which)]).name;
+                    let class = cx_js_handle_name(ctx, which);
                     args.push(format!("{} == null ? 0 : $held({}, {}, {})", value, value, class, said));
                     typed.push_in(format!("{}: {} | null", shown, class), nikaia_std::block::place::Block);
                 },
@@ -386,12 +430,12 @@ impl CxWasmJs {
                     typed.push_in(format!("{}: string | null", shown), nikaia_std::block::place::Block);
                 },
                 CxIn::Record(which) => {
-                    let record = &(&ctx.records[nikaia_std::index::at(which)]).name;
-                    if cx_js_record_single(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx).is_some() { args.push(format!("$rec_{}.raw(s, {}, {})", record, value, said)); } else { args.push(format!("s.record({}, {}, $rec_{})", value, said, record)); }
+                    let record = cx_js_record_name(ctx, which);
+                    if cx_js_record_single_at(which, ctx).is_some() { args.push(format!("$rec_{}.raw(s, {}, {})", record, value, said)); } else { args.push(format!("s.record({}, {}, $rec_{})", value, said, record)); }
                     typed.push_in(format!("{}: {}", shown, record), nikaia_std::block::place::Block);
                 },
                 CxIn::Records { record, .. } => {
-                    let ty_name = &(&ctx.records[nikaia_std::index::at(record)]).name;
+                    let ty_name = cx_js_record_name(ctx, record);
                     steps.push_in(format!("const [a{}, n{}] = s.records({}, {}, $rec_{});", at, at, value, said, ty_name), nikaia_std::block::place::Block);
                     args.push(format!("a{}", at));
                     args.push(format!("n{}", at));
@@ -411,7 +455,7 @@ impl CxWasmJs {
                             CxLent::Choice(which) => {
                                 let which = *which;
                                 kinds.push(String::from("i32"));
-                                handed.push_in(format!("a{}: {}", number, (&ctx.plains[nikaia_std::index::at(which)]).name), nikaia_std::block::place::Block);
+                                handed.push_in(format!("a{}: {}", number, cx_js_plain_name(ctx, which)), nikaia_std::block::place::Block);
                             },
                             CxLent::Text => {
                                 kinds.push(String::from("text"));
@@ -475,7 +519,7 @@ impl CxWasmJs {
                         }
                     },
                     CxOut::Records(which) => {
-                        let record = &(&ctx.records[nikaia_std::index::at(which)]).name;
+                        let record = cx_js_record_name(ctx, which);
                         let mut asked = args;
                         if pauses {
                             body.push_in(format!("const [at, len] = s.over($rec_{}.size, $rec_{}.align);", record, record), nikaia_std::block::place::Block);
@@ -610,13 +654,14 @@ impl CxWasmJs {
         let mut exports: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut library = library;
         js.push_str("\n");
         for place in cx_records_in_order(&ctx.records) {
-            let (text, declared) = cx_js_record((&ctx.records[nikaia_std::index::at(place)]), ctx);
+            if place < 0 || place >= ctx.records.len() as i64 { continue; }
+            let (text, declared) = cx_js_record(unsafe { nikaia_std::proven::read(&ctx.records, (place) as usize) }, ctx);
             js.push_str(&text);
             { use ::core::fmt::Write as _; let _ = dts.write_fmt(format_args!("\n{}", declared)); };
         }
         let mut at: i64 = 0;
-        while ((at) as usize) < ctx.handles.len() {
-            let exported = *(&held[(at) as usize]);
+        while ((at) as usize) < ctx.handles.len() && ((at) as usize) < held.len() {
+            let exported = *unsafe { nikaia_std::proven::read(&held, (at) as usize) };
             let class = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name.to_string());
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if !exported { continue; }
@@ -685,27 +730,27 @@ pub(crate) fn cx_js_back(out: &CxOut, ctx: &CxCtx, constructor: bool) -> (i64, i
             let size = cx_js_scalar_size(&kind);
             (size, size, format!("$OUT.{}(out)", kind), format!("{} | null", cx_js_ts_value(&kind)))
         },
-        CxOut::Choice(which) => { let which = *which; (4, 4, String::from("$OUT.i32(out)"), nikaia_std::block::Text::from((&ctx.plains[nikaia_std::index::at(which)]).name.to_string())) },
+        CxOut::Choice(which) => { let which = *which; (4, 4, String::from("$OUT.i32(out)"), cx_js_plain_name(ctx, which)) },
         CxOut::Record(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(which)]).name.to_string());
-            let (size, align, _) = cx_js_record_layout(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx);
+            let ty = cx_js_record_name(ctx, which);
+            let (size, align, _) = cx_js_record_layout_at(which, ctx);
             (size, align, format!("$rec_{}.read(out)", ty), ty)
         },
         CxOut::AbsentRecord(which) => {
             let which = *which;
-            let ty = &(&ctx.records[nikaia_std::index::at(which)]).name;
-            let (size, align, _) = cx_js_record_layout(unsafe { nikaia_std::proven::read(&ctx.records, (which) as usize) }, ctx);
+            let ty = cx_js_record_name(ctx, which);
+            let (size, align, _) = cx_js_record_layout_at(which, ctx);
             (size, align, format!("$rec_{}.read(out)", ty), format!("{} | null", ty))
         },
         CxOut::Handle(which) => {
             let which = *which;
-            let ty = nikaia_std::block::Text::from((&ctx.handles[nikaia_std::index::at(which)]).name.to_string());
+            let ty = cx_js_handle_name(ctx, which);
             if constructor { (4, 4, String::from("$view().getUint32(out, true)"), ty) } else { (4, 4, format!("$made({}, $view().getUint32(out, true))", ty), ty) }
         },
         CxOut::AbsentHandle(which) => {
             let which = *which;
-            let ty = &(&ctx.handles[nikaia_std::index::at(which)]).name;
+            let ty = cx_js_handle_name(ctx, which);
             (4, 4, format!("((at) => at === 0 ? null : $made({}, at))($view().getUint32(out, true))", ty), format!("{} | null", ty))
         },
         _ => (1, 1, String::from("undefined"), String::from("void")),
