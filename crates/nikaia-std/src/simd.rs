@@ -503,15 +503,22 @@ impl<T: Lane, const N: usize> Fixed<T, N> {
 
     compare!(eq == Eq, ne != Ne, lt < Lt, le <= Le, gt > Gt, ge >= Ge);
 
-    /// The smaller of each pair of lanes.
+    /// The smaller of each pair of lanes, in one register where
+    /// `one_register` admits the vector (#4463).
     #[inline(always)]
     pub fn min(self, other: Self) -> Self {
+        if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Min) {
+            return Fixed(lanes);
+        }
         Fixed(std::array::from_fn(|i| self.0[i].least(other.0[i])))
     }
 
-    /// The larger of each pair of lanes.
+    /// The larger of each pair of lanes, in one register as `min`.
     #[inline(always)]
     pub fn max(self, other: Self) -> Self {
+        if let Some(lanes) = by_register(&self.0, &other.0, byte_blocks::Op::Max) {
+            return Fixed(lanes);
+        }
         Fixed(std::array::from_fn(|i| self.0[i].most(other.0[i])))
     }
 

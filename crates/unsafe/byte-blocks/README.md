@@ -5,7 +5,8 @@ byte, at the vector width the build's CPU level allows; and the byte lookup
 `simd::Fixed[u8, N]` asks of it (`lookup`, ADR-377 D10), the compare and
 select of 16 one-byte lanes in one register and a mask's bytes as four bits
 each (`compare16`, `select16`, `nibbles16`, #4302), and their sums,
-differences and bit operations there too (`lanes16`, #4418).
+differences, bit operations, least and greatest there too (`lanes16`,
+#4418, #4463).
 No dependencies, `no_std`.
 
 ```rust

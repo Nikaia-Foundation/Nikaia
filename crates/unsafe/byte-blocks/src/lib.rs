@@ -608,11 +608,15 @@ pub enum Op {
     And,
     Or,
     Xor,
+    /// The smaller, as `i8` or `u8`.
+    Min,
+    /// The larger, as `i8` or `u8`.
+    Max,
 }
 
 /// **Each byte of `a` with the byte of `b` beside it** by `op`, the bytes
 /// read as `i8` where `signed` holds and as `u8` where not (only the
-/// saturating ops tell them apart): 16 bytes in one register, as
+/// saturating ops, `Min` and `Max` tell them apart): 16 bytes in one register, as
 /// [`compare16`]. Written over the lanes of an array, LLVM sorts a
 /// loop-carried vector's lanes into groups it computes apart and blends back
 /// together at every turn (#4418).
@@ -640,6 +644,10 @@ pub fn lanes16(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
             Op::And => x & y,
             Op::Or => x | y,
             Op::Xor => x ^ y,
+            Op::Min if signed => (x as i8).min(y as i8) as u8,
+            Op::Min => x.min(y),
+            Op::Max if signed => (x as i8).max(y as i8) as u8,
+            Op::Max => x.max(y),
         }
     })
 }
@@ -741,6 +749,20 @@ mod sse2_bytes {
             Op::And => _mm_and_si128(x, y),
             Op::Or => _mm_or_si128(x, y),
             Op::Xor => _mm_xor_si128(x, y),
+            // SSE2 orders bytes only unsigned (`pminsb` is SSE4.1): with the
+            // top bit flipped, `i8`'s order is `u8`'s.
+            Op::Min | Op::Max if signed => {
+                let top = _mm_set1_epi8(i8::MIN);
+                let (ux, uy) = (_mm_xor_si128(x, top), _mm_xor_si128(y, top));
+                let r = if op == Op::Min {
+                    _mm_min_epu8(ux, uy)
+                } else {
+                    _mm_max_epu8(ux, uy)
+                };
+                _mm_xor_si128(r, top)
+            }
+            Op::Min => _mm_min_epu8(x, y),
+            Op::Max => _mm_max_epu8(x, y),
         })
     }
 }
@@ -816,6 +838,10 @@ mod neon_bytes {
             Op::And => vandq_u8(x, y),
             Op::Or => vorrq_u8(x, y),
             Op::Xor => veorq_u8(x, y),
+            Op::Min if signed => vreinterpretq_u8_s8(vminq_s8(sx, sy)),
+            Op::Min => vminq_u8(x, y),
+            Op::Max if signed => vreinterpretq_u8_s8(vmaxq_s8(sx, sy)),
+            Op::Max => vmaxq_u8(x, y),
         })
     }
 
