@@ -92,11 +92,11 @@ fn sv_bv_index(digits: String) -> i64? {
 	return text::parse_i64(digits) ?? -1
 }
 
-/// The bits `bv_divide` spends at width `w`: the fresh words, the
-/// multiplier (a row and an adder per bit) and the adder in width `2w`, the
-/// equality, the comparison and the tests of `b` and `q`.
+/// The bits `bv_divide` spends at width `w` besides its multiplier: the
+/// fresh words, the adder in width `2w`, the equality, the comparison and
+/// the tests of `b` and `q`.
 fn sv_bv_divide_cost(w: i64) -> i64 {
-	return 2 * w + 12 * w * w + 4 * w + 2 * w + 2 * w + 3 * w
+	return 2 * w + 4 * w + 2 * w + 2 * w + 3 * w
 }
 
 impl SvSmtReader {
@@ -422,6 +422,54 @@ impl SvSmtReader {
 		return product
 	}
 
+	/// How many bits of the word `bits` are not the constant false: the
+	/// rows `bv_multiplier` builds when `bits` is its second operand.
+	fn bv_live(ref self, bits: ref Vec[i64]) -> i64 {
+		let mut live = 0
+		for b in bits {
+			if self.truth(b) != 0 {
+				live += 1
+			}
+		}
+		return live
+	}
+
+	/// The gates `bv_multiplier` builds at width `w` for the second operand
+	/// `b` (D3, D7): nothing for a false bit, whose row is skipped; an adder
+	/// of `2w` for a true bit, whose row is `a` shifted and folds; the
+	/// adder and the `w - i` gates of the row for any other bit `i`. Bits of
+	/// `b` past its length are false (the zero extension of `bv_divide`).
+	fn bv_multiplier_cost(ref self, w: i64, b: ref Vec[i64]) -> i64 {
+		let mut cost = 0
+		for i in 0..<b.len() {
+			let t = self.truth(b[i])
+			if t == 1 {
+				cost += 2 * w
+			} else if t < 0 {
+				cost += 2 * w + (w - i)
+			}
+		}
+		return cost
+	}
+
+	/// The gates a division of `a` by `b` builds (D7): the fixed part of
+	/// `sv_bv_divide_cost` and the multiplier of width `2w`, whose rows are
+	/// the bits of the divisor `b`, or of its magnitude for a signed one;
+	/// the magnitude is `b` where its sign is the constant false, and a
+	/// word of unknown bits otherwise.
+	fn bv_divide_gates(ref self, b: ref Vec[i64], signed: bool) -> i64 {
+		let w = b.len()
+		if signed && self.truth(b[w - 1]) != 0 {
+			let mut unknown = 0
+			for i in 0..<w {
+				unknown += 2 * (2 * w) + (2 * w - i)
+			}
+			return sv_bv_divide_cost(w) + unknown + 25 * w
+		}
+		let extra = if signed { 25 * w } else { 0 }
+		return sv_bv_divide_cost(w) + self.bv_multiplier_cost(2 * w, b) + extra
+	}
+
 	/// The word of `w` fresh bits named `base#i`, atoms of the kind D2
 	/// names, kept under `key` so a second request reads the same bits.
 	fn bv_fresh(ref mut self, base: String, w: i64) -> Vec[i64] {
@@ -717,31 +765,35 @@ impl SvSmtReader {
 		let divided = op == "bvudiv" || op == "bvurem"
 		let signed_divided = op == "bvsdiv" || op == "bvsrem" || op == "bvsmod"
 		if (op == "bvmul" && n >= 2) || ((divided || signed_divided) && n == 2) {
-			// A multiplier is `w` rows of `w` bits, each with an adder of
-			// `2w` bits; a division `sv_bv_divide_cost`, a signed one its
-			// magnitudes, the sign fixes and `bvsmod`'s two sums besides.
+			// Each charged with the gates its circuit builds (D3, D7): a
+			// multiplier its rows, `bv_multiplier_cost`, the operand with
+			// fewer live bits giving the rows; a division
+			// `bv_divide_gates`. A width whose full multiplier cannot fit
+			// is refused before anything is built.
 			if w > sv_bv_gate_limit() / w {
 				return SvGot::Failed(self.bv_spend(-1) ?? SvReadWhy::Overflow(lg_show(sexp)))
-			}
-			let cost = if op == "bvmul" {
-				3 * w * w * (n - 1)
-			} else if divided {
-				sv_bv_divide_cost(w)
-			} else {
-				sv_bv_divide_cost(w) + 25 * w
-			}
-			match self.bv_spend(cost) {
-				null => {},
-				why => {
-					return SvGot::Failed(why.clone())
-				},
 			}
 			if op == "bvmul" {
 				let mut bits = words[0].clone()
 				for at in 1..<n {
-					bits = self.bv_multiplier(bits, words[at])
+					let swap = self.bv_live(words[at]) > self.bv_live(bits)
+					let left = if swap { words[at].clone() } else { bits.clone() }
+					let right = if swap { bits.clone() } else { words[at].clone() }
+					match self.bv_spend(self.bv_multiplier_cost(w, right)) {
+						null => {},
+						why => {
+							return SvGot::Failed(why.clone())
+						},
+					}
+					bits = self.bv_multiplier(left, right)
 				}
 				return SvGot::Val(SvVal::Bv(bits))
+			}
+			match self.bv_spend(self.bv_divide_gates(words[1], signed_divided)) {
+				null => {},
+				why => {
+					return SvGot::Failed(why.clone())
+				},
 			}
 			if divided {
 				let (q, r) = self.bv_divide(words[0], words[1])

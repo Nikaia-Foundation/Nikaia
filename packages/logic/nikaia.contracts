@@ -2230,6 +2230,13 @@ touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(ref mut self, a: ref Vec[i64], b: ref Vec[i64]) -> (Vec[i64], Vec[i64])"
 
+[fn."SvSmtReader::bv_divide_gates"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["b: borrowed"]
+signature = "(ref self, b: ref Vec[i64], signed: bool) -> i64"
+
 [fn."SvSmtReader::bv_equal"]
 sync = "inferred"
 panics = true
@@ -2303,12 +2310,26 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref mut self, a: String) -> SvGot"
 
+[fn."SvSmtReader::bv_live"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["bits: borrowed"]
+signature = "(ref self, bits: ref Vec[i64]) -> i64"
+
 [fn."SvSmtReader::bv_multiplier"]
 sync = "inferred"
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
 signature = "(ref mut self, a: ref Vec[i64], b: ref Vec[i64]) -> Vec[i64]"
+
+[fn."SvSmtReader::bv_multiplier_cost"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["b: borrowed"]
+signature = "(ref self, w: i64, b: ref Vec[i64]) -> i64"
 
 [fn."SvSmtReader::bv_negate"]
 sync = "inferred"
@@ -4697,6 +4718,9 @@ signature = "(cnf: ref SvCnf) -> SvBoundedFeatures"
 sync = "inferred"
 panics = true
 touches = []
+ensures = ["result == 2 * w + 4 * w + 2 * w + 2 * w + 3 * w"]
+inferred = ["result == 2 * w + 4 * w + 2 * w + 2 * w + 3 * w"]
+from = ["return"]
 signature = "(w: i64) -> i64"
 
 [fn."sv_bv_eval_apply"]
