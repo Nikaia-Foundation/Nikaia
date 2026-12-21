@@ -852,9 +852,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             if copies_as_a_view(item) {
                 state.facts.copied_walks.insert(id_of(expr) as i64);
                 walked = Ty::Seq { item: nikaia_std::block::Boxed::new(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
-            } else if a_run.is_some() && name == "iter" && args.is_empty() && item.is_unknown() && a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown)) {
+            } else if a_run.is_some() && name == "iter" && args.is_empty() && item.is_unknown() {
+                let copies = a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown));
                 walked = Ty::Seq { item: nikaia_std::block::Boxed::new(nikaia_std::index::or(a_run, || Ty::Unknown)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
-                state.facts.copied_walks.insert(id_of(expr) as i64);
+                if copies { state.facts.copied_walks.insert(id_of(expr) as i64); }
             }
         },
         _ => { },
