@@ -10,11 +10,11 @@ The runtime that the generated parsers call is not here: it goes into
 std does not need it.
 
 It was written as a port of the macro (keywan-ghadami/winnow-grammar#85, at
-831e1c2), moved here by #4133 and brought up to winnow-grammar e3ae08f by
+831e1c2), moved here by #4133 and brought up to winnow-grammar 6dfda8e by
 #4532 (a run of fields is one `rt::fields` scan, an error's positions are
 the context's, `WINNOW_GRAMMAR_EDGES` keeps a stream grammar generic over
-its context). For every grammar of the crate (293 of 293) it writes the
-same Rust as the macro.
+its context, an empty `WS` is skipped nowhere). For every grammar of the
+crate (294 of 294) it writes the same Rust as the macro.
 
 ## How a grammar is written
 
@@ -77,7 +77,7 @@ nikaia run -- expand WG/tests/values_test.rs     # each grammar! of the file as 
 nikaia run -- check  examples/recursion.grammar  # each grammar! read and checked: the macro's error, or nothing
 nikaia run -- show   examples/calc.grammar       # each grammar! as the reader read it, written back
 nikaia run -- transplant WG/tests/args.rs        # the file with each grammar! replaced by its expansion
-nikaia test                                      # tests/: show, check and expand on the examples and a field run
+nikaia test                                      # tests/: show, check and expand on the examples, a field run and an empty `WS`
 ./compare.sh WG                                  # every grammar! of the crate, this package against the macro
 ./transplant.sh WG                               # the crate's tests on this package's Rust
 ```

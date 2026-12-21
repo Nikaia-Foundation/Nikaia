@@ -38,6 +38,109 @@ pub fn is_template(rule: ref Rule) -> bool {
 	return false
 }
 
+// Whether the grammar's `WS` is a rule of one alternative that matches the
+// empty string and has nothing to do: `WS = empty`, `rule WS = "" -> { }`.
+// A grammar written so says it has no trivia between its tokens.
+fn empty_ws(grammar_: ref GrammarDefinition) -> bool {
+	let mut found: Rule? = null
+	for r in grammar_.rules {
+		if r.name == "WS" {
+			found = r.clone()
+			break
+		}
+	}
+	let ws = found ?? return false
+	if ws.params.len() > 0 || ws.variants.len() != 1 {
+		return false
+	}
+	let v = ws.variants[0]
+	let mut matches_nothing = v.pattern.len() == 0
+	if v.pattern.len() == 1 {
+		matches_nothing = match v.pattern[0] {
+			ModelPattern::Lit(binding, lit) => binding == null && is_empty_str(lit)
+			ModelPattern::RuleCall(binding, path, generics, args) => binding == null && args.len() == 0 && generics.len() == 0 && path_is_ident(path, "empty") && !has_rule(grammar_, "empty")
+			else => false
+		}
+	}
+	return matches_nothing && does_nothing(v.action) && !v.with_span && v.label == null
+}
+
+// `syn::Lit::Str(s) if s.value().is_empty()`.
+fn is_empty_str(lit: ref Tok) -> bool {
+	return match lit_str_value(lit) {
+		s => s == ""
+		null => false
+	}
+}
+
+fn has_rule(grammar_: ref GrammarDefinition, name: String) -> bool {
+	for r in grammar_.rules {
+		if r.name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Whether an action does nothing: none written, `{ }`, `()`, or a block
+// of no statements but `()`. Read as Rust, not as text, so that spacing or
+// a comment changes nothing - and anything else, a call included, counts
+// as doing something. The action is its tokens without the braces it was
+// written in, as `syn::parse2::<syn::Expr>` reads it in the macro; outer
+// attributes are part of the expression there.
+fn does_nothing(action: ref Vec[Tok]) -> bool {
+	if action.len() == 0 {
+		return true
+	}
+	let e = without_outer_attrs(action)
+	if e.len() != 1 {
+		return false
+	}
+	if is_unit(e[0]) {
+		return true
+	}
+	// A block, unlabelled: of no statements, or of the unit alone
+	// (`[syn::Stmt::Expr(e, None)]`).
+	return match e[0] {
+		Tok::Group(open, inner) => open == "{" && (inner.len() == 0 || is_unit_alone(inner))
+		else => false
+	}
+}
+
+fn is_unit_alone(ts: ref Vec[Tok]) -> bool {
+	let stmt = without_outer_attrs(ts)
+	return stmt.len() == 1 && is_unit(stmt[0])
+}
+
+// `syn::Expr::Tuple(t) if t.elems.is_empty()`.
+fn is_unit(t: ref Tok) -> bool {
+	return match t {
+		Tok::Group(open, inner) => open == "(" && inner.len() == 0
+		else => false
+	}
+}
+
+// The tokens after the outer attributes `#[…]` that lead them.
+fn without_outer_attrs(ts: ref Vec[Tok]) -> Vec[Tok] {
+	let mut i = 0
+	while i + 1 < ts.len() && is_punct_tok(ts[i], "#") && is_bracket(ts[i + 1]) {
+		i += 2
+	}
+	let mut out: Vec[Tok] = []
+	while i < ts.len() {
+		out.push(ts[i].clone())
+		i += 1
+	}
+	return out
+}
+
+fn is_bracket(t: ref Tok) -> bool {
+	return match t {
+		Tok::Group(open, _) => open == "["
+		else => false
+	}
+}
+
 // Validation ran the frame check once and hands its result over; the
 // generator does not run it again.
 pub fn generate_rust(g: GrammarDefinition, v: Validated) -> String throws {
@@ -160,6 +263,12 @@ pub struct Codegen {
 	// Whether an item of a stream may record a failure past its end, and
 	// the parsers note how far failures reach (`edge::reaches`).
 	pub reach: bool,
+	// The grammar's own `WS` matches nothing and does nothing
+	// (`empty_ws`): then no skip is generated anywhere. Skipping nothing
+	// leaves the input where it was and records no trivia that a later
+	// `_span` would have to step over, so leaving the call out changes no
+	// parse - only what it costs.
+	pub ws_empty: bool,
 }
 
 impl Codegen {
@@ -504,6 +613,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 	let literal = literal_rules(grammar_)
 	let consuming = consuming_rules(grammar_)
 	let fb = first_bytes_new(grammar_)
+	let ws_empty = empty_ws(grammar_)
 	let mut cg = Codegen {
 		grammar_: grammar_,
 		user_rules: user_rules,
@@ -532,6 +642,7 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		tracked_rules: tracked_rules,
 		edge_k: edge_k,
 		reach: reach,
+		ws_empty: ws_empty,
 	}
 	cg.emit_bounds = cg.compute_emit_bounds()
 	cg.shelve_rules = cg.compute_shelve_rules()
