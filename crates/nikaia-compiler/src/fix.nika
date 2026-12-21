@@ -389,8 +389,9 @@ fn fix_text_by_ref(shown: ref Shown, source: ref String) -> CheckEdit? sync {
 	if pieces.len() != 2 {
 		return null
 	}
-	let at = within.start + pieces[0].bytes.len() as u32
-	return CheckEdit { span: Span { start: at, end: at + 4 }, text: "", also: [] }
+	let at = within.start.checked_add(pieces[0].bytes.len() as u32) ?? return null
+	let end = at.checked_add(4) ?? return null
+	return CheckEdit { span: Span { start: at, end: end }, text: "", also: [] }
 }
 
 // The file `path` names, as one key for every path to it: its canonical
