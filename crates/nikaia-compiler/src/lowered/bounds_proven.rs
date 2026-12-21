@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "10.8";
+pub const WALK_VERSION: &str = "10.9";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -544,6 +544,8 @@ pub(crate) const BP_BOOK_ALONE: i64 = 0;
 
 pub(crate) const BP_SEARCH: i64 = 1;
 
+pub(crate) const BP_SEARCH_LEFT: i64 = 2;
+
 pub(crate) const BP_TRACE_START: i64 = 5;
 
 pub(crate) const BP_TRACE_ADOPT: i64 = 6;
@@ -562,6 +564,11 @@ pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words
         bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) });
         bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) });
         if keep(&whole, 0, &context.questions, BP_TRACE_ADOPT) {
+            context.questions = vec![];
+            return;
+        }
+        if !ask_in(&whole, 0, BP_SEARCH_LEFT, &logic::TermArena::empty(), &vec![], 0) {
+            keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
             context.questions = vec![];
             return;
         }
@@ -584,6 +591,10 @@ pub(crate) fn bp_walk_adopted(args: &[FnArg], body: &Block, nonnegative: &collec
         keep(function, at, &vec![], BP_TRACE_START);
         let first = bounds_aggressive(args, body, nonnegative.copy_owned(), context, program, words, &mut |arena, known, goal| { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) });
         if keep(function, at, &first.questions, BP_TRACE_ADOPT) { return first; }
+        if !ask_in(function, at, BP_SEARCH_LEFT, &logic::TermArena::empty(), &vec![], 0) {
+            keep(function, at, &first.questions, BP_TRACE_WRITE);
+            return first;
+        }
         walks = first.walks;
         asks = first.asks;
     }

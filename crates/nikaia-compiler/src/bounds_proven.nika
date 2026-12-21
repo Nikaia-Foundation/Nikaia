@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "10.8"
+pub comptime WALK_VERSION: ref String = "10.9"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -1220,6 +1220,12 @@ fn bp_rules_again(
 /// book holds alone, nothing searched, or searching what it does not.
 comptime BP_BOOK_ALONE: i64 = 0
 comptime BP_SEARCH: i64 = 1
+/// **The misses of the walk with the book alone, searched once**
+/// (ADR-prover-graph-v1 D5a, #4044): asks nothing of its question, true
+/// where a search proved one, so a searching walk may take another path
+/// and the body is walked again; false where the walk with the book alone
+/// is the path a searching walk takes, and it is kept as that walk.
+comptime BP_SEARCH_LEFT: i64 = 2
 /// **A walk's trace** (ADR-270 D19 as amended on 2026-11-30), the digest of
 /// the keys of the questions it keeps, in order (its accepted path, no
 /// rejected guess): started afresh before a walk, asked whether it adopts
@@ -1236,8 +1242,9 @@ comptime BP_NOTHING_HELD: i64 = 8
 /// (ADR-270 D19 as amended on #2977, on the gap of #2971 and on
 /// 2026-11-30): as [`bp_walk_adopted`] walks a body, first with the book
 /// alone, nothing searched, adopted where the book holds its trace; else
-/// from the same start again, searching, whose questions, entries read and
-/// trace are written.
+/// its misses are searched once (D5a) and, where none was proved, it is
+/// kept as the searching walk; else from the same start again, searching,
+/// whose questions, entries read and trace are written.
 fn bp_pre_walks(
 	mut context: BoundsContext,
 	program: ref Program,
@@ -1268,6 +1275,11 @@ fn bp_pre_walks(
 			context.questions = []
 			return
 		}
+		if !ask_in(whole, 0, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0) {
+			keep(whole, 0, context.questions, BP_TRACE_WRITE)
+			context.questions = []
+			return
+		}
 	}
 	context.around = around
 	context.returns = returns
@@ -1294,8 +1306,10 @@ fn bp_pre_walks(
 /// nothing searched. That walk is adopted where the book holds its trace
 /// (the digest of the keys of the questions it keeps, in order): then it
 /// kept the path the searching walk kept, and each kept question without
-/// an entry was searched and not proved. Else the body is walked
-/// searching. Either walk keeps the questions its proof rests on (a
+/// an entry was searched and not proved. Else what the book left open
+/// is searched once (ADR-prover-graph-v1 D5a): where no search proved
+/// one, the walk is the searching walk's path and is kept as it; else the
+/// body is walked searching, reading what was found. Either walk keeps the questions its proof rests on (a
 /// check's whatever it answers) and its trace, nothing of a guess it
 /// rejected: the next build's walk with the book alone rejects that guess
 /// again at its first question without an entry, keeps the same path and
@@ -1329,6 +1343,13 @@ fn bp_walk_adopted(
 			fn(arena, known, goal) { ask_in(function, at, BP_BOOK_ALONE, arena, known, goal) },
 		)
 		if keep(function, at, first.questions, BP_TRACE_ADOPT) {
+			return first
+		}
+		// Each site is asked once (ADR-prover-graph-v1 D5a, #4044): what
+		// the book left open is searched, and only a search that proved
+		// one walks the body again, reading what it found.
+		if !ask_in(function, at, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0) {
+			keep(function, at, first.questions, BP_TRACE_WRITE)
 			return first
 		}
 		walks = first.walks
