@@ -23,6 +23,9 @@ pub struct BoundsReportFacts {
 	pub negations: collections::BTreeMap[i64, String],
 	pub proven_indices: collections::BTreeSet[i64],
 	pub proven_arithmetic: collections::BTreeSet[i64],
+	/// **The fold counters proved only for an input shorter than a length**
+	/// (ADR-367 D4), with that length: listed checked, with the length named.
+	pub proven_below: collections::BTreeMap[i64, u64],
 	pub proven_negations: collections::BTreeSet[i64],
 	/// **The appends whose known room did not suffice** (#3177): listed
 	/// checked where not proved; every other unproved append is no check.
@@ -44,6 +47,14 @@ pub struct BoundsReportFacts {
 	/// opened to it** (ADR-prover-found-facts-v1 D3 as amended on
 	/// 2026-12-17, #4009), each with the fields its proof would rest on.
 	pub opened: collections::BTreeMap[i64, String],
+}
+
+/// **Why a fold counter proved below an input length keeps its check**
+/// (ADR-367 D4): the length is named, and an input of at least that many bytes
+/// runs the checked fold.
+fn bounds_report_below(facts: ref BoundsReportFacts, at: i64) -> String? {
+	let length = facts.proven_below.get(at) ?? return null
+	return f"proved below an input of {length} bytes, checked from there on (ADR-367 D4)"
 }
 
 /// One site a check stands at.
@@ -662,7 +673,7 @@ fn bounds_report_stmt(
 				let proved = facts.proven_arithmetic.contains(at)
 				let mut blocked: String? = null
 				if !proved {
-					blocked = blocked_operation(
+					blocked = bounds_report_below(facts, at) ?? blocked_operation(
 						which,
 						target,
 						value,
@@ -869,7 +880,7 @@ fn bounds_report_site(
 				let proved = facts.proven_arithmetic.contains(at)
 				let mut blocked: String? = null
 				if !proved {
-					blocked = blocked_operation(
+					blocked = bounds_report_below(facts, at) ?? blocked_operation(
 						op,
 						lhs,
 						rhs,

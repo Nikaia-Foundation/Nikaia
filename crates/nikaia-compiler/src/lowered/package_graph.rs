@@ -45,12 +45,13 @@ pub(crate) struct GraphScan {
 }
 
 pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], library: &Ledger) -> BoundsGraph {
+    if (words.len() as i64) != programs.len() as i64 { return graph_empty(); }
     let mut declared = GraphDeclared { lists: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), item_types: collections::BTreeMap::new(), owners: collections::BTreeMap::new(), params: collections::BTreeMap::new(), returns: collections::BTreeMap::new(), results: collections::BTreeSet::new(), twice: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
         if file >= words.len() as i64 { break; }
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() { graph_declare(&item.node, "", *unsafe { nikaia_std::proven::read(&words, (file) as usize) }, &mut declared); }
     }
-    let mut scan = GraphScan { graph: BoundsGraph { places: vec![], fixed: vec![], programs: vec![], files: vec![], ports: vec![], readers: vec![], index: collections::BTreeMap::new() }, program: 0, at: 0, self_type: String::from(""), result: String::from(""), typed: collections::BTreeMap::new(), done: collections::BTreeSet::new() };
+    let mut scan = GraphScan { graph: graph_empty(), program: 0, at: 0, self_type: String::from(""), result: String::from(""), typed: collections::BTreeMap::new(), done: collections::BTreeSet::new() };
     for file in 0..programs.len() as i64 {
         if file >= words.len() as i64 { break; }
         for item in unsafe { nikaia_std::proven::read(&programs, (file) as usize) }.items.iter() {
@@ -73,6 +74,8 @@ pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerCon
     scan.graph.readers = readers;
     scan.graph
 }
+
+pub(crate) fn graph_empty() -> BoundsGraph { BoundsGraph { places: vec![], fixed: vec![], programs: vec![], files: vec![], ports: vec![], readers: vec![], index: collections::BTreeMap::new() } }
 
 pub(crate) fn graph_last(name: &str) -> String {
     let (_, last) = nikaia_std::index::or(name.rsplit_once("::"), || ("", name));
@@ -598,6 +601,7 @@ pub(crate) fn graph_published(func: &Expr, words: &winnow_grammar::InternerConte
 }
 
 pub fn bounds_graph_trace(graph: &BoundsGraph, file: i64, from: i64, to: i64) -> String {
+    if (graph.fixed.len() as i64) != graph.places.len() as i64 || (graph.readers.len() as i64) != graph.places.len() as i64 || (graph.files.len() as i64) != graph.programs.len() as i64 { return String::from(""); }
     let mut shown: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for port in graph.ports.iter() {
         if port.program < 0 || port.program >= graph.files.len() as i64 { continue; }

@@ -1,0 +1,38 @@
+// #4421: a fold step's accumulator parameter is of the fold's struct. `G`'s
+// step adds 1 to `Tally.total` and `H`'s adds 4 to `Acc.total`: each counter
+// is touched by its own fold alone, and both are proved.
+grammar G {
+	rule ROW -> i32 = "y\n" -> { 2 }
+	entry rule file -> Tally = fold(ROW, Tally, fn(t, _r) { t.total += 1 })
+}
+
+grammar H {
+	rule ROW -> i32 = "x\n" -> { 1 }
+	entry rule file -> Acc = fold(ROW, Acc, fn(acc, _r) { acc.total += 4 })
+}
+
+struct Tally {
+	total: i64,
+}
+
+impl Tally {
+	fn() -> Tally {
+		return Tally { total: 0 }
+	}
+}
+
+struct Acc {
+	total: i64,
+}
+
+impl Acc {
+	fn() -> Acc {
+		return Acc { total: 0 }
+	}
+}
+
+fn main() throws {
+	let t = G::file("y\ny\ny\n") catch { return }
+	let a = H::file("x\nx\n") catch { return }
+	println(f"{t.total} {a.total}")
+}
