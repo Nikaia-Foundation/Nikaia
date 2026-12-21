@@ -1,0 +1,2 @@
+/home/user/nikaia/docs/briefs/sat-search/issue-4434.md 1729695 12 1712198 9686 7787
+/home/user/nikaia/docs/briefs/sat-search/issue-4436.md 1604815 12 1585613 10932 8246
