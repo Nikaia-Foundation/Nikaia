@@ -476,7 +476,8 @@ struct Mine {
 
 /// **A buffer's memory, while the buffer borrows it** ([`OutBorrow`]): its
 /// capacity is the room; the `Vec`'s length is what was ever initialized,
-/// grown in steps of [`OUT_UNCOPIED`] where a piece reaches past it; `used`
+/// grown by what an append writes past it, or in steps of [`OUT_UNCOPIED`]
+/// where a piece is written in place past it; `used`
 /// is what was written and not yet emptied. Prints on the common way never
 /// zero the room: [`WINDOW`] writes into the capacity.
 struct Room {
@@ -530,10 +531,17 @@ impl Room {
         }
     }
 
+    /// `data` appended: copied over what was initialized and appended past
+    /// it, so the room past `data` stays unzeroed (a program's one `println`
+    /// zeroes nothing).
     fn extend_from_slice(&mut self, data: &[u8]) {
         let end = self.used + data.len();
-        self.written_to(end);
-        self.mem[self.used..end].copy_from_slice(data);
+        if end > self.mem.capacity() {
+            self.grown_to(end.max(self.mem.capacity() * 2));
+        }
+        let inside = (self.mem.len() - self.used).min(data.len());
+        self.mem[self.used..self.used + inside].copy_from_slice(&data[..inside]);
+        self.mem.extend_from_slice(&data[inside..]);
         self.used = end;
     }
 

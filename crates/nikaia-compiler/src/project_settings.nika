@@ -113,6 +113,13 @@ pub struct ProjectWords {
 	/// **`--kani`** (#2721): the lowering writes the crate `cargo kani`
 	/// checks, its proved functions harnessed. Off, nothing it writes changes.
 	pub kani: bool,
+	/// **`--release`** (`nikaia run`, `nikaia build`, #4243): the program's
+	/// code is built with the target's `[build.<target>]` table, or at
+	/// `opt-level = 3` where the project has none (`manifest_codegen_for`).
+	/// Off, the build is what it was: a project without a table is compiled at
+	/// Cargo's `dev` default, opt-level 0. Nothing it changes is lowered, so it
+	/// is no part of `choices_key`.
+	pub release: bool,
 }
 
 /// `error` or `warn`, what `--refuted-claims` and `[build] refuted-claims`
@@ -533,6 +540,7 @@ fn project_settings_checked(
 		bind_features: null,
 		cpu: cpu,
 		kani: false,
+		release: false,
 	}
 }
 
