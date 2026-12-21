@@ -286,6 +286,79 @@ fn emit_tables_method_into(
 	}
 }
 
+/// **A type parameter no field names is held by a hidden field** (#3723,
+/// supervisor decision 2026-12-13): Rust refuses a parameter its struct does
+/// not use, and Nikaia does not (`Id[User]` and `Id[Order]` that do not mix).
+/// By struct name, over the units and the files beside them: each hidden
+/// field, named by its parameter's place, and the parameter it holds.
+fn emit_tables_phantoms(
+	units: ref Vec[ParsedView],
+	beside: ref Vec[ParsedView],
+) -> collections::BTreeMap[String, Vec[(String, String)]] {
+	let mut out: collections::BTreeMap[String, Vec[(String, String)]] = collections::BTreeMap()
+	for unit in units {
+		emit_tables_phantoms_of(unit.words, unit.items, out)
+	}
+	for unit in beside {
+		emit_tables_phantoms_of(unit.words, unit.items, out)
+	}
+	return out
+}
+
+/// The hidden fields of the structs of one unit, into `out`.
+fn emit_tables_phantoms_of(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	mut out: collections::BTreeMap[String, Vec[(String, String)]],
+) {
+	for item in items {
+		match item.node {
+			Item::Struct { name, generics, fields, .. } => {
+				let mut hidden: Vec[(String, String)] = []
+				let mut at = 0
+				for g in generics {
+					let parameter = words.resolve(g.name)
+					let mut named = false
+					for field in fields {
+						if emit_tables_type_names(words, field.ty, parameter) {
+							named = true
+							break
+						}
+					}
+					if !named {
+						hidden.push((f"__nikaia_phantom{at}", parameter.clone()))
+					}
+					at += 1
+				}
+				if !hidden.is_empty() {
+					out.insert(words.resolve(name).clone(), hidden)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// Whether `ty` names the type parameter `parameter` anywhere: in its
+/// arguments, a tuple's parts, a code type's parameters or its result.
+fn emit_tables_type_names(
+	words: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	parameter: String,
+) -> bool {
+	if !ty.is_tuple && words.resolve(ty.name) == parameter {
+		return true
+	}
+	for inner in ty.generics {
+		if emit_tables_type_names(words, inner, parameter) {
+			return true
+		}
+	}
+	let code = ty.code ?? return false
+	let result = code.result ?? return false
+	return emit_tables_type_names(words, result, parameter)
+}
+
 /// The structs the other files of the package declare, by name.
 fn emit_tables_structs_beside(beside: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
