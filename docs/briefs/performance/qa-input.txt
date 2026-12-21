@@ -1,0 +1,51 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+running 13 tests
+program "a_boxed_field_of_its_own_value_handed_over_leaves_its_box" (tests/a_boxed_field_of_its_own_value_handed_over_leaves_its_box.nika) ... ok
+program "a_catch_arm_naming_parse_error_over_a_stream_walk_takes_only_it" (tests/a_catch_arm_naming_parse_error_over_a_stream_walk_takes_only_it.nika) ... ok
+program "a_let_mut_view_of_a_boxed_field_reads_it_through_the_box" (tests/a_let_mut_view_of_a_boxed_field_reads_it_through_the_box.nika) ... ok
+program "a_name_handed_to_a_keeper_before_a_return_is_moved" (tests/a_name_handed_to_a_keeper_before_a_return_is_moved.nika) ... ok
+program "a_position_of_an_inline_cut_used_in_its_parent_refused" (tests/a_position_of_an_inline_cut_used_in_its_parent_refused.nika) ... ok
+program "a_position_of_an_inline_cut_used_in_that_cut_builds" (tests/a_position_of_an_inline_cut_used_in_that_cut_builds.nika) ... ok
+program "a_small_copy_of_views_takes_self_by_value" (tests/a_small_copy_of_views_takes_self_by_value.nika) ... ok
+program "a_small_copys_self_is_lowered_by_value" (tests/a_small_copys_self_is_lowered_by_value.nika) ... FAILED
+program "a_struct_of_a_shared_view_is_a_copy" (tests/a_struct_of_a_shared_view_is_a_copy.nika) ... ok
+program "a_text_position_has_no_text_of_its_own" (tests/a_text_position_has_no_text_of_its_own.nika) ... ok
+program "comptime_text_from_a_call_read_in_a_loop" (tests/comptime_text_from_a_call_read_in_a_loop.nika) ... ok
+program "constant_call_in_a_loop" (tests/constant_call_in_a_loop.nika) ... ok
+program "constant_call_in_a_loop_not_warned" (tests/constant_call_in_a_loop_not_warned.nika) ... ok
+
+failures:
+
+--- program "a_small_copys_self_is_lowered_by_value" (tests/a_small_copys_self_is_lowered_by_value.nika)
+standard output (- expected, + printed):
+  …
+  fn swapped(self)
+  fn both(self)
++ fn shown(self)
+- fn shown(&self)
+  fn grow(&mut self)
+  fn value(self)
+
+test result: FAILED. 12 passed; 1 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+9daefb564 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dcccd0aff A caller reads its text again after handing it to a function that puts it into a list lent to a ref Vec[String]
+c5115fbac Known defect: a text parameter put into a list that stays is refused at a caller that reads it again
+a46ef93c5 A caller reads a list again after handing it to a function that only builds a value that stays
+3ee28021b Known defect: a caller reads a list again after handing it to a function that only builds a value that stays
+c3896a74c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ade13faef Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7d9b62379 A read-only self of a small copy is taken by value
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-3940.md
+/home/user/Nikaia/docs/briefs/performance/issue-3940.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-3944.md
+/home/user/Nikaia/docs/briefs/performance/issue-3944.md.report.md
