@@ -1387,6 +1387,17 @@ impl EmitState {
 			&& !own.is_slice {
 			written = a_list_read_as_a_slice(written)
 		}
+		// **A `let` over a place is a view of it** (ADR-views-v5 D5, #4540),
+		// whatever type it writes: `let f: String? = v[1]` binds the
+		// `&Option<String>` the read lends, not the `Option<String>` it would
+		// own. A value wrapped into a nullable slot is left to Rust, as it is
+		// unwritten.
+		if self.facts.lent_lets.contains(at) && !written.starts_with("&") {
+			if self.facts.nullable_sites.get(at) != null {
+				return ""
+			}
+			written = f"&{written}"
+		}
 		// A map the function returns takes the result's hasher (#3733): in a
 		// body whose positions are parameters every hasher is left to Rust
 		// (`emit_seeds_seeded`, #3752).
