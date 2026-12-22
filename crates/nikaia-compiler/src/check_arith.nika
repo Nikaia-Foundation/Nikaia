@@ -942,11 +942,12 @@ impl CheckState {
 	}
 
 	/// `xs ?? 0` and `xs ?? return` over a `T?` nothing typed: the number's
-	/// uses, or the jump, leave the type to what the left side holds.
+	/// uses, or the jump, leave the type to what the left side holds, and so
+	/// does a block that leaves (#947).
 	fn a_coalesce_of_numbers(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
 		return match expr {
 			Expr::Coalesce { fallback, .. } => self.number_shaped(world, fallback)
-				|| self.jumps(world, fallback),
+				|| self.leaves(world, fallback),
 			else => false,
 		}
 	}
