@@ -1395,7 +1395,13 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             None => None,
         }, || collections::BTreeSet::new().into()) { thrown.push(nikaia_std::block::Text::from(error.to_string())); }
         state.may_fail_here(world, host, key, &FnContract { fails_with: thrown, ..contract.clone() }, span);
-    } else if !known_text { state.may_fail_here(world, host, key, contract, span); }
+    } else if !known_text {
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.fails_with.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |error| { throws_given(error) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            let given = check_core_call_from_given(&state, world, host, contract, args);
+            state.may_fail_here(world, host, key, &given, span);
+            check_core_call_from_newly(state, world, host, contract, args, span);
+        } else { state.may_fail_here(world, host, key, contract, span); }
+    }
     let mut bound = receiver_bindings(contract, on);
     for (name, ty) in state.arguments_of(on) { bound.entry(String::from(name)).or_insert(ty); }
     check_core_call_on_named_types(world, key, contract, &named_types, &mut bound);
@@ -1498,11 +1504,17 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         if race_first_ok_end { state.flow.caught = true; }
     }
     let callee: Option<FnContract> = Some(contract.clone());
+    let feeds = world.own.functions.contains_key(nikaia_std::index::as_text(&key)) && check_core_call_takes_code((callee).as_ref());
+    if feeds { state.stored_frames.push(CheckStoredCode::empty()); }
     state.call_keepers = nikaia_std::index::or(match world.keepers.get(nikaia_std::index::as_text(&key)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeMap::new().into());
     let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, world.own.functions.contains_key(nikaia_std::index::as_text(&key)), (callee).as_ref(), span);
+    if feeds {
+        let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
+        check_core_call_feed_params(state, world, host, key, contract, args, &frame);
+    }
     if key == "Vec::extend" && found.len() == 1 && args.len() == 1 && check_core_call_on_plain_array_of(on, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) {
         state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64);
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });

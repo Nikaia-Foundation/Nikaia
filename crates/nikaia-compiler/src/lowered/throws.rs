@@ -48,7 +48,7 @@ pub(crate) fn fatal_types(own: &Ledger, library: &Ledger) -> collections::BTreeS
 }
 
 pub fn throws_places(own: &Ledger, library: &Ledger, stored: &mut collections::BTreeMap<String, CheckStoredCode>, graph: &mut ThrowsGraph) -> collections::BTreeSet<String> {
-    let open = params_as_places(own, stored);
+    let open = params_as_places(own, library, stored);
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (field, code) in stored.iter() {
         places.insert(nikaia_std::block::Text::from(field.to_string()));
@@ -165,7 +165,7 @@ pub(crate) fn stored_throws(field: &str, resolved: &collections::BTreeSet<String
     graph.calls.insert(nikaia_std::block::Text::from(field.to_string()), called);
 }
 
-pub(crate) fn params_as_places(own: &Ledger, stored: &mut collections::BTreeMap<String, CheckStoredCode>) -> collections::BTreeSet<String> {
+pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, stored: &mut collections::BTreeMap<String, CheckStoredCode>) -> collections::BTreeSet<String> {
     let mut open: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
     let named: CheckStoredCode = nikaia_std::index::or(stored.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
@@ -182,13 +182,12 @@ pub(crate) fn params_as_places(own: &Ledger, stored: &mut collections::BTreeMap<
         }
     }
     for (name, contract) in own.functions.iter() {
-        if name.contains("::") { continue; }
         let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         for (param, ty) in signature.params.iter() {
-            if !check_core_stmt_holds_code(ty) { continue; }
+            if param == "self" || !check_core_stmt_holds_code(ty) { continue; }
             let key = format!("{}::{}", name, param);
             let entry: CheckStoredCode = nikaia_std::index::or(stored.remove(nikaia_std::index::as_text(&key)), || CheckStoredCode::empty());
-            if contract.public || kept.contains(nikaia_std::index::as_text(&name)) { open.insert(nikaia_std::block::Text::from(key.to_string())); }
+            if contract.public || kept.contains(nikaia_std::index::as_text(&name)) || throws_answers_a_trait(own, library, name) { open.insert(nikaia_std::block::Text::from(key.to_string())); }
             stored.insert(key, entry);
         }
     }
