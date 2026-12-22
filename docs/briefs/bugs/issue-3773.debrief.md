@@ -1,0 +1,13 @@
+1. **Most cost:** writing the callgrind kernel and getting its figures readable. My first `m.sh` divided in integer shell arithmetic and printed callgrind's thousands commas, so it took a second pass. The kernel itself had to be rebuilt from scratch: the figures in `docs/generated-code.md` (66 vs 58) came with no kernel.
+2. **Looked up:** the earlier `index::or` fix, 0afe4153c (#3771), for its method; where `as_text` lives (`index.rs:659`) and where the emitter writes it (`emit_core_leaves.nika` `emit_core_key`); which types implement `AsRef<str>` (`EitherText`, `task-block`'s `Text`); and the #3808 "keep, fact missing" row. The brief could have named #3771 and the emitter site.
+3. **Checks:** `cargo check` of `nikaia-compiler` and `nikaia` (3 063 sites), four `--both-settings` tests, `nikaia-std` `index::` unit tests (0 tests ran, so that one was wasted), clippy on `nikaia-std`, and pre-push. The `--both-settings` runs of the three older tests added little, because the new test covers the same key kinds.
+4. **Change that would save the most:** an issue that quotes a cost figure should carry its kernel, inline, so the next run starts by re-measuring instead of rewriting it.
+5. **What the issue lacked:**
+   - broke I5: the issue gave no probe or kernel for the 66/58 figure, and the per-key-type split was missing (the `String` key shows +1, not +8).
+   - wrong I7: "the plain form needs the text's Rust type" was not the cause; std's `AsRef` impls stay calls at opt-level 0.
+   - rules-gap: no rule asks an O0 cost issue to point at the earlier fix that used the same method (#3771).
+6. Fact: Core | At opt-level 0 only `#[inline(always)]` is inlined, so a std trait impl (`AsRef`, `Deref` on `Cow`) stays a call; an own trait with `#[inline(always)]` impls removes it without any emitter type fact.
+   Fact: Core | A callgrind "Collected" figure has thousands commas; strip them before taking the difference of a 2×N and an N-turn run to get Ir per turn.
+7. Fact: Generated code cost | The measure is a one-file rustc kernel with `black_box` per form, `-C opt-level=0 -C overflow-checks=on`, callgrind Ir of 200000 minus 100000 turns divided by 10^5; rustc 1.100.1, 2026-12-21.
+   Fact: Generated code cost | `index::as_text` at O0, Ir a key, before / after / plain, measured 2026-12-21 for 82acd998: `String` 10/10/9, `&String` 15/11/10, `&str` 10/7/2, owned `EitherText` 31/26/26, viewing `EitherText` 28/18/23; at O3 all 4.
+   Fact: Generated code cost | `index::as_text` now takes `T: AsText` (index.rs, plus the `EitherText` impl in either_text.rs), a closed set of types, so a new text type that keys a map needs its own `AsText` impl, or the generated Rust does not compile (82acd998).
