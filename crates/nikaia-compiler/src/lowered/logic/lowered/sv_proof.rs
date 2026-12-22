@@ -525,12 +525,6 @@ impl SvLog {
         self.atoms = atom + 1u32;
         self.add(SvStep::Define(atom, flat, hints), made)
     }
-    pub(crate) fn poly(&mut self, step: SvStep) -> u32 { self.add(step, 1u32) }
-    pub(crate) fn poly_extend(&mut self, q: SvPoly) -> u32 {
-        let v = self.atoms;
-        self.atoms += 1;
-        self.add(SvStep::PolyExtend(v, q), 1u32)
-    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn delete(&mut self, id: u32) { self.steps.push(SvStep::Delete(id)); }

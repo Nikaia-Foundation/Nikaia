@@ -930,7 +930,7 @@ pub(crate) fn proofs_entry_text(entry: &ProofsEntry) -> (String, String) {
 pub(crate) fn proofs_solve(normal: &logic::LgNormal) -> ProofsSearch { proofs_solved(normal, false) }
 
 pub(crate) fn proofs_solved(normal: &logic::LgNormal, cheap: bool) -> ProofsSearch {
-    let budget = logic::lg_budget();
+    let budget = if cheap { logic::lg_cheap_budget() } else { logic::lg_budget() };
     let driven = if cheap { logic::sv_ask_cheap(&normal.arena, &normal.facts, normal.goal, &budget) } else { logic::sv_ask(&normal.arena, &normal.facts, normal.goal, &budget) };
     let answer = match driven {
         logic::SvDriven::Answer(answer) => answer,

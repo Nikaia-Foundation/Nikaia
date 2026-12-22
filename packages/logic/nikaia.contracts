@@ -762,20 +762,6 @@ panics = false
 touches = []
 signature = "(ref self) -> bool"
 
-[fn."SvLog::poly"]
-sync = "inferred"
-keeps = ["step"]
-panics = true
-touches = []
-signature = "(ref mut self, keep step: SvStep) -> u32"
-
-[fn."SvLog::poly_extend"]
-sync = "inferred"
-keeps = ["q"]
-panics = true
-touches = []
-signature = "(ref mut self, keep q: SvPoly) -> u32"
-
 [fn."SvLog::rewind"]
 sync = "inferred"
 panics = true
@@ -4141,6 +4127,13 @@ places = true
 touches = []
 views = ["certificate: borrowed"]
 signature = "(certificate: ref LgCertificate) -> String"
+
+[fn."lg_cheap_budget"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> LgBudget"
 
 [fn."lg_check"]
 pub = true

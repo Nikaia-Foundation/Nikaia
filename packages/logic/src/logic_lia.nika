@@ -69,6 +69,15 @@ pub fn lg_budget() -> LgBudget sync {
 	return LgBudget { cases: 1024, bounds: 4096 }
 }
 
+/// **The budget of the cheap tier** (ADR-prover-graph-v1 D6), which runs on
+/// every question a book holds no entry for: a question that splits into
+/// more branches than this is the search's. At `lg_budget`'s 1024 a hash
+/// step's remainders took up to a second each, most of a cold
+/// `check --bounds` of this package, and no more was proved than at 64.
+pub fn lg_cheap_budget() -> LgBudget sync {
+	return LgBudget { cases: 64, bounds: 4096 }
+}
+
 /// One step of a refutation. Each is sound over the integers: a non-negative
 /// combination of bounds `<= 0` is one, and so is a bound divided by its
 /// coefficients' common factor with the constant rounded up.

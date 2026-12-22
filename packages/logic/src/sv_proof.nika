@@ -868,19 +868,6 @@ impl SvLog {
 		return self.add(SvStep::Define(atom, flat, hints), made)
 	}
 
-	/// A polynomial step (ADR-solver-proof-rules-v1 D4) that makes one
-	/// entry and no atom: its id.
-	fn poly(ref mut self, step: SvStep) -> u32 {
-		return self.add(step, 1)
-	}
-
-	/// The extension `v - q = 0` of the fresh atom `v`, the next one: its id.
-	fn poly_extend(ref mut self, q: SvPoly) -> u32 {
-		let v = self.atoms
-		self.atoms += 1
-		return self.add(SvStep::PolyExtend(v, q), 1)
-	}
-
 	pub fn delete(ref mut self, id: u32) sync {
 		self.steps.push(SvStep::Delete(id))
 	}

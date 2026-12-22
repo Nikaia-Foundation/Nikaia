@@ -62,7 +62,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
     let mut held: Vec<SvHeld> = vec![];
     let mut c: i64 = 0;
     while ((c) as usize) < cnf.query.clauses.len() {
-        let clause = (*unsafe { nikaia_std::proven::read(&cnf.query.clauses, (c) as usize) }).copy_owned();
+        let clause = unsafe { nikaia_std::proven::read(&cnf.query.clauses, (c) as usize) };
         if clause.len() == 1 && sv_pre_theory_atom(cnf, (*unsafe { nikaia_std::proven::read(&clause, (0) as usize) } / 2u32) as i64) {
             match book.lit_bound(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }) {
                 None => { },
@@ -96,7 +96,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
         let l = *l;
         ascending.push(l);
     }
-    book.elim = Some(SvPreElim { lits: ascending, held: held.copy_owned(), solved: solved.copy_owned() });
+    book.elim = Some(SvPreElim { lits: ascending, held: held.copy_owned(), solved });
     let mut lower: collections::BTreeMap<u32, SvPreSide> = collections::BTreeMap::new();
     let mut upper: collections::BTreeMap<u32, SvPreSide> = collections::BTreeMap::new();
     let mut sides = given;

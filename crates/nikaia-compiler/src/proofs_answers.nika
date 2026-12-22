@@ -1418,7 +1418,7 @@ fn proofs_solve(normal: ref logic::LgNormal) -> ProofsSearch {
 /// `sv_ask_cheap`: Fourier-Motzkin, then the engine's fast paths) where
 /// `cheap`, its answer checked as the solvers' is.
 fn proofs_solved(normal: ref logic::LgNormal, cheap: bool) -> ProofsSearch {
-	let budget = logic::lg_budget()
+	let budget = if cheap { logic::lg_cheap_budget() } else { logic::lg_budget() }
 	let driven = if cheap {
 		logic::sv_ask_cheap(normal.arena, normal.facts, normal.goal, budget)
 	} else {
