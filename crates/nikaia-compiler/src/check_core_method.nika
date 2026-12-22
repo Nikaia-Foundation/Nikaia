@@ -171,10 +171,7 @@ fn check_core_method_an_empty_map_read(
 	}
 	let local: CheckLocal = state.binding(name) ?? return -1
 	let at: i64 = local.empty_list ?? return -1
-	if state.flow.empty_maps.contains(at) {
-		return if part == null { at } else { -1 }
-	}
-	if !counts {
+	if !counts && !state.flow.empty_maps.contains(at) {
 		return -1
 	}
 	let held: String = state.flow.empty_lists[at]?.0?.clone() ?? return -1
