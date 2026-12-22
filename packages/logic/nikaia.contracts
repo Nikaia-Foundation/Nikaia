@@ -4132,6 +4132,13 @@ touches = []
 views = ["items: borrowed"]
 signature = "(items: ref Vec[LgSexp], at: i64) -> String"
 
+[fn."lg_atom_holds"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["atom: borrowed", "values: borrowed"]
+signature = "(atom: ref LgLin, values: ref collections::BTreeMap[String, i64]) -> bool"
+
 [fn."lg_bool_known"]
 sync = "inferred"
 panics = true
@@ -4671,6 +4678,13 @@ panics = true
 touches = []
 views = ["arena: borrowed"]
 signature = "(arena: ref TermArena, id: i64) -> bool"
+
+[fn."lg_or_holds"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["indexed: borrowed", "values: borrowed"]
+signature = "(indexed: ref LgIndexed, n: i64, values: ref collections::BTreeMap[String, i64]) -> bool"
 
 [fn."lg_overflowed"]
 sync = "inferred"

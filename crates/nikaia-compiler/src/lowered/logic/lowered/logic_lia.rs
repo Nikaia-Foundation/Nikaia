@@ -925,9 +925,7 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
             for (other, c) in bound.terms.iter() {
                 let c = *c;
                 if other != name {
-                    let value = values.get(nikaia_std::index::as_text(&other));
-                    if value.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                    let product = c.checked_mul(nikaia_std::index::or(value, || 0));
+                    let product = c.checked_mul(nikaia_std::index::or(values.get(nikaia_std::index::as_text(&other)), || 0));
                     if product.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
                     let total = rest.checked_add(nikaia_std::index::or(product, || 0));
                     if total.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
