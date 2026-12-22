@@ -1522,7 +1522,10 @@ fn check_core_method_called[H: CheckHost](
 				// whose variants hold nothing and a type the ledger says
 				// copies (`Symbol`) are copied at a read, as a number is.
 				// **So is a tuple of copies** (ADR-294 D9.1, #3982).
+				// **So is an open number of a list filled later** (#947):
+				// `let mut xs = Vec()`, `xs.push(1)`.
 				if a_copy_by_value(inner)
+					|| (inner.is_unknown() && state.open_items_of(world, receiver) != null)
 					|| state.a_word_by_its_kind(world, inner)
 					|| state.a_tuple_of_copies(world, inner)
 					|| check_core_method_views_of_text(on) {

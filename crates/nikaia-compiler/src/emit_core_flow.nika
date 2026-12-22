@@ -1385,8 +1385,12 @@ impl EmitState {
 					out.push(".clone()")
 				}
 				out.push(opened_jump)
-				// **A number read past a jump is read out of the view** (#456).
-				if self.facts.copied_jump_reads.contains(node_key(node)) {
+				// **A number read past a jump is read out of the view** (#456). A
+				// `get` that copies its element out hands the number itself
+				// (#947): read out again, one whose type nothing has settled
+				// yet has no type below.
+				if self.facts.copied_jump_reads.contains(node_key(node))
+					&& !self.facts.copied_walks.contains(node_key(value)) {
 					out.push(" { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => ")
 				} else if fails && !jumps_at_the_end(fallback) {
 					// **A value a failing fallback comes beside is read as
