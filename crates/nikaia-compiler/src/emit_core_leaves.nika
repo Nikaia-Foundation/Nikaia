@@ -127,6 +127,20 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **Text made a file's name** (ADR-319 D2, #1116), of its own or a view
+		// of one.
+		let (named, closed) = match form {
+			FactKeyForm::PathView => ("std::path::Path::new(&(", "))"),
+			FactKeyForm::PathLent => ("&std::path::Path::new(&(", ")).to_path_buf()"),
+			FactKeyForm::PathKept => ("std::path::PathBuf::from(", ")"),
+			else => ("", ""),
+		}
+		if !named.is_empty() {
+			out.push(named)
+			self.emit_expr(world, walk, out, host, index, depth, flow, scope)
+			out.push(closed)
+			return
+		}
 		let kind = match form {
 			FactKeyForm::Lent => 2,
 			FactKeyForm::Viewed => 3,
