@@ -565,6 +565,28 @@ impl CheckState {
 		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone() }
 	}
 
+	/// **The lent names of the innermost frame end with it**: `lent_lets` knows
+	/// a name by its frame's depth, and the next block at that depth may bind
+	/// the same name to a value of its own.
+	fn lent_lets_end(ref mut self) sync {
+		if self.lent_lets.is_empty() || self.scope.is_empty() {
+			return
+		}
+		let frame = self.scope.len() - 1
+		for local in self.scope[frame] {
+			self.lent_lets.remove((local.name.clone(), frame as i64))
+		}
+	}
+
+	/// A `let` that lends nothing binds `name` in the innermost frame: an
+	/// earlier `let` of the name there, over a place, is no longer what it is.
+	fn a_lent_let_rebound(ref mut self, name: String) sync {
+		if self.lent_lets.is_empty() || self.scope.is_empty() {
+			return
+		}
+		self.lent_lets.remove((name.clone(), self.scope.len() as i64 - 1))
+	}
+
 	/// Whether a name is only **lent** to this body: a `let` over a place or a
 	/// part of a tuple taken apart out of one (#465), or a binding that is a view.
 	fn lent_here(ref self, name: ref String) -> bool sync {

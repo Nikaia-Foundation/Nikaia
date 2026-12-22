@@ -91,13 +91,15 @@ pub fn types_checked(
 	let known = known_names(own, library, declared)
 	let traits = known_traits(names, items, own, library)
 	let plain = types_plain_enums(names, items)
+	let mut settled = views.clone()
+	types_built_in_text(names, items, settled)
 	for k in 0..<items.len() {
 		let mut here = known.clone()
 		here.extend(generic_names(names, items[k].node))
 		here.extend(impl_parameters[k].clone())
 		bounds_of(names, items[k].node, traits, items[k].span, found)
 		trait_arguments_written(names, items[k].node, here, items[k].span, found)
-		item_types(names, items[k].node, here, plain, views, own, "", items[k].span, found)
+		item_types(names, items[k].node, here, plain, settled, own, "", items[k].span, found)
 		inherent_at_home(names, items[k].node, library, declared, items[k].span, found)
 	}
 	return found
@@ -466,7 +468,8 @@ fn item_types(
 					// (`NK1102` asks for `ref` there), so `NK1261` cannot say the
 					// `ref` changes nothing, and stays silent.
 					let word = names.resolve(arg.name).clone()
-					if ref_may_change_the_keep(own, key, word) {
+					if ref_may_change_the_keep(own, key, word)
+						|| ref_may_change_the_body(names, arg.ty, body, word) {
 						at += 1
 						continue
 					}
@@ -516,6 +519,8 @@ fn item_types(
 			widths_written_maybe(names, ret_type, is_extern, span, out)
 			if !is_extern {
 				types_word_by_ref_maybe(names, ret_type, plain, span, span, "", out)
+			}
+			if !is_extern && ref_result_is_a_view_without(names, args, ret_type, body) {
 				types_text_by_ref_maybe(
 					names,
 					ret_type,
@@ -885,6 +890,182 @@ fn types_text_by_ref_maybe(
 fn ref_may_change_the_keep(own: ref Ledger, key: ref String, parameter: ref String) -> bool {
 	let contract = own.functions.get(key) ?? return false
 	return contract.keeps.contains(parameter) || points_into(contract, parameter)
+}
+
+// **Whether the body of a function reads a `ref` text parameter otherwise
+// than a plain one** (#4360): a `let mut` over it, or over a cut of it, owns
+// what a plain parameter hands over and views what a `ref` one lends; and a
+// name bound again counts as the parameter where the keep is inferred
+// (`KeepsWalk`), so the plain form may keep what the `ref` form does not.
+fn ref_may_change_the_body(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	body: ref Block,
+	parameter: String,
+) -> bool {
+	if !a_ref_text(names, ty) {
+		return false
+	}
+	return rebinds(body, parameter, names) || gives_to_a_mut(body, parameter, names)
+}
+
+// A type written `ref String` or `ref String?`.
+fn a_ref_text(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
+	return ty.is_view && names.resolve(ty.name) == "String"
+}
+
+// **Whether a text result written `ref` is a view without the word too**
+// (#4360): only where each way out is a literal, `null`, a text parameter or
+// a field or an element read off something lent. A name the body bound, a
+// call's result and a cut are a view by the `ref` alone, and the plain form
+// is refused (`NK1104`), so `NK1261` is silent there.
+fn ref_result_is_a_view_without(
+	names: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	result: ref Type?,
+	body: ref Block,
+) -> bool {
+	let written = result ?? return false
+	if !a_ref_text(names, written) {
+		return false
+	}
+	for way in hb_ways_out(body) {
+		for arm in hb_text_arms(way) {
+			let same = match arm {
+				Expr::LitStr { .. } => true,
+				Expr::LitNull(_) => true,
+				Expr::MethodCall { .. } => false,
+				Expr::Variable(word, _) => types_text_parameter(
+					names,
+					args,
+					body,
+					names.resolve(word),
+				),
+				else => {
+					// The place may hold a `String?`, which the plain form
+					// would give away (`NK1131`).
+					if written.is_nullable {
+						return false
+					}
+					let root = hb_field_chain_root(arm, names) ?? return false
+					root == "self" || types_lent_parameter(names, args, body, root)
+				},
+			}
+			if !same {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+fn types_text_parameter(
+	names: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	word: String,
+) -> bool {
+	return args.iter().any(fn(arg) {
+		names.resolve(arg.name) == word && names.resolve(arg.ty.name) == "String"
+	})
+		&& !rebinds(body, word, names)
+}
+
+fn types_lent_parameter(
+	names: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	word: String,
+) -> bool {
+	return args.iter().any(fn(arg) { names.resolve(arg.name) == word && arg.ty.is_view })
+		&& !rebinds(body, word, names)
+}
+
+// **The text positions of the types a `comptime` holds** (#4360), added to
+// `views`: a value made while the program is built owns no memory (`NK1167`),
+// so a field written `String` there is refused and its `ref` says something.
+fn types_built_in_text(
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	mut views: collections::BTreeSet[String],
+) {
+	let mut waiting: Vec[String] = []
+	for item in items {
+		match item.node {
+			Item::Comptime { ty, value, .. } => {
+				types_named_in_maybe(names, ty, waiting)
+				for part in visited_in_expr(value) {
+					match part {
+						Expr::StructLit { name, .. } => waiting.push(names.resolve(name).clone()),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	while true {
+		let of = waiting.pop() ?? break
+		if !seen.insert(of.clone()) {
+			continue
+		}
+		for item in items {
+			match item.node {
+				Item::Struct { name, fields, .. } => {
+					if names.resolve(name) != of {
+						continue
+					}
+					for field in fields {
+						views.insert(f"field {of} {names.resolve(field.name)}")
+						types_named_in(names, field.ty, waiting)
+					}
+				},
+				Item::Enum { name, variants, .. } => {
+					if names.resolve(name) != of {
+						continue
+					}
+					for variant in variants {
+						match variant.fields {
+							VariantFields::Tuple(parts) => {
+								for at in 0..<parts.len() {
+									views.insert(f"variant {of} {names.resolve(variant.name)} {at}")
+									types_named_in(names, parts[at], waiting)
+								}
+							},
+							VariantFields::Named(fields) => {
+								for field in fields {
+									types_named_in(names, field.ty, waiting)
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+// Every name a written type holds, its arguments' too.
+fn types_named_in(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	mut out: Vec[String],
+) {
+	out.push(names.resolve(ty.name).clone())
+	for argument in ty.generics {
+		types_named_in(names, argument, out)
+	}
+}
+
+fn types_named_in_maybe(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type?,
+	mut out: Vec[String],
+) {
+	types_named_in(names, ty ?? return, out)
 }
 
 // The program's enums whose variants hold nothing: words by their kind too.

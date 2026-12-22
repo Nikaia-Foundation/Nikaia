@@ -418,6 +418,8 @@ enum Seek {
 	Rebound(String),
 	/// The same for any of these names: one walk where each name would take one.
 	ReboundAny(collections::BTreeSet[String]),
+	/// A `let mut` whose value is this name or a cut of it (#4360).
+	GivenToMut(String),
 	/// The name read anywhere, or assigned.
 	Mentioned(String),
 	/// The values of this list read (#1587): the name anywhere but as the
@@ -496,6 +498,15 @@ fn rebinds_any(
 /// Whether `body` binds `name` again anywhere.
 fn rebinds(body: ref Block, name: ref String, words: ref winnow_grammar::InternerContext) -> bool {
 	return seek_block(body, Seek::Rebound(name.clone()), words)
+}
+
+/// Whether a `let mut` in `body` is given `name`, or a cut of it.
+fn gives_to_a_mut(
+	body: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return seek_block(body, Seek::GivenToMut(name.clone()), words)
 }
 
 /// **A path of fields from a name** (ADR-prover-walk-v1 D3): `t`, `t.slots`,
@@ -679,6 +690,14 @@ fn statement_says(
 			},
 			else => false,
 		},
+		Seek::GivenToMut(name) => match stmt {
+			Stmt::Let { value, mutable, .. } => mutable
+				&& (is_variable(value, name, words) || (given_cut_source(
+					value,
+					words,
+				) ?? "") == name),
+			else => false,
+		},
 		Seek::Mentioned(name) => match stmt {
 			Stmt::Assign { target, .. } => is_variable(target, name, words),
 			else => false,
@@ -754,6 +773,7 @@ fn expression_says(
 			Expr::Closure { params, .. } => any_symbol_in(params, names, words),
 			else => false,
 		},
+		Seek::GivenToMut(_) => false,
 		Seek::Mentioned(name) => is_variable(expr, name, words),
 		Seek::ValuesRead(name) => match expr {
 			Expr::Closure { params, .. } => any_symbol(params, name, words),

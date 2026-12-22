@@ -260,6 +260,19 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn lent_lets_end(&mut self) {
+        if self.lent_lets.is_empty() || self.scope.is_empty() { return; }
+        let frame = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) };
+        for local in (*unsafe { nikaia_std::proven::read(&self.scope, (frame) as usize) }).iter() { self.lent_lets.remove(&(nikaia_std::block::Text::from(local.name.to_string()), frame as i64)); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lent_let_rebound(&mut self, name: &str) {
+        if self.lent_lets.is_empty() || self.scope.is_empty() { return; }
+        self.lent_lets.remove(&(nikaia_std::block::Text::from(name.to_string()), unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) }));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn lent_here(&self, name: &str) -> bool {
         let frame = self.frame_of(name);
         if frame < 0 { return false; }
