@@ -1,0 +1,37 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/release/nikaia built from 10e920933d
+PERF check.gate 1029309942 1030274712 -0.09 per token 36523.66 36589.05 -0.18
+PERF check.chain 507718070 505379362 +0.46 per token 19876.21 19803.26 +0.37
+PERF brc.nikaia 16304072 16120481 +1.14 over 1%
+Perf: red brc.nikaia
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+10e920933d ledgers: regenerate for the tree under test
+007711bb22 Merge origin/develop into the performance lane
+b33a88c374 A static link that fails on a library its `.pc` omits is linked again dynamically, with NK1266 (ADR-static-link-v1 D2)
+82b09dfc59 `xs[i].field ?? other` reads the text a list's element holds, and is NK1131 where it would move the field out (was NK1343)
+9952029bbb Known defect: a static link that fails on a dependency the `.pc` omits stops the build with NK1343 (#4597)
+56dfcc220e Perf gate: each row is counted with an empty user cache of its own, not the caller's
+3098605994 Perf gate: compile rows check frozen inputs and are held to instructions per token
+95c726f1b3 The --bounds report's reasons ask the function's index, not the whole body again for each site
+3a9d7f377b A parallel walk or fold runs on one pool of `user-pool` threads, and its start reads the CPU quota once
+dbf8ee1a19 Static link: a named C library links from its archive, or the program links dynamically and the build warns (NK1266)
+5b4746e267 Merge origin/develop: check.drive keeps the halved instruction count under develop's new digest
+7a1218a132 The stat-based std proof adds no unproved overflow and no NK1308
+47774afd89 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f0118d4557 A warm `nikaia run` proves std unchanged by a stat of each entry its last walk listed, not by listing std again
+0977961f46 A `??` whose fallback pauses lowers to a match, not a closure rustc refuses the `.await` in
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-4593.md
+/home/user/Nikaia/docs/briefs/performance/issue-4593.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-4597.md
+/home/user/Nikaia/docs/briefs/performance/issue-4597.md.report.md
