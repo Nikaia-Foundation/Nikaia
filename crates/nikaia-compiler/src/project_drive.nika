@@ -395,6 +395,26 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	let mut js: String? = null
 	let mut dts: String? = null
 	let mut link_flags: Vec[String] = []
+	// **How the C runtime is linked** (ADR-static-link-v1): `static` unless
+	// the manifest says `dynamic` (D3) or, below, a library a package names
+	// makes it so (D2).
+	let mut linked: String = "static"
+	for (key, value) in host.settings_env() {
+		if key == "NIKAIA_LINK" {
+			linked = value
+		}
+	}
+	// **Where a library's archive is looked for** (D2): not for a link
+	// that is dynamic anyway, as `nikaia run`'s of such a program is (D4), nor
+	// for a library artifact, which links none of them.
+	let looks = linked == "static"
+		&& subcommand != "run"
+		&& !host.is_library()
+		&& host.target_triple().ends_with("-linux-gnu")
+	let mut archive_dirs: Vec[String] = []
+	let mut static_flags: Vec[String] = []
+	let mut archives: Vec[String] = []
+	let mut warnings: Vec[String] = []
 	for at in order {
 		let member = members[at].clone()
 		// **Whose ledgers this build writes** (#534, ADR-286 D25; below):
@@ -435,6 +455,26 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		for flag in flags {
 			if !link_flags.contains(flag) {
 				link_flags.push(flag.clone())
+			}
+		}
+		if looks && !entries.is_empty() {
+			if archive_dirs.is_empty() {
+				let triple = host.target_triple()
+				archive_dirs = libraries_archive_dirs(triple, (host.host_triple() ?? "") == triple)
+			}
+			let found = libraries_static_flags(member.name, entries, archive_dirs)
+			for flag in found.flags {
+				if !static_flags.contains(flag) {
+					static_flags.push(flag.clone())
+				}
+			}
+			for archive in found.archives {
+				if !archives.contains(archive) {
+					archives.push(archive.clone())
+				}
+			}
+			for warning in found.warnings {
+				warnings.push(warning.clone())
 			}
 		}
 		// **Each package's ledger in that package's own root**
@@ -492,6 +532,24 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		return (project_drive_rust_library(host, members, rust, subcommand == "check"), null)
 	}
 
+	// **One link for the whole program** (ADR-static-link-v1 D2): static
+	// where every archive is there, else dynamic, and the build says why. Not
+	// `check`, which links nothing, nor a test program's build, which is not
+	// the program shipped.
+	if looks && warnings.is_empty() {
+		if !static_flags.is_empty() {
+			link_flags = static_flags
+		}
+	} else if !link_flags.is_empty() {
+		linked = "dynamic"
+		archives = []
+		if subcommand == "build" && !host.tests_build() {
+			for warning in warnings {
+				host.eprint(warning)
+			}
+		}
+	}
+
 	// **The generated Rust, before Cargo starts** (#280). The wrapper
 	// writes the same file while `rustc` runs, and Cargo dates the
 	// dependency file to when the invocation *started*: a source written
@@ -523,15 +581,11 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// is built in is shared and outlives an edit to the compiler, so this
 	// line is what makes the program's crates stale after one - and only
 	// them, not `std` and what is under it, which the compiler never wrote.
-	// **And how the C runtime is linked** (ADR-static-link-v1 D3): a
-	// changed `[build] link` relinks the program.
-	let mut linked: String = "static"
-	for (key, value) in host.settings_env() {
-		if key == "NIKAIA_LINK" {
-			linked = value
-		}
-	}
-	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{linked}\n{host.compiler()}\n"
+	// **And how the C runtime is linked** (ADR-static-link-v1): a changed
+	// `[build] link` relinks the program, and so does an archive replaced
+	// since, whose code is in it.
+	let stamps = archives.join("\u{1f}")
+	let switched = f"{build}\n{backend}\n{link_flags.join(" ")}\n{linked}\n{stamps}\n{host.compiler()}\n"
 	host.write_if_changed(switches, switched)
 
 	// **Before Cargo is handed anything** (ADR-288 D27): its own answer
@@ -620,6 +674,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		host,
 		manifest,
 		link_flags,
+		linked,
+		stamps,
 		no_cache,
 		shared,
 		project_members_fetched_text(members),
@@ -1099,17 +1155,29 @@ pub fn project_drive_no_std_for(triple: String) -> String {
 /// **The environment the wrapper is run in**: the build's switches, the
 /// marker that makes this compiler the wrapper, where the generated Rust is,
 /// the directory Cargo builds `manifest` in (ADR-raw-sinks-1 D17 item 6),
-/// the program's tag in the `shared` directory, the libraries' flags, the
-/// cache switch, the name a loose file is shown as and the allowlist.
+/// the program's tag in the `shared` directory, the libraries' flags, how
+/// the program is `linked` and the `archives` in it (ADR-static-link-v1 D2),
+/// the cache switch, the name a loose file is shown as and the allowlist.
 fn project_drive_cargo_env[H: ProjectDriveHost](
 	host: ref H,
 	manifest: ref fs::Path,
 	link_flags: ref Vec[String],
+	linked: String,
+	archives: String,
 	no_cache: bool,
 	shared: bool,
 	fetched: String,
 ) -> Vec[(String, String)] sync throws {
-	let mut env = host.settings_env()
+	let mut env: Vec[(String, String)] = []
+	for (name, value) in host.settings_env() {
+		if name != "NIKAIA_LINK" {
+			env.push((name, value))
+		}
+	}
+	env.push(("NIKAIA_LINK", linked))
+	if !archives.is_empty() {
+		env.push(("NIKAIA_LINK_ARCHIVES", archives))
+	}
 	env.push(("NIKAIA_RUSTC_WRAPPER", "1"))
 	env.push(("NIKAIA_GEN_DIR", host.gen_dir().to_text()))
 	env.push(("NIKAIA_TARGET_DIR", project_drive_target_dir(host, manifest, shared).to_text()))
@@ -2344,7 +2412,7 @@ pub fn project_drive_ran_write(
 /// one only the built program reads while it runs: `NIKAIA_TEST_DIR`, a
 /// directory of its own `nikaia test` gives each test (`fs::scratch`), would
 /// build every script a test runs once per test.
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 55] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 56] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BUILD_ARTIFACT",
 	"NIKAIA_BUILD_TARGET",
@@ -2363,6 +2431,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 55] = [
 	"NIKAIA_GEN_DIR",
 	"NIKAIA_HOST_TRIPLE",
 	"NIKAIA_LINK",
+	"NIKAIA_LINK_ARCHIVES",
 	"NIKAIA_LINK_FLAGS",
 	"NIKAIA_LOWER_CACHE_SALT",
 	"NIKAIA_LOWER_THREADS",
@@ -2634,30 +2703,24 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 	// **The program links the libraries its packages name** (ADR-324 D2,
 	// D3), and only the program: a library crate is linked into it, and the
 	// build-time library is built elsewhere and never sees these (ADR-321 D14).
+	// **Its C runtime is linked statically** (ADR-static-link-v1 D1, D2)
+	// unless the outer build says `dynamic`: the loader's start, about
+	// 200,000 instructions, is gone, and the libraries link from archives.
+	let static_libc = project_drive_static_libc(a_program, args, env::var("NIKAIA_LINK"))
 	if a_program {
-		match env::var("NIKAIA_LINK_FLAGS") {
-			null => {},
-			said => {
-				let flags: Vec[String] = said.split("\x1f").filter(fn(f) { f != "" }).map(fn(f) {
-					f.clone()
-				}).collect()
-				for arg in as_rustc_args(flags) {
-					host.push_arg(arg)
-				}
-			},
+		let flags: Vec[String] = (env::var("NIKAIA_LINK_FLAGS") ?? "").split("\x1f").filter(fn(f) {
+			f != ""
+		}).map(fn(f) { f.clone() }).collect()
+		let linking = if static_libc && !flags.is_empty() {
+			as_static_rustc_args(flags)
+		} else {
+			as_rustc_args(flags)
+		}
+		for arg in linking {
+			host.push_arg(arg)
 		}
 	}
-	// **A program that names no C library links its C runtime statically**
-	// (ADR-static-link-v1 D1): the loader's start, about 200,000
-	// instructions, is gone; a program that names one keeps the system's
-	// shared libc for now (#4581 builds D2's archive lookup), and so does a
-	// program whose manifest says `[build] link = "dynamic"` (D3).
-	if project_drive_static_libc(
-		a_program,
-		args,
-		env::var("NIKAIA_LINK_FLAGS"),
-		env::var("NIKAIA_LINK"),
-	) {
+	if static_libc {
 		host.push_arg("-Ctarget-feature=+crt-static")
 	}
 	// **The program's lints capped, and only the program's**
@@ -2756,28 +2819,14 @@ fn project_drive_rustc_store[H: ProjectDriveWrapperHost](
 }
 
 /// **Whether this `rustc` run links the C runtime statically**
-/// (ADR-static-link-v1 D1): only a program, only when its packages name
-/// no C library (`link_flags`, ADR-324 D3), and only for a `linux-gnu`
+/// (ADR-static-link-v1 D1): only a program, and only for a `linux-gnu`
 /// target, where `crt-static` makes a static position-independent program.
-/// A program naming one links dynamically until D2's archive lookup is
-/// built (#4581); one whose `[build] link` is `dynamic` (`link`, D3)
-/// always does.
+/// `link` is the outer build's answer: `dynamic` where the manifest says so
+/// (D3) or an archive of a library a package names is missing (D2).
 /// The flag goes to the program alone: `rustc` reads it when it links, and a
 /// library crate's fingerprint stays as it was (#1956).
-fn project_drive_static_libc(
-	a_program: bool,
-	args: ref Vec[String],
-	link_flags: String?,
-	link: String?,
-) -> bool {
+fn project_drive_static_libc(a_program: bool, args: ref Vec[String], link: String?) -> bool {
 	if !a_program || (link ?? "static") == "dynamic" {
-		return false
-	}
-	let names_a_library = match link_flags {
-		null => false,
-		said => said.split("\x1f").any(fn(f) { f != "" }),
-	}
-	if names_a_library {
 		return false
 	}
 	for k in 1..<args.len() {
@@ -2934,7 +2983,9 @@ fn project_drive_rustc_host(toolchain: ref String) -> String? {
 
 /// **The key of D14**: SHA256 over the toolchain (`rustc -vV`), every
 /// argument but the paths `rustc` writes to (`--out-dir`, `-C
-/// incremental`), the bytes of every `--extern` file and the emitted Rust.
+/// incremental`), the bytes of every `--extern` file, the C archives linked
+/// in (their paths, lengths and times, ADR-static-link-v1 D2) and the emitted
+/// Rust.
 /// The compiler's identity is no part of it: it reaches the key only
 /// through the Rust it wrote. Null where a part cannot be read.
 fn project_drive_rustc_key(
@@ -2967,6 +3018,10 @@ fn project_drive_rustc_key(
 			}
 		}
 		k = k + 1
+	}
+	match env::var("NIKAIA_LINK_ARCHIVES") {
+		null => {},
+		archives => text.push_str(f"archives {archives}\n"),
 	}
 	text.push_str(f"rust {hash::sha256_hex(rust.bytes().collect())}\n")
 	return hash::sha256_hex(text.bytes().collect())
