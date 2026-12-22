@@ -448,6 +448,12 @@ fn main() throws {
 			error(f"a line of {baseline} that is no build, nikaia, row or count: {line}", "")
 		}
 	}
+	// Which compiler the rows count (#4578): the build lines above built it
+	// from this tree, so its commit and whether the tree differs from it.
+	let head = sh(f"git -C {repo} rev-parse --short HEAD").stdout.trim().clone()
+	let dirty = sh(f"git -C {repo} status --porcelain --untracked-files=no").stdout.trim() != ""
+	let mark = if dirty { " with uncommitted changes" } else { "" }
+	println(f"Perf: compiler {nikaia} built from {head}{mark}")
 	let mut counted: Vec[Counted] = []
 	let mut red: Vec[String] = []
 	let mut stale: Vec[String] = []
