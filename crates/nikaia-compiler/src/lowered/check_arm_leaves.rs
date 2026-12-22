@@ -572,6 +572,11 @@ impl CheckState {
             self.facts.map_keys.insert((node_key(index), writing), form);
             return;
         }
+        let named = text_as_a_path(found, keys) >= 0;
+        if named && !writing {
+            self.facts.map_keys.insert((node_key(index), false), FactKeyForm::PathView);
+            return;
+        }
         if keys.is_a_view() {
             let a_literal = matches!(index, Expr::LitStr { .. });
             if !writing && !a_literal && names_text(keys) && names_text(found) { self.facts.map_keys.insert((node_key(index), false), FactKeyForm::Viewed); }
@@ -583,7 +588,7 @@ impl CheckState {
                 self.expect_kept_asked(world, found, keys, Some(index), "a map keeps its keys", span, "assign", &mut |__nikaia_a0, __nikaia_a1| map_key_message(__nikaia_a0, __nikaia_a1));
                 self.hands_over(world, index, found, "used as a map key", span);
             }
-            form = FactKeyForm::Handed;
+            form = if named { FactKeyForm::PathKept } else { FactKeyForm::Handed };
         } else if self.a_key_read_as_it_is(world, found, index) { form = FactKeyForm::AsIs; } else { self.a_key_an_arm_bound(world, index); }
         self.facts.map_keys.insert((node_key(index), writing), form);
     }

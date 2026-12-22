@@ -644,8 +644,10 @@ fn check_core_method_text_searched(
 		?? last?.clone()
 		?? ""
 	// A search by halving asks the same way (#2389): `names.binary_search("b")`.
+	// Not in a list of `fs::Path`: the text is made a name (ADR-319 D2, #1116).
 	if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search")
-		&& args.len() == 1 {
+		&& args.len() == 1
+		&& !check_reads_keyed_by_paths(on, Ty::Named { name: "String", args: [], view: false }) {
 			// A literal is text as well (`names.contains("?")`).
 			let text = match args[0] {
 				Expr::Variable(_, _) => check_core_method_text_local(state, world, args[0]),

@@ -40,6 +40,13 @@ pub enum FactKeyForm {
 	/// Text of its own looked up in a map keyed by views of text: read as the
 	/// `str` it holds, which every key of text borrows as (#659).
 	Viewed,
+	/// Text looked up among keys that are an `fs::Path`: a view of one, made
+	/// without a copy (ADR-319 D2, #1116).
+	PathView,
+	/// ...looked for in a list, which asks for a name of its own, lent.
+	PathLent,
+	/// ...and kept as a key: the `fs::Path` made from it.
+	PathKept,
 }
 
 /// What a reach is a view of.
