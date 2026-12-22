@@ -28,6 +28,10 @@ PERF b.rust 400 400 +0.00
 RATIO b 1.25
 Perf: green
 exit 0
+== digests
+DIGEST a 2c8b08da5ce60398
+Perf: digests green
+exit 0
 == under
 Perf: basis callgrind-x86_64
 PERF a 900 1010 -10.89 under 10%
@@ -102,6 +106,10 @@ PERF a 1000 1010 -0.99 output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
 PERF b.nikaia 500 500 +0.00
 PERF b.rust 400 400 +0.00
 RATIO b 1.25
+Perf: red a
+exit 1
+== digests: another output
+DIGEST a output d9f86d34b0b0e31f, recorded 2c8b08da5ce60398
 Perf: red a
 exit 1
 == a build fails

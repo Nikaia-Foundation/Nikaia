@@ -3,7 +3,7 @@
 // counter where it has one, under callgrind otherwise.
 //
 //     nikaia run scripts/perfgate.nika [-- --only TEXT[,TEXT...]] [--bless]
-//         [--baseline FILE] [--work DIR]
+//         [--digests] [--baseline FILE] [--work DIR]
 //
 // Reads `benches/perf.baseline` (or FILE), runs its `build` lines in order
 // (the measured binaries, each built with one codegen unit: the `perf` Cargo
@@ -31,6 +31,16 @@
 // commit. `--only TEXT` counts only the rows whose name contains TEXT, or
 // one of several TEXTs written with commas between (the driver's short
 // check, scripts/drive.nika), and still runs every build line.
+//
+// `--digests` counts nothing and builds nothing: it runs each `compile`
+// row's command once, natively, with the compiler that runs the gate as
+// `{nikaia}` (the driver's, built from its batch), and compares its
+// output's digest with the one recorded, one line per row, `DIGEST <name>
+// <digest>`, with `output <digest>, recorded <digest>` added where they
+// differ; last `Perf: digests green` (exit 0) or `Perf: red <rows>` (exit 1).
+// The driver's check before every push (scripts/drive.nika): a change to a
+// compiled script (its warnings) changes the row's output on every basis,
+// and `check.drive` is too slow to count locally, so CI alone would see it.
 //
 // Counts, never a clock (docs/measuring.md): the same binary's time moves
 // 1.4-1.9x between days, its instruction count does not.
@@ -352,12 +362,60 @@ fn row_line(row: Row, instructions: i64, digest: String) -> String {
 	return f"row {row.name} {row.kind} {instructions} {row.tolerance} {digest} {row.command}"
 }
 
+// Whether `name` is one the `--only` list names a part of (every name when
+// the list is empty).
+fn named(name: String, only: String) -> bool throws {
+	if only.is_empty() { return true }
+	for part in only.split(",") {
+		if name.contains(part) { return true }
+	}
+	return false
+}
+
+// `--digests`: each `compile` row run once, natively, its output's digest
+// compared with the recorded one, on whichever basis the row is kept to.
+fn check_digests(baseline: String, repo: String, work: String, nikaia: String, only: String) throws {
+	let text = fs::read_to_string(baseline, fs::Root::Dir("."))
+	let mut red: Vec[String] = []
+	for line in text.split("\n") {
+		let all: Vec[String] = line.split_whitespace().collect()
+		let prefixed = all.len() >= 3 && all[0] == "on"
+		let words = on_basis(all, if prefixed { all[1].clone() } else { "" })
+		if words.len() < 7 || words[0] != "row" || words[2] != "compile" { continue }
+		let name = words[1].clone()
+		if !named(name, only) { continue }
+		let command = fill(rest(words, 6), repo, work, nikaia)
+		if command.contains("$PERFGATE_CALLGRIND") { continue }
+		let out = f"{work}/out/{name}"
+		let r = sh(f"cd {repo} && export NIKAIA_FRESH_WALKS=1 && {command} > {out}.stdout 2> {out}.log")
+		if r.code != 0 {
+			let tail = sh(f"tail -20 {out}.log").stdout
+			error(f"the run of {name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
+		}
+		let digest = sh(f"sha256sum < {out}.stdout | cut -c1-16").stdout.trim().clone()
+		let recorded = words[5]
+		if digest == recorded {
+			println(f"DIGEST {name} {digest}")
+		} else {
+			println(f"DIGEST {name} output {digest}, recorded {recorded}")
+			red.push(name)
+		}
+	}
+	if red.len() == 0 {
+		println("Perf: digests green")
+		return
+	}
+	println(f"Perf: red {red.join(" ")}")
+	process::exit(1)
+}
+
 fn main() throws {
 	let repo = root()
 	let mut baseline: String = "benches/perf.baseline"
 	let mut at: String = "target/perfgate"
 	let mut only: String = ""
 	let mut bless = false
+	let mut digests = false
 	let mut args: Vec[String] = []
 	for a in cli::args() {
 		args.push(a)
@@ -367,6 +425,8 @@ fn main() throws {
 		let a = args[i].clone()
 		if a == "--bless" {
 			bless = true
+		} else if a == "--digests" {
+			digests = true
 		} else if (a == "--baseline" || a == "--work" || a == "--only") && i + 1 < args.len() {
 			let v = args[i + 1].clone()
 			if a == "--baseline" {
@@ -394,6 +454,12 @@ fn main() throws {
 	let nikaia = f"{repo}/target/release/nikaia"
 	process::run("mkdir", ["-p", f"./{at}/out", f"./{at}/bin"])
 	let work = process::run("realpath", [f"./{at}"]).stdout.trim().clone()
+	if digests {
+		// The compiler that runs the gate: the driver's, built from the batch.
+		let running = env::current_exe()?.display() ?? nikaia
+		check_digests(baseline, repo, work, running, only)
+		return
+	}
 	// The way to count: the hardware counter where it counts, callgrind
 	// otherwise; the basis is that way on this machine.
 	let method = env::var("PERFGATE_METHOD") ?? ""
@@ -450,6 +516,12 @@ fn main() throws {
 			error(f"a line of {baseline} that is no build, nikaia, row or count: {line}", "")
 		}
 	}
+	// Which compiler the rows count (#4578): the build lines above built it
+	// from this tree, so its commit and whether the tree differs from it.
+	let head = sh(f"git -C {repo} rev-parse --short HEAD").stdout.trim().clone()
+	let dirty = sh(f"git -C {repo} status --porcelain --untracked-files=no").stdout.trim() != ""
+	let mark = if dirty { " with uncommitted changes" } else { "" }
+	eprintln(f"Perf: compiler {nikaia} built from {head}{mark}")
 	let mut counted: Vec[Counted] = []
 	let mut red: Vec[String] = []
 	let mut stale: Vec[String] = []
