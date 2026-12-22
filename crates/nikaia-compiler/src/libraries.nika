@@ -7,7 +7,8 @@
 // the machine's `pkg-config` and nothing else (`NK1224`), and only `-l`, `-L`,
 // `-pthread`, and on macOS `-framework` and `-F`, reach the linker from what it
 // says (`NK1225`). A program links them statically where every archive is
-// there, else dynamically with a warning (`NK1266`, ADR-static-link-v1 D2).
+// there and holds what the library needs, else dynamically with a warning
+// (`NK1266`, ADR-static-link-v1 D2).
 // There is no build script: nothing of a package runs.
 //
 // Finding the `extern` blocks is the host's (`ProjectDriveHost::extern_libraries`):
@@ -94,14 +95,24 @@ pub fn libraries_link_flags(
 }
 
 /// **How a program's libraries link statically** (ADR-static-link-v1 D2):
-/// the flags `pkg-config --static --libs` names, each archive found (its
-/// path, length and time, by which a build sees that one was replaced), and a
+/// the flags `pkg-config --static --libs` names, each archive found, and a
 /// warning for each library that cannot be linked so. One warning makes the
 /// whole program dynamic: a process holds one C runtime.
 pub struct LibrariesStatic {
 	pub flags: Vec[String],
-	pub archives: Vec[String],
+	pub archives: Vec[LibrariesArchive],
 	pub warnings: Vec[String],
+}
+
+/// **An archive a static link reads**: its path, length and time (`stamp`),
+/// by which a build sees that one was replaced, and the library it was found
+/// for: `[library.<name>]` of `package`, which `pkg-config` knows as
+/// `found_by`.
+pub struct LibrariesArchive {
+	pub stamp: String,
+	pub package: String,
+	pub name: String,
+	pub found_by: String,
 }
 
 /// **The archive of every library, looked for** (ADR-static-link-v1 D2):
@@ -116,7 +127,7 @@ pub fn libraries_static_flags(
 	dirs: ref Vec[String],
 ) -> LibrariesStatic {
 	let mut flags: Vec[String] = []
-	let mut archives: Vec[String] = []
+	let mut archives: Vec[LibrariesArchive] = []
 	let mut warnings: Vec[String] = []
 	for (name, found_by) in entries {
 		let told = libraries_static_taken(found_by)
@@ -138,8 +149,13 @@ pub fn libraries_static_flags(
 					}
 				},
 				found => {
-					if !archives.contains(found) {
-						archives.push(found.clone())
+					if !archives.iter().any(fn(a) { a.stamp == found }) {
+						archives.push(LibrariesArchive {
+							stamp: found.clone(),
+							package: package.clone(),
+							name: name.clone(),
+							found_by: found_by.clone(),
+						})
 					}
 				},
 			}
@@ -192,6 +208,82 @@ fn libraries_archive(file: String, dirs: Vec[String]) -> String? {
 		}
 	}
 	return null
+}
+
+/// **The symbol a static link did not find for one of the libraries**
+/// (ADR-static-link-v1 D2), read from what the linker `said`: the first one
+/// undefined where an archive of `stamps` uses it, with that archive's file
+/// name. Null where the link failed on anything else; a symbol only the
+/// program itself uses is no dependency of a library.
+///
+/// `ld.lld` and `mold` name the symbol first and each place that uses it on
+/// the lines under it; GNU `ld` names the archive's member first, once for
+/// all the symbols a function of it uses.
+pub fn libraries_undefined_in(said: String, stamps: ref Vec[String]) -> (String, String)? {
+	let mut symbol: String = ""
+	let mut within: String = ""
+	for line in said.lines() {
+		let named = libraries_archive_in(line)
+		if line.contains("undefined symbol: ") {
+			let (_, wanted) = line.split_once("undefined symbol: ") ?? continue
+			symbol = wanted.trim().clone()
+			continue
+		}
+		if line.trim().starts_with(">>>") {
+			if !symbol.is_empty() && libraries_stamped(named, stamps) {
+				return (symbol, named)
+			}
+			continue
+		}
+		if line.contains(": in function ") || !named.is_empty() {
+			within = named
+		}
+		let (_, wanted) = line.split_once("undefined reference to ") ?? continue
+		if libraries_stamped(within, stamps) {
+			return (wanted.trim().replace("`", "").replace("'", ""), within)
+		}
+	}
+	return null
+}
+
+/// The file name of the archive a line of the linker's names, as
+/// `… in archive DIR/libx.a` or `DIR/libx.a(member.o)…`; empty where none.
+fn libraries_archive_in(line: String) -> String {
+	let (_, whole) = line.split_once(" in archive ") ?? ("", "")
+	let (member, _) = line.split_once(".a(") ?? ("", "")
+	let path = if !whole.is_empty() {
+		whole.trim().clone()
+	} else if !member.is_empty() {
+		f"{member}.a"
+	} else {
+		return ""
+	}
+	return path.split("/").last()?.clone() ?? ""
+}
+
+/// Whether one of `stamps` (`LibrariesArchive::stamp`) is of an archive
+/// whose file name is `file`.
+fn libraries_stamped(file: String, stamps: ref Vec[String]) -> bool {
+	return !file.is_empty() && stamps.iter().any(fn(stamp) {
+		(stamp.split("/").last() ?? "").starts_with(f"{file} ")
+	})
+}
+
+/// **`NK1266` for a static link that failed** (ADR-static-link-v1 D2): the
+/// archive `file` of one of `archives` uses `symbol`, which its `.pc` file
+/// names no library for, and the program was linked dynamically instead.
+pub fn libraries_linked_again(
+	archives: ref Vec[LibrariesArchive],
+	file: String,
+	symbol: String,
+) -> String {
+	for archive in archives {
+		if libraries_stamped(file, [archive.stamp.clone()]) {
+			let pc = f"{archive.found_by}.pc"
+			return f"warning[NK1266]: package `{archive.package}` links `{archive.name}` dynamically: `{file}` needs `{symbol}`, and `{pc}` names no library that has it, so the program uses the system's shared C library.\n  = help: Name the missing library in `{pc}` (`Requires.private` or `Libs.private`) to link it statically, or write `link = \"dynamic\"` in the `[build]` table of the manifest to choose the shared link and silence this.\n"
+		}
+	}
+	return ""
 }
 
 /// **The linker's own directories** for a `*-linux-gnu` `triple`

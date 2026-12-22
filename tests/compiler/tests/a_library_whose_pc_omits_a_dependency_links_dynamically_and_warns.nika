@@ -1,6 +1,4 @@
-// Known defect: A static link that fails on a private dependency missing from the `.pc` falls back to dynamic with NK1266 (#4597)
-//
-// ADR-static-link-v1 D2: every archive the library names is there, but its
+// ADR-static-link-v1 D2 (#4597): every archive the library names is there, but its
 // archive calls `zlib`, which its `.pc` does not say. The static link fails on
 // that symbol, the program is linked again dynamically, and every build warns
 // (`NK1266`) with the library, the symbol and the `.pc`. `[build] link =

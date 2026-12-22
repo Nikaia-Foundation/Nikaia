@@ -6081,6 +6081,20 @@ impl project_drive::ProjectDriveWrapperHost for WrapperHost {
         Ok(status.code().unwrap_or(1))
     }
 
+    /// `rustc` with `args`, its standard error handed back and not passed on.
+    fn run_held(&self, args: &[String]) -> HostResult<(i32, String)> {
+        let rustc = self.invocation.borrow().rustc.clone();
+        let ran = self.held(
+            std::process::Command::new(&rustc)
+                .args(args.iter().map(|arg| arg.as_str()))
+                .stdout(std::process::Stdio::inherit())
+                .output()
+                .with_context(|| format!("running {}", rustc.to_string_lossy())),
+        )?;
+        let said = String::from_utf8_lossy(&ran.stderr).to_text();
+        Ok((ran.status.code().unwrap_or(1), said))
+    }
+
     fn eprint(&self, text: &str) {
         use std::io::Write;
         let _ = std::io::stderr().write_all(text.as_bytes());
