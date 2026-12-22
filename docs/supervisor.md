@@ -984,6 +984,10 @@ own driver run:
   whose blockers are closed to `ready`, closes duplicates and issues whose
   work is done, prepares or takes the decisions that hold issues back
   (*Language decisions*), and does small items that are done quickly.
+* **Quick lane, `docs/briefs/quick/`** (owner, 2026-12-21): the issues
+  labelled `quick`: `ready` issues that no other lane holds, that wait long,
+  need no decision and have a short *To build*. Its session picks them from
+  the free `ready` issues, oldest first, and sets the label.
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.
