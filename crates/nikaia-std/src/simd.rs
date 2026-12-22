@@ -30,7 +30,9 @@ pub const WIDTH: usize = if cfg!(all(target_arch = "x86_64", target_feature = "a
 /// **A lane's type**: `u8`, `i8`, `u16`, `i16`, `u32`, `i32`, `u64`, `i64`,
 /// `f32`, `f64`. The bit operations work on the lane's bits, which is what a
 /// mask of float lanes needs.
-pub trait Lane: Copy + Default + PartialEq + PartialOrd + std::fmt::Debug + 'static {
+pub trait Lane:
+    Copy + Default + PartialEq + PartialOrd + std::fmt::Debug + register_hint::Word + 'static
+{
     /// Every bit set: a mask lane that holds.
     const ONES: Self;
     /// The bytes one lane takes.
@@ -306,6 +308,15 @@ pub type LanesMask<T> = <T as Lane>::LanesMask;
 /// **`simd::Fixed[T, N]`**: `N` lanes of `T` on every target (D2).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Fixed<T: Lane, const N: usize>([T; N]);
+
+/// **Its lanes are computed by here** (ADR-hint-here-v1 D2), in one vector
+/// register; wider than the target's, it does not compile.
+impl<T: Lane, const N: usize> crate::hint::OneRegister for Fixed<T, N> {
+    #[inline(always)]
+    fn here(self) {
+        register_hint::vector(self.0);
+    }
+}
 
 /// **`simd::Mask[T, N]`**: one answer a lane, read as positions (D5). A lane
 /// that holds is all ones, one that does not all zeros, as the compare

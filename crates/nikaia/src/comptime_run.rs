@@ -1143,10 +1143,7 @@ impl ComptimeBundleHost for BundleHost {
     }
 
     fn cpu_level(&self) -> String {
-        CPU_LEVEL
-            .lock()
-            .map(|held| held.clone())
-            .unwrap_or_default()
+        cpu_level()
     }
 
     fn cpu_arch(&self) -> String {
@@ -1210,8 +1207,16 @@ static CPU_LEVEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new()
 /// this machine's.
 static CPU_ARCH: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
+/// The level `CPU_LEVEL` names, empty for the baseline.
+pub(crate) fn cpu_level() -> String {
+    CPU_LEVEL
+        .lock()
+        .map(|held| held.clone())
+        .unwrap_or_default()
+}
+
 /// The architecture `CPU_ARCH` names, this machine's where it is empty.
-fn cpu_arch() -> String {
+pub(crate) fn cpu_arch() -> String {
     CPU_ARCH
         .lock()
         .ok()

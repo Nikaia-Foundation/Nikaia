@@ -43,6 +43,8 @@ pub trait CheckHost {
     fn free_calls(&self, body: &Block) -> collections::BTreeSet<String>;
     fn evaluate(&self, value: &Expr, held: &collections::BTreeMap<String, BuildValue>) -> CheckBuilt;
     fn compute_comptime(&self, value: &Expr, found: &Ty, bound: &str, known: &collections::BTreeMap<String, BuildValue>, typed: &collections::BTreeMap<String, Ty>, steps: Option<u64>, bytes: Option<u64>) -> CheckComputed;
+    fn cpu_level(&self) -> String;
+    fn cpu_arch(&self) -> String;
     fn somewhere(&self) -> bool;
     fn decoded(&self, literal: &str) -> Option<String>;
     fn composed(&self, text: &str) -> String;

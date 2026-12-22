@@ -260,6 +260,14 @@ impl CheckHost for Host<'_> {
         }
     }
 
+    fn cpu_level(&self) -> String {
+        crate::comptime_run::cpu_level()
+    }
+
+    fn cpu_arch(&self) -> String {
+        crate::comptime_run::cpu_arch()
+    }
+
     fn somewhere(&self) -> bool {
         self.reads.build_time_dir().somewhere()
     }

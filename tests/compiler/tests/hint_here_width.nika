@@ -1,0 +1,49 @@
+// The width `hint::here` takes is the build's (ADR-hint-here-v1 D3): 32 lanes
+// of one byte are refused with `NK1420` at `x86-64`, whose vector register
+// holds 16, and run at `x86-64-v3`, whose holds 32. A level the host's CPU
+// lacks (its mark missing from `/proc/cpuinfo`), or another architecture,
+// prints the expected line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"wide\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"use std::hint\nuse std::simd\n\nfn main() throws {\n    let wide: simd::Fixed[u8, 32] = simd::splat(7)\n    hint::here(wide)\n    println(f\"lane {wide.lane(31)}\")\n}\n",
+	)
+	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+	let cpu = fs::read_to_string("/proc/cpuinfo", fs::Root::Anywhere) catch { "" }
+	for (level, mark, line) in [
+		("x86-64", "fpu", "NK1420, a register of 16 bytes"),
+		("x86-64-v3", "avx2", "lane 7"),
+	] {
+		if arch != "x86_64" || !cpu.contains(f" {mark}") {
+			println(f"{level}: {line}")
+			continue
+		}
+		let out = process::run(
+			nikaia,
+			["run", f"--cpu={level}"]; dir: tmp.path().to_text(),
+			env: [("RUST_BACKTRACE", "0")],
+		)
+		if out.code == 0 {
+			print(f"{level}: {out.stdout}")
+		} else if out.stderr.contains("NK1420") && out.stderr.contains("holds 16 bytes") {
+			println(f"{level}: NK1420, a register of 16 bytes")
+		} else {
+			println(f"{level}: exit {out.code}: {out.stderr}")
+		}
+	}
+}

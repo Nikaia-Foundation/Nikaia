@@ -1157,6 +1157,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         check_core_splat_narrowed(state, world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &found);
         check_core_splat_asked(state, world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
     }
+    if key == "hint::here" && !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) && found.len() == 1 { check_simd_one_register(state, &host.cpu_level(), &host.cpu_arch(), unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span); }
     if lanes && name == "simd::load" && args.len() == 2 {
         let read = check_simd_bytes(&made);
         if read != 0 {

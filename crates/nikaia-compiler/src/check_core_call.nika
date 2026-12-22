@@ -2082,6 +2082,11 @@ fn check_core_call_named_call[H: CheckHost](
 		check_core_splat_narrowed(state, world, lane, args[0], found)
 		check_core_splat_asked(state, world, lane, args[0], span)
 	}
+	// **`hint::here(value)` takes what one register holds** (ADR-hint-here-v1
+	// D3).
+	if key == "hint::here" && !world.own.functions.contains_key(key) && found.len() == 1 {
+		check_simd_one_register(state, host.cpu_level(), host.cpu_arch(), found[0], span)
+	}
 	// **A load is read as the cut it reads** (ADR-377 D3): a candidate for a
 	// proof, as a word read is (ADR-320 D12).
 	if lanes && name == "simd::load" && args.len() == 2 {
