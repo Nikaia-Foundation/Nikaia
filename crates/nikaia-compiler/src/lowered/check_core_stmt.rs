@@ -1259,14 +1259,14 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         }
         if element_view == 0 && state.lend_choice_beside_null(world, value, &want) { element_view = 3; }
     }
-    let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && state.a_text_bytes_view(world, value);
+    let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && (state.a_text_bytes_view(world, value) || ty.is_none() && state.a_text_bytes_choice(world, value));
     let lent_cut = !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value);
     let mut moved_out = false;
     let mut handing_refused = false;
     let viewed_struct_field = mutable && ty.is_none() && check_core_stmt_a_mut_view_of_a_struct_field(&state, world, names, shape, value, &found);
     let over_a_walked_tuple = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_part_of_a_tuple_a_walk_lends(world, value) && state.takes_away(world, &found);
     let over_a_lent_part = over_part == 0 && !bytes_view && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && !is_a_choice(value) && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new(a_string_type())) && state.takes_away(world, &found) && (state.a_place_of_a_lent_parameter(world, value) || state.a_place_of_a_lent_let(world, value));
-    let lent_choice = over_part == 0 && !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new(a_string_type())) && state.lent_choice_of_places(world, value, &found);
+    let lent_choice = over_part == 0 && !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && found != a_string_type() && found != Ty::Nullable(nikaia_std::block::Boxed::new(a_string_type())) && state.lent_choice_of_places(world, value, &found);
     if lent_choice { check_core_stmt_lent_names(state, world, names); }
     if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part { check_core_stmt_lent_let(state, world, names, span); } else if lent_choice { } else if over_part == 1 && state.takes_away(world, &found) { } else if over_part == 2 && state.takes_away(world, &found) {
         let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));

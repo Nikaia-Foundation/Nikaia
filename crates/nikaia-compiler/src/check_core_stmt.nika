@@ -1963,7 +1963,8 @@ fn check_core_stmt_let[H: CheckHost](
 	let bytes_view = !mutable
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& state.a_text_bytes_view(world, value)
+		&& (state.a_text_bytes_view(world, value)
+				|| (ty == null && state.a_text_bytes_choice(world, value)))
 	// **A name bound to a cut of a lent `Bytes`, only read, is a view of
 	// the run** (ADR-views-v5 D23, D35, #4144), as the cut passed directly
 	// is: nothing is handed over, so nothing is copied. Kept, it is a view
@@ -2017,6 +2018,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// lent where it stands, and nothing is handed over.
 	let lent_choice = over_part == 0
 		&& !mutable
+		&& !bytes_view
 		&& ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
