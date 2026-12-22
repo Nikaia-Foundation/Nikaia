@@ -1014,10 +1014,8 @@ fn loop_grown(
 				},
 				else => return ("", 0),
 			}
-			let list = match receiver {
-				Expr::Variable(s, _) => words.resolve(s).clone(),
-				else => return ("", 0),
-			}
+			// `list`, or a list `self` holds: `self.cols`.
+			let list = path_of(receiver, words) ?? return ("", 0)
 			// What is pushed is read first: one that changes the list
 			// itself leaves its length unknown.
 			let none: collections::BTreeSet[String] = collections::BTreeSet()

@@ -1933,11 +1933,20 @@ fn prover_kept_lengths(
 						|| elements_stay(body, path, words) {
 						continue
 					}
-					if !length_stays(body, path, words) {
+					// **One the body may change is followed** as a `mut` list
+					// parameter's is (#3010): `self.cols.push(c)` makes it one
+					// more, `self.cols.clear()` 0, and anything else that may
+					// change it leaves it unknown (`prover_follow_lengths`).
+					// Not where a lambda or a task may change it.
+					let moves = !length_stays(body, path, words)
+					if moves && pinned_in(body, words).contains("self") {
 						continue
 					}
 					scope.has_length(walk.arena, path, null)
 					let length = length_of(path)
+					if moves {
+						scope.mutables.insert(length.clone())
+					}
 					let at_entry = walk.arena.var(length)
 					scope.entry.insert(length, at_entry)
 				}
@@ -4940,7 +4949,7 @@ fn prover_if(
 		written_of,
 		condition,
 	)
-	prover_condition_lengths(walk, cond, scope, words)
+	prover_condition_lengths(walk, cond, scope, program, words)
 	// **A call in the condition is a whole number of its own** (ADR-prover-stated-facts-v1
 	// D3), as in a `let`'s value: `if kind(t) == 0` reads `kind`'s summary
 	// as `let k = kind(t)` then `if k == 0` does (ADR-359 D14).
@@ -5677,7 +5686,7 @@ fn prover_match(
 		written_of,
 		condition,
 	)
-	prover_condition_lengths(walk, value, scope, words)
+	prover_condition_lengths(walk, value, scope, program, words)
 	let cond_leaves = leaves_expr(
 		value,
 		fn(e) { prover_throws(e, at, program, words, own, library, unaliased) },
@@ -13476,6 +13485,52 @@ fn prover_path_changed(
 	return false
 }
 
+/// **Whether `stmt` may change the length of the list at the path `list`**
+/// (`self.cols`): as `prover_path_changed`, asked of the length, so a write
+/// to an item and a method that keeps the length change nothing.
+fn prover_list_path_changed(
+	stmt: ref Stmt,
+	list: String,
+	state: ref ProverState,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let seek = Seek::LengthChanged(list.clone())
+	if statement_says(stmt, seek, words) {
+		return true
+	}
+	for expr in check_visit_stmt(stmt) {
+		let lent = match expr {
+			Expr::MethodCall { receiver, args, .. } => {
+				let on = path_of(receiver, words) ?? ""
+				if on == list || !path_within(list, on) {
+					false
+				} else {
+					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
+					prover_lends_receiver(program, words, callee) && !any_holds_path(
+						args,
+						list,
+						words,
+					)
+				}
+			},
+			else => false,
+		}
+		if !lent
+			&& prover_changes_here(expr, seek, list, state.mut_params, state.code_params, words) {
+			return true
+		}
+	}
+	for block in check_visit_stmt_blocks(stmt) {
+		for inner in block.stmts {
+			if prover_list_path_changed(inner.node, list, state, program, words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 /// Whether the method `T::m` of the program's own `impl` takes its receiver
 /// without `mut`: then a call of it changes nothing of the receiver.
 fn prover_lends_receiver(
@@ -15719,7 +15774,7 @@ fn prover_follow_mutables(
 		let rules = walk.rule_loops.get(span.start as i64)?.clone() ?? []
 		prover_rules_given(walk, scope, rules)
 	}
-	prover_follow_lengths(walk, stmt, span, scope, words)
+	prover_follow_lengths(walk, stmt, span, scope, program, words)
 	prover_follow_elements(walk, stmt, scope, program, words)
 	match stmt {
 		Stmt::Let { names, mutable, ty, value, .. } => {
@@ -16051,6 +16106,7 @@ fn prover_follow_lengths(
 	stmt: ref Stmt,
 	span: Span,
 	mut scope: ProverScope,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) {
 	match stmt {
@@ -16071,7 +16127,12 @@ fn prover_follow_lengths(
 		if prover_list_given(walk, stmt, list, scope, words) {
 			continue
 		}
-		if !changes_length_in_statement(stmt, list, walk.state.readers, words) {
+		let changes = if list.contains(".") {
+			prover_list_path_changed(stmt, list, walk.state, program, words)
+		} else {
+			changes_length_in_statement(stmt, list, walk.state.readers, words)
+		}
+		if !changes {
 			continue
 		}
 		if !prover_length_set(walk, stmt, list, span, scope, words) {
@@ -16099,12 +16160,12 @@ fn prover_list_given(
 				return false
 			}
 			match target {
-				Expr::Variable(name, _) => {
-					if words.resolve(name) != list {
-						return false
-					}
-				},
+				Expr::Variable(_, _) => {},
+				Expr::Field { .. } => {},
 				else => return false,
+			}
+			if (path_of(target, words) ?? "") != list {
+				return false
 			}
 			value
 		},
@@ -16133,6 +16194,7 @@ fn prover_condition_lengths(
 	mut walk: ProverWalk,
 	cond: ref Expr,
 	mut scope: ProverScope,
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) sync {
 	let mut lists: Vec[String] = []
@@ -16142,7 +16204,13 @@ fn prover_condition_lengths(
 		}
 	}
 	for list in lists {
-		if changes_length_in_expr(cond, list, walk.state.readers, words) {
+		// A method that only lends `self` changes no list of it.
+		let changes = if list.contains(".") {
+			prover_list_path_changed(Stmt::Expr(cond.clone()), list, walk.state, program, words)
+		} else {
+			changes_length_in_expr(cond, list, walk.state.readers, words)
+		}
+		if changes {
 			let length = length_of(list)
 			scope.rebind(walk.arena, length)
 			scope.has_length(walk.arena, list, null)
@@ -16177,11 +16245,7 @@ fn prover_length_set(
 	}
 	return match expr {
 		Expr::MethodCall { receiver, method, args, .. } => {
-			let on = match receiver {
-				Expr::Variable(name, _) => words.resolve(name) == list,
-				else => false,
-			}
-			if !on {
+			if (path_of(receiver, words) ?? "") != list {
 				return false
 			}
 			let m = words.resolve(method).clone()
@@ -16439,7 +16503,25 @@ fn prover_length_follows(
 		return true
 	}
 	let list = (n.strip_suffix(".len()") ?? "").clone()
+	// A field's list given a new value has the new one's length.
+	if list.contains(".") && prover_path_assigned(body, list, words) {
+		return false
+	}
 	return !changes_length_in_expr(cond, list, readers, words) && !rebinds(body, list, words)
+}
+
+/// Whether `body` writes `path`, or what holds it, as a whole, at any depth.
+fn prover_path_assigned(
+	body: ref Block,
+	path: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	for name in assigned_in(body, words) {
+		if path_within(path, name) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **A followed list a loop changes only through an index** (#782) keeps
@@ -17247,7 +17329,7 @@ fn prover_loop_rules(
 		let under = f"{b}."
 		let mut paths: Vec[String] = []
 		for n in scope.mutables {
-			if n.starts_with(under) && !n.ends_with(".len()") && !n.contains("#") {
+			if n.starts_with(under) && !n.contains("#") {
 				paths.push(n.clone())
 			}
 		}
@@ -17262,7 +17344,12 @@ fn prover_loop_rules(
 		if cond != null {
 			let head = Stmt::Expr((cond ?? return kept).clone())
 			for p in paths {
-				keeps = keeps && !prover_path_changed(head, p, walk.state, program, words)
+				let list = p.strip_suffix(".len()")
+				keeps = keeps && !(if list != null {
+					prover_list_path_changed(head, list?.clone() ?? "", walk.state, program, words)
+				} else {
+					prover_path_changed(head, p, walk.state, program, words)
+				})
 			}
 		}
 		if !keeps {
@@ -17273,9 +17360,12 @@ fn prover_loop_rules(
 			let term = claim_term(
 				claim,
 				words,
-				fn(name) { fields.contains(name) && scope.ints.contains(f"{b}.{name}") },
 				fn(name) {
-					if fields.contains(name) {
+					fields.contains(name.strip_suffix(".len()") ?? name)
+						&& scope.ints.contains(f"{b}.{name}")
+				},
+				fn(name) {
+					if fields.contains(name.strip_suffix(".len()") ?? name) {
 						return null
 					}
 					return prover_pinned(walk.state.pinned, scope, name)
@@ -17286,6 +17376,10 @@ fn prover_loop_rules(
 			for f in fields {
 				if scope.ints.contains(f"{b}.{f}") {
 					renames.insert(f.clone(), walk.arena.var(f"{b}.{f}"))
+				}
+				let length = length_of(f"{b}.{f}")
+				if scope.ints.contains(length) {
+					renames.insert(length_of(f), walk.arena.var(length))
 				}
 			}
 			let over = walk.arena.substitute(term, renames)
@@ -17364,8 +17458,14 @@ fn prover_keeps_rule(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
-	for p in paths {
-		let seek = Seek::ElementsChanged(p.clone())
+	for written in paths {
+		let counted = written.ends_with(".len()")
+		let p = written.strip_suffix(".len()") ?? written
+		let seek = if counted {
+			Seek::LengthChanged(p.clone())
+		} else {
+			Seek::ElementsChanged(p.clone())
+		}
 		if statement_says(stmt, seek, words) {
 			return false
 		}
@@ -17377,7 +17477,8 @@ fn prover_keeps_rule(
 					if on == b && callee.starts_with(f"{owner}::") {
 						!any_holds_path(args, p, words)
 					} else if on == p {
-						!any_holds_path(args, p, words)
+						// A method on the list itself is judged below.
+						!counted && !any_holds_path(args, p, words)
 					} else if !path_within(p, on) {
 						false
 					} else {

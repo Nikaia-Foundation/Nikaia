@@ -1,8 +1,8 @@
 /// A method that changes `self` and `throws`, with `self`'s rule broken at a
 /// call that may fail (ADR-369 D2, #3425, #2518): the rule is claimed before
-/// `fail(n)` and at the method's end, not before `push`, which cannot fail.
-/// The build refuses both claims unproved (`NK1300`), naming the path it
-/// cannot read rather than `self`; under `unproved-claims = "warn"` the claim
+/// `fail(n)` and at the method's end, not before `insert`, which cannot fail.
+/// The build refuses both claims unproved (`NK1300`): the length is unknown
+/// past `pop` and past `insert`; under `unproved-claims = "warn"` the claim
 /// before `fail(n)` stops the run with the rule's message. `last` reads
 /// `self.slots[3]` proved from the rule. `rotate`, whose calls cannot fail,
 /// claims it only where it throws and ends.
@@ -32,7 +32,7 @@ fn said(text: String) -> String {
 }
 
 fn ring() -> String {
-	return "enum Bad {\n\tBig,\n}\n\nimpl Error for Bad {\n\tfn message(ref self) -> String {\n\t\treturn \"big\"\n\t}\n}\n\nfn fail(n: i64) -> i64 throws {\n\tif n > 10 {\n\t\tthrow Bad::Big\n\t}\n\treturn n\n}\n\nstruct Ring {\n\tslots: Vec[i64],\n\tassert(slots.len() == 4; message: \"four slots\"),\n}\n\nimpl Ring {\n\tfn swap_last(mut self, n: i64) throws {\n\t\tlet x = self.slots.pop() ?? 0\n\t\tlet y = fail(n)\n\t\tself.slots.push(x + y)\n\t}\n\n\tfn rotate(mut self) throws {\n\t\tlet x = self.slots.pop() ?? 0\n\t\tself.slots.insert(0, x)\n\t\tif x > 100 {\n\t\t\tthrow Bad::Big\n\t\t}\n\t}\n\n\tfn last(ref self) -> i64 {\n\t\treturn self.slots[3]\n\t}\n}\n\nfn main() throws {\n\tlet mut r = Ring { slots: [1, 2, 3, 4] }\n\tr.rotate()\n\tprintln(r.last())\n\tr.swap_last(50) catch { println(\"failed\") }\n\tprintln(r.last())\n}\n"
+	return "enum Bad {\n\tBig,\n}\n\nimpl Error for Bad {\n\tfn message(ref self) -> String {\n\t\treturn \"big\"\n\t}\n}\n\nfn fail(n: i64) -> i64 throws {\n\tif n > 10 {\n\t\tthrow Bad::Big\n\t}\n\treturn n\n}\n\nstruct Ring {\n\tslots: Vec[i64],\n\tassert(slots.len() == 4; message: \"four slots\"),\n}\n\nimpl Ring {\n\tfn swap_last(mut self, n: i64) throws {\n\t\tlet x = self.slots.pop() ?? 0\n\t\tlet y = fail(n)\n\t\tself.slots.insert(0, x + y)\n\t}\n\n\tfn rotate(mut self) throws {\n\t\tlet x = self.slots.pop() ?? 0\n\t\tself.slots.insert(0, x)\n\t\tif x > 100 {\n\t\t\tthrow Bad::Big\n\t\t}\n\t}\n\n\tfn last(ref self) -> i64 {\n\t\treturn self.slots[3]\n\t}\n}\n\nfn main() throws {\n\tlet mut r = Ring { slots: [1, 2, 3, 4] }\n\tr.rotate()\n\tprintln(r.last())\n\tr.swap_last(50) catch { println(\"failed\") }\n\tprintln(r.last())\n}\n"
 }
 
 fn main() throws {
