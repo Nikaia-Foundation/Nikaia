@@ -24,7 +24,10 @@
 // the source and the count grow alike the row stays green (`count over 2%`),
 // as where the source alone shrinks (`rate over 2%`); where the count grows
 // more than the source it is red, a ledger's `#` lines are no tokens,
-// and a compile row without a `reads` line is an error.
+// and a compile row without a `reads` line is an error. The stand-in valgrind
+// leaves an entry in the user cache and counts 1000 more where it is not given
+// an empty one, as a `check` that walks a filled cache does (#4593): every
+// row's count is that of an empty cache, however often the gate ran.
 use std::env
 use std::fs
 use std::process
@@ -100,7 +103,7 @@ fn main() throws {
 	fs::write(
 		f"{work}/valgrind",
 		fs::Root::Anywhere,
-		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nn=$(cat $(dirname \"$out\")/../counts/$row)\nprintf 'events: Ir\\nsummary: %s\\ntotals: %s\\n' \"$n\" \"$n\" > \"$file\"\nexec \"$@\"\n",
+		"#!/bin/sh\nout=\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in\n    --callgrind-out-file=*) out=${1#*=} ;;\n    --*) ;;\n    *) break ;;\n  esac\n  shift\ndone\nrow=$(basename \"$out\" .%p.callgrind)\nfile=$(echo \"$out\" | sed \"s/%p/$$/\")\nn=$(cat $(dirname \"$out\")/../counts/$row)\nif [ -z \"$NIKAIA_CACHE_DIR\" ] || [ -n \"$(ls -A \"$NIKAIA_CACHE_DIR\")\" ]; then n=$((n + 1000)); else touch \"$NIKAIA_CACHE_DIR/entry\"; fi\nprintf 'events: Ir\\nsummary: %s\\ntotals: %s\\n' \"$n\" \"$n\" > \"$file\"\nexec \"$@\"\n",
 	)
 	// The stand-in perf: `stat -x, -e instructions:u --append -o <file>`,
 	// appends the row's count (1 for a row without one) in perf's CSV and runs
