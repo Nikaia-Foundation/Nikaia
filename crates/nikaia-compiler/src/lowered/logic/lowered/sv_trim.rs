@@ -5,6 +5,7 @@ pub(crate) fn sv_trim_made(step: &SvStep) -> i64 {
     match step {
         SvStep::Delete(_) => 0,
         SvStep::Extend(_, _, _) => 2,
+        SvStep::Define(_, flat, _) => sv_define_count(flat),
         _ => 1,
     }
 }
@@ -50,6 +51,7 @@ pub(crate) fn sv_trim_scan(query: &SvQuery, log: &SvSteps) -> Option<SvTrimScan>
             SvStep::BigFarkas(ref lits, _, _, _) => lits.is_empty(),
             SvStep::XorClause(ref lits, _) => lits.is_empty(),
             SvStep::EufClause(ref lits) => lits.is_empty(),
+            SvStep::PolyLemma(ref lits, _) => lits.is_empty(),
             SvStep::Split(_, _) => {
                 atoms += 2;
                 false
@@ -225,6 +227,14 @@ pub(crate) fn sv_trim_mark(step: &SvStep, need: &mut Vec<bool>, atom_need: &mut 
         },
         SvStep::XorGather(_, _, ids) => { return sv_trim_mark_ids(ids, need, made); },
         SvStep::EufClause(lits) => { return sv_trim_mark_lits(lits, atom_need); },
+        SvStep::Substitute(_, _) => { return false; },
+        SvStep::Define(_, _, _) => { return false; },
+        SvStep::PolyClause(_) => { return false; },
+        SvStep::PolySum(_, _) => { return false; },
+        SvStep::PolyMul(_, _) => { return false; },
+        SvStep::PolyMod(_, _) => { return false; },
+        SvStep::PolyExtend(_, _) => { return false; },
+        SvStep::PolyLemma(_, _) => { return false; },
         _ => { },
     }
     true

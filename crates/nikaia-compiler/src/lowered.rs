@@ -23,6 +23,8 @@ use nikaia_std::text::TextPositions as _;
 #[allow(unused_imports)]
 use nikaia_std::prelude::Hasher;
 #[allow(unused_imports)]
+use nikaia_std::prelude::Ordering;
+#[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
@@ -3273,7 +3275,7 @@ pub mod bounds_proven {
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
-    pub use super::{site_holders};
+    pub use super::{site_holders, loop_exit_checks};
 }
 pub mod bounds_report {
     #[allow(unused_imports)]
@@ -3439,7 +3441,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckLambdaReturn, CheckFlow, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -3653,7 +3655,7 @@ pub mod emit_exprs {}
 pub mod emit_fold {}
 pub mod emit_function {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, EMIT_KANI_STUBS};
+    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, EMIT_KANI_STUBS, EMIT_KANI_UNWIND};
 }
 pub mod emit_function_body {}
 pub mod emit_grammar {}
@@ -3710,7 +3712,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, EmitSeedsHost, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_flowing, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_flowing, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]
@@ -3757,7 +3759,7 @@ pub mod fold {
 }
 pub mod fold_bound {
     #[allow(unused_imports)]
-    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbUses, fb_uses, fb_whole_changes_itself, fb_fold_counters, fb_index};
+    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbGiven, FbUses, fb_uses, fb_whole_changes_itself, FbProved, fb_fold_counters, fb_index};
 }
 pub mod foreign {
     #[allow(unused_imports)]
@@ -3789,7 +3791,7 @@ pub mod keep {
 }
 pub mod keeps {
     #[allow(unused_imports)]
-    pub use super::{KeepsBody, uses_in, KeepsHost, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_infer};
+    pub use super::{KeepsBody, uses_in, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_infer};
 }
 pub mod leaves {}
 pub mod ledger {
@@ -3959,7 +3961,7 @@ pub mod project_write {
 }
 pub mod proofs_answers {
     #[allow(unused_imports)]
-    pub use super::{PROOFS_FILE, PROOFS_LONG_DIR, PROOFS_LONG, PROOFS_ANSWERED, PROOFS_NORMALS, PROOFS_UNRECORDED, PROOFS_SOLVER, ProofsAsked, ProofsEntry, ProofsBook, ProofsShelf, proofs_book_empty, ProofsSoFar, ProofsKnown, ProofsWhere, proofs_where, ProofsThread, ProofsMark, ProofsNormal, proofs_thread, proofs_shown, proofs_written, proofs_written_with, proofs_ask, proofs_ask_walk, proofs_walked, proofs_keep_written, proofs_key, proofs_model_text, proofs_model_of, PROOFS_DUMP, ProofsSearch, PROOFS_CACHED_FORMAT, proofs_invariants_here, proofs_record_at, proofs_rules_here, proofs_asked_so_far, proofs_ask_again_from, proofs_recorded, proofs_keep_recorded, proofs_book_for_worker, proofs_book_found, proofs_book_merge, proofs_place_of, proofs_byte_of, proofs_book_read, proofs_book_read_held, proofs_book_render, proofs_book_write, proofs_book_as_recorded, proofs_book_covered, proofs_book_len};
+    pub use super::{PROOFS_FILE, PROOFS_LONG_DIR, PROOFS_LONG, PROOFS_ANSWERED, PROOFS_NORMALS, PROOFS_UNRECORDED, PROOFS_SOLVER, ProofsAsked, ProofsEntry, ProofsBook, ProofsShelf, proofs_book_empty, ProofsSoFar, ProofsKnown, ProofsWhere, proofs_where, ProofsThread, ProofsMark, ProofsNormal, proofs_thread, proofs_shown, proofs_written, proofs_written_with, proofs_ask, proofs_ask_walk, proofs_walked, proofs_keep_written, proofs_key, proofs_model_text, proofs_model_of, PROOFS_DUMP, ProofsSearch, PROOFS_CACHED_FORMAT, proofs_invariants_here, proofs_record_at, proofs_rules_here, proofs_asked_so_far, proofs_ask_again_from, proofs_recorded, proofs_keep_recorded, proofs_book_for_worker, proofs_book_found, proofs_book_merge, proofs_place_of, proofs_byte_of, proofs_book_read, proofs_book_hold, proofs_book_render, proofs_book_write, proofs_book_as_recorded, proofs_book_covered, proofs_book_len};
 }
 pub mod proofs_book {
     #[allow(unused_imports)]
@@ -4185,7 +4187,7 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
     }
     let (mut passed, mut failed) = (0usize, 0usize);
     for (name, run) in &wanted {
-        match std::panic::catch_unwind(*run) {
+        match nikaia_std::rt::caught(*run) {
             Ok(Ok(())) => {
                 passed += 1;
                 println!("test {name} ... ok");
@@ -4208,4 +4210,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "528a38f3d0bb6b6bd1c57ebedc0b9d692487bbd7e88ad90bdc927f4210fdc106";
+pub const LOWERED_DIGEST: &str = "eab3b03707a5881e21ce3fbefecd7b58675ce9f154a861f0fad3bcc9a9648aa0";

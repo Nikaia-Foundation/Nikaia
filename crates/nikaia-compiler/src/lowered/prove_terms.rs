@@ -519,9 +519,15 @@ pub(crate) fn text_constant(text: &str) -> Option<i64> {
     let mut number: i64 = 0;
     for b in text.as_bytes().iter() {
         let b = *b;
-        number = number * 256 + b as i64;
+        number = match match number.checked_mul(256).as_ref() {
+            Some(__nikaia_it) => __nikaia_it.checked_add(b as i64),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return None };
     }
-    Some(number * 8 + text.as_bytes().len() as i64)
+    match number.checked_mul(8).as_ref() {
+        Some(__nikaia_it) => __nikaia_it.checked_add(text.as_bytes().len() as i64),
+        None => None,
+    }
 }
 
 pub(crate) fn compared(op: &BinaryOp, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl FnMut(&str) -> bool, pinned: &mut impl FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {

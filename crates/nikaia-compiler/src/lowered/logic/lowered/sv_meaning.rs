@@ -71,11 +71,33 @@ pub fn sv_xor_holds(atoms: &[SvAtom], vars: &[u32], odd: bool, a: &[bigint::BigI
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn sv_poly_holds(atoms: &[SvAtom], p: &SvPoly, m: &bigint::BigInt, a: &[bigint::BigInt]) -> bool {
+    let mut sum = bigint::BigInt::of(0);
+    let mut i: i64 = 0;
+    while ((i) as usize) < p.monos.len() && ((i) as usize) < p.coefs.len() {
+        let mut one = true;
+        for v in (*unsafe { nikaia_std::proven::read(&p.monos, (i) as usize) }).iter() {
+            let v = *v;
+            let at = v as i64;
+            if at >= atoms.len() as i64 { return false; }
+            if !sv_atom_holds(unsafe { nikaia_std::proven::read(&atoms, (at) as usize) }, a) { one = false; }
+        }
+        if one { sum = sum.add_own(unsafe { nikaia_std::proven::read(&p.coefs, (i) as usize) }); }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    if m.sign() == 0 { return sum.sign() == 0; }
+    let r = match sum.rem(m) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    r.sign() == 0
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn sv_entry_holds(atoms: &[SvAtom], e: &SvEntry, a: &[bigint::BigInt]) -> bool {
     match e {
         SvEntry::Clause(lits) => sv_clause_holds(atoms, lits, a),
         SvEntry::Bound(b) => sv_bound_holds(b, a),
         SvEntry::Xor(vars, odd) => { let odd = *odd; sv_xor_holds(atoms, vars, odd, a) },
+        SvEntry::Poly(p, m) => sv_poly_holds(atoms, p, m, a),
         SvEntry::Gone => true,
     }
 }

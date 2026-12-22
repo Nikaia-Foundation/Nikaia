@@ -115,8 +115,8 @@ impl SvEgraph {
             self.implied.push(atom);
             return;
         }
-        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, ((*nikaia_std::proven::slot(&mut self.rep, (x) as usize))) as usize) }).push(e);
-        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, ((*nikaia_std::proven::slot(&mut self.rep, (y) as usize))) as usize) }).push(e);
+        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, (*nikaia_std::proven::read(&self.rep, (x) as usize)) as usize) }).push(e);
+        (*unsafe { nikaia_std::proven::slot(&mut self.eqs, (*nikaia_std::proven::read(&self.rep, (y) as usize)) as usize) }).push(e);
     }
     pub fn mark(&self) -> i64 { self.tr_kind.len() as i64 }
     pub fn assert_eq(&mut self, x: i64, y: i64, lit: i64) -> bool {

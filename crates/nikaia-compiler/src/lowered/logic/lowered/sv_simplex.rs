@@ -133,7 +133,9 @@ pub struct SvSimplex {
     pub reals: Vec<u32>,
     pub branching: bool,
     pub bland_after: i64,
+    pub bland_repeat: i64,
     pub pivot_limit: i64,
+    pub pivot_stop: i64,
     pub gcd_test: bool,
     pub cut_kind: String,
     pub cut_rounds: i64,
@@ -144,6 +146,8 @@ pub struct SvSimplex {
     pub cube: bool,
     pub(crate) cube_open: bool,
     pub(crate) cube_on: bool,
+    pub pausing: bool,
+    pub(crate) paused: Vec<SvBranch>,
     pub cube_tries: i64,
     pub cubes: i64,
     pub pivots: i64,
@@ -165,7 +169,7 @@ pub struct SvSimplex {
     pub returned: i64,
 }
 
-pub(crate) fn sv_simplex(names: Vec<String>) -> SvSimplex { SvSimplex { names, col_var: collections::BTreeMap::new(), var_col: vec![], var_form: vec![], slack_of: collections::BTreeMap::new(), rows: vec![], basic: vec![], row_of: vec![], values: vec![], lower: vec![], upper: vec![], undo: vec![], trail: vec![], levels: vec![], marks: vec![], implied: vec![], held: vec![], views: vec![], touched: vec![], row_dirty: vec![], seen_atoms: 0, touched_list: vec![], dirty_list: vec![], level_seen: vec![], level_rows: vec![], level_vars: vec![], row_log: vec![], var_log: vec![], redo: vec![], redo_in: vec![], var_atoms: vec![], col_rows: vec![], mark_round: 0, row_mark: vec![], prop_call: 0, exam_at: vec![], rb_at: vec![], rb_has: vec![], rb_val: vec![], atom_at: vec![], stamp: 0, bound_at: vec![], row_at: vec![], gcd_at: vec![], gcd_rows: vec![], gcd_row_in: vec![], gcd_vars: vec![], spare: vec![], gcd_var_in: vec![], col_count: vec![], found: collections::BTreeMap::new(), found_real: collections::BTreeMap::new(), reals: vec![], branching: true, bland_after: 64, pivot_limit: 100000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_depth: 0, cut_family: String::from("gomory"), hermite_period: 1, hermite_turns: 0, cube: false, cube_open: false, cube_on: false, cube_tries: 0, cubes: 0, pivots: 0, splits: 0, overflows: 0, cuts: 0, gcd_conflicts: 0, hermites: 0, hermite_conflicts: 0, lattice: vec![], lattice_splits: 0, big_on: false, big_fresh: false, big_rows: vec![], big_values: vec![], big_work: 0, big_budget: 50000000, resumed: 0, returned: 0 } }
+pub(crate) fn sv_simplex(names: Vec<String>) -> SvSimplex { SvSimplex { names, col_var: collections::BTreeMap::new(), var_col: vec![], var_form: vec![], slack_of: collections::BTreeMap::new(), rows: vec![], basic: vec![], row_of: vec![], values: vec![], lower: vec![], upper: vec![], undo: vec![], trail: vec![], levels: vec![], marks: vec![], implied: vec![], held: vec![], views: vec![], touched: vec![], row_dirty: vec![], seen_atoms: 0, touched_list: vec![], dirty_list: vec![], level_seen: vec![], level_rows: vec![], level_vars: vec![], row_log: vec![], var_log: vec![], redo: vec![], redo_in: vec![], var_atoms: vec![], col_rows: vec![], mark_round: 0, row_mark: vec![], prop_call: 0, exam_at: vec![], rb_at: vec![], rb_has: vec![], rb_val: vec![], atom_at: vec![], stamp: 0, bound_at: vec![], row_at: vec![], gcd_at: vec![], gcd_rows: vec![], gcd_row_in: vec![], gcd_vars: vec![], spare: vec![], gcd_var_in: vec![], col_count: vec![], found: collections::BTreeMap::new(), found_real: collections::BTreeMap::new(), reals: vec![], branching: true, bland_after: 64, bland_repeat: 0, pivot_limit: 100000, pivot_stop: 9223372036854775807i64, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_depth: 0, cut_family: String::from("gomory"), hermite_period: 1, hermite_turns: 0, cube: false, cube_open: false, cube_on: false, pausing: false, paused: vec![], cube_tries: 0, cubes: 0, pivots: 0, splits: 0, overflows: 0, cuts: 0, gcd_conflicts: 0, hermites: 0, hermite_conflicts: 0, lattice: vec![], lattice_splits: 0, big_on: false, big_fresh: false, big_rows: vec![], big_values: vec![], big_work: 0, big_budget: 50000000, resumed: 0, returned: 0 } }
 
 pub(crate) fn sv_sx_lemma(parts: &[SvPart], book: &mut SvBook) -> Option<SvClause> {
     let mult = match sv_sx_multipliers(parts) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -729,7 +733,7 @@ impl SvSimplex {
             let mut long: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             let mut m = if i > 0 { *unsafe { nikaia_std::proven::read(&left_end, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } } else { 0 };
             while m < *unsafe { nikaia_std::proven::read(&left_end, (i) as usize) } {
-                self.col_count[nikaia_std::index::at(left[nikaia_std::index::at(m)] as i64)] -= 1;
+                self.col_count[nikaia_std::index::at(*(&left[nikaia_std::index::at(m)]) as i64)] -= 1;
                 m += 1;
             }
             m = if i > 0 { *unsafe { nikaia_std::proven::read(&came_end, (nikaia_std::proven::sub::<i64>(i, 1)) as usize) } } else { 0 };
@@ -892,11 +896,13 @@ impl SvSimplex {
     }
     pub(crate) fn feasible_from(&mut self, start: i64, book: &mut SvBook) -> SvStaged {
         let mut count = start;
+        let mut moved: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut stalled = false;
         loop {
             let mut at = self.violated();
             if at.row < 0 { return SvStaged::Answer(SvChecked::Consistent); }
-            if count >= self.pivot_limit { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
-            let bland = count >= self.bland_after;
+            if count >= self.pivot_limit || self.pivots >= self.pivot_stop { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
+            let bland = stalled || count >= self.bland_after;
             let mut pivoted = self.pivot_row(&at, bland, book);
             match pivoted {
                 SvPivoted::Done => { },
@@ -932,12 +938,22 @@ impl SvSimplex {
                 SvPivoted::Left => { return SvStaged::Big(count, false); },
             }
             let b = at.var;
+            if !bland && self.bland_repeat > 0 {
+                let mut seen: i64 = 1;
+                for v in moved.iter() {
+                    let v = *v;
+                    if v == b { seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) }; }
+                }
+                stalled = seen >= self.bland_repeat;
+                moved.push_in(b, nikaia_std::block::place::Block);
+                moved.push_in(*(&self.basic[nikaia_std::index::at(at.row)]), nikaia_std::block::place::Block);
+            }
             let target = if at.below { (&self.lower[nikaia_std::index::at(b)]).value.clone() } else { (&self.upper[nikaia_std::index::at(b)]).value.clone() };
             let old = (*(&self.values[nikaia_std::index::at(b)])).clone();
             { let __nikaia_stored = target; unsafe { nikaia_std::proven::write(&mut self.values, (b) as usize, __nikaia_stored) }; }
             if !self.refresh(b, &old) { return SvStaged::Big(count, false); }
             count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
-            self.pivots += 1;
+            self.pivots = unsafe { nikaia_std::proven::add::<i64>(self.pivots, 1) };
         }
     }
     pub(crate) fn fractional(&self) -> i64 {
@@ -1448,7 +1464,7 @@ impl SvSimplex {
             let at = self.big_violated();
             if at.row < 0 { return SvStaged::Answer(SvChecked::Consistent); }
             if self.big_work > self.big_budget { return SvStaged::Answer(self.big_unknown()); }
-            if count >= self.pivot_limit { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
+            if count >= self.pivot_limit || self.pivots >= self.pivot_stop { return SvStaged::Answer(SvChecked::Unknown(LgUnknown::TooManyCases)); }
             let bland = count >= self.bland_after;
             let j = self.big_entering(at.row, at.below, bland);
             if j < 0 { return SvStaged::Answer(self.big_conflict(&at, book)); }
@@ -1457,7 +1473,7 @@ impl SvSimplex {
             let target = if at.below { (&self.lower[nikaia_std::index::at(b)]).value.clone() } else { (&self.upper[nikaia_std::index::at(b)]).value.clone() };
             self.big_move(b, sv_big_delta_of(&target));
             count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
-            self.pivots += 1;
+            self.pivots = unsafe { nikaia_std::proven::add::<i64>(self.pivots, 1) };
         }
     }
     pub(crate) fn resume(&mut self, counted: bool, count: i64, book: &mut SvBook) -> SvStaged {
@@ -1546,6 +1562,7 @@ impl SvSimplex {
 
 impl SvTh for SvSimplex {
     fn push_level(&mut self) {
+        self.unpause();
         self.levels.push(self.undo.len() as i64);
         self.marks.push(self.trail.len() as i64);
         self.level_seen.push(self.seen_atoms);
@@ -1562,6 +1579,7 @@ impl SvTh for SvSimplex {
     }
     fn level(&self) -> i64 { self.levels.len() as i64 }
     fn assert(&mut self, lit: u32, book: &mut SvBook) -> SvChecked {
+        self.unpause();
         self.trail.push(lit);
         self.hold(lit, 1);
         let a = match book.asserted(lit) { Some(__nikaia_value) => __nikaia_value, None => return SvChecked::Unknown(LgUnknown::OutsideTheTheory) };
@@ -1572,14 +1590,25 @@ impl SvTh for SvSimplex {
         self.bound(&b.row, &b.rel, SvSrc::Fact(id), book)
     }
     fn check(&mut self, r#final: bool, limit: &LgBudget, book: &mut SvBook) -> SvChecked {
-        if self.cut_depth == 0 { self.cube_open = true; }
-        let mut got = self.check_node(r#final, limit, book);
-        let mut frames: Vec<SvBranch> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut frames: Vec<SvBranch> = vec![];
+        let mut got = SvChecked::Consistent;
+        if self.cut_depth == 0 && !self.paused.is_empty() {
+            if !r#final { return SvChecked::Consistent; }
+            for b in self.paused.drain(..) { frames.push(b); }
+            got = self.check_node(true, limit, book);
+        } else {
+            if self.cut_depth == 0 { self.cube_open = true; }
+            got = self.check_node(r#final, limit, book);
+        }
         loop {
             let split = self.split_of(&got);
-            if split.is_some() { frames.push_in(SvBranch { split: match split { Some(__nikaia_value) => __nikaia_value, None => return got }, side: 0, level: self.level(), refuted: vec![] }, nikaia_std::block::place::Block); } else {
+            if split.is_some() { frames.push(SvBranch { split: match split { Some(__nikaia_value) => __nikaia_value, None => return got }, side: 0, level: self.level(), refuted: vec![] }); } else {
                 let at = unsafe { nikaia_std::proven::sub::<i64>(frames.len() as i64, 1) };
                 if at < 0 { return got; }
+                if self.pausing && self.cut_depth == 0 && sv_out_of_cases(&got) {
+                    self.paused = frames;
+                    return got;
+                }
                 self.backtrack(unsafe { nikaia_std::proven::read(&frames, (at) as usize) }.level);
                 let side = *(&unsafe { nikaia_std::proven::read(&frames, (at) as usize) }.split.lits[nikaia_std::index::at(unsafe { nikaia_std::proven::read(&frames, (at) as usize) }.side)]);
                 let mut refuted = false;
@@ -1616,6 +1645,7 @@ impl SvTh for SvSimplex {
     }
     fn propagate(&mut self, book: &SvBook) -> Vec<u32> {
         let mut out: Vec<u32> = vec![];
+        if !self.paused.is_empty() { return out; }
         let count = match u32::try_from(book.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return out };
         self.prop_call += 1;
         let call = self.prop_call;
@@ -1701,6 +1731,7 @@ impl SvTh for SvSimplex {
         out
     }
     fn explain(&mut self, lit: u32, book: &mut SvBook) -> Option<SvClause> {
+        if !self.paused.is_empty() { return None; }
         for i in self.implied.iter() {
             if i.lit != lit { continue; }
             let negation = sv_sx_not(lit);
@@ -1713,6 +1744,7 @@ impl SvTh for SvSimplex {
         None
     }
     fn backtrack(&mut self, level: i64) {
+        if !self.paused.is_empty() && level <= unsafe { nikaia_std::proven::read(&self.paused, (0) as usize) }.level { self.paused.clear(); }
         if level >= self.levels.len() as i64 { return; }
         let keep = *(&self.levels[nikaia_std::index::at(level)]);
         if *(&self.level_seen[nikaia_std::index::at(level)]) < self.seen_atoms { self.seen_atoms = *unsafe { nikaia_std::proven::read(&self.level_seen, (level) as usize) }; }
@@ -1768,6 +1800,7 @@ impl SvTh for SvSimplex {
     fn real_values(&self) -> collections::BTreeMap<String, SvRat> { self.found_real.copy_owned() }
     fn shared(&self) -> Vec<u32> { vec![] }
     fn pivots(&self) -> i64 { self.pivots }
+    fn stop_after(&mut self, n: i64) { self.pivot_stop = n; }
     fn overflows(&self) -> i64 { self.overflows }
     fn resumed(&self) -> i64 { self.resumed }
 }
@@ -2366,6 +2399,17 @@ impl SvSimplex {
         lits.sort();
         let id = book.learn(lits.copy_owned(), vec![(&at.refuted[0]).id, (&at.refuted[1]).id, at.split.id]);
         SvChecked::Conflict(SvClause { id, lits })
+    }
+}
+
+pub(crate) fn sv_out_of_cases(got: &SvChecked) -> bool { matches!(got, SvChecked::Unknown(LgUnknown::TooManyCases)) }
+
+impl SvSimplex {
+    pub(crate) fn unpause(&mut self) {
+        if !self.paused.is_empty() {
+            let base = unsafe { nikaia_std::proven::read(&self.paused, (0) as usize) }.level;
+            self.backtrack(base);
+        }
     }
 }
 

@@ -36,11 +36,10 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
     let mut graph = compiler::throws_graph(&ledger, library, resolved);
     let fatal = graph.fatal.copy_owned();
     let places = compiler::throws_places(&ledger, library, &mut stored.copy_owned(), &mut graph);
-    let empty = compiler::CheckFacts::empty();
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parsed) = __nikaia_item; 
-        let facts = if at < checked.len() as i64 { &(&checked[nikaia_std::index::at(at)]).facts } else { &empty };
-        let tasks = task_facts(facts);
+        let facts = if at < checked.len() as i64 { (&checked[nikaia_std::index::at(at)]).facts.clone() } else { compiler::CheckFacts::empty() };
+        let tasks = task_facts(&facts);
         compiler::unit_throws(&parsed.program, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
             match expr {
                 compiler::Expr::Async(task, _, _, _, _) => crashed(parsed, task, &tasks, &ledger, library),
@@ -54,8 +53,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6346| {
-        let (key, _) = __nikaia_tuple6346; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6340| {
+        let (key, _) = __nikaia_tuple6340; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -125,8 +124,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple10117| {
-                let (p, _) = __nikaia_tuple10117;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple10111| {
+                let (p, _) = __nikaia_tuple10111;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -210,11 +209,13 @@ pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 
 pub(crate) fn keep_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
     let package: Option<compiler::KeepContext> = Some(keep_beside(units));
+    let own_methods = compiler::method_index(&ledger);
+    let library_methods = compiler::method_index(library);
     for _ in 0..32 {
         let mut changed = false;
         for parsed in units.iter() {
             let parsed = *parsed;
-            let found = keep_buffer_plans(parsed, (package).as_ref(), &ledger, library);
+            let found = keep_buffer_plans_indexed(parsed, (package).as_ref(), &ledger, library, &own_methods, &library_methods);
             for plan in found.iter() {
                 let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&plan.key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 for position in keeping_positions(plan) {

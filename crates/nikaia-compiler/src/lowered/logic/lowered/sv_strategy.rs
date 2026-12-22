@@ -12,6 +12,7 @@ pub struct SvParams {
     pub(crate) walk_first: i64,
     pub(crate) walk: SvWalkParams,
     pub(crate) bland_after: i64,
+    pub(crate) bland_repeat: i64,
     pub(crate) pivot_limit: i64,
     pub(crate) big_budget: i64,
     pub(crate) gcd_test: bool,
@@ -41,7 +42,7 @@ pub struct SvParams {
     pub(crate) log: bool,
 }
 
-pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-10", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_family: String::from("turns"), hermite_period: 1, cube: false, lineality: String::from("both"), lineality_cases: 1048576, encode: false, pb: String::from("off"), encode_width: 16, encode_per_row: 512, encode_total: 50000, dense_width: 4, dense_share: 100, steps: 0, cases: 0, reduce_first: 0, pb_watch: 0, lattice: false, lattice_coefficient: 10, stages: String::from(""), table: true, hints: String::from(""), log: false } }
+pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-12", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, bland_repeat: 0, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_family: String::from("turns"), hermite_period: 1, cube: false, lineality: String::from("all"), lineality_cases: 1048576, encode: false, pb: String::from("off"), encode_width: 16, encode_per_row: 512, encode_total: 50000, dense_width: 4, dense_share: 100, steps: 0, cases: 0, reduce_first: 0, pb_watch: 0, lattice: false, lattice_coefficient: 10, stages: String::from(""), table: true, hints: String::from(""), log: false } }
 
 pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
     if name == "pipeline" {
@@ -70,7 +71,7 @@ pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
         return true;
     }
     if name == "lineality" {
-        if value != "none" && value != "bound" && value != "equality" && value != "both" { return false; }
+        if value != "none" && value != "bound" && value != "equality" && value != "both" && value != "project" && value != "all" { return false; }
         p.lineality = nikaia_std::block::Text::from(value.to_string());
         return true;
     }
@@ -92,7 +93,7 @@ pub(crate) fn sv_params_set(p: &mut SvParams, name: &str, value: &str) -> bool {
     }
     let n = match text::parse_i64(value) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if n < 0 { return false; }
-    if name == "walk_first" && n <= 1000 { p.walk_first = n; } else if name == "moves_per_unit" && n > 0 { p.walk.moves_per_unit = n; } else if name == "noise" && n <= 1000 { p.walk.noise = n; } else if name == "tenure" { p.walk.tenure = n; } else if name == "bound" && n > 0 { p.walk.bound = n; } else if name == "seed" { p.walk.seed = n; } else if name == "bland_after" { p.bland_after = n; } else if name == "pivot_limit" && n > 0 { p.pivot_limit = n; } else if name == "big_budget" && n > 0 { p.big_budget = n; } else if name == "lineality_cases" { p.lineality_cases = n; } else if name == "encode_width" { p.encode_width = n; } else if name == "encode_per_row" { p.encode_per_row = n; } else if name == "encode_total" { p.encode_total = n; } else if name == "cut_rounds" { p.cut_rounds = n; } else if name == "hermite_period" && n > 0 { p.hermite_period = n; } else if name == "dense_width" { p.dense_width = n; } else if name == "dense_share" && n <= 1000 { p.dense_share = n; } else if name == "steps" { p.steps = n; } else if name == "cases" { p.cases = n; } else if name == "reduce_first" { p.reduce_first = n; } else if name == "pb_watch" { p.pb_watch = n; } else if name == "lattice_coefficient" { p.lattice_coefficient = n; } else { return false; }
+    if name == "walk_first" && n <= 1000 { p.walk_first = n; } else if name == "moves_per_unit" && n > 0 { p.walk.moves_per_unit = n; } else if name == "noise" && n <= 1000 { p.walk.noise = n; } else if name == "tenure" { p.walk.tenure = n; } else if name == "bound" && n > 0 { p.walk.bound = n; } else if name == "seed" { p.walk.seed = n; } else if name == "bland_after" { p.bland_after = n; } else if name == "bland_repeat" { p.bland_repeat = n; } else if name == "pivot_limit" && n > 0 { p.pivot_limit = n; } else if name == "big_budget" && n > 0 { p.big_budget = n; } else if name == "lineality_cases" { p.lineality_cases = n; } else if name == "encode_width" { p.encode_width = n; } else if name == "encode_per_row" { p.encode_per_row = n; } else if name == "encode_total" { p.encode_total = n; } else if name == "cut_rounds" { p.cut_rounds = n; } else if name == "hermite_period" && n > 0 { p.hermite_period = n; } else if name == "dense_width" { p.dense_width = n; } else if name == "dense_share" && n <= 1000 { p.dense_share = n; } else if name == "steps" { p.steps = n; } else if name == "cases" { p.cases = n; } else if name == "reduce_first" { p.reduce_first = n; } else if name == "pb_watch" { p.pb_watch = n; } else if name == "lattice_coefficient" { p.lattice_coefficient = n; } else { return false; }
     true
 }
 
@@ -218,9 +219,12 @@ pub(crate) fn sv_strategy_pick(f: &SvFeatures, base: &SvParams) -> SvParams {
     if p.cut_family == "turns" && f.disjunctions > 0 { p.cut_family = String::from("gomory"); }
     if f.bounded.rows > 0 && f.bounded.pseudo_boolean == f.bounded.rows {
         p.encode = true;
-        if f.bounded.mixed == 0 { p.pb = String::from("cuts"); }
+        if f.bounded.mixed == 0 { if f.bounded.unit == f.bounded.rows { p.pb = String::from("clauses"); } else { p.pb = String::from("cuts"); } }
     }
-    if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient { p.lattice = true; }
+    if f.disjunctions == 0 && f.max_coefficient >= base.lattice_coefficient {
+        p.lattice = true;
+        p.bland_after = 0;
+    }
     let wide = f.atoms > 0 && f.nonzeros >= f.atoms * base.dense_width;
     if f.disjunctions == 0 && wide && f.interval + f.difference <= base.dense_share { p.pipeline = String::from("walk-first"); }
     if !base.table || base.stages != "" || base.steps == 0 { return p; }
@@ -335,6 +339,7 @@ pub(crate) fn sv_strategy_pipeline(p: &SvParams) -> SvPipeline {
 pub(crate) fn sv_strategy_simplex(names: Vec<String>, p: &SvParams) -> SvSimplex {
     let mut sx = sv_simplex(names);
     sx.bland_after = p.bland_after;
+    sx.bland_repeat = p.bland_repeat;
     sx.pivot_limit = p.pivot_limit;
     sx.big_budget = p.big_budget;
     sx.gcd_test = p.gcd_test;
@@ -613,19 +618,200 @@ pub(crate) fn sv_lineality_query(cnf: &SvCnf, kind: &str) -> Option<SvCnf> {
 }
 
 pub(crate) fn sv_lineality_kinds(setting: &str) -> Vec<&str> {
+    if setting == "all" { return vec!["project", "bound", "equality"]; }
     if setting == "both" { return vec!["bound", "equality"]; }
-    if setting == "bound" || setting == "equality" { return vec![setting]; }
+    if setting == "bound" || setting == "equality" || setting == "project" { return vec![setting]; }
     vec![]
 }
 
-pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, hints: &[SvHint]) -> Option<SvEngineRun> {
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct SvProjected {
+    pub(crate) cnf: SvCnf,
+    pub(crate) lift: Vec<SvRow>,
+}
+
+pub(crate) fn sv_project_cells() -> i64 { 1048576 }
+
+#[inline(always)]
+pub(crate) fn sv_project_sub(a: &mut Vec<Vec<i64>>, u: &mut Vec<Vec<i64>>, i: i64, j: i64, q: i64) -> bool {
+    let mut r: i64 = 0;
+    while ((r) as usize) < a.len() {
+        if *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(j)]) != 0 {
+            let d = match (*(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(j)])).checked_mul(q) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            { let __nikaia_stored = match (*(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[(i) as usize])).checked_sub(d) { Some(__nikaia_value) => __nikaia_value, None => return false }; ((*unsafe { nikaia_std::proven::slot(&mut *a, (r) as usize) }))[(i) as usize] = __nikaia_stored; }
+        }
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
+    r = 0;
+    while ((r) as usize) < u.len() {
+        if *(&unsafe { nikaia_std::proven::read(&u, (r) as usize) }[nikaia_std::index::at(j)]) != 0 {
+            let d = match (*(&unsafe { nikaia_std::proven::read(&u, (r) as usize) }[nikaia_std::index::at(j)])).checked_mul(q) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            { let __nikaia_stored = match (*(&unsafe { nikaia_std::proven::read(&u, (r) as usize) }[(i) as usize])).checked_sub(d) { Some(__nikaia_value) => __nikaia_value, None => return false }; ((*unsafe { nikaia_std::proven::slot(&mut *u, (r) as usize) }))[(i) as usize] = __nikaia_stored; }
+        }
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
+    true
+}
+
+#[inline(always)]
+pub(crate) fn sv_project_swap(a: &mut Vec<Vec<i64>>, i: i64, j: i64) {
+    let mut r: i64 = 0;
+    while ((r) as usize) < a.len() {
+        let t = *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[(i) as usize]);
+        { let __nikaia_stored = *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[(j) as usize]); ((*unsafe { nikaia_std::proven::slot(&mut *a, (r) as usize) }))[(i) as usize] = __nikaia_stored; }
+        { let __nikaia_stored = t; ((*unsafe { nikaia_std::proven::slot(&mut *a, (r) as usize) }))[(j) as usize] = __nikaia_stored; }
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
+}
+
+pub(crate) fn sv_lineality_project(cnf: &SvCnf) -> Option<SvProjected> {
+    if !cnf.query.reals.is_empty() { return None; }
+    let n = cnf.query.columns as i64;
+    let m = cnf.query.atoms.len() as i64;
+    if n == 0 || (match n.checked_mul(m.max(n)) { Some(__nikaia_value) => __nikaia_value, None => return None }) > sv_project_cells() { return None; }
+    let mut a: Vec<Vec<i64>> = Vec::with_capacity(nikaia_std::count::of(m));
+    a.reserve(cnf.query.atoms.iter().size_hint().0); for atom in cnf.query.atoms.iter() {
+        let mut v: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(n));
+        for _ in 0..n { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut v, __nikaia_pushed) } }; }
+        let mut i: i64 = 0;
+        while ((i) as usize) < atom.row.cols.len() {
+            let col = *unsafe { nikaia_std::proven::read(&atom.row.cols, (i) as usize) } as i64;
+            if col < n { { let __nikaia_stored = *(&atom.row.ks[(i) as usize]); (v)[nikaia_std::index::at(col)] = __nikaia_stored; } }
+            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        }
+        a.push(v);
+    }
+    let mut u: Vec<Vec<i64>> = Vec::with_capacity(nikaia_std::count::of(n));
+    for i in 0..n {
+        let mut v: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(n));
+        for j in 0..n { { let __nikaia_pushed = if i == j { 1 } else { 0 }; unsafe { nikaia_std::proven::push(&mut v, __nikaia_pushed) } }; }
+        u.push(v);
+    }
+    let mut piv: i64 = 0;
+    let mut r: i64 = 0;
+    while r < m && piv < n {
+        let mut least: i64 = -1;
+        loop {
+            least = -1;
+            let mut size: i64 = 0;
+            let mut count = 0;
+            let mut c: i64 = piv;
+            while c < n {
+                if *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(c)]) != 0 {
+                    count += 1;
+                    let s = match (*(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(c)])).checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    if least < 0 || s < size {
+                        least = c;
+                        size = s;
+                    }
+                }
+                c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
+            }
+            if count <= 1 { break; }
+            c = piv;
+            while c < n {
+                if c != least && *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(c)]) != 0 {
+                    let q = *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(c)]) / *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[nikaia_std::index::at(least)]);
+                    if !sv_project_sub(&mut a, &mut u, c, least, q) { return None; }
+                }
+                c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
+            }
+        }
+        if least >= 0 {
+            if least != piv {
+                sv_project_swap(&mut a, piv, least);
+                sv_project_swap(&mut u, piv, least);
+            }
+            piv = unsafe { nikaia_std::proven::add::<i64>(piv, 1) };
+        }
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
+    if piv == n { return None; }
+    let rank = match u32::try_from(piv).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut out = cnf.clone();
+    out.query.columns = rank;
+    out.names = vec![];
+    for j in 0..piv { out.names.push(format!("lineality.{}", j)); }
+    r = 0;
+    while r < m {
+        let mut row = SvRow { cols: vec![], ks: vec![], constant: unsafe { nikaia_std::proven::read(&cnf.query.atoms, (r) as usize) }.row.constant };
+        for j in 0..piv {
+            if *(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[(j) as usize]) != 0 {
+                row.cols.push(match u32::try_from(j).ok() { Some(__nikaia_value) => __nikaia_value, None => return None });
+                row.ks.push(*(&unsafe { nikaia_std::proven::read(&a, (r) as usize) }[(j) as usize]));
+            }
+        }
+        out.query.atoms[nikaia_std::index::at(r)].row = row;
+        r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
+    }
+    let mut lift: Vec<SvRow> = Vec::with_capacity(nikaia_std::count::of(n));
+    for i in 0..n {
+        let mut row = SvRow { cols: vec![], ks: vec![], constant: 0 };
+        for j in 0..piv {
+            if *(&(&u[(i) as usize])[(j) as usize]) != 0 {
+                row.cols.push(match u32::try_from(j).ok() { Some(__nikaia_value) => __nikaia_value, None => return None });
+                row.ks.push(*(&unsafe { nikaia_std::proven::read(&u, (i) as usize) }[(j) as usize]));
+            }
+        }
+        lift.push(row);
+    }
+    Some(SvProjected { cnf: out, lift })
+}
+
+pub(crate) fn sv_lineality_lifted(lift: Option<&SvProjected>) -> bool { lift.is_some() }
+
+pub(crate) fn sv_lineality_lift(projected: &SvProjected, names: &[String], model: &LgModel) -> Option<collections::BTreeMap<String, i64>> {
+    let mut ys: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    ys.reserve_in(projected.cnf.names.iter().size_hint().0, nikaia_std::block::place::Block); for name in projected.cnf.names.iter() { ys.push_in(nikaia_std::index::or(model.values.get(nikaia_std::index::as_text(&name)), || 0), nikaia_std::block::place::Block); }
+    let mut named: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    let mut i: i64 = 0;
+    while ((i) as usize) < projected.lift.len() && ((i) as usize) < names.len() {
+        let row = unsafe { nikaia_std::proven::read(&projected.lift, (i) as usize) };
+        let mut x: i64 = 0;
+        let mut k: i64 = 0;
+        while ((k) as usize) < row.cols.len() {
+            let d = match (*(&row.ks[(k) as usize])).checked_mul(*(&ys[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (k) as usize) } as i64)])) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            x = match x.checked_add(d) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
+        }
+        named.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (i) as usize) }).to_string()), x);
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    Some(named)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, hints: &[SvHint], memo: &mut SvPreMemo) -> Option<SvEngineRun> {
     if p.fast && sv_fast_applies(cnf) { return None; }
+    let kinds = sv_lineality_kinds(&p.lineality);
+    if kinds.is_empty() { return None; }
+    let mut rows: Vec<SvRow> = vec![];
+    rows.reserve(cnf.query.atoms.iter().size_hint().0); for atom in cnf.query.atoms.iter() { rows.push(atom.row.clone()); }
+    if !cnf.query.reals.is_empty() || sv_lineality(&rows, cnf.query.columns as i64).is_none() { return None; }
     let mut cuts: Vec<SvCnf> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for kind in sv_lineality_kinds(&p.lineality) { cuts.push_in(match sv_lineality_query(cnf, kind) { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block); }
+    let mut lifts: Vec<Option<SvProjected>> = vec![];
+    for kind in kinds.iter() {
+        let kind = *kind;
+        if kind == "project" {
+            let projected = match sv_lineality_project(cnf) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            cuts.push_in(projected.cnf.clone(), nikaia_std::block::place::Block);
+            lifts.push(Some(projected));
+        } else {
+            cuts.push_in(match sv_lineality_query(cnf, kind) { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block);
+            lifts.push(None);
+        }
+    } ::core::mem::drop(kinds);
     if cuts.is_empty() { return None; }
+    let mut blank = TermArena::empty();
+    let falsity = blank.boolean(false);
+    let unstated: Vec<i64> = vec![];
     let cap = (budget.cases / 2).min(p.lineality_cases);
     let mut open: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    open.reserve_in(cuts.iter().size_hint().0, nikaia_std::block::place::Block); for _ in cuts.iter() { open.push_in(true, nikaia_std::block::place::Block); }
+    let mut memos: Vec<SvPreMemo> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for _ in cuts.iter() {
+        open.push_in(true, nikaia_std::block::place::Block);
+        memos.push_in(sv_pre_memo(), nikaia_std::block::place::Block);
+    }
     open.push_in(true, nikaia_std::block::place::Block);
     let own = cuts.len() as i64;
     let none: Vec<SvHint> = vec![];
@@ -639,7 +825,26 @@ pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64,
                 searched = true;
                 let mut share = *budget;
                 share.cases = limit.min(cap - spent);
-                let run = if i == own { sv_smt_search_cnf(arena, facts, goal, &share, cnf, p, hints) } else { sv_smt_search_cnf(arena, facts, goal, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none) };
+                let before = if i == own { 0 } else { unsafe { nikaia_std::proven::read(&memos, (i) as usize) }.eliminations };
+                let mut run = if i == own { sv_smt_search_cnf(arena, facts, goal, &share, cnf, p, hints, memo) } else if sv_lineality_lifted((*(&lifts[(i) as usize])).as_ref()) { sv_smt_search_cnf(&blank, &unstated, falsity, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none, &mut (*unsafe { nikaia_std::proven::slot(&mut memos, (i) as usize) })) } else { sv_smt_search_cnf(arena, facts, goal, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none, &mut (*unsafe { nikaia_std::proven::slot(&mut memos, (i) as usize) })) };
+                if i != own { memo.eliminations += unsafe { nikaia_std::proven::read(&memos, (i) as usize) }.eliminations - before; }
+                if i != own {
+                    match (&lifts[(i) as usize]) {
+                        None => { },
+                        Some(projected) => {
+                            match run.driven {
+                                SvDriven::Answer(LgAnswer::Refuted { ref model }) => {
+                                    let lifted = sv_lineality_lift(projected, &cnf.names, model);
+                                    run.driven = SvDriven::Answer(match lifted {
+                                        None => LgAnswer::Unknown { why: LgUnknown::NoContradiction },
+                                        Some(ref values) => lg_consistent_answer(arena, facts, goal, true, values),
+                                    });
+                                },
+                                _ => { },
+                            }
+                        },
+                    }
+                }
                 spent += run.work;
                 let more = matches!(run.driven, SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }));
                 let found = matches!(run.driven, SvDriven::Answer(LgAnswer::Refuted { .. }));
@@ -656,7 +861,8 @@ pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64,
     Some(tried)
 }
 
-pub(crate) fn sv_strategy_turns(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, hints: &[SvHint]) -> SvEngineRun {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_strategy_turns(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, cnf: &SvCnf, p: &SvParams, hints: &[SvHint], memo: &mut SvPreMemo) -> SvEngineRun {
     let mut families: Vec<SvParams> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for family in ["gomory", "hermite"] {
         let mut q = p.clone();
@@ -664,6 +870,8 @@ pub(crate) fn sv_strategy_turns(arena: &TermArena, facts: &[i64], goal: i64, bud
         families.push_in(q, nikaia_std::block::place::Block);
     }
     let mut open = nikaia_std::block::List::from_array_in([true, true], nikaia_std::block::place::Block);
+    let mut gomory = sv_live(true);
+    let mut hermite = sv_live(true);
     let mut last = sv_engine_unknown(LgUnknown::TooManyCases, 0);
     let mut spent: i64 = 0;
     let mut limit: i64 = 1024;
@@ -676,7 +884,7 @@ pub(crate) fn sv_strategy_turns(arena: &TermArena, facts: &[i64], goal: i64, bud
                 let mut share = *budget;
                 let turn = if i == 0 && budget.cases > limit { limit / 16 } else { limit };
                 share.cases = turn.min(budget.cases - spent);
-                let mut run = sv_smt_search_cnf(arena, facts, goal, &share, cnf, unsafe { nikaia_std::proven::read(&families, (i) as usize) }, hints);
+                let mut run = if i == 0 { sv_smt_search_live(arena, facts, goal, &share, cnf, unsafe { nikaia_std::proven::read(&families, (i) as usize) }, hints, memo, &mut gomory) } else { sv_smt_search_live(arena, facts, goal, &share, cnf, unsafe { nikaia_std::proven::read(&families, (i) as usize) }, hints, memo, &mut hermite) };
                 spent += run.work;
                 let more = match run.driven {
                     SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => true,
@@ -714,6 +922,13 @@ pub(crate) fn sv_stage_goes_on(run: &SvEngineRun) -> bool {
 }
 
 pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given: &LgBudget, cnf: &SvCnf, p: &SvParams) -> SvEngineRun {
+    let mut memo = sv_pre_memo();
+    let mut run = sv_strategy_stages(arena, facts, goal, given, cnf, p, &mut memo);
+    run.stats.eliminations = memo.eliminations;
+    run
+}
+
+pub(crate) fn sv_strategy_stages(arena: &TermArena, facts: &[i64], goal: i64, given: &LgBudget, cnf: &SvCnf, p: &SvParams, memo: &mut SvPreMemo) -> SvEngineRun {
     let mut budget = given.clone();
     if p.cases > 0 { budget.cases = p.cases; }
     let real = !cnf.query.reals.is_empty();
@@ -761,13 +976,13 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
         let mut share = budget;
         share.cases = sv_stage_cases(budget.cases, left, stage.share);
         if stage.name == "lineality" {
-            let early = sv_strategy_lineality(arena, facts, goal, &share, cnf, &s, &hints);
+            let early = sv_strategy_lineality(arena, facts, goal, &share, cnf, &s, &hints, memo);
             match early {
                 None => { },
                 Some(cut) => {
                     match cut.driven {
                         SvDriven::Answer(LgAnswer::Unknown { why: LgUnknown::TooManyCases }) => {
-                            charged += cut.work.min(share.cases / 2);
+                            charged += cut.work;
                             spent += cut.work;
                             path = sv_strategy_path(&path, &cut.path);
                         },
@@ -775,7 +990,7 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
                             run = cut;
                             run.work += spent;
                             spent = run.work;
-                            charged += run.work.min(share.cases);
+                            charged += run.work;
                             run.path = sv_strategy_path(&path, &run.path);
                             path = nikaia_std::block::Text::from(run.path.to_string());
                             searched = true;
@@ -787,8 +1002,8 @@ pub(crate) fn sv_strategy_run(arena: &TermArena, facts: &[i64], goal: i64, given
             }
             continue;
         }
-        run = if s.cut_family == "turns" { sv_strategy_turns(arena, facts, goal, &share, cnf, &s, &hints) } else { sv_smt_search_cnf(arena, facts, goal, &share, cnf, &s, &hints) };
-        charged += run.work.min(share.cases);
+        run = if s.cut_family == "turns" { sv_strategy_turns(arena, facts, goal, &share, cnf, &s, &hints, memo) } else { sv_smt_search_cnf(arena, facts, goal, &share, cnf, &s, &hints, memo) };
+        charged += run.work;
         run.work += spent;
         spent = run.work;
         run.path = sv_strategy_path(&path, &run.path);
@@ -844,7 +1059,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
         let took = sv_params_set_all(&mut p, setting);
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: {}, noise {}, walk_first {}\n", setting, took, p.walk.noise, p.walk_first)));
     }
-    let expected = vec!["parameters sv-params-10", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
+    let expected = vec!["parameters sv-params-12", "  noise=50,walk_first=500: true, noise 50, walk_first 500", "  noise=2000: false, noise 50, walk_first 500", "  speed=3: false, noise 50, walk_first 500"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -887,7 +1102,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
         let b = sv_line(&unsat, &format!("new:stages={}", stages));
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}; {}\n", stages, a, b)));
     }
-    let expected = vec!["choice under steps: refuted 1/walk", "dense: refuted 2/walk; refuted 2/walk; refuted 2152", "choice: refuted 5; refuted 1/walk; refuted 5", "unsat: proved 0/pre; proved 256/walk+pre; proved 0/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: refuted 2152; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 165/walk; proved 0/pre", "cube>gomory>search: refuted 2252; proved 0/pre"];
+    let expected = vec!["choice under steps: refuted 1/walk", "dense: refuted 2/walk; refuted 2/walk; unknown (cases) 1024", "choice: refuted 5; refuted 1/walk; refuted 5", "unsat: proved 1/pre; proved 257/walk+pre; proved 1/pre", "walk: refuted 2/walk; unknown (cases) 1024/walk", "search: unknown (cases) 1024; proved 0/pre", "walk@500>search: refuted 2/walk; proved 512/walk+pre", "search@1>walk: refuted 5/walk; proved 0/pre", "cube>gomory>search: unknown (cases) 1024; proved 0/pre"];
     if !(out == nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))))).shown()), ]) };
     Ok(())
 }
@@ -908,9 +1123,9 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let at = sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:pipeline=walk-first,table=false");
     let above = sv_line(&nikaia_std::block::Text::from(text.to_string()), "new:pipeline=walk-first,cases=1048576,table=false");
     let below = sv_line(&text, "new:pipeline=walk-first,cases=512,table=false");
-    if !(at == "proved 256/walk+pre") { nikaia_std::abort::assertion_failed("assert(at == \"proved 256/walk+pre\")", None, &[("at", (&&nikaia_std::abort::Operand(&(at))).shown()), ]) };
+    if !(at == "proved 257/walk+pre") { nikaia_std::abort::assertion_failed("assert(at == \"proved 257/walk+pre\")", None, &[("at", (&&nikaia_std::abort::Operand(&(at))).shown()), ]) };
     if !(above == at) { nikaia_std::abort::assertion_failed("assert(above == at)", None, &[("above", (&&nikaia_std::abort::Operand(&(above))).shown()), ("at", (&&nikaia_std::abort::Operand(&(at))).shown()), ]) };
-    if !(below == "proved 128/walk+pre") { nikaia_std::abort::assertion_failed("assert(below == \"proved 128/walk+pre\")", None, &[("below", (&&nikaia_std::abort::Operand(&(below))).shown()), ]) };
+    if !(below == "proved 129/walk+pre") { nikaia_std::abort::assertion_failed("assert(below == \"proved 129/walk+pre\")", None, &[("below", (&&nikaia_std::abort::Operand(&(below))).shown()), ]) };
     Ok(())
 }
 

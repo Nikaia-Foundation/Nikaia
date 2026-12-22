@@ -1264,14 +1264,12 @@ pub async fn proofs_book_read(root: &std::path::Path) -> ProofsBook {
     book
 }
 
-pub async fn proofs_book_read_held(root: &std::path::Path) -> ProofsBook {
-    let mut book = proofs_book_read(root).await;
+pub fn proofs_book_hold(book: &mut ProofsBook) {
     let mut held: collections::BTreeSet<String> = collections::BTreeSet::new();
     for key in book.entries.keys() { held.insert(nikaia_std::block::Text::from(key.to_string())); }
     for place in book.invariants.keys() { held.insert(nikaia_std::block::Text::from(place.to_string())); }
     for trace in book.traces.iter() { held.insert(nikaia_std::block::Text::from(trace.to_string())); }
     book.held = Some(held);
-    book
 }
 
 pub(crate) fn proofs_long_lost(text: &str, long: &collections::BTreeMap<String, String>) -> bool {

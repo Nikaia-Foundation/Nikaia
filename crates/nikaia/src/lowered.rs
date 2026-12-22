@@ -22,6 +22,8 @@ use nikaia_std::text::TextPositions as _;
 #[allow(unused_imports)]
 use nikaia_std::prelude::Hasher;
 #[allow(unused_imports)]
+use nikaia_std::prelude::Ordering;
+#[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
@@ -33,6 +35,10 @@ use nikaia_std::collections;
 use nikaia_std::fs;
 #[allow(unused_imports)]
 use nikaia_std::lock;
+#[allow(unused_imports)]
+use nikaia_std::process;
+#[allow(unused_imports)]
+use nikaia_std::text;
 
 #[allow(unsafe_code)]
 mod cache_lowered {
@@ -80,7 +86,7 @@ pub use parsed_lowered::*;
 
 pub mod cache {
     #[allow(unused_imports)]
-    pub use super::{cache_prune};
+    pub use super::{cache_prune, cache_settle};
 }
 pub mod host {
     #[allow(unused_imports)]
@@ -100,4 +106,4 @@ pub use nikaia_compiler as compiler;
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d1003f2baf4c5a1311588e198f299eef99861c17d3c7f47dd3da1a8a330b0d75";
+pub const LOWERED_DIGEST: &str = "4ef05ee43d4b820daa1e43244c11cc2b8bf698e7a2298ae39b0eee1799ac18df";
