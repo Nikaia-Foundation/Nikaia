@@ -234,6 +234,7 @@ pub fn read(written: ref String) -> Ledger throws {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
 					ledger_pauses_on_checked(function, current)
+					ledger_throws_sum_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -280,6 +281,7 @@ pub fn read(written: ref String) -> Ledger throws {
 					ledger_borrows_in_order(function)
 					ledger_step_errors(function)
 					ledger_pauses_on_checked(function, current)
+					ledger_throws_sum_checked(function, current)
 					ledger.functions.insert(current.clone(), function)
 					function = FnContract::empty()
 				}
@@ -350,6 +352,7 @@ pub fn read(written: ref String) -> Ledger throws {
 		ledger_borrows_in_order(function)
 		ledger_step_errors(function)
 		ledger_pauses_on_checked(function, current)
+		ledger_throws_sum_checked(function, current)
 		ledger.functions.insert(current.clone(), function)
 	}
 	if section == Section::Kind {
@@ -647,6 +650,8 @@ fn function_key(
 		entry.streams = true
 	} else if key == "step_throws" {
 		entry.step_throws = entries(value, n)
+	} else if key == "throws_sum" {
+		entry.throws_sum = entries(value, n)
 	} else if key == "resumes" {
 		entry.resumes = entries(value, n)
 	} else if key == "consumers" {
@@ -909,6 +914,24 @@ fn ledger_step_errors(mut entry: FnContract) {
 		else => return,
 	}
 	entry.signature = signature
+}
+
+/// **The member of `throws` or `step_throws` a member of `throws_sum` is**
+/// (#4313): the same name, or the one its module stands before.
+fn ledger_sum_member(entry: ref FnContract, theirs: String) -> String? {
+	return entry.fails_with.iter().chain(entry.step_throws.iter()).find(fn(ours) {
+		ours == theirs || ours.ends_with(f"::{theirs}")
+	})?.clone()
+}
+
+// **A `throws_sum` names members of the entry's own set**: another name is a
+// sum no caller could take apart.
+fn ledger_throws_sum_checked(entry: ref FnContract, key: String) throws {
+	for theirs in entry.throws_sum {
+		if ledger_sum_member(entry, theirs) == null {
+			throw Refused::Because(f"`{key}`: `throws_sum` names `{theirs}`, which neither `throws` nor `step_throws` does")
+		}
+	}
 }
 
 // **A per-view `returns` names its parameters in the order of its paths**;

@@ -9,6 +9,28 @@ pub(crate) const SUM_ABANDONED: &str = "task_Abandoned";
 
 pub(crate) fn sum_input_lifetime() -> &'static str { "'a" }
 
+pub(crate) fn std_sums_of(library: &Ledger) -> collections::BTreeMap<String, Vec<(String, String)>> {
+    let mut out: collections::BTreeMap<String, Vec<(String, String)>> = collections::BTreeMap::new();
+    for (_, contract) in library.functions.iter() {
+        if contract.throws_sum.is_empty() { continue; }
+        let mut pairs: Vec<(String, String)> = vec![];
+        pairs.reserve(contract.throws_sum.iter().size_hint().0); for theirs in contract.throws_sum.iter() {
+            let ours = match ledger_sum_member(contract, theirs) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            pairs.push((nikaia_std::block::Text::from(theirs.to_string()), ours));
+        }
+        out.insert(sum_name(&contract.throws_sum), pairs);
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn std_sum_opened(name: &str, decl: &str, params: &str, theirs: &str, pairs: &[(String, String)]) -> String {
+    let from = format!("nikaia_std::runtime::{}", theirs);
+    let mut arms: String = String::from("");
+    for (member, _) in pairs.iter() { arms = format!("{}            {}::{}(e) => e.into(),\n", arms, from, sum_variant(member)); }
+    format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{\n        match error {{\n{}        }}\n    }}\n}}\n", decl, from, name, params, from, name, params, arms)
+}
+
 impl EmitState {
     pub fn sum_of(&self, key: &str) -> Option<String> {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -189,6 +211,7 @@ impl EmitState {
     }
     pub(crate) fn write_error_sums(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, out: &mut EmitOut) {
         if !self.entry { return; }
+        let std_sums = if self.sums.is_empty() { collections::BTreeMap::new() } else { std_sums_of(world.library) };
         for (members, name) in self.sums.iter() {
             if self.is_std && !self.sums_written.contains(nikaia_std::index::as_text(&name)) { continue; }
             let mut borrows = false;
@@ -255,13 +278,10 @@ impl EmitState {
             if escalated && handed { out.push(&format!("impl{} From<nikaia_std::supervisor::Stopped> for {}{} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {}{} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
             let mut io_failed = false;
             for member in members.iter() { if member == "io::IoError" { io_failed = true; } }
-            if io_failed && timed_out {
-                out.push(&format!("impl{} From<nikaia_std::io::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params));
-                let stepped = "__NikaiaThrows_io_IoError__task_TimedOut";
-                if !(self.is_std && name == stepped) {
-                    let from = format!("nikaia_std::runtime::{}", stepped);
-                    out.push(&format!("impl{} From<{}> for {}{} {{\n    fn from(error: {}) -> {}{} {{\n        match error {{\n            {}::io_IoError(e) => e.into(),\n            {}::task_TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, from, name, params, from, name, params, from, from));
-                }
+            if io_failed && timed_out { out.push(&format!("impl{} From<nikaia_std::io::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", decl, name, params, name, params)); }
+            for (theirs, pairs) in std_sums.iter() {
+                if self.is_std && self.sums_written.contains(nikaia_std::index::as_text(&theirs)) { continue; }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match pairs.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |pair| { nikaia_std::list::contains(&members, &pair.1) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { out.push(&std_sum_opened(name, &decl, &params, theirs, pairs)); }
             }
             let mut too_long = false;
             for member in members.iter() { if member == "io::LineTooLong" { too_long = true; } }
@@ -493,3 +513,41 @@ pub(crate) fn sums_declared_here(world: &EmitWorld<'_, '_, '_, '_, '_>) -> colle
     keys
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let library = read("version = 1\n\n[fn.\"process::text\"]\npub = true\nthrows = [\"io::IoError\", \"process::ProcessError\"]\nthrows_sum = [\"ProcessError\", \"io::IoError\"]\n")?;
+    let sums = std_sums_of(&library);
+    let theirs: String = String::from("__NikaiaThrows_ProcessError__io_IoError");
+    let pairs = nikaia_std::index::or(match *nikaia_std::index::get(&sums, &theirs) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    let ours: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match pairs.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::block::Text::from(pair.1.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if !(ours == vec!["process::ProcessError", "io::IoError"]) { nikaia_std::abort::assertion_failed("assert(ours == [\"process::ProcessError\", \"io::IoError\"])", None, &[("ours", (&&nikaia_std::abort::Operand(&(ours))).shown()), ("[\"process::ProcessError\", \"io::IoError\"]", (&&nikaia_std::abort::Operand(&(vec!["process::ProcessError", "io::IoError"]))).shown()), ]) };
+    let opened = std_sum_opened("Ours", "", "", &theirs, &pairs);
+    if !(::core::convert::identity(match (AsRef::<str>::as_ref(&(opened)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("impl From<nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "impl From<nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("> for Ours")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"impl From<nikaia_std::runtime::{theirs}> for Ours\"))", None, &[]) };
+    if !(::core::convert::identity(match (AsRef::<str>::as_ref(&(opened)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::ProcessError(e) => e.into()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"nikaia_std::runtime::{theirs}::ProcessError(e) => e.into()\"))", None, &[]) };
+    if !(::core::convert::identity(match (AsRef::<str>::as_ref(&(opened)), AsRef::<str>::as_ref(&(theirs)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("nikaia_std::runtime::") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "nikaia_std::runtime::".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::io_IoError(e) => e.into()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } })) { nikaia_std::abort::assertion_failed("assert(opened.contains(f\"nikaia_std::runtime::{theirs}::io_IoError(e) => e.into()\"))", None, &[]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let read_back = match read("[fn.\"process::text\"]\nthrows = [\"io::IoError\", \"process::ProcessError\"]\nthrows_sum = [\"Other\", \"io::IoError\"]\n") {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            if !(format!("{}", error).contains("`throws_sum` names `Other`")) { nikaia_std::abort::assertion_failed("assert(f\"{error}\".contains(\"`throws_sum` names `Other`\"))", None, &[]) };
+            return Ok(());
+        },
+    };
+    if !(read_back.functions.is_empty()) { nikaia_std::abort::assertion_failed("assert(read_back.functions.is_empty())", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn emit_sums_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("emit_sums::a_sum_of_std_is_opened_by_the_names_std_spells", __nikaia_test_0),
+        ("emit_sums::a_sum_of_std_names_members_of_its_set", __nikaia_test_1),
+    ]
+}

@@ -958,6 +958,21 @@ impl EmitState {
                 named = false;
             }
         }
+        if caught && sum.is_none() {
+            let members = self.emit_std_sum_caught(world, guarded_expr);
+            if !members.is_empty() {
+                let own = nikaia_std::index::or(self.sum_of(&scope.function), || "".into());
+                let held = nikaia_std::index::or(self.sum_members(&own), || vec![].into());
+                named = false;
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match members.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |member| { nikaia_std::list::contains(&held, &member) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
+                    read_into = format!("{}{}", self.sum_root(), own);
+                    sum = Some(own);
+                } else {
+                    sum = Some(String::from(""));
+                    boxed = true;
+                }
+            }
+        }
         if caught && sum.is_none() && !named && (self.emit_catch_is_a_field_call(guarded_expr) || self.emit_catch_calls_given_code(world, guarded_expr)) {
             sum = Some(String::from(""));
             boxed = true;
@@ -1425,6 +1440,18 @@ impl EmitState {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.facts.within_calls.contains(&node_key(func)) },
             _ => false,
         }
+    }
+    pub(crate) fn emit_std_sum_caught(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, guarded: &Expr) -> Vec<String> {
+        let key: String = match guarded {
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into()) },
+            _ => nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded), || "".into()),
+        };
+        if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return vec![]; }
+        let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        if contract.throws_sum.is_empty() { vec![] } else { contract.fails_with.copy_owned() }
     }
     pub(crate) fn emit_sum_holds_a_read_failed(&self, sum: &str) -> bool {
         let members = match self.sum_members(sum) { Some(__nikaia_value) => __nikaia_value, None => return false };
