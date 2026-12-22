@@ -45,8 +45,9 @@ impl EmitState {
         if self.own_contracts.types.contains_key(nikaia_std::index::as_text(&package)) || self.own_contracts.traits.contains_key(nikaia_std::index::as_text(&package)) { return None; }
         Some(package)
     }
-    pub(crate) fn dependency_sum_opened(&self, key: &str) -> String {
+    pub(crate) fn dependency_sum_opened(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str) -> String {
         let package = match self.dependency_of(key) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        if self.answers_a_trait(world, key) { return String::from(""); }
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let ours = match self.sums.get(&contract.fails_with) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let prefix = format!("{}::", package);
@@ -458,6 +459,11 @@ impl EmitState {
         }
         let channel = nikaia_std::block::Text::from(scope.channel.to_string());
         format!("|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }}", channel, sums, arms)
+    }
+    pub(crate) fn answers_a_trait(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str) -> bool { throws_answers_a_trait(&self.own_contracts, world.library, key) }
+    pub(crate) fn fails_in_the_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str) -> bool {
+        if !self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+        self.answers_a_trait(world, key) || self.error_channel(world, key, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>"
     }
     pub(crate) fn error_channel(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::boxed::Box<dyn std::error::Error>") };
