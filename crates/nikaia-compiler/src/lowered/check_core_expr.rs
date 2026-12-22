@@ -823,6 +823,9 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
         let as_value: Option<Ty> = state.function_as_a_value(world, &format!("{}::{}", ty, member));
         if as_value.is_some() {
             let key = format!("{}::{}", ty, member);
+            let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
+            entry.free.insert(nikaia_std::block::Text::from(key.to_string()));
+            state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
             if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&key)) { state.facts.functions_as_values.insert(key, span.clone()); }
             return nikaia_std::index::or(as_value, || Ty::Unknown);
         }
