@@ -1984,6 +1984,13 @@ fn an_empty_list_takes_its_element_type_from_its_first_push() {
 
 const A_CHOICE_OF_ARMS: &str = "enum Val {\n    Int(i64),\n    Text(String),\n}\n";
 
+/// A trait method's `String` result is fixed by the trait, so a view in an arm
+/// stays refused there; a free function keeps it beside its own text (#4500).
+const A_TRAIT_ARM: &str = "trait Show {\n    fn f(ref self, v: ref Val) -> String\n}\n\
+     struct H {\n    a: i64,\n}\n\
+     impl Show for H {\n    fn f(ref self, v: ref Val) -> String {\n        \
+     return match v {\n            Val::Int(n) => f\"{n}\",\n            Val::Text(t) => t,\n        }\n    }\n}\n";
+
 /// **What the caret of `code` stands under** (#107): the text of its span and
 /// the line it begins on, counted from 1.
 fn under(source: &str, code: &str) -> (String, usize) {
@@ -2000,9 +2007,8 @@ fn under(source: &str, code: &str) -> (String, usize) {
 /// The arm, and not the `return match v {` it stands in (#107).
 #[test]
 fn a_refused_arm_is_pointed_at() {
-    let source = "enum Val {\n    Int(i64),\n    Text(String),\n}\n\nfn f(v: ref Val) -> String {\n    \
-                  return match v {\n        Val::Int(n) => f\"{n}\",\n        Val::Text(t) => t,\n    }\n}\n";
-    assert_eq!(under(source, "NK1104"), ("t".to_text(), 9));
+    let source = format!("{A_CHOICE_OF_ARMS}{A_TRAIT_ARM}");
+    assert_eq!(under(&source, "NK1104"), ("t".to_text(), 15));
 }
 
 /// The other arm shapes of #596 point at the arm too (#107).
@@ -2101,10 +2107,7 @@ fn an_if_arm_of_the_wrong_type_is_refused_where_the_value_returns() {
 /// statement form is.
 #[test]
 fn a_match_arm_that_is_a_view_is_refused_where_the_value_returns() {
-    let found = findings(&format!(
-        "{A_CHOICE_OF_ARMS}fn f(v: ref Val) -> String {{\n    return match v {{\n        \
-         Val::Int(n) => f\"{{n}}\",\n        Val::Text(t) => t,\n    }}\n}}\n"
-    ));
+    let found = findings(&format!("{A_CHOICE_OF_ARMS}{A_TRAIT_ARM}"));
     let refused: Vec<&Finding> = found.iter().filter(|f| f.code == "NK1104").collect();
     assert_eq!(refused.len(), 1, "{found:#?}");
     assert!(
