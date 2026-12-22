@@ -2096,7 +2096,7 @@ fn check_core_stmt_let[H: CheckHost](
 		// name is asked.
 		let mut empty_name: i64 = -1
 		if ty == null {
-			empty_name = check_core_stmt_an_empty_name(names.len(), shape, value)
+			empty_name = check_core_stmt_an_empty_name(world, names.len(), shape, value)
 			if empty_name >= 0 {
 				state.flow.empty_lists.insert(
 					span.start as i64,
@@ -2584,28 +2584,37 @@ fn check_core_stmt_let[H: CheckHost](
 	// **An empty list has no element type, and D2 says where one comes
 	// from** (ADR-135).
 	let mut pending: i64? = null
-	if ty == null {
+	// `Vec()` is that list too, and so is the one a hull is made over,
+	// `Shared([])` (#3774).
+	let empty_hull: String? = if ty == null {
+		check_core_stmt_an_empty_list_made(world, value)
+	} else {
+		null
+	}
+	if empty_hull != null {
+		state.flow.empty_lists.insert(
+			span.start as i64,
+			(name.clone(), Span { start: span.start, end: span.end }),
+		)
+		check_core_stmt_in_a_hull(state, span, empty_hull ?? "")
+		pending = span.start as i64
+	} else if ty == null {
 		match value {
-			Expr::ListLit { items, .. } => {
-				if items.len() == 0 {
-					state.flow.empty_lists.insert(
-						span.start as i64,
-						(name.clone(), Span { start: span.start, end: span.end }),
-					)
-					pending = span.start as i64
-				}
-			},
 			// **An empty list a tuple holds** is asked as one a name holds
 			// (#3005): `let p = ([], 1)` with only `p.0.len()` after it says
 			// nothing of what `p.0` holds. The first such part is asked.
 			Expr::Tuple(parts, _) => {
 				if names.len() == 1 && shape.len() == 0 {
-					let at: i64 = check_core_stmt_an_empty_part(parts)
+					let at: i64 = check_core_stmt_an_empty_part(world, parts)
 					if at >= 0 {
 						state.flow.empty_lists.insert(
 							span.start as i64,
 							(f"{name}.{at}", Span { start: span.start, end: span.end }),
 						)
+						if at < parts.len() {
+							let hull = check_core_stmt_an_empty_list_made(world, parts[at]) ?? ""
+							check_core_stmt_in_a_hull(state, span, hull)
+						}
 						pending = span.start as i64
 					}
 				}
@@ -3429,18 +3438,50 @@ fn check_core_stmt_an_untyped_map(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether `value` makes an empty list whose element type it does not say
+/// (ADR-135 D2, #3774): `[]`, `Vec()` or `Vec(capacity: n)` is `""`, and one
+/// a hull is made over, `Shared([])`, is the hull's name; else `null`.
+fn check_core_stmt_an_empty_list_made(world: ref CheckWorld, value: ref Expr) -> String? sync {
+	return match value {
+		Expr::ListLit { items, .. } => if items.len() == 0 { "" } else { null },
+		Expr::Call { func, args, config, .. } => {
+			let made: String = match func {
+				Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+				else => return null,
+			}
+			if made == "Vec" && args.len() == 0
+				&& config.iter().all(fn(option) {
+					world.words.resolve(option.name) == "capacity"
+				}) {
+					return ""
+				}
+			if is_a_hull(made) && args.len() == 1 && config.len() == 0 {
+				let inner = check_core_stmt_an_empty_list_made(world, args[0]) ?? return null
+				if inner == "" {
+					return made
+				}
+			}
+			null
+		},
+		else => null,
+	}
+}
+
+/// Notes the hull the empty list of the `let` at `span` stands in, for the
+/// type `NK1153` says to write; `""` is none.
+fn check_core_stmt_in_a_hull(mut state: CheckState, span: ref Span, hull: String) sync {
+	if hull != "" {
+		state.flow.empty_hulls.insert(span.start as i64, hull)
+	}
+}
+
 /// The index of a tuple literal's first part that is an empty list, `-1`
 /// none (#3005).
-fn check_core_stmt_an_empty_part(parts: ref Vec[Expr]) -> i64 sync {
+fn check_core_stmt_an_empty_part(world: ref CheckWorld, parts: ref Vec[Expr]) -> i64 sync {
 	let mut i: i64 = 0
 	for part in parts {
-		match part {
-			Expr::ListLit { items, .. } => {
-				if items.len() == 0 {
-					return i
-				}
-			},
-			else => {},
+		if check_core_stmt_an_empty_list_made(world, part) != null {
+			return i
 		}
 		i += 1
 	}
@@ -3450,7 +3491,12 @@ fn check_core_stmt_an_empty_part(parts: ref Vec[Expr]) -> i64 sync {
 /// The index of the first name of a tuple pattern whose part of a tuple
 /// literal is an empty list, `-1` none (#3295). `shape` is the pattern as
 /// `Stmt::Let` holds it, empty for one level of `count` names.
-fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Expr) -> i64 sync {
+fn check_core_stmt_an_empty_name(
+	world: ref CheckWorld,
+	count: i64,
+	shape: ref Vec[i64],
+	value: ref Expr,
+) -> i64 sync {
 	let mut widths: Vec[i64] = []
 	if shape.len() == 0 {
 		widths.push(count)
@@ -3463,7 +3509,7 @@ fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Exp
 	if widths[0] <= 0 {
 		return -1
 	}
-	let (_, _, found) = check_core_stmt_empty_in(widths, 0, 0, value, true)
+	let (_, _, found) = check_core_stmt_empty_in(world, widths, 0, 0, value, true)
 	return found
 }
 
@@ -3471,6 +3517,7 @@ fn check_core_stmt_an_empty_name(count: i64, shape: ref Vec[i64], value: ref Exp
 /// name, else a tuple of that width) over `value`, which is its part where
 /// `known`: the next pattern, the next name and the name found or `-1`.
 fn check_core_stmt_empty_in(
+	world: ref CheckWorld,
 	shape: ref Vec[i64],
 	at: i64,
 	name: i64,
@@ -3482,10 +3529,7 @@ fn check_core_stmt_empty_in(
 	}
 	let width = shape[at]
 	if width <= 0 {
-		let empty = known && match value {
-			Expr::ListLit { items, .. } => items.len() == 0,
-			else => false,
-		}
+		let empty = known && check_core_stmt_an_empty_list_made(world, value) != null
 		return (at + 1, name + 1, if empty { name } else { -1 })
 	}
 	let mut next = at + 1
@@ -3495,6 +3539,7 @@ fn check_core_stmt_empty_in(
 			Expr::Tuple(parts, _) => if parts.len() as i64 == width {
 				for part in parts {
 					let (after, names_after, found) = check_core_stmt_empty_in(
+						world,
 						shape,
 						next,
 						named,
@@ -3513,7 +3558,14 @@ fn check_core_stmt_empty_in(
 		}
 	}
 	for _ in 0..<width {
-		let (after, names_after, _) = check_core_stmt_empty_in(shape, next, named, value, false)
+		let (after, names_after, _) = check_core_stmt_empty_in(
+			world,
+			shape,
+			next,
+			named,
+			value,
+			false,
+		)
 		next = after
 		named = names_after
 	}
@@ -4644,7 +4696,11 @@ fn check_core_stmt_an_empty_element_typed(
 		return
 	}
 	let element: String = check_core_stmt_spelled_below(unviewed_type(want)) ?? return
-	state.facts.number_lets.insert(marked.0, f"Vec<{element}>")
+	let listed = match state.flow.empty_hulls.get(marked.0) {
+		null => f"Vec<{element}>",
+		hull => f"{hull}<Vec<{element}>>",
+	}
+	state.facts.number_lets.insert(marked.0, listed)
 	// A walk that lends hands `&T` below: the element is read out of it where
 	// the body opens, as one of a typed list's is (ADR-182 D1).
 	if marked.1 >= 0 {
