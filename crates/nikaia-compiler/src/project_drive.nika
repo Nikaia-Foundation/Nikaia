@@ -196,7 +196,7 @@ pub trait ProjectDriveHost {
 	fn lock_pins(ref self) -> String? sync throws
 	/// Writes `pins` as `nikaia.lock`'s record of the crates, the rest of the
 	/// file as it was: why it could not, or null.
-	fn write_lock_pins(ref self, pins: ref String) -> String? sync
+	fn write_lock_pins(ref self, pins: String) -> String? sync
 	/// The program's own arguments, which `cargo run` hands it after `--`.
 	fn program_args(ref self) -> Vec[String] sync
 	/// What `nikaia run` hands the program it starts in its environment
@@ -826,7 +826,7 @@ comptime PROJECT_DRIVE_CARGO_READS: Array[ref String, 10] = [
 fn project_drive_record_pins[H: ProjectDriveHost](
 	host: ref H,
 	cargo_lock: ref fs::Path,
-	pins: ref String,
+	pins: String,
 ) {
 	// A `cargo` subcommand that resolved nothing wrote no lock, and there is
 	// then nothing to record.
@@ -854,14 +854,14 @@ fn project_drive_record_pins[H: ProjectDriveHost](
 /// and the lock join it in `project_drive_cargo_key`.
 fn project_drive_handed[H: ProjectDriveHost](
 	host: ref H,
-	verb: ref String,
+	verb: String,
 	args: ref Vec[String],
 	env: ref Vec[(String, String)],
 	unset: ref Vec[String],
 	shared: bool,
 	manifest: ref fs::Path,
 	rust: ref Vec[String],
-	switched: ref String,
+	switched: String,
 ) -> String sync {
 	let mut text = f"{verb}\n{shared}\n{manifest.display()}\n{host.rustc_version()}\n{switched}"
 	for arg in args {
@@ -888,7 +888,7 @@ fn project_drive_handed[H: ProjectDriveHost](
 /// **The key of a build**: what Cargo is handed (`handed`) and the generated
 /// workspace beside the record, its manifest, its lock and each member's
 /// manifest. Read again after a build, since Cargo writes the lock.
-fn project_drive_cargo_key(record: ref ProjectDriveRooted, handed: ref String) -> String {
+fn project_drive_cargo_key(record: ref ProjectDriveRooted, handed: String) -> String {
 	let mut text = f"{handed}\n"
 	let dir = record.below.parent() ?? return handed.clone()
 	text.push_str(fs::read_to_string(dir.join("Cargo.toml"), record.at) catch { "" })
@@ -997,7 +997,7 @@ fn project_drive_rooted(path: ref fs::Path, roots: ref Vec[fs::Path]) -> Project
 /// root on the one it lies below (ADR-raw-sinks-1 D17 item 7).
 fn project_drive_fresh(
 	record: ref fs::Path,
-	handed: ref String,
+	handed: String,
 	roots: ref Vec[fs::Path],
 ) -> String? {
 	let kept = project_drive_rooted(record, roots) ?? return null
@@ -1037,8 +1037,8 @@ fn project_drive_fresh(
 /// Rust under `generated` is left out of it.
 fn project_drive_record(
 	record: ref fs::Path,
-	handed: ref String,
-	messages: ref String,
+	handed: String,
+	messages: String,
 	generated: ref fs::Path,
 	roots: ref Vec[fs::Path],
 ) {
@@ -1221,7 +1221,7 @@ fn project_drive_make_cargo[H: ProjectDriveHost](
 fn project_drive_std_tree[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
-	triple: ref String,
+	triple: String,
 	locked: bool,
 	held: ref Vec[String],
 ) throws {
@@ -1258,7 +1258,7 @@ comptime PROJECT_DRIVE_PROJECTS: ref String = ".nikaia-projects"
 /// in the tree. A project that no longer exists is not building, so nothing
 /// is taken from a build in flight. Failure is a fuller disk, never a failed
 /// build.
-fn project_drive_sweep_programs(tree: ref fs::Path, tag: ref String, project: ref fs::Path) {
+fn project_drive_sweep_programs(tree: ref fs::Path, tag: String, project: ref fs::Path) {
 	let records = tree.join(PROJECT_DRIVE_PROJECTS)
 	fs::create_dir(records, fs::Root::Anywhere; recursive: true) catch {}
 	fs::write(records.join(tag), fs::Root::Anywhere, project.to_text()) catch {}
@@ -1345,7 +1345,7 @@ fn project_drive_is_dir(path: ref fs::Path) -> bool sync {
 /// a program's arguments.
 fn project_drive_cargo_args(
 	cargo: ref ProjectDriveCargo,
-	verb: ref String,
+	verb: String,
 	json: bool,
 	args: ref Vec[String],
 	after: ref Vec[String],
@@ -1407,7 +1407,7 @@ fn project_drive_cargo_program() -> String sync {
 /// Rust toolchain (Part III, *Prerequisites*) and a fresh rustup install
 /// whose `~/.cargo/bin` the shell has not picked up yet is the common case
 /// (#4052). Every other failure is said as it is.
-fn project_drive_cargo_failed(command: ref String, error: io::IoError) -> String {
+fn project_drive_cargo_failed(command: String, error: io::IoError) -> String {
 	let said = f"running `{command}`: {error}"
 	match error {
 		io::IoError::NotFound(_) => {
@@ -1440,7 +1440,7 @@ fn project_drive_exit_code(code: i64) -> i32 sync {
 fn project_drive_cargo_messages[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
-	verb: ref String,
+	verb: String,
 	args: ref Vec[String],
 ) -> (i32, String) throws {
 	let after: Vec[String] = []
@@ -1603,7 +1603,7 @@ fn project_drive_kani_crate[H: ProjectDriveHost](
 /// **A member's manifest with its target's crate root at `source`**: the
 /// `path` of its `[lib]` or `[[bin]]` table, the one the build names a
 /// `.nika` file by. Null where it has none.
-fn project_drive_kani_manifest(text: ref String, source: ref String) -> String? {
+fn project_drive_kani_manifest(text: String, source: String) -> String? {
 	let mut out = ""
 	let mut in_target = false
 	let mut replaced = false
@@ -1654,7 +1654,7 @@ fn project_drive_cargo_run[H: ProjectDriveHost](
 
 /// Whether `[package]` key `key` of `nikaia.toml` is one a published crate
 /// carries as written: what crates.io shows of a package, none of it a path.
-fn project_drive_published_key(key: ref String) -> bool {
+fn project_drive_published_key(key: String) -> bool {
 	return key == "description"
 		|| key == "license"
 		|| key == "authors"
@@ -1741,7 +1741,7 @@ pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) thr
 /// it (D26, D28, D34), and the libraries Cargo made, copied beside them.
 fn project_drive_c_library[H: ProjectDriveHost](
 	host: ref H,
-	header: ref String,
+	header: String,
 	python: String?,
 	node: String?,
 	java: String?,
@@ -1854,7 +1854,7 @@ fn project_drive_artifact[H: ProjectDriveHost](host: ref H) -> String sync {
 
 /// The crate a package is offered to Rust as (ADR-286 D23): `nikaia_<name>`,
 /// `-` written `_`.
-fn project_drive_rust_crate(name: ref String) -> String {
+fn project_drive_rust_crate(name: String) -> String {
 	return f"nikaia_{name.replace("-", "_")}"
 }
 
@@ -2027,7 +2027,7 @@ fn project_drive_splice_checked[H: ProjectDriveHost](host: ref H, rust_library: 
 
 /// Where a refusal of `[rust-library]` stands in `nikaia.toml`: at `key` in
 /// the table where it is written there, else at the table's header.
-fn project_drive_splice_span(toml: ref String, key: ref String) -> Span {
+fn project_drive_splice_span(toml: String, key: String) -> Span {
 	let mut offset = 0
 	let mut inside = false
 	let mut header = 0
@@ -2069,7 +2069,7 @@ pub fn project_drive_spliced(
 	root: ref fs::Path,
 	file: ref ManifestFile,
 	src: ref fs::Path,
-	lowered: ref String,
+	lowered: String,
 ) throws {
 	let table = file.rust_library
 		?? throw ProjectDriveRefusal::Failed("the manifest has no `[rust-library]`")
@@ -2138,7 +2138,7 @@ pub fn project_drive_hand_modules(root: ref fs::Path, file: ref ManifestFile) ->
 /// something else.
 /// `project_drive_written` for a `name` under `at`, which exists: the
 /// name stays below the directory it was walked from (ADR-raw-sinks-1 D13).
-fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, text: ref String) throws {
+fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, text: String) throws {
 	let parent = name.parent() ?? "."
 	fs::create_dir(parent, at; recursive: true) catch {
 		throw ProjectDriveRefusal::Failed(f"making {at.path().join(parent).display()}: {error}")
@@ -2151,7 +2151,7 @@ fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, text: ref S
 	}
 }
 
-fn project_drive_written(path: ref fs::Path, text: ref String) throws {
+fn project_drive_written(path: ref fs::Path, text: String) throws {
 	project_drive_make_dir(path.parent() ?? throw ProjectDriveRefusal::Failed(f"{path.display()} has no directory"))
 	let was = fs::read_to_string(path, fs::Root::Anywhere) catch { "\u{0}" }
 	if was != text {
@@ -2166,7 +2166,7 @@ fn project_drive_written(path: ref fs::Path, text: ref String) throws {
 fn project_drive_no_main[H: ProjectDriveHost](
 	host: ref H,
 	entry: ref fs::Path,
-	source: ref String,
+	source: String,
 ) -> i32 sync {
 	let path = match host.shown_as() {
 		null => entry.display(),
@@ -2216,8 +2216,8 @@ fn project_drive_features_refused[H: ProjectDriveHost](
 /// `[workspace]` of its own, so that a Rust crate in any workspace takes it by
 /// path. `generated` is as `CargoProject::render` writes it.
 fn project_drive_rust_manifest(
-	generated: ref String,
-	crate_name: ref String,
+	generated: String,
+	crate_name: String,
 	members: ref Vec[ProjectMembersMember],
 ) -> String {
 	let mut out = "# Written by `nikaia build` (`artifact = \"rust-library\"`, ADR-393 D1) from\n# `nikaia.toml`. Do not edit: every build rewrites it.\n"
@@ -2274,7 +2274,7 @@ pub trait ProjectDriveKeptHost {
 	/// Marks `entry` of the user cache as used now, so it is pruned last (#724).
 	fn use_entry(ref self, entry: ref fs::Path) sync
 	/// Writes `text` to `path` where it differs from what is there.
-	fn write_if_changed(ref self, path: ref fs::Path, text: ref String) sync throws
+	fn write_if_changed(ref self, path: ref fs::Path, text: String) sync throws
 }
 
 /// **The refusal of a file of a project that is not its entry**
@@ -2434,7 +2434,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 55] = [
 /// **Whether the environment variable `name` is an input of a run's build**,
 /// for the key of `project_drive_ran`: what `rustc`, `rustup` and Cargo read
 /// (`RUST...`, `CARGO...`) and the `NIKAIA_` variables the compiler reads.
-pub fn project_drive_ran_var(name: ref String) -> bool sync {
+pub fn project_drive_ran_var(name: String) -> bool sync {
 	if name.starts_with("RUST") || name.starts_with("CARGO") {
 		return true
 	}
@@ -2586,7 +2586,7 @@ pub trait ProjectDriveWrapperHost {
 	/// its standard error in `said` as well, where it can be written.
 	fn run_saying(ref self, said: ref fs::Path) -> i32 sync throws
 	/// Writes `text` to the standard error, as `rustc` would have.
-	fn eprint(ref self, text: ref String) sync
+	fn eprint(ref self, text: String) sync
 }
 
 /// **The wrapper: what Cargo runs in `rustc`'s place**, for workspace
@@ -2752,7 +2752,7 @@ struct ProjectDriveRustcStore {
 /// cannot be taken. Each null is a build without the store, never a failed one.
 fn project_drive_rustc_store[H: ProjectDriveWrapperHost](
 	host: ref H,
-	rust: ref String,
+	rust: String,
 	generated: ref fs::Path,
 ) -> ProjectDriveRustcStore? {
 	let args = host.args()
@@ -2825,7 +2825,7 @@ fn project_drive_static_libc(
 /// where any of them cannot be told: the run is then a miss.
 fn project_drive_rustc_outputs(
 	args: ref Vec[String],
-	toolchain: ref String,
+	toolchain: String,
 ) -> (fs::Path, Vec[String])? {
 	let mut out_dir: String = ""
 	let mut name: String = ""
@@ -2915,9 +2915,9 @@ fn project_drive_rustc_outputs(
 /// the target names them otherwise (Windows, WebAssembly) or the type is
 /// none of these.
 fn project_drive_rustc_linked(
-	crate_type: ref String,
-	made: ref String,
-	target: ref String,
+	crate_type: String,
+	made: String,
+	target: String,
 ) -> String? {
 	if target.contains("windows") || target.contains("wasm") {
 		return null
@@ -2951,7 +2951,7 @@ fn project_drive_rustc_toolchain(rustc: String) -> String? {
 }
 
 /// The host triple of a `rustc -vV` text, its `host: ` line.
-fn project_drive_rustc_host(toolchain: ref String) -> String? {
+fn project_drive_rustc_host(toolchain: String) -> String? {
 	for line in toolchain.lines() {
 		match line.strip_prefix("host: ") {
 			null => {},
@@ -2967,9 +2967,9 @@ fn project_drive_rustc_host(toolchain: ref String) -> String? {
 /// The compiler's identity is no part of it: it reaches the key only
 /// through the Rust it wrote. Null where a part cannot be read.
 fn project_drive_rustc_key(
-	toolchain: ref String,
+	toolchain: String,
 	args: ref Vec[String],
-	rust: ref String,
+	rust: String,
 ) -> String? {
 	let mut text: String = f"toolchain\n{toolchain}\n"
 	let mut k = 0
@@ -3123,7 +3123,7 @@ fn project_drive_rustc_below(path: ref String, within: ref String) -> String? {
 /// variable and its value (`\u{0}` for unset). Each file is read through a
 /// root on the generated sources (ADR-raw-sinks-1 D17.1). Null where a named
 /// file lies outside them or cannot be read.
-fn project_drive_rustc_inputs(depends: ref String, store: ref ProjectDriveRustcStore) -> String? {
+fn project_drive_rustc_inputs(depends: String, store: ref ProjectDriveRustcStore) -> String? {
 	let mut text: String = ""
 	let first = depends.lines().next() ?? return ""
 	let (_, listed) = first.split_once(": ") ?? return ""

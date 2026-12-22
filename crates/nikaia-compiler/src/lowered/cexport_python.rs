@@ -77,16 +77,16 @@ impl CxPython {
         while position < entry.arg_names.len() as i64 {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = cx_python_name(unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) });
-            let ty = (*(&entry.arg_types[nikaia_std::index::at(position)])).clone();
+            let ty = (&entry.arg_types[nikaia_std::index::at(position)]);
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             def_params.push(nikaia_std::block::Text::from(name.to_string()));
-            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty);
+            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty);
             if taken.is_none() { continue; }
             let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
             match kind_taken {
                 CxIn::Value(ref shape) => {
                     argtypes.push(cx_python_scalar(shape));
-                    if shape.scalar { args.push(format!("ord({})", name)); } else { args.push(nikaia_std::block::Text::from(name.to_string())); }
+                    if shape.scalar { args.push(format!("ord({})", name)); } else { args.push(name); }
                 },
                 CxIn::Run { ref rust, as_text, .. } => {
                     let mut element: &'static str = "ctypes.c_bool";
@@ -110,10 +110,10 @@ impl CxPython {
                 },
                 CxIn::Record(at) => {
                     argtypes.push(nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string()));
-                    args.push(nikaia_std::block::Text::from(name.to_string()));
+                    args.push(name);
                 },
                 CxIn::Records { record, .. } => {
-                    let record_name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
+                    let record_name = &(&ctx.records[nikaia_std::index::at(record)]).name;
                     argtypes.push(format!("ctypes.POINTER({})", record_name));
                     argtypes.push(String::from("ctypes.c_size_t"));
                     before.push(format!("{}_at, {}_len = _run({}, {})", name, name, record_name, name));
@@ -206,7 +206,7 @@ impl CxPython {
                     },
                     CxOut::Records(_) => {
                         buffered = true;
-                        let record = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(cx_out_index(out))]).name.to_string());
+                        let record = &(&ctx.records[nikaia_std::index::at(cx_out_index(out))]).name;
                         argtypes.push(format!("ctypes.POINTER({})", record));
                         argtypes.push(String::from("ctypes.c_size_t"));
                         argtypes.push(String::from("ctypes.POINTER(ctypes.c_size_t)"));
@@ -241,13 +241,13 @@ impl CxPython {
         let mut async_lines: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
         if asyncable {
             self.any_async = true;
-            let mut async_types = argtypes.copy_owned();
+            let mut async_types = argtypes;
             async_types.push(String::from("_DONE"));
             async_types.push(String::from("ctypes.c_void_p"));
             async_types.push(String::from("ctypes.POINTER(ctypes.c_void_p)"));
             self.signatures.push(format!("_lib.{}_async.argtypes = [{}]\n_lib.{}_async.restype = ctypes.c_int", symbol, nikaia_std::block::Text::from(async_types.join(", ")), symbol));
             async_lines = before.copy_owned();
-            let mut handed_args = args.copy_owned();
+            let mut handed_args = args;
             if has_result { handed_args.push(String::from("ctypes.byref(out)")); }
             if flagged { handed_args.push(String::from("ctypes.byref(present)")); }
             async_lines.push(String::from("def finish(status):"));
@@ -256,8 +256,8 @@ impl CxPython {
             if !after.is_empty() { async_lines.push(format!("    {}", *unsafe { nikaia_std::proven::read(&after, (0) as usize) })); } else { async_lines.push(String::from("    return None")); }
             async_lines.push(format!("return _start(_lib.{}_async, [{}], finish, done)", symbol, nikaia_std::block::Text::from(handed_args.join(", "))));
         }
-        #[allow(unused_mut)] let mut lines: Vec<String> = before.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
-        if raising.is_empty() { lines.push(nikaia_std::block::Text::from(body_call.to_string())); } else {
+        #[allow(unused_mut)] let mut lines: Vec<String> = before; #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
+        if raising.is_empty() { lines.push(body_call); } else {
             lines.push(String::from("try:"));
             lines.push(format!("    {}", body_call));
             lines.push(String::from("finally:"));
@@ -318,7 +318,7 @@ impl CxPython {
             } else if entry.name == "new" {
                 #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::List::from_array_in([String::from("self")], nikaia_std::block::place::Block);
                 params.extend_in(def_params, nikaia_std::block::place::Block);
-                let mut made = lines.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+                let mut made = lines; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if !made.is_empty() {
                     let last = unsafe { nikaia_std::proven::sub::<i64>(made.len() as i64, 1) };
                     { let __nikaia_stored = String::from("self._ptr = out.value"); unsafe { nikaia_std::proven::write(&mut made, (last) as usize, __nikaia_stored) }; }
@@ -427,9 +427,9 @@ impl CxPython {
         let mut at: i64 = 0;
         while ((at) as usize) < ctx.handles.len() {
             if *(&held[(at) as usize]) {
-                let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name.to_string());
+                let ty = &unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name;
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("_lib.{}_{}_free.argtypes = [ctypes.c_void_p]\n_lib.{}_{}_free.restype = ctypes.c_int\n\n\nclass {}:\n    \"\"\"A handle (ADR-284 D5): `close()` frees it, as leaving a `with` does.\"\"\"\n\n    _ptr = None\n\n    @classmethod\n    def _from(cls, ptr):\n        made = cls.__new__(cls)\n        made._ptr = ptr\n        return made\n\n    def _live(self):\n        if not self._ptr:\n            raise ArgumentError(\"the handle is closed\")\n        return self._ptr\n\n    def close(self):\n        if self._ptr:\n            ptr, self._ptr = self._ptr, None\n            _check(_lib.{}_{}_free(ptr))\n\n    def __enter__(self):\n        return self\n\n    def __exit__(self, *_):\n        self.close()\n\n    def __del__(self):\n        try:\n            self.close()\n        except Exception:\n            pass\n\n", prefix, ty, prefix, ty, ty, prefix, ty)); };
-                let own = *nikaia_std::index::get(&self.classes, &ty);
+                let own = *nikaia_std::index::get(&self.classes, ty);
                 if own.is_some() {
                     let held_members = match own { Some(__nikaia_value) => __nikaia_value, None => return out };
                     for member in held_members.iter() {

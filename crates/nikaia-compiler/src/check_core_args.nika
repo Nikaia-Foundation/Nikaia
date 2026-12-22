@@ -740,7 +740,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 	host: ref H,
 	args: ref Vec[Expr],
 	expected: ref Vec[Ty],
-	name: ref String,
+	name: String,
 	span: ref Span,
 ) -> Vec[Ty] sync {
 	let mut out: Vec[Ty] = []
@@ -804,7 +804,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 	arg: ref Expr,
 	given_type: ref Ty,
 	want: ref Ty,
-	name: ref String,
+	name: String,
 	nth: i64,
 	span: ref Span,
 ) sync {
@@ -861,7 +861,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 	if state.fits_through_deref(world, found, want) {
 		return
 	}
-	let mut handed = found.clone()
+	let mut handed = found
 	if is_a_view_of_a_string(handed) {
 		handed = Ty::Named { name: "str", args: [], view: true }
 	}
@@ -1092,7 +1092,7 @@ fn check_core_args_door_shape(writing: bool) -> String {
 fn check_core_args_no_door(
 	mut state: CheckState,
 	writing: bool,
-	wanted: ref String,
+	wanted: String,
 	span: ref Span,
 ) sync {
 	state.no_door(check_core_args_door(writing), check_core_args_door_shape(writing), wanted, span)
@@ -1539,7 +1539,7 @@ fn check_core_list_literal[H: CheckHost](
 			let kind: String = (shape ?? "").clone()
 			if !has_kind {
 				has_kind = true
-				first_kind = kind.clone()
+				first_kind = kind
 				// An open number has no width yet: it is named by its kind.
 				first_written = if found.is_open() { "" } else { found.shown() }
 			} else if first_kind != kind && !said {
@@ -1610,7 +1610,7 @@ fn check_core_list_literal[H: CheckHost](
 	if common != "" && a_written_integer_type(common) {
 		let mut m = 0
 		for item in items {
-			let own = integers[m].clone()
+			let own = integers[m]
 			m += 1
 			if own != "" && own != common && !is_a_literal(item) {
 				let met: String = (common_integer(own, common) ?? "").clone()
@@ -1686,8 +1686,8 @@ fn check_core_list_repeat[H: CheckHost](
 /// Record that the function being walked calls the field `key`.
 fn check_core_args_a_field_called(
 	mut state: CheckState,
-	current: ref String,
-	key: ref String,
+	current: String,
+	key: String,
 ) sync {
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
 	calls.fields_called.insert(key.clone())
@@ -1697,7 +1697,7 @@ fn check_core_args_a_field_called(
 /// Record whether the field's code pauses or fails for the function walked.
 fn check_core_args_code_said(
 	mut state: CheckState,
-	current: ref String,
+	current: String,
 	pauses: bool,
 	fails: bool,
 ) sync {

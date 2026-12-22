@@ -1,0 +1,49 @@
+// Known defect: a `let` of an `if` choosing between a field read out of a list element and a local moves out of a shared reference (#4322)
+//
+// A `let` over a place is a view of it (ADR-views-v5 D5): so is a `let`
+// over a choice whose arms are places, one of them read through a `ref`
+// parameter, which cannot be moved out of.
+
+struct Facts { names: Vec[String] }
+
+fn pick(all: ref Vec[Facts]) -> i64 {
+	let mut total = 0
+	for i in 0..<3 {
+		let empty = Facts { names: [] }
+		let chosen = if i < all.len() { all[i].names } else { empty.names }
+		total += chosen.len()
+	}
+	return total
+}
+
+fn first_or_empty(all: ref Vec[Facts]) -> i64 {
+	let empty = Facts { names: [] }
+	let chosen = if all.len() == 0 { empty } else { all[0] }
+	return chosen.names.len()
+}
+
+fn both_lent(all: ref Vec[Facts], i: i64) -> i64 {
+	if all.len() == 0 {
+		return 0
+	}
+	let chosen = match i < all.len() {
+		true => all[i].names,
+		false => all[0].names,
+	}
+	return chosen.len()
+}
+
+fn make(text: String) -> String {
+	let mut s = String()
+	s.push_str(text)
+	return s
+}
+
+fn main() throws {
+	let v = [Facts { names: [make("a"), make("b")] }, Facts { names: [make("c")] }]
+	println(f"{pick(v)}")
+	println(f"{first_or_empty(v)}")
+	println(f"{first_or_empty([])}")
+	println(f"{both_lent(v, 1)} {both_lent(v, 5)}")
+	println(f"{v[0].names[0]}")
+}

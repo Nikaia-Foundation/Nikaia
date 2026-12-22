@@ -14,12 +14,12 @@
 use std::collections
 
 /// A type by its bare name.
-fn check_core_call_on_named(name: ref String) -> Ty {
+fn check_core_call_on_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
 /// The last segment of a path, `ty::base`.
-fn check_core_call_on_base(name: ref String) -> String {
+fn check_core_call_on_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	if parts.len() == 0 {
 		return name.clone()
@@ -103,7 +103,7 @@ fn check_core_call_on_reached(mut state: CheckState, key: String?) sync {
 		}
 		calls.resolved.insert(written.clone())
 		if inside_a_task {
-			calls.in_a_task.resolved.insert(written.clone())
+			calls.in_a_task.resolved.insert(written)
 		}
 	} else {
 		calls.unresolved = true
@@ -227,7 +227,7 @@ fn check_core_call_on_fallback(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	on: ref Ty,
-	entry: ref String,
+	entry: String,
 ) -> CheckResolved? sync {
 	match on {
 		Ty::Seq { parallel, .. } => {
@@ -456,8 +456,8 @@ fn check_core_call_on_undescribed[H: CheckHost](
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	args: ref Vec[Expr],
-	entry: ref String,
-	type_name: ref String,
+	entry: String,
+	type_name: String,
 	span: ref Span,
 ) -> Ty sync {
 	let bound: Ty? = state.bound_that_answers(world, type_name, entry)
@@ -613,7 +613,7 @@ fn check_core_call_on_undescribed[H: CheckHost](
 /// (Part I 4.7, #1244), in its parameters and its result.
 fn check_core_call_on_self_signature(
 	signature: ref Signature?,
-	parameter: ref String,
+	parameter: String,
 ) -> Signature? {
 	let mut written: Signature = signature?.clone() ?? return null
 	let mut params: Vec[(String, Ty)] = []
@@ -686,7 +686,7 @@ fn check_core_call_on_replaced(ty: ref Ty, replaced: ref collections::BTreeMap[S
 }
 
 /// `ty` with every `Self` in it named `parameter`.
-fn check_core_call_on_self_as(ty: ref Ty, parameter: ref String) -> Ty {
+fn check_core_call_on_self_as(ty: ref Ty, parameter: String) -> Ty {
 	return match ty {
 		Ty::Named { name, args, view } => {
 			let mut renamed: String = name.clone()
@@ -738,7 +738,7 @@ fn check_core_call_on_takes(
 fn check_core_call_on_map_written(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	map_name: ref String,
+	map_name: String,
 	key: ref Expr,
 	key_ty: ref Ty,
 	entry_key: bool,
@@ -827,7 +827,7 @@ fn check_core_call_on_map_held(given: ref Ty) -> Ty {
 fn check_core_call_on_map_part(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	map_name: ref String,
+	map_name: String,
 	id: i64,
 	keys: bool,
 	other: String,
@@ -932,7 +932,7 @@ fn check_core_call_on_now_expected(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	entry: ref String,
+	entry: String,
 	expected: Vec[Ty],
 ) -> Vec[Ty] sync {
 	// **What a send on a channel declared with its item type expects** (#3198):
@@ -1064,7 +1064,7 @@ fn check_core_call_on_key_read(
 }
 
 /// The binding's type, now a map of these parts.
-fn check_core_call_on_retyped(mut state: CheckState, bound_name: ref String, parts: Vec[Ty]) sync {
+fn check_core_call_on_retyped(mut state: CheckState, bound_name: String, parts: Vec[Ty]) sync {
 	let mut frame = state.scope.len()
 	while frame > 0 {
 		frame = frame - 1
@@ -1216,7 +1216,7 @@ fn check_core_call_on_failed_through(
 	args: ref Vec[Expr],
 	through: ref Vec[i64],
 	seen: ref CheckGuarded,
-	key: ref String,
+	key: String,
 	on: ref Ty,
 	node: i64,
 	lazy: bool,
@@ -1338,7 +1338,7 @@ fn check_core_call_on_hands_back_a_sequence(contract: ref FnContract) -> bool {
 
 /// Whether a local's type is an empty list: `Vec` with no element or an
 /// unknown one.
-fn check_core_call_on_empty_list(state: ref CheckState, bound_name: ref String) -> bool sync {
+fn check_core_call_on_empty_list(state: ref CheckState, bound_name: String) -> bool sync {
 	let local = state.binding(bound_name) ?? return false
 	return match local.ty {
 		Ty::Named { name, args, .. } => name == "Vec"
@@ -1356,7 +1356,7 @@ fn check_core_call_on_ask(mut state: CheckState, number: i64, ty: String, span: 
 }
 
 /// The open number a list's elements are, or `-1`.
-fn check_core_call_on_open(state: ref CheckState, bound_name: ref String) -> i64 sync {
+fn check_core_call_on_open(state: ref CheckState, bound_name: String) -> i64 sync {
 	let local = state.binding(bound_name) ?? return -1
 	if !state.flow.open_elements.contains_key(local.id) {
 		return -1
@@ -1373,7 +1373,7 @@ fn check_core_call_on_listed_texts(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	entry: ref String,
+	entry: String,
 	found: ref Vec[Ty],
 ) sync {
 	let mut given: Ty = Ty::Unknown
@@ -1422,7 +1422,7 @@ fn check_core_call_on_listed_texts(
 			if check_core_args_plain_name(given) == "String"
 				&& check_core_args_plain_name(element) != "String" {
 				built.push(-1)
-				retyped = text.clone()
+				retyped = text
 			}
 		},
 	}
@@ -1450,7 +1450,7 @@ fn check_core_call_on_sent(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	key: ref String,
+	key: String,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 ) sync {
@@ -1486,7 +1486,7 @@ fn check_core_call_on_pushed(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	entry: ref String,
+	entry: String,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 	span: ref Span,
@@ -1630,7 +1630,7 @@ fn check_core_call_on_given[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	key: ref String,
+	key: String,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -1699,7 +1699,7 @@ fn check_core_call_on_given[H: CheckHost](
 fn check_core_call_on_extended(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -1765,7 +1765,7 @@ fn check_core_call_on_extended(
 fn check_core_call_on_extended_by_a_view(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 	arg: ref Expr,
 	found: ref Ty,
@@ -1880,7 +1880,7 @@ fn check_core_call_on_into_option(have: ref Ty, want: ref Ty) -> bool sync {
 	}
 }
 
-fn check_core_call_on_named_fits(name: ref String, args: ref Vec[Ty], want: ref Ty) -> bool sync {
+fn check_core_call_on_named_fits(name: String, args: ref Vec[Ty], want: ref Ty) -> bool sync {
 	return match want {
 		Ty::Named { name: wanted, args: wanted_args, .. } => check_core_call_on_names_fit(
 			name,
@@ -1892,7 +1892,7 @@ fn check_core_call_on_named_fits(name: ref String, args: ref Vec[Ty], want: ref 
 	}
 }
 
-fn check_core_call_on_built_in(name: ref String) -> bool sync {
+fn check_core_call_on_built_in(name: String) -> bool sync {
 	return a_number_name(name)
 		|| name == "char"
 		|| name == "scalar"
@@ -1904,9 +1904,9 @@ fn check_core_call_on_built_in(name: ref String) -> bool sync {
 }
 
 fn check_core_call_on_names_fit(
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
-	wanted: ref String,
+	wanted: String,
 	wanted_args: ref Vec[Ty],
 ) -> bool sync {
 	// A character handed where a byte is wanted is a byte, as in an assignment.
@@ -1974,12 +1974,12 @@ fn check_core_call_on_tuple_fits(parts: ref Vec[Ty], want: ref Ty) -> bool sync 
 fn check_core_call_on_member_one(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 	at: i64,
-	var: ref String,
+	var: String,
 	span: ref Span,
 ) sync {
 	if at >= args.len() as i64 || at >= found.len() as i64 {
@@ -2038,7 +2038,7 @@ fn check_core_call_on_member_one(
 /// `Vec[T]` as it was before the parameter widened, so `w.extend(["y"])` into
 /// a `Vec[String]` builds owned text.
 fn check_core_call_on_extend_literal(
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 	args: ref Vec[Expr],
 	mut expected: Vec[Ty],
@@ -2065,7 +2065,7 @@ fn check_core_call_on_extend_literal(
 fn check_core_call_on_member(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -2104,7 +2104,7 @@ fn check_core_call_on_member(
 fn check_core_call_on_joined_set(
 	state: ref CheckState,
 	on: ref Ty,
-	key: ref String,
+	key: String,
 ) -> collections::BTreeSet[String]? {
 	if !key.starts_with("TaskHandle::join") && !key.starts_with("task::ChildHandle::join") {
 		return null
@@ -2122,7 +2122,7 @@ fn check_core_call_on_joined_set(
 /// handle carries does, outside a `catch` that keeps it.
 fn check_core_call_on_joined(
 	mut state: CheckState,
-	key: ref String,
+	key: String,
 	set: ref collections::BTreeSet[String],
 ) sync {
 	let swallowed: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
@@ -2189,8 +2189,8 @@ fn check_core_call_on_described[H: CheckHost](
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	args: ref Vec[Expr],
-	entry: ref String,
-	key: ref String,
+	entry: String,
+	key: String,
 	contract: ref FnContract,
 	span: ref Span,
 ) -> Ty sync {
@@ -3005,7 +3005,7 @@ fn check_core_call_on_described[H: CheckHost](
 /// `map` or `for_each`, called on the `par_iter` call itself.
 fn check_core_call_on_race_ends(
 	state: ref CheckState,
-	key: ref String,
+	key: String,
 	receiver: ref Expr,
 ) -> bool sync {
 	if key != "Seq::map" && key != "Seq::for_each" {
@@ -3045,7 +3045,7 @@ fn check_core_call_on_race_first_ok(world: ref CheckWorld, receiver: ref Expr) -
 /// `for_each` nothing.
 fn check_core_call_on_raced(
 	mut state: CheckState,
-	key: ref String,
+	key: String,
 	receiver: ref Expr,
 	args: ref Vec[Expr],
 	result: Ty,
@@ -3086,7 +3086,7 @@ fn check_core_call_on_code(
 	world: ref CheckWorld,
 	on: ref Ty,
 	receiver: ref Expr,
-	entry: ref String,
+	entry: String,
 	span: ref Span,
 ) sync {
 	let typed = match on {
@@ -3168,7 +3168,7 @@ fn check_core_call_on_a_lambda(
 /// parameter, as at a pathed function's call.
 fn check_core_call_on_named_types(
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	contract: ref FnContract,
 	named: ref Vec[Ty],
 	mut bound: collections::BTreeMap[String, Ty],
@@ -3205,7 +3205,7 @@ fn check_core_call_on_named_types(
 /// file declares, in the order written; empty for any other.
 fn check_core_call_on_declared_type_parameters(
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 ) -> Vec[String] sync {
 	let mut found: Vec[String] = []
 	let mut parts: Vec[String] = key.split("::").collect()
@@ -3247,7 +3247,7 @@ fn check_core_call_on_converted_view(
 	world: ref CheckWorld,
 	on: ref Ty,
 	receiver: ref Expr,
-	entry: ref String,
+	entry: String,
 ) sync {
 	if !entry.starts_with("bits_as_")
 		&& !entry.starts_with("truncating_")
@@ -3271,7 +3271,7 @@ fn check_core_call_on[H: CheckHost](
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	args: ref Vec[Expr],
-	entry: ref String,
+	entry: String,
 	span: ref Span,
 ) -> Ty sync {
 	// **`full()` is `Error`'s own, on every type that implements it** (#497).
@@ -3434,7 +3434,7 @@ fn check_core_call_on[H: CheckHost](
 			check_core_expr(state, world, host, a, span)
 		}
 		check_core_call_on_reached(state, null)
-		let twin_of = resolved.contract.twin_of.clone()
+		let twin_of = resolved.contract.twin_of
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
 			span: span.clone(),
@@ -3464,14 +3464,14 @@ fn check_core_call_on[H: CheckHost](
 
 /// **Whether `type_name` is a struct of `std` written in Nikaia**: its
 /// ledger entry lists its fields, and the lowered struct derives its copy.
-fn check_core_call_on_library_struct(world: ref CheckWorld, type_name: ref String) -> bool {
+fn check_core_call_on_library_struct(world: ref CheckWorld, type_name: String) -> bool {
 	let entry = world.library.types[type_name] ?? return false
 	return entry.fields.len() > 0
 }
 
 /// **Whether `key` is an entry of the type `inner` names** (#1976): its key
 /// is the type's name, `::`, then the method's.
-fn check_core_safe_call_of_type(inner: ref Ty, key: ref String) -> bool sync {
+fn check_core_safe_call_of_type(inner: ref Ty, key: String) -> bool sync {
 	return match inner {
 		Ty::Named { name, .. } => key.starts_with(f"{name}::"),
 		else => false,
@@ -3511,7 +3511,7 @@ fn check_core_safe_call_mut_entry(
 fn check_core_safe_call_type_keys(
 	world: ref CheckWorld,
 	inner: ref Ty,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	for key in ledger_candidates(world.own, world.own_methods, name) {
 		if check_core_safe_call_of_type(inner, key) {
@@ -3671,8 +3671,12 @@ fn check_core_a_safe_call[H: CheckHost](
 		}
 	}
 	// **A sequence's count is an `i64`** (Part I 2.2), reached through `?.`
-	// as well (#3074): `s?.scalars?.count()`.
-	if is_seq && name == "count" && given.len() == 0 {
+	// as well (#3074): `s?.scalars?.count()`, and so are `position`'s and
+	// `enumerate`'s: `xs?.iter()?.position(…)` (#4183).
+	let counts = (name == "count" && given.len() == 0)
+		|| (name == "position" && given.len() == 1)
+		|| (name == "enumerate" && given.len() == 0)
+	if is_seq && counts {
 		state.facts.counted.insert(id_of(receiver) as i64)
 	}
 	// **A view out of a temporary needs something to point into** (ADR-278
@@ -3837,7 +3841,7 @@ fn check_core_call_on_own_kept_as_a_view(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	written: ref String,
+	written: String,
 	contract: ref FnContract,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
@@ -3911,7 +3915,7 @@ fn check_core_call_on_part_outlived(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	receiver: ref Expr,
-	written: ref String,
+	written: String,
 	given: ref Expr,
 	have: ref Ty,
 	want: ref Ty,
@@ -4190,7 +4194,7 @@ fn check_core_call_on_parameters_in(
 /// writes the bound, since the weight is the language's and no Nikaia bound
 /// says it. `new` is the hull `SharedMut(x)` or `Locked(x)`, whose value's
 /// weight moves to the shared value at its creation (#1751).
-fn check_core_call_on_weighs(mut state: CheckState, on: ref Ty, entry: ref String) sync {
+fn check_core_call_on_weighs(mut state: CheckState, on: ref Ty, entry: String) sync {
 	let current = (state.current ?? return).clone()
 	let base = match on.unseen() {
 		Ty::Named { name, .. } => type_last_segment(name),
@@ -4216,7 +4220,7 @@ fn check_core_call_on_weighs(mut state: CheckState, on: ref Ty, entry: ref Strin
 /// binds it (`EmitState` reads `CheckFacts::weighed_of`).
 fn check_core_call_on_weighed_through(
 	mut state: CheckState,
-	key: ref String,
+	key: String,
 	bound: ref collections::BTreeMap[String, Ty],
 ) sync {
 	let current = (state.current ?? return).clone()
@@ -4239,7 +4243,7 @@ fn check_core_call_on_weighed_through(
 
 /// What a hashed collection's methods do without its key: neither hash nor
 /// compare one.
-fn check_core_call_on_keyless(entry: ref String) -> bool {
+fn check_core_call_on_keyless(entry: String) -> bool {
 	return entry == "len"
 		|| entry == "is_empty"
 		|| entry == "iter"
@@ -4263,7 +4267,7 @@ fn check_core_call_on_hashed_key(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	on: ref Ty,
-	entry: ref String,
+	entry: String,
 	span: ref Span,
 ) sync {
 	let (base, args) = match on.unseen() {

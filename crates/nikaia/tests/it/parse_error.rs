@@ -20,9 +20,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{self, Build};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{self, Build};
+use nikaia::testing::parser::parse_to_ast;
 
 const GRAMMAR: &str = "use std::fs\n\n\
                        grammar Tiny {\n\
@@ -163,10 +163,12 @@ fn only_a_program_with_a_grammar_changes() {
             );
         }
         // …and nothing is refused for it.
-        let found = nikaia::check::check_program(&parsed, &ledger, &library, &BTreeSet::new());
+        let found =
+            nikaia::testing::check::check_program(&parsed, &ledger, &library, &BTreeSet::new());
         assert!(
             !found.findings.iter().any(|f| {
-                f.severity == nikaia::check::Severity::Error && f.notes.join(" ").contains("Parse")
+                f.severity == nikaia::testing::check::Severity::Error
+                    && f.notes.join(" ").contains("Parse")
             }),
             "{}: {:#?}",
             path.display(),
@@ -209,8 +211,8 @@ fn every_program(root: &std::path::Path) -> Vec<std::path::PathBuf> {
 fn an_unclosed_quote_after_umlauts_is_found_where_it_opens() {
     let source = "fn main() { let s = \"äöü\";let t = \"x }";
     let refused = parse_to_ast(source).expect_err("a parse error");
-    let finding = nikaia::diagnostics::refused_finding(&refused).expect("a finding");
-    let said = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused).expect("a finding");
+    let said = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert!(said.contains("never closed"), "{said}");
     assert!(said.contains("app.nika:1:35"), "{said}");
 }

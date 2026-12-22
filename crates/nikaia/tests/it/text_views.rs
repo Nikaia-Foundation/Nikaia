@@ -193,7 +193,7 @@ fn main() throws {
 #[test]
 fn a_lent_string_parameter_is_borrowed_in_the_ledger() {
     let views = |source: &str| {
-        let parsed = nikaia::parser::parse_to_ast(source).expect("the source parses");
+        let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
         let ledger = common::infer(&parsed);
         let contract = ledger.functions.get("report").expect("an entry");
         contract
@@ -262,7 +262,7 @@ fn a_kept_option_is_owned_and_listed_in_keeps() {
                   \x20   println(read(1; sep: \";\"))\n\
                   \x20   println(hands(\"t\").name)\n\
                   }\n";
-    let parsed = nikaia::parser::parse_to_ast(source).expect("the source parses");
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
     let ledger = common::infer(&parsed);
     let keeps = |name: &str| ledger.functions.get(name).expect("an entry").keeps.clone();
     assert_eq!(keeps("store"), vec!["label".to_text()]);
@@ -277,18 +277,23 @@ fn a_kept_option_is_owned_and_listed_in_keeps() {
 
 /// The `NK1261` warnings of `source`, each message.
 fn redundant_refs(source: &str) -> Vec<String> {
-    use nikaia::contracts::LedgerOps;
-    let parsed = nikaia::parser::parse_to_ast(source).expect("the source parses");
+    use nikaia::testing::contracts::LedgerOps;
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.code == "NK1261")
-        .inspect(|f| assert_eq!(f.severity, nikaia::check::Severity::Warning))
-        .map(|f| f.message)
-        .collect()
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.code == "NK1261")
+    .inspect(|f| assert_eq!(f.severity, nikaia::testing::check::Severity::Warning))
+    .map(|f| f.message)
+    .collect()
 }
 
 /// **`ref String` inside Nikaia is the warning `NK1261`** (ADR-text-representation-v2 D2, #654
@@ -345,7 +350,7 @@ fn string_the_tiers_made_a_view_is_no_warning() {
                   \x20   let u = User { name: \"ada\" }\n\
                   \x20   println(f\"{nobody} {u.name} {u.title()} {label()}\")\n\
                   }\n";
-    let views = nikaia::parser::parse_to_ast(source)
+    let views = nikaia::testing::parser::parse_to_ast(source)
         .expect("the source parses")
         .text_views;
     for wanted in ["field User name", "result label", "result User::title"] {
@@ -389,7 +394,7 @@ fn ref_string_in_a_variant_payload_is_a_warning() {
     );
     // As long as the written one, so that every byte offset agrees.
     let plain = written.replace("Word(ref String)", "Word(    String)");
-    let views = nikaia::parser::parse_to_ast(&plain)
+    let views = nikaia::testing::parser::parse_to_ast(&plain)
         .expect("the source parses")
         .text_views;
     assert!(views.contains("variant Tok Word 0"), "{views:?}");

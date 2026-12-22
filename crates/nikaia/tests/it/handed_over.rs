@@ -12,36 +12,41 @@
 //! `tests/language/src/handed_over.nika`; this file keeps the refusals and what
 //! the lowering writes.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 use std::process::Command;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str, how: Build) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
     emit_program(&parsed, how).expect("the source lowers").rust
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
-        .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
-        .collect()
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std ships a ledger");
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
+    .collect()
 }
 
 // --- D3: used after it was handed over -----------------------------------------
 
-fn codes_of(found: &[nikaia::check::Finding]) -> Vec<&'static str> {
+fn codes_of(found: &[nikaia::testing::check::Finding]) -> Vec<&'static str> {
     found.iter().map(|f| f.code_str()).collect()
 }
 

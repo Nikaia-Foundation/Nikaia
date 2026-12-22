@@ -281,7 +281,7 @@ fn shape_of(
 		let key = seen.shape.aliases.get(name) ?? continue
 		through.push(key_root(key))
 	}
-	seen.lost.extend(through.clone())
+	seen.lost.extend(through)
 	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
 	for root in seen.shape.roots {
 		if !seen.lost.contains(root) {
@@ -331,13 +331,13 @@ fn elements_key(
 }
 
 /// Whether the walk sees every write of the list `key` is about.
-pub fn tracks(shape: ref BodyShape, key: ref String) -> bool {
+pub fn tracks(shape: ref BodyShape, key: String) -> bool {
 	let root = key_root(key)
 	return shape.roots.contains(root) || shape.fields.contains(root)
 }
 
 /// **Methods that put one value into a list**, and which argument it is.
-fn writes_a_value(method: ref String, args: i64) -> i64? {
+fn writes_a_value(method: String, args: i64) -> i64? {
 	return match method {
 		"push" => if args == 1 { 0 } else { null },
 		"fill" => if args == 1 { 0 } else { null },
@@ -349,7 +349,7 @@ fn writes_a_value(method: ref String, args: i64) -> i64? {
 
 /// Methods that change a list's length only by adding to it (#1414): its
 /// length after is at least what it was.
-fn only_adds(method: ref String) -> bool {
+fn only_adds(method: String) -> bool {
 	return match method {
 		"push" => true, "push_str" => true, "insert" => true, "extend" => true,
 		else => false,
@@ -357,7 +357,7 @@ fn only_adds(method: ref String) -> bool {
 }
 
 /// Methods that change a list without putting anything new in it.
-fn only_removes(method: ref String) -> bool {
+fn only_removes(method: String) -> bool {
 	return match method {
 		"pop" => true, "remove" => true, "swap_remove" => true, "clear" => true,
 		"truncate" => true, "retain" => true, "dedup" => true,
@@ -366,7 +366,7 @@ fn only_removes(method: ref String) -> bool {
 }
 
 /// `watched[][]` is about `watched`.
-fn key_root(key: ref String) -> String {
+fn key_root(key: String) -> String {
 	let parts: Vec[ref String] = key.split("[").collect()
 	return parts[0].clone()
 }
@@ -381,14 +381,14 @@ fn root_name(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> Stri
 	}
 }
 
-fn is_unsigned(ty: ref String) -> bool {
+fn is_unsigned(ty: String) -> bool {
 	return match ty {
 		"u8" => true, "u16" => true, "u32" => true, "u64" => true, "usize" => true,
 		else => false,
 	}
 }
 
-fn is_whole_number(ty: ref String) -> bool {
+fn is_whole_number(ty: String) -> bool {
 	return match ty {
 		"int" => true, "i8" => true, "i16" => true, "i32" => true, "i64" => true, "isize" => true,
 		else => is_unsigned(ty),
@@ -403,7 +403,7 @@ fn plain_name(ty: ref Type, words: ref winnow_grammar::InternerContext) -> Strin
 	return words.resolve(ty.name).clone()
 }
 
-fn bind_name(name: ref String, mut seen: ShapeSeen) {
+fn bind_name(name: String, mut seen: ShapeSeen) {
 	let before = seen.bound.get(name) ?? 0
 	seen.bound.insert(name.clone(), before + 1)
 	if !seen.shape.kinds.contains_key(name) {
@@ -431,7 +431,7 @@ fn bind_all(
 	}
 }
 
-fn once(name: ref String, seen: ref ShapeSeen) -> bool {
+fn once(name: String, seen: ref ShapeSeen) -> bool {
 	return (seen.bound.get(name) ?? 0) == 1
 }
 
@@ -502,7 +502,7 @@ fn declared_name(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> S
 /// **An unsigned name of a narrow type** lies at or below the most its
 /// type holds (ADR-prover-found-facts-v1 D9, #1786); only the narrow ones are kept, as a fact
 /// of a `u32` or wider bounds nothing an index reads.
-fn read_narrow(name: ref String, ty: ref String, mut seen: ShapeSeen) {
+fn read_narrow(name: String, ty: String, mut seen: ShapeSeen) {
 	let held = Range::held_by_type(ty) ?? return
 	let most = held.hi ?? return
 	if most <= 65535 {
@@ -512,7 +512,7 @@ fn read_narrow(name: ref String, ty: ref String, mut seen: ShapeSeen) {
 
 /// `let name: ty = value`, one name: a constant, an unsigned name, a root.
 fn read_let(
-	name: ref String,
+	name: String,
 	mutable: bool,
 	ty: ref Type?,
 	value: ref Expr,
@@ -652,7 +652,7 @@ fn is_empty_map(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> b
 }
 
 fn read_alias(
-	name: ref String,
+	name: String,
 	value: ref Expr,
 	words: ref winnow_grammar::InternerContext,
 	mut seen: ShapeSeen,
@@ -672,7 +672,7 @@ fn lose(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut seen: Sh
 /// A method called on a list or handed one.
 fn lose_by_method(
 	receiver: ref Expr,
-	method: ref String,
+	method: String,
 	args: ref Vec[Expr],
 	around: ref Around,
 	words: ref winnow_grammar::InternerContext,
@@ -697,7 +697,7 @@ fn lose_by_method(
 /// **Whether the changing method `method` may change its argument at
 /// `at`** (ADR-views-v5 D3, #2946): only one it takes `mut` does, where
 /// `changing_params` knows the method; every one where it does not.
-fn changes_argument(around: ref Around, method: ref String, at: i64) -> bool {
+fn changes_argument(around: ref Around, method: String, at: i64) -> bool {
 	let params = around.changing_params.get(method) ?? return true
 	if at < params.len() {
 		return params[at]

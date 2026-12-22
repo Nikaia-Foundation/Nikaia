@@ -32,7 +32,7 @@ fn check_simd_kind(ty: ref Ty) -> String sync {
 }
 
 /// The bits of a lane of type `name`: 8 to 64, 0 for a type that is no lane.
-fn check_simd_bits_of(name: ref String) -> i64 sync {
+fn check_simd_bits_of(name: String) -> i64 sync {
 	return match name {
 		"u8" => 8, "i8" => 8, "u16" => 16, "i16" => 16, "u32" => 32, "i32" => 32,
 		"u64" => 64, "i64" => 64,
@@ -41,7 +41,7 @@ fn check_simd_bits_of(name: ref String) -> i64 sync {
 }
 
 /// **A float lane** (D9): `f32` or `f64`.
-fn check_simd_float(name: ref String) -> bool sync {
+fn check_simd_float(name: String) -> bool sync {
 	return name == "f32" || name == "f64"
 }
 
@@ -54,7 +54,7 @@ fn check_simd_float_vector(ty: ref Ty) -> bool sync {
 
 /// The bits of any lane of type `name`, integer or float: 8 to 64, 0 for a
 /// type that is no lane.
-fn check_simd_lane_bits(name: ref String) -> i64 sync {
+fn check_simd_lane_bits(name: String) -> i64 sync {
 	return match name {
 		"f32" => 32, "f64" => 64,
 		else => check_simd_bits_of(name),
@@ -111,7 +111,7 @@ fn check_simd_bytes(ty: ref Ty) -> i64 sync {
 }
 
 /// `simd::Fixed[lane, count]`.
-fn check_simd_fixed(lane: ref String, count: i64) -> Ty sync {
+fn check_simd_fixed(lane: String, count: i64) -> Ty sync {
 	return Ty::Named {
 		name: "simd::Fixed",
 		args: [Ty::Named { name: lane.clone(), args: [], view: false }, Ty::Count(count)],
@@ -120,7 +120,7 @@ fn check_simd_fixed(lane: ref String, count: i64) -> Ty sync {
 }
 
 /// **The lane twice as wide**, signed where it was; `""` past 64 bits.
-fn check_simd_wider(lane: ref String) -> String sync {
+fn check_simd_wider(lane: String) -> String sync {
 	return match lane {
 		"u8" => "u16",
 		"i8" => "i16",
@@ -133,7 +133,7 @@ fn check_simd_wider(lane: ref String) -> String sync {
 }
 
 /// **The lane half as wide**, signed where it was; `""` below 8 bits.
-fn check_simd_narrower(lane: ref String) -> String sync {
+fn check_simd_narrower(lane: String) -> String sync {
 	return match lane {
 		"u16" => "u8",
 		"i16" => "i8",
@@ -149,7 +149,7 @@ fn check_simd_narrower(lane: ref String) -> String sync {
 /// the receiver's: `dot_pairs` (`u8` by `i8` into `i16`, `i16` by `i16`
 /// into `i32`, half the lanes), `widen` and `narrow_saturating`. Nothing for
 /// any other method.
-fn check_simd_method_result(on: ref Ty, method: ref String) -> Ty? sync {
+fn check_simd_method_result(on: ref Ty, method: String) -> Ty? sync {
 	if check_simd_kind(on) != "Fixed" {
 		return null
 	}
@@ -225,7 +225,7 @@ fn check_simd_constant_indices(world: ref CheckWorld, of: ref Expr) -> Vec[i64]?
 /// **A buffer `simd::load` reads or `simd::store` writes** (ADR-377 D3,
 /// D14): a `Vec[u8]` or an `Array[u8, M]` for both, a `Bytes` for a load,
 /// owned or a view.
-fn check_simd_a_buffer(key: ref String, ty: ref Ty) -> bool sync {
+fn check_simd_a_buffer(key: String, ty: ref Ty) -> bool sync {
 	let load = key == "simd::load"
 	if !load && key != "simd::store" && key != "simd::store_be" {
 		return false
@@ -313,7 +313,7 @@ fn check_simd_element(declared: ref Ty?) -> Ty? sync {
 /// **The vector a constructor makes** (D3): the type it is written down as,
 /// or for `simd::Fixed::from([…])` a `Fixed` of as many lanes as the list
 /// holds, whose lane type the use decides.
-fn check_simd_made(wanted: ref Ty?, name: ref String, args: ref Vec[Expr]) -> Ty sync {
+fn check_simd_made(wanted: ref Ty?, name: String, args: ref Vec[Expr]) -> Ty sync {
 	let given: Ty = wanted?.clone() ?? Ty::Unknown
 	if !check_simd_kind(given).is_empty() {
 		return given
@@ -458,7 +458,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -504,7 +504,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -1194,7 +1194,7 @@ fn check_simd_shuffle_names(two: bool, lanes: i64) -> String sync {
 
 /// **The methods only integer lanes have** (D3, D4): not offered on float
 /// lanes (D9); a shuffle moves bits and is offered on both (D16).
-fn check_simd_integer_only(method: ref String) -> bool sync {
+fn check_simd_integer_only(method: String) -> bool sync {
 	return match method {
 		"wrapping_add" => true,
 		"wrapping_sub" => true,
@@ -1207,7 +1207,7 @@ fn check_simd_integer_only(method: ref String) -> bool sync {
 }
 
 /// **The methods only float lanes have** (D9).
-fn check_simd_float_only(method: ref String) -> bool sync {
+fn check_simd_float_only(method: String) -> bool sync {
 	return method == "sqrt" || method == "abs" || method == "sum"
 }
 
@@ -1219,7 +1219,7 @@ impl CheckState {
 	fn a_lane_method_not_offered(
 		ref mut self,
 		on: ref Ty,
-		method: ref String,
+		method: String,
 		span: ref Span,
 	) sync {
 		let kind = check_simd_kind(on)
@@ -1263,7 +1263,7 @@ impl CheckState {
 /// from 2 to 64.
 fn simd_written(
 	names: ref winnow_grammar::InternerContext,
-	name: ref String,
+	name: String,
 	ty: ref Type,
 	span: ref Span,
 	mut out: Vec[Finding],

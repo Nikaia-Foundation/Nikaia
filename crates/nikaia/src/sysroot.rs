@@ -332,7 +332,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         .iter()
         .filter(|finding| matches!(finding.severity, crate::check::Severity::Error))
         .collect();
-    let pauses = crate::contracts::sync::check(&parsed, &own, &library);
+    let pauses = crate::ledger_columns::sync_check(&parsed, &own, &library);
     if !refusals.is_empty() || !pauses.is_empty() {
         let mut said = String::new();
         if !refusals.is_empty() {
@@ -373,11 +373,7 @@ fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding])
 
 /// **Every broken `sync` promise of a file** (`NK2202`, #1387), as
 /// `nikaia check` says them, in file order; empty where there is none.
-fn sync_refusals(
-    path: &Path,
-    source: &str,
-    pauses: &[crate::contracts::sync::Violation],
-) -> String {
+fn sync_refusals(path: &Path, source: &str, pauses: &[nikaia_compiler::sync::Violation]) -> String {
     let shown = path.display().to_text();
     pauses
         .iter()
@@ -787,7 +783,7 @@ pub fn bounds_tools(
             .findings
             .iter()
             .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
-            || !crate::contracts::sync::check(&parsed[at], &own, &library).is_empty();
+            || !crate::ledger_columns::sync_check(&parsed[at], &own, &library).is_empty();
         if refused {
             return format!("refused: {path}\n");
         }
@@ -916,6 +912,23 @@ fn lowered_elsewhere_ledger(
     Ok(ledger)
 }
 
+/// **The ledger of a package lowered elsewhere, for a dependent's check**
+/// (ADR-toolchain-package-reach-v1 D2): [`lowered_elsewhere_ledger`] of the
+/// package `name` at `root`, lowered into the crate `lowered`, read from and
+/// kept in the cache `lower-std` keeps it in.
+pub fn lowered_elsewhere_ledger_at(
+    name: &str,
+    root: &Path,
+    lowered: &str,
+) -> Result<crate::contracts::Ledger> {
+    let dependency = ToolsDependency {
+        name: name.to_text(),
+        root: root.to_path_buf(),
+        lowered: Some(lowered.to_text()),
+    };
+    lowered_elsewhere_ledger(&dependency, tools_build(), None, &LoweredBefore::open())
+}
+
 /// [`lower_package`] on the book this thread has open; `writes` where it is the
 /// book `lower-std` writes, whose answers a file the cache answers keeps.
 fn lower_package_in_book(
@@ -1026,7 +1039,7 @@ fn lower_package_in_book(
         .and_then(|key| cache.get(Some(key)))
         .and_then(|text| sysroot_cache::sysroot_ledger_read(&text))
         .map(|kept| (kept.ledger, kept.provenance, kept.found));
-    let views: Vec<_> = parsed.iter().map(crate::check::parsed_view_of).collect();
+    let views: Vec<_> = parsed.iter().map(|p| p.view()).collect();
     let (own, inferred, provenance, graphs, names) = loop {
         let from_cache = kept_ledger.is_some();
         let (inferred, provenance, found) = match kept_ledger.take() {
@@ -1198,7 +1211,7 @@ fn lower_package_in_book(
         // **A `sync` promise is checked here too** (#1387): the type check
         // does not say `NK2202`, and without it a `sync` function calling
         // `fs::read_to_string` lowered to an `.await` rustc refused.
-        let pauses = crate::contracts::sync::check(unit, &own, &library);
+        let pauses = crate::ledger_columns::sync_check(unit, &own, &library);
         if !refusals.is_empty() || !pauses.is_empty() {
             let source = std::fs::read_to_string(path).unwrap_or_default();
             let mut said = String::new();
@@ -1314,10 +1327,7 @@ fn lower_package_in_book(
                 .to_text()
         })
         .collect();
-    let views: Vec<_> = parsed
-        .iter()
-        .map(|unit| crate::check::parsed_view_of(unit))
-        .collect();
+    let views: Vec<_> = parsed.iter().map(|unit| unit.view()).collect();
     let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
     let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
         &files, &theirs, &elsewhere,

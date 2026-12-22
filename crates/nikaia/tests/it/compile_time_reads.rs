@@ -17,10 +17,10 @@
 //! that read the wrong one.
 
 use crate::common;
-use nikaia::assets::{Allowlist, Reads};
-use nikaia::check::{self, Finding};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::assets::{Allowlist, Reads};
+use nikaia::testing::check::{self, Finding};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
@@ -143,9 +143,10 @@ fn what_the_build_read_is_in_the_program_that_runs() {
         &["config.txt"],
     );
     let parsed = parse_to_ast(READS_IT).expect("the source parses");
-    let rust = nikaia::emit::emit_program_reading(&parsed, Default::default(), &reads(&dir))
-        .expect("it lowers")
-        .rust;
+    let rust =
+        nikaia::testing::emit::emit_program_reading(&parsed, Default::default(), &reads(&dir))
+            .expect("it lowers")
+            .rust;
     assert!(
         rust.contains("const CONFIG: &str = \"hello from the build\";"),
         "{rust}"

@@ -170,7 +170,7 @@ fn check_defaults_computed_value[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: ref String,
+	name: String,
 	ty: ref Ty,
 	default: ref Expr,
 	span: ref Span,

@@ -15,10 +15,10 @@ impl CheckState {
 	/// them to work that out.
 	fn a_field_that_owns_memory(
 		ref mut self,
-		bound: ref String,
-		field: ref String,
-		held: ref String,
-		holder: ref String,
+		bound: String,
+		field: String,
+		held: String,
+		holder: String,
 		span: ref Span,
 	) sync {
 		let carries = field.contains("::")
@@ -47,10 +47,10 @@ impl CheckState {
 	/// work out by reading the body.
 	fn a_constant_that_owns_memory(
 		ref mut self,
-		bound: ref String,
+		bound: String,
 		held: ref Ty,
 		computed: ref BuildValue,
-		holder: ref String,
+		holder: String,
 		span: ref Span,
 	) sync {
 		let mut owns: String = "a `String`"
@@ -93,9 +93,9 @@ impl CheckState {
 	/// `let` with an annotation does, which is the shape this borrows.
 	fn a_list_whose_elements_disagree(
 		ref mut self,
-		first_kind: ref String,
-		first: ref String,
-		other_kind: ref String,
+		first_kind: String,
+		first: String,
+		other_kind: String,
 		other: ref Ty,
 		span: ref Span,
 	) sync {
@@ -132,7 +132,7 @@ impl CheckState {
 	/// other use leaves the question to the language below rather than
 	/// answering it wrongly, for C.4's reason again: the cost of silence is a
 	/// backend message, and the cost of speaking is a correct program refused.
-	fn an_empty_list_with_no_element_type(ref mut self, name: ref String, span: ref Span) sync {
+	fn an_empty_list_with_no_element_type(ref mut self, name: String, span: ref Span) sync {
 		// **A map nothing writes into and nothing types** (ADR-285 D43).
 		if self.flow.empty_maps.contains(span.start as i64) {
 			self.findings.push(check_refusal(
@@ -201,7 +201,7 @@ impl CheckState {
 	fn a_constructor_written_as_new(
 		ref mut self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		span: ref Span,
 	) sync {
 		let ty = name.strip_suffix("::new") ?? return
@@ -225,8 +225,8 @@ impl CheckState {
 	/// than saying the type has no such member.
 	fn a_shape_that_is_not_reachable_yet(
 		ref mut self,
-		ty: ref String,
-		member: ref String,
+		ty: String,
+		member: String,
 		span: ref Span,
 	) sync {
 		let mut bound: String = "Struct"
@@ -269,7 +269,7 @@ impl CheckState {
 	/// the literal's and [ADR-118](../../docs/specification/adr/adr-118.md) D1
 	/// restates it for `with`, which borrows the braces; both come here, because
 	/// one rule written twice is two rules waiting to disagree.
-	fn a_field_written_twice(ref mut self, ty: ref String, field: ref String, span: ref Span) sync {
+	fn a_field_written_twice(ref mut self, ty: String, field: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1172",
 			span,
@@ -301,8 +301,8 @@ impl CheckState {
 	/// the one that was meant — but it is the *program's* to write.
 	fn a_copy_the_source_did_not_write(
 		ref mut self,
-		name: ref String,
-		want: ref String,
+		name: String,
+		want: String,
 		span: ref Span,
 	) sync {
 		self.findings.push(check_refusal(
@@ -322,7 +322,7 @@ impl CheckState {
 	/// than something nobody has told the compiler about.
 	/// **`NK1180` for a variant**: a reflected variant answers `.name` and
 	/// `.is(value)`.
-	fn a_reflected_variant_has_two_members(ref mut self, member: ref String, span: ref Span) sync {
+	fn a_reflected_variant_has_two_members(ref mut self, member: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1180",
 			span,
@@ -335,7 +335,7 @@ impl CheckState {
 	/// **`NK1231`: a `meta::Type` that would reach the running program**
 	/// ([ADR-type-kinds-v1](../../docs/specification/adr/adr-type-kinds-v1.md) D6): it carries
 	/// types, which exist only while the program is built.
-	fn a_kind_kept_at_run_time(ref mut self, written: ref String, span: ref Span) sync {
+	fn a_kind_kept_at_run_time(ref mut self, written: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1231",
 			span,
@@ -347,7 +347,7 @@ impl CheckState {
 
 	/// **`NK1171`: an arm of a `match` on a kind names no case of
 	/// `meta::Type`** (ADR-type-kinds-v1 D3, D4).
-	fn a_kind_arm_names_no_case(ref mut self, written: ref String, span: ref Span) sync {
+	fn a_kind_arm_names_no_case(ref mut self, written: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1171",
 			span,
@@ -358,7 +358,7 @@ impl CheckState {
 	}
 
 	/// `NK1180`: a member a field from `T::fields` does not have.
-	fn a_reflected_field_has_two_members(ref mut self, member: ref String, span: ref Span) sync {
+	fn a_reflected_field_has_two_members(ref mut self, member: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1180",
 			span,
@@ -382,7 +382,7 @@ impl CheckState {
 	}
 
 	/// **`NK1180`: a member a field's type does not answer** (ADR-type-kinds-v1 D2, D5).
-	fn a_field_type_has_no_member(ref mut self, member: ref String, span: ref Span) sync {
+	fn a_field_type_has_no_member(ref mut self, member: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1180",
 			span,
@@ -394,7 +394,7 @@ impl CheckState {
 
 	/// **`NK1181`: a path after a value** (ADR-type-kinds-v1 D5): `x.name::member` asks
 	/// a type, and only a reflected field's `.ty` is one.
-	fn a_path_after_a_value(ref mut self, written: ref String, span: ref Span) sync {
+	fn a_path_after_a_value(ref mut self, written: String, span: ref Span) sync {
 		let head: String = written.split("::").next()?.clone() ?? written.clone()
 		self.findings.push(check_refusal(
 			"NK1181",
@@ -429,9 +429,9 @@ impl CheckState {
 	/// out is not *write a `&`* at all.
 	fn a_run_this_body_owns(
 		ref mut self,
-		owner: ref String,
-		field: ref String,
-		held: ref String,
+		owner: String,
+		field: String,
+		held: String,
 		span: ref Span,
 	) sync {
 		let known = held != "?"

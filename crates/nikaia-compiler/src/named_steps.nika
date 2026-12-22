@@ -128,7 +128,7 @@ fn named_steps_changes_one(args: ref Vec[FnArg]) -> bool sync {
 
 /// **The steps that take a function**, and where: the argument and how many
 /// parameters the function takes (`fold`'s is its second, of two).
-fn named_steps_step(method: ref String) -> (i64, i64)? sync {
+fn named_steps_step(method: String) -> (i64, i64)? sync {
 	if method == "fold" {
 		return (1, 2)
 	}

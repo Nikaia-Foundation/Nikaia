@@ -32,7 +32,7 @@ use std::collections
 /// **The provenance is here and not beside each name** because `cargo fmt`
 /// reflows a trailing comment onto the line above it, and a list where every
 /// reason has slid one entry along is worse than one with no reasons in it.
-fn is_promised(name: ref String) -> bool sync {
+fn is_promised(name: String) -> bool sync {
 	return name == "backend"
 		|| name == "build"
 		|| name == "db"
@@ -51,7 +51,7 @@ fn has_a_self_parameter(contract: ref FnContract) -> bool sync {
 }
 
 /// Whether a name starts with a capital: a type, and not a module.
-fn starts_with_a_capital(name: ref String) -> bool sync {
+fn starts_with_a_capital(name: String) -> bool sync {
 	let letters: Vec[scalar] = name.scalars.collect()
 	if letters.len() == 0 {
 		return false
@@ -73,13 +73,13 @@ fn starts_with_a_capital(name: ref String) -> bool sync {
 /// A derivation was tried and does not hold — a module's function has a named
 /// first parameter where a method has a receiver, except that every entry of
 /// `collections` is a method on `HashMap` and `collections` is imported by name.
-fn not_a_module(name: ref String) -> bool sync {
+fn not_a_module(name: String) -> bool sync {
 	return name == "f64" || name == "i32" || name == "i64" || name == "list" || name == "str"
 }
 
 /// **Whether `std`'s ledger has a public entry under `module`** (#2320): a
 /// function or a type keyed `module::...` without `pub = false`.
-fn something_public_in(world: ref CheckWorld, module: ref String) -> bool sync {
+fn something_public_in(world: ref CheckWorld, module: String) -> bool sync {
 	let prefix = f"{module}::"
 	for (key, contract) in world.library.functions {
 		if contract.public && key.starts_with(ref prefix) {
@@ -207,7 +207,7 @@ impl CheckState {
 	fn a_std_module_nobody_declared(
 		ref mut self,
 		world: ref CheckWorld,
-		module: ref String,
+		module: String,
 		segments: ref Vec[String],
 		span: ref Span,
 	) sync {
@@ -247,7 +247,7 @@ impl CheckState {
 
 	/// A head of `std`'s ledger that reads as a module: not a type's name and
 	/// not one of the names the language has.
-	fn offers_as_a_module(ref self, name: ref String) -> bool sync {
+	fn offers_as_a_module(ref self, name: String) -> bool sync {
 		return self.std_modules.contains(name)
 			&& !starts_with_a_capital(name)
 			&& !not_a_module(name)
@@ -335,8 +335,8 @@ impl CheckState {
 	fn a_lambda_the_promise_names(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
-		named: ref String,
+		key: String,
+		named: String,
 		args: ref Vec[FnArg],
 		at: ref Span,
 	) sync {

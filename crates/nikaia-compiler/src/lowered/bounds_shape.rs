@@ -104,7 +104,7 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
         let key = match seen.shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         through.push(key_root(&key));
     }
-    seen.lost.extend(through.iter().cloned());
+    seen.lost.extend(through);
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
     for root in seen.shape.roots.iter() { if !seen.lost.contains(nikaia_std::index::as_text(&root)) { kept.insert(nikaia_std::block::Text::from(root.to_string())); } }
     seen.shape.roots = kept;

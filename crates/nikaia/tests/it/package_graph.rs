@@ -22,9 +22,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::contracts::{Ledger, LedgerOps, STD, Sync};
-use nikaia::emit::Build;
-use nikaia::modules::Program;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::emit::Build;
+use nikaia::testing::modules::Program;
 
 /// Write a package of files into a scratch directory and hand back the entry.
 fn project(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
@@ -58,8 +58,13 @@ fn findings(program: &Program) -> Vec<String> {
         .units
         .iter()
         .flat_map(|unit| {
-            nikaia::check::check_program(&unit.parsed, &program.contracts, &library, &packages)
-                .findings
+            nikaia::testing::check::check_program(
+                &unit.parsed,
+                &program.contracts,
+                &library,
+                &packages,
+            )
+            .findings
         })
         .map(|f| format!("{f:?}"))
         .collect()
@@ -325,13 +330,15 @@ fn what_a_neighbour_reaches_is_what_the_caller_reaches() {
 /// obvious thing to iterate in the order it came.
 #[test]
 fn the_ledger_does_not_depend_on_the_order_the_units_arrive_in() {
-    let a = nikaia::parser::parse_to_ast(
+    let a = nikaia::testing::parser::parse_to_ast(
         "pub fn plain(n: i64) -> i64 { return n + 1 }\n\
          fn calls_across() -> i64 { return twice(1) }\n",
     )
     .expect("the source parses");
-    let b = nikaia::parser::parse_to_ast("pub fn twice(n: i64) -> i64 { return plain(n) * 2 }\n")
-        .expect("the source parses");
+    let b = nikaia::testing::parser::parse_to_ast(
+        "pub fn twice(n: i64) -> i64 { return plain(n) * 2 }\n",
+    )
+    .expect("the source parses");
 
     let library = Ledger::parse(STD).expect("std ships a ledger this compiler can read");
     let forwards = Ledger::infer_package(&[&a, &b], &library).render();

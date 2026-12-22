@@ -9,7 +9,7 @@ use std::collections
 
 /// The names this language offers as types of its own (`OFFERED`, widened by the
 /// containers a program may write).
-fn mem_offered(head: ref String) -> bool {
+fn mem_offered(head: String) -> bool {
 	return head == "i32"
 		|| head == "i64"
 		|| head == "u8"
@@ -32,7 +32,7 @@ fn mem_offered(head: ref String) -> bool {
 
 /// What a key of the ledger has after `prefix`, where that is one name; empty
 /// where the key is not under the prefix or goes deeper.
-fn mem_member_under(key: ref String, prefix: ref String) -> String {
+fn mem_member_under(key: String, prefix: String) -> String {
 	if !key.starts_with(prefix) {
 		return ""
 	}
@@ -45,7 +45,7 @@ fn mem_member_under(key: ref String, prefix: ref String) -> String {
 
 fn mem_under(
 	table: ref collections::BTreeMap[String, FnContract],
-	prefix: ref String,
+	prefix: String,
 ) -> Vec[String] {
 	let mut members: Vec[String] = []
 	for (key, _) in table {
@@ -58,7 +58,7 @@ fn mem_under(
 }
 
 /// The heads whose methods a head also has (ADR-text-representation-v2 D18); a list has `ListExt`'s.
-fn mem_also(head: ref String) -> Vec[String] {
+fn mem_also(head: String) -> Vec[String] {
 	if head == "String" {
 		return ["str"]
 	}
@@ -74,11 +74,11 @@ fn mem_also(head: ref String) -> Vec[String] {
 	return []
 }
 
-fn mem_a_said_code(code: ref String) -> bool {
+fn mem_a_said_code(code: String) -> bool {
 	return code == "NK1189" || code == "NK1126" || code == "NK1210"
 }
 
-fn mem_unit_has_trait(unit: ref ParsedView, name: ref String) -> bool {
+fn mem_unit_has_trait(unit: ref ParsedView, name: String) -> bool {
 	for item in unit.items {
 		let found = match item.node {
 			Item::Trait { name: declared, .. } => unit.text(declared) == name,
@@ -91,7 +91,7 @@ fn mem_unit_has_trait(unit: ref ParsedView, name: ref String) -> bool {
 	return false
 }
 
-fn mem_a_trait_is_declared(world: ref CheckWorld, name: ref String) -> bool {
+fn mem_a_trait_is_declared(world: ref CheckWorld, name: String) -> bool {
 	if mem_unit_has_trait(world.here, name) {
 		return true
 	}
@@ -109,8 +109,8 @@ fn mem_a_trait_is_declared(world: ref CheckWorld, name: ref String) -> bool {
 fn mem_unit_provides(
 	world: ref CheckWorld,
 	unit: ref ParsedView,
-	head: ref String,
-	member: ref String,
+	head: String,
+	member: String,
 ) -> bool {
 	for item in unit.items {
 		let implemented = match item.node {
@@ -136,8 +136,8 @@ fn mem_an_impl_provides(
 	unit: ref ParsedView,
 	trait_name: winnow_grammar::Symbol?,
 	target: ref Type,
-	head: ref String,
-	member: ref String,
+	head: String,
+	member: String,
 ) -> bool {
 	let symbol = trait_name ?? return false
 	if unit.text(target.name) != head {
@@ -150,7 +150,7 @@ fn mem_an_impl_provides(
 	return !mem_a_trait_is_declared(world, written)
 }
 
-fn mem_provided_by_a_trait(world: ref CheckWorld, head: ref String, member: ref String) -> bool {
+fn mem_provided_by_a_trait(world: ref CheckWorld, head: String, member: String) -> bool {
 	if mem_unit_provides(world, world.here, head, member) {
 		return true
 	}
@@ -162,7 +162,7 @@ fn mem_provided_by_a_trait(world: ref CheckWorld, head: ref String, member: ref 
 	return false
 }
 
-fn mem_a_unit_declares(world: ref CheckWorld, head: ref String) -> bool {
+fn mem_a_unit_declares(world: ref CheckWorld, head: String) -> bool {
 	for unit in world.beside {
 		if declares_a_type(unit, head) {
 			return true
@@ -171,7 +171,7 @@ fn mem_a_unit_declares(world: ref CheckWorld, head: ref String) -> bool {
 	return false
 }
 
-fn mem_listed(names: ref Vec[String], before: ref String) -> String {
+fn mem_listed(names: ref Vec[String], before: String) -> String {
 	let mut shown: Vec[String] = []
 	for name in names {
 		shown.push(f"`{before}{name}`")
@@ -187,8 +187,8 @@ impl CheckState {
 	fn a_member_nothing_writes_down(
 		ref mut self,
 		world: ref CheckWorld,
-		head: ref String,
-		member: ref String,
+		head: String,
+		member: String,
 		method: bool,
 		span: ref Span,
 	) sync {
@@ -236,8 +236,8 @@ impl CheckState {
 
 	fn a_member_is_refused(
 		ref mut self,
-		head: ref String,
-		member: ref String,
+		head: String,
+		member: String,
 		method: bool,
 		members: ref Vec[String],
 		span: ref Span,
@@ -298,8 +298,8 @@ impl CheckState {
 	fn a_member_this_type_does_not_have(
 		ref mut self,
 		world: ref CheckWorld,
-		ty: ref String,
-		member: ref String,
+		ty: String,
+		member: String,
 		span: ref Span,
 	) sync {
 		// Anything a ledger records under this exact key is a real item.
@@ -355,8 +355,8 @@ impl CheckState {
 
 	fn a_variant_nothing_declares(
 		ref mut self,
-		ty: ref String,
-		member: ref String,
+		ty: String,
+		member: String,
 		span: ref Span,
 	) sync {
 		let mut variants: Vec[String] = []
@@ -619,7 +619,7 @@ impl CheckState {
 /// variants, written as its ledger keys it (std's `ParseError` has no
 /// module): a struct or a type whose parts are hidden, never a positional
 /// pattern's.
-fn a_type_without_variants(world: ref CheckWorld, key: ref String) -> bool {
+fn a_type_without_variants(world: ref CheckWorld, key: String) -> bool {
 	let found = world.own.types[key] ?? world.library.types[key] ?? return false
 	return found.variants.len() == 0
 }
@@ -634,16 +634,16 @@ fn parts_hold_a_rest(parts: ref Vec[MatchPattern]) -> bool {
 	return false
 }
 
-fn mem_text_from(head: ref String, member: ref String) -> bool {
+fn mem_text_from(head: String, member: String) -> bool {
 	return (head == "String" || head == "str") && member == "from"
 }
 
 fn mem_nearest_help(
-	head: ref String,
-	member: ref String,
+	head: String,
+	member: String,
 	method: bool,
 	members: ref Vec[String],
-	shown: ref String,
+	shown: String,
 ) -> String {
 	let near = nearest_name(member, members)
 	if near == null {

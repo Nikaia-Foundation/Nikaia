@@ -310,7 +310,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             None => None,
         };
         if pinned.is_some() { fold_type = std::convert::identity(pinned); } else { fold_type = Some(check_core_comptime_first_type(&one.value, one.beyond)); }
-        if !one.beyond { evaluated = Some(BuildValue::Int(one.value.clone())); }
+        if !one.beyond { evaluated = Some(BuildValue::Int(one.value)); }
     } else if raised.is_none() { said = true; } else {
         let more = match raised { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let kept = state.flow.raised.clone();
@@ -457,7 +457,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         match computed {
-            BuildValue::Int(n) => { constant = Some(n.clone()); },
+            BuildValue::Int(n) => { constant = Some(n); },
             _ => { },
         }
     }
@@ -627,7 +627,7 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
         }
         let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
         values.push((nikaia_std::block::Text::from(parameter.to_string()), below, written));
-        if came_to.is_some() { built.insert(nikaia_std::block::Text::from(parameter.to_string()), match came_to { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+        if came_to.is_some() { built.insert(parameter, match came_to { Some(__nikaia_value) => __nikaia_value, None => continue }); }
     }
     if !whole || values.is_empty() { return; }
     check_core_record_copy(state, name, node_key(func), values, built);
@@ -858,7 +858,7 @@ pub(crate) fn check_core_known_arguments<H: CheckHost>(state: &mut CheckState, w
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return },
-        Expr::Variable(written, _) => { let written = *written; written.copy_owned() },
+        Expr::Variable(written, _) => { let written = *written; written },
         _ => return,
     };
     let mut slot: i64 = 0;

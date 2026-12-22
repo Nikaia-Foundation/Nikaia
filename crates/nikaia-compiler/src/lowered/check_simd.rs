@@ -92,29 +92,29 @@ pub(crate) fn check_simd_fixed(lane: &str, count: i64) -> Ty { Ty::Named { name:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_wider(lane: &str) -> String {
+pub(crate) fn check_simd_wider(lane: &str) -> &'static str {
     match lane {
-        "u8" => String::from("u16"),
-        "i8" => String::from("i16"),
-        "u16" => String::from("u32"),
-        "i16" => String::from("i32"),
-        "u32" => String::from("u64"),
-        "i32" => String::from("i64"),
-        _ => String::from(""),
+        "u8" => "u16",
+        "i8" => "i16",
+        "u16" => "u32",
+        "i16" => "i32",
+        "u32" => "u64",
+        "i32" => "i64",
+        _ => "",
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_simd_narrower(lane: &str) -> String {
+pub(crate) fn check_simd_narrower(lane: &str) -> &'static str {
     match lane {
-        "u16" => String::from("u8"),
-        "i16" => String::from("i8"),
-        "u32" => String::from("u16"),
-        "i32" => String::from("i16"),
-        "u64" => String::from("u32"),
-        "i64" => String::from("i32"),
-        _ => String::from(""),
+        "u16" => "u8",
+        "i16" => "i8",
+        "u32" => "u16",
+        "i32" => "i16",
+        "u64" => "u32",
+        "i64" => "i32",
+        _ => "",
     }
 }
 
@@ -132,11 +132,11 @@ pub(crate) fn check_simd_method_result(on: &Ty, method: &str) -> Option<Ty> {
     }
     if method == "widen" {
         let wide = check_simd_wider(&lane);
-        return if !wide.is_empty() { Some(check_simd_fixed(&wide, count)) } else { None };
+        return if !wide.is_empty() { Some(check_simd_fixed(wide, count)) } else { None };
     }
     if method == "narrow_saturating" {
         let narrow = check_simd_narrower(&lane);
-        return if !narrow.is_empty() { Some(check_simd_fixed(&narrow, count)) } else { None };
+        return if !narrow.is_empty() { Some(check_simd_fixed(narrow, count)) } else { None };
     }
     None
 }

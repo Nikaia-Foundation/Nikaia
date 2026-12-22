@@ -205,7 +205,7 @@ fn a_negation_or_inside(op: UnaryOp, inner: ref Expr) -> bool {
 
 /// `xs.len()` - the four `std` entries that hand back a length, by the name
 /// all four of them have (ADR-285 D1).
-fn is_length(method: ref String, args: ref Vec[Expr]) -> bool {
+fn is_length(method: String, args: ref Vec[Expr]) -> bool {
 	return method == "len" && args.len() == 0
 }
 

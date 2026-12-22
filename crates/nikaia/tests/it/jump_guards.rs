@@ -7,8 +7,8 @@
 //! `tests/language/src/jump_guards.nika`; this file keeps what the parser
 //! builds.
 
-use nikaia::ast::{Expr, Item, Stmt};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::ast::{Expr, Item, Stmt};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

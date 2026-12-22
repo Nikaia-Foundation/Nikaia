@@ -8,8 +8,8 @@ impl CheckState {
 	/// the places of the two pairs, counted from 0.
 	fn a_table_with_one_key_twice(
 		ref mut self,
-		bound: ref String,
-		key: ref String,
+		bound: String,
+		key: String,
 		first: i64,
 		again: i64,
 		span: ref Span,
@@ -26,8 +26,8 @@ impl CheckState {
 	/// `NK1170`: a fixed table whose keys are not text.
 	fn a_table_key_that_is_not_text(
 		ref mut self,
-		bound: ref String,
-		key: ref String,
+		bound: String,
+		key: String,
 		span: ref Span,
 	) sync {
 		self.findings.push(check_refusal(
@@ -158,8 +158,8 @@ impl CheckState {
 	/// the handle.
 	fn a_handle_has_nothing_inside(
 		ref mut self,
-		handle: ref String,
-		what: ref String,
+		handle: String,
+		what: String,
 		span: ref Span,
 	) sync {
 		self.findings.push(check_refusal(
@@ -185,7 +185,7 @@ impl CheckState {
 	/// record does not answer, and it is in
 	/// the former `open-decisions.md` rather than guessed
 	/// at here.
-	fn a_handle_is_not_made_here(ref mut self, handle: ref String, span: ref Span) sync {
+	fn a_handle_is_not_made_here(ref mut self, handle: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1160",
 			span,
@@ -206,7 +206,7 @@ impl CheckState {
 	fn a_length_that_may_not_fit(
 		ref mut self,
 		world: ref CheckWorld,
-		written: ref String,
+		written: String,
 		buffer: ref Expr,
 		span: ref Span,
 	) sync {
@@ -250,7 +250,7 @@ fn element_kind(expr: ref Expr, ty: ref Ty) -> String? sync {
 	}
 }
 
-fn a_kind_by_name(name: ref String) -> String? sync {
+fn a_kind_by_name(name: String) -> String? sync {
 	if name == "i8"
 		|| name == "i16"
 		|| name == "i32"

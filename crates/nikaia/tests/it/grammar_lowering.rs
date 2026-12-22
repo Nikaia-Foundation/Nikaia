@@ -10,9 +10,9 @@
 //! compilation unit and brings its own imports.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -217,7 +217,7 @@ fn the_target_chooses_the_parallelism_and_nothing_else() {
     let sequential = emit(
         WITH_DSL,
         Build {
-            target: nikaia::emit::Target::Wasm32Unknown,
+            target: nikaia::testing::emit::Target::Wasm32Unknown,
             ..Build::default()
         },
     );
@@ -412,11 +412,11 @@ fn a_lambda_that_names_nothing_takes_nothing() {
 
     // …and the name in the hole is refused, which is what makes the emitted
     // shape unreachable rather than merely different (`NK1117`).
-    let parsed = nikaia::parser::parse_to_ast(source).expect("it parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std's ledger parses");
-    let found = nikaia::check::check(&parsed, &own, &library).findings;
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("it parses");
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std's ledger parses");
+    let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     assert!(
         found.iter().any(|f| f.code == "NK1117"),
         "the hole names `a`, and nothing declares it: {found:#?}"
@@ -704,7 +704,7 @@ fn a_rule_reached_through_a_dot_is_refused() {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    let found: Vec<_> = nikaia::check::check(&parsed, &own, &library)
+    let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code == "NK1147")
@@ -729,7 +729,7 @@ fn a_method_on_a_value_is_not_a_grammar_entry() {
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
     assert!(
-        nikaia::check::check(&parsed, &own, &library)
+        nikaia::testing::check::check(&parsed, &own, &library)
             .findings
             .iter()
             .all(|f| f.code != "NK1147")
@@ -788,7 +788,7 @@ fn the_old_from_form_is_refused_with_the_call_in_the_message() {
     // The headline says what was removed; the help it carries names the call
     // that replaced it - as a path, because the dot it named until 0.0.267 is
     // `NK1147` (Part II 10.2, ADR-140 D3), a help that led to a refusal.
-    let finding = nikaia::diagnostics::refused_finding(&error).expect("a parse refusal");
+    let finding = nikaia::testing::diagnostics::refused_finding(&error).expect("a parse refusal");
     assert!(
         finding
             .help
@@ -816,7 +816,7 @@ fn pub_rule_is_refused_and_the_message_says_entry() {
         "{message}"
     );
     // The headline says what is refused; the help names the two words.
-    let finding = nikaia::diagnostics::refused_finding(&error).expect("a parse refusal");
+    let finding = nikaia::testing::diagnostics::refused_finding(&error).expect("a parse refusal");
     let help = finding.help.as_deref().unwrap_or_default();
     assert!(help.contains("Write `entry rule`"), "{finding:#?}");
     assert!(help.contains("`pub grammar`"), "{finding:#?}");

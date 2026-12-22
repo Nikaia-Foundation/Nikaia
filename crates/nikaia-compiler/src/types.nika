@@ -168,7 +168,7 @@ fn known_traits(
 }
 
 // `key`, and what stands after its last `::`.
-fn with_its_last_segment(key: ref String, mut known: collections::BTreeSet[String]) {
+fn with_its_last_segment(key: String, mut known: collections::BTreeSet[String]) {
 	known.insert(key.clone())
 	let c: Vec[scalar] = key.scalars.collect()
 	let mut last = -1
@@ -213,7 +213,7 @@ fn known_names(
 }
 
 // What stands before the last `::` of `key`; `""` for a bare name.
-fn before_last_segment(key: ref String) -> String {
+fn before_last_segment(key: String) -> String {
 	let c: Vec[scalar] = key.scalars.collect()
 	let mut last = -1
 	for at in 0..<c.len() {
@@ -229,7 +229,7 @@ fn before_last_segment(key: ref String) -> String {
 
 // The module a library key stands in, marked `module::` in `known`: no type
 // is named with a trailing `::`, so the mark meets no written type.
-fn library_module(key: ref String, mut known: collections::BTreeSet[String]) {
+fn library_module(key: String, mut known: collections::BTreeSet[String]) {
 	let module = before_last_segment(key)
 	if !module.is_empty() {
 		known.insert(f"{module}::")
@@ -716,7 +716,7 @@ fn types_word_by_ref(
 	names: ref winnow_grammar::InternerContext,
 	ty: ref Type,
 	plain: ref collections::BTreeSet[String],
-	position: ref String,
+	position: String,
 	span: ref Span,
 	at: ref Span,
 	word: String,
@@ -737,7 +737,7 @@ fn types_word_by_ref_here(
 	names: ref winnow_grammar::InternerContext,
 	ty: ref Type,
 	plain: ref collections::BTreeSet[String],
-	position: ref String,
+	position: String,
 	span: ref Span,
 	at: ref Span,
 	word: String,
@@ -882,7 +882,7 @@ fn types_text_by_ref_maybe(
 // result points into it. `NK1261` says `ref` changes nothing, so it fires
 // only where that is certain from the contract; it may warn less often than
 // it could, never wrongly.
-fn ref_may_change_the_keep(own: ref Ledger, key: ref String, parameter: ref String) -> bool {
+fn ref_may_change_the_keep(own: ref Ledger, key: String, parameter: String) -> bool {
 	let contract = own.functions.get(key) ?? return false
 	return contract.keeps.contains(parameter) || points_into(contract, parameter)
 }
@@ -1268,7 +1268,7 @@ fn written_at_the_boundary(
 // **A projection `I.Name` or `Self.Name`** (ADR-associated-types-v1 D3)
 // names a type parameter's associated type: whether a bound declares the
 // name is `NK1402`'s (`traits.nika`, `projections_declared`).
-fn a_projection(name: ref String, known: ref collections::BTreeSet[String]) -> bool {
+fn a_projection(name: String, known: ref collections::BTreeSet[String]) -> bool {
 	if name.contains("::") {
 		return false
 	}
@@ -1279,7 +1279,7 @@ fn a_projection(name: ref String, known: ref collections::BTreeSet[String]) -> b
 // `NK1135` for a type, and where a module of `std` has one by the name, the
 // module it is in.
 fn nothing_declares(
-	name: ref String,
+	name: String,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
 ) -> Finding {
@@ -1309,7 +1309,7 @@ fn nothing_declares(
 // `meta`'s types (`meta::Field`, `meta::Type`) the compiler answers itself
 // (ADR-grammar-typed-read-v2 D4).
 fn nothing_in_its_module(
-	name: ref String,
+	name: String,
 	known: ref collections::BTreeSet[String],
 	span: ref Span,
 	mut out: Vec[Finding],
@@ -1353,7 +1353,7 @@ fn nothing_in_its_module(
 /// about it, such as whether it compares, gets the answer an absent claim
 /// gets (Part III C.4) rather than a second refusal naming the wrong cause.
 /// A name some ledger knows is never this: there, an absent column is *no*.
-fn nobody_knows(name: ref String, own: ref Ledger, library: ref Ledger) -> bool {
+fn nobody_knows(name: String, own: ref Ledger, library: ref Ledger) -> bool {
 	if BUILT_IN.contains(name) || own.types.contains_key(name) || library.types.contains_key(name) {
 		return false
 	}
@@ -1384,7 +1384,7 @@ fn nobody_knows(name: ref String, own: ref Ledger, library: ref Ledger) -> bool 
 
 // The module of the first known key ending in `::name`, where that module is
 // one of `std`'s; otherwise nothing.
-fn std_module_of(name: ref String, known: ref collections::BTreeSet[String]) -> String {
+fn std_module_of(name: String, known: ref collections::BTreeSet[String]) -> String {
 	let ending = f"::{name}"
 	for key in known {
 		if key.ends_with(ref ending) {

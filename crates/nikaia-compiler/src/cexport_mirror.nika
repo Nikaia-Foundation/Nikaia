@@ -14,27 +14,27 @@ fn cx_converted(
 	part: ref CxPart,
 	records: ref Vec[CxRecord],
 	plains: ref Vec[CxPlain],
-	of: ref String,
+	of: String,
 ) -> (String, String, String) {
 	return match part {
 		CxPart::Value(shape) => cx_converted_value(shape, of),
 		CxPart::Choice(at) => cx_converted_choice(plains[at], of),
 		CxPart::Record(at) => {
-			let inner = records[at].name.clone()
+			let inner = records[at].name
 			(f"__nikaia_c_{inner}", f"{of}.into_nikaia()", f"__nikaia_c_{inner}::from_nikaia({of})")
 		},
 		CxPart::Array(_, _) => (f"", f"", f""),
 	}
 }
 
-fn cx_converted_value(shape: ref CxByValue, of: ref String) -> (String, String, String) {
+fn cx_converted_value(shape: ref CxByValue, of: String) -> (String, String, String) {
 	if shape.scalar {
 		return (f"u32", f"char::from_u32({of})", f"{of} as u32")
 	}
 	return (shape.rust.clone(), f"Some({of})", of.clone())
 }
 
-fn cx_converted_choice(plain: ref CxPlain, of: ref String) -> (String, String, String) {
+fn cx_converted_choice(plain: ref CxPlain, of: String) -> (String, String, String) {
 	let mut inward: Vec[String] = []
 	let mut outward: Vec[String] = []
 	let mut number = 0
@@ -57,8 +57,8 @@ fn cx_field_mirror(
 	part: ref CxPart,
 	records: ref Vec[CxRecord],
 	plains: ref Vec[CxPlain],
-	read: ref String,
-	made_from: ref String,
+	read: String,
+	made_from: String,
 ) -> (String, String, String) {
 	return match part {
 		CxPart::Array(element, count) => {

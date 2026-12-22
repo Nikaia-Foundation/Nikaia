@@ -38,7 +38,7 @@ impl ParsedView {
 	}
 
 	/// A qualified name with this file's aliases resolved.
-	pub fn unaliased(ref self, name: ref String) -> String {
+	pub fn unaliased(ref self, name: String) -> String {
 		return unaliased_in(self.aliases, name)
 	}
 }

@@ -213,7 +213,7 @@ pub(crate) fn check_core_ops_same(state: &CheckState, op: &BinaryOp, lhs: &Expr,
     if check_core_ops_unchecked(&op) && check_core_ops_whole(lhs, left) && check_core_ops_whole(rhs, right) {
         let a = check_core_ops_whole_name(lhs, left);
         let b = check_core_ops_whole_name(rhs, right);
-        if a != "" && b != "" { if a == b { named = nikaia_std::block::Text::from(a.to_string()); } } else if a != "" { named = nikaia_std::block::Text::from(a.to_string()); } else if b != "" { named = nikaia_std::block::Text::from(b.to_string()); }
+        if a != "" && b != "" { if a == b { named = a; } } else if a != "" { named = a; } else if b != "" { named = b; }
     }
     if left.is_open() { return (value_of_a_copy(right), named); }
     if right.is_open() { return (value_of_a_copy(left), named); }
@@ -371,7 +371,7 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
     if check_core_ops_arithmetic(&op) { found = nikaia_std::index::or(arith_library_result(world, &op, left, right), || found.into()); }
     if *op == BinaryOp::Div || *op == BinaryOp::Rem {
         let divided = check_core_ops_division(lhs, left, rhs, right);
-        if divided != "" { state.facts.divisions.insert(at.start as i64, nikaia_std::block::Text::from(divided.to_string())); }
+        if divided != "" { state.facts.divisions.insert(at.start as i64, divided); }
         let signed = check_core_ops_constant_division(lhs, left, rhs);
         if signed != "" { state.facts.constant_divisions.insert(at.start as i64, signed); }
     }
@@ -416,7 +416,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     let mut left: Ty = walked_left;
     if value_of_a_copy(&walked_right.unseen()) == byte && state.text_literal(world, &byte, lhs, false).is_some() { left = byte.clone(); }
     let mut right: Ty = walked_right;
-    if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte.clone(); }
+    if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte; }
     if !check_simd_kind(&value_of_a_copy(&left.unseen())).is_empty() || !check_simd_kind(&value_of_a_copy(&right.unseen())).is_empty() {
         let lanes = state.a_lane_operation(&op, &value_of_a_copy(&left.unseen()), rhs, &value_of_a_copy(&right.unseen()), at);
         if lanes.is_some() { return nikaia_std::index::or(lanes, || Ty::Unknown); }
@@ -889,7 +889,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && check_core_ops_nullable(&other) {
         state.facts.optional_fallbacks.insert(id_of(expr) as i64);
         state.a_map_read_kept(world, &other, &left, fallback, span);
-        if !from_a_map && check_core_ops_inside(&other).is_unknown() { return left.clone(); }
+        if !from_a_map && check_core_ops_inside(&other).is_unknown() { return left; }
         return other;
     }
     if !nullable { return Ty::Unknown; }
@@ -1137,7 +1137,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         Ty::Tuple(ref parts) => parts.is_empty(),
         _ => false,
     };
-    let result: Option<Ty> = if nothing { None } else { Some(tail.clone()) };
+    let result: Option<Ty> = if nothing { None } else { Some(tail) };
     if !state.facts.lambda_params_by_use.contains_key(&id) { state.facts.lambda_params_by_use.insert(id, own.copy_owned()); }
     if words_pause { state.facts.run_lambdas.insert(id); }
     Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(result), is_sync: !words_pause, can_throw: words_fail, spelled: CodeNames::none() }

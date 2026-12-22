@@ -793,14 +793,14 @@ pub(crate) fn stream_item_rule(world: &EmitWorld<'_, '_, '_, '_, '_>, pattern: &
 }
 
 pub(crate) fn emit_stream_each(item: &str, emitting: bool, batched: bool) -> String {
-    let mut send = "match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }";
-    if batched { send = "{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"; }
-    emit_stream_each_sending(item, emitting, send)
+    let mut send: String = String::from("match __wg_tx.send(Ok(__wg_one.clone())) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) }");
+    if batched { send = String::from("{ __wg_batch.push(Ok(__wg_one.clone())); if __wg_batch.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut __wg_batch, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }"); }
+    emit_stream_each_sending(item, emitting, &send)
 }
 
 pub(crate) fn emit_stream_each_refilled(item: &str, emitting: bool) -> String {
-    let send = "{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }";
-    emit_stream_each_sending(item, emitting, send)
+    let send: String = String::from("{ let mut __wg_held = __wg_batch.borrow_mut(); __wg_held.push(Ok(__wg_one.clone())); if __wg_held.len() < 256 { ::std::ops::ControlFlow::Continue(()) } else { match __wg_tx.send(::std::mem::replace(&mut *__wg_held, ::std::vec::Vec::with_capacity(256))) { Ok(()) => ::std::ops::ControlFlow::Continue(()), Err(_) => ::std::ops::ControlFlow::Break(()) } } }");
+    emit_stream_each_sending(item, emitting, &send)
 }
 
 pub(crate) fn emit_stream_each_sending(item: &str, emitting: bool, send: &str) -> String {
@@ -1218,9 +1218,9 @@ impl EmitState {
         let inside = EmitFlow { can_throw: true, ..EmitFlow::plain() };
         let leaves = emit_a_body_that_leaves(world, &self.facts, action);
         out.push("{ let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| ");
-        out.push(if leaves { "" } else { "{ let __nikaia_done = " });
+        out.push(&if leaves { String::from("") } else { String::from("{ let __nikaia_done = ") });
         self.emit_core_block(world, walk, out, host, action, 3, inside, &EmitScope::plain(), &EmitTail::Value)?;
-        out.push(if leaves { ")(); " } else { "; Ok(__nikaia_done) })(); " });
+        out.push(&if leaves { String::from(")(); ") } else { String::from("; Ok(__nikaia_done) })(); ") });
         out.push(&format!("match __nikaia_acted {{ Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::{}(<__WgEr as ::winnow_grammar::error::Diagnostics>::external(input, failed))) }} }}", mode));
         Ok(())
     }

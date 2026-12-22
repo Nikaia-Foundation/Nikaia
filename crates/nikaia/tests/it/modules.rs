@@ -16,9 +16,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::contracts::{Ledger, LedgerOps};
-use nikaia::emit::Build;
-use nikaia::modules::Program;
+use nikaia::testing::contracts::{Ledger, LedgerOps};
+use nikaia::testing::emit::Build;
+use nikaia::testing::modules::Program;
 
 /// Write a set of files into a scratch directory and hand back the entry.
 fn project(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
@@ -38,11 +38,11 @@ fn project(name: &str, files: &[(&str, &str)]) -> (PathBuf, PathBuf) {
 fn run(entry: &Path, build: Build) -> String {
     // **As a build reads and lowers it**: a `comptime` or a default that calls
     // something is compiled and run in the build-time directory (ADR-321 D1).
-    let program =
-        nikaia::comptime_run::defaults_compiled_in(Some(&common::build_time_dir()), || {
-            Program::read(entry)
-        })
-        .expect("the program reads");
+    let program = nikaia::testing::comptime_run::defaults_compiled_in(
+        Some(&common::build_time_dir()),
+        || Program::read(entry),
+    )
+    .expect("the program reads");
     let lowered = program
         .emit_reading(build, &common::reads())
         .expect("the program lowers");
@@ -152,12 +152,16 @@ fn a_private_name_is_visible_across_the_files_of_its_package() {
     );
 
     let program = Program::read(&entry).expect("the program reads");
-    let library = Ledger::parse(nikaia::contracts::STD).expect("std's ledger");
+    let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger");
     let packages = program.package_names();
     for unit in &program.units {
-        let findings =
-            nikaia::check::check_program(&unit.parsed, &program.contracts, &library, &packages)
-                .findings;
+        let findings = nikaia::testing::check::check_program(
+            &unit.parsed,
+            &program.contracts,
+            &library,
+            &packages,
+        )
+        .findings;
         assert!(findings.is_empty(), "{:#?}", findings);
     }
 
@@ -530,14 +534,19 @@ fn a_foreign_type_is_still_checked() {
             ],
         );
         let program = Program::read(&entry).expect("the program reads");
-        let library = Ledger::parse(nikaia::contracts::STD).expect("std's ledger parses");
+        let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
         let packages = program.package_names();
         let found: Vec<_> = program
             .units
             .iter()
             .flat_map(|unit| {
-                nikaia::check::check_program(&unit.parsed, &program.contracts, &library, &packages)
-                    .findings
+                nikaia::testing::check::check_program(
+                    &unit.parsed,
+                    &program.contracts,
+                    &library,
+                    &packages,
+                )
+                .findings
             })
             .collect();
         assert_eq!(found.len(), 1, "{line}: {found:#?}");
@@ -728,12 +737,12 @@ fn a_use_that_brings_a_name_in_says_to_write_the_prefix() {
             "`use` can't bring in every name at once.",
         ),
     ] {
-        let error = nikaia::parser::parse_to_ast(source)
+        let error = nikaia::testing::parser::parse_to_ast(source)
             .err()
             .unwrap_or_else(|| panic!("{source} must be refused"));
-        let finding = nikaia::diagnostics::refused_finding(&error)
+        let finding = nikaia::testing::diagnostics::refused_finding(&error)
             .unwrap_or_else(|| panic!("a parse error carries its finding: {error:#}"));
-        let message = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+        let message = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
         assert!(message.contains(&*format!("error: {says}")), "{message}");
         assert!(
             message.contains("= help: Write `use http`"),
@@ -749,7 +758,7 @@ fn a_use_that_brings_a_name_in_says_to_write_the_prefix() {
         "use http as h\n\nfn main() { }\n",
         "use std::fs\n\nfn main() { }\n",
     ] {
-        nikaia::parser::parse_to_ast(source).unwrap_or_else(|e| panic!("{source}\n{e:#}"));
+        nikaia::testing::parser::parse_to_ast(source).unwrap_or_else(|e| panic!("{source}\n{e:#}"));
     }
 }
 

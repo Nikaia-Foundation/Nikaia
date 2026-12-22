@@ -660,7 +660,7 @@ impl EmitState {
                 self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)?;
                 let mut i = 0;
                 for arg in args.iter() {
-                    out.push(if i < 2 { ", &" } else { ", " });
+                    out.push(&if i < 2 { String::from(", &") } else { String::from(", ") });
                     self.emit_core_nested(world, walk, out, host, arg, 255, depth, flow, scope)?;
                     i += 1;
                 }
@@ -694,6 +694,10 @@ impl EmitState {
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
+        if self.facts.lent_lets.contains(&at) && !written.starts_with('&') {
+            if self.facts.nullable_sites.get(&at).is_some() { return String::from(""); }
+            written = format!("&{}", written);
+        }
         format!(": {}", emit_seeds_seeded(&self.seeds, walk, self.trusted_input, written))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1782,7 +1786,7 @@ impl EmitState {
             }
             out.push("{\n");
             out.push(&inner);
-            out.push(if received { "let __nikaia_sequence = &" } else { "let mut __nikaia_sequence = " });
+            out.push(&if received { String::from("let __nikaia_sequence = &") } else { String::from("let mut __nikaia_sequence = ") });
             self.emit_expr(world, walk, out, host, &walked, deeper, flow, scope)?;
             out.push(&format!("{};\n", opened));
             out.push(&inner);

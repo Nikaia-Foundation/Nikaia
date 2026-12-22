@@ -3,17 +3,22 @@
 //! calls nothing (D2), and a call through the place it was stored in fails with
 //! the union of what reaches that place (D1, D3).
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-        .findings
+    nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
 }
 
 fn codes(source: &str) -> Vec<String> {
@@ -86,9 +91,10 @@ fn the_kept_arm_lowers_without_an_else() {
          }}\n"
     );
     let parsed = parse_to_ast(&source).expect("the source parses");
-    let rust = nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default())
-        .expect("the source lowers")
-        .rust;
+    let rust =
+        nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
+            .expect("the source lowers")
+            .rust;
     assert!(rust.contains("nikaia_std::error::holds::<Bad>"), "{rust}");
     assert!(rust.contains("unreachable!("), "{rust}");
 }

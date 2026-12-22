@@ -13,15 +13,15 @@
 //! test`. Here stay the refusals, the lowerings, and the one program that
 //! needs a file.
 use crate::common;
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::check;
-use nikaia::contracts::ty::TyOps;
-use nikaia::contracts::{Ledger, LedgerOps, STD, ty::Ty};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::ty::parse as parse_ty;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
@@ -226,14 +226,14 @@ fn main() throws {
 #[test]
 fn a_nullable_type_round_trips_through_its_text() {
     for text in ["i64?", "ref String?", "String?", "Vec[i64]?", "Vec[i64?]"] {
-        let parsed = Ty::parse(text);
+        let parsed = parse_ty(text);
         assert_eq!(parsed.text(), text, "{text} does not come back as itself");
     }
 
     // `?` alone is `Unknown`, which is the one spelling this shares a character
     // with, and the two stay apart.
-    assert!(Ty::parse("?").is_unknown());
-    assert!(!Ty::parse("i64?").is_unknown());
+    assert!(parse_ty("?").is_unknown());
+    assert!(!parse_ty("i64?").is_unknown());
 }
 
 /// **The one widening this language has**, and only in that direction.
@@ -244,14 +244,14 @@ fn a_nullable_type_round_trips_through_its_text() {
 /// one to the other.
 #[test]
 fn a_plain_value_fits_a_nullable_slot_and_not_the_other_way() {
-    let plain = Ty::parse("i64");
-    let nullable = Ty::parse("i64?");
+    let plain = parse_ty("i64");
+    let nullable = parse_ty("i64?");
     assert!(plain.fits(&nullable), "a `T` stands where a `T?` is wanted");
     assert!(!nullable.fits(&plain), "a `T?` does not stand for a `T`");
 
     // And two nullables fit when what they may hold fits.
-    assert!(nullable.fits(&Ty::parse("i64?")));
-    assert!(!nullable.fits(&Ty::parse("String?")));
+    assert!(nullable.fits(&parse_ty("i64?")));
+    assert!(!nullable.fits(&parse_ty("String?")));
 }
 
 /// A `T?` where a `T` is wanted is refused, with both types in this language's
@@ -966,9 +966,10 @@ fn a_view_out_of_a_temporary_on_the_lazy_side_is_refused() {
         "let a = find(1)?.label() ?? \"none\"",
         "let given: String? = null\n    let a = given ?? find(1)?.label() ?? \"none\"",
     );
-    let parsed = nikaia::parser::parse_to_ast(&source).expect("parses");
+    let parsed = nikaia::testing::parser::parse_to_ast(&source).expect("parses");
     let refused =
-        nikaia::emit::emit_program(&parsed, nikaia::emit::Build::default()).expect_err("refused");
+        nikaia::testing::emit::emit_program(&parsed, nikaia::testing::emit::Build::default())
+            .expect_err("refused");
     assert!(
         refused
             .to_text()

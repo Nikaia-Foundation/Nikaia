@@ -406,7 +406,7 @@ pub(crate) fn check_narrow_turn_ends(state: &mut CheckState) {
         let path = nikaia_std::block::Text::from(read.path.to_string());
         let what = if found.handed { format!("hands `{}` over `mut`", found.written) } else { format!("assigns `{}`", found.written) };
         let mut finding = check_refusal("NK1102", &read.span, format!("`{}` may be `null` here: the loop around this read {} after it.", path, what), vec![format!("A test before proved `{}` is not `null`, but the next turn reaches this read after that write, and from there on `{}` is a `T?` again.", path, path)], Some(format!("Test `{}` inside the loop, or copy it into a local before it: `let x = {}`.", path, path)));
-        finding.labels.push(CheckLabel { span: Span { start: read.span.start, end: read.span.end }, word: nikaia_std::block::Text::from(path.to_string()), text: String::from("read here, on the next turn too"), main: true });
+        finding.labels.push(CheckLabel { span: Span { start: read.span.start, end: read.span.end }, word: path, text: String::from("read here, on the next turn too"), main: true });
         finding.labels.push(check_narrow_label(&found));
         state.findings.push(finding);
         state.facts.narrowed_reads.remove(&read.node);
@@ -454,7 +454,7 @@ pub(crate) fn check_narrow_a_proof_taken_back(state: &mut CheckState, lhs: &Expr
     }
     if lost.handed { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(format!("A test before proved `{}` is not `null`, but `{}` is handed over `mut` after the test, and from there on `{}` is a `T?` again.", name, lost.written, name)); } else if lost.written == name { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(format!("A test before proved `{}` is not `null`, but `{}` is assigned after the test, and from there on it is a `T?` again.", name, name)); } else { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(format!("A test before proved `{}` is not `null`, but `{}` is assigned after the test, and from there on `{}` is a `T?` again.", name, lost.written, name)); }
     let read = unsafe { nikaia_std::proven::read(&state.findings, (last) as usize) }.span.clone();
-    (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(CheckLabel { span: read, word: nikaia_std::block::Text::from(name.to_string()), text: String::from("read here, where it may be `null`"), main: true });
+    (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(CheckLabel { span: read, word: name, text: String::from("read here, where it may be `null`"), main: true });
     (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(check_narrow_label(&lost));
 }
 

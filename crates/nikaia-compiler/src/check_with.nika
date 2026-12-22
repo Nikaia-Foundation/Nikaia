@@ -61,7 +61,7 @@ impl CheckState {
 	/// than syntax, so it is read here. The parser could refuse `{ }` and did
 	/// for an afternoon; its caret landed on the line *after* the braces,
 	/// because by then it had consumed them and the whitespace behind them.
-	fn a_with_that_changes_nothing(ref mut self, ty: ref String, span: ref Span) sync {
+	fn a_with_that_changes_nothing(ref mut self, ty: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1174",
 			span,
@@ -82,7 +82,7 @@ impl CheckState {
 	/// known.
 	fn a_with_over_something_else(
 		ref mut self,
-		ty: ref String,
+		ty: String,
 		why: CheckCopyable,
 		span: ref Span,
 	) sync {
@@ -120,8 +120,8 @@ impl CheckState {
 	/// `NK1107`: a field a type does not have.
 	fn no_such_field(
 		ref mut self,
-		ty: ref String,
-		field: ref String,
+		ty: String,
+		field: String,
 		declared: ref Vec[FieldContract],
 		span: ref Span,
 	) sync {
@@ -181,9 +181,9 @@ impl CheckState {
 	fn nothing_here_can_fail(
 		ref mut self,
 		guarded: ref CheckGuarded,
-		task: ref String?,
-		per_task: ref String?,
-		grouped: ref String,
+		task: String?,
+		per_task: String?,
+		grouped: String,
 		span: ref Span,
 	) sync {
 		if guarded.fallible || guarded.unanswered {
@@ -298,7 +298,7 @@ impl CheckState {
 	/// a `return`, a `throw`, a `while true` no `break` leaves, a call that
 	/// never comes back, or an `if` or a `match` every branch of which leaves.
 	/// `what` names the statement; `span` is the one after it.
-	fn nothing_follows_a_leave(ref mut self, what: ref String, span: ref Span) sync {
+	fn nothing_follows_a_leave(ref mut self, what: String, span: ref Span) sync {
 		self.findings.push(check_refusal(
 			"NK1133",
 			span,

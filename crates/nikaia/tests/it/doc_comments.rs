@@ -6,8 +6,8 @@
 //! body it cannot see, and a sentence is not that. The parser still reads the
 //! prose, for whatever reaches a dependency's documentation later.
 
-use nikaia::contracts::{Ledger, LedgerOps};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

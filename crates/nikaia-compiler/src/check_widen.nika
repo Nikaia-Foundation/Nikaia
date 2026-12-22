@@ -7,7 +7,7 @@
 // #125, #558). Each answers from the types alone.
 
 /// The integer types a program writes (Part I 2.2), as the names they have.
-fn integer_rank(name: ref String) -> i64 {
+fn integer_rank(name: String) -> i64 {
 	if name == "u8" {
 		return 0
 	}
@@ -29,7 +29,7 @@ fn integer_rank(name: ref String) -> i64 {
 /// **The lossless common type of two integer types** (ADR-285 D32, Part I
 /// 2.2's table): the one type that holds every value of both, where there is
 /// one. `u64` with a signed type has none.
-pub fn common_integer(a: ref String, b: ref String) -> String? sync {
+pub fn common_integer(a: String, b: String) -> String? sync {
 	let x = integer_rank(a)
 	let y = integer_rank(b)
 	if x < 0 || y < 0 {
@@ -307,10 +307,10 @@ fn binary_op_text(op: BinaryOp) -> String sync {
 /// `NK1200`: one number, two uses, two types (ADR-285 D24). `element` is
 /// whether it is the elements of a list that are used.
 fn a_number_asked_for_two_types(
-	name: ref String,
+	name: String,
 	element: bool,
-	first: ref String,
-	second: ref String,
+	first: String,
+	second: String,
 	at: ref Span,
 ) -> CheckFinding {
 	let mut message: String = ""
@@ -329,11 +329,11 @@ fn a_number_asked_for_two_types(
 /// `NK1200` for a map's keys or values (ADR-285 D43); `other` is the other
 /// part's type, for the help.
 fn a_map_number_asked_for_two_types(
-	name: ref String,
+	name: String,
 	keys: bool,
-	other: ref String,
-	first: ref String,
-	second: ref String,
+	other: String,
+	first: String,
+	second: String,
 	at: ref Span,
 ) -> CheckFinding {
 	let mut part: String = "values"
@@ -380,7 +380,7 @@ fn a_list_the_wrong_length_for_its_array(
 /// `NK1157` for a `[v; n]` whose `n` the build does not know, where an
 /// `Array[T, N]` is wanted (ADR-362 D2): the count as written, and `N`.
 fn a_repeat_count_unknown_for_its_array(
-	written: ref String,
+	written: String,
 	wanted: i64,
 	span: ref Span,
 ) -> CheckFinding {
@@ -410,12 +410,12 @@ fn a_repeated_value_that_does_not_copy(
 /// `NK1102`: a type variable two integer types are handed to (ADR-285 D32).
 /// `wide` is the type to convert to, `name` the argument to convert.
 fn two_integer_types_for_one_variable(
-	key: ref String,
-	variable: ref String,
-	bound: ref String,
-	ty: ref String,
-	name: ref String,
-	wide: ref String,
+	key: String,
+	variable: String,
+	bound: String,
+	ty: String,
+	name: String,
+	wide: String,
 	span: ref Span,
 ) -> CheckFinding {
 	let message = f"`{key}` takes one type for `{variable}`, but you're passing `{bound}` and `{ty}`."
@@ -437,7 +437,7 @@ impl CheckState {
 	fn one_type_variable_two_integer_types(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 		wanted: ref Vec[(String, Ty)],
 		given: ref Vec[Expr],
 		found: ref Vec[Ty],

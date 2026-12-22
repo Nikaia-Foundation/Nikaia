@@ -12,9 +12,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
 
-use nikaia::bounds::{BoundsChecks, OverflowChecks};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::bounds::{BoundsChecks, OverflowChecks};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 #[derive(Debug, Clone, Copy)]
 enum Level {
@@ -432,7 +432,7 @@ fn main() {
 /// D1: the words.
 #[test]
 fn the_overflow_option_is_read_and_a_wrong_level_is_refused() {
-    use nikaia::project::proven_checks;
+    use nikaia::testing::project::proven_checks;
     let (bounds, overflow) =
         proven_checks("proven-bounds-checks:keep,proven-overflow-checks:remove").unwrap();
     assert_eq!(bounds, BoundsChecks::Kept);

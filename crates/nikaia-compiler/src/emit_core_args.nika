@@ -125,7 +125,7 @@ fn emit_rust_crossing(ty: ref Ty, toward: bool, depth: i64) -> (String, String)?
 }
 
 fn emit_rust_crossing_named(
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
 	view: bool,
 	toward: bool,
@@ -214,7 +214,7 @@ fn emit_rust_crossing_tuple(
 /// option itself (`Some(…)`): its crossing is the option's item's.
 fn emit_rust_owner_param(
 	described: ref Ledger,
-	callee: ref String,
+	callee: String,
 	i: i64,
 	inside: bool,
 ) -> (String, String)? sync {
@@ -408,7 +408,7 @@ impl EmitWalk {
 impl EmitState {
 	/// Whether the callee's name is the function the call stands in: each `&` is
 	/// a new type there, and the function would instantiate itself without end.
-	fn emit_arg_calls_itself(ref self, function: ref String, callee: ref String) -> bool {
+	fn emit_arg_calls_itself(ref self, function: String, callee: String) -> bool {
 		return function == callee || function.ends_with(ref f"::{callee}")
 	}
 
@@ -417,8 +417,8 @@ impl EmitState {
 	fn emit_arg_handed_on_changed(
 		ref self,
 		world: ref EmitWorld,
-		function: ref String,
-		callee: ref String,
+		function: String,
+		callee: String,
 		i: i64,
 		arg: ref Expr,
 	) -> bool {
@@ -434,8 +434,8 @@ impl EmitState {
 	fn emit_arg_code_handed_on(
 		ref self,
 		world: ref EmitWorld,
-		function: ref String,
-		callee: ref String,
+		function: String,
+		callee: String,
 		i: i64,
 		arg: ref Expr,
 	) -> bool {
@@ -456,7 +456,7 @@ impl EmitState {
 	fn emit_arg_dyn_code_handed_on(
 		ref self,
 		world: ref EmitWorld,
-		function: ref String,
+		function: String,
 		arg: ref Expr,
 	) -> bool {
 		let name = match arg {
@@ -480,8 +480,8 @@ impl EmitState {
 	fn emit_arg_only_read(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
-		method_callee: ref String?,
+		callee: String,
+		method_callee: String?,
 		i: i64,
 	) -> bool {
 		let contract = self.own_contracts.functions.get(method_callee?.clone() ?? callee.clone())
@@ -506,8 +506,8 @@ impl EmitState {
 	fn emit_arg_keeps_bytes(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
-		method_callee: ref String?,
+		callee: String,
+		method_callee: String?,
 		i: i64,
 	) -> bool {
 		// **A method is the one its receiver's type resolves to** (#842):
@@ -536,8 +536,8 @@ impl EmitState {
 	fn emit_arg_lent_text_bytes(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
-		method_callee: ref String?,
+		callee: String,
+		method_callee: String?,
 		arg: ref Expr,
 		i: i64,
 	) -> bool {
@@ -570,7 +570,7 @@ impl EmitState {
 			|| self.facts.collected_into.contains(node_key(collected)) {
 			return false
 		}
-		let bytes = self.facts.method_callees[node_key(text)]?.clone() ?? ""
+		let bytes = self.facts.method_callees[node_key(text)] ?? ""
 		if bytes != "String::bytes" && bytes != "str::bytes" {
 			return false
 		}
@@ -607,7 +607,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		kind: ref String,
+		kind: String,
 		text: ref Expr,
 		literal: ref Expr,
 		text_first: bool,
@@ -717,8 +717,8 @@ impl EmitState {
 	fn emit_arg_os_text(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
-		method_callee: ref String?,
+		callee: String,
+		method_callee: String?,
 		i: i64,
 	) -> bool {
 		let key = method_callee ?? callee
@@ -749,7 +749,7 @@ impl EmitState {
 	fn emit_arg_library_variant_text(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
+		callee: String,
 		i: i64,
 	) -> bool {
 		if !self.on_block_types() {
@@ -797,8 +797,8 @@ impl EmitState {
 	fn emit_arg_opening(
 		ref self,
 		world: ref EmitWorld,
-		callee: ref String,
-		method_callee: ref String?,
+		callee: String,
+		method_callee: String?,
 		i: i64,
 	) -> String {
 		let key = method_callee ?? callee
@@ -821,6 +821,21 @@ impl EmitState {
 		}
 		if seen && agree {
 			return first
+		}
+		// **A declared function's written `ref T?` is the option of a view
+		// too** (ADR-views-v5 D1): a library's or a described crate's entry,
+		// the package's own Rust among them (ADR-rust-boundary-1 D24), takes
+		// `Option<&T>`, so `null` is `None` and an owned `T?` is opened,
+		// never lent whole as `&Option<T>`.
+		if !seen {
+			let declared = world.library.functions.get(key)
+				?? self.described.functions.get(key)
+				?? return ""
+			let signature = declared.signature ?? return ""
+			let params = call_arguments(signature)
+			if i < params.len() {
+				return emit_arg_opening_of(params[i].1)
+			}
 		}
 		return ""
 	}
@@ -871,7 +886,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		callee: ref String,
+		callee: String,
 		args: ref Vec[Expr],
 		takes_a_handle: ref Vec[bool],
 		depth: i64,
@@ -998,12 +1013,12 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		callee: ref String,
-		method_callee: ref String?,
+		callee: String,
+		method_callee: String?,
 		arg: ref Expr,
 		i: i64,
 		boxed_mask: ref Vec[bool],
-		boxed_built: ref String,
+		boxed_built: String,
 		part_counts: ref Vec[Count],
 		takes_a_handle: ref Vec[bool],
 		depth: i64,
@@ -1223,7 +1238,7 @@ impl EmitState {
 		if self.foreign_params.contains_key(callee) {
 			let params = self.foreign_params.get(callee) ?? return
 			if i < params.len() {
-				let ty = params[i].clone()
+				let ty = params[i]
 				pointer = emit_arg_pointer_code(self.pointer_for(world, callee, ty))
 			}
 		}
@@ -1619,7 +1634,7 @@ impl EmitState {
 						if changes.contains(name) {
 							let mut place = local.clone()
 							for held in scope.changed {
-								if emit_text(world, held.clone()) == name {
+								if emit_text(world, held) == name {
 									place = f"*{local}"
 								}
 							}
@@ -1650,7 +1665,7 @@ impl EmitState {
 				let mut awaited: Vec[winnow_grammar::Symbol] = []
 				for name in scope.awaited {
 					if !params.contains(name) {
-						awaited.push(name.clone())
+						awaited.push(name)
 					}
 				}
 				let inner = EmitScope::plain() with { changed: changed, awaited: awaited }
@@ -2134,7 +2149,7 @@ fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
 /// (`consumed_last_uses`). The ledger names it: the entry `@twin_of` marks
 /// (D43). Empty for a method without one. `replace`'s twin is written apart
 /// (`nikaia_std::search::replaced`, D34). No program names a twin.
-fn emit_call_consuming_twin(world: ref EmitWorld, key: ref String) -> String {
+fn emit_call_consuming_twin(world: ref EmitWorld, key: String) -> String {
 	let contract = world.library.functions.get(key) ?? return ""
 	return contract.twin.clone()
 }
@@ -2142,7 +2157,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: ref String) -> String {
 /// `std`'s entries that run a kept function in a task of their own and have a
 /// twin for a target with threads (ADR-threads-v3 D7), named `<name>_on_pool`: a function, or a
 /// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
-fn emit_call_on_the_pool(key: ref String) -> bool {
+fn emit_call_on_the_pool(key: String) -> bool {
 	return key == "net::serve"
 		|| key == "net::Listener::serve"
 		|| key == "supervisor::child"
@@ -2156,7 +2171,7 @@ fn emit_call_on_the_pool(key: ref String) -> bool {
 /// `hold` is made before the task starts, which moves it into its fallback,
 /// and the handle keeps its twin, to say whether a `join` under a `catch`
 /// takes the failure.
-fn emit_async_holding(hold: ref String, start: ref String) -> String {
+fn emit_async_holding(hold: String, start: String) -> String {
 	return f"{{ let {hold} = nikaia_std::task::Hold::new(); let __handing = {hold}.clone(); ({start}).holding(__handing) }}"
 }
 
@@ -2194,7 +2209,7 @@ fn emit_async_wait(gates: ref Vec[i64]) -> String {
 /// atomically (`sent`) where a task under it moves to the pool, `inner` the
 /// group's emitted body; plainly (`new`) elsewhere, where every task under
 /// it stays on its thread.
-fn emit_gate_made(inner: ref String) -> String {
+fn emit_gate_made(inner: String) -> String {
 	if inner.contains("nikaia_std::task::moved(") {
 		return "sent"
 	}
@@ -2222,7 +2237,7 @@ fn emit_async_taken(
 	walk: ref EmitWalk,
 	takes: ref Vec[String]?,
 	id: i64,
-	line: ref String,
+	line: String,
 ) -> (String, String, String) {
 	if line == "" {
 		return ("", "", "")
@@ -2276,9 +2291,9 @@ fn emit_async_taken(
 /// `emit_stmt_declare_rests` reads after.
 fn emit_async_erased(
 	walk: ref EmitWalk,
-	line: ref String,
+	line: String,
 	takes_inner: bool,
-	body: ref String,
+	body: String,
 ) -> String {
 	if takes_inner
 		&& line != ""
@@ -2347,7 +2362,7 @@ fn emit_async_child_wait(walk: ref EmitWalk) -> String {
 
 /// **A wait of the main line under a gate** (D37): the group's tasks run
 /// meanwhile, the waiting ones starting as places free.
-fn emit_async_during(line: ref String, wait: ref String) -> String {
+fn emit_async_during(line: String, wait: String) -> String {
 	if line == "" {
 		return f"{wait}.await"
 	}
@@ -2416,7 +2431,7 @@ fn emit_arg_a_shared_read(world: ref EmitWorld, walk: ref EmitWalk, arg: ref Exp
 /// instead of its `?` leaving the task past the fallback. `read` is the join
 /// as the walk holds it (`arrived(…)?`, `(*arrived(…)?)`, `*arrived(…)?`);
 /// outside such a half (`breaks_to` below 0), or a read with no `?`, as it is.
-fn emit_pending_read_caught(read: ref String, breaks_to: i64) -> String {
+fn emit_pending_read_caught(read: String, breaks_to: i64) -> String {
 	if breaks_to < 0 {
 		return read.clone()
 	}
@@ -2470,10 +2485,10 @@ fn emit_async_body_mark() -> String {
 /// to the fallback with its own failure (D22, D35: `task::fallen`). A failure
 /// that leaves records that it arrived here, at `site` (D23).
 fn emit_async_joined(
-	handle: ref String,
-	channel: ref String,
+	handle: String,
+	channel: String,
 	fallback: bool,
-	site: ref String,
+	site: String,
 ) -> String {
 	if fallback {
 		return f"nikaia_std::task::fallen({handle}.join_now())"
@@ -2492,11 +2507,11 @@ fn emit_async_joined(
 /// the task until it ends; under a gate (`line`, D37) the group's other tasks
 /// run meanwhile, and one waiting for a place starts when it frees.
 fn emit_async_joined_paused(
-	handle: ref String,
-	channel: ref String,
+	handle: String,
+	channel: String,
 	fallback: bool,
-	line: ref String,
-	site: ref String,
+	line: String,
+	site: String,
 ) -> String {
 	return emit_async_joined_waited(f"{handle}.join()", channel, fallback, line, site)
 }
@@ -2506,11 +2521,11 @@ fn emit_async_joined_paused(
 /// handles after it in written order) are waited for before its failure
 /// leaves, so theirs reach the group too (`task::settled_after`).
 fn emit_async_joined_settling(
-	handle: ref String,
-	later: ref String,
-	channel: ref String,
-	line: ref String,
-	site: ref String,
+	handle: String,
+	later: String,
+	channel: String,
+	line: String,
+	site: String,
 ) -> String {
 	if later == "" {
 		return emit_async_joined_paused(handle, channel, false, line, site)
@@ -2526,11 +2541,11 @@ fn emit_async_joined_settling(
 
 /// The wait `join` of a task as [`emit_async_joined_paused`] reads it.
 fn emit_async_joined_waited(
-	join: ref String,
-	channel: ref String,
+	join: String,
+	channel: String,
 	fallback: bool,
-	line: ref String,
-	site: ref String,
+	line: String,
+	site: String,
 ) -> String {
 	let joined = emit_async_during(line, join)
 	if fallback {
@@ -2561,7 +2576,7 @@ fn emit_async_site(scope: ref EmitScope) -> String {
 /// Whether a group's tasks fail in `task::OrCrash` (D35, #1355): the
 /// function's channel holds no crash, so a task's own failure travels in it
 /// and a crash, which cannot happen there, is raised again.
-fn emit_async_or_crash(channel: ref String) -> bool {
+fn emit_async_or_crash(channel: String) -> bool {
 	return channel.starts_with("nikaia_std::task::OrCrash<")
 }
 
@@ -2904,8 +2919,8 @@ impl EmitState {
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
-		channel: ref String,
-		owner: ref String,
+		channel: String,
+		owner: String,
 		paused: bool,
 	) sync throws {
 		let failing = EmitFlow::plain().at(flow.statement) with {
@@ -2931,7 +2946,7 @@ impl EmitState {
 	/// `task::OrCrash` of the function's channel, their own failures in it and
 	/// a crash raised again, and the function's own failures leave through the
 	/// group's value (`task::group_raised`).
-	fn emit_async_tasks_channel(ref self, channel: ref String) -> String sync {
+	fn emit_async_tasks_channel(ref self, channel: String) -> String sync {
 		if self.emit_channel_holds_a_crash(channel) {
 			return channel.clone()
 		}
@@ -2940,7 +2955,7 @@ impl EmitState {
 
 	/// Whether a channel can carry a task's crash: the crash itself, the box,
 	/// its envelope, or a generated sum with `task::Crashed` among its members.
-	fn emit_channel_holds_a_crash(ref self, channel: ref String) -> bool sync {
+	fn emit_channel_holds_a_crash(ref self, channel: String) -> bool sync {
 		// `task::OverBudget` takes a crash apart (ADR-327 D13): a full block
 		// is its own, any other crash unwinds on.
 		if channel == "nikaia_std::task::Crashed"
@@ -2999,8 +3014,8 @@ impl EmitState {
 		walk: ref EmitWalk,
 		inner: EmitOut,
 		id: i64,
-		own: ref String,
-		value_ok: ref String,
+		own: String,
+		value_ok: String,
 	) -> EmitOut sync {
 		let mark = emit_async_body_mark()
 		// A block (a lambda's body) is bound first: as the closure's last
@@ -3058,7 +3073,7 @@ impl EmitState {
 		host: ref H,
 		task: ref Expr,
 		id: i64,
-		kind: ref String,
+		kind: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -3139,7 +3154,7 @@ impl EmitState {
 			channel: own.clone(),
 			changed: scope.changed.clone(),
 			tasks_channel: channel.clone(),
-			tasks_function: owner.clone(),
+			tasks_function: owner,
 		}
 		// **A child task's fallback waits for its handle's word** (D22,
 		// #2808): a `join` under a `catch` takes the failure, any other end
@@ -3683,7 +3698,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		host: ref H,
-		name: ref String,
+		name: String,
 		limit: ref Expr?,
 		admission: ref Expr?,
 		depth: i64,
@@ -4750,7 +4765,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		start: i64,
-		pad: ref String,
+		pad: String,
 	) sync {
 		let mut rest: Vec[(String, String, i64)] = []
 		for each in walk.async_pending {
@@ -4772,7 +4787,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		start: i64,
-		pad: ref String,
+		pad: String,
 	) sync {
 		let prelude = walk.async_share_at.get(start) ?? return
 		out.push(f"{prelude}\n{pad}")
@@ -5270,7 +5285,7 @@ impl EmitState {
 		return name
 	}
 
-	fn emit_call_walks(ref self, world: ref EmitWorld, func: ref Expr, copy: ref String) -> bool {
+	fn emit_call_walks(ref self, world: ref EmitWorld, func: ref Expr, copy: String) -> bool {
 		return match func {
 			Expr::Variable(name, _) => copy.starts_with(ref f"{emit_text(world, name)}__"),
 			else => false,
@@ -5385,7 +5400,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		text: ref String,
+		text: String,
 		args: ref Vec[Expr],
 		config: ref Vec[ConfigArg],
 		depth: i64,
@@ -5519,7 +5534,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		text: ref String,
+		text: String,
 		args: ref Vec[Expr],
 		depth: i64,
 		flow: EmitFlow,
@@ -5622,7 +5637,7 @@ impl EmitState {
 		mut walk: EmitWalk,
 		mut out: EmitOut,
 		host: ref H,
-		made: ref String,
+		made: String,
 		config: ref Vec[ConfigArg],
 		depth: i64,
 		flow: EmitFlow,
@@ -5691,7 +5706,7 @@ impl EmitState {
 			let module: String = (world.aliases[written] ?? written).clone()
 			let key = f"{module}::{name}::new"
 			if world.library.functions.contains_key(key) {
-				let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name.clone(), "new"])}"
+				let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
 				if self.emit_call_room(world, walk, out, host, made, config, depth, flow, scope) {
 					return true
 				}
@@ -5723,7 +5738,7 @@ impl EmitState {
 
 /// **The spare a call reads into** (#2859): `spare`, where the call is
 /// `fs::read_to_string`, which the keep plan reads into its loop's spare.
-fn emit_call_read_into(world: ref EmitWorld, func: ref Expr, spare: ref String?) -> String? {
+fn emit_call_read_into(world: ref EmitWorld, func: ref Expr, spare: String?) -> String? {
 	let named = spare ?? return null
 	return match func {
 		Expr::Path(segments, _) => {

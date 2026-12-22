@@ -652,7 +652,7 @@ pub(crate) fn check_deferred_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
             let tested = check_deferred_expr(world, name, cond, paths, found, jumps, at);
-            let then = check_deferred_path(world, name, &then_branch.stmts, 0, tested.clone(), found, jumps, false);
+            let then = check_deferred_path(world, name, &then_branch.stmts, 0, tested, found, jumps, false);
             let otherwise: &Block = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return check_deferred_union(&then, &tested) };
             let other = check_deferred_path(world, name, &otherwise.stmts, 0, tested, found, jumps, false);
             return check_deferred_union(&then, &other);
@@ -662,14 +662,14 @@ pub(crate) fn check_deferred_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             let matched = check_deferred_expr(world, name, value, paths, found, jumps, at);
             let mut out = check_deferred_none();
             for arm in arms.iter() {
-                let left = check_deferred_arm(world, name, arm, matched.clone(), found, jumps, at);
+                let left = check_deferred_arm(world, name, arm, matched, found, jumps, at);
                 out = check_deferred_union(&out, &left);
             }
             return out;
         },
         Expr::TryCatch { expr: tried, handler, .. } => {
             let tried = nikaia_std::boxed::open(tried);
-            let done = check_deferred_expr(world, name, tried, paths.clone(), found, jumps, at);
+            let done = check_deferred_expr(world, name, tried, paths, found, jumps, at);
             let caught = check_deferred_path(world, name, &handler.stmts, 0, check_deferred_union(&paths, &done), found, jumps, false);
             return check_deferred_union(&done, &caught);
         },
@@ -734,11 +734,11 @@ pub(crate) fn check_deferred_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             },
             Stmt::For { iter, body, .. } => {
                 now = check_deferred_expr(world, name, iter, now, found, jumps, &span);
-                now = check_deferred_loop(world, name, body, &now, found);
+                now = check_deferred_loop(world, name, body, now, found);
             },
             Stmt::While { cond, body } => {
                 now = check_deferred_expr(world, name, cond, now, found, jumps, &span);
-                now = check_deferred_loop(world, name, body, &now, found);
+                now = check_deferred_loop(world, name, body, now, found);
             },
             _ => { if check_crossings_named(world, name, &unsafe { nikaia_std::proven::read(&stmts, (at) as usize) }.node) { return check_deferred_none(); } },
         }
@@ -759,9 +759,9 @@ pub(crate) fn check_deferred_jump(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
     }
 }
 
-pub(crate) fn check_deferred_loop(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block, paths: &CheckDeferredPaths, found: &mut CheckDeferredFound) -> CheckDeferredPaths {
+pub(crate) fn check_deferred_loop(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str, body: &Block, paths: CheckDeferredPaths, found: &mut CheckDeferredFound) -> CheckDeferredPaths {
     let mut jumps = check_deferred_none();
-    let once = check_deferred_path(world, name, &body.stmts, 0, paths.clone(), found, &mut jumps, true);
+    let once = check_deferred_path(world, name, &body.stmts, 0, paths, found, &mut jumps, true);
     let again = check_deferred_path(world, name, &body.stmts, 0, check_deferred_union(&once, &jumps), found, &mut jumps, true);
     check_deferred_union(&check_deferred_union(&paths, &once), &check_deferred_union(&again, &jumps))
 }

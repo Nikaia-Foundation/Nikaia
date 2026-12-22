@@ -44,15 +44,11 @@ use crate::refused;
 /// here ([`default_target`]).
 pub use nikaia_compiler::emit_build::Target;
 
-/// **The machine this compiler is running on.** The compiler is a native
-/// program, so the triple it was built for (`build.rs`) is the machine it
-/// runs on: `x86_64-linux` on a Linux PC, `aarch64-linux-android` on a
-/// phone, `aarch64-apple-darwin` on a Mac.
-///
-/// `None` only for a triple Rust's target list does not know: a build
-/// there has to name its target.
+/// **The machine this compiler is running on**: `host.nika`, which reads
+/// the triple `build.rs` fixed through `build_env` (ADR-host-primitives-v1
+/// D1). `None` only for a triple Rust's target list does not know.
 pub fn host_target() -> Option<Target> {
-    Target::parse(env!("NIKAIA_HOST_TRIPLE")).ok()
+    crate::host::host_target()
 }
 
 /// The target a build without `--target` is for: the host, or `x86_64-linux`
@@ -798,14 +794,8 @@ impl<'p> Emitter<'p> {
         let units: Vec<&Parsed> = std::iter::once(parsed)
             .chain(beside.iter().copied())
             .collect();
-        let unit_views: Vec<_> = units
-            .iter()
-            .map(|p| crate::check::parsed_view_of(p))
-            .collect();
-        let beside_views: Vec<_> = beside
-            .iter()
-            .map(|p| crate::check::parsed_view_of(p))
-            .collect();
+        let unit_views: Vec<_> = units.iter().map(|p| p.view()).collect();
+        let beside_views: Vec<_> = beside.iter().map(|p| p.view()).collect();
         let host = ContractsHost {
             parsed,
             beside,
@@ -1018,7 +1008,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         own: &crate::contracts::Ledger,
         facts: &crate::check::CheckFacts,
     ) -> nikaia_compiler::sharing::Sharing {
-        crate::contracts::sharing::analyse_program(
+        crate::ledger_columns::sharing_analyse_program(
             self.parsed,
             own,
             self.library,
@@ -1061,9 +1051,9 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         own: &crate::contracts::Ledger,
     ) -> Vec<nikaia_compiler::buffers::BufferPlan> {
-        crate::contracts::keep::buffer_plans(
+        crate::ledger_columns::keep_buffer_plans(
             self.parsed,
-            Some(&crate::contracts::keep::beside(self.units)),
+            Some(&crate::ledger_columns::keep_beside(self.units)),
             own,
             self.library,
         )
@@ -1102,10 +1092,7 @@ pub(crate) fn borrowing_structs_beside(
 /// until nothing more is found - a struct in one file can hold an `enum` of a
 /// second that holds a struct of a third.
 pub(crate) fn package_borrowing(units: &[&Parsed]) -> std::collections::BTreeSet<String> {
-    let views: Vec<_> = units
-        .iter()
-        .map(|p| crate::check::parsed_view_of(p))
-        .collect();
+    let views: Vec<_> = units.iter().map(|p| p.view()).collect();
     nikaia_compiler::emit_tables::emit_tables_package_borrowing(&views)
 }
 
@@ -1194,7 +1181,7 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
     }
 
     fn cached_holes(&self) -> std::collections::BTreeMap<(i64, String), Expr> {
-        self.cached_holes()
+        crate::Parsed::cached_holes(self)
             .into_iter()
             .map(|((site, text), expr)| ((site as i64, text), expr))
             .collect()
@@ -1203,11 +1190,11 @@ impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
     fn cached_kept_calls(
         &self,
     ) -> std::collections::BTreeMap<(String, i64), nikaia_compiler::emit_state::EmitKeptCall> {
-        self.cached_kept_calls()
+        crate::Parsed::cached_kept_calls(self)
             .into_iter()
-            .map(|((name, arity), (names, call))| {
+            .map(|(key, (names, call))| {
                 (
-                    (name, arity as i64),
+                    key,
                     nikaia_compiler::emit_state::EmitKeptCall { names, call },
                 )
             })

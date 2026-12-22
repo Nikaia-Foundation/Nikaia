@@ -2,7 +2,7 @@
 //! Part III 13.2): the comments the parser hands beside the tree, and the
 //! printer that puts them back.
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -70,8 +70,8 @@ fn a_trailing_comma_closes_parameters_options_and_arguments() {
 /// The file formatted, checked to be a fixed point: formatting it again
 /// changes nothing (ADR-337 D4).
 fn formatted(source: &str) -> String {
-    let once = nikaia::fmt::format(source).expect("formats");
-    let twice = nikaia::fmt::format(&once).expect("formats again");
+    let once = nikaia::testing::fmt::format(source).expect("formats");
+    let twice = nikaia::testing::fmt::format(&once).expect("formats again");
     assert_eq!(once, twice, "formatting is not idempotent on:\n{once}");
     once
 }

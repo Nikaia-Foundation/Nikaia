@@ -357,7 +357,7 @@ fn reread_chain_text(words: ref winnow_grammar::InternerContext, expr: ref Expr)
 fn reread_mentions(
 	words: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, words, named)
@@ -368,7 +368,7 @@ fn reread_mentions(
 fn reread_stmt_mentions(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in_statement(stmt, words, named)
@@ -457,7 +457,7 @@ fn reread_ascii_text(expr: ref Expr) -> i64 sync {
 fn reread_block(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
-	list: ref String,
+	list: String,
 	mut uses: RereadUses,
 ) sync {
 	for stmt in block.stmts {
@@ -468,7 +468,7 @@ fn reread_block(
 fn reread_stmt(
 	words: ref winnow_grammar::InternerContext,
 	stmt: ref Stmt,
-	list: ref String,
+	list: String,
 	mut uses: RereadUses,
 ) sync {
 	if !uses.ok {
@@ -563,7 +563,7 @@ fn reread_stmt(
 fn reread_index_of(
 	words: ref winnow_grammar::InternerContext,
 	index: ref Expr,
-	list: ref String,
+	list: String,
 	mut uses: RereadUses,
 ) sync {
 	let name = reread_named(words, index)
@@ -581,7 +581,7 @@ fn reread_ascii_compared(
 	words: ref winnow_grammar::InternerContext,
 	item: ref Expr,
 	other: ref Expr,
-	list: ref String,
+	list: String,
 	mut uses: RereadUses,
 ) -> bool sync {
 	if !reread_ascii_char(other) {
@@ -604,7 +604,7 @@ fn reread_ascii_compared(
 fn reread_expr(
 	words: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
-	list: ref String,
+	list: String,
 	mut uses: RereadUses,
 ) sync {
 	if !uses.ok {
@@ -722,7 +722,7 @@ fn reread_the_walk(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
-	list: ref String,
+	list: String,
 ) -> i64 sync {
 	let mut found = -1
 	let count = block.stmts.len() as i64
@@ -773,7 +773,7 @@ fn reread_walk_edit(
 	block: ref Block,
 	at: i64,
 	walk: i64,
-	text: ref String?,
+	text: String?,
 ) -> CheckEdit? sync {
 	let chain = text ?? return null
 	let iter = match block.stmts[walk].node {
@@ -798,7 +798,7 @@ fn reread_labels(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
-	list: ref String,
+	list: String,
 ) -> Vec[CheckLabel] sync {
 	let mut labels: Vec[CheckLabel] = [
 		CheckLabel {
@@ -836,8 +836,8 @@ fn reread_one_walk_by_index(
 	words: ref winnow_grammar::InternerContext,
 	block: ref Block,
 	at: i64,
-	list: ref String,
-	index: ref String,
+	list: String,
+	index: String,
 ) -> bool sync {
 	let mut found = -1
 	let count = block.stmts.len() as i64
@@ -872,8 +872,8 @@ fn reread_one_walk_by_index(
 fn reread_bounded_by(
 	words: ref winnow_grammar::InternerContext,
 	cond: ref Expr,
-	list: ref String,
-	index: ref String,
+	list: String,
+	index: String,
 ) -> bool sync {
 	match cond {
 		Expr::Binary { op, lhs, rhs, .. } => {
@@ -907,7 +907,7 @@ fn reread_length_of(words: ref winnow_grammar::InternerContext, expr: ref Expr) 
 fn reread_ends_in_a_step(
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
-	index: ref String,
+	index: String,
 ) -> bool sync {
 	if body.stmts.len() == 0 {
 		return false
@@ -943,7 +943,7 @@ fn reread_literal(expr: ref Expr) -> i64 sync {
 fn reread_continues(
 	words: ref winnow_grammar::InternerContext,
 	body: ref Block,
-	list: ref String,
+	list: String,
 ) -> bool sync {
 	for stmt in body.stmts {
 		match stmt.node {
@@ -977,7 +977,7 @@ fn reread_continues(
 fn reread_expr_continues(
 	words: ref winnow_grammar::InternerContext,
 	expr: ref Expr,
-	list: ref String,
+	list: String,
 ) -> bool sync {
 	return match expr {
 		Expr::Continue(..) => true,
@@ -1422,7 +1422,7 @@ fn reread_callers_answer(
 	world: ref CheckWorld,
 	function: ref RereadFunction,
 	starts: ref collections::BTreeSet[String],
-	root: ref String,
+	root: String,
 ) -> bool sync {
 	let mut source = -1
 	let mut at = 0

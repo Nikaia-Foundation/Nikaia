@@ -203,7 +203,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		path: ref Vec[winnow_grammar::Symbol],
-		owner: ref String,
+		owner: String,
 	) -> String sync {
 		let mut written: Vec[String] = []
 		for part in path {

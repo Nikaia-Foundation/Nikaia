@@ -325,7 +325,7 @@ fn a_str_view_key(ty: ref Ty) -> bool {
 }
 
 /// The type a declared field has, where there is a declaration with it.
-fn const_field_type(declared: ref Vec[FieldContract]?, field: ref String) -> Ty? {
+fn const_field_type(declared: ref Vec[FieldContract]?, field: String) -> Ty? {
 	let list = declared ?? return null
 	for each in list {
 		if each.name == field {
@@ -350,8 +350,8 @@ fn nth_type(declared: ref Vec[Ty], at: i64) -> Ty? {
 fn unwritable_payload(
 	state: ref CheckState,
 	world: ref CheckWorld,
-	ty: ref String,
-	variant: ref String,
+	ty: String,
+	variant: String,
 	payloads: fn(ref String, ref String) -> Vec[Ty]? sync,
 ) -> Vec[String] sync {
 	let carried = payloads(ty, variant) ?? return []
@@ -534,7 +534,7 @@ impl CheckState {
 	fn a_table_that_crosses(
 		ref mut self,
 		world: ref CheckWorld,
-		bound: ref String,
+		bound: String,
 		want: ref Ty,
 		pairs: ref Vec[BuildValue],
 		span: ref Span,
@@ -563,7 +563,7 @@ impl CheckState {
 			value_below = f"&'static {declared}"
 			borrow = "&"
 		}
-		let some_held: Ty? = held.clone()
+		let some_held: Ty? = held
 		let mut keys: Vec[String] = []
 		let mut values: Vec[String] = []
 		let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
@@ -616,7 +616,7 @@ impl CheckState {
 /// **The path a value's enum is written by below** (#1846): the language's
 /// option by its path, since a program's own `Option` hides the prelude's
 /// name; any other enum by its name.
-fn variant_path(ty: ref String) -> String sync {
+fn variant_path(ty: String) -> String sync {
 	if ty == "Option" {
 		return "::core::option::Option"
 	}

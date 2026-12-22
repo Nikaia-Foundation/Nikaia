@@ -33,8 +33,8 @@ pub struct Resulted {
 /// parameters, which the ledger spells as variables; `types` are the crate's
 /// own types, each of which the signature names is added to `mentioned`.
 pub fn translate(
-	written: ref String,
-	crate_word: ref String,
+	written: String,
+	crate_word: String,
 	parameters: ref Vec[String],
 	types: ref collections::BTreeSet[String],
 	mut mentioned: collections::BTreeSet[String],
@@ -136,8 +136,8 @@ pub fn translate(
 /// `Result<T, E>` in the result position: the `T` is the type and the `E` is a
 /// `throws` - the crate's own error by its path, and `"?"` for any other.
 fn result_of(
-	written: ref String,
-	crate_word: ref String,
+	written: String,
+	crate_word: String,
 	parameters: ref Vec[String],
 	types: ref collections::BTreeSet[String],
 	mut mentioned: collections::BTreeSet[String],
@@ -178,7 +178,7 @@ fn view_of(ty: Ty) -> Ty {
 /// `impl … Send …` at the parameter itself. `names` and `types` are the
 /// parameters' names and written types, in order; `bounds` is the `<…>` list
 /// and the `where` clause, joined.
-fn sent_across(names: ref Vec[String], types: ref Vec[String], bounds: ref String) -> Vec[String] {
+fn sent_across(names: ref Vec[String], types: ref Vec[String], bounds: String) -> Vec[String] {
 	let sent = sends(bounds)
 	let mut out: Vec[String] = []
 	for at in 0..<names.len() {
@@ -198,7 +198,7 @@ fn sent_across(names: ref Vec[String], types: ref Vec[String], bounds: ref Strin
 }
 
 /// The type parameters a bound list binds `Send`.
-pub fn sends(bounds: ref String) -> Vec[String] {
+pub fn sends(bounds: String) -> Vec[String] {
 	let mut out: Vec[String] = []
 	for one in split_top_level(bounds) {
 		let c: Vec[scalar] = one.scalars.collect()
@@ -221,7 +221,7 @@ pub fn sends(bounds: ref String) -> Vec[String] {
 }
 
 // A parameter's type without the `&`s and the `mut ` in front.
-fn unreferenced(ty: ref String) -> String {
+fn unreferenced(ty: String) -> String {
 	let c: Vec[scalar] = ty.scalars.collect()
 	let mut from = 0
 	while from < c.len() && (c[from] == '&' || c[from] == ' ') {
@@ -255,7 +255,7 @@ pub struct WrittenFn {
 /// signature names go into `mentioned`.
 pub fn contract(
 	written: ref WrittenFn,
-	crate_word: ref String,
+	crate_word: String,
 	types: ref collections::BTreeSet[String],
 	mut mentioned: collections::BTreeSet[String],
 ) -> FnContract {
@@ -319,7 +319,7 @@ pub fn contract(
 
 /// Whether a parameter's written Rust type is `&OsStr`, by any of the paths
 /// a source names it with.
-fn takes_os_text(written: ref String) -> bool {
+fn takes_os_text(written: String) -> bool {
 	let text = written.trim()
 	return text == "&OsStr" || text == "&ffi::OsStr" || text == "&std::ffi::OsStr"
 }
