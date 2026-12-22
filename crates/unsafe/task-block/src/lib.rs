@@ -294,8 +294,9 @@ fn fit(free: u32, pages: usize) -> Option<usize> {
 
 /// **Segments taken from the system and not given back**, by every block and
 /// every thread's spares: what the tasks hold, for `task::Load` (D15). Counted
-/// only where a segment comes from the system or goes back to it, so a task
-/// served from a spare does not touch it.
+/// only where a segment comes from the pool or goes back to it, so a task
+/// served from a spare does not touch it. What lies in the pool is held by no
+/// task.
 static SEGMENTS: AtomicUsize = AtomicUsize::new(0);
 
 /// **The bytes the tasks' blocks hold** (D15), spares included.
@@ -303,8 +304,8 @@ pub fn held() -> usize {
     SEGMENTS.load(Ordering::Relaxed) * BLOCK
 }
 
-/// A segment from the thread's spares or the system; null where the system
-/// refuses.
+/// A segment from the thread's spares or the program's pool of pages
+/// (ADR-327 D20); null where the system refuses.
 fn segment() -> *mut u8 {
     let spare = SPARE.try_with(|spare| {
         let mut all = spare.0.get();
@@ -318,8 +319,7 @@ fn segment() -> *mut u8 {
     match spare.ok().flatten() {
         Some(memory) => memory,
         None => {
-            // SAFETY: `MEMORY` has a size.
-            let memory = unsafe { System.alloc(MEMORY) };
+            let memory = classes::segment_taken();
             if !memory.is_null() {
                 SEGMENTS.fetch_add(1, Ordering::Relaxed);
             }
@@ -328,7 +328,7 @@ fn segment() -> *mut u8 {
     }
 }
 
-/// Hand a segment back, to the thread's spares or the system.
+/// Hand a segment back, to the thread's spares or the program's pool.
 fn hand_back(memory: *mut u8) {
     let kept = SPARE.try_with(|spare| {
         let mut all = spare.0.get();
@@ -338,8 +338,8 @@ fn hand_back(memory: *mut u8) {
         kept
     });
     if kept != Ok(true) {
-        // SAFETY: `memory` was allocated with `MEMORY`.
-        unsafe { System.dealloc(memory, MEMORY) };
+        // SAFETY: `memory` is a segment, and nothing points into it.
+        unsafe { classes::segment_given(memory) };
         SEGMENTS.fetch_sub(1, Ordering::Relaxed);
     }
 }
@@ -631,9 +631,8 @@ impl Drop for Spares {
     fn drop(&mut self) {
         for memory in self.0.get() {
             if !memory.is_null() {
-                // SAFETY: a spare was allocated with `MEMORY`, and nothing
-                // holds it.
-                unsafe { System.dealloc(memory, MEMORY) };
+                // SAFETY: a spare is a segment, and nothing holds it.
+                unsafe { classes::segment_given(memory) };
                 SEGMENTS.fetch_sub(1, Ordering::Relaxed);
             }
         }
