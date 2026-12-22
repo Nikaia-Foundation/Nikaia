@@ -323,7 +323,7 @@ impl EmitState {
                 let kept_lt: EmitLifetimes = nikaia_std::index::or(kept, || EmitLifetimes::Elided);
                 let input_empty = carries_input.is_empty();
                 let mut inner_views: Vec<winnow_grammar::Symbol> = vec![];
-                if emit_is_elided(&lifetimes) && receiver.is_none() && !has_kept {
+                if emit_is_elided(&lifetimes) && !has_declared_by && !has_kept {
                     match ret_type {
                         Some(ty) => {
                             if self.carries_a_view(world, ty) && input_empty {
@@ -333,7 +333,7 @@ impl EmitState {
                                     if self.carries_a_view(world, &each.ty) { carrying.push_in(at, nikaia_std::block::place::Block); }
                                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                                 }
-                                if carrying.len() == 1 {
+                                if carrying.len() == 1 && receiver.is_none() {
                                     let one = *unsafe { nikaia_std::proven::read(&carrying, (0) as usize) };
                                     let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
                                     let changed = self.emit_fn_changes(&key, &emit_text(world, (&args[nikaia_std::index::at(one)]).name));
@@ -346,17 +346,25 @@ impl EmitState {
                                     if !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && !own_text && (lent || changed) { inner_views.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name); }
                                 } else if carrying.len() > 1 {
                                     let mut all: Vec<winnow_grammar::Symbol> = vec![];
-                                    let mut names: Vec<String> = vec![];
+                                    #[allow(unused_mut)] let mut names: Vec<String> = vec![];
+                                    let mut listed = false;
+                                    let mut handed = false;
                                     for one in carrying.iter() {
                                         let one = *one;
-                                        let lent = self.emit_fn_lends(world, &key, one) && !self.emit_fn_written_as_view(&key, one);
-                                        if !(&args[nikaia_std::index::at(one)]).ty.is_view && !unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty.either && lent {
+                                        let name = emit_text(world, (&args[nikaia_std::index::at(one)]).name);
+                                        let ty = &unsafe { nikaia_std::proven::read(&args, (one) as usize) }.ty;
+                                        let lent = self.emit_fn_lends(world, &key, unsafe { nikaia_std::proven::add::<i64>(one, recv) });
+                                        let owned = !lent && !self.emit_fn_changes(&key, &name);
+                                        if !ty.is_view && !ty.either && (lent || owned) && !self.emit_fn_written_as_view(&key, unsafe { nikaia_std::proven::add::<i64>(one, recv) }) {
                                             all.push(unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name);
-                                            names.push(emit_text(world, unsafe { nikaia_std::proven::read(&args, (one) as usize) }.name));
+                                            names.push(name);
+                                            listed = listed || lent || !ty.generics.is_empty();
+                                            handed = handed || owned;
                                         }
                                     }
-                                    let within = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match nikaia_std::index::or(self.emit_fn_borrows(&key), || vec![].into()).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |n| { nikaia_std::list::contains(&names, &n) }) { __nikaia_found = false; break; } } __nikaia_found } } });
-                                    if (all.len() as i64) == carrying.len() as i64 && within { inner_views = all; }
+                                    let from = nikaia_std::index::or(self.emit_fn_borrows(&key), || vec![].into()); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+                                    let within = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match from.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |n| { nikaia_std::list::contains(&names, &n) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && !(handed && from.len() == 1) && (receiver.is_none() || from.len() >= 2);
+                                    if (all.len() as i64) == carrying.len() as i64 && within && listed { inner_views = all; }
                                 }
                             }
                         },
