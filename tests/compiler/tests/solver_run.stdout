@@ -1,25 +1,25 @@
-smoke/refused-function.smt2 unknown (unreadable) 0
+smoke/refused-function.smt2 unknown (theory) 0
 smoke/sat-dotted-symbol.smt2 refuted 1
 smoke/sat-interval.smt2 refuted 2
 smoke/unsat-bounds.smt2 proved 1
-smoke: 4 files, solved 3 (proved 1, refuted 2), unknown 1 (overflow 0, unreadable 1), malformed 0, wrong 0, PAR-2 513.0, certificates checked 1, models evaluated 2
+smoke: 4 files, solved 3 (proved 1, refuted 2), unknown 1 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 513.0, certificates checked 1, models evaluated 2
 stress/blank: 12 files, solved 0 (proved 0, refuted 0), unknown 12 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 2048.0, certificates checked 0, models evaluated 0
 stress/disjunctions: 12 files, solved 12 (proved 6, refuted 6), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 4.0, certificates checked 6, models evaluated 6
 stress/guards: 12 files, solved 6 (proved 6, refuted 0), unknown 6 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1024.5, certificates checked 6, models evaluated 0
 stress/parity: 11 files, solved 5 (proved 0, refuted 5), unknown 6 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1120.7, certificates checked 0, models evaluated 5
 stress/steps: 12 files, solved 12 (proved 6, refuted 6), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 4.5, certificates checked 6, models evaluated 6
 all: 59 files, solved 35 (proved 18, refuted 17), unknown 24 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 835.5, certificates checked 18, models evaluated 17
-smoke/refused-function.smt2 unknown (unreadable) 0
+smoke/refused-function.smt2 refuted 2
 smoke/sat-dotted-symbol.smt2 refuted 1/interval
-smoke/sat-interval.smt2 refuted 1/walk
+smoke/sat-interval.smt2 refuted 3/pre:l2f0
 smoke/unsat-bounds.smt2 proved 3/difference
-smoke: 4 files, solved 3 (proved 1, refuted 2), unknown 1 (overflow 0, unreadable 1), malformed 0, wrong 0, PAR-2 513.2, certificates checked 1, models evaluated 2
-pre/sat-tighten.smt2 refuted 0/walk
-pre/unsat-fixed.smt2 proved 103/walk+pre:l3f4
+smoke: 4 files, solved 4 (proved 1, refuted 3), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 2.2, certificates checked 1, models evaluated 3
+pre/sat-tighten.smt2 refuted 7/pre:l3f0
+pre/unsat-fixed.smt2 proved 1/pre:l3f4
 pre/unsat-gcd.smt2 proved 1/pre
 pre/unsat-repeated-unit.smt2 proved 0/pre
-pre/unsat-tighten.smt2 proved 102/walk+pre:l3f0
-pre: 5 files, solved 5 (proved 4, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 41.2, certificates checked 4, models evaluated 1
+pre/unsat-tighten.smt2 proved 0/pre:l3f0
+pre: 5 files, solved 5 (proved 4, refuted 1), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 1.8, certificates checked 4, models evaluated 1
 malformed/pysmt-issue_159.smt2 refused (a is unbound: a parallel let binds its names only in its body, in assertion 1) 0
 malformed/regress0-parser-issue10813-1.smt2 refused (the literal 5/0 has a zero denominator, in assertion 3) 0
 malformed: 2 files, solved 2 (proved 0, refuted 0, refused 2), unknown 0 (overflow 0, unreadable 0), malformed 0, wrong 0, PAR-2 0.0, certificates checked 0, models evaluated 0
