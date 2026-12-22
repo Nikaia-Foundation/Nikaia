@@ -24,7 +24,7 @@ use std::fs
 use std::time
 use std::task
 
-// Only two methods. `std::http1` answers `400` to any other method before a
+// Only two methods. The server answers `501` to any other method before a
 // handler runs, so a `match` over this covers every request a handler can get.
 pub enum Method {
     Get,
@@ -501,7 +501,14 @@ fn request(
     }
 
     let asked = buffer.head() catch {
-        refuse(connection, 400, f"{error}")
+        let why = f"{error}"
+        // `http1` starts its reason with the status: a method nobody answers
+        // is `501`, and every other head it refuses is `400`.
+        if why.starts_with("501 ") {
+            refuse(connection, 501, why)
+        } else {
+            refuse(connection, 400, why)
+        }
         return false
     }
 
@@ -520,7 +527,14 @@ fn request(
     // fall below `body_bytes_per_second`, and not past it.
     let size = asked.size()
     let end = size + asked.length()
+    //
+    // A client that sent `expect: 100-continue` holds the body back until it is
+    // told to go on, and the length it announced is within the cap here.
     if buffer.len() == size && end > size {
+        let expected = asked.header("expect") ?? ""
+        if expected.to_lowercase() == "100-continue" {
+            connection.write("HTTP/1.1 100 Continue\r\n\r\n") catch { return false }
+        }
         let first = connection.read(within: idle_timeout) catch {
             match error {
                 task::TimedOut => refuse(connection, 408, "408 a body that never began"),

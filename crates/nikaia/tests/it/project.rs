@@ -1921,8 +1921,8 @@ fn the_http_package_serves_its_example() {
     for (asked, expected, why) in [
         (
             b"PUT /x HTTP/1.1\r\nhost: x\r\n\r\n".to_vec(),
-            "HTTP/1.1 400 Bad Request",
-            "400 a method this does not answer",
+            "HTTP/1.1 501 Not Implemented",
+            "501 a method this does not answer",
         ),
         (
             b"GET / HTTP/9.9\r\nhost: x\r\n\r\n".to_vec(),
@@ -1956,7 +1956,7 @@ fn the_http_package_serves_its_example() {
             // Over `body_cap`'s 1 MiB, refused for **saying** so: not a byte of
             // the body is read first, which is the only point at which refusing
             // is cheap.
-            b"POST / HTTP/1.1\r\ncontent-length: 99999999\r\n\r\n".to_vec(),
+            b"POST / HTTP/1.1\r\nhost: x\r\ncontent-length: 99999999\r\n\r\n".to_vec(),
             "HTTP/1.1 413 Content Too Large",
             "413 a body over the cap",
         ),
