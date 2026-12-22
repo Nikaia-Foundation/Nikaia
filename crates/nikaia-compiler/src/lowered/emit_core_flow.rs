@@ -1174,6 +1174,13 @@ impl EmitState {
                 out.push(&format!("return Err(nikaia_std::error::reopened::<{}>({}))", ty, local));
                 return Ok(());
             }
+            if self.sum_of(&scope.function).is_some() {
+                let opening = self.box_opening(world, scope);
+                if opening != "" {
+                    out.push(&format!("return Err(({})({}))", opening, local));
+                    return Ok(());
+                }
+            }
             out.push(&format!("return Err({}.into())", local));
             return Ok(());
         }

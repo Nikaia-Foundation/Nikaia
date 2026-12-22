@@ -426,6 +426,11 @@ impl EmitState {
         format!("<{}>", params)
     }
     pub(crate) fn box_into_channel(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, scope: &EmitScope) -> String {
+        let opening = self.box_opening(world, scope);
+        if opening == "" { return String::from(""); }
+        format!(".map_err({})", opening)
+    }
+    pub(crate) fn box_opening(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, scope: &EmitScope) -> String {
         if scope.channel == "std::boxed::Box<dyn std::error::Error>" || scope.function == "" { return String::from(""); }
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&scope.function)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut arms: String = String::from("");
@@ -452,7 +457,7 @@ impl EmitState {
             }
         }
         let channel = nikaia_std::block::Text::from(scope.channel.to_string());
-        format!(".map_err(|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }})", channel, sums, arms)
+        format!("|error: std::boxed::Box<dyn std::error::Error>| -> {} {{ {}{}unreachable!(\"a function value failed outside its set\") }}", channel, sums, arms)
     }
     pub(crate) fn error_channel(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, key: &str, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("std::boxed::Box<dyn std::error::Error>") };
