@@ -215,12 +215,12 @@ fn codes_in(said: String) -> Vec[String] {
 /// the scratch directory `dir`.
 fn reach(dir: String, root: fs::Root, source: String) -> Reached throws {
     fs::write("example.nika", root, source)
-    let checked = process::run("nikaia", ["check", "example.nika"]; dir: dir)
+    let checked = process::command("nikaia", ["check", "example.nika"]).dir(dir).run()
     if !checked.ok {
         let codes = codes_in(checked.stderr)
         return Reached { stage: if codes.is_empty() { 0 } else { 1 }, codes: codes }
     }
-    let lowered = process::run("nikaia", ["lower", "example.nika"]; dir: dir)
+    let lowered = process::command("nikaia", ["lower", "example.nika"]).dir(dir).run()
     return Reached { stage: if lowered.ok { 3 } else { 2 }, codes: [] }
 }
 

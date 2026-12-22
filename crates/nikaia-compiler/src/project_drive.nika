@@ -1402,7 +1402,7 @@ fn project_drive_cargo_program() -> String sync {
 }
 
 /// **Why `cargo command` did not start**, as the refusal says it: the error
-/// of `process::run`, and, when the program was not found, what is missing
+/// of `process::command`, and, when the program was not found, what is missing
 /// and where it usually lives, since a Nikaia installation requires a stable
 /// Rust toolchain (Part III, *Prerequisites*) and a fresh rustup install
 /// whose `~/.cargo/bin` the shell has not picked up yet is the common case
@@ -1445,7 +1445,7 @@ fn project_drive_cargo_messages[H: ProjectDriveHost](
 ) -> (i32, String) throws {
 	let after: Vec[String] = []
 	let more: Vec[(String, String)] = []
-	let ran = process::run(
+	let ran = process::command(
 		project_drive_cargo_program(),
 		project_drive_cargo_args(
 			cargo,
@@ -1453,11 +1453,11 @@ fn project_drive_cargo_messages[H: ProjectDriveHost](
 			true,
 			args,
 			after,
-		); dir: host.where_tools_start().display(),
-		env: project_drive_cargo_vars(cargo, more),
-		env_remove: cargo.unset.clone(),
-		stderr: process::Stream::Inherited,
-	) catch {
+		),
+	).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
+		cargo,
+		more,
+	)).env_removes(cargo.unset.clone()).stderr(process::Stream::Inherited).run() catch {
 		throw ProjectDriveRefusal::Failed(project_drive_cargo_failed(f"cargo {verb}", error))
 	}
 	return (project_drive_exit_code(ran.code), ran.stdout.clone())
@@ -1543,11 +1543,10 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	for name in ["RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "NIKAIA_RUSTC_WRAPPER"] {
 		unset.push(name.clone())
 	}
-	let ran = process::run(
+	let ran = process::command(
 		project_drive_cargo_program(),
-		args; dir: host.where_tools_start().display(),
-		env_remove: unset,
-	) catch {
+		args,
+	).dir(host.where_tools_start().display()).env_removes(unset).run() catch {
 		throw ProjectDriveRefusal::Failed(f"running `cargo kani`: {error}")
 	}
 	if ran.code != 0 {
@@ -1632,7 +1631,7 @@ fn project_drive_cargo_run[H: ProjectDriveHost](
 	cargo: ref ProjectDriveCargo,
 	args: ref Vec[String],
 ) -> i32 throws {
-	let ran = process::run(
+	let ran = process::command(
 		project_drive_cargo_program(),
 		project_drive_cargo_args(
 			cargo,
@@ -1640,13 +1639,11 @@ fn project_drive_cargo_run[H: ProjectDriveHost](
 			false,
 			args,
 			host.program_args(),
-		); dir: host.where_tools_start().display(),
-		env: project_drive_cargo_vars(cargo, host.launch_vars()),
-		env_remove: cargo.unset.clone(),
-		stdin: process::Input::Inherited,
-		stdout: process::Stream::Inherited,
-		stderr: process::Stream::Inherited,
-	) catch {
+		),
+	).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
+		cargo,
+		host.launch_vars(),
+	)).env_removes(cargo.unset.clone()).stdin(process::Input::Inherited).stdout(process::Stream::Inherited).stderr(process::Stream::Inherited).run() catch {
 		throw ProjectDriveRefusal::Failed(project_drive_cargo_failed("cargo run", error))
 	}
 	return project_drive_exit_code(ran.code)
@@ -2943,7 +2940,7 @@ fn project_drive_rustc_linked(
 /// **The toolchain as `rustc -vV` names it**, read once for the key and
 /// the outputs. Null where `rustc` cannot be asked.
 fn project_drive_rustc_toolchain(rustc: String) -> String? {
-	let told = process::run(rustc, ["-vV"]) catch { return null }
+	let told = process::command(rustc, ["-vV"]).run() catch { return null }
 	if !told.ok {
 		return null
 	}

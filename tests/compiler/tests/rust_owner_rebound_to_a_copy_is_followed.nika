@@ -23,18 +23,18 @@ fn toolchain() -> String throws {
 /// an option, a tuple and a list of lists, and a program beside it,
 /// described by hand (`nikaia describe` writes a tuple parameter as `?`).
 fn project(tmp: ref fs::Root) throws {
-    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/app/contracts"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/rs/src", f"{tmp.path().to_text()}/app/src", f"{tmp.path().to_text()}/app/contracts"]).run()
     fs::write("rs/Cargo.toml", tmp, "[package]\nname = \"keeper\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n")
     fs::write("rs/src/lib.rs", tmp, "pub fn owns_list(items: Vec<u8>) -> u64 { items.len() as u64 }\npub fn owns_text(text: String) -> u64 { text.len() as u64 }\npub fn owns_names(names: Vec<String>) -> u64 { names.len() as u64 }\npub fn owns_maybe(items: Option<Vec<u8>>) -> u64 { items.map(|v| v.len() as u64).unwrap_or(9) }\npub fn owns_pair(pair: (Vec<u8>, u64)) -> u64 { pair.0.len() as u64 + pair.1 }\npub struct Sink { pub n: u64 }\nimpl Sink {\n    pub fn opened() -> Sink { Sink { n: 0 } }\n    pub fn take(&mut self, items: Vec<u8>) -> u64 { self.n += items.len() as u64; self.n }\n}\npub fn owns_rows(rows: Vec<Vec<u8>>) -> u64 { rows.len() as u64 }\npub fn names() -> Vec<String> { vec![\"a\".to_string(), \"b\".to_string()] }\npub fn maybe() -> Option<Vec<u8>> { Some(vec![1, 2]) }\n")
     fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nkeeper = { type = \"rust\", path = \"../rs\" }\n")
     fs::write("app/contracts/keeper.contracts", tmp, "version = 4\n\n[fn.\"keeper::owns_list\"]\npub = true\nsync = true\nkeeps = [\"items\"]\nsignature = \"(items: Vec[u8]) -> u64\"\n\n[fn.\"keeper::owns_maybe\"]\npub = true\nsync = true\nkeeps = [\"items\"]\nsignature = \"(items: Vec[u8]?) -> u64\"\n\n[fn.\"keeper::owns_names\"]\npub = true\nsync = true\nkeeps = [\"names\"]\nsignature = \"(names: Vec[String]) -> u64\"\n\n[fn.\"keeper::owns_pair\"]\npub = true\nsync = true\nkeeps = [\"pair\"]\nsignature = \"(pair: (Vec[u8], u64)) -> u64\"\n\n[fn.\"keeper::owns_text\"]\npub = true\nsync = true\nkeeps = [\"text\"]\nsignature = \"(text: String) -> u64\"\n\n[type.\"keeper::Sink\"]\npub = true\nfields = [\"n: u64\"]\n\n[fn.\"keeper::Sink::opened\"]\npub = true\nsync = true\nsignature = \"() -> Sink\"\n\n[fn.\"keeper::Sink::take\"]\npub = true\nsync = true\nkeeps = [\"items\"]\nsignature = \"(mut self, items: Vec[u8]) -> u64\"\n\n[fn.\"keeper::owns_rows\"]\npub = true\nsync = true\nkeeps = [\"rows\"]\nsignature = \"(rows: Vec[Vec[u8]]) -> u64\"\n\n[fn.\"keeper::names\"]\npub = true\nsync = true\nsignature = \"() -> Vec[String]\"\n\n[fn.\"keeper::maybe\"]\npub = true\nsync = true\nsignature = \"() -> Vec[u8]?\"\n")
-    let hash = process::run("sh", ["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"]).stdout.trim().clone()
+    let hash = process::command("sh", ["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"]).run().stdout.trim().clone()
     fs::write("app/contracts/keeper.derived", tmp, "version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \"" + hash + "\"\n")
 }
 
 fn shown(tmp: ref fs::Root, command: String, main: String) throws {
     fs::write("app/src/main.nika", tmp, main)
-    let out = process::run(toolchain(), [command, "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    let out = process::command(toolchain(), [command, "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
     let mut lines: Vec[String] = []
     for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
         let t = line.trim()

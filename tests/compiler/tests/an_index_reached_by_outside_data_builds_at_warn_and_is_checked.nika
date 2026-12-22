@@ -32,18 +32,18 @@ fn main() throws {
 		"use std::io\nuse std::text\n\nfn month_name(month: int) -> String {\n\tlet names = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\", \"Jul\", \"Aug\", \"Sep\", \"Oct\", \"Nov\", \"Dec\"]\n\treturn names[month]\n}\n\nfn main() throws {\n\tlet month = text::parse_i64(io::read_to_string().trim()) ?? 1\n\treturn if !(month >= 0 && month <= 12)\n\tprintln(month_name(month))\n}\n",
 	)
 	for input in ["5", "12"] {
-		let out = process::run(
+		let out = process::command(
 			"sh",
-			["-c", f"echo {input} | \"$0\" run --unproved-claims=warn month.nika", toolchain()]; dir: tmp.path().to_text(),
-		)
+			["-c", f"echo {input} | \"$0\" run --unproved-claims=warn month.nika", toolchain()],
+		).dir(tmp.path().to_text()).run()
 		println(shown(tmp, f"{out.stdout}{out.stderr}"))
 		println(f"exit {out.code}")
 	}
 	// `--bounds` lists the index as checked because of the switch
 	// (ADR-prover-refusals-v1 D10).
-	let report = process::run(
+	let report = process::command(
 		"sh",
-		["-c", "\"$0\" check --bounds --unproved-claims=warn month.nika", toolchain()]; dir: tmp.path().to_text(),
-	)
+		["-c", "\"$0\" check --bounds --unproved-claims=warn month.nika", toolchain()],
+	).dir(tmp.path().to_text()).run()
 	println(shown(tmp, report.stdout))
 }

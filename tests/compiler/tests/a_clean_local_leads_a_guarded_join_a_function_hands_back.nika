@@ -68,12 +68,12 @@ fn main() throws {
     let fifth = stored(name)
     let sixth = asked(name)
     if cli::args().nth(5) != null {
-        process::run(first, [])
-        process::run(second, [])
-        process::run(third, [])
-        process::run(fourth, [])
-        process::run(fifth, [])
-        process::run(sixth, [])
+        process::command(first, []).run()
+        process::command(second, []).run()
+        process::command(third, []).run()
+        process::command(fourth, []).run()
+        process::command(fifth, []).run()
+        process::command(sixth, []).run()
     }
     println("built")
 }

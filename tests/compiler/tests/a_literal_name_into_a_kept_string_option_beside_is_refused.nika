@@ -24,12 +24,12 @@ fn state() -> String {
 fn run(nikaia: String, name: String, declared: String) -> String throws {
 	let tmp = fs::scratch()
 	let p = tmp.join(name)
-	process::run("mkdir", ["-p", f"{p.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
 	fs::write("nikaia.toml", p, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
 	fs::write("src/state.nika", p, state())
 	let main = f"fn warn(loop_body: bool) -> String {{\n    let mut help{declared} = \"Write the same task.\"\n    if loop_body {{\n        help = \"Refused inside a loop's body.\"\n    }}\n    let warned = refusal(\"replaced\", help)\n    return warned.help ?? \"none\"\n}}\n\nfn main() throws {{\n    println(f\"{{warn(true)}} / {{warn(false)}} / {{owned(3).help ?? \"none\"}}\")\n}}\n"
 	fs::write("src/main.nika", p, main)
-	let out = process::run(nikaia, ["run"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0")])
+	let out = process::command(nikaia, ["run"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	let mut said = String()
 	for line in out.stderr.lines() {
 		if line.starts_with("error") {

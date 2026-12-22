@@ -30,14 +30,14 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let dir = tmp.path().to_text()
-	process::run("mkdir", ["-p", f"{dir}/src"])
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"tested\"\n")
 	fs::write("src/main.nika", tmp, "struct Store {\n\titems: Vec[i64],\n}\n\nimpl Store {\n\tfn add(mut self, x: i64) {\n\t\tif x >= 0 && x < 10 {\n\t\t\tself.items.push(x)\n\t\t}\n\t}\n\n\tfn sum_at(ref self, table: ref Vec[i64]) -> i64 {\n\t\tlet mut total = 0\n\t\tfor x in self.items {\n\t\t\tif x < table.len() {\n\t\t\t\ttotal = total + table[x]\n\t\t\t}\n\t\t}\n\t\treturn total\n\t}\n}\n\nfn first_of(xs: ref Vec[i64]) -> i64 {\n\tif xs.len() == 0 {\n\t\treturn 0\n\t}\n\tlet mut best = xs[0]\n\tlet mut i = 1\n\twhile i < xs.len() {\n\t\tif xs[i] > best {\n\t\t\tbest = xs[i]\n\t\t}\n\t\ti = i + 1\n\t}\n\treturn best\n}\n\nfn main() throws {\n\tlet mut s = Store { items: [] }\n\ts.add(3)\n\tprintln(f\"{s.sum_at([1, 2, 3, 4])} {first_of([4, 9, 2])}\")\n}\n\ntest \"the largest value\" {\n\tassert(first_of([4, 9, 2]) == 9)\n\tlet mut s = Store { items: [] }\n\ts.add(1)\n\tassert(s.sum_at([5, 6]) == 6)\n}\n")
 	let cache = f"{dir}/cache"
-	let built = process::run(nikaia, ["build"]; dir: dir, env: [("NIKAIA_CACHE_DIR", cache.clone()), ("NIKAIA_WORK_LOG", f"{dir}/built.log")])
+	let built = process::command(nikaia, ["build"]).dir(dir).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_WORK_LOG", f"{dir}/built.log").run()
 	println(f"build: exit {built.code}")
-	process::run("rm", ["-rf", f"{dir}/target", cache.clone()])
-	let tested = process::run(nikaia, ["test"]; dir: dir, env: [("NIKAIA_CACHE_DIR", cache), ("NIKAIA_WORK_LOG", f"{dir}/tested.log")])
+	process::command("rm", ["-rf", f"{dir}/target", cache.clone()]).run()
+	let tested = process::command(nikaia, ["test"]).dir(dir).env("NIKAIA_CACHE_DIR", cache).env("NIKAIA_WORK_LOG", f"{dir}/tested.log").run()
 	println(f"test: exit {tested.code}")
 	for line in tested.stdout.lines() {
 		if line.starts_with("test result") {

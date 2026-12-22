@@ -251,14 +251,14 @@ pub fn comptime_bundle_toolchain[H: ComptimeBundleHost](host: ref H) -> Comptime
 	// that changes between two of these steps leaves a record whose stamp
 	// is older than its answer, which the next check asks again; the other
 	// order could keep an old answer under a new stamp.
-	let printed = process::run(rustc, ["--print", "sysroot"]; dir: start) catch { null }
+	let printed = process::command(rustc, ["--print", "sysroot"]).dir(start).run() catch { null }
 	let sysroot = match printed {
 		null => "",
 		ran if ran.ok => ran.stdout.trim(),
 		else => "",
 	}
 	let inner = comptime_bundle_toolchain_inner(sysroot)
-	let asked = process::run(rustc, ["-vV"]; dir: start) catch {
+	let asked = process::command(rustc, ["-vV"]).dir(start).run() catch {
 		return ComptimeBundleToolchain { version: "", verbose: "" }
 	}
 	let verbose = asked.stdout
@@ -908,7 +908,7 @@ fn comptime_bundle_bundle_of[H: ComptimeBundleHost](
 		args.push("-C")
 		args.push("link-arg=-Wl,-Bsymbolic-functions")
 	}
-	let built = process::run(cargo, args; dir: host.where_tools_start().display()) catch {
+	let built = process::command(cargo, args).dir(host.where_tools_start().display()).run() catch {
 		throw ComptimeBundleFailed::Said(f"running cargo: {error}")
 	}
 	if !built.ok {
@@ -1035,7 +1035,10 @@ pub fn comptime_bundle_run[H: ComptimeBundleHost](
 	args.push(binary.display())
 	args.push(source.display())
 	let rustc = env::var("RUSTC") ?? "rustc"
-	let compiled = process::run(rustc, args; dir: host.where_tools_start().display()) catch {
+	let compiled = process::command(
+		rustc,
+		args,
+	).dir(host.where_tools_start().display()).run() catch {
 		throw CheckWall::DidNotBuild { detail: f"running rustc: {error}" }
 	}
 	if !compiled.ok {

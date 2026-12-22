@@ -13,16 +13,16 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let nikaia = toolchain()
-    let listed = process::run(nikaia, ["test", "--std", "--list", "--filter", "touch::"])
+    let listed = process::command(nikaia, ["test", "--std", "--list", "--filter", "touch::"]).run()
     println(f"list exit {listed.code}")
     print(listed.stdout)
-    let one = process::run(nikaia, ["test", "--std", "--filter", "touch::two_reads_never_conflict"])
+    let one = process::command(nikaia, ["test", "--std", "--filter", "touch::two_reads_never_conflict"]).run()
     println(f"one exit {one.code}")
     print(one.stdout)
-    let logic = process::run(nikaia, ["test", "--std", "--list", "--filter", "logic::sv_walk::"])
+    let logic = process::command(nikaia, ["test", "--std", "--list", "--filter", "logic::sv_walk::"]).run()
     println(f"dependency exit {logic.code}")
     print(logic.stdout)
-    let none = process::run(nikaia, ["test", "--std", "--filter", "no_such_test_anywhere"])
+    let none = process::command(nikaia, ["test", "--std", "--filter", "no_such_test_anywhere"]).run()
     println(f"none exit {none.code}")
     print(none.stdout)
 }

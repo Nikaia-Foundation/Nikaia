@@ -27,7 +27,7 @@ fn main() throws {
     program = program + "    return xs[b59]\n}\n\nfn main() throws {\n    println(other([1], [2], 0))\n    println(far([1, 2, 3], 1))\n}\n"
     fs::write("main.nika", tmp, program)
     for asked in ["3", "72"] {
-        let out = process::run(nikaia, ["check", "--bounds", "--bounds-trace", asked.clone(), "main.nika"]; dir: tmp.path().to_text()).stdout.clone()
+        let out = process::command(nikaia, ["check", "--bounds", "--bounds-trace", asked.clone(), "main.nika"]).dir(tmp.path().to_text()).run().stdout.clone()
         println(f"line {asked}:")
         for line in out.lines() {
             if line.starts_with("  goal") || line.starts_with("    open part") || line.starts_with("    nothing known") {

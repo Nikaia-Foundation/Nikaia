@@ -347,7 +347,7 @@ impl EmitState {
                 self.emit_core_hold_chain_base(world, walk, out, host, value, whole, false, depth, flow, scope)?;
                 if viewed && node_key(at) != whole && self.emit_core_made_at_base(value) { self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)?; }
             },
-            Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_chain_base(world, walk, out, host, base, whole, viewed, depth, flow, scope)?; },
+            Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); if viewed && node_key(base) != whole && self.emit_core_a_made_struct(world, base) { self.emit_core_hold_base(world, walk, out, host, base, depth, flow, scope)? } else { self.emit_core_hold_chain_base(world, walk, out, host, base, whole, viewed, depth, flow, scope)? }; },
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_chain_base(world, walk, out, host, base, whole, viewed, depth, flow, scope)?; },
             _ => {
                 if !viewed || node_key(at) == whole || !(emit_read_a_call(at) || self.emit_core_a_concatenation(at)) { return Ok(()); }
@@ -355,6 +355,23 @@ impl EmitState {
             },
         }
         Ok(())
+    }
+    pub(crate) fn emit_core_a_made_struct(&self, world: &EmitWorld<'_, '_, '_, '_, '_>, at: &Expr) -> bool {
+        let receiver = match at {
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
+            _ => return false,
+        };
+        let callee = match match *nikaia_std::index::get(&self.facts.method_callees, &(node_key(receiver))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match world.library.functions.get(nikaia_std::index::as_text(&callee)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        match result {
+            Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && world.library.types.contains_key(nikaia_std::index::as_text(&name)) },
+            _ => false,
+        }
     }
     pub(crate) fn emit_core_made_at_base(&self, at: &Expr) -> bool {
         match at {

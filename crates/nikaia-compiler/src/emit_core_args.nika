@@ -1029,7 +1029,7 @@ impl EmitState {
 		// "warn"`** (ADR-raw-sinks-1 D7): the call opens the path as under
 		// `Dir(".")`, so one that leaves it throws `io::IoError::Outside`.
 		// A check of another sink (a negative id: the start of an argument
-		// of `process::run` handed through a parameter, D18) is the
+		// of `process::command` handed through a parameter, D18) is the
 		// argument's own, written by `emit_expr` (#2694).
 		if (self.raw_path_checks.get(node_key(arg)) ?? -1) >= 0 {
 			out.push("&nikaia_std::runtime::root_confined(&(")

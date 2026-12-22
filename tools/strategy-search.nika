@@ -151,7 +151,7 @@ fn search_engine(pipeline: String) -> String {
 fn search_one(rod: String, engine: String, file: SearchFile, timeout: i64) -> i64 throws {
 	// A file of the set is named below the working directory: `./` first,
 	// so the rod never reads it as an option (NK1308).
-	let out = process::run(rod, [engine, f"./{file.path}"]; within: timeout.seconds())
+	let out = process::command(rod, [engine, f"./{file.path}"]).within(timeout.seconds()).run()
 	if out.timed_out || !out.ok { return -1 }
 	let line = out.stdout.trim()
 	let at = line.rfind(" ") ?? return -1
@@ -433,7 +433,7 @@ fn search_save(repo: String, key: String, seen: collections::BTreeMap[String, i6
 	if !path::is_component(key) { return }
 	let mut out = String()
 	for (head, score) in seen { out.push_str(f"{head}\t{score}\n") }
-	process::run("mkdir", ["-p", f"{repo}/target/strategy-search"])
+	process::command("mkdir", ["-p", f"{repo}/target/strategy-search"]).run()
 	fs::write(f"strategy-search/{key}.tsv", fs::Root::Dir(f"{repo}/target"), out)
 }
 
@@ -543,7 +543,7 @@ fn main() throws {
 	// The classes, from the rod in one run over every file.
 	let mut class_args: Vec[String] = ["class"]
 	for p in paths { class_args.push(f"./{p}") }
-	let classed = process::run(rod, class_args)
+	let classed = process::command(rod, class_args).run()
 	let lines: Vec[String] = classed.stdout.trim().lines().map fn(l) { f"{l.trim()}" }.collect()
 	if !classed.ok || lines.len() != paths.len() {
 		println("the rod did not give each file its class")

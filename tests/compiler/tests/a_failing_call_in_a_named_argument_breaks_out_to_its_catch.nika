@@ -40,7 +40,7 @@ impl P {
 }
 
 fn main() throws {
-	let ran = process::run("true", []; env: vars()) catch {
+	let ran = process::command("true", []).envs(vars()).run() catch {
 		println("refused")
 		return
 	}

@@ -3067,6 +3067,12 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 	if open.contains(name) {
 		return false
 	}
+	// **A library type that is copied and holds no view holds no text** (#4274):
+	// `time::Duration`, `time::Instant`. A copy owns nothing on the heap, and
+	// the ledger names every view it could hold in `tethered`.
+	if rsrc_library_copy(asked, name) {
+		return true
+	}
 	let fields = unit.fields[name] ?? return false
 	let mut deeper = open.clone()
 	deeper.push(name)
@@ -3076,6 +3082,14 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 		}
 	}
 	return true
+}
+
+// Whether `name` is a type of the library's ledger that is copied (Rust's
+// `Copy`) and tethers no view.
+fn rsrc_library_copy(asked: ref Asked, name: String) -> bool {
+	let copies = asked.library.types[name]?.copies ?? false
+	let tethered = asked.library.types[name]?.tethered?.len() ?? 1
+	return copies && tethered == 0
 }
 
 // Whether a type a ledger writes may hold a view. What it does not say, it

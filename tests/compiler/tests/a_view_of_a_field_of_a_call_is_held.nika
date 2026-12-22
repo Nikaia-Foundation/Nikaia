@@ -27,7 +27,7 @@ fn main() throws {
     println(trimmed.len())
     let second = listed()[1].split(" ").collect()
     println(second.len())
-    let lines = process::run("echo", ["1\n2"]).stdout.trim().split("\n").collect()
+    let lines = process::command("echo", ["1\n2"]).run().stdout.trim().split("\n").collect()
     println(lines.len())
     let mut parts = 0
     for entry in fs::read_dir(".", fs::Root::Dir(".")) {

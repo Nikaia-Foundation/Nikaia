@@ -28,10 +28,10 @@ fn main() throws {
 		dir,
 		fs::read_to_string("scripts/prover_fuzz.nika", fs::Root::Dir(repo)),
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", "prover_fuzz.nika", "--", "--seed", "7", "--count", "3"]; dir: base,
-	)
+		["run", "prover_fuzz.nika", "--", "--seed", "7", "--count", "3"],
+	).dir(base).run()
 	print(out.stdout)
 	println(f"exit {out.code}")
 }

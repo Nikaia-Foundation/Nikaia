@@ -27,7 +27,7 @@ fn main() throws {
 	}
 	let tmp = fs::scratch()
 	let script = "set -- $(tr '\\0' ' ' < /proc/$PPID/cmdline)\nBUFFER_CHILD=closed \"$@\" 2> err | { read -r line; echo \"read $line\" > got; exec 0<&-; touch closed; }\necho \"status ${PIPESTATUS[0]}\"\ncat got\ngrep -v '^  (' err\n"
-	let out = process::run("bash", ["-c", script]; dir: tmp.path().to_text())
+	let out = process::command("bash", ["-c", script]).dir(tmp.path().to_text()).run()
 	print(out.stdout)
 	print(out.stderr)
 }

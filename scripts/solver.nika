@@ -152,14 +152,14 @@ fn solver_rod_cases() -> i64 {
 // The `nikaia` this program runs under (`env::current_exe`, set by `nikaia
 // run`, ADR-program-path-1 D3), which the compiler trusts as no outside value
 // does (ADR-397): a path out of `/proc` or a shell would come from outside
-// and reach `process::run` (ADR-raw-sinks-1, #2364).
+// and reach `process::command` (ADR-raw-sinks-1, #2364).
 fn solver_toolchain(repo: String) -> String throws {
 	let exe = env::current_exe()?.display() ?? ""
 	if exe.is_empty() {
 		// `$NIKAIA` first: a copy of the repository (a `git archive` tree for
 		// an instrumented solver) has no build of its own (#2006).
 		let named = env::var("NIKAIA") ?? ""
-		// A path from outside, where it reaches `process::run` as an
+		// A path from outside, where it reaches `process::command` as an
 		// argument: refused where it starts with `-` or `/` (ADR-raw-sinks-1
 		// D18 item 6, #2722); a relative one passes.
 		if named != "" {
@@ -215,9 +215,9 @@ fn solver_manifest(repo: String) -> String {
 // Writes the program's package into the working directory: its manifest
 // and the rod's `src/main.nika`.
 fn solver_program(repo: String) throws {
-	process::run("mkdir", ["-p", "src"])
+	process::command("mkdir", ["-p", "src"]).run()
 	fs::write("nikaia.toml", fs::Root::Dir("."), solver_manifest(repo))
-	process::run("cp", [f"{solver_rod_dir(repo)}/src/main.nika", "src/"])
+	process::command("cp", [f"{solver_rod_dir(repo)}/src/main.nika", "src/"]).run()
 }
 
 // The environment the program builds in: the program's lints capped (#1949),
@@ -253,7 +253,7 @@ fn solver_key(repo: String, nikaia: String) -> String throws {
 		manifest,
 		repo,
 	]
-	let out = process::run("sh", args)
+	let out = process::command("sh", args).run()
 	if !out.ok { return "" }
 	return out.stdout.trim().clone()
 }
@@ -302,12 +302,12 @@ fn solver_build(repo: String, nikaia: String) -> String throws {
 	// component (ADR-raw-sinks-1 D11, D14).
 	// Made first: a root that does not exist is refused as outside
 	// (ADR-010 D1), which a fresh checkout's first run would meet.
-	process::run("mkdir", ["-p", f"{repo}/target/solver-rod/{key}"])
+	process::command("mkdir", ["-p", f"{repo}/target/solver-rod/{key}"]).run()
 	let store = fs::Root::Dir(f"{repo}/target/solver-rod")
 	if fs::exists(f"{key}/solver_rod", store) { return kept }
 	let main = env::current_main()?.display() ?? f"{repo}/scripts/solver.nika"
 	// Under the lock: built only where no run before this one kept it.
-	let built = process::run(
+	let built = process::command(
 		"flock",
 		[
 			f"{repo}/target/solver-rod/{key}/lock",
@@ -332,8 +332,8 @@ fn solver_build(repo: String, nikaia: String) -> String throws {
 			"--",
 			"--build-in",
 			key.clone(),
-		]; stdout: process::Stream::Inherited,
-	)
+		],
+	).stdout(process::Stream::Inherited).run()
 	if !built.ok || !fs::exists(f"{key}/solver_rod", store) {
 		if built.ok { println("the solver program did not build") }
 		return ""
@@ -355,7 +355,7 @@ fn solver_build_in(repo: String, nikaia: String, key: String) throws {
 	}
 	let kept = f"{repo}/target/solver-rod/{key}/solver_rod"
 	solver_program(repo)
-	let built = process::run(nikaia, ["build"]; env: solver_build_env())
+	let built = process::command(nikaia, ["build"]).envs(solver_build_env()).run()
 	let bin = "target/nikaia/bin/solver_rod"
 	if !built.ok || !fs::exists(bin, fs::Root::Dir(".")) {
 		println("the solver program did not build:")
@@ -364,10 +364,10 @@ fn solver_build_in(repo: String, nikaia: String, key: String) throws {
 		}
 		process::exit(1)
 	}
-	let copied = process::run(
+	let copied = process::command(
 		"sh",
 		["-c", "cp \"$1\" \"$2.$$\" && mv -f \"$2.$$\" \"$2\"", "sh", bin, kept],
-	)
+	).run()
 	if !copied.ok {
 		println(f"the solver program was built but not kept: {copied.stderr.trim()}")
 		process::exit(1)
@@ -496,9 +496,9 @@ fn solver_answer_stats(
 	let args: Vec[String] = if stats { ["--stats", engine, path] } else { [engine, path] }
 	// A `timeout` of 0 is no wall-clock limit (`--budget`, #2107).
 	let out = if timeout > 0 {
-		process::run(bin, args; within: timeout.seconds())
+		process::command(bin, args).within(timeout.seconds()).run()
 	} else {
-		process::run(bin, args)
+		process::command(bin, args).run()
 	}
 	if out.timed_out { return ("unknown (timeout)", -1, "-1", "") }
 	if !out.ok { return ("unknown (crashed)", -1, "-1", "") }
@@ -720,7 +720,7 @@ fn solver_z3(exe: String, path: String, rlimit: i64) -> String throws {
 	if !process::is_operand(path) { process::exit(2) }
 	let mut z3_args: Vec[String] = ["-smt2", "-T:30", f"rlimit={rlimit}"]
 	z3_args.push(path)
-	let out = process::run(exe, z3_args)
+	let out = process::command(exe, z3_args).run()
 	return solver_cli_answer(out.stdout)
 }
 
@@ -848,7 +848,7 @@ fn solver_oracle(repo: String, nikaia: String, args: Vec[String]) throws {
 		if !process::is_operand(p) { process::exit(2) }
 		let mut z3_args: Vec[String] = ["-smt2", "-T:30", f"rlimit={rlimit}"]
 		z3_args.push(p.clone())
-		let out = process::run(z3_exe, z3_args)
+		let out = process::command(z3_exe, z3_args).run()
 		let z3 = solver_cli_answer(out.stdout)
 		if said == "" {
 			if z3 == "sat" || z3 == "unsat" {
@@ -984,7 +984,7 @@ fn solver_gen(args: Vec[String]) throws {
 	let oracle = solver_z3_exe()
 	let mut written = 0
 	for family in ["guards", "disjunctions", "steps", "parity", "blank"] {
-		process::run("mkdir", ["-p", f"{dir}/{family}"])
+		process::command("mkdir", ["-p", f"{dir}/{family}"]).run()
 		let first = if family == "parity" { 2 } else { 1 }
 		for n in first..<13 {
 			let source = match family {
@@ -1044,7 +1044,7 @@ fn solver_gen_market(args: Vec[String]) throws {
 	solver_below(dir)
 	if !process::is_operand(dir) { process::exit(2) }
 	let oracle = solver_z3_exe()
-	process::run("mkdir", ["-p", dir.clone()])
+	process::command("mkdir", ["-p", dir.clone()]).run()
 	let mut written = 0
 	for m in 2..<5 {
 		for seed in 1..<5 {
@@ -1368,8 +1368,8 @@ fn solver_fuzz(repo: String, nikaia: String, args: Vec[String]) throws {
 			println(f"size {s}: z3 decided {decided[s]}, undecided {undecided[s]}")
 		}
 	}
-	if self_test { process::run("rm", ["-rf", bugs.path().display()]) }
-	process::run("rm", ["-rf", work.path().display()])
+	if self_test { process::command("rm", ["-rf", bugs.path().display()]).run() }
+	process::command("rm", ["-rf", work.path().display()]).run()
 	if found > 0 {
 		println(f"reproduce: nikaia run scripts/solver.nika -- fuzz {n} {seed} --size {max} --rlimit {rlimit}")
 		process::exit(1)
@@ -1558,7 +1558,7 @@ fn solver_search(repo: String, nikaia: String, args: Vec[String]) throws {
 	if !process::is_operand(key) || !path::is_component(key) { process::exit(1) }
 	let mut run_args: Vec[String] = ["run", f"{repo}/tools/strategy-search.nika", "--", key, dir]
 	for p in passed { run_args.push(p.clone()) }
-	let done = process::run(nikaia, run_args; stdout: process::Stream::Inherited)
+	let done = process::command(nikaia, run_args).stdout(process::Stream::Inherited).run()
 	if !done.ok { process::exit(1) }
 }
 
@@ -1649,7 +1649,7 @@ fn solver_fetch_limit() -> i64 {
 
 // Runs `git ARGS` in `dir`, and stops the script where it fails.
 fn solver_git(dir: String, args: Vec[String]) -> String throws {
-	let out = process::run("git", args.clone(); dir: dir)
+	let out = process::command("git", args.clone()).dir(dir).run()
 	if !out.ok {
 		println(f"git {args.join(" ")} failed: {out.stderr.trim()}")
 		process::exit(1)
@@ -1663,10 +1663,10 @@ fn solver_git(dir: String, args: Vec[String]) -> String throws {
 // directory (`solver_fetch`).
 fn solver_checkout(s: SolverSource, clone: String) throws {
 	if fs::exists(f"{clone}/.git", fs::Root::Dir(".")) {
-		let head = process::run(
+		let head = process::command(
 			"git",
-			["rev-parse", "HEAD"]; dir: clone.clone(),
-		).stdout.trim().clone()
+			["rev-parse", "HEAD"],
+		).dir(clone).run().stdout.trim().clone()
 		if head == s.commit { return }
 		fs::remove(clone, fs::Root::Dir("."); recursive: true)
 	}
@@ -1932,7 +1932,7 @@ fn solver_collected(stderr: String) -> i64 {
 // Whether the rod at the build-time case budget answers `path` with
 // `unknown (overflow)` within `timeout` seconds.
 fn solver_rod_overflows(bin: String, path: String, timeout: i64) -> bool throws {
-	let out = process::run(bin, ["new", path]; within: timeout.seconds())
+	let out = process::command(bin, ["new", path]).within(timeout.seconds()).run()
 	if out.timed_out || !out.ok { return false }
 	let line = out.stdout.trim().lines().nth(0) ?? ""
 	return line.starts_with("unknown (overflow) ")
@@ -1965,7 +1965,7 @@ fn solver_one(
 		limit = own + 5
 	}
 	for a in args { run_args.push(a.clone()) }
-	let out = process::run(run_cmd, run_args; within: limit.seconds())
+	let out = process::command(run_cmd, run_args).within(limit.seconds()).run()
 	let millis = out.elapsed.in_millis() as i64
 	let kib = out.max_rss_kib ?? -1
 	let counted = if instructions { solver_collected(out.stderr) } else { -1 }
@@ -2267,7 +2267,7 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 	}
 	// The runner's own high-water mark, below which no child's peak is
 	// reported on Linux (ADR-368 D3): a peak at it means at most it.
-	let floor = process::run("true", []).max_rss_kib ?? -1
+	let floor = process::command("true", []).run().max_rss_kib ?? -1
 	solver_say(
 		tsv,
 		f"limit {timeout} s per file and solver, memory floor {floor / 1024} MiB (the runner's own)",
@@ -2391,7 +2391,7 @@ fn solver_hex(s: String, n: i64) -> bool {
 
 // The SHA-256 of the file `path`, `""` where `sha256sum` cannot read it.
 fn solver_sha256(path: String) -> String throws {
-	let out = process::run("sha256sum", [path])
+	let out = process::command("sha256sum", [path]).run()
 	if !out.ok { return "" }
 	return f"{out.stdout.split(" ").nth(0) ?? ""}"
 }
@@ -2429,7 +2429,7 @@ fn solver_fetch_sat(repo: String, args: Vec[String]) throws {
 		}
 		let xz = f"{dir}/.xz/{s.hash}.cnf.xz"
 		if !fs::exists(xz, here) || solver_sha256(xz.clone()) != s.sha256 {
-			let got = process::run(
+			let got = process::command(
 				"curl",
 				[
 					"-sfL",
@@ -2439,7 +2439,7 @@ fn solver_fetch_sat(repo: String, args: Vec[String]) throws {
 					xz.clone(),
 					f"https://benchmark-database.de/file/{s.hash}",
 				],
-			)
+			).run()
 			if !got.ok {
 				eprintln(f"{s.hash}: the download failed: {got.stderr.trim()}")
 				process::exit(1)
@@ -2453,7 +2453,7 @@ fn solver_fetch_sat(repo: String, args: Vec[String]) throws {
 		}
 		let cnf = f"{dir}/{s.family}/{s.hash}.cnf"
 		if fs::exists(cnf, here) { continue }
-		let plain = process::run("xz", ["-dc", xz])
+		let plain = process::command("xz", ["-dc", xz]).run()
 		if !plain.ok {
 			eprintln(f"{s.hash}: xz failed: {plain.stderr.trim()}")
 			process::exit(1)
@@ -2531,7 +2531,7 @@ fn solver_sat_one(
 ) -> SolverRun throws {
 	if !process::is_operand(path) { process::exit(2) }
 	let (cmd, args) = solver_sat_command(solver, bin, exe, path, timeout, settings)
-	let out = process::run(cmd, args; within: (timeout + 1).seconds())
+	let out = process::command(cmd, args).within((timeout + 1).seconds()).run()
 	let millis = out.elapsed.in_millis() as i64
 	let kib = out.max_rss_kib ?? -1
 	if out.timed_out || millis > timeout * 1000 {
@@ -2656,7 +2656,7 @@ fn solver_compare_sat(repo: String, nikaia: String, args: Vec[String]) throws {
 			exes.push(exe)
 		}
 	}
-	let floor = process::run("true", []).max_rss_kib ?? -1
+	let floor = process::command("true", []).run().max_rss_kib ?? -1
 	println(f"limit {timeout} s per file and solver, {jobs} files at once, memory floor {floor / 1024} MiB (the runner's own)")
 	let runs: Vec[Vec[SolverRun]] = files.par_iter(limit: jobs).map fn(entry) {
 		solver_sat_row(entry.1, solvers, exes, bin, recorded, timeout, settings)

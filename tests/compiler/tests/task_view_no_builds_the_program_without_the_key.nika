@@ -18,22 +18,21 @@ fn built(nikaia: String, tmp: ref fs::Root, build: String) -> String throws {
 		tmp,
 		f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\n{build}",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["build"]; dir: tmp.path().to_text(),
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["build"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
 	if !out.ok {
 		println(out.stderr)
 	}
-	let program = process::run("sha256sum", ["target/nikaia/bin/p"]; dir: tmp.path().to_text())
+	let program = process::command("sha256sum", ["target/nikaia/bin/p"]).dir(tmp.path().to_text()).run()
 	return program.stdout
 }
 
 fn main() throws {
 	let nikaia = toolchain()
 	let tmp = fs::scratch()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
 	fs::write(
 		"src/main.nika",
 		tmp,

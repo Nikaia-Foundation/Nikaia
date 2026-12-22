@@ -29,7 +29,7 @@ pub fn libraries_checked(package: &str, manifest: &std::path::Path, entries: &co
 pub async fn libraries_link_flags(package: &str, entries: &collections::BTreeMap<String, String>, on_macos: bool) -> Result<Vec<String>, nikaia_std::error::Thrown<LibrariesRefusal>> {
     let mut out: Vec<String> = vec![];
     for (name, found_by) in entries.iter() {
-        let said = match process::run("pkg-config", vec![String::from("--libs"), nikaia_std::block::Text::from(found_by.to_string())], ".", vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+        let said = match process::command("pkg-config", vec![String::from("--libs"), nikaia_std::block::Text::from(found_by.to_string())]).run().await {
             Ok(value) => value,
             Err(error) => {
                 let note = match error {

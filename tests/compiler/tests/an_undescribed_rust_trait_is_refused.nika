@@ -16,7 +16,7 @@ fn toolchain() -> String throws {
 /// The crate `shapes`, declaring the traits `Named` and `Area: Named`, and a
 /// program beside it that depends on it.
 fn project(tmp: ref fs::Root) throws {
-	process::run(
+	process::command(
 		"mkdir",
 		[
 			"-p",
@@ -24,7 +24,7 @@ fn project(tmp: ref fs::Root) throws {
 			f"{tmp.path().to_text()}/app/src",
 			f"{tmp.path().to_text()}/app/contracts",
 		],
-	)
+	).run()
 	fs::write(
 		"rs/Cargo.toml",
 		tmp,
@@ -46,10 +46,10 @@ fn project(tmp: ref fs::Root) throws {
 /// reviewed against.
 fn described(tmp: ref fs::Root, entries: String) throws {
 	fs::write("app/contracts/shapes.contracts", tmp, entries)
-	let hash = process::run(
+	let hash = process::command(
 		"sh",
 		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
-	).stdout.trim().clone()
+	).run().stdout.trim().clone()
 	fs::write(
 		"app/contracts/shapes.derived",
 		tmp,
@@ -61,10 +61,10 @@ fn described(tmp: ref fs::Root, entries: String) throws {
 
 fn checked(tmp: ref fs::Root, case: String, main: String) throws {
 	fs::write("app/src/main.nika", tmp, main)
-	let out = process::run(
+	let out = process::command(
 		toolchain(),
-		["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app",
-	)
+		["check", "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
 	println(f"--- {case}: exit {out.code}")
 	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
 }
@@ -81,13 +81,13 @@ fn main() throws {
 		"no such trait",
 		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Volume for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Volume](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
 	)
-	process::run(
+	process::command(
 		"rm",
 		[
 			f"{tmp.path().to_text()}/app/contracts/shapes.contracts",
 			f"{tmp.path().to_text()}/app/contracts/shapes.derived",
 		],
-	)
+	).run()
 	checked(
 		tmp,
 		"no description",

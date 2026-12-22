@@ -37,7 +37,7 @@ fn root() -> String throws {
 }
 
 fn sh(script: String) -> String throws {
-	let out = process::run("sh", ["-c", f"set -e; {script}"])
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).run()
 	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
 	return out.stdout.trim().clone()
 }
@@ -67,16 +67,13 @@ fn gate(
 	}
 	let perf = if counter { f"{work}/perf" } else { f"{work}/noperf" }
 	let machine = if counter { "aarch64" } else { "x86_64" }
-	let out = process::run(
-		nikaia,
-		args; dir: work.clone(),
-		env: [
-			("PERFGATE_VALGRIND", f"{work}/valgrind"),
-			("PERFGATE_PERF", perf),
-			("PERFGATE_MACHINE", f"{machine}"),
-			("PERFGATE_STRAY", "stray"),
-		],
-	)
+	let out = process::command(nikaia, args)
+		.dir(work.clone())
+		.env("PERFGATE_VALGRIND", f"{work}/valgrind")
+		.env("PERFGATE_PERF", perf)
+		.env("PERFGATE_MACHINE", f"{machine}")
+		.env("PERFGATE_STRAY", "stray")
+		.run()
 	println(f"== {name}")
 	println(out.stdout.trim().replace(f"{work}/w", "WORK"))
 	// A gate that printed nothing died before judging a row: say why.

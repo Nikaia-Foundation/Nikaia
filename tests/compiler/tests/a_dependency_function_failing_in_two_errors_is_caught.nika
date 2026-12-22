@@ -17,10 +17,10 @@ fn toolchain() -> String throws {
 
 fn main() throws {
 	let tmp = fs::scratch()
-	process::run(
+	process::command(
 		"mkdir",
 		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
-	)
+	).run()
 	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
 	fs::write(
 		"lib/src/main.nika",
@@ -38,7 +38,7 @@ fn main() throws {
 		"use lib\n\nfn main() throws {\n\tfor part in [\"fine\", \"x y\", \"abcdefghijklmn\"] {\n\t\tlet checked = lib::check(part.clone()) catch {\n\t\t\tmatch error {\n\t\t\t\tlib::NotIdentifier { part } => println(f\"caught not an identifier: {part}\"),\n\t\t\t\tlib::TooLong { size } => println(f\"caught too long: {size}\"),\n\t\t\t}\n\t\t\tcontinue\n\t\t}\n\t\tprintln(checked)\n\t}\n\tlet loaded = lib::load(\"missing.txt\") catch {\n\t\tprintln(\"caught load\")\n\t\t\"\"\n\t}\n\tprintln(f\"loaded [{loaded}]\")\n\tprintln(lib::load(\"word.txt\"))\n\tprintln(lib::check(\"a b\"))\n}\n",
 	)
 	fs::write("app/word.txt", tmp, "word\n")
-	let out = process::run(toolchain(), ["run"]; dir: f"{tmp.path().to_text()}/app")
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
 	let mut shown: Vec[String] = []
 	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
 		if !line.trim().starts_with("Compiling") {

@@ -21,7 +21,7 @@ fn root() -> String throws {
 }
 
 fn sh(dir: String, script: String) -> String throws {
-    let out = process::run("sh", ["-c", f"set -e; {script}"]; dir: dir)
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
     if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
     return out.stdout.trim().clone()
 }
@@ -29,7 +29,7 @@ fn sh(dir: String, script: String) -> String throws {
 fn drive(nikaia: String, repo: String, dir: String, ours: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["run", f"{repo}/scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: dir)
+    let out = process::command(nikaia, all).dir(dir).run()
     let head = sh(dir, "git rev-parse HEAD").bytes[0..<8].text().clone()
     if !out.ok { println(f"drive failed: {out.stderr}") }
     return out.stdout.trim().replace(head, "HEAD").replace(ours.bytes[0..<8].text(), "OURS")

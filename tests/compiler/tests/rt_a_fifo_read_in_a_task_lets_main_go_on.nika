@@ -24,7 +24,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let dir = tmp.path().to_text()
-	process::run("mkfifo", ["-m", "600", f"{dir}/fifo"])
+	process::command("mkfifo", ["-m", "600", f"{dir}/fifo"]).run()
 	fs::write("blocking.toml", tmp, "io-method = \"blocking\"\n")
 	fs::write("auto.toml", tmp, "io-method = \"auto\"\n")
 	fs::write(
@@ -33,11 +33,10 @@ fn main() throws {
 		"use std::fs\nuse std::io\n\nfn main() throws {\n\tasync fn {\n\t\tlet bytes = fs::read(\"fifo\", fs::Root::Anywhere) catch { return }\n\t\tprintln(f\"read {bytes.len()}\")\n\t}\n\tprintln(\"main ends\")\n\tio::stdout().flush()\n\tfs::write(\"fifo\", fs::Root::Anywhere, \"hello\")\n}\n",
 	)
 	for method in ["blocking", "auto"] {
-		let out = process::run(
+		let out = process::command(
 			"timeout",
-			["60", toolchain(), "run", "child.nika"]; dir: dir,
-			env: [("NIKAIA_RUNTIME_CONFIG", f"{dir}/{method}.toml")],
-		)
+			["60", toolchain(), "run", "child.nika"],
+		).dir(dir).env("NIKAIA_RUNTIME_CONFIG", f"{dir}/{method}.toml").run()
 		println(f"{method}: {out.stdout.trim().replace("\n", ", ")}; exit {out.code}")
 	}
 }

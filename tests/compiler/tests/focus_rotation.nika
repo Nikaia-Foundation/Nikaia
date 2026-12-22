@@ -22,7 +22,7 @@ fn toolchain(repo: String) -> String throws {
 fn drive(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, args: Vec[String]) -> String throws {
     let mut all: Vec[String] = ["run", "scripts/drive.nika", "--"]
     for a in args { all.push(a.clone()) }
-    let out = process::run(nikaia, all; dir: repo)
+    let out = process::command(nikaia, all).dir(repo).run()
     return out.stdout.trim().replace(f"{repo}/{lane}", "T").replace(lane.clone(), "T")
 }
 
@@ -64,7 +64,7 @@ fn main() throws {
 
     // The log line of a block of three briefs; a fourth brief is left unrun.
     let d = tmp.join("area")
-    process::run("mkdir", ["-p", d.path().to_text()])
+    process::command("mkdir", ["-p", d.path().to_text()]).run()
     fs::write("a.md", d, "a\n")
     fs::write("b.md", d, "b\n")
     fs::write("c.md", d, "c\n")
@@ -84,7 +84,7 @@ fn main() throws {
 
     // The first unrun brief with a `Blocks:` line runs before a block.
     let bugs = tmp.join("bugs")
-    process::run("mkdir", ["-p", bugs.path().to_text()])
+    process::command("mkdir", ["-p", bugs.path().to_text()]).run()
     fs::write("b1.md", bugs, "# b1\nBlocks: y1.md\n")
     fs::write("b1.md.report.md", bugs, "Result: done\n")
     fs::write("b2.md", bugs, "# b2, no blocking line\n")

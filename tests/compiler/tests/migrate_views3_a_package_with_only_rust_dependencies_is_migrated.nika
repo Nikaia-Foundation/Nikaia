@@ -17,7 +17,7 @@ fn toolchain() -> String throws {
 fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
-	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/words/src"])
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/words/src"]).run()
 	fs::write(
 		"words/nikaia.toml",
 		tmp,
@@ -28,7 +28,7 @@ fn main() throws {
 		tmp,
 		"pub fn count(text: ref String) -> i64 {\n    return text.bytes.len()\n}\n",
 	)
-	let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/words/src"])
+	let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/words/src"]).run()
 	println(f"exit: {out.code}")
 	print(out.stdout.replace(tmp.path().to_text(), "TMP"))
 	print(out.stderr.replace(tmp.path().to_text(), "TMP"))

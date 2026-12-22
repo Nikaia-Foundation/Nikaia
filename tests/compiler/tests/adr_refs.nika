@@ -46,10 +46,10 @@ fn put(tree: fs::Root, file: String, text: String) throws {
 // Runs the copy of the script in `base` there, on `tree` below it: the
 // script opens only what is below the directory it runs in (`path::is_below`).
 fn run(base: String, nikaia: String) throws {
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["run", "check-adr-refs.nika", "--", "--root", "tree"]; dir: base,
-	)
+		["run", "check-adr-refs.nika", "--", "--root", "tree"],
+	).dir(base).run()
 	println(masked(out.stdout.trim()))
 	if !out.stderr.trim().is_empty() { println(masked(out.stderr.trim())) }
 	println(f"exit {out.code}")

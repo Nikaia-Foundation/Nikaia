@@ -14,7 +14,7 @@ fn toolchain() -> String throws {
 
 fn main() throws {
     let transcript = io::read_to_string()
-    let out = process::run(toolchain(), ["lsp"]; stdin: process::Input::Text(transcript))
+    let out = process::command(toolchain(), ["lsp"]).stdin(process::Input::Text(transcript)).run()
     println(out.stdout.replace("\r\n", "\\r\\n\n"))
     println(f"exit {out.code}")
     print(out.stderr)

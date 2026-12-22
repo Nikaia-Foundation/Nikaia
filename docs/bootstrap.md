@@ -106,8 +106,8 @@ everything it decides is a call into Nikaia.
 | any file | `anyhow` context at a crate boundary, `catch_unwind` | in the rows above | `anyhow` |
 
 A process the Nikaia `std::process` can start is not an adapter: it moves.
-`process::run` takes `dir:`, `env:`, `env_remove:`, `env_clear:` and
-`within:` and captures both outputs, with stdin closed. What it cannot do yet
+`process::command` takes the links `dir`, `env`, `env_remove`, `env_clear` and
+`within` and captures both outputs, with stdin closed. What it cannot do yet
 is #920 (inherited streams, one stream captured and the other passed through,
 a stdin text); only those spawns are adapters, and each row says until when.
 A missing `std` entry met on the way is filed (`ready`) and its row's adapter

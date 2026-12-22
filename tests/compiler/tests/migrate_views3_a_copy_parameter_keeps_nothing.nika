@@ -18,10 +18,10 @@ fn main() throws {
     let tmp = fs::scratch()
     let nikaia = toolchain()
     fs::write("marks.nika", tmp, "struct Row {\n    id: i64,\n    name: String,\n}\n\nenum Kind {\n    A,\n    B,\n}\n\nstruct Point {\n    x: i64,\n    y: i64,\n}\n\nstruct Ev {\n    kind: Kind,\n    at: Point,\n    name: String,\n}\n\nstruct Bag {\n    kind: Kind,\n    names: Vec[String],\n}\n\nfn mark(kind: Kind, at: Point, r: ref Row) -> Ev {\n    return Ev { kind: kind, at: at, name: r.name }\n}\n\nfn hold(kind: Kind, names: Vec[String]) -> Bag {\n    return Bag { kind: kind, names: names }\n}\n\nfn main() throws {\n    let r = Row { id: 1, name: \"x\" }\n    let k = Kind::B\n    let p = Point { x: 1, y: 2 }\n    println(mark(k, p, r).name)\n    println(mark(k, p, r).at.y)\n    println(hold(k, [\"y\"]).names.len())\n}\n")
-    let out = process::run(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/marks.nika"])
+    let out = process::command(nikaia, ["migrate", "views-3", f"{tmp.path().to_text()}/marks.nika"]).run()
     print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
     print(fs::read_to_string("marks.nika", tmp))
-    let checked = process::run(nikaia, ["check", f"{tmp.path().to_text()}/marks.nika"])
+    let checked = process::command(nikaia, ["check", f"{tmp.path().to_text()}/marks.nika"]).run()
     println(f"-- check: {checked.code}")
     print(f"{checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
 }

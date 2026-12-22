@@ -47,10 +47,10 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let source = "use std::collections\n\nfn mapped(xs: Vec[i64]) -> i64 {\n\tlet mut m: collections::BTreeMap[i64, i64] = collections::BTreeMap()\n\tm.insert(1, 2)\n\tlet big = m.len() > 1\n\tlet mut n = 0\n\tfor k in 0..<xs.len() {\n\t\tif xs[k] > 0 {\n\t\t\tn = n + 1\n\t\t}\n\t}\n\tif big {\n\t\treturn n\n\t}\n\treturn n\n}\n\nfn early(xs: Vec[i64]) -> i64 {\n\tlet mut n = 0\n\tfor k in 0..<xs.len() {\n\t\tif xs[k] > 100 {\n\t\t\treturn n\n\t\t}\n\t\tn = n + 1\n\t}\n\treturn n\n}\n\nfn counted(xs: Vec[i64]) -> i64 {\n\tlet mut i = 0\n\tlet mut n = 0\n\twhile i < xs.len() {\n\t\tlet mut step = 1\n\t\tif xs[i] > 0 {\n\t\t\tstep = 2\n\t\t}\n\t\tn = n + step\n\t\ti = i + 1\n\t}\n\treturn n\n}\n\nfn filled(mut xs: Vec[i64], k: i64) -> i64 {\n\tlet mut n = 0\n\twhile n < k && n < 10 {\n\t\txs.push(n)\n\t\tn = n + 1\n\t}\n\treturn n\n}\n\nfn main() throws {\n\tlet mut ys: Vec[i64] = []\n\tprintln(f\"{mapped([1, -2, 3])} {early([1, 200])} {counted([3, -4])} {filled(ys, 3)}\")\n}\n"
 	fs::write("p.nika", tmp, source)
-	let lowered = process::run(
+	let lowered = process::command(
 		toolchain(),
-		["lower", "--kani", "p.nika", "-o", "p.rs"]; dir: tmp.path().to_text(),
-	)
+		["lower", "--kani", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
 	if !lowered.stdout.contains("Lowered p.nika") {
 		println(lowered.stderr)
 	}

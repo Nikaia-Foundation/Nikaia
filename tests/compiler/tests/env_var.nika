@@ -20,7 +20,7 @@ fn main() throws {
         println(shown(env::var("NIKAIA_NEVER_SET_922")))
         return
     }
-    let out = process::run(me, ["child"]; env: [("NIKAIA_PROBE", "x"), ("NIKAIA_EMPTY", "")])
+    let out = process::command(me, ["child"]).env("NIKAIA_PROBE", "x").env("NIKAIA_EMPTY", "").run()
     print(out.stdout)
     println(fs::metadata(env::temp_dir(), fs::Root::Anywhere).is_dir())
 }

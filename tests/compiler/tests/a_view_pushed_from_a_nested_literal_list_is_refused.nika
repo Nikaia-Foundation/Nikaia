@@ -10,7 +10,7 @@ fn main() throws {
         for w in words {
             argv.push(w)
         }
-        let out = process::run("echo", argv)
+        let out = process::command("echo", argv).run()
         print(out.stdout)
     }
 }

@@ -407,7 +407,7 @@ pub(crate) async fn project_members_fetched_of<H: ProjectMembersHost>(manifest: 
     project_members_write(&cargo_toml, &text).await?;
     project_members_write(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("lib.rs"))), "").await?;
     let cargo = nikaia_std::index::or(env::var("CARGO"), || "cargo".into());
-    let said = match process::run(&cargo, vec![String::from("metadata"), String::from("--format-version"), String::from("1"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(cargo_toml))], &nikaia_std::fs::path::display(&(root)), vec![], vec![], false, None, process::Input::Closed, process::Stream::Captured, process::Stream::Captured).await {
+    let said = match process::command(&cargo, vec![String::from("metadata"), String::from("--format-version"), String::from("1"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(cargo_toml))]).dir(&nikaia_std::fs::path::display(&(root))).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("Running Cargo to find the packages by version failed: {}", error)), &"project_members_fetched_of")) },
     };

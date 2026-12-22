@@ -29,8 +29,8 @@ fn entry(name: String, touches: String) -> String {
 // shipped `nikaia.contracts`, and an app whose `comptime` calls `call`.
 fn built(tmp: ref fs::Root, ledger: String, call: String, fresh: String) -> String throws {
 	let root = tmp.path().to_text()
-	process::run("rm", ["-rf", f"{root}/demo", f"{root}/app"])
-	process::run("mkdir", ["-p", f"{root}/demo/src", f"{root}/app/src", f"{root}/app/.cargo"])
+	process::command("rm", ["-rf", f"{root}/demo", f"{root}/app"]).run()
+	process::command("mkdir", ["-p", f"{root}/demo/src", f"{root}/app/src", f"{root}/app/.cargo"]).run()
 	fs::write(
 		"demo/Cargo.toml",
 		tmp,
@@ -67,16 +67,11 @@ fn built(tmp: ref fs::Root, ledger: String, call: String, fresh: String) -> Stri
 fn ran(tmp: ref fs::Root) -> String throws {
 	let root = tmp.path().to_text()
 	let trace = f"{root}/trace"
-	process::run("rm", ["-f", trace.clone()])
-	let out = process::run(
+	process::command("rm", ["-f", trace.clone()]).run()
+	let out = process::command(
 		toolchain(),
-		["run"]; dir: f"{root}/app",
-		env: [
-			("CARGO_NET_OFFLINE", "true"),
-			("RUST_BACKTRACE", "0"),
-			("NIKAIA_WRAPPER_TRACE", trace.clone()),
-		],
-	)
+		["run"],
+	).dir(f"{root}/app").env("CARGO_NET_OFFLINE", "true").env("RUST_BACKTRACE", "0").env("NIKAIA_WRAPPER_TRACE", trace).run()
 	let said: Vec[String] = out.stderr.lines().filter(fn(l) {
 		l.contains("NK1152") || l.contains("= note: `demo`")
 	}).map(fn(l) {
@@ -93,7 +88,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	// A fresh number in an unrelated function keeps an earlier run's value
 	// out of the user cache (#2149).
-	let fresh = process::run("date", ["+%s%N"]).stdout.trim().clone()
+	let fresh = process::command("date", ["+%s%N"]).run().stdout.trim().clone()
 	let honest = f"{entry("loud", "\"stdout line\"")}{entry("quiet", "")}"
 	println(f"false touches: {built(tmp, f"{entry("loud", "")}{entry("quiet", "")}", "demo::loud() catch { 0 }", fresh)}")
 	println(f"stricter: {built(tmp, f"{entry("loud", "\"stdout line\"")}{entry("quiet", "\"stdout write\"")}", "demo::quiet(21)", fresh)}")

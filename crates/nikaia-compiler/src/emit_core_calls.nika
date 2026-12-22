@@ -1840,6 +1840,52 @@ impl EmitState {
 			return
 		}
 		let raw_call = self.facts.raw_calls[node_key(func)] ?? ""
+		// **An element's address is the run's, moved to it** (ADR-pointers-v1
+		// D2, D11): `raw::address_mut(buf[0])` is `std`'s
+		// `element_address_mut(&mut buf, 0)`, a pointer with the provenance of
+		// the whole run, so `p.offset(1)` reaches `buf[1]`; a borrow of the
+		// one element would end at it, and Miri refuses the write past it.
+		if (raw_call == "raw::address" || raw_call == "raw::address_mut") && args.len() == 1 {
+			match args[0] {
+				Expr::Index { base, index, .. } => {
+					if !self.facts.sequence_indices.contains(node_key(base)) || self.slices(index) {
+						self.emit_core_call_unwrapped(
+							world,
+							walk,
+							out,
+							host,
+							func,
+							args,
+							config,
+							depth,
+							flow,
+							scope,
+						)
+						return
+					}
+					let writes = raw_call == "raw::address_mut"
+					if writes {
+						out.push("nikaia_std::raw::element_address_mut(&mut ")
+						match base {
+							Expr::Variable(name, _) => {
+								if self.changes_in_place(scope.function, emit_text(world, name)) {
+									out.push("*")
+								}
+							},
+							else => {},
+						}
+					} else {
+						out.push("nikaia_std::raw::element_address(&")
+					}
+					self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+					out.push(", (")
+					self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+					out.push(") as usize)")
+					return
+				},
+				else => {},
+			}
+		}
 		// `raw::alloc_in[T, P]` allocates in its place `P`, the room's type,
 		// and `raw::alloc` outside (D18); `raw::free` gives back by the
 		// address, whatever the place.

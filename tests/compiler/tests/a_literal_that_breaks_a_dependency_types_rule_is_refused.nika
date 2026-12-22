@@ -40,11 +40,10 @@ fn main() throws {
 		scratch,
 		"use level\n\nfn main() {\n    let good = level::Level { v: 4 }\n    let bad = level::Level { v: 11 }\n    assert(good.v + bad.v > 0)\n}\n",
 	)
-	let out = process::run(
+	let out = process::command(
 		nikaia,
-		["check", "src/main.nika"]; dir: f"{tmp}/app",
-		env: [("RUST_BACKTRACE", "0")],
-	)
+		["check", "src/main.nika"],
+	).dir(f"{tmp}/app").env("RUST_BACKTRACE", "0").run()
 	println(f"exit {out.code}")
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.contains("NK") || line.contains(" --> ") {
