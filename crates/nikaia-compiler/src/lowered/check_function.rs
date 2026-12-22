@@ -647,7 +647,7 @@ pub(crate) fn check_function_grammar<H: CheckHost>(state: &mut CheckState, world
         let values = state.rule_values(world, host, rule);
         for option in rule.config.iter() {
             let option_name = nikaia_std::block::Text::from(world.words.resolve(option.name).to_string());
-            if option_name == "positions" || option_name == "words" { state.findings.push(check_refusal("NK1410", &option.default_span, format!("The rule `{}` declares an option `{}`, which is the name of a build option of every entry.", world.words.resolve(rule.name), option_name), vec![format!("`{}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10), so a call could not say which of the two it sets.", option_name)], Some(String::from("Give the option another name.")))); }
+            if option_name == "positions" || option_name == "words" || option_name == "item_cap" { state.findings.push(check_refusal("NK1410", &option.default_span, format!("The rule `{}` declares an option `{}`, which is the name of a build option of every entry.", world.words.resolve(rule.name), option_name), vec![format!("`{}:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15), so a call could not say which of the two it sets.", option_name)], Some(String::from("Give the option another name.")))); }
             let given = check_core_expr(state, world, host, &option.default, &option.default_span);
             state.expect_type(world, &given, &host.type_of(&option.ty), &option.default_span, "argument", &mut |was, wanted| { format!("This default is `{}`, but the option is `{}`.", was, wanted) });
         }

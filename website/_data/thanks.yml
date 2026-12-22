@@ -1,9 +1,13 @@
 # The people the home page thanks by name (owner, 2026-12-19, #4142), in the
 # order they are thanked. The home page builds its thanks from this list, and a
 # carousel, once the list has about eight to ten entries, reads the same list.
+# An entry may add a site (and the site_label it is shown with), linked in
+# parentheses after the name (owner, 2026-12-21).
 # Financial supporters are thanked without names (owner, 2026-12-19).
 - name: Ren, Ace and Lumen of Silicon Scaffolding
   url: https://github.com/SiliconScaffolding/nikaia-log-scrubber
+  site: https://siliconscaffolding.com
+  site_label: siliconscaffolding.com
   for: the first projects and experiments built with Nikaia, and for testing it and reporting what they found
 - name: sammytse86
   url: https://github.com/sammytse86

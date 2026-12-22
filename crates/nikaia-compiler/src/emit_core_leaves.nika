@@ -711,6 +711,33 @@ impl EmitState {
 		return false
 	}
 
+	/// **The call's `item_cap:`, where it gives one** (ADR-grammar-typed-read-v2
+	/// D15): the stream's reading with frames of up to that many bytes, bound
+	/// once as `__wg_reading`; a cap below 1 known only at run time stops the
+	/// program, as a constant one is refused (NK1400). The default reading
+	/// (16 MiB) where the call gives none.
+	fn emit_call_reading[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String sync throws {
+		for c in config {
+			if emit_text(world, c.name) == "item_cap" {
+				out.push("let __wg_reading = { let __wg_cap: i64 = ")
+				self.emit_expr(world, walk, out, host, c.value, depth, flow, scope)
+				out.push("; if __wg_cap < 1 { panic!(\"`item_cap: {}` caps every item at {} bytes, and an item cap is at least 1\", __wg_cap, __wg_cap) } let mut __wg_reading = winnow_grammar::rt::Reading::default(); __wg_reading.max_frame = __wg_cap as usize; __wg_reading }; ")
+				return "__wg_reading"
+			}
+		}
+		return "winnow_grammar::rt::Reading::default()"
+	}
+
 	fn emit_core_grammar_each[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -795,6 +822,10 @@ impl EmitState {
 			j += 1
 		}
 		let positioned = self.emit_call_positions(world, walk, out, host, config, depth, flow, scope)
+		let mut reading = "winnow_grammar::rt::Reading::default()"
+		if read {
+			reading = self.emit_call_reading(world, walk, out, host, config, depth, flow, scope)
+		}
 		let mut context = emit_grammar_context("")
 		match table {
 			null => {},
@@ -827,11 +858,12 @@ impl EmitState {
 		let mut awaited = ""
 		if read {
 			called = "reader_each"
-			source = "&mut *__wg_stream, &mut __wg_context, winnow_grammar::rt::Reading::default()"
+			source = f"&mut *__wg_stream, &mut __wg_context, {reading}"
 			rendered = "__wg_error.render_excerpt()"
 			if positioned {
 				rendered = "__wg_error.render_excerpt_as(__wg_positions)"
 			}
+			rendered = emit_item_cap_named(rendered)
 			if self.facts.awaited_stream_entries.contains(node_key(input)) {
 				called = "reader_each_async"
 				awaited = ".await"
@@ -1057,7 +1089,10 @@ impl EmitState {
 				j += 1
 			}
 			let positioned = self.emit_call_positions(world, walk, out, host, config, depth, flow, scope)
-			let reading = "winnow_grammar::rt::Reading::default()"
+			let mut reading = "winnow_grammar::rt::Reading::default()"
+			if read {
+				reading = self.emit_call_reading(world, walk, out, host, config, depth, flow, scope)
+			}
 			let mut excerpt = "__wg_error.render_excerpt()"
 			let mut whole = "__wg_error.render(&__wg_source[..])"
 			if positioned {
@@ -1079,6 +1114,7 @@ impl EmitState {
 			}
 			let emitting = self.facts.emitting_entries.contains(f"{name}::{rule_name}")
 			if read {
+				excerpt = emit_item_cap_named(excerpt)
 				// **An item goes over before the next read** (#3433): input
 				// that pauses does not hold it back until 255 more arrive.
 				out.push(emit_stream_refilled_start())
@@ -1583,4 +1619,12 @@ fn emit_if_only_value(block: ref Block) -> Expr? {
 		}
 	}
 	return null
+}
+
+/// **An item past the cap names the call's option** (ADR-grammar-typed-read-v2
+/// D15): winnow-grammar's message ends by naming its own field,
+/// `Reading::max_frame`, which a Nikaia program does not see; the rendered
+/// text names `item_cap:` in its place.
+fn emit_item_cap_named(rendered: String) -> String {
+	return f"{rendered}.replace(\"(raise `Reading::max_frame`)\", \"(give the call a larger `item_cap:`)\")"
 }
