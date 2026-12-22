@@ -23,6 +23,8 @@ use nikaia_std::text::TextPositions as _;
 #[allow(unused_imports)]
 use nikaia_std::prelude::Hasher;
 #[allow(unused_imports)]
+use nikaia_std::prelude::Ordering;
+#[allow(unused_imports)]
 use nikaia_std::abort::{ShownByDebug as _, ShownByNothing as _};
 #[allow(unused_imports)]
 use nikaia_std::text::TextQuoted as _;
@@ -3674,7 +3676,7 @@ pub mod emit_kinds {
 }
 pub mod emit_locals {
     #[allow(unused_imports)]
-    pub use super::{nonnegative_locals, nonnegative_rebound};
+    pub use super::{nonnegative_locals, nonnegative_rebound, handed_mut};
 }
 pub mod emit_misc {
     #[allow(unused_imports)]
@@ -3754,7 +3756,7 @@ pub mod fold {
 }
 pub mod fold_bound {
     #[allow(unused_imports)]
-    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbUses, fb_uses, fb_whole_changes_itself, fb_fold_counters, fb_index};
+    pub use super::{FbHost, FbSource, fb_least_width, fb_most_steps, fb_folds, FbTy, FbIndex, FbGiven, FbUses, fb_uses, fb_whole_changes_itself, FbProved, fb_fold_counters, fb_index};
 }
 pub mod foreign {
     #[allow(unused_imports)]
@@ -4008,7 +4010,7 @@ pub mod prover_state {
 }
 pub mod prover_walk {
     #[allow(unused_imports)]
-    pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, prover_pattern_names, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
+    pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
 }
 pub mod render {
     #[allow(unused_imports)]
@@ -4205,4 +4207,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "f2a8a79fcd30e043684bdecde86b59fc713abd44a19d8ade33b3323363c16a20";
+pub const LOWERED_DIGEST: &str = "f2adf88cf0758268c156d9b7e9a86b2176192d8b0c696d3482f34ecb69286e97";
