@@ -152,26 +152,6 @@ pub fn optimizations(words: &str) -> Result<()> {
 
 pub use project_settings::{prove_through_loops, skip_free_at_exit};
 
-/// `[build] symbol-prefix` (ADR-284 D13): a C identifier, or the build refuses
-/// it, naming the character.
-fn symbol_prefix(word: &str) -> Result<String> {
-    let mut chars = word.chars();
-    let first_is_fine = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    if let Some(bad) = word
-        .chars()
-        .find(|c| !(c.is_ascii_alphanumeric() || *c == '_'))
-        .or_else(|| (!first_is_fine).then(|| word.chars().next().unwrap_or(' ')))
-    {
-        return Err(anyhow!(
-            "`symbol-prefix` `{word}` is not a C identifier: `{bad}` cannot stand there. Write \
-             letters, digits and `_`, not beginning with a digit."
-        ));
-    }
-    Ok(word.to_text())
-}
-
 impl Settings {
     /// **The word `std`'s compiled cache keys on**: the re-entrancy check's,
     /// and `+task-view` where the program keeps a view of its tasks
@@ -229,7 +209,7 @@ impl Settings {
         crate::contracts::environment_untrusted(words.environment == "untrusted");
         crate::contracts::program_trust(&words.trust);
         crate::contracts::program_races(&words.races);
-        symbol_prefix(&words.symbol_prefix)?;
+        project_settings::symbol_prefix(&words.symbol_prefix).map_err(refusal)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         // The build's target narrows the std ledger's `sync = true` where an
         // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
