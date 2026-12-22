@@ -9786,12 +9786,133 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 		}
 	}
 	for (callee, dest) in calls {
-		let key = text::parse_i64(dest.strip_prefix("~") ?? continue) ?? continue
 		let made = results.get(callee) ?? continue
-		if bare.contains(made) {
-			state.facts.unwalked_in_turn.insert(key)
+		if !bare.contains(made) {
+			continue
+		}
+		match dest.strip_prefix("&") {
+			null => {
+				let key = text::parse_i64(dest.strip_prefix("~") ?? continue) ?? continue
+				state.facts.unwalked_in_turn.insert(key)
+			},
+			// The name such a `let` binds is a view already.
+			lent => {
+				state.facts.views_handed_on.insert(text::parse_i64(lent) ?? continue)
+			},
 		}
 	}
+	for (key, name, made) in sites {
+		let owner = made.strip_prefix("~") ?? continue
+		if state.facts.unwalked_in_turn.contains(key) {
+			state.facts.box_sites.insert(
+				key,
+				f"{owner}: `{name}` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)",
+			)
+		}
+	}
+}
+
+/// **A call's result a `let` binds in a turn and that is only lent after**
+/// (ADR-327 D18, *Nothing is freed one by one*): written down as a lent
+/// argument is, `~<key>` of the call, with `&<key>` for each argument that
+/// names it and the site `(key, name, "~owner")` for `--sharing`. The
+/// caller asked that the name stays in the turn
+/// (`check_core_tree_stays_in_stmt`).
+fn check_core_bound_in_turn(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	bound_at: i64,
+	name: String,
+	value: ref Expr,
+	owner: String,
+	candidates: ref collections::BTreeSet[String],
+	mut calls: Vec[(String, String)],
+	mut sites: Vec[(i64, String, String)],
+) sync {
+	let callee: String = match value {
+		Expr::Call { func, .. } => check_core_returned_callee(world, func) ?? return,
+		else => return,
+	}
+	if !candidates.contains(callee) {
+		return
+	}
+	let mut lent: Vec[i64] = []
+	let mut later = bound_at + 1
+	while later < block.stmts.len() as i64 {
+		if !check_core_only_lent(state, world, block.stmts[later].node, name, lent) {
+			return
+		}
+		later += 1
+	}
+	calls.push((callee.clone(), f"~{node_key(value)}"))
+	for key in lent {
+		calls.push((callee.clone(), f"&{key}"))
+	}
+	sites.push((node_key(value), name.clone(), f"~{owner}"))
+}
+
+/// **Whether `stmt` names `name` only as an argument lent to a call**, each
+/// such argument's key pushed to `lent`. Any other mention, a guard or a
+/// `catch` that names it and a binding of the same name answer `false`.
+fn check_core_only_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	name: String,
+	mut lent: Vec[i64],
+) -> bool sync {
+	if rebinds_in_statement(stmt, name, world.words) {
+		return false
+	}
+	let mut named = 0
+	let mut handed = 0
+	for expr in visited_in_stmt(stmt) {
+		match expr {
+			Expr::Variable(_, _) => {
+				if check_core_is_the_name(world, expr, name) {
+					named += 1
+				}
+			},
+			Expr::Call { args, .. } => {
+				for arg in args {
+					if check_core_is_the_name(world, arg, name)
+						&& state.facts.lent_args.contains(node_key(arg)) {
+						lent.push(node_key(arg))
+						handed += 1
+					}
+				}
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if pattern_names(world, arm.pattern).contains(name) {
+						return false
+					}
+					match arm.guard {
+						null => {},
+						guard => {
+							let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+							names_in(guard, world.words, read)
+							if read.contains(name) {
+								return false
+							}
+						},
+					}
+				}
+			},
+			// A `catch` or a `select` arm may bind the name to its own value.
+			Expr::TryCatch { handler, .. } => {
+				let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+				names_in_block(handler, world.words, read)
+				if read.contains(name) {
+					return false
+				}
+			},
+			Expr::Select(..) => return false,
+			else => {},
+		}
+	}
+	return named == handed
 }
 
 /// **Where a call's result goes, with the turn it is made in** (ADR-327
@@ -10215,7 +10336,7 @@ fn check_core_returned_block(
 	let mut at = 0
 	while at < count {
 		match block.stmts[at].node {
-			Stmt::Let { names, value, .. } => {
+			Stmt::Let { names, mutable, ty, value, .. } => {
 				let mut kept = false
 				if names.len() == 1 {
 					let name = f"{world.words.resolve(names[0])}"
@@ -10229,6 +10350,24 @@ fn check_core_returned_block(
 							name,
 						).is_empty()
 						later += 1
+					}
+					let plain = match ty {
+						null => true,
+						written => !written.is_nullable && !written.is_view,
+					}
+					if kept && turn >= 0 && !mutable && plain {
+						check_core_bound_in_turn(
+							state,
+							world,
+							block,
+							at,
+							name,
+							value,
+							owner,
+							candidates,
+							calls,
+							sites,
+						)
 					}
 				}
 				check_core_returned_expr(

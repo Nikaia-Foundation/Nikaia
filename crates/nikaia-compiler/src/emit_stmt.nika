@@ -1696,6 +1696,15 @@ impl EmitState {
 			out.push(";")
 			return
 		}
+		// **Built whole in the turn and only lent after** (ADR-327 D18): the
+		// name is a view of the value, which the turn's region frees at the
+		// turn's end, so no drop walks it.
+		if self.facts.unwalked_in_turn.contains(node_key(value)) {
+			out.push(f"let {local} = &*::core::mem::ManuallyDrop::new(")
+			self.emit_expr(world, walk, out, host, value, depth, flow, inner)
+			out.push(");")
+			return
+		}
 		// **The annotation is no longer the constructor** (ADR-281 D2).
 		// Part I 2.3: a plain value standing in a nullable slot keeps its hull
 		// in the compiler, because it is one a program cannot observe.

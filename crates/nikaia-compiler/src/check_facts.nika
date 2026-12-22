@@ -714,7 +714,9 @@ pub struct CheckFacts {
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
 	/// but memory. The turn's end gives it back, so the emitter writes it
-	/// in a `ManuallyDrop` and its tree is not walked.
+	/// in a `ManuallyDrop` and its tree is not walked. A call a `let` binds
+	/// stands here too where the name is only lent after: the name is then a
+	/// view, and its arguments are in `views_handed_on`.
 	pub unwalked_in_turn: collections::BTreeSet[i64],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the

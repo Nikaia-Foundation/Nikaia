@@ -851,6 +851,12 @@ impl EmitState {
             out.push(";");
             return Ok(());
         }
+        if self.facts.unwalked_in_turn.contains(&node_key(value)) {
+            out.push(&format!("let {} = &*::core::mem::ManuallyDrop::new(", local));
+            self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
+            out.push(");");
+            return Ok(());
+        }
         let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
         if mut_word != "" && self.facts.view_list_rebound.contains(&at) || lambda_muted { out.push("#[allow(unused_mut)] "); }
         out.push(&format!("let {}{}{} = ", mut_word, local, annotation));
