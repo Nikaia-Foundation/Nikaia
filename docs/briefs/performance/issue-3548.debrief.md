@@ -1,0 +1,15 @@
+1. **What cost the most turns:** setting up the measurement. That was a CARGO_HOME with a `[patch]` for winnow-grammar, a scratch 1brc project at one codegen unit, and a `naive` reference run on the right input. My first count used the wrong `out.naive`, which belongs to another input. Trying the word-read (SWAR) form before the select form cost one more build-and-count round. Near the end, I spent about four runs finding out why the new tests did not fail on a deliberate bug: the indexed match falls back to element-by-element matching when it fails.
+2. **What I looked up that the brief could have handed me:** where `dec_match` lives (`winnow-grammar-macros/src/codegen/fixed.rs`); the head-array path versus the slice path; the callgrind command with `one-thread.toml` and the 1M input; and that the reference output has to come from `target-cu1/release/naive` on that same input.
+3. **Checks:** the winnow-grammar suite, clippy and fmt, the 1brc callgrind counts, and the deliberate-bug check, which showed only that these tests cannot fail. The wasted checks were the first count against the wrong reference and the bug check repeated three times.
+4. **The change that would have saved most:** a ready `scripts/` tool, or a facts section, that builds a Nikaia example against a winnow-grammar worktree and counts it with callgrind.
+5. **What the issue lacked:**
+   - `wrong I7`: it expected the saving from reading the digits as one word. That measured +6.08 Ir a row; the per-digit selects save 6.70.
+   - `broke I9`: the pull request and the pin move need GitHub and the owner's merge.
+   - `knowledge: Core | A fixed run that fails its indexed match is matched again element by element, so a behaviour test cannot catch a fast path that miscounts; only a count shows it.`
+6. Fact: Core | Under `target/brc-bench`, `out.naive` belongs to another input; make the 1M reference with `target-cu1/release/naive` on `measurements-1000000.txt` first.
+   Fact: Core | A winnow-grammar change is tried on Nikaia through a scratch CARGO_HOME whose `registry` and `git` link to `~/.cargo` and whose `config.toml` holds `[patch."https://github.com/keywan-ghadami/winnow-grammar"]` with the worktree path; Nikaia's own checkout stays untouched.
+7. Fact: Performance (1brc) | The hot path is `parse_MEASUREMENT_inner`, inlined into `rt::accepted`; it is code that `dec_match` in `winnow-grammar-macros/src/codegen/fixed.rs` generates.
+   Fact: Performance (1brc) | Measure with valgrind callgrind `--branch-sim=yes` in `target/brc-bench` with `one-thread.toml` on `measurements-1000000.txt`, a build at codegen-units 1 and `RUSTFLAGS='-C debuginfo=1 -C strip=none'`.
+   Fact: Performance (1brc) | 2026-12-14, Nikaia develop with winnow-grammar 9562bd0: 149,482,218 Ir and 1,018,976 mispredicts; with winnow-grammar bdf958f: 142,783,997 Ir and 755,026 mispredicts.
+
+My final line began with `BLOCKED:`, but the run's result was partial, not blocked. The brief offered no closing form for a partial run with nothing committed in Nikaia; giving it one would remove that ambiguity.
