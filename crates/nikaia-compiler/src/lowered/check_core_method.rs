@@ -406,7 +406,7 @@ pub(crate) fn check_core_method_text_searched(state: &mut CheckState, world: &Ch
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into()).into());
-    if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search") && args.len() == 1 {
+    if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search") && args.len() == 1 && !check_reads_keyed_by_paths(on, &Ty::Named { name: String::from("String"), args: vec![], view: false }) {
         let text = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::Variable(_, _) => check_core_method_text_local(&state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
             Expr::LitStr { .. } => true,
