@@ -626,11 +626,11 @@ pub fn bm_key_reads(key: ref String, entries: ref Vec[ref FnContract]) -> String
 		}
 		if method {
 			if changing.contains("1") {
-				shared.insert(f"p{last.len()}:{last}{changing}")
+				shared.insert(f"p{last.bytes.len()}:{last}{changing}")
 			}
 			for name in signature.mutable {
 				if name != "self" {
-					shared.insert(f"m{last.len()}:{last}")
+					shared.insert(f"m{last.bytes.len()}:{last}")
 				}
 			}
 		} else if !key.contains("::") {
@@ -638,7 +638,7 @@ pub fn bm_key_reads(key: ref String, entries: ref Vec[ref FnContract]) -> String
 			free = flags
 		}
 	}
-	if free.len() > 0 {
+	if !free.is_empty() {
 		out.push_str("f")
 		bm_said(out, free)
 	}
@@ -688,7 +688,7 @@ fn bm_params_said(mut out: String, contract: ref FnContract) {
 
 /// `text` onto `out`, its length first, so no two texts run together.
 fn bm_said(mut out: String, text: ref String) {
-	out.push_str(f"{text.len()}:{text}")
+	out.push_str(f"{text.bytes.len()}:{text}")
 }
 
 /// Whether a parameter's type is a `char`.

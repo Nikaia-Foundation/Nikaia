@@ -18801,7 +18801,8 @@ struct ReturnsWalked {
 	rules: Vec[BoundsRule],
 	returned: collections::BTreeSet[i64]?,
 	sized: collections::BTreeSet[i64],
-	range: Range?,
+	range_each: Range?,
+	range_plain: Range?,
 	related: bool,
 	at_least: collections::BTreeSet[i64],
 	within: collections::BTreeSet[i64],
@@ -19048,24 +19049,26 @@ fn bounding_returns_round(
 					)
 					context.questions.extend(proven.questions.clone())
 					let returned = proven.returned != null
+					// Of every position: the round keeps those asked below.
 					let mut sized_seen: collections::BTreeSet[i64] = collections::BTreeSet()
 					for k in proven.returned?.clone() ?? collections::BTreeSet() {
-						if walk.axioms.contains_key(length_of(walk.return_params[k])) {
+						if k < walk.return_params.len()
+							&& walk.axioms.contains_key(length_of(walk.return_params[k])) {
 							sized_seen.insert(k)
 						}
 					}
-					let mut range_seen: Range? = null
-					if wanted.each && returned {
-						range_seen = bounding_returned_range(walk)
+					let mut range_each: Range? = null
+					if returned {
+						range_each = bounding_returned_range(walk)
 					}
 					// **A whole number's interval** (D32): every value handed
 					// back, the body's last one among them, had one.
-					if !wanted.each && !walk.return_unranged && !walk.return_lost
-						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words) {
-						range_seen = walk.return_range?.clone()
-					}
-					let related = !wanted.each && !walk.return_lost
+					let related = !walk.return_lost
 						&& !seek_block(body, Seek::Unvisited(walk.return_seen.clone()), words)
+					let mut range_plain: Range? = null
+					if related && !walk.return_unranged {
+						range_plain = walk.return_range?.clone()
+					}
 					let made = ReturnsWalked {
 						goals: goals,
 						reads: rules_reads_kept(reads, walk.found_read, walk.found_asked),
@@ -19075,7 +19078,8 @@ fn bounding_returns_round(
 						rules: rules.clone(),
 						returned: proven.returned?.clone(),
 						sized: sized_seen,
-						range: range_seen,
+						range_each: range_each,
+						range_plain: range_plain,
 						related: related,
 						at_least: walk.return_at_least?.clone() ?? collections::BTreeSet(),
 						within: walk.return_within?.clone() ?? collections::BTreeSet(),
@@ -19099,13 +19103,15 @@ fn bounding_returns_round(
 						}
 					}
 				}
-				let mut range = last.range?.clone()
+				let mut range = if wanted.each { last.range_each?.clone() } else {
+					last.range_plain?.clone()
+				}
 				let mut at_least: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut under: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut at_most: collections::BTreeSet[i64] = collections::BTreeSet()
 				let mut scaled: collections::BTreeSet[i64] = collections::BTreeSet()
-				if last.related {
+				if !wanted.each && last.related {
 					at_least = last.at_least.clone()
 					at_most = last.at_most.clone()
 					within = last.within.clone()
