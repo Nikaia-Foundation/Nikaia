@@ -2920,24 +2920,11 @@ pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_
             origins_of(index, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
             origins_of(base, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk)
         },
-        Expr::StructLit { fields, .. } => {
-            let mut out: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
-            for field in fields.iter() {
-                if field.value.is_none() {
-                    let local = match local_of(ask.names.resolve(field.name), &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if !local.buffer { add_all(&local.origins, &mut out); }
-                    continue;
-                }
-                let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let of = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-                if !is_the_buffer(value, ask, &walk) || ask.viewed.contains(&node_key(value)) { add_all(&of, &mut out); }
-            }
-            out
-        },
+        Expr::StructLit { fields, .. } => field_origins(fields, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk),
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             let mut out = origins_of(base, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
-            for field in fields.iter() { add_all(&origins_of(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk), &mut out); }
+            add_all(&field_origins(fields, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk), &mut out);
             out
         },
         Expr::ListLit { items, .. } => items_origins(items, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk),
@@ -3001,6 +2988,21 @@ pub(crate) fn a_buffer_local(name: &str, walk: &BufferWalk) -> bool {
 }
 
 pub(crate) fn add_all(from: &collections::BTreeSet<(i64, String)>, into: &mut collections::BTreeSet<(i64, String)>) { into.extend(from.iter().cloned()); }
+
+pub(crate) fn field_origins(fields: &[FieldInit], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
+    let mut out: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    for field in fields.iter() {
+        if field.value.is_none() {
+            let local = match local_of(ask.names.resolve(field.name), &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !local.buffer { add_all(&local.origins, &mut out); }
+            continue;
+        }
+        let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let of = origins_of(value, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
+        if !is_the_buffer(value, ask, &walk) || ask.viewed.contains(&node_key(value)) { add_all(&of, &mut out); }
+    }
+    out
+}
 
 pub(crate) fn items_origins(items: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
     let mut out: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();

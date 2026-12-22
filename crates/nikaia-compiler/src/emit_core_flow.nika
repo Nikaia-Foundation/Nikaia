@@ -490,7 +490,7 @@ impl EmitState {
 				out.push(f"-> {self.rust_result()}<_, {channel}> ")
 				// **A group in it fails in that channel** (ADR-async-v7 D20,
 				// #3047), as a function's group fails in the function's.
-				failing_scope = inside_scope with { channel: channel.clone() }
+				failing_scope = inside_scope with { channel: channel }
 			}
 			out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
 			self.emit_core_block(

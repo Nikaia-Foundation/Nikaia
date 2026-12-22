@@ -260,6 +260,7 @@ pub struct CheckPlaceClone {
     pub name: String,
     pub binding: Option<i64>,
     pub root: String,
+    pub path: String,
     pub whole: Option<i64>,
     pub seq: i64,
     pub reads: i64,

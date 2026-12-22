@@ -189,6 +189,7 @@ impl CheckState {
 		written: String,
 		span: ref Span,
 	) -> bool sync {
+		self.a_clone_to_change(world, given_expr)
 		// **A `ref` written in front of it is the compiler's to write as
 		// well** (Part I 6.5, #700): `put(ref t)` for `mut tab: Table` is
 		// `NK1137`, as a `ref` at any other argument is.

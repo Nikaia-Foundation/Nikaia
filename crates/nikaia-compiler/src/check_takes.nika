@@ -2073,6 +2073,36 @@ impl CheckState {
 		})
 	}
 
+	/// Whether `value` is a clone held to the body's end (`a_clone_seen`).
+	fn a_held_clone(ref self, value: ref Expr) -> bool {
+		if self.flow.clones.is_empty() {
+			return false
+		}
+		let node = id_of(value) as i64
+		return self.flow.clones.iter().any(fn(held) { held.node == node })
+	}
+
+	/// **A clone made to be changed is no last use** (#4360): `muts(u.clone())`
+	/// into a `mut` parameter, or `u.clone().grow()`, changes the copy. With
+	/// the copy deleted the change is `u`'s, which a `let` without `mut`
+	/// refuses (`NK1139`), so `NK1350` is silent.
+	fn a_clone_to_change(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		let receiver = match value {
+			Expr::MethodCall { receiver, .. } => receiver,
+			else => return,
+		}
+		let name = match receiver {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return,
+		}
+		let local = self.binding(name) ?? return
+		if local.without_mut == null {
+			return
+		}
+		let node = id_of(value) as i64
+		self.flow.clones.retain(fn(held) { held.node != node })
+	}
+
 	/// **A clone handed to a parameter that only lends** (ADR-views-v5 D1,
 	/// ADR-views-v5 D2): `m.get(key.clone())` copies `key` only to lend the
 	/// copy; the compiler writes the `&` at the call by itself. Only a place
@@ -2581,10 +2611,12 @@ impl CheckState {
 			}
 		}
 		let binding: i64? = id
+		let path = dotted_path(world, receiver) ?? ""
 		self.flow.place_clones.push(CheckPlaceClone {
 			name: name.clone(),
 			binding: binding,
 			root: root,
+			path: path,
 			whole: whole,
 			seq: self.read_seq,
 			reads: self.reads_on_paths.len() as i64,
@@ -2682,7 +2714,9 @@ impl CheckState {
 				let mut each = one.reads
 				while each < self.reads_on_paths.len() as i64 {
 					if (self.reads_on_paths[each].binding ?? -2) == owner
-						&& self.reads_on_paths[each].path == one.root {
+						&& (self.reads_on_paths[each].path == one.root
+							|| path_within(self.reads_on_paths[each].path, one.path)
+							|| path_within(one.path, self.reads_on_paths[each].path)) {
 							needed = true
 						}
 					each += 1

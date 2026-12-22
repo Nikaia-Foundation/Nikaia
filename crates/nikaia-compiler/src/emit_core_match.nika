@@ -1827,7 +1827,7 @@ impl EmitState {
 					bare = (opened.strip_suffix(">") ?? "").clone()
 				}
 				inside = flow with { caught_named: own }
-				let named_member: String? = member.clone()
+				let named_member: String? = member
 				inside_scope = scope.clone() with { caught_member: named_member, caught_boxed: [] }
 				let ask = if m == 0 { "if" } else { " else if" }
 				out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ let error = nikaia_std::error::opened::<{bare}>(error); ")

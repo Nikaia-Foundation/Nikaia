@@ -99,7 +99,7 @@ pub fn types_checked(
 		here.extend(impl_parameters[k].clone())
 		bounds_of(names, items[k].node, traits, items[k].span, found)
 		trait_arguments_written(names, items[k].node, here, items[k].span, found)
-		item_types(names, items[k].node, here, plain, settled, own, "", items[k].span, found)
+		item_types(names, items[k].node, here, plain, settled, own, items, "", items[k].span, found)
 		inherent_at_home(names, items[k].node, library, declared, items[k].span, found)
 	}
 	return found
@@ -434,6 +434,7 @@ fn item_types(
 	plain: ref collections::BTreeSet[String],
 	views: ref collections::BTreeSet[String],
 	own: ref Ledger,
+	items: ref Vec[Spanned[Item]],
 	owner: String,
 	span: ref Span,
 	mut out: Vec[Finding],
@@ -469,7 +470,7 @@ fn item_types(
 					// `ref` changes nothing, and stays silent.
 					let word = names.resolve(arg.name).clone()
 					if ref_may_change_the_keep(own, key, word)
-						|| ref_may_change_the_body(names, arg.ty, body, word) {
+						|| ref_may_change_the_body(names, arg.ty, body, word, items) {
 						at += 1
 						continue
 					}
@@ -670,7 +671,7 @@ fn item_types(
 			for method in methods {
 				let mut here = known.clone()
 				here.extend(generic_names(names, method.node))
-				item_types(names, method.node, here, plain, views, own, prefix, method.span, out)
+				item_types(names, method.node, here, plain, views, own, items, prefix, method.span, out)
 			}
 		}
 		// **A rule's value is read as a function's parameter is**
@@ -902,11 +903,93 @@ fn ref_may_change_the_body(
 	ty: ref Type,
 	body: ref Block,
 	parameter: String,
+	items: ref Vec[Spanned[Item]],
 ) -> bool {
 	if !a_ref_text(names, ty) {
 		return false
 	}
-	return rebinds(body, parameter, names) || gives_to_a_mut(body, parameter, names)
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	return a_body_takes_text(names, body, parameter, items, seen)
+}
+
+// **What takes a plain text parameter where a `ref` one is lent**: the name
+// bound again or given to a `let mut`; the name as an arm of an `if` or a
+// `match`, beside arms of another kind (`let y = if c { s } else { f"{n}" }`);
+// and the name handed to a function of this file whose body does one of these
+// with it. `seen` holds the functions asked, each once.
+fn a_body_takes_text(
+	names: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	parameter: String,
+	items: ref Vec[Spanned[Item]],
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	if rebinds(body, parameter, names) || gives_to_a_mut(body, parameter, names) {
+		return true
+	}
+	for expr in visited_in_block(body) {
+		for arm in tail_arms(expr) {
+			if a_name_is(names, arm, parameter) {
+				return true
+			}
+		}
+		match expr {
+			Expr::Call { func, args, .. } => {
+				for at in 0..<args.len() {
+					if a_name_is(names, args[at], parameter)
+						&& a_callee_takes_text(names, func, at, items, seen) {
+							return true
+						}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+fn a_name_is(
+	names: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	name: String,
+) -> bool {
+	return match expr {
+		Expr::Variable(word, _) => names.resolve(word) == name,
+		else => false,
+	}
+}
+
+// `a_body_takes_text` of the parameter at `at` of the function `func` names,
+// where this file declares it.
+fn a_callee_takes_text(
+	names: ref winnow_grammar::InternerContext,
+	func: ref Expr,
+	at: i64,
+	items: ref Vec[Spanned[Item]],
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	let called = match func {
+		Expr::Variable(word, _) => names.resolve(word),
+		else => return false,
+	}
+	if !seen.insert(f"{called} {at}") {
+		return false
+	}
+	for item in items {
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let word = name ?? continue
+				if names.resolve(word) != called || at >= args.len() {
+					continue
+				}
+				if a_body_takes_text(names, body, names.resolve(args[at].name), items, seen) {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 // A type written `ref String` or `ref String?`.

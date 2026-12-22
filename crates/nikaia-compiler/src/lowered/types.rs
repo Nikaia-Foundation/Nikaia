@@ -25,7 +25,7 @@ pub fn types_checked(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         here.extend((*(&impl_parameters[(k) as usize])).iter().cloned());
         bounds_of(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &traits, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         trait_arguments_written(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
-        item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, &settled, own, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
+        item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, &settled, own, items, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         inherent_at_home(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, library, declared, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
     }
     found
@@ -198,7 +198,7 @@ pub(crate) fn a_symbols_text(names: &winnow_grammar::InternerContext, name: Opti
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, own: &Ledger, owner: &str, span: &Span, out: &mut Vec<Finding>) {
+pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, known: &collections::BTreeSet<String>, plain: &collections::BTreeSet<String>, views: &collections::BTreeSet<String>, own: &Ledger, items: &[Spanned<Item>], owner: &str, span: &Span, out: &mut Vec<Finding>) {
     match item {
         Item::Fn { name, args, config, ret_type, body, is_extern, .. } => {
             let is_extern = *is_extern; let name = *name;
@@ -211,7 +211,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
                 if !is_extern {
                     types_word_by_ref(names, &arg.ty, plain, "parameter", span, &arg.span, &nikaia_std::block::Text::from(names.resolve(arg.name).to_string()), out);
                     let word = nikaia_std::block::Text::from(names.resolve(arg.name).to_string());
-                    if ref_may_change_the_keep(own, &key, &word) || ref_may_change_the_body(names, &arg.ty, body, &word) {
+                    if ref_may_change_the_keep(own, &key, &word) || ref_may_change_the_body(names, &arg.ty, body, &word, items) {
                         at += 1;
                         continue;
                     }
@@ -297,7 +297,7 @@ pub(crate) fn item_types(names: &winnow_grammar::InternerContext, item: &Item, k
             for method in methods.iter() {
                 let mut here = known.copy_owned();
                 here.extend(generic_names(names, &method.node));
-                item_types(names, &method.node, &here, plain, views, own, &prefix, &method.span, out);
+                item_types(names, &method.node, &here, plain, views, own, items, &prefix, &method.span, out);
             }
         },
         Item::Grammar(def) => {
@@ -369,9 +369,53 @@ pub(crate) fn ref_may_change_the_keep(own: &Ledger, key: &str, parameter: &str) 
     nikaia_std::list::contains(&contract.keeps, &parameter) || points_into(contract, parameter)
 }
 
-pub(crate) fn ref_may_change_the_body(names: &winnow_grammar::InternerContext, ty: &Type, body: &Block, parameter: &str) -> bool {
+pub(crate) fn ref_may_change_the_body(names: &winnow_grammar::InternerContext, ty: &Type, body: &Block, parameter: &str, items: &[Spanned<Item>]) -> bool {
     if !a_ref_text(names, ty) { return false; }
-    rebinds(body, parameter, names) || gives_to_a_mut(body, parameter, names)
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    a_body_takes_text(names, body, parameter, items, &mut seen)
+}
+
+pub(crate) fn a_body_takes_text(names: &winnow_grammar::InternerContext, body: &Block, parameter: &str, items: &[Spanned<Item>], seen: &mut collections::BTreeSet<String>) -> bool {
+    if rebinds(body, parameter, names) || gives_to_a_mut(body, parameter, names) { return true; }
+    for expr in visited_in_block(body) {
+        for arm in tail_arms(expr) { if a_name_is(names, arm, parameter) { return true; } }
+        match expr {
+            Expr::Call { func, args, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                for at in 0..args.len() as i64 { if a_name_is(names, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, parameter) && a_callee_takes_text(names, func, at, items, seen) { return true; } }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn a_name_is(names: &winnow_grammar::InternerContext, expr: &Expr, name: &str) -> bool {
+    match expr {
+        Expr::Variable(word, _) => { let word = *word; names.resolve(word) == name },
+        _ => false,
+    }
+}
+
+#[inline(always)]
+pub(crate) fn a_callee_takes_text(names: &winnow_grammar::InternerContext, func: &Expr, at: i64, items: &[Spanned<Item>], seen: &mut collections::BTreeSet<String>) -> bool {
+    let called = match func {
+        Expr::Variable(word, _) => { let word = *word; names.resolve(word) },
+        _ => return false,
+    };
+    if !seen.insert(format!("{} {}", called, at)) { return false; }
+    for item in items.iter() {
+        match &item.node {
+            Item::Fn { name, args, body, .. } => {
+                let name = *name;
+                let word = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if names.resolve(word) != called || ((at) as usize) >= args.len() { continue; }
+                if a_body_takes_text(names, body, names.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name), items, seen) { return true; }
+            },
+            _ => { },
+        }
+    }
+    false
 }
 
 pub(crate) fn a_ref_text(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { ty.is_view && names.resolve(ty.name) == "String" }
