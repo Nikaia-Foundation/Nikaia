@@ -3293,7 +3293,7 @@ impl EmitState {
 			limit = emit_call_option_named(world, config, "within")
 		}
 		// **`m(…; within: d)` reaching an entry `T::m(within)` is
-		// `m_within(…, d)`** (ADR-external-waits-v1 D4, ADR-326 D8): the
+		// `m_within(…, d)`** (ADR-external-waits-v1 D4, ADR-net-serve-v1 D13): the
 		// deadline is its last argument, and no task is involved.
 		let mut deadline: Vec[Expr] = []
 		if name != "join"
@@ -4378,7 +4378,7 @@ impl EmitState {
 				out.push("_sync")
 			}
 			// **A method that runs a kept function in tasks of its own has
-			// the pool's twin** where tasks run on threads (ADR-326 D10), as
+			// the pool's twin** where tasks run on threads (ADR-net-serve-v1 D11), as
 			// `net::serve` has.
 			if host.overlaps_user_code() && emit_call_on_the_pool(closes) {
 				out.push("_on_pool")

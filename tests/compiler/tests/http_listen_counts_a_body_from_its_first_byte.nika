@@ -1,4 +1,4 @@
-// #1533, ADR-326 D7: the body's rate counts from its first byte, not from
+// #1533, ADR-http-server-v1 D6: the body's rate counts from its first byte, not from
 // the end of the head. A client that sends the head, waits longer than the
 // start-up period (two seconds) and then sends the whole body at once keeps
 // the rate and is answered `200`. The wait before the first byte is held to

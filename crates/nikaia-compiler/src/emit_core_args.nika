@@ -2156,7 +2156,7 @@ fn emit_call_consuming_twin(world: ref EmitWorld, key: String) -> String {
 
 /// `std`'s entries that run a kept function in a task of their own and have a
 /// twin for a target with threads (ADR-threads-v3 D7), named `<name>_on_pool`: a function, or a
-/// method by its ledger key (`net::Listener::serve`, ADR-326 D10).
+/// method by its ledger key (`net::Listener::serve`, ADR-net-serve-v1 D11).
 fn emit_call_on_the_pool(key: String) -> bool {
 	return key == "net::serve"
 		|| key == "net::Listener::serve"
@@ -2629,7 +2629,7 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, func, depth, flow, scope)
 		}
 		// **What runs a kept function in a task of its own** - `net::serve`'s
-		// handler (ADR-326 D1), a supervisor's children (ADR-328) - has a twin
+		// handler (ADR-net-serve-v1 D8), a supervisor's children (ADR-328) - has a twin
 		// where tasks run on threads, whose functions cross one: the pool's, as
 		// `spawn` has, from one written call.
 		if host.overlaps_user_code() {

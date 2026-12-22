@@ -1,4 +1,4 @@
-// #1526, ADR-326 D6, D7 and D8: `http::listen` gives a request head one
+// #1526, ADR-http-server-v1 D5, D6 and D8: `http::listen` gives a request head one
 // deadline, `head_timeout`, and each read waits only for the time left on
 // it; a body has to arrive at `body_bytes_per_second` once two seconds have
 // passed. A head that stops, a head sent a byte at a time and a slow body are

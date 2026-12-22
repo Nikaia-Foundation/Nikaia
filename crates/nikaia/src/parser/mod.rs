@@ -3331,8 +3331,8 @@ grammar! {
             "??" e:coalesce_fallback -> { e }
           // **There is no postfix `??`**
           // ([ADR-279](../../../docs/specification/adr/adr-279.md) D3). Without
-          // this the reader of [ADR-289](../../../docs/specification/adr/adr-289.md)
-          // D3's own line got *expected one value* and a list of tokens - true,
+          // this the reader of [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md)
+          // D1's own line got *expected one value* and a list of tokens - true,
           // and no help at all to someone who wrote the two characters on
           // purpose. [Part III C.2](../../../docs/specification/30-nikaia-tooling.md)
           // asks for the reason and one concrete way out, and there are three.
@@ -4527,7 +4527,7 @@ grammar! {
         // before the marker, taken verbatim; what it *means* is the target
         // grammar's business and is decided when it is lowered.
         // **A grammar from a package is `package::Grammar`**
-        // ([ADR-database-v1](../../../../docs/specification/adr/adr-database-v1.md) D20); one the
+        // ([ADR-database-v2](../../../../docs/specification/adr/adr-database-v2.md) D20); one the
         // program declares is bare.
         rule dsl_block_expr -> Expr =
             KW_DSL first:NAME rest:dsl_grammar? "{" body:until("} eod") "} eod" -> {

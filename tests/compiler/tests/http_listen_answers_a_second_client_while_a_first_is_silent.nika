@@ -1,4 +1,4 @@
-// #121, ADR-326 D4 and D10: `http::listen` serves each connection in a task
+// #121, ADR-net-serve-v1 D12 and D10: `http::listen` serves each connection in a task
 // of its own. A first client connects and sends nothing; a second one is
 // answered while the first is still open; then the first is answered too. A
 // handler that panics is answered `500` and ends only its own connection.

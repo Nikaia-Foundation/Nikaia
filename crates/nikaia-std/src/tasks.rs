@@ -230,7 +230,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
             return std::task::Poll::Ready(());
         };
         // **A panic ends this task and nothing else**
-        // ([ADR-326](../../../docs/specification/adr/adr-326.md) D4), at both
+        // ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D12), at both
         // settings: caught at the task's edge, after the hook has said where it
         // happened. The body is dropped, so its values are torn down and its
         // cleanups run as a cancelled task's do, and whoever joins it is told.
@@ -541,7 +541,7 @@ impl std::future::Future for Yield {
 }
 
 /// **Whether the code running on this thread is a task's** rather than
-/// `main`'s ([ADR-326](../../../docs/specification/adr/adr-326.md) D4): a panic
+/// `main`'s ([ADR-net-serve-v1](../../../docs/specification/adr/adr-net-serve-v1.md) D12): a panic
 /// there ends the task, and the program goes on.
 pub fn in_a_task() -> bool {
     IN_A_TASK.with(|depth| depth.get() > 0)
@@ -3050,7 +3050,7 @@ fn locked<T>(held: &crate::rt::sync::Mutex<T>) -> crate::rt::sync::MutexGuard<'_
     held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// One task of a scope, its panic caught at its edge as a task's is (ADR-326 D4).
+/// One task of a scope, its panic caught at its edge as a task's is (ADR-net-serve-v1 D12).
 fn caught(body: impl FnOnce()) -> Result<(), Crashed> {
     let _inside = InATask::enter();
     crate::rt::caught(body).map_err(Crashed::of)

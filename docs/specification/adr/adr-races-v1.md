@@ -7,7 +7,7 @@ any order: never, always, or where the program says so
 ([#3212](https://github.com/Nikaia-Foundation/Nikaia/issues/3212))
 **Supersedes / Related:**
 [ADR-async-v7](adr-async-v7.md) D7: a task that changes a name bound outside it is refused; D46: `NK2104` compares touch sets and skips what it cannot read.
-[ADR-touch-kinds-v1](adr-touch-kinds-v1.md) D1-D6: the resources a touch set names; a `SharedMut` is named as `lock(p)`, by the binding that holds it.
+[ADR-touch-kinds-v2](adr-touch-kinds-v2.md) D1-D6: the resources a touch set names; a `SharedMut` is named as `lock(p)`, by the binding that holds it.
 [ADR-output-buffering-v1](adr-output-buffering-v1.md): standard output is buffered by line or by block.
 
 ## 1. Question
@@ -51,7 +51,7 @@ task's line comes into it. Two tasks, or a task and its window, that both
 write whole lines to the same stream are not refused; the order of their lines
 is open. `print` and `eprint` write part of a line; a pair in which either side
 writes part of a line to the stream the other writes meets as before
-(`NK2104`). Reading standard input stays a write (touch-kinds-v1 D2).
+(`NK2104`). Reading standard input stays a write (touch-kinds-v2 D2).
 
 *Since December 10, 2026 ([ADR-output-buffering-v1](adr-output-buffering-v1.md)
 D5):* on standard output the piece that arrives whole is a whole call, a line

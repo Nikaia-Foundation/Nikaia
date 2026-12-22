@@ -1,5 +1,5 @@
 //! **HTTP/1.1's text half**, as far as the MVP's protocol goes
-//! ([ADR-289](../../../docs/specification/adr/adr-289.md) D13).
+//! ([ADR-http-server-v1](../../../docs/specification/adr/adr-http-server-v1.md) D2).
 //!
 //! `GET` and `POST`, bodies by `Content-Length`, `Connection: close`, no
 //! chunked transfer and no TLS. That record's own scope, and its own staging:
@@ -11,7 +11,7 @@
 //! handed.
 //!
 //! **Not named `http`**, and that is not a taste: a program reaches a *package*
-//! by that word ([ADR-289](../../../docs/specification/adr/adr-289.md) D1), and
+//! by that word ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md) D1), and
 //! a `std` module of the same name would make `http::Response` mean two things.
 //! `std`'s own ledger says what happens the day a crate's word collides with a
 //! module's — *that is a refusal to write* — and this is the day not to create
@@ -145,7 +145,7 @@ impl Buffer {
 impl Buffer {
     /// The bytes from `at` up to `end`, as text: one request's body where the
     /// next request may already follow it on a kept-alive connection
-    /// ([ADR-326](../../../docs/specification/adr/adr-326.md) D9). Owned, for
+    /// ([ADR-http-server-v1](../../../docs/specification/adr/adr-http-server-v1.md) D7). Owned, for
     /// `text_from`'s reason.
     pub fn text_between(&self, at: i64, end: i64) -> Result<crate::block::Text, IoError> {
         let at = at.max(0) as usize;
@@ -160,7 +160,7 @@ impl Buffer {
     }
 
     /// **Forget the first `count` bytes**, the request just answered, so what
-    /// is left starts the next one (ADR-326 D9). More than there are forgets
+    /// is left starts the next one (ADR-http-server-v1 D7). More than there are forgets
     /// them all.
     pub fn discard(&mut self, count: i64) {
         let count = (count.max(0) as usize).min(self.bytes.len());
@@ -184,14 +184,14 @@ pub struct Head {
     /// How many bytes the head took, so a caller knows where the body starts.
     size: i64,
     /// Whether the connection stays open after this request
-    /// ([ADR-326](../../../docs/specification/adr/adr-326.md) D9): HTTP/1.1
+    /// ([ADR-http-server-v1](../../../docs/specification/adr/adr-http-server-v1.md) D7): HTTP/1.1
     /// unless the client said `Connection: close`, HTTP/1.0 only where it said
     /// `Connection: keep-alive`.
     keep_alive: bool,
     /// Every header, name lowercased, in the order they arrived.
     ///
-    /// **Kept rather than thrown away** ([ADR-289](../../../docs/specification/adr/adr-289.md)
-    /// D4: *`request.header("host")` yields …, case-insensitive, as the protocol
+    /// **Kept rather than thrown away** ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md)
+    /// D1: *`request.header("host")` yields …, case-insensitive, as the protocol
     /// is*). The parse already walked them for `content-length` and
     /// `transfer-encoding` and dropped the rest, so a handler could not ask.
     ///
@@ -209,7 +209,7 @@ impl Head {
     }
 
     /// The path, **without** the query string
-    /// ([ADR-289](../../../docs/specification/adr/adr-289.md) D20, which writes
+    /// ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md) D19, which writes
     /// `path()` and `query()` as two things).
     ///
     /// Not decoded: what a `%20` means is the program's question, and a `std`
@@ -231,7 +231,7 @@ impl Head {
     }
 
     /// What the query string says under this name, or nothing where it says
-    /// nothing ([ADR-289](../../../docs/specification/adr/adr-289.md) D20:
+    /// nothing ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md) D19:
     /// *Kap 3.5's nullable, not an empty string*).
     ///
     /// **Nothing is decoded**, and that is the same sentence `path` carries: a
@@ -273,7 +273,7 @@ impl Head {
     /// What the client sent under this name, or nothing where it sent none.
     ///
     /// **Case-insensitive, as the protocol is**
-    /// ([ADR-289](../../../docs/specification/adr/adr-289.md) D20). The names
+    /// ([ADR-http-v1](../../../docs/specification/adr/adr-http-v1.md) D19). The names
     /// were lowercased on the way in, so this lowercases what it is asked for
     /// and nothing else happens per call.
     ///

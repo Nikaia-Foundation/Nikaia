@@ -8,8 +8,8 @@
 // `task::cores()` on a pool above one thread and its `cleanup-deadline` in
 // an expired drain (ADR-297 D6), exit 70. The program starts tasks, so its
 // `main` installs the pool (ADR-threads-v3 D9): one that reaches no task has
-// none, and `task::cores()` is 1 there whatever the file says. The keys are not counted: ADR-289
-// D24 adds `send-file` (#120). Each message is named once, from the first
+// none, and `task::cores()` is 1 there whatever the file says. The keys are not counted: ADR-http-body-v1
+// D3 adds `send-file` (#120). Each message is named once, from the first
 // stderr line that holds it, with the temp path cut off. Moved from the
 // `nikaia-std` unit tests `all_four_settings_are_read`,
 // `an_unknown_key_is_named_rather_than_ignored`, `there_is_no_fifth_setting`,

@@ -492,7 +492,7 @@ fn check_core_method_a_within_form(world: ref CheckWorld, method: String) -> boo
 
 /// Whether the receiver's type has the entry `T::{method}(within)`, which a
 /// `within: d` on the call reaches, whatever the method is called
-/// (ADR-external-waits-v1 D4, ADR-326 D8).
+/// (ADR-external-waits-v1 D4, ADR-net-serve-v1 D13).
 fn check_core_method_within_entry(
 	world: ref CheckWorld,
 	ty: ref Ty,

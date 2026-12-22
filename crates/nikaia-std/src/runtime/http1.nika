@@ -2,7 +2,7 @@
 //
 // **What an HTTP/1.1 request head says**, read by a Nikaia grammar
 // ([ADR-303](../../../../docs/specification/adr/adr-303.md) D6,
-// [ADR-289](../../../../docs/specification/adr/adr-289.md) D13: *the parser is
+// [ADR-http-server-v1](../../../../docs/specification/adr/adr-http-server-v1.md) D2: *the parser is
 // Rust until it is not*).
 //
 // This is the text half of `std::http1` (0.0.248). It reaches `std` the way
@@ -112,8 +112,8 @@ fn fields(lines: Vec[Line]) -> Vec[Field] {
 /// What a head says, or the message a server sends back instead.
 ///
 /// `GET` and `POST`, `HTTP/1.x`, a `Content-Length` that is a count, and no
-/// `Transfer-Encoding` - [ADR-289](../../../../docs/specification/adr/adr-289.md)
-/// D5's protocol. Asked in the order the Rust it replaced asked it, so a head
+/// `Transfer-Encoding` - [ADR-http-v1](../../../../docs/specification/adr/adr-http-v1.md)
+/// D1's protocol. Asked in the order the Rust it replaced asked it, so a head
 /// that is wrong twice is refused for the same reason it was.
 pub fn read_head(written: Written) -> Read sync {
     if written.words.len() < 3 {
@@ -132,7 +132,7 @@ pub fn read_head(written: Written) -> Read sync {
     }
     let mut length = 0
     // **HTTP/1.1 keeps a connection open unless it is told otherwise, HTTP/1.0
-    // only where it is told to** (ADR-326 D9).
+    // only where it is told to** (ADR-http-server-v1 D7).
     let mut keep_alive = written.words[2] != "HTTP/1.0"
     let mut headers: Vec[Header] = []
     for field in written.fields {
