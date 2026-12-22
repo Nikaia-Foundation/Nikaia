@@ -2743,7 +2743,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copy_by_value(part) || !part.is_a_view() && check_core_stmt_a_view_copies(&state, world, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
             _ => false,
         };
-        let declared_copy = (lent || parts_of_a_lent_item) && !mut_view && name != "_" && !copied && !element.is_a_view() && (parts_copy || check_core_stmt_a_view_copies(&state, world, &element));
+        let declared_copy = (lent || read || parts_of_a_lent_item) && !mut_view && name != "_" && !copied && !element.is_a_view() && (parts_copy || check_core_stmt_a_view_copies(&state, world, &element));
         let an_option_that_copies = match element {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); a_copy_by_value(inner) || !inner.is_a_view() && check_core_stmt_a_view_copies(&state, world, inner) },
             _ => false,

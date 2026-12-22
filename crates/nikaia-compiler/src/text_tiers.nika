@@ -693,7 +693,17 @@ fn declared_of(
 										f"{owner}::{names.resolve(variant.name)}",
 										names.resolve(field.name).clone(),
 									)
-									declared.variant_fields.insert(key, field.ty.clone())
+									declared.variant_fields.insert(key.clone(), field.ty.clone())
+									// **A named variant's field is a position as a
+									// struct's is** (D12, #4412): a field of `E::V`.
+									declared.fields.insert(
+										key,
+										FieldDecl {
+											ty: field.ty.clone(),
+											published: is_public,
+											beside: beside_calls.contains(f".{names.resolve(field.name)}"),
+										},
+									)
 								}
 							}
 							else => {}
@@ -11732,7 +11742,7 @@ fn tw_fn_name(item: ref Item, words: ref winnow_grammar::InternerContext) -> Str
 fn tw_mark_field(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
-	of: ref String,
+	of: String,
 	field: ref String,
 	path: ref Vec[i64],
 	tier: Tier,
@@ -11744,6 +11754,34 @@ fn tw_mark_field(
 			}
 			let j = fields.iter().position(fn(f) { words.resolve(f.name) == field }) ?? return
 			let mut declared = fields.get(j) ?? return
+			tw_mark(declared.ty, path, 0, tier)
+		},
+		// A named variant's field, a field of `E::V` (#4412).
+		Item::Enum { name, variants, .. } => {
+			let enum_name = words.resolve(name)
+			for mut v in variants {
+				if f"{enum_name}::{words.resolve(v.name)}" != of {
+					continue
+				}
+				tw_mark_named(v.fields, words, field, path, tier)
+			}
+		},
+		else => {},
+	}
+}
+
+/// A named variant's field `field`.
+fn tw_mark_named(
+	mut fields: VariantFields,
+	words: ref winnow_grammar::InternerContext,
+	field: String,
+	path: ref Vec[i64],
+	tier: Tier,
+) {
+	match fields {
+		VariantFields::Named(named) => {
+			let j = named.iter().position(fn(f) { words.resolve(f.name) == field }) ?? return
+			let mut declared = named.get(j) ?? return
 			tw_mark(declared.ty, path, 0, tier)
 		},
 		else => {},
@@ -11812,7 +11850,7 @@ fn tw_mark_rule(mut item: Item, j: i64, path: ref Vec[i64], tier: Tier) {
 fn tw_mark_variant(
 	mut item: Item,
 	words: ref winnow_grammar::InternerContext,
-	of: ref String,
+	of: String,
 	variant: ref String,
 	at: i64,
 	path: ref Vec[i64],
@@ -12148,11 +12186,12 @@ fn sf_slice_fields(
 	}
 	sf_join(filled, package.filled)
 	sf_join(pieces, package.pieces)
+	let owned_items = sf_owned_items(program, words)
 	for mut item in program.items {
 		match item.node {
 			Item::Struct { name, fields, is_extern, .. } => {
-				if !is_extern {
-					let of = words.resolve(name).clone()
+				let of = words.resolve(name).clone()
+				if !is_extern && !owned_items.contains(of) {
 					for mut field in fields {
 						let key = f"{of}.{words.resolve(field.name)}"
 						let run = sf_a_run(field.ty, words) && (filled.get(key) ?? false)
@@ -12162,8 +12201,229 @@ fn sf_slice_fields(
 					}
 				}
 			},
+			Item::Enum { name, variants, is_public, is_extern } => {
+				let of = words.resolve(name).clone()
+				if !is_extern && !is_public && !owned_items.contains(of) {
+					for mut variant in variants {
+						sf_variant_views(of, variant, words, pieces)
+					}
+				}
+			},
+			Item::Grammar(def) => {
+				if !def.public {
+					let viewed = sf_view_rules(def, words)
+					for mut rule in def.rules {
+						if viewed.contains(words.resolve(rule.name)) && rule.ret_type != null {
+							let mut ty = rule.ret_type ?? continue
+							ty.is_view = true
+						}
+					}
+				}
+			},
 			else => {},
 		}
+	}
+}
+
+/// **A `Bytes` in a variant is a view where only pieces go in** (#4526,
+/// ADR-text-representation-v2 D12 read for `Bytes`): a payload every call of
+/// the variant hands a piece (`sf_a_piece`, or a label `bytes(…)` binds in a
+/// rule's action), and a named field every literal of the variant fills with
+/// one, is written `ref Bytes`. A variant named anywhere but as the callee of
+/// a call (`.map(Col::Ref)`) is built where this pass does not see it, and
+/// keeps its bytes.
+fn sf_variant_views(
+	of: String,
+	mut variant: EnumVariant,
+	words: ref winnow_grammar::InternerContext,
+	pieces: ref collections::BTreeMap[String, bool],
+) {
+	let short = words.resolve(variant.name).clone()
+	let handed_on = !(pieces.get(f"{short}#*") ?? true)
+	match variant.fields {
+		VariantFields::Tuple(parts) => {
+			let mut at = 0
+			for mut part in parts {
+				if !handed_on
+					&& sf_a_buffer(part, words)
+					&& (pieces.get(f"{short}#{at}") ?? false) {
+						part.is_view = true
+					}
+				at += 1
+			}
+		},
+		VariantFields::Named(named) => {
+			for mut field in named {
+				let field_name = words.resolve(field.name)
+				let every = pieces.get(f"{of}::{short}.{field_name}")
+					?? pieces.get(f"{short}.{field_name}")
+					?? false
+				if sf_a_buffer(field.ty, words) && every {
+					field.ty.is_view = true
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// **The items of a stream a Rust reader may read keep their bytes**
+/// (ADR-grammar-typed-read-v2 D7, as `own_stream_items` holds their text):
+/// the item type of a stream entry of a `pub grammar` that takes no values.
+fn sf_owned_items(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if def.public {
+					for rule in def.rules {
+						if rule.stream && rule.args.len() == 0 && rule.config.len() == 0 {
+							match rule.ret_type {
+								null => {},
+								ty => {
+									out.insert(words.resolve(ty.name).clone())
+								},
+							}
+						}
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// **A rule declared `-> Bytes` that only ever hands back a view hands back
+/// `ref Bytes`** (#4526): every alternative's action ends in a label that
+/// `sf_rule_labels` counts as a piece, or, without an action, its pattern is
+/// one. The largest such set, so rules that call each other are decided
+/// together.
+fn sf_view_rules(
+	def: ref GrammarDef,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut viewed: collections::BTreeSet[String] = collections::BTreeSet()
+	for rule in def.rules {
+		let name = words.resolve(rule.name).clone()
+		rules.insert(name.clone())
+		match rule.ret_type {
+			null => {},
+			ty => {
+				if sf_a_buffer(ty, words) {
+					viewed.insert(name)
+				}
+			},
+		}
+	}
+	while true {
+		let mut dropped: Vec[String] = []
+		for rule in def.rules {
+			let name = words.resolve(rule.name).clone()
+			if viewed.contains(name) && !sf_rule_views(rule, words, rules, viewed) {
+				dropped.push(name)
+			}
+		}
+		if dropped.is_empty() {
+			break
+		}
+		for name in dropped {
+			viewed.remove(name)
+		}
+	}
+	return viewed
+}
+
+fn sf_rule_views(
+	rule: ref GrammarRule,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+) -> bool {
+	for alt in rule.alts {
+		if alt.action == null {
+			if !sf_a_bytes_view(alt.pattern.node, words, rules, viewed) {
+				return false
+			}
+			continue
+		}
+		let block = alt.action?.clone() ?? return false
+		if block.stmts.is_empty() {
+			return false
+		}
+		let labels = sf_rule_labels(alt.pattern.node, words, rules, viewed)
+		let last = match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => value,
+			else => return false,
+		}
+		if !sf_a_piece(last, words, labels) {
+			return false
+		}
+	}
+	return true
+}
+
+/// A pattern whose value is a view of the input's bytes: `bytes(…)`, or a
+/// rule this pass makes hand back `ref Bytes`, bare, labelled or grouped.
+fn sf_a_bytes_view(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+) -> bool {
+	return match pattern {
+		Pattern::Group(pat) => sf_a_bytes_view(pat.node, words, rules, viewed),
+		Pattern::Bind { pat, .. } => sf_a_bytes_view(pat.node, words, rules, viewed),
+		Pattern::Ref { name, generics, .. } => {
+			let called = words.resolve(name)
+			generics.is_empty()
+				&& ((called == "bytes" && !rules.contains(called)) || viewed.contains(called))
+		},
+		Pattern::Call { name, generics, .. } => {
+			generics.is_empty() && viewed.contains(words.resolve(name))
+		},
+		else => false,
+	}
+}
+
+/// The labels of an alternative that hold a view of the input's bytes
+/// (`sf_a_bytes_view`): those of its sequence, not of a repetition or a
+/// choice, which bind a list or maybe nothing.
+fn sf_rule_labels(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	sf_rule_labels_into(pattern, words, rules, viewed, out)
+	return out
+}
+
+fn sf_rule_labels_into(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	rules: ref collections::BTreeSet[String],
+	viewed: ref collections::BTreeSet[String],
+	mut out: Vec[String],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				sf_rule_labels_into(part.node, words, rules, viewed, out)
+			}
+		},
+		Pattern::Group(pat) => sf_rule_labels_into(pat.node, words, rules, viewed, out),
+		Pattern::Bind { name, pat } => {
+			if sf_a_bytes_view(pat.node, words, rules, viewed) {
+				out.push(words.resolve(name).clone())
+			}
+		},
+		else => {},
 	}
 }
 
@@ -12229,6 +12489,26 @@ fn sf_item(
 				sf_item(method.node, words, filled, pieces)
 			}
 		},
+		// **A label `bytes(…)` binds is a piece of the input** (#4526), as a
+		// lent `Bytes` parameter is a piece of the caller's.
+		Item::Grammar(def) => {
+			let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+			for rule in def.rules {
+				rules.insert(words.resolve(rule.name).clone())
+			}
+			let viewed = sf_view_rules(def, words)
+			for rule in def.rules {
+				for alt in rule.alts {
+					match alt.action {
+						null => {},
+						block => {
+							let labels = sf_rule_labels(alt.pattern.node, words, rules, viewed)
+							sf_body(block, words, labels, filled, pieces)
+						},
+					}
+				}
+			}
+		},
 		else => {},
 	}
 }
@@ -12261,6 +12541,8 @@ fn sf_body(
 	mut filled: collections::BTreeMap[String, bool],
 	mut pieces: collections::BTreeMap[String, bool],
 ) {
+	let mut callees: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut named: Vec[ref Expr] = []
 	for expr in visited_in_block(body) {
 		match expr {
 			Expr::StructLit { name, fields, .. } => {
@@ -12281,8 +12563,44 @@ fn sf_body(
 					filled.insert(key, before && place)
 				}
 			},
+			// **What each call hands each argument** (#4526), keyed by the
+			// callee's last name and the place, `Ref#0`: read for a variant's
+			// payload, which takes its bytes as a field does.
+			Expr::Call { func, args, .. } => {
+				let called = sf_last_name(func, words) ?? continue
+				callees.insert(node_key(func))
+				let mut at = 0
+				for arg in args {
+					let key = f"{called}#{at}"
+					let before = pieces.get(key) ?? true
+					pieces.insert(key, before && sf_a_piece(arg, words, lent))
+					at += 1
+				}
+			},
+			Expr::Path(_, _) => named.push(expr),
+			Expr::Variable(_, _) => named.push(expr),
 			else => {},
 		}
+	}
+	// A name not called is handed on (`.map(Col::Ref)`): what it is given
+	// is not seen here.
+	for expr in named {
+		if !callees.contains(node_key(expr)) {
+			let called = sf_last_name(expr, words) ?? continue
+			pieces.insert(f"{called}#*", false)
+		}
+	}
+}
+
+/// The last name a callee is written with: `Ref` of `Col::Ref` and of `Ref`.
+fn sf_last_name(func: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	return match func {
+		Expr::Path(segments, _) => {
+			let last = segments.last() ?? return null
+			words.resolve(last).clone()
+		},
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => null,
 	}
 }
 

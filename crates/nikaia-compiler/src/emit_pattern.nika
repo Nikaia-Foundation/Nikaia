@@ -42,7 +42,14 @@ impl EmitState {
 			Pattern::Bind { .. } => nested,
 			else => true,
 		}
+		// What a label binds is read, and so is all below it.
+		let read = walk.grammar_read
+		match pattern.node {
+			Pattern::Bind { .. } => { walk.grammar_read = true },
+			else => {},
+		}
 		self.emit_pattern_body(world, walk, out, host, pattern)
+		walk.grammar_read = read
 		walk.grammar_nested = nested
 		out.record(pattern.span, st)
 	}
@@ -571,8 +578,10 @@ impl EmitState {
 			// Over bytes `until(t)` is bytes to the backend and text to
 			// Nikaia: it is checked where it becomes text (ADR-grammar-input-v1 D2).
 			// Inside `bytes(...)` or `text(...)` what is captured is the
-			// outer one's, so nothing below is wrapped again.
-			let wrap = called == "until"
+			// outer one's, so nothing below is wrapped again. One no label
+			// reads never becomes text, so it is not checked: the check
+			// was 38% of a VCF line splitter's instructions (#4412).
+			let wrap = called == "until" && walk.grammar_read
 			let written = if called == "bytes" && !walk.grammar_bytes { "text" } else {
 				called.clone()
 			}

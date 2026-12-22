@@ -1,7 +1,7 @@
 # ADR-text-representation-v2: Text Is One Type, `String`, Whose Representation Is Decided per Position by What Flows In, Published Positions and Encoded Text Included — and a Copy Is Only the `.clone()` the Program Writes
 
 **Status:** Accepted
-**Date:** October 3, 2026; November 14, 2026 (D8, D30, D32-D35); December 4, 2026 (owner: a published field or result both kinds flow into is mixed like any other position, D22, D24, D25; later the same day: a parameter of every caller, D23, D24, D29, and encoded text, D36-D41)
+**Date:** October 3, 2026; November 14, 2026 (D8, D30, D32-D35); December 4, 2026 (owner: a published field or result both kinds flow into is mixed like any other position, D22, D24, D25; later the same day: a parameter of every caller, D23, D24, D29, and encoded text, D36-D41); December 21, 2026 (D44: `Bytes` positions)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md): text-representation-v1, and the two records it consolidated (282, on text as one type, and text-reuse-1, on changed views and `.to_string()`) and the records they replaced; read them only for how the decision was reached
 **Answers:** *is a literal, or a view of text, refused where a `String` is
 declared until `.to_string()` copies it?* ([#200](https://github.com/Nikaia-Foundation/Nikaia/issues/200),
@@ -677,6 +677,27 @@ pub fn add_own(keep self, other: ref BigInt) -> BigInt sync { … }
 * **A call that names a twin is `NK1171`**, as an unknown method is; its note
   says the method is the lowering of `add` and is written `add`.
 * **The emitter picks a twin by the key**, not by a list of names.
+
+### D44 — D12-D14 hold for `Bytes` as for `String`: a declared `Bytes` only views flow into is a view below.
+
+Added December 21, 2026 (supervisor decision under the mandate of #4412,
+issue #4526). A view the parser hands out of `bytes(…)`, or a lent `Bytes`
+parameter, goes into a declared `Bytes` as it is: a variant's payload, a named
+variant field, a struct field and a rule's result. The program sees one type,
+`Bytes` (D19); below, the tiers are D13's: a position only views flow into is
+`&[u8]`, one only bytes of its own flow into stays `Bytes`, and one both flow
+into holds either per value. The walk's kinds for bytes: `bytes(…)`, a cut of a
+place and a lent `Bytes` parameter are views; `Bytes(v)`, `fs::read`, a result
+of a function returning bytes of its own and a `.clone()` are bytes of their
+own. A position is a view only where every value seen flowing into it is one;
+a variant handed on as a function, or built anywhere from bytes of its own,
+keeps its bytes, as does a published type, a public rule and the item of a
+published stream entry (D22's published positions are not yet read for
+`Bytes`). Built first: the view tier, decided package-wide beside the
+fields of D15 of [ADR-views-v5](adr-views-v5.md). Still to build: the mixed
+tier, which needs an either form of bytes in `nikaia-std` (a platform
+primitive by ADR-platform-layer-v1 where it must be Rust); until then a
+position both flow into keeps its declared `Bytes` and is refused as before.
 
 ## 5. Consequences
 

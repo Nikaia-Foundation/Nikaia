@@ -912,9 +912,9 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "////" text(until(line_ending))
+            "////" until(line_ending)
             -> { }
-          | "//" not("/") text(until(line_ending))
+          | "//" not("/") until(line_ending)
             -> { }
 
         rule BLOCK_COMMENT # "block comment" =

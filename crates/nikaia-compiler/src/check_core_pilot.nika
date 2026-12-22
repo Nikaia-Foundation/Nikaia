@@ -153,6 +153,48 @@ fn check_core_grammar_call[H: CheckHost](
 						))
 					}
 				}
+				// **How long one item of a stream may be** (ADR-grammar-typed-read-v2
+				// D15, #4527): `item_cap:`, an `i64` of bytes past the last
+				// boundary, the program's as every limit is (ADR-289 D13); a
+				// constant below 1 is `NK1400`, as `line_cap:` is.
+				if !found && option == "item_cap" {
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named { name: "i64", args: [], view: false },
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The option `item_cap` is `{was}`, but `{key}` takes `{wanted}`."
+						},
+					)
+					if !grammar_a_stream_entry_named(world, key) {
+						state.findings.push(check_refusal(
+							"NK1411",
+							span,
+							f"`{key}` is not a `@stream` entry, and `item_cap:` bounds the items of a stream.",
+							["A parse of the whole input holds the whole input; only a `@stream` entry reads it in pieces, and `item_cap:` bounds how much of one item it waits for (ADR-grammar-typed-read-v2 D15)."],
+							"Leave `item_cap:` out here, or call a `@stream` entry.",
+						))
+					}
+					match check_core_folded_count(state, world, c.value) {
+						null => {},
+						cap => {
+							if cap < 1 {
+								let written = written_expression(world.words, c.value)
+								state.findings.push(check_refusal(
+									"NK1400",
+									span,
+									f"`item_cap: {written}` caps every item of the stream at {cap} bytes, and an item cap is at least 1.",
+									["An item longer than its cap stops the parse, so below 1 every item with a byte in it would."],
+									f"Give a cap of at least 1, `{key}(input; item_cap: 512 * 1048576)`, or leave the option out for the default of 16 MiB.",
+								))
+							}
+						},
+					}
+				}
 				if !found {
 					state.findings.push(check_refusal(
 						"NK1109",
