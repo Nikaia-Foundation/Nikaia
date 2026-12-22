@@ -688,7 +688,7 @@ impl EmitState {
 			if host.overlaps_user_code() {
 				crossing = " + std::marker::Send + std::marker::Sync"
 			}
-			out.push(f") as std::sync::Arc<dyn Fn({each.join(", ")}) -> _{crossing}>)")
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({each.join(", ")}) -> _{crossing}>)")
 		} else {
 			out.push("))")
 		}
@@ -923,9 +923,9 @@ impl EmitState {
 		if self.facts.ordered_texts.contains(site)
 			|| ((op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(site)) {
 				let symbol = binary_op(op)
-				out.push("AsRef::<str>::as_ref(&(")
+				out.push("::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, lhs, depth, wide, scope)
-				out.push(f")) {symbol} AsRef::<str>::as_ref(&(")
+				out.push(f")) {symbol} ::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, rhs, depth, wide, scope)
 				out.push("))")
 				return

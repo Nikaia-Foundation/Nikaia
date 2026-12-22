@@ -69,8 +69,8 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
                 }
                 if !found { state.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, option), vec![String::from("An entry's options are what its rule declares after its `;`.")], Some(String::from("Name an option the rule declares.")))); }
             }
-            let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { world.words.resolve(c.name) == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
-            let declares_words = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { world.words.resolve(c.name) == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
+            let declares_words = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
             if !handed && !declares_words && nikaia_std::index::or(check_grammar_entry_interns(world, key), || false) {
                 let result = nikaia_std::index::or(signature.result, || Ty::Unknown);
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -522,10 +522,10 @@ pub(crate) fn check_reflect_plain(ty: &Ty) -> Ty {
                 None => None,
             }, || nikaia_std::block::Text::from(name.to_string()).into());
             if plain == "str" { plain = String::from("String"); }
-            Ty::Named { name: plain, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view: false }
+            Ty::Named { name: plain, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view: false }
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(check_reflect_plain(inner))) },
-        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_reflect_plain(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
         Ty::Unknown | Ty::OpenInteger => Ty::Named { name: String::from("i64"), args: vec![], view: false },
         _ => ty.clone(),
     }
@@ -1007,7 +1007,7 @@ impl CheckState {
                 } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let scalar = match self.narrowing.tests.get(nikaia_std::index::as_text(&name)) {
                     None => false,
-                    Some(case) => AsRef::<str>::as_ref(&(case)) != AsRef::<str>::as_ref(&("Text")) && AsRef::<str>::as_ref(&(case)) != AsRef::<str>::as_ref(&("Bytes")),
+                    Some(case) => ::core::convert::AsRef::<str>::as_ref(&(case)) != ::core::convert::AsRef::<str>::as_ref(&("Text")) && ::core::convert::AsRef::<str>::as_ref(&(case)) != ::core::convert::AsRef::<str>::as_ref(&("Bytes")),
                 };
                 if !view || scalar { return Some(narrowed); }
                 Some(view_of_type(&narrowed))
@@ -1029,7 +1029,7 @@ impl CheckState {
         let (parameter, narrowed) = match self.narrowing.kind_reads.get(&(id_of(expr) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         match ty {
             Ty::Named { name, args, .. } => {
-                if !args.is_empty() || AsRef::<str>::as_ref(&(name)) != AsRef::<str>::as_ref(&(parameter)) { return None; }
+                if !args.is_empty() || ::core::convert::AsRef::<str>::as_ref(&(name)) != ::core::convert::AsRef::<str>::as_ref(&(parameter)) { return None; }
                 Some(narrowed.clone())
             },
             _ => None,

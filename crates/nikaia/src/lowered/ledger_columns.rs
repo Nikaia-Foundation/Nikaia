@@ -6,26 +6,26 @@
 use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _};
 
 pub fn touch_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     compiler::touches_infer(ledger, &views, library, resolved, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) });
 }
 
 pub fn keeps_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) -> compiler::KeepsColumn {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     compiler::keeps_infer(ledger, &views, library, resolved, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) })
 }
 
 pub fn locks_free_calls(parsed: &Parsed, body: &compiler::Block) -> collections::BTreeSet<String> { compiler::free_calls(body, &parsed.interner, &mut |name| { parsed.unaliased(name) }, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
 
 pub fn locks_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>) {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     compiler::locks_infer(ledger, &views, library, resolved, stored, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) });
 }
 
 pub fn sync_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::Violation> { compiler::sync_violations(&parsed.view(), own, library, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
 
 pub fn sync_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) -> compiler::ModulesNoted {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let noted = compiler::sync_infer(ledger, &views, library, resolved, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) });
     compiler::ModulesNoted { by_code: noted.by_code, why: noted.why, column: compiler::modules_noted_none().column }
 }
@@ -37,7 +37,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
     let fatal = graph.fatal.copy_owned();
     let places = compiler::throws_places(&ledger, library, &mut stored.copy_owned(), &mut graph);
     let empty = compiler::CheckFacts::empty();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parsed) = __nikaia_item; 
         let facts = if at < checked.len() as i64 { &(&checked[nikaia_std::index::at(at)]).facts } else { &empty };
         let tasks = task_facts(facts);
@@ -203,7 +203,7 @@ pub fn sharing_report(parsed: &Parsed, own: &compiler::Ledger, library: &compile
 }
 
 pub fn tether_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger) {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     compiler::tether_infer(ledger, &views, library);
     keep_infer(ledger, units, library);
 }
@@ -255,7 +255,7 @@ pub(crate) fn keeping_positions(plan: &compiler::BufferPlan) -> collections::BTr
 }
 
 pub fn keep_beside(units: &[&Parsed]) -> compiler::KeepContext {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut all = compiler::KeepContext { borrowing: compiler::emit_tables_package_borrowing(&views), structs: collections::BTreeMap::new(), variants: collections::BTreeSet::new() };
     for unit in units.iter() {
         let unit = *unit;
@@ -321,7 +321,7 @@ pub fn finding_of(found: compiler::Finding) -> compiler::CheckFinding {
 }
 
 pub fn maps_analyse_in(units: &[&Parsed], tables: &compiler::EmitSeedsTables, reached: &collections::BTreeSet<String>) -> Vec<compiler::MpFnMaps> {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let held = compiler::MpHeld { units: &views };
     compiler::mp_analyse(&held, reached, &mut |unit, ty| { compiler::emit_seeds_key(&(&units[nikaia_std::index::at(unit)]).interner, ty, true) }, &mut |name| { tables.arity(name) })
 }
@@ -333,14 +333,14 @@ pub(crate) fn maps_counted(shape: &compiler::MpShape, from: i64, to: i64) -> i64
 }
 
 pub fn maps_analysed(found: &[compiler::MpFnMaps]) -> Vec<(String, bool, i64, i64)> {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| {
         let shape = &each.shape;
         (nikaia_std::block::Text::from(each.key.to_string()), shape.conflict, maps_counted(shape, shape.start, shape.groups.len() as i64), maps_counted(shape, shape.start, shape.start + shape.of_params))
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 pub fn maps_read_seeds(units: &[&Parsed], described: &[String]) -> (compiler::EmitSeedsTables, collections::BTreeMap<String, compiler::MpShape>) {
-    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut tables = compiler::emit_seeds_read(&mut |read| { maps_analysed(&maps_analyse_in(units, read, &read.reached)) }, &views, described);
     let found = maps_analyse_in(units, &tables, &tables.reached);
     let analysed = maps_analysed(&found);
@@ -364,10 +364,10 @@ pub fn maps_infer(ledger: &mut compiler::Ledger, units: &[&Parsed]) {
 
 pub fn maps_keyed_functions(units: &[&Parsed], ledger: &compiler::Ledger, package: &str) -> Vec<String> {
     let found = maps_analyse(units);
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { nikaia_std::block::Text::from(each.key.to_string()) }); 
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { nikaia_std::block::Text::from(each.key.to_string()) }); 
 if !__nikaia_apply(&__nikaia_item, move |key| {
         let contract = match ledger.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", package, key)))) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        contract.maps.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.maps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |line| { line.ends_with(": keyed") }) { __nikaia_found = true; break; } } __nikaia_found } } })
+        contract.maps.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.maps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |line| { line.ends_with(": keyed") }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 

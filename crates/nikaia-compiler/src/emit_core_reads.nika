@@ -1912,9 +1912,9 @@ impl EmitState {
 					all.push("task::TimedOut")
 				}
 				let outer = self.channel_of(world, all, true, "'_", "'static", false)
-				out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as From<nikaia_std::task::AllFailed>>::from({failed})),\n")
+				out.push(f"{inner}Err(__nikaia_all) => Err(<{outer} as ::core::convert::From<nikaia_std::task::AllFailed>>::from({failed})),\n")
 			} else {
-				out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
+				out.push(f"{inner}Err(__nikaia_all) => {{ let __nikaia_never: ::core::result::Result<std::convert::Infallible, nikaia_std::task::AllFailed> = Err({failed}); match __nikaia_never? {{}} }}\n")
 			}
 		}
 		out.push(f"{pad}}}")

@@ -14,7 +14,7 @@ pub fn crosses(fields: &[String]) -> Crosses {
     for field in fields.iter() {
         for marker in NOT_SENDABLE.iter() {
             let marker = *marker;
-            if field.contains(AsRef::<str>::as_ref(marker)) { return Crosses::MayNot; }
+            if field.contains(::core::convert::AsRef::<str>::as_ref(marker)) { return Crosses::MayNot; }
         }
     }
     for field in fields.iter() { if !plainly_sendable(field) { return Crosses::Undecided; } }
@@ -46,7 +46,7 @@ pub(crate) fn is_plain(name: &str) -> bool {
 
 pub(crate) fn generic_of(written: &str, name: &str) -> Option<String> {
     let text = written.trim();
-    if !text.starts_with(AsRef::<str>::as_ref(name)) { return None; }
+    if !text.starts_with(::core::convert::AsRef::<str>::as_ref(name)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(text.chars());
     let n: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let after = slice(&c, n.len() as i64, c.len() as i64);
@@ -122,7 +122,7 @@ pub(crate) fn the_crates_own(call: &str, calls: &collections::BTreeMap<String, V
     let ending = format!("::{}", call);
     let mut found: Option<String> = None;
     for (path, _) in calls.iter() {
-        if path.ends_with(AsRef::<str>::as_ref(&ending)) {
+        if path.ends_with(::core::convert::AsRef::<str>::as_ref(&ending)) {
             if found.is_some() { return None; }
             found = Some(nikaia_std::block::Text::from(path.to_string()));
         }

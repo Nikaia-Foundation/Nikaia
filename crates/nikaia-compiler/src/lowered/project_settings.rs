@@ -93,7 +93,7 @@ pub fn proven_checks(words: &str) -> Result<(BoundsChecks, OverflowChecks), nika
     let mut overflow = OverflowChecks::Removed;
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
         let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`checks` word `{}` needs `remove` or `keep`: write `proven-bounds-checks:keep` or `proven-overflow-checks:keep` to keep a check the compiler proved; `remove` is the default", word)), &"proven_checks")) };
-        match AsRef::<str>::as_ref(&name) {
+        match ::core::convert::AsRef::<str>::as_ref(&name) {
             "proven-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`proven-bounds-checks` is `remove` or `keep`, not `{}`{}", level, project_settings_level_renamed(level))), &"proven_checks")) }; },
             "proven-overflow-checks" => { overflow = match OverflowChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`proven-overflow-checks` is `remove` or `keep`, not `{}`{}", level, project_settings_level_renamed(level))), &"proven_checks")) }; },
             "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"proven_checks")); },
@@ -106,8 +106,8 @@ pub fn proven_checks(words: &str) -> Result<(BoundsChecks, OverflowChecks), nika
 pub fn optimizations(words: &str) -> Result<(), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
         let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=skip-free-at-exit:on`", word)), &"optimizations")) };
-        match AsRef::<str>::as_ref(&name) {
-            "skip-free-at-exit" => { if !matches!(AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
+        match ::core::convert::AsRef::<str>::as_ref(&name) {
+            "skip-free-at-exit" => { if !matches!(::core::convert::AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
             "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"optimizations")); },
             "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{}`", word)), &"optimizations")); },
             _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization called `{}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)", name)), &"optimizations")); },
@@ -167,7 +167,7 @@ pub fn cpu_config(words: &ProjectWords, target: &Target) -> Vec<String> {
         None => { },
     }
     if flags.is_empty() { return vec![]; }
-    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match flags.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |flag| { format!("\"{}\"", nikaia_std::block::Text::from(flag.replace("\"", "\\\""))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flags.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |flag| { format!("\"{}\"", nikaia_std::block::Text::from(flag.replace("\"", "\\\""))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     vec![format!("target.\"{}\".rustflags=[{}]", target.triple(), nikaia_std::block::Text::from(quoted.join(", ")))]
 }
 
@@ -290,7 +290,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link: String::from("static"), allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
 }
 
-pub fn project_settings_resolve(manifest: &mut impl FnMut(&str, &str) -> String, package: Option<&str>, target: Option<&str>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
+pub fn project_settings_resolve(manifest: &mut impl ::core::ops::FnMut(&str, &str) -> String, package: Option<&str>, target: Option<&str>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
     let target = nikaia_std::index::or(match target {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
@@ -404,7 +404,7 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
         match named.split_once('=') {
             Some((before, source)) => {
                 key = nikaia_std::block::Text::from(before.to_string());
-                if !key.starts_with("untrusted-paths-") || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_sources().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(source)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                if !key.starts_with("untrusted-paths-") || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_sources().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(source)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                     let sources = nikaia_std::block::Text::from(raw_sinks_allow_sources().join(", "));
                     return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no source of a path key. A path key takes one of: {}, after `=`.", flag, sources)), &"project_settings_allowed"));
                 }
@@ -416,7 +416,7 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
             allowed.push(nikaia_std::block::Text::from(flag.to_string()));
             continue;
         }
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_keys().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_keys().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let expected = nikaia_std::block::Text::from(raw_sinks_allow_keys().join(", "));
             return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no raw sink. The keys are: {}, each alone or after a package's name and `:`.", flag, expected)), &"project_settings_allowed"));
         }
@@ -426,8 +426,8 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
 }
 
 pub fn project_settings_chosen_cpu(level: String, levels: &[String], target_name: &str) -> Result<Option<String>, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(level)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-        let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |known| { format!("`{}`", known) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(level)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |known| { format!("`{}`", known) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
         return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--cpu={}` is not a CPU level of `{}`. Its levels are: {}.", level, target_name, named)), &"project_settings_chosen_cpu"));
     }
     Ok(if levels.is_empty() || level != *unsafe { nikaia_std::proven::read(&levels, (0) as usize) } { Some(level) } else { None })
