@@ -683,7 +683,7 @@ pub fn grammar_types_whole(items: Vec<Spanned<Item>>, spans: &collections::BTree
 
 pub(crate) fn grammar_types_placed(refusal: &mut GrammarTypesRefusal, call_ids: &[u32], spans: &collections::BTreeMap<u32, Span>) {
     if refusal.call < 0 { return; }
-    let id = match call_ids.get(nikaia_std::count::of(refusal.call)).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+    let id = match call_ids.get(nikaia_std::count::of(refusal.call)).copied() { Some(__nikaia_value) => __nikaia_value, None => return };
     refusal.span = match parsed_span_of(spans, id) { Some(__nikaia_value) => __nikaia_value, None => return };
 }
 
