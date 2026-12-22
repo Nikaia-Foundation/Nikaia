@@ -87,8 +87,9 @@ fn gate_cargo_failed(args: Vec[String], limit: String) -> String throws {
 }
 
 fn gate_cap(line: String) -> String throws {
-    if line.bytes.len() <= 160 { return line }
-    return line.bytes[0..<157].text() + "..."
+    if line.scalars.count() <= 160 { return line }
+    let head: String = line.scalars.take(157).collect()
+    return head + "..."
 }
 
 // The first line of a failed command's output that names the failure, else

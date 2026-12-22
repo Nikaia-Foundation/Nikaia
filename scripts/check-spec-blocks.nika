@@ -33,8 +33,8 @@ fn spec_blocks(text: String) -> Vec[String] throws {
 }
 
 fn spec_head(s: String) -> String throws {
-    if s.bytes.len() <= 200 { return s }
-    return s.bytes[0..<200].text().clone()
+    if s.scalars.count() <= 200 { return s }
+    return s.scalars.take(200).collect()
 }
 
 fn main() throws {
