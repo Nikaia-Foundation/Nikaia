@@ -841,6 +841,129 @@ pub fn bounds_tools(
     Ok(in_parallel(&order, None, report_one).into_iter().collect())
 }
 
+/// **`nikaia lower-std --terminates`** (ADR-termination-v1,
+/// #1577): the report over each toolchain package and each `std` module,
+/// every one a package of its own, as `lower-std` lowers them; each under a
+/// line `== <path>`. Nothing is written.
+pub fn recursion_toolchain(sysroot: &Sysroot) -> Result<String> {
+    let mut out = String::new();
+    for module in sysroot.std_modules()? {
+        let library = crate::contracts::std_library();
+        out.push_str(&recursion_package(
+            &module,
+            std::slice::from_ref(&module),
+            &ToolsManifest {
+                within_std: true,
+                ..Default::default()
+            },
+            library,
+            &crate::contracts::Ledger::blank(),
+            &[],
+        )?);
+    }
+    for package in sysroot.toolchain_packages() {
+        if !package.is_dir() {
+            continue;
+        }
+        let manifest = ToolsManifest::of(&package)?;
+        let (described, mut library, _) = tools_library(&manifest)?;
+        let theirs = dependency_ledgers(&package)?.1;
+        if manifest.described_is_own_rust() {
+            for name in described.functions.keys() {
+                if let Some(contract) = library.functions.get_mut(name) {
+                    contract.public = true;
+                }
+            }
+        }
+        out.push_str(&recursion_package(
+            &package,
+            &tools_sources(&package)?,
+            &manifest,
+            library,
+            &described,
+            &theirs,
+        )?);
+    }
+    Ok(out)
+}
+
+/// The reports of [`recursion_toolchain`] over one package, its files checked
+/// as `lower-std` checks them (`lower_package`).
+#[allow(clippy::too_many_arguments)]
+fn recursion_package(
+    named: &Path,
+    paths: &[PathBuf],
+    manifest: &ToolsManifest,
+    mut library: crate::contracts::Ledger,
+    described: &crate::contracts::Ledger,
+    theirs: &[(String, crate::contracts::Ledger)],
+) -> Result<String> {
+    let (sizes, texts, parsed, _) = read_tools_package(paths)?;
+    for (name, ledger) in theirs {
+        library.absorb(Some(name), ledger.clone());
+    }
+    let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
+    let (mut own, _) = crate::contracts::Ledger::infer_package_checked(&units, &library);
+    for (name, ledger) in theirs {
+        own.absorb(Some(name), ledger.clone());
+    }
+    let mut packages: BTreeSet<String> = theirs.iter().map(|(name, _)| name.clone()).collect();
+    if manifest.described_is_own_rust() {
+        packages.extend(
+            described
+                .functions
+                .keys()
+                .chain(described.types.keys())
+                .filter_map(|name| name.split_once("::").map(|(head, _)| head.to_text())),
+        );
+    }
+    let facts = crate::check::PackageFacts::of(&units, &own, &library);
+    let mut order: Vec<usize> = (0..paths.len()).collect();
+    order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
+    let checked = in_parallel(&order, None, |at| {
+        let beside: Vec<&crate::parser::Parsed> = parsed
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .map(|(_, other)| other)
+            .collect();
+        check_tools_file(
+            &parsed[at],
+            &beside,
+            &own,
+            &library,
+            &packages,
+            manifest.within_std,
+            facts.as_ref(),
+        )
+    });
+    let mut out = format!("== {}\n", named.display());
+    for (at, found) in checked.iter().enumerate() {
+        if found
+            .findings
+            .iter()
+            .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
+        {
+            out.push_str(&format!("refused: {}\n", paths[at].display()));
+        }
+    }
+    let reports = crate::recursion_report::reports(
+        &units,
+        &texts.iter().map(|text| text.as_str()).collect::<Vec<_>>(),
+        &paths
+            .iter()
+            .map(|path| path.display().to_text())
+            .collect::<Vec<_>>(),
+        &checked,
+        &own,
+        &library,
+    );
+    for text in &reports {
+        out.push_str(text);
+    }
+    Ok(out)
+}
+
 /// The same with the per-file cache of [`LoweredBefore`]: `reused` counts the
 /// files taken from it. A file's key is its own text and what of the package
 /// its text names (#1909, `sysroot_named_key`): the others' declarations,

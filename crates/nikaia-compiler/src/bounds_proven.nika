@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "12.1"
+pub comptime WALK_VERSION: ref String = "12.2"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -106,6 +106,11 @@ pub struct BoundsAllProven {
 	/// **Each loop's invariant for Kani** (ADR-proof-kani-v1 D2, #3869), by
 	/// the loop's node, where `--kani` asked (`BoundsProven::kani_loops`).
 	pub kani_loops: collections::BTreeMap[i64, String],
+	/// **What the calls of a recursion make of its measures, and the measure
+	/// each `while` ends by** (ADR-termination-v1 D2): `BoundsProven::measures`
+	/// and `ended`, where `--terminates` or `--stack` asked; empty else.
+	pub measures: collections::BTreeMap[String, i64],
+	pub ended: collections::BTreeMap[i64, String],
 }
 
 /// **Every index and every operation the walks prove**, whatever a build
@@ -133,6 +138,7 @@ pub fn bounds_proven(
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
 	kani: bool,
+	measures: ref MeasuresAsked,
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
@@ -165,6 +171,7 @@ pub fn bounds_proven(
 		nonnegative,
 		through_loops,
 		kani,
+		measures,
 		trace,
 		rules_asked,
 		opened,
@@ -194,6 +201,7 @@ pub fn bounds_proven(
 			nonnegative,
 			through_loops,
 			kani,
+			measures,
 			trace,
 			rules_asked,
 			opened,
@@ -239,6 +247,7 @@ fn bp_proven_run(
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
 	kani: bool,
+	measures: ref MeasuresAsked,
 	trace: ref Vec[i64],
 	rules_asked: bool,
 	opened: bool,
@@ -266,6 +275,8 @@ fn bp_proven_run(
 		rules: [],
 		opened: collections::BTreeMap(),
 		kani_loops: collections::BTreeMap(),
+		measures: collections::BTreeMap(),
+		ended: collections::BTreeMap(),
 	}
 	// **Opened, nothing to walk in a program or a library without a
 	// `pub` field of a `pub` type** (#4009), known before the frames.
@@ -284,6 +295,7 @@ fn bp_proven_run(
 		nonnegative,
 		through_loops,
 		kani,
+		measures,
 		trace,
 		opened,
 		read,
@@ -489,6 +501,11 @@ fn bp_proven_run(
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
 		out.rules = rules_report(context, program, words, ask)
+	}
+	// **The measures** (ADR-termination-v1 D2), once every derived
+	// precondition is settled, in walks of their own.
+	if measures.on {
+		bp_measures(out, bodies, owners, context, program, words, ask)
 	}
 	// **A grammar's actions, walked like a function's body** (ADR-prover-stated-facts-v1 D1),
 	// from what each binding matched.
@@ -858,6 +875,7 @@ pub fn bounds_found(
 ) -> BoundsFound {
 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
 	let lines: Vec[i64] = []
+	let unasked = MeasuresAsked::none()
 	let mut context = bp_context(
 		program,
 		words,
@@ -869,6 +887,7 @@ pub fn bounds_found(
 		none,
 		true,
 		false,
+		unasked,
 		lines,
 		false,
 		read,
@@ -972,6 +991,7 @@ fn bp_context(
 	nonnegative: ref collections::BTreeSet[i64],
 	through_loops: bool,
 	kani: bool,
+	measures: ref MeasuresAsked,
 	trace: ref Vec[i64],
 	opened: bool,
 	read: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -1035,6 +1055,8 @@ fn bp_context(
 		array_lengths: facts.array_lengths.clone(),
 		through_loops: through_loops,
 		kani: kani,
+		measures: measures.clone(),
+		measuring: "",
 		trace: trace.clone(),
 		decided: bp_decided(program, words, facts.comptime_values),
 		computed: bp_computed(program, words, facts.comptime_values),
@@ -1380,6 +1402,71 @@ fn bp_walk_adopted(
 	searched.asks = asks + searched.asks
 	keep(function, at, searched.questions, BP_TRACE_WRITE)
 	return searched
+}
+
+/// **Each body asked for its measures** (ADR-termination-v1 D2,
+/// `measures_walk.nika`): one of a recursion, or with a `while` where the
+/// loops are asked. Nothing the walk proves of its checks is kept.
+fn bp_measures(
+	mut out: BoundsAllProven,
+	bodies: ref Vec[ref Spanned[Item]],
+	owners: ref Vec[String],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	let mut inner = context.clone()
+	for k in 0..<bodies.len() {
+		match bodies[k].node {
+			Item::Fn { args, config, body, .. } => {
+				let at = bodies[k].span.start as i64
+				let function = context.measures.functions.get(at)?.clone() ?? ""
+				if function.is_empty() && !(context.measures.loops && bp_has_while(body)) {
+					continue
+				}
+				inner.owner = owners[k].clone()
+				inner.measuring = function
+				let walked = bounds_aggressive(
+					walked_params(args, config),
+					body,
+					bp_names(nonnegative_locals(body), words),
+					inner,
+					program,
+					words,
+					ask,
+				)
+				for (key, level) in walked.measures {
+					out.measures.insert(key.clone(), level)
+				}
+				for (at, shown) in walked.ended {
+					out.ended.insert(at, shown.clone())
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// Whether `block` holds a `while`, at any depth.
+fn bp_has_while(block: ref Block) -> bool {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::While { .. } => return true,
+			Stmt::For { body, .. } => {
+				if bp_has_while(body) {
+					return true
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if bp_has_while(inner) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 /// The variable that names the file the walks' work is appended to (#2897).

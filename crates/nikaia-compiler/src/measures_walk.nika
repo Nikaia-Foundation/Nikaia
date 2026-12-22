@@ -1,0 +1,686 @@
+// crates/nikaia-compiler/src/measures_walk.nika
+//
+// **Why a loop or a recursion ends** (ADR-termination-v1 D1, D2, #1577): the
+// measure search, a strategy beside the loop prover's (ADR-prover-loops-v1
+// D5). A measure is a whole-number term over the names a loop or a recursion
+// changes. For a `while` its candidates come from the condition, from a guard
+// or an `assert` at the top of the body and from a length the body walks; for
+// a recursive call from the parameters. The bounds walk checks each one by
+// the two queries of D2, each with its certificate: it is not below zero
+// where a turn or a call begins, and every end of a turn, every `continue`
+// and every recursive call makes it smaller. Asked only by `--terminates` and
+// `--stack`, in a walk of its own whose proofs nothing else reads.
+
+use std::collections
+use logic
+
+/// **What a measure walk is asked** (`recursion.nika` writes it): of each
+/// call of a recursion, by its node, the function it reaches; of each
+/// function of a recursion its measures; of each body its function, by the
+/// byte the function starts at.
+pub struct MeasuresAsked {
+	pub on: bool,
+	/// Whether the loops are asked too (`--terminates`).
+	pub loops: bool,
+	pub calls: collections::BTreeMap[i64, String],
+	pub forms: collections::BTreeMap[String, Vec[MeasureForm]],
+	/// How many parameters each function takes, a method's `self` one.
+	pub counts: collections::BTreeMap[String, i64],
+	pub functions: collections::BTreeMap[i64, String],
+}
+
+impl MeasuresAsked {
+	/// Nothing asked: what every build hands the walk.
+	pub fn none() -> MeasuresAsked {
+		return MeasuresAsked {
+			on: false,
+			loops: false,
+			calls: collections::BTreeMap(),
+			forms: collections::BTreeMap(),
+			counts: collections::BTreeMap(),
+			functions: collections::BTreeMap(),
+		}
+	}
+}
+
+/// **A measure of a call**, over the parameters by their place: `value` the
+/// whole number `a`, `length` `a.len()`, `gap` `b - a`, `rest` `b.len() - a`,
+/// `inside` the size of the value `a` (no question of the walk: the shape of
+/// the calls answers it). `shown` is how a report writes it.
+pub struct MeasureForm {
+	pub kind: String,
+	pub a: i64,
+	pub b: i64,
+	pub first: String,
+	pub second: String,
+	pub shown: String,
+}
+
+/// What a call makes of a measure: not shown, no larger, smaller, at most
+/// half as large.
+pub comptime MEASURE_OPEN: i64 = 0
+pub comptime MEASURE_KEPT: i64 = 1
+pub comptime MEASURE_SMALLER: i64 = 2
+pub comptime MEASURE_HALVED: i64 = 3
+
+/// How many candidates one loop is asked at most.
+comptime MEASURES_MOST: i64 = 10
+
+/// How often one loop is asked at most, where the walk comes by it again.
+comptime MEASURES_TRIES: i64 = 3
+
+/// The key an answer about the call at `node` stands under: the caller's
+/// measure `mine` and the callee's `theirs`, by their places.
+pub fn measures_key(node: i64, mine: i64, theirs: i64) -> String {
+	return f"{node}|{mine}|{theirs}"
+}
+
+/// The measure `form` at the function's entry: over parameters the body
+/// never changes nor binds again (`recursion_forms` offers no other).
+fn measures_at_entry(mut walk: BoundsWalk, form: ref MeasureForm) -> i64? {
+	if form.kind == "value" {
+		return walk.arena.var(form.first)
+	}
+	if form.kind == "length" {
+		return bounding_length_named(walk, form.first, true)
+	}
+	if form.kind == "gap" {
+		let low = walk.arena.var(form.first)
+		let high = walk.arena.var(form.second)
+		return walk.arena.sub(high, low)
+	}
+	if form.kind == "rest" {
+		let low = walk.arena.var(form.first)
+		let high = bounding_length_named(walk, form.second, true)
+		return walk.arena.sub(high, low)
+	}
+	return null
+}
+
+/// The whole number handed for parameter `k`, `shift` the parameters the
+/// receiver stands for.
+fn measures_handed(
+	mut walk: BoundsWalk,
+	k: i64,
+	shift: i64,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let at = k - shift
+	if at < 0 || at >= args.len() {
+		return null
+	}
+	return bounding_lin(walk, args[at], facts, context, program, words)
+}
+
+/// The length of the list or text handed for parameter `k`: a named one's,
+/// or a cut's with both its ends written, `xs[a..<b]`.
+fn measures_handed_length(
+	mut walk: BoundsWalk,
+	k: i64,
+	shift: i64,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let at = k - shift
+	if at < 0 || at >= args.len() {
+		return null
+	}
+	match args[at] {
+		Expr::Index { index, .. } => match index {
+			Expr::Range { start, end, inclusive, .. } => {
+				let low = bounding_lin(walk, start, facts, context, program, words) ?? return null
+				let high = bounding_lin(walk, end, facts, context, program, words) ?? return null
+				let span = walk.arena.sub(high, low)
+				if inclusive {
+					let one = walk.arena.int(1)
+					return walk.arena.add(span, one)
+				}
+				return span
+			},
+			else => return null,
+		},
+		else => {},
+	}
+	let path = path_of(args[at], words) ?? return null
+	if walk.pinned.contains(path_root(path)) {
+		return null
+	}
+	return bounding_length_named(walk, path, true)
+}
+
+/// The callee's measure `form` of what the call hands it.
+fn measures_at_call(
+	mut walk: BoundsWalk,
+	form: ref MeasureForm,
+	shift: i64,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	if form.kind == "value" {
+		return measures_handed(walk, form.a, shift, args, facts, context, program, words)
+	}
+	if form.kind == "length" {
+		return measures_handed_length(walk, form.a, shift, args, facts, context, program, words)
+	}
+	if form.kind != "gap" && form.kind != "rest" {
+		return null
+	}
+	let low = measures_handed(walk, form.a, shift, args, facts, context, program, words)
+		?? return null
+	if form.kind == "gap" {
+		let high = measures_handed(walk, form.b, shift, args, facts, context, program, words)
+			?? return null
+		return walk.arena.sub(high, low)
+	}
+	let high = measures_handed_length(walk, form.b, shift, args, facts, context, program, words)
+		?? return null
+	return walk.arena.sub(high, low)
+}
+
+/// **A recursive call, asked what it makes of each measure** (D2): with what
+/// holds where it stands, the callee's measure of its arguments against the
+/// caller's own. A call the walk comes by twice keeps the weaker answer.
+fn measures_call(
+	mut walk: BoundsWalk,
+	expr: ref Expr,
+	shift: i64,
+	args: ref Vec[Expr],
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if !context.measures.on || walk.collecting || walk.checking {
+		return
+	}
+	let node = node_key(expr)
+	let callee = context.measures.calls.get(node) ?? return
+	let mine = context.measures.forms.get(context.measuring) ?? return
+	let theirs = context.measures.forms.get(callee) ?? return
+	if args.len() + shift != (context.measures.counts.get(callee) ?? -1) {
+		return
+	}
+	for j in 0..<theirs.len() {
+		let handed = measures_at_call(walk, theirs[j], shift, args, facts, context, program, words)
+			?? continue
+		for i in 0..<mine.len() {
+			let own = measures_at_entry(walk, mine[i]) ?? continue
+			let level = measures_compare(walk, own, handed, facts, ask)
+			let key = measures_key(node, i, j)
+			let was = walk.proven.measures.get(key) ?? level
+			walk.proven.measures.insert(key, was.min(level))
+		}
+	}
+}
+
+/// How `handed` stands to `own`, by the strongest answer proved.
+fn measures_compare(
+	mut walk: BoundsWalk,
+	own: i64,
+	handed: i64,
+	facts: ref BoundsFacts,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) -> i64 {
+	let kept = walk.arena.le(handed, own)
+	if !bounding_proves(walk, facts, kept, ask) {
+		return MEASURE_OPEN
+	}
+	let zero = walk.arena.int(0)
+	let floor = walk.arena.le(zero, own)
+	let less = walk.arena.lt(handed, own)
+	if !bounding_proves(walk, facts, less, ask) || !bounding_proves(walk, facts, floor, ask) {
+		return MEASURE_KEPT
+	}
+	let two = walk.arena.int(2)
+	let twice = walk.arena.mul(two, handed)
+	let halved = walk.arena.le(twice, own)
+	if bounding_proves(walk, facts, halved, ask) {
+		return MEASURE_HALVED
+	}
+	return MEASURE_SMALLER
+}
+
+/// What a comparison that holds at a turn's head offers as a measure: the
+/// larger side less the smaller.
+fn measures_of_comparison(
+	mut walk: BoundsWalk,
+	cond: ref Expr,
+	holds: bool,
+	origin: String,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[(i64, String)],
+) {
+	match cond {
+		Expr::Unary { op, expr, .. } => {
+			if op == UnaryOp::Not {
+				measures_of_comparison(
+					walk,
+					expr,
+					!holds,
+					origin,
+					facts,
+					context,
+					program,
+					words,
+					out,
+				)
+			}
+		},
+		// `xs.is_empty()`: the length.
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !holds && args.is_empty() && words.resolve(method) == "is_empty" {
+				let path = path_of(receiver, words) ?? return
+				if !walk.pinned.contains(path_root(path)) {
+					out.push((bounding_length_named(walk, path, true), origin))
+				}
+			}
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if (op == BinaryOp::And && holds) || (op == BinaryOp::Or && !holds) {
+				measures_of_comparison(
+					walk,
+					lhs,
+					holds,
+					origin.clone(),
+					facts,
+					context,
+					program,
+					words,
+					out,
+				)
+				measures_of_comparison(
+					walk,
+					rhs,
+					holds,
+					origin,
+					facts,
+					context,
+					program,
+					words,
+					out,
+				)
+				return
+			}
+			let up = op == BinaryOp::Lt || op == BinaryOp::Le
+			let down = op == BinaryOp::Gt || op == BinaryOp::Ge
+			let apart = (op == BinaryOp::Ne && holds) || (op == BinaryOp::Eq && !holds)
+			if !up && !down && !apart {
+				return
+			}
+			let a = bounding_lin(walk, lhs, facts, context, program, words) ?? return
+			let b = bounding_lin(walk, rhs, facts, context, program, words) ?? return
+			if apart || up == holds {
+				out.push((walk.arena.sub(b, a), origin.clone()))
+			}
+			if apart || down == holds {
+				out.push((walk.arena.sub(a, b), origin))
+			}
+		},
+		else => {},
+	}
+}
+
+/// **The candidates a body's first statements give** (D2): an `assert` there
+/// holds at each turn past it, and `if c { break }` leaves the turn with
+/// `!c`. Any other `if` offers its condition's both ways, for a turn that
+/// moves one name or another.
+fn measures_of_body(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[(i64, String)],
+) {
+	for stmt in body.stmts {
+		let expr = match stmt.node {
+			Stmt::Expr(expr) => expr,
+			else => continue,
+		}
+		match expr {
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				let mut leaves = false
+				if else_branch == null && then_branch.stmts.len() == 1 {
+					leaves = match then_branch.stmts[0].node {
+						Stmt::Break => true,
+						Stmt::Return(_) => true,
+						else => false,
+					}
+				}
+				let origin = if leaves { "a guard" } else { "a branch" }
+				if !leaves {
+					measures_of_comparison(
+						walk,
+						cond,
+						true,
+						"a branch",
+						facts,
+						context,
+						program,
+						words,
+						out,
+					)
+				}
+				measures_of_comparison(
+					walk,
+					cond,
+					false,
+					origin,
+					facts,
+					context,
+					program,
+					words,
+					out,
+				)
+			},
+			Expr::Call { func, args, .. } => {
+				if (bounding_variable(func, words) ?? "") != "assert" || args.is_empty() {
+					continue
+				}
+				measures_of_comparison(
+					walk,
+					args[0],
+					true,
+					"an assert",
+					facts,
+					context,
+					program,
+					words,
+					out,
+				)
+			},
+			else => continue,
+		}
+	}
+}
+
+/// **The lengths the body walks** (D2): of each `xs[i]` with `i` a name the
+/// loop changes, `xs.len() - i`.
+fn measures_of_reads(
+	mut walk: BoundsWalk,
+	body: ref Block,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[(i64, String)],
+) {
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Index { base, index, .. } => {
+				let list = path_of(base, words) ?? continue
+				let at = path_of(index, words) ?? continue
+				if !facts.ints.contains(at)
+					|| !bounding_changes_name(changed, at)
+					|| walk.pinned.contains(path_root(list)) {
+					continue
+				}
+				let length = bounding_length_named(walk, list, true)
+				let here = walk.arena.var(at)
+				out.push((walk.arena.sub(length, here), "a walked length"))
+			},
+			else => {},
+		}
+	}
+}
+
+/// **The candidates of one loop**, each once, the condition's first; past
+/// them the sum of each pair of the condition's, for a turn that moves one
+/// of two names (a merge).
+fn measures_of_loop(
+	mut walk: BoundsWalk,
+	cond: ref Expr,
+	body: ref Block,
+	changed: ref BoundsChanged,
+	facts: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[(i64, String)] {
+	let mut found: Vec[(i64, String)] = []
+	measures_of_comparison(
+		walk,
+		cond,
+		true,
+		"the condition",
+		facts,
+		context,
+		program,
+		words,
+		found,
+	)
+	let tests = found.len()
+	measures_of_body(walk, body, facts, context, program, words, found)
+	measures_of_reads(walk, body, changed, facts, words, found)
+	for i in 0..<tests {
+		for j in i + 1..<tests {
+			let both = walk.arena.add(found[i].0, found[j].0)
+			found.push((both, "the condition"))
+		}
+	}
+	let mut out: Vec[(i64, String)] = []
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+	for (term, origin) in found {
+		if out.len() < MEASURES_MOST && !seen.contains(term) {
+			seen.insert(term)
+			out.push((term, origin.clone()))
+		}
+	}
+	return out
+}
+
+/// **A `while`, asked for its measure** (D2): the loop is walked with each
+/// candidate's value at the head of the turn held under a name of its own,
+/// and with the invariant the portfolio finds for what the candidates read;
+/// a candidate every end of a turn and every `continue` leaves smaller, from
+/// a value not below zero, shows the loop ends. The walk's own state is put
+/// back: nothing it proves here is read elsewhere.
+fn measures_loop(
+	mut walk: BoundsWalk,
+	stmt: ref Stmt,
+	entry: ref BoundsFacts,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
+) {
+	if !context.measures.loops || walk.collecting || walk.checking {
+		return
+	}
+	let start = walk.at
+	if walk.proven.ended.contains_key(start) {
+		return
+	}
+	let tries = walk.measured.get(start) ?? 0
+	if tries >= MEASURES_TRIES {
+		return
+	}
+	walk.measured.insert(start, tries + 1)
+	match stmt {
+		Stmt::While { cond, body } => {
+			match cond {
+				Expr::LitBool(_, _) => return,
+				else => {},
+			}
+			let changed = bounding_loop_changed(stmt, context, words)
+			let mut reached = entry.clone()
+			let candidates = measures_of_loop(
+				walk,
+				cond,
+				body,
+				changed,
+				reached,
+				context,
+				program,
+				words,
+			)
+			if candidates.is_empty() {
+				return
+			}
+			let proven = walk.proven.clone()
+			let written = walk.written.clone()
+			let poisoned = walk.poisoned.clone()
+			let open = walk.open
+			let kept = walk.kept.len()
+			let mut wanted: collections::BTreeSet[String] = collections::BTreeSet()
+			for (term, _) in candidates {
+				walk.arena.variables(term, wanted)
+			}
+			let found = bounding_loop_invariant(
+				walk,
+				stmt,
+				start,
+				reached.clone(),
+				written,
+				poisoned,
+				changed,
+				wanted,
+				null,
+				context,
+				program,
+				words,
+				ask,
+			)
+			let mut held: Vec[i64] = []
+			if found != null {
+				let invariant = found ?? return
+				if invariant.settled {
+					held = invariant.guesses.clone()
+					reached = invariant.entry.clone()
+				}
+			}
+			let mut assumed = held.clone()
+			let mut guesses = held.clone()
+			for k in 0..<candidates.len() {
+				let term = candidates[k].0
+				let ghost = walk.arena.var(f"measure{k}~{start}")
+				assumed.push(walk.arena.equal(ghost, term))
+				let zero = walk.arena.int(0)
+				let less = walk.arena.lt(term, ghost)
+				let floor = walk.arena.le(zero, ghost)
+				guesses.push(less)
+				guesses.push(floor)
+				// A `break` begins no turn.
+				walk.leaving.insert(less)
+				walk.leaving.insert(floor)
+			}
+			// **Two terms compared from the left** (D2's tuple): the first
+			// smaller, or no larger with the second smaller.
+			let pairs = measures_pairs(candidates.len())
+			for (a, b) in pairs {
+				let first = walk.arena.var(f"measure{a}~{start}")
+				let second = walk.arena.var(f"measure{b}~{start}")
+				let less = walk.arena.lt(candidates[a].0, first)
+				let kept_so = walk.arena.le(candidates[a].0, first)
+				let next = walk.arena.lt(candidates[b].0, second)
+				let both = walk.arena.and([kept_so, next])
+				let either = walk.arena.or([less, both])
+				guesses.push(either)
+				walk.leaving.insert(either)
+			}
+			walk.written = written.clone()
+			walk.poisoned = poisoned.clone()
+			// What only a join can lose of them: a name two ways change
+			// apart (`if c { low = m + 1 } else { high = m }`).
+			for k in held.len()..<guesses.len() {
+				walk.smaller.push(guesses[k])
+			}
+			walk.collecting = true
+			walk.turns.push(BoundsTurn {
+				guesses: guesses,
+				failed: collections::BTreeSet(),
+				jumps: collections::BTreeSet(),
+				forward: false,
+			})
+			bounding_loop_walk(walk, stmt, reached, assumed, context, program, words, ask)
+			walk.collecting = false
+			walk.smaller = []
+			let frame = walk.turns.pop()
+			walk.proven = proven
+			walk.written = written
+			walk.poisoned = poisoned
+			walk.open = open
+			walk.kept.truncate(kept)
+			walk.at = start
+			let turned = frame ?? return
+			// A way out the walk did not reach is one nothing checked, and
+			// an invariant that failed here was no invariant.
+			if turned.jumps.len() != turn_jumps(body, words) {
+				return
+			}
+			for k in 0..<held.len() {
+				if turned.failed.contains(k) {
+					return
+				}
+			}
+			for k in 0..<candidates.len() {
+				let at = held.len() + 2 * k
+				if !turned.failed.contains(at) && !turned.failed.contains(at + 1) {
+					let shown = measures_shown(walk.arena.text(candidates[k].0))
+					walk.proven.ended.insert(start, f"{shown}|{candidates[k].1}")
+					return
+				}
+			}
+			for k in 0..<pairs.len() {
+				let (a, b) = pairs[k]
+				let floors = held.len() + 1
+				if !turned.failed.contains(held.len() + 2 * candidates.len() + k)
+					&& !turned.failed.contains(floors + 2 * a)
+					&& !turned.failed.contains(floors + 2 * b) {
+					let first = measures_shown(walk.arena.text(candidates[a].0))
+					let second = measures_shown(walk.arena.text(candidates[b].0))
+					walk.proven.ended.insert(
+						start,
+						f"({first}, {second})|{candidates[a].1} and {candidates[b].1}",
+					)
+					return
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// The pairs of candidates a loop is asked as a tuple: of the first four.
+fn measures_pairs(count: i64) -> Vec[(i64, i64)] {
+	let mut out: Vec[(i64, i64)] = []
+	let most = count.min(4)
+	for a in 0..<most {
+		for b in 0..<most {
+			if a != b {
+				out.push((a, b))
+			}
+		}
+	}
+	return out
+}
+
+/// A measure as a report writes it: the solver's text without the brackets
+/// around the whole.
+fn measures_shown(text: String) -> String {
+	let mut bare: String = text.clone()
+	if text.starts_with("(") && text.ends_with(")") {
+		let inner: String = (text.strip_prefix("(") ?? "").clone()
+		let within: String = (inner.strip_suffix(")") ?? "").clone()
+		if !within.contains("(") {
+			bare = within
+		}
+	}
+	// `k > 0` offers `k - 0`.
+	let short = bare.strip_suffix(" - 0") ?? return bare
+	return short.clone()
+}

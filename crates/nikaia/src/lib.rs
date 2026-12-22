@@ -63,6 +63,7 @@ pub mod parser;
 pub mod project;
 pub mod proofs;
 pub mod prove;
+pub mod recursion_report;
 pub(crate) mod run_fast;
 pub mod specbook;
 pub mod sysroot;
