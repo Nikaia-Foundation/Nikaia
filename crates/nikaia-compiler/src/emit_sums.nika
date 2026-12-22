@@ -21,6 +21,41 @@ fn sum_input_lifetime() -> String {
 	return "'a"
 }
 
+/// **The sums `std` declares in Nikaia** (#4313): each one's name to its
+/// members, as `std`'s file spells one and as a program names it.
+fn std_sums_of(library: ref Ledger) -> collections::BTreeMap[String, Vec[(String, String)]] {
+	let mut out: collections::BTreeMap[String, Vec[(String, String)]] = collections::BTreeMap()
+	for (_, contract) in library.functions {
+		if contract.throws_sum.is_empty() {
+			continue
+		}
+		let mut pairs: Vec[(String, String)] = []
+		for theirs in contract.throws_sum {
+			let ours = ledger_sum_member(contract, theirs) ?? continue
+			pairs.push((theirs.clone(), ours))
+		}
+		out.insert(sum_name(contract.throws_sum), pairs)
+	}
+	return out
+}
+
+/// **`From` a sum `std` declares for the sum `name`**, member for member, so
+/// `?` hands on what a call of `std` failed with (#4313).
+fn std_sum_opened(
+	name: String,
+	decl: String,
+	params: String,
+	theirs: String,
+	pairs: ref Vec[(String, String)],
+) -> String {
+	let from = f"nikaia_std::runtime::{theirs}"
+	let mut arms: String = ""
+	for (member, _) in pairs {
+		arms = f"{arms}            {from}::{sum_variant(member)}(e) => e.into(),\n"
+	}
+	return f"impl{decl} From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n{arms}        }}\n    }}\n}}\n"
+}
+
 impl EmitState {
 	/// The generated sum a function's failures are, if they are a set of two or
 	/// more the emitter can name.
@@ -431,6 +466,9 @@ impl EmitState {
 		if !self.entry {
 			return
 		}
+		let std_sums = if self.sums.is_empty() { collections::BTreeMap() } else {
+			std_sums_of(world.library)
+		}
 		for (members, name) in self.sums {
 			// A file of `std` or the tools package writes only its own
 			// (`emit_sums_written`); `is_std` is set after the state is made.
@@ -569,14 +607,16 @@ impl EmitState {
 			}
 			if io_failed && timed_out {
 				out.push(f"impl{decl} From<nikaia_std::io::ReadFailed> for {name}{params} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {name}{params} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
-				// **And so does a step `std` writes in Nikaia** (#3828): the
-				// step of `io::bytes(within:)` throws `std`'s own sum of the
-				// two, which a sum holding both takes apart, as it takes a
-				// `ReadFailed`. Never on that sum itself.
-				let stepped = "__NikaiaThrows_io_IoError__task_TimedOut"
-				if !(self.is_std && name == stepped) {
-					let from = f"nikaia_std::runtime::{stepped}"
-					out.push(f"impl{decl} From<{from}> for {name}{params} {{\n    fn from(error: {from}) -> {name}{params} {{\n        match error {{\n            {from}::io_IoError(e) => e.into(),\n            {from}::task_TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n")
+			}
+			// **And a sum `std` declares in Nikaia is taken apart too**
+			// (#3828, #4313), by a sum holding its members. Never one this
+			// file writes itself: `narrower` below does those.
+			for (theirs, pairs) in std_sums {
+				if self.is_std && self.sums_written.contains(theirs) {
+					continue
+				}
+				if pairs.iter().all(fn(pair) { members.contains(pair.1) }) {
+					out.push(std_sum_opened(name, decl, params, theirs, pairs))
 				}
 			}
 			// **A step of `io::byte_lines()` fails one of two ways, and one of
@@ -999,4 +1039,28 @@ fn sums_declared_here(world: ref EmitWorld) -> collections::BTreeSet[String] {
 		}
 	}
 	return keys
+}
+
+/// A `std` function in Nikaia whose own error stands without its module in
+/// `std`'s sum (#4313): the program's sum opens it by `std`'s names.
+test "a sum of std is opened by the names std spells" {
+	let library = read("version = 1\n\n[fn.\"process::text\"]\npub = true\nthrows = [\"io::IoError\", \"process::ProcessError\"]\nthrows_sum = [\"ProcessError\", \"io::IoError\"]\n")
+	let sums = std_sums_of(library)
+	let theirs = "__NikaiaThrows_ProcessError__io_IoError"
+	let pairs = sums[theirs]?.clone() ?? []
+	let ours: Vec[String] = pairs.iter().map(fn(pair) { pair.1.clone() }).collect()
+	assert(ours == ["process::ProcessError", "io::IoError"])
+	let opened = std_sum_opened("Ours", "", "", theirs, pairs)
+	assert(opened.contains(f"impl From<nikaia_std::runtime::{theirs}> for Ours"))
+	assert(opened.contains(f"nikaia_std::runtime::{theirs}::ProcessError(e) => e.into()"))
+	assert(opened.contains(f"nikaia_std::runtime::{theirs}::io_IoError(e) => e.into()"))
+}
+
+/// A `throws_sum` that names no member of the set is refused where it is read.
+test "a sum of std names members of its set" {
+	let read_back = read("[fn.\"process::text\"]\nthrows = [\"io::IoError\", \"process::ProcessError\"]\nthrows_sum = [\"Other\", \"io::IoError\"]\n") catch {
+		assert(f"{error}".contains("`throws_sum` names `Other`"))
+		return
+	}
+	assert(read_back.functions.is_empty())
 }
