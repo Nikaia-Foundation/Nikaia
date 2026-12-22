@@ -155,7 +155,7 @@ pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: 
             None => None,
         }, || "".into());
         let key = format!("{}::{}", current, name);
-        let a_param = !current.contains("::") && check_core_call_a_param_of(world, &current, name);
+        let a_param = check_core_call_a_param_of(world, &current, name);
         if fails && world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
             let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return gives.clone() };
             let mut contract = FnContract::empty();
@@ -310,7 +310,7 @@ pub(crate) fn check_core_call_a_param_of(world: &CheckWorld<'_, '_, '_, '_, '_, 
 pub(crate) fn check_core_call_takes_code(callee: Option<&FnContract>) -> bool {
     let contract: &FnContract = match callee { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    for (_, ty) in signature.params.iter() { if check_core_stmt_holds_code(ty) { return true; } }
+    for (param, ty) in signature.params.iter() { if param != "self" && check_core_stmt_holds_code(ty) { return true; } }
     false
 }
 
@@ -325,7 +325,7 @@ pub(crate) fn check_core_call_from_given<H: CheckHost>(state: &CheckState, world
     let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if contract.signature.is_some() {
         let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return given };
-        params.reserve_in(signature.params.iter().size_hint().0, nikaia_std::block::place::Block); for (param, _) in signature.params.iter() { params.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Block); }
+        for (param, _) in signature.params.iter() { if param != "self" { params.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Block); } }
     }
     for error in contract.fails_with.iter() {
         if !throws_given(error) {
@@ -364,7 +364,7 @@ pub(crate) fn check_core_call_from_newly<H: CheckHost>(state: &mut CheckState, w
     let mut params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if contract.signature.is_some() {
         let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        params.reserve_in(signature.params.iter().size_hint().0, nikaia_std::block::place::Block); for (param, _) in signature.params.iter() { params.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Block); }
+        for (param, _) in signature.params.iter() { if param != "self" { params.push_in(nikaia_std::block::Text::from(param.to_string()), nikaia_std::block::place::Block); } }
     }
     for error in contract.fails_with.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -416,6 +416,7 @@ pub(crate) fn check_core_call_feed_params<H: CheckHost>(state: &mut CheckState, 
     let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut i: i64 = -1;
     for (param, ty) in signature.params.iter() {
+        if param == "self" { continue; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if i >= args.len() as i64 || !check_core_stmt_holds_code(ty) { continue; }
         let mut stored = frame.clone();
@@ -1089,14 +1090,14 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
         None => None,
     }, || 0) > 0 { check_core_known_arguments(state, world, host, &key, (callee).as_ref(), func, args, span); }
-    let feeds = declared_here && !key.contains("::") && check_core_call_takes_code((callee).as_ref());
+    let feeds = declared_here && check_core_call_takes_code((callee).as_ref());
     if feeds { state.stored_frames.push(CheckStoredCode::empty()); }
     let slot = check_core_slot_index(world, name);
     if slot >= 0 && slot < args.len() as i64 { check_core_type_argument(state, world, unsafe { nikaia_std::proven::read(&args, (slot) as usize) }, name, span); }
     let mut found: Vec<Ty> = vec![];
     if !have && is_variable && state.run_code.contains(nikaia_std::index::as_text(&name)) { found = check_core_arguments_to_code(state, world, host, args, &expected, name, span); } else { found = check_core_arguments_given(state, world, host, args, &expected, declared_here, (callee).as_ref(), span); }
     let mut seen_key: String = String::from("");
-    if declared_here && !key.contains("::") { seen_key = nikaia_std::block::Text::from(key.to_string()); }
+    if declared_here { seen_key = nikaia_std::block::Text::from(key.to_string()); }
     check_core_call_mut_args(state, world, (callee).as_ref(), &seen_key, args);
     let mut code_key: String = String::from("");
     if declared_here { code_key = nikaia_std::block::Text::from(key.to_string()); }

@@ -329,7 +329,7 @@ fn check_core_call_kept[H: CheckHost](
 		// **A call through a name fails with what the name was given**
 		// (ADR-351 D1, D3): the union the ledger settled for that place.
 		let key = f"{current}::{name}"
-		let a_param = !current.contains("::") && check_core_call_a_param_of(world, current, name)
+		let a_param = check_core_call_a_param_of(world, current, name)
 		if fails && world.own.code_throws.contains_key(key) {
 			let set = world.own.code_throws[key] ?? return gives.clone()
 			let mut contract = FnContract::empty()
@@ -589,8 +589,8 @@ fn check_core_call_a_param_of(
 fn check_core_call_takes_code(callee: ref FnContract?) -> bool {
 	let contract: ref FnContract = callee ?? return false
 	let signature: ref Signature = contract.signature ?? return false
-	for (_, ty) in signature.params {
-		if check_core_stmt_holds_code(ty) {
+	for (param, ty) in signature.params {
+		if param != "self" && check_core_stmt_holds_code(ty) {
 			return true
 		}
 	}
@@ -622,7 +622,10 @@ fn check_core_call_from_given[H: CheckHost](
 	if contract.signature != null {
 		let signature: ref Signature = contract.signature ?? return given
 		for (param, _) in signature.params {
-			params.push(param.clone())
+			// A receiver is no argument of the call.
+			if param != "self" {
+				params.push(param.clone())
+			}
 		}
 	}
 	for error in contract.fails_with {
@@ -685,7 +688,10 @@ fn check_core_call_from_newly[H: CheckHost](
 	if contract.signature != null {
 		let signature: ref Signature = contract.signature ?? return
 		for (param, _) in signature.params {
-			params.push(param.clone())
+			// A receiver is no argument of the call.
+			if param != "self" {
+				params.push(param.clone())
+			}
 		}
 	}
 	for error in contract.fails_with {
@@ -761,6 +767,10 @@ fn check_core_call_feed_params[H: CheckHost](
 	let signature: ref Signature = contract.signature ?? return
 	let mut i = -1
 	for (param, ty) in signature.params {
+		// A receiver is no argument of the call.
+		if param == "self" {
+			continue
+		}
 		i += 1
 		if i >= args.len() as i64 || !check_core_stmt_holds_code(ty) {
 			continue
@@ -1928,7 +1938,7 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A parameter of code is a place, given what every caller hands it**
 	// (ADR-351 D1, D4).
-	let feeds = declared_here && !key.contains("::") && check_core_call_takes_code(callee)
+	let feeds = declared_here && check_core_call_takes_code(callee)
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
@@ -1957,7 +1967,7 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A name of code handed to a `mut` parameter may be changed there**
 	// (ADR-351 D3): what it holds afterwards is not seen here.
 	let mut seen_key: String = ""
-	if declared_here && !key.contains("::") {
+	if declared_here {
 		seen_key = key.clone()
 	}
 	check_core_call_mut_args(state, world, callee, seen_key, args)
