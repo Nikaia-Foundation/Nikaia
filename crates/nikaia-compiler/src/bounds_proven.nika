@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "12.0"
+pub comptime WALK_VERSION: ref String = "13.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -412,8 +412,9 @@ fn bp_proven_run(
 	// D11, #3454): a claim a call site did not prove is removed, and the
 	// callee's body is walked again with what stands, as is a body whose
 	// type's rules read it, or that may read rules held since; until no
-	// claim is removed. Claims only go, so this ends.
+	// claim is removed. After the first settle claims only go: this ends.
 	let mut shrunk: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut first = true
 	while true {
 		bp_rules_again(
 			context,
@@ -431,10 +432,11 @@ fn bp_proven_run(
 			counted,
 		)
 		shrunk = collections::BTreeSet()
-		for (key, position) in derived_settle(context.around) {
+		for (key, position) in derived_settle(context.around, first) {
 			rules_held_drop(context, key)
 			shrunk.insert(position)
 		}
+		first = false
 		if shrunk.is_empty() {
 			break
 		}

@@ -1651,15 +1651,19 @@ pub(crate) fn derived_renote(around: &mut Around, walked: &BoundsProven, fresh: 
     }
 }
 
-pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
-    let mut shrunk: Vec<(i64, i64)> = vec![];
+pub(crate) fn derived_settle(around: &mut Around, first: bool) -> Vec<(i64, i64)> {
+    let mut changed: Vec<(i64, i64)> = vec![];
     for (_, function) in around.derived.functions.iter() {
-        let had = match around.derived.entry.get(&function.key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let had = nikaia_std::index::or(match around.derived.entry.get(&function.key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into());
+        if had.is_empty() && !first { continue; }
         let mut standing: collections::BTreeSet<String> = collections::BTreeSet::new();
         for claim in had.iter() { standing.insert(derived_written(claim)); }
         let mut held: Vec<DerivedClaim> = vec![];
         for k in 0..function.claims.len() as i64 {
-            if !standing.contains(nikaia_std::index::as_text(&(derived_written(unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) })))) { continue; }
+            if !first && !standing.contains(nikaia_std::index::as_text(&(derived_written(unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) })))) { continue; }
             let mut everywhere = (!function.sites.is_empty() || function.across.is_some()) && derived_across_holds(function, k);
             for site in function.sites.iter() {
                 let site = *site;
@@ -1674,12 +1678,14 @@ pub(crate) fn derived_settle(around: &mut Around) -> Vec<(i64, i64)> {
             }
             if everywhere { held.push((*unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) }).clone()); }
         }
-        if (held.len() as i64) < had.len() as i64 {
+        let mut same = (held.len() as i64) == had.len() as i64;
+        for claim in held.iter() { same = same && standing.contains(nikaia_std::index::as_text(&(derived_written(claim)))); }
+        if !same {
             if held.is_empty() { around.derived.entry.remove(&function.key); } else { around.derived.entry.insert(function.key, held); }
-            shrunk.push((function.key, function.position));
+            changed.push((function.key, function.position));
         }
     }
-    shrunk
+    changed
 }
 
 pub(crate) fn derived_across_holds(function: &DerivedFunction, k: i64) -> bool {

@@ -3179,23 +3179,31 @@ fn derived_renote(mut around: Around, walked: ref BoundsProven, fresh: bool) {
 	}
 }
 
-/// **The derived preconditions settled by removal** (ADR-prover-graph-v1
+/// **The derived preconditions settled** (ADR-prover-graph-v1
 /// D4, ADR-prover-found-facts-v1 D11): of each function's entry, the claims
 /// every call site proved in its last walk; a site no walk answered (in a
 /// lambda or a task) proves none. Hands back the `derived_key` and the place
-/// of each function whose entry lost a claim: its body is walked again with
-/// what stands. Entries only shrink, so this settles.
-fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
-	let mut shrunk: Vec[(i64, i64)] = []
+/// of each function whose entry changed: its body is walked again with
+/// what stands.
+///
+/// **The `first` settle may add a claim**: a site's walk may have run before
+/// its type's rules that prove the claim were held, and the walk for those
+/// rules comes only after the callee's entry was taken. Every later settle
+/// only removes, so this settles.
+fn derived_settle(mut around: Around, first: bool) -> Vec[(i64, i64)] {
+	let mut changed: Vec[(i64, i64)] = []
 	for (_, function) in around.derived.functions {
-		let had = around.derived.entry.get(function.key) ?? continue
+		let had = around.derived.entry.get(function.key)?.clone() ?? []
+		if had.is_empty() && !first {
+			continue
+		}
 		let mut standing: collections::BTreeSet[String] = collections::BTreeSet()
 		for claim in had {
 			standing.insert(derived_written(claim))
 		}
 		let mut held: Vec[DerivedClaim] = []
 		for k in 0..<function.claims.len() {
-			if !standing.contains(derived_written(function.claims[k])) {
+			if !first && !standing.contains(derived_written(function.claims[k])) {
 				continue
 			}
 			let mut everywhere = (!function.sites.is_empty() || function.across != null)
@@ -3214,7 +3222,11 @@ fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
 				held.push(function.claims[k].clone())
 			}
 		}
-		if held.len() < had.len() {
+		let mut same = held.len() == had.len()
+		for claim in held {
+			same = same && standing.contains(derived_written(claim))
+		}
+		if !same {
 			// A function left with no claim has no entry, as one never given
 			// any: the reports list only what holds.
 			if held.is_empty() {
@@ -3222,10 +3234,10 @@ fn derived_settle(mut around: Around) -> Vec[(i64, i64)] {
 			} else {
 				around.derived.entry.insert(function.key, held)
 			}
-			shrunk.push((function.key, function.position))
+			changed.push((function.key, function.position))
 		}
 	}
-	return shrunk
+	return changed
 }
 
 /// **Whether the other files' calls proved claim `k`** of `function`
