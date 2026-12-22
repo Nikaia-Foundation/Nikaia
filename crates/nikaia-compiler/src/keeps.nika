@@ -180,6 +180,9 @@ fn keeps_block_from(
 	library: ref Ledger,
 	mut walk: KeepsWalk,
 ) {
+	if from < 0 {
+		return
+	}
 	for at in from..<block.stmts.len() {
 		let stmt = block.stmts[at]
 		keeps_a_taking_walk(stmt, interner, context, walk)

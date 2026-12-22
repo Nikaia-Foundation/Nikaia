@@ -1779,7 +1779,8 @@ pub(crate) fn emit_kani_harness(world: &EmitWorld<'_, '_, '_, '_, '_>, name: &st
                 let binding = if made.1 == "&mut " { "let mut" } else { "let" };
                 { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("    {} a{} = {};\n", binding, at, made.0)); };
                 handed.push_in(format!("{}a{}", made.1, at), nikaia_std::block::place::Block);
-                let named = world.words.resolve((&args[(at) as usize]).name);
+                if ((at) as usize) >= args.len() { continue; }
+                let named = world.words.resolve(unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name);
                 if emit_kani_whole(spelled) {
                     { use ::core::fmt::Write as _; let _ = before.write_fmt(format_args!("        #[allow(unused_variables)] let {} = a{};\n", named, at)); };
                     { use ::core::fmt::Write as _; let _ = after.write_fmt(format_args!("        #[allow(unused_variables)] let {} = a{};\n", named, at)); };
