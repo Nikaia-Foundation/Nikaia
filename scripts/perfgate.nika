@@ -90,7 +90,8 @@
 // not wrapped: it runs as written, and the variable holds the counter's
 // invocation to put where the counted process runs (a `RUSTC` shim that
 // counts only the program's crate, docs/measuring.md #2016). Every counted
-// process of the row is summed. A `count` line holds a row's count on a basis
+// process of the row is summed. A counted command sees none of the gate's own
+// environment but the few variables `bare_env` keeps. A `count` line holds a row's count on a basis
 // other than the first. `on <basis>` before a `build`, `nikaia` or `row`
 // line keeps that line to the one basis: the Rust references whose x86 SIMD
 // builds on x86 only are counted on `callgrind-x86_64` and skipped elsewhere.
@@ -325,6 +326,16 @@ fn counts_natively(perf: String, work: String) -> bool throws {
 	return summed(true, out)[1] > 0
 }
 
+// The shell line that drops every environment variable but the ones a counted
+// command needs. The C library of a program walks all of them as it starts,
+// and those instructions are counted: the 197 variables of one container cost
+// brc.nikaia 0.9 % (2026-12-22), so the same code was red there and green
+// elsewhere.
+fn bare_env() -> String {
+	let kept = "PATH|HOME|TMPDIR|XDG_CACHE_HOME|CARGO_HOME|RUSTUP_HOME|RUSTUP_TOOLCHAIN|NIKAIA_SYSROOT|NIKAIA_CACHE_LIMIT"
+	return f"for v in $(env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p'); do case $v in {kept}) ;; *) unset $v ;; esac; done;"
+}
+
 // Counts one row: its standard output's digest and the instructions summed
 // over every process the counter counted.
 fn count(
@@ -346,7 +357,7 @@ fn count(
 	}
 	// Every walk afresh (ADR-prover-loops-v1 D19): a walk the user cache
 	// kept from an earlier run is not counted.
-	let r = sh(f"cd {repo} && export NIKAIA_FRESH_WALKS=1 && {run} > {out}.stdout 2> {out}.log")
+	let r = sh(f"cd {repo} && {bare_env()} export NIKAIA_FRESH_WALKS=1 && {run} > {out}.stdout 2> {out}.log")
 	if r.code != 0 {
 		let tail = sh(f"tail -20 {out}.log").stdout
 		error(f"the run of {row.name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
@@ -407,7 +418,7 @@ fn check_digests(baseline: String, repo: String, work: String, nikaia: String, o
 		let command = fill(rest(words, 6), repo, work, nikaia)
 		if command.contains("$PERFGATE_CALLGRIND") { continue }
 		let out = f"{work}/out/{name}"
-		let r = sh(f"cd {repo} && export NIKAIA_FRESH_WALKS=1 && {command} > {out}.stdout 2> {out}.log")
+		let r = sh(f"cd {repo} && {bare_env()} export NIKAIA_FRESH_WALKS=1 && {command} > {out}.stdout 2> {out}.log")
 		if r.code != 0 {
 			let tail = sh(f"tail -20 {out}.log").stdout
 			error(f"the run of {name} (exit {r.code}, log in {out}.log)", f"{tail}{r.stderr}")
