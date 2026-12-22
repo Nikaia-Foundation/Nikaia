@@ -1,0 +1,134 @@
+Gate: red short-checks
+running 116 tests
+program "a_bounds_trace_line_leaves_the_verdicts" (tests/a_bounds_trace_line_leaves_the_verdicts.nika) ... ok
+program "a_call_that_returns_a_masked_value_bounds_its_caller" (tests/a_call_that_returns_a_masked_value_bounds_its_caller.nika) ... ok
+program "a_chain_over_a_kept_chain_of_lines_is_built_by_kani" (tests/a_chain_over_a_kept_chain_of_lines_is_built_by_kani.nika) ... ok
+program "a_computed_comptime_bounds_an_index" (tests/a_computed_comptime_bounds_an_index.nika) ... ok
+program "a_condition_bound_by_a_let_bounds_a_read" (tests/a_condition_bound_by_a_let_bounds_a_read.nika) ... ok
+program "a_contract_harness_is_verified_by_kani" (tests/a_contract_harness_is_verified_by_kani.nika) ... ok
+program "a_contract_that_frees_a_block_vec_is_verified_by_kani" (tests/a_contract_that_frees_a_block_vec_is_verified_by_kani.nika) ... ok
+program "a_counted_loop_drops_its_index_check_for_kani" (tests/a_counted_loop_drops_its_index_check_for_kani.nika) ... ok
+program "a_crossing_shared_value_is_verified_by_kani" (tests/a_crossing_shared_value_is_verified_by_kani.nika) ... ok
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_dropped_block_vec_is_verified_by_kani" (tests/a_dropped_block_vec_is_verified_by_kani.nika) ... ok
+program "a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length" (tests/a_for_loop_that_adds_a_lists_growth_bounds_its_counter_by_the_length.nika) ... ok
+program "a_found_relation_bounds_a_result_below_twice_a_length" (tests/a_found_relation_bounds_a_result_below_twice_a_length.nika) ... ok
+program "a_found_rule_bounds_a_list_below_twice_another_length" (tests/a_found_rule_bounds_a_list_below_twice_another_length.nika) ... ok
+program "a_guard_comparing_a_name_with_text_bounds_its_branch" (tests/a_guard_comparing_a_name_with_text_bounds_its_branch.nika) ... ok
+program "a_guard_with_an_unreadable_part_still_bounds_a_read" (tests/a_guard_with_an_unreadable_part_still_bounds_a_read.nika) ... ok
+program "a_map_field_of_positions_bounds_its_values_by_a_list_field" (tests/a_map_field_of_positions_bounds_its_values_by_a_list_field.nika) ... ok
+program "a_map_lookup_is_verified_by_kani" (tests/a_map_lookup_is_verified_by_kani.nika) ... ok
+program "a_map_loop_is_verified_by_kani" (tests/a_map_loop_is_verified_by_kani.nika) ... ok
+program "a_mask_by_a_term_bounds_the_let_it_names" (tests/a_mask_by_a_term_bounds_the_let_it_names.nika) ... ok
+program "a_mask_or_a_shift_bounds_its_result" (tests/a_mask_or_a_shift_bounds_its_result.nika) ... ok
+program "a_min_read_before_its_name_moves_bounds_nothing_after" (tests/a_min_read_before_its_name_moves_bounds_nothing_after.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "a_nullable_result_bounds_its_value_after_the_null_test" (tests/a_nullable_result_bounds_its_value_after_the_null_test.nika) ... ok
+program "a_package_by_git_is_pinned_to_a_whole_commit" (tests/a_package_by_git_is_pinned_to_a_whole_commit.nika) ... ok
+program "a_par_map_is_verified_by_kani" (tests/a_par_map_is_verified_by_kani.nika) ... ok
+program "a_parameter_no_precondition_bounds_names_its_gate" (tests/a_parameter_no_precondition_bounds_names_its_gate.nika) ... ok
+program "a_private_function_takes_the_bounds_its_callers_in_another_file_prove" (tests/a_private_function_takes_the_bounds_its_callers_in_another_file_prove.nika) ... ok
+program "a_remainder_by_a_known_divisor_bounds_what_it_multiplies" (tests/a_remainder_by_a_known_divisor_bounds_what_it_multiplies.nika) ... ok
+program "a_resize_sets_the_length_the_bounds_walk_knows" (tests/a_resize_sets_the_length_the_bounds_walk_knows.nika) ... ok
+program "a_search_over_a_struct_parameters_list_bounds_its_twin_list" (tests/a_search_over_a_struct_parameters_list_bounds_its_twin_list.nika) ... ok
+program "a_square_compared_bounds_its_root" (tests/a_square_compared_bounds_its_root.nika) ... ok
+program "a_test_place_harness_is_verified_by_kani" (tests/a_test_place_harness_is_verified_by_kani.nika) ... ok
+program "a_walk_of_numbers_is_lent_and_read_through_a_deref_for_kani" (tests/a_walk_of_numbers_is_lent_and_read_through_a_deref_for_kani.nika) ... ok
+program "agent_commits" (tests/agent_commits.nika) ... ok
+program "an_ascending_list_field_bounds_every_element_by_its_last" (tests/an_ascending_list_field_bounds_every_element_by_its_last.nika) ... ok
+program "an_assert_on_a_setting_bounds_the_arithmetic_after_it" (tests/an_assert_on_a_setting_bounds_the_arithmetic_after_it.nika) ... ok
+program "an_impl_bounds_its_parameter" (tests/an_impl_bounds_its_parameter.nika) ... ok
+program "bounds_array_moved_items" (tests/bounds_array_moved_items.nika) ... ok
+program "bounds_capped_rules_probe" (tests/bounds_capped_rules_probe.nika) ... ok
+program "bounds_census" (tests/bounds_census.nika) ... ok
+program "bounds_counter_inner_length" (tests/bounds_counter_inner_length.nika) ... ok
+program "bounds_expectation_guards_a_proof" (tests/bounds_expectation_guards_a_proof.nika) ... ok
+program "bounds_goal_among_facts" (tests/bounds_goal_among_facts.nika) ... ok
+program "bounds_loop_exit_kept" (tests/bounds_loop_exit_kept.nika) ... ok
+program "bounds_loops_in_a_row_walk_once" (tests/bounds_loops_in_a_row_walk_once.nika) ... ok
+program "bounds_reason_groups" (tests/bounds_reason_groups.nika) ... ok
+program "bounds_reason_names_the_loop_of_an_unbounded_counter" (tests/bounds_reason_names_the_loop_of_an_unbounded_counter.nika) ... ok
+program "bounds_reason_names_where_an_element_comes_from" (tests/bounds_reason_names_where_an_element_comes_from.nika) ... ok
+program "bounds_simd_lane_index" (tests/bounds_simd_lane_index.nika) ... ok
+program "bounds_sum_chain" (tests/bounds_sum_chain.nika) ... ok
+program "bounds_trace_all" (tests/bounds_trace_all.nika) ... ok
+program "bounds_trace_lists_the_asks" (tests/bounds_trace_lists_the_asks.nika) ... ok
+program "bounds_trace_shows_a_lost_rule" (tests/bounds_trace_shows_a_lost_rule.nika) ... ok
+program "bounds_trace_shows_an_operations_goal" (tests/bounds_trace_shows_an_operations_goal.nika) ... ok
+program "bounds_trace_shows_the_facts" (tests/bounds_trace_shows_the_facts.nika) ... ok
+program "bounds_trace_shows_why_a_goal_is_open" (tests/bounds_trace_shows_why_a_goal_is_open.nika) ... ok
+program "commit_already_committed" (tests/commit_already_committed.nika) ... ok
+program "commit_dry_run" (tests/commit_dry_run.nika) ... ok
+program "commit_dry_run_bytes" (tests/commit_dry_run_bytes.nika) ... ok
+program "commit_fixes_and_part" (tests/commit_fixes_and_part.nika) ... ok
+program "commit_index_locked" (tests/commit_index_locked.nika) ... ok
+program "commit_inside_a_merge" (tests/commit_inside_a_merge.nika) ... ok
+program "commit_local" (tests/commit_local.nika) ... ok
+program "commit_lowered_digest" (tests/commit_lowered_digest.nika) ... ok
+program "commit_others_staged" (tests/commit_others_staged.nika) ... ok
+program "commit_partial" (tests/commit_partial.nika) ... ok
+program "commit_reviewed" (tests/commit_reviewed.nika) ... ok
+program "commit_reviewed_before_attribution" (tests/commit_reviewed_before_attribution.nika) ... ok
+program "commit_rules_note" (tests/commit_rules_note.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "kani_compiler_runs_past_the_rustc_store" (tests/kani_compiler_runs_past_the_rustc_store.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec" (tests/kani_mode_leaves_out_what_its_callers_prove_and_builds_a_block_vec.nika) ... ok
+program "kani_mode_moves_a_kept_stream_into_the_chain_over_it" (tests/kani_mode_moves_a_kept_stream_into_the_chain_over_it.nika) ... ok
+program "kani_mode_off_writes_the_same_rust" (tests/kani_mode_off_writes_the_same_rust.nika) ... ok
+program "kani_mode_runs_a_contracted_loop_in_a_closure" (tests/kani_mode_runs_a_contracted_loop_in_a_closure.nika) ... ok
+program "kani_mode_spells_a_scaled_loop_by_its_turns" (tests/kani_mode_spells_a_scaled_loop_by_its_turns.nika) ... ok
+program "kani_mode_writes_a_harness_for_each_proved_function" (tests/kani_mode_writes_a_harness_for_each_proved_function.nika) ... ok
+program "kani_mode_writes_an_async_closure_as_a_closure_returning_an_async_block" (tests/kani_mode_writes_an_async_closure_as_a_closure_returning_an_async_block.nika) ... ok
+program "kani_mode_writes_requires_and_ensures" (tests/kani_mode_writes_requires_and_ensures.nika) ... ok
+program "kani_mode_writes_the_frame" (tests/kani_mode_writes_the_frame.nika) ... ok
+program "kani_mode_writes_the_loop_invariant" (tests/kani_mode_writes_the_loop_invariant.nika) ... ok
+program "perfgate_baseline" (tests/perfgate_baseline.nika) ... FAILED
+program "perfgate_trust" (tests/perfgate_trust.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "release_rows_commit" (tests/release_rows_commit.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_committed_lsp_uri_path_writes_its_proved_addition" (tests/the_committed_lsp_uri_path_writes_its_proved_addition.nika) ... ok
+program "yaml_and_lowering_from_no_book_give_the_committed_contracts" (tests/yaml_and_lowering_from_no_book_give_the_committed_contracts.nika) ... ok
+
+failures:
+
+--- program "perfgate_baseline" (tests/perfgate_baseline.nika)
+standard output (- expected, + printed):
+  …
+  exit 1
+  == only rust
++ 
+- Perf: basis callgrind-x86_64
+- PERF b.rust 407 400 +1.75 over 1.5%
+- Perf: red b.rust
+  exit 1
+  == counter: not recorded
+
+test result: FAILED. 115 passed; 1 failed
