@@ -13,8 +13,11 @@
 // `positions: Offsets` at the call: an error names the byte offset rather than the
 // line, so the stream does not count newlines.
 //
-// Unlike `io::byte_lines`, the stream caps no line: one longer than the reader's frame
-// (16 MiB) stops the parse.
+// Lines are capped as nikaia-vcf caps them (ADR-grammar-until-bound-v1): of a #CHROM
+// line longer than CAP the first CAP bytes are counted (`until(..; keep:)`, which drops
+// the rest unread, so memory stays bounded), and a REF or ALT longer than CAP is no
+// record (`until(..; max:)`, which falls to the next alternative). `item_cap` lets
+// an item reach CAP and a little more.
 //
 // The counting rules, `upper`, `same` and `alt_type`, are nikaia-vcf's
 // (https://github.com/SiliconScaffolding/nikaia-vcf, Apache 2.0), unchanged.
@@ -28,6 +31,10 @@ comptime T_INDEL: i64 = 4
 comptime T_OTHER: i64 = 8
 comptime T_BND: i64 = 16
 comptime T_OVERLAP: i64 = 32
+
+// 256 MiB, nikaia-vcf's LINE_CAP: of a longer #CHROM line the head is counted, and a
+// longer REF or ALT is no record.
+comptime CAP: i64 = 268435456
 
 fn upper(b: u8) -> u8 {
     return if b >= 97 && b <= 122 { b - 32 } else { b }
@@ -126,6 +133,21 @@ fn classify(r: Bytes, a: Bytes) -> (i64, i64) sync {
     return (kinds, n_alt)
 }
 
+// The samples of a #CHROM line: its columns after the ninth. `h` is the line after its
+// "#C", or of a line longer than CAP the rest of its first CAP bytes.
+fn samples(h: Bytes) -> i64 {
+    let mut tabs = 0
+    let mut k = 0
+    let n = h.len()
+    while k < n {
+        if h[k] == 9 {
+            tabs += 1
+        }
+        k += 1
+    }
+    return if tabs >= 9 { tabs - 8 } else { 0 }
+}
+
 // One item per line that counts: the #CHROM line's samples (its columns after the
 // ninth), or a record's ALT types and ALT count.
 enum Line {
@@ -139,10 +161,10 @@ grammar Vcf {
     rule WS = "" -> { }
     @stream entry rule lines -> Line = L*
     rule L = not(eof) B -> { }
-    rule B = "#C" n:count(F "\t") REST -> { emit Line::Samples(if n >= 9 { n - 8 } else { 0 }) }
+    rule B = "#C" h:bytes(until("\n" | eof; keep: CAP - 2)) => NL -> { emit Line::Samples(samples(h)) }
            | "#" REST -> { }
-           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof)) "\t" a:bytes(until("\t" | line_ending | eof)) REST -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
-           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof)) "\r"? NL -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof; max: CAP)) "\t" a:bytes(until("\t" | line_ending | eof; max: CAP)) REST -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof; max: CAP)) "\r"? NL -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
            | REST -> { }
     rule F = until("\t" | "\n" | eof) -> { }   // a column nobody reads
     rule REST = until("\n" | eof) NL -> { }     // the rest of the line
@@ -159,7 +181,7 @@ fn main() throws {
     let mut others = 0
     let mut multi = 0
     let mut multi_snp = 0
-    for line in Vcf::lines(io::Stream::stdin(); positions: winnow_grammar::Positions::Offsets) {
+    for line in Vcf::lines(io::Stream::stdin(); positions: winnow_grammar::Positions::Offsets, item_cap: CAP + 1048576) {
         match line {
             Line::Samples(n) => samples = n
             Line::Record { kinds, n_alt } => {

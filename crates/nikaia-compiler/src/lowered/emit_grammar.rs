@@ -93,7 +93,7 @@ pub(crate) fn emit_writes_a_built_in(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
         Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); emit_writes_a_built_in(world, walk, &pat.node, called, arity) },
-        Pattern::Ref { name, generics, args } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; emit_text(world, name) == called && generics.is_empty() && (args.len() as i64) == arity && !walk.grammar_rules.contains(nikaia_std::index::as_text(&called)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_writes_a_built_in(world, walk, &arg.node, called, arity) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
     }
 }
@@ -899,7 +899,7 @@ pub(crate) fn stream_fold(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, pattern
                 return Some(StreamFold { item: pat.clone(), sep: None, min: 0, max: None, low: Some(low.clone()), high: most });
             }
         },
-        Pattern::Ref { name, generics, args } => {
+        Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
             if emit_text(world, name) == "list" && generics.is_empty() && args.len() == 2 && stream_item(&unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node) { return Some(StreamFold { item: (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), sep: Some((*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).clone()), min: 0, max: None, low: None, high: None }); }
         },

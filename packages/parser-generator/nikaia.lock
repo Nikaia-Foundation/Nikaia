@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "bbb5236939f3a6c512478e6a4767502e80acebd3394f8209e413437d763580e2"
+source = "887318bb92251024ea3d43bda5c20c17fb560837e81915e6eeaf77173ad8c905"
 
 [[dependencies]]
 name = "ahash"
@@ -1214,7 +1214,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=6dfda8e#6dfda8e23434ed9ab189438da69deac16e420d8e"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "paste",
  "winnow-grammar-macros",
@@ -1224,7 +1224,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=6dfda8e#6dfda8e23434ed9ab189438da69deac16e420d8e"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1235,7 +1235,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=6dfda8e#6dfda8e23434ed9ab189438da69deac16e420d8e"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1245,7 +1245,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-rt"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=6dfda8e#6dfda8e23434ed9ab189438da69deac16e420d8e"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=f148143#f14814397e2d84902d91bd0b4604a0616f4dbd17"
 dependencies = [
  "ahash",
  "lasso",

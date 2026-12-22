@@ -2690,11 +2690,13 @@ grammar! {
         // arguments are the built-ins; every other name is a rule.
         rule g_ref -> Spanned<Pattern> @=
             name:G_BUILTIN generics:generic_type_args? args:g_args? -> {
+                let (args, config) = args.unwrap_or_default();
                 Spanned::new(
                     Pattern::Ref {
                         name,
                         generics: generics.unwrap_or_default(),
-                        args: args.unwrap_or_default(),
+                        args,
+                        config,
                     },
                     Span::from(_span),
                 )
@@ -2712,7 +2714,7 @@ grammar! {
             }
           | name:G_PLAIN_BUILTIN -> {
                 Spanned::new(
-                    Pattern::Ref { name, generics: Vec::new(), args: Vec::new() },
+                    Pattern::Ref { name, generics: Vec::new(), args: Vec::new(), config: Vec::new() },
                     Span::from(_span),
                 )
             }
@@ -2725,7 +2727,12 @@ grammar! {
             }
           | name:NAME generics:generic_type_args? -> {
                 Spanned::new(
-                    Pattern::Ref { name, generics: generics.unwrap_or_default(), args: Vec::new() },
+                    Pattern::Ref {
+                        name,
+                        generics: generics.unwrap_or_default(),
+                        args: Vec::new(),
+                        config: Vec::new(),
+                    },
                     Span::from(_span),
                 )
             }
@@ -2750,12 +2757,15 @@ grammar! {
             -> { () }
 
         // A trailing comma is accepted, as in every other list: `nikaia fmt`
-        // writes one where it puts the arguments one per line.
-        rule g_args -> Vec<Spanned<Pattern>> =
-            "(" head:g_choice tail:g_arg_tail* ","? ")" -> {
+        // writes one where it puts the arguments one per line. After a `;`
+        // the options: `until(t; max: n)` and `until(t; keep: n)` are the
+        // built-in's (ADR-grammar-until-bound-v1); the check refuses them
+        // anywhere else.
+        rule g_args -> (Vec<Spanned<Pattern>>, Vec<ConfigArg>) =
+            "(" head:g_choice tail:g_arg_tail* ","? config:config_args? ")" -> {
                 let mut args = vec![head];
                 args.extend(tail);
-                args
+                (args, config.unwrap_or_default())
             }
 
         rule g_arg_tail -> Spanned<Pattern> = "," p:g_choice -> { p }

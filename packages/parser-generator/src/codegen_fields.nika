@@ -226,8 +226,7 @@ impl Codegen {
 		}
 		let mut rest: Vec[Tok] = []
 		if all_same {
-			rest = q("
-				for _ in #found..#n {
+			rest = q("for _ in #found..#n {
 					#unit
 				}
 			", [("found", found.clone()), ("n", usize_lit(n)), ("unit", units[0].clone())])

@@ -101,7 +101,7 @@ impl EmitState {
                 walk.grammar_labelled = false;
             },
             Pattern::Literal(text) => { out.push(&format!("\"{}\"", text)); },
-            Pattern::Ref { name, generics, args } => { let name = *name; self.emit_pattern_ref(world, walk, out, host, name, generics, args)?; },
+            Pattern::Ref { name, generics, args, config } => { let name = *name; self.emit_pattern_ref(world, walk, out, host, name, generics, args, config)?; },
             Pattern::Repeat { pat, rep } => {
                 let pat = nikaia_std::boxed::open(pat);
                 if !labelled && self.emit_scanned_run(world, walk, out, host, pat, rep)? { return Ok(()); }
@@ -288,7 +288,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_pattern_ref<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, generics: &[Type], args: &[Spanned<Pattern>]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_pattern_ref<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, name: winnow_grammar::Symbol, generics: &[Type], args: &[Spanned<Pattern>], config: &[ConfigArg]) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let called = emit_text(world, name);
         if called == "list" && generics.is_empty() && args.len() == 2 {
             out.push("__nikaia_list");
@@ -350,6 +350,7 @@ impl EmitState {
             self.emit_built_in_args(world, walk, out, host, &called, args)?;
             walk.grammar_raw = raw;
             walk.grammar_bytes = bytes;
+            self.emit_until_bound(world, walk, out, host, config)?;
             out.push(&if wrap { String::from("))") } else { String::from(")") });
             return Ok(());
         }
@@ -367,7 +368,18 @@ impl EmitState {
         } else if !args.is_empty() {
             out.push("(");
             self.emit_built_in_args(world, walk, out, host, &called, args)?;
+            self.emit_until_bound(world, walk, out, host, config)?;
             out.push(")");
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_until_bound<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, config: &[ConfigArg]) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        for option in config.iter() {
+            out.push(&format!("; {}: (", emit_text(world, option.name)));
+            self.emit_grammar_value(world, walk, out, host, &option.value)?;
+            out.push(") as usize");
         }
         Ok(())
     }
@@ -386,7 +398,7 @@ impl EmitState {
 pub(crate) fn emit_any_name(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern) -> Option<String> {
     match pattern {
         Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; match &pat.node {
-            Pattern::Ref { name: called, generics, args } => { let called = *called; if emit_text(world, called) == "any" && generics.is_empty() && args.is_empty() { Some(emit_text(world, name)) } else { None } },
+            Pattern::Ref { name: called, generics, args, .. } => { let called = *called; if emit_text(world, called) == "any" && generics.is_empty() && args.is_empty() { Some(emit_text(world, name)) } else { None } },
             _ => None,
         } },
         _ => None,
@@ -448,7 +460,7 @@ pub(crate) fn emit_scan_function(grammar_name: &str, at: i64, params: &str, x: &
 
 pub(crate) fn emit_is_a_span(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern) -> bool {
     match pattern {
-        Pattern::Ref { name, generics, args } => { let name = *name; emit_text(world, name) == "span" && generics.is_empty() && args.len() == 1 && !walk.grammar_rules.contains("span") },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; emit_text(world, name) == "span" && generics.is_empty() && args.len() == 1 && !walk.grammar_rules.contains("span") },
         _ => false,
     }
 }
@@ -478,7 +490,7 @@ pub(crate) fn emit_ungrouped(pattern: &Spanned<Pattern>) -> &Spanned<Pattern> {
 
 pub(crate) fn emit_is_a_binding_text(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, pattern: &Pattern) -> bool {
     match pattern {
-        Pattern::Ref { name, generics, args } => { let name = *name; (emit_text(world, name) == "text" || emit_text(world, name) == "bytes") && generics.is_empty() && !args.is_empty() && !walk.grammar_nested && !walk.grammar_rules.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_binds_a_name(&arg.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; (emit_text(world, name) == "text" || emit_text(world, name) == "bytes") && generics.is_empty() && !args.is_empty() && !walk.grammar_nested && !walk.grammar_rules.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_binds_a_name(&arg.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         _ => false,
     }
 }

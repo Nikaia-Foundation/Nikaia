@@ -787,6 +787,7 @@ and `rule WS = "" { }` skips nothing.
 | `not(p)` | succeeds where `p` does not match, consuming nothing | nothing |
 | `peek(p)` | `p` without consuming it | as `p` |
 | `until(p)` | everything up to `p`, not consuming `p`; an error where `p` never comes | text |
+| `until(p; max: n)`, `until(p; keep: n)` | `until(p)` with a bound: under `max:` more than `n` bytes before `p` is no match and the next alternative is tried; under `keep:` the first `n` bytes, the rest up to `p` passed over and, in a stream, not buffered. `n` is an `i64` the compiler knows, `keep:` at least 1 (`NK1400`); one option, on `until` only (`NK1109`); in a stream grammar a `keep:` stands next to a cut `=>` ([ADR-grammar-until-bound-v1](adr/adr-grammar-until-bound-v1.md)) | text |
 | `text(p)` | `p`, handing back the text it covered instead of its value; a name inside `p` is bound as it is without the `text(..)` around it, bound or not, in the same one pass (`s:text(ps:P*)`, `text(ps:P*)`), and a guard after it reads it too | text |
 | `bytes(p)` | `p`, handing back the bytes it covered, unchecked | a view of the input's bytes |
 | `span(p)` | `p`, handing back the range it covered | over text a `text::Match` of the input; over `Bytes` a `Span` (two `u32`) |

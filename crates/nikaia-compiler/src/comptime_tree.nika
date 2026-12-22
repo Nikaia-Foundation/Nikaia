@@ -1502,7 +1502,7 @@ fn comptime_reach_rule_pattern(
 		},
 		Pattern::Bind { pat, .. } => comptime_reach_rule_pattern(words, pat.node, out),
 		Pattern::Literal(_) => {},
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			comptime_reach_symbol(words, name, out)
 			for ty in generics {
 				comptime_reach_type(words, ty, out)

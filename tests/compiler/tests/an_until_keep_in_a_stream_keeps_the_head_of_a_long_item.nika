@@ -1,0 +1,32 @@
+// **`until(t; keep: n)` yields the first `n` bytes and drops the rest up to
+// `t`** (ADR-grammar-until-bound-v1): a field 200 times longer than the
+// stream's `item_cap:` is read without being held, its head is the value, and
+// the items after it are read. A cut stands right after it, so the parse never
+// goes back into bytes the stream dropped (winnow-grammar ADR 31).
+use std::fs
+use std::io
+
+struct Item {
+	word: String,
+}
+
+grammar Words {
+	@stream entry rule items -> Item = item*
+	rule item -> Item = "[" w:until("]"; keep: 4) => "]" ";" -> { Item { word: w.clone() } }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let mut raw: Vec[u8] = "[ab];[".bytes().collect()
+	for _ in 1..<200000 {
+		raw.push(120)
+	}
+	for b in "];[c];".bytes() {
+		raw.push(b)
+	}
+	fs::write("words.txt", tmp, Bytes(raw))
+	let path = f"{tmp.path().to_text()}/words.txt"
+	for it in Words::items(io::Stream::file(path, fs::Root::Anywhere); item_cap: 1024) {
+		println(it.word)
+	}
+}
