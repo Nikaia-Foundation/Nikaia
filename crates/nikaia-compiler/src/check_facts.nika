@@ -109,6 +109,17 @@ pub struct CheckAsyncWait {
 	pub group: i64,
 }
 
+/// **A tree placed in a turn whose name is rebuilt in a loop inside it**
+/// (ADR-327 D18): its box sites by key, the loops that hold a rebuild, and
+/// whether one of those puts another tree in its place.
+pub struct CheckTurnTree {
+	pub function: String,
+	pub name: String,
+	pub sites: Vec[(i64, String)],
+	pub loops: Vec[i64],
+	pub replaced: bool,
+}
+
 pub struct CheckFacts {
 	/// **An `NK1102` for a view handed to a parameter the callee keeps**, by
 	/// the start of the finding's span: the callee's key and the parameter.
@@ -709,6 +720,9 @@ pub struct CheckFacts {
 	/// but memory. The turn's end gives it back, so the emitter writes it
 	/// in a `ManuallyDrop` and its tree is not walked.
 	pub unwalked_in_turn: collections::BTreeSet[i64],
+	/// **The trees of a turn whose name is rebuilt in a loop inside it**
+	/// (ADR-327 D18), for `check_core_trees_out_of_the_turn`.
+	pub turn_trees: Vec[CheckTurnTree],
 	/// **The lists of views a `let` binds what they may view after** (#490),
 	/// by the `let`'s start, with whether the list's `let` said `mut`: the
 	/// emitter binds each list again right after it, so the list is dropped
@@ -1748,6 +1762,7 @@ impl CheckFacts {
 			placed_maps: collections::BTreeSet(),
 			turn_loops: collections::BTreeSet(),
 			unwalked_in_turn: collections::BTreeSet(),
+			turn_trees: [],
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),
