@@ -10224,7 +10224,7 @@ fn grammar_pattern_kinds(
 		),
 		Pattern::Group(pat) => grammar_pattern_kinds(gname, rules, pat.node, ask, walk),
 		Pattern::Choice(parts) => grammar_choice_kinds(gname, rules, parts, ask, walk),
-		Pattern::Ref { name, generics, args } => grammar_reference_kinds(
+		Pattern::Ref { name, generics, args, .. } => grammar_reference_kinds(
 			gname,
 			rules,
 			ask.names.resolve(name),
@@ -10249,7 +10249,7 @@ fn grammar_repeat_kinds(
 	mut walk: TierWalk,
 ) -> Kinds {
 	match pat {
-		Pattern::Ref { name, generics, args } => {
+		Pattern::Ref { name, generics, args, .. } => {
 			let called = ask.names.resolve(name)
 			if generics.len() == 0
 				&& args.len() == 0

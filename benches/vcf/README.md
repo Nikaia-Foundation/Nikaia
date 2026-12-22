@@ -200,3 +200,33 @@ same records count 158212621 instructions, the same output; a `#CHROM` line
 of 57 MiB read through `cat file |` takes 0.16 s against 0.12 s from the
 file (25.8 s through the pipe before), one of 300 MiB 1.1 s against 0.97 s,
 both with `item_cap: 512 * 1048576`. 2026-12-21 (#4538).
+
+**Lines capped as nikaia-vcf caps them** (#4528,
+[ADR-grammar-until-bound-v1](../../docs/specification/adr/adr-grammar-until-bound-v1.md)).
+nikaia-vcf counts the first 256 MiB of a longer `#CHROM` line and takes no
+record whose REF or ALT is longer. [`grammar.nika`](grammar.nika) says the same
+with two bounds on `until`:
+
+```nika
+    rule B = "#C" h:bytes(until("\n" | eof; keep: CAP - 2)) => NL -> { emit Line::Samples(samples(h)) }
+           | "#" REST -> { }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof; max: CAP))
+             "\t" a:bytes(until("\t" | line_ending | eof; max: CAP)) REST -> { ... }
+```
+
+`keep:` yields the first bytes of the field and drops the rest up to the
+`"\n"` unread, so the stream holds no more than the head. `max:` makes a
+longer field no match, and the line falls to the next alternative. A
+`#CHROM` line of 300 MiB through `cat file |` counts 134217706 samples, the
+same as nikaia-vcf, then reads the 100 records after it, at 527 MB peak RSS
+(nikaia-vcf 515 MB). From the file itself, without the pipe, a line over
+600 MiB reaches about 1 GB: still bounded, one window doubling higher. On the
+200,000 records above the output is unchanged, at 151208864 instructions
+against 149994821 without the bounds (+0.8 %, six instructions a record).
+`keep:` costs nothing there. The cost is `max:`, a compare per field; at the
+pin `40f67e9` LLVM kept the sink's `push` out of line beside it and the
+bounds cost 3.8 %, until winnow-grammar #94 inlined it. Written as
+`peek("#C") h:bytes(until(..; keep: CAP))`, the first alternative gave the
+rule's byte dispatch no first byte and was tried on every record, about
+39 instructions more each. With `"#C"` consumed, the head is `CAP - 2` bytes
+after it. 2026-12-21, the pin at `f148143`.

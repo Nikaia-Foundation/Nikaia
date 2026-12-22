@@ -272,12 +272,14 @@ pub(crate) async fn comptime_bundle_recorded<H: ComptimeBundleHost>(flavour: &Co
 }
 
 pub(crate) async fn comptime_bundle_run_fingerprint<H: ComptimeBundleHost>(host: &H, sources: &std::path::Path) -> String {
-    let seen = match comptime_bundle_sources_held(sources).await { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => comptime_bundle_sources_walked(host, sources).await };
+    let base = comptime_bundle_sources_base(host);
+    let seen = match comptime_bundle_sources_held(sources, (base).as_deref()).await { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => comptime_bundle_sources_walked(host, sources, (base).as_deref()).await };
     let rustc = nikaia_std::index::or(env::var("RUSTC"), || "rustc".into());
     comptime_bundle_digest(&format!("{}\n{}\n{}\n{}", host.compiler(), host.rustc_version(), rustc, seen))
 }
 
-pub(crate) async fn comptime_bundle_sources_held(sources: &std::path::Path) -> Option<String> {
+pub(crate) async fn comptime_bundle_sources_held(sources: &std::path::Path, base: Option<&std::path::Path>) -> Option<String> {
+    let under = match base { Some(__nikaia_value) => __nikaia_value, None => return None };
     let text = match fs::read_to_string(sources, &fs::Root::Anywhere).await {
         Ok(value) => value,
         Err(_error) => { return None; },
@@ -287,8 +289,9 @@ pub(crate) async fn comptime_bundle_sources_held(sources: &std::path::Path) -> O
     { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match lines.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
         let line = __nikaia_item; 
         let (kind, rest) = match line.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let (time, path) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let meta = match fs::metadata(&comptime_bundle_path(nikaia_std::either_text::either(nikaia_std::block::Text::from(path.to_string()))), &fs::Root::Anywhere) {
+        let (time, below) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !path::is_below(below) { return None; }
+        let meta = match fs::metadata(&nikaia_std::fs::path::join(&(under), std::path::Path::new(&(below))), &fs::Root::Anywhere) {
             Ok(value) => value,
             Err(_error) => { return None; },
         };
@@ -298,7 +301,7 @@ pub(crate) async fn comptime_bundle_sources_held(sources: &std::path::Path) -> O
     Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&lines, (0) as usize) }).to_string()))
 }
 
-pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: &H, sources: &std::path::Path) -> String {
+pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: &H, sources: &std::path::Path, base: Option<&std::path::Path>) -> String {
     let started = time::since_epoch().in_nanos();
     let mut newest: i64 = 0;
     let mut count = 0;
@@ -328,7 +331,14 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
                 continue;
             },
         };
-        pending.push_in((root, meta.modified().in_nanos()), nikaia_std::block::place::Block);
+        let named = match fs::canonical(&root, &fs::Root::Anywhere) {
+            Ok(value) => value,
+            Err(_error) => {
+                whole = false;
+                root
+            },
+        };
+        pending.push_in((named, meta.modified().in_nanos()), nikaia_std::block::place::Block);
     }
     loop {
         let (dir, time) = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -339,7 +349,7 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
                 continue;
             },
         };
-        { use ::core::fmt::Write as _; let _ = listed.write_fmt(format_args!("d {} {}\n", time, nikaia_std::fs::path::display(&(dir)))); };
+        { use ::core::fmt::Write as _; let _ = listed.write_fmt(format_args!("d {} {}\n", time, comptime_bundle_sources_below(&dir, base))); };
         if time > latest { latest = time; }
         for name in names.iter() {
             let named = nikaia_std::fs::path::display(&(name));
@@ -358,19 +368,36 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
                 continue;
             }
             count += 1;
-            { use ::core::fmt::Write as _; let _ = listed.write_fmt(format_args!("f {} {}\n", modified, nikaia_std::fs::path::display(&(path)))); };
+            { use ::core::fmt::Write as _; let _ = listed.write_fmt(format_args!("f {} {}\n", modified, comptime_bundle_sources_below(&path, base))); };
             if modified > newest { newest = modified; }
         }
     }
     let found = format!("{}:{}", newest, count);
     if newest > latest { latest = newest; }
-    if whole && latest + 2000000000 < started {
+    if whole && base.is_some() && latest + 2000000000 < started {
         match comptime_bundle_write_if_changed(sources, &format!("{}\n{}", found, listed), &host.unique_beside(sources)).await {
             Ok(_) => {},
             Err(_error) => { },
         };
     }
     found
+}
+
+pub(crate) fn comptime_bundle_sources_base<H: ComptimeBundleHost>(host: &H) -> Option<fs::Path> {
+    let std = match fs::canonical(&host.std_dir(), &fs::Root::Anywhere) {
+        Ok(value) => value,
+        Err(_error) => { return None; },
+    };
+    match nikaia_std::fs::path::parent(&(std)).as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::fs::path::clone(&(__nikaia_it))),
+        None => None,
+    }
+}
+
+pub(crate) fn comptime_bundle_sources_below(path: &std::path::Path, base: Option<&std::path::Path>) -> String {
+    let under = match base { Some(__nikaia_value) => __nikaia_value, None => return String::from("..") };
+    let below = match nikaia_std::fs::path::strip_prefix(&(path), under) { Some(__nikaia_value) => __nikaia_value, None => return String::from("..") };
+    nikaia_std::fs::path::display(&(below))
 }
 
 pub(crate) fn comptime_bundle_path_dependency(line: &str) -> Option<&str> {
@@ -405,8 +432,8 @@ pub(crate) fn comptime_bundle_read_record(text: &str, fingerprint: &str) -> Opti
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple25245| {
-        let (name, rlib) = __nikaia_tuple25245;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple26490| {
+        let (name, rlib) = __nikaia_tuple26490;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
