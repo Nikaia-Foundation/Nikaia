@@ -336,6 +336,15 @@ impl CheckState {
     pub(crate) fn place_path(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> { dotted_path(world, expr) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_place_matched_in_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
+        let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
+        let a_view = self.a_changing_view(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }); ::core::mem::drop(parts);
+        if a_view { return Some(path); }
+        self.a_mut_parameter_place(world, subject)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_mut_parameter_place(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, subject: &Expr) -> Option<String> {
         let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
