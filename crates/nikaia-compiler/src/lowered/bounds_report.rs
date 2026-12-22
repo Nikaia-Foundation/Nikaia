@@ -55,12 +55,12 @@ pub(crate) fn bounds_report_opened(facts: &BoundsReportFacts, key: i64, blocked:
 pub(crate) fn bounds_report_no_function() -> String { String::from("a grammar's action") }
 
 #[allow(clippy::too_many_arguments)]
-pub fn bounds_report_checked(program: &Program, words: &winnow_grammar::InternerContext, source: &str, path: &str, facts: &BoundsReportFacts, bounds: &BoundsChecks, overflow: &OverflowChecks, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> String {
+pub fn bounds_report_checked(program: &Program, words: &winnow_grammar::InternerContext, source: &str, path: &str, facts: &BoundsReportFacts, bounds: &BoundsChecks, overflow: &OverflowChecks, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> String {
     let sites = bounds_report_sites(program, words, source, facts, &mut *holes_of);
-    let indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index }) as i64; } __nikaia_count } } });
+    let indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index }) as i64; } __nikaia_count } } });
     let operations = sites.len() as i64 - indexes;
-    let proved_indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index && s.proved }) as i64; } __nikaia_count } } });
-    let proved_operations = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { !s.index && s.proved }) as i64; } __nikaia_count } } });
+    let proved_indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index && s.proved }) as i64; } __nikaia_count } } });
+    let proved_operations = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { !s.index && s.proved }) as i64; } __nikaia_count } } });
     let mut out = format!("bounds in {}: {} indexes, {} proved; {} operations, {} proved - proven checks: indexes {}, operations {}\n", path, indexes, proved_indexes, operations, proved_operations, bounds.name(), overflow.name());
     let widest = nikaia_std::index::or(sites.iter().map(|s| { s.text.as_bytes().len() as i64 }).max(), || 0);
     let width = widest.min(40);
@@ -86,7 +86,7 @@ pub(crate) fn bounds_report_opened_fields(facts: &BoundsReportFacts, key: i64, p
     Some(nikaia_std::block::Text::from(fields.to_string()))
 }
 
-pub fn bounds_report_unproved(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, refuses: bool) -> Vec<CheckFinding> {
+pub fn bounds_report_unproved(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, refuses: bool) -> Vec<CheckFinding> {
     let mut refused: Vec<CheckFinding> = vec![];
     for site in bounds_report_sites(program, words, source, facts, &mut *holes_of) {
         if site.proved { continue; }
@@ -110,7 +110,7 @@ pub fn bounds_report_unproved(program: &Program, words: &winnow_grammar::Interne
     refused
 }
 
-pub(crate) fn bounds_report_sites(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>) -> Vec<BoundsReportSite> {
+pub(crate) fn bounds_report_sites(program: &Program, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<BoundsReportSite> {
     let mut walk = BoundsReportWalk { seen: collections::BTreeSet::new(), sites: vec![], gate: bounds_report_no_function(), at: Span { start: 0, end: 0 }, holders: collections::BTreeMap::new() };
     let none: Vec<FnArg> = vec![];
     for item in program.items.iter() {
@@ -185,7 +185,7 @@ pub fn bounds_report_derived(derived: &[String], source: &str) -> Vec<String> {
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 3 && parts.len() != 4 { continue; }
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
-        for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { if AsRef::<str>::as_ref(&(byte)) != AsRef::<str>::as_ref(&("")) { lines.push_in(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string()), nikaia_std::block::place::Block); } }
+        for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { if ::core::convert::AsRef::<str>::as_ref(&(byte)) != ::core::convert::AsRef::<str>::as_ref(&("")) { lines.push_in(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string()), nikaia_std::block::place::Block); } }
         if parts.len() == 4 {
             if lines.is_empty() { out.push(format!("{}: {}, proved at the calls in the package's other files", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })); } else { out.push(format!("{}: {}, proved at the calls on lines {} and in the package's other files", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, nikaia_std::block::Text::from(lines.join(", ")))); }
             continue;
@@ -201,12 +201,12 @@ pub(crate) fn bounds_report_spaces(text: &str, width: i64) -> String {
     nikaia_std::block::Text::from(" ".repeat(nikaia_std::count::of(width - count)))
 }
 
-pub(crate) fn bounds_report_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
+pub(crate) fn bounds_report_function(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     walk.holders = site_holders(body);
     bounds_report_block(body, args, body, words, source, facts, &mut *holes_of, walk);
 }
 
-pub(crate) fn bounds_report_lambda(lambda: &Expr, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
+pub(crate) fn bounds_report_lambda(lambda: &Expr, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     match lambda {
         Expr::Closure { body, .. } => { bounds_report_function(args, body, words, source, facts, &mut *holes_of, walk); },
         _ => { },
@@ -219,7 +219,7 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
     let split = asked.rsplit_once(':');
     if split.is_some() {
         let (file, line) = nikaia_std::index::or(split, || ("", ""));
-        if !path.ends_with(AsRef::<str>::as_ref(file)) { return vec![]; }
+        if !path.ends_with(::core::convert::AsRef::<str>::as_ref(file)) { return vec![]; }
         number = text::parse_i64(line.trim());
         line_asked = format!("{}", line.trim());
     }
@@ -299,7 +299,7 @@ pub(crate) fn bounds_report_line(source: &str, at: i64) -> i64 {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounds_report_block(block: &Block, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
+pub(crate) fn bounds_report_block(block: &Block, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     for stmt in block.stmts.iter() {
         bounds_report_stmt(&stmt.node, &stmt.span, args, body, words, source, facts, &mut &mut *holes_of, walk);
         for inner in check_visit_stmt_blocks(&stmt.node) { bounds_report_block(inner, args, body, words, source, facts, &mut &mut *holes_of, walk); }
@@ -322,7 +322,7 @@ pub(crate) fn bounds_report_symbol(op: &BinaryOp) -> &'static str {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
+pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     let at = span.start as i64;
     walk.at = Span { start: span.start, end: span.end };
     match stmt {
@@ -366,7 +366,7 @@ pub(crate) fn bounds_report_roots(stmt: &Stmt) -> Vec<&Expr> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn bounds_report_visit(expr: &Expr, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
+pub(crate) fn bounds_report_visit(expr: &Expr, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, source: &str, facts: &BoundsReportFacts, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut BoundsReportWalk) {
     bounds_report_site(expr, args, body, words, source, facts, walk);
     if check_visit_has_holes(expr) { for hole in holes_of(expr) { bounds_report_visit(&hole, args, body, words, source, facts, &mut &mut *holes_of, walk); } }
     for child in check_visit_children(expr) { bounds_report_visit(child, args, body, words, source, facts, &mut &mut *holes_of, walk); }

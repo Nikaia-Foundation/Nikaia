@@ -155,7 +155,7 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, hold
     for name in names.iter() {
         let found = binding_reason(body, body, name, -1, site, holding(holders, site), words, source);
         if found != "" {
-            if callers && found.starts_with(AsRef::<str>::as_ref(counter_words())) && counter_to_parameter(body, body, name, args, words) { return not_proved_by_callers(); }
+            if callers && found.starts_with(::core::convert::AsRef::<str>::as_ref(counter_words())) && counter_to_parameter(body, body, name, args, words) { return not_proved_by_callers(); }
             return found;
         }
         if !bound_in(body, name, words) {
@@ -187,7 +187,7 @@ pub(crate) fn binding_lacks(names: &[String], args: &[FnArg], body: &Block, hold
 pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, site: u32, at: i64, holders: &collections::BTreeMap<i64, i64>, args: &[FnArg], words: &winnow_grammar::InternerContext, source: &str, gate: &str, deeper: i64) -> String {
     let scope = scope_of(block, name, site, at, words);
     if scope.deeper {
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
             if (k as i64) == scope.at {
                 let looped = loop_around(stmt, loop_at);
@@ -197,7 +197,7 @@ pub(crate) fn lacks_in(top: &Block, block: &Block, name: &str, loop_at: i64, sit
         return String::from("");
     }
     let loop_at = if scope.bound { -1 } else { loop_at };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
         if !scope.sees(k as i64, &stmt.node, name, words) { continue; }
         let here = match &stmt.node {
@@ -312,7 +312,7 @@ pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args:
 pub(crate) fn binding_reason(top: &Block, block: &Block, name: &str, loop_at: i64, site: u32, at: i64, words: &winnow_grammar::InternerContext, source: &str) -> String {
     let scope = scope_of(block, name, site, at, words);
     if scope.deeper {
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
             if (k as i64) == scope.at {
                 let looped = loop_around(stmt, loop_at);
@@ -322,7 +322,7 @@ pub(crate) fn binding_reason(top: &Block, block: &Block, name: &str, loop_at: i6
         return String::from("");
     }
     let loop_at = if scope.bound { -1 } else { loop_at };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
         if !scope.sees(k as i64, &stmt.node, name, words) { continue; }
         let here = statement_reason(top, &stmt.node, name, loop_at, words, source);
@@ -355,7 +355,7 @@ impl Scope {
 pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &winnow_grammar::InternerContext) -> Scope {
     let holds = if at == -2 { holds_site(block, site) } else { at >= 0 };
     let mut scope = Scope { from: 0, to: block.stmts.len() as i64, at: -1, deeper: false, bound: false };
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, each) = __nikaia_item; 
         let i = k as i64;
         if holds && scope.at < 0 && held_at(&each.node, i, at, site) {
@@ -539,7 +539,7 @@ pub(crate) fn length_of_other(expr: &Expr, list: &str, words: &winnow_grammar::I
 
 pub fn site_holders(body: &Block) -> collections::BTreeMap<i64, i64> {
     let mut holders: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
-    { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match body.stmts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, stmt) = __nikaia_item; 
         holders_of(&stmt.node, k as i64, &mut holders);
     } } } }

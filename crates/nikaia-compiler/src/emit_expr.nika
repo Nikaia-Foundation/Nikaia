@@ -920,7 +920,7 @@ impl EmitState {
 				// into Rust's `!`.
 				let never = self.facts.never_values.contains(node_key(node))
 				if copied {
-					out.push("Clone::clone(")
+					out.push("::core::clone::Clone::clone(")
 				}
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
 				if copied {

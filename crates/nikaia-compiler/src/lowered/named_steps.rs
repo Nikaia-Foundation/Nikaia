@@ -11,7 +11,7 @@ pub(crate) struct NamedStepsKnown {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, items: &mut Vec<Spanned<Item>>) {
+pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &mut Vec<Spanned<Item>>) {
     let known = named_steps_known(words, &mut *intern, &items);
     if known.functions.is_empty() && known.methods.is_empty() { return; }
     for item in items.iter_mut() {
@@ -30,7 +30,7 @@ pub fn named_steps_expand(words: &winnow_grammar::InternerContext, intern: &mut 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn named_steps_known(words: &winnow_grammar::InternerContext, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol, items: &[Spanned<Item>]) -> NamedStepsKnown {
+pub(crate) fn named_steps_known(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, items: &[Spanned<Item>]) -> NamedStepsKnown {
     let mut known = NamedStepsKnown { functions: collections::BTreeMap::new(), methods: collections::BTreeMap::new(), names: vec![intern("__nikaia_arg0"), intern("__nikaia_arg1")], in_place: collections::BTreeSet::new() };
     for item in items.iter() {
         match &item.node {

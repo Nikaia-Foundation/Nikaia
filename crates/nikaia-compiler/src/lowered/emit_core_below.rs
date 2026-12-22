@@ -301,7 +301,7 @@ pub(crate) fn zero_literal(word: &str) -> bool {
     let radix = nikaia_std::index::or_maybe(word.strip_prefix("0x"), || nikaia_std::index::or_maybe(word.strip_prefix("0o"), || word.strip_prefix("0b")));
     if radix.is_some() { core = format!("0{}", nikaia_std::index::or(radix, || "")); } else {
         for suffix in ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64"] {
-            let bare = word.strip_suffix(AsRef::<str>::as_ref(suffix));
+            let bare = word.strip_suffix(::core::convert::AsRef::<str>::as_ref(suffix));
             if bare.is_some() {
                 core = format!("{}", nikaia_std::index::or(bare, || ""));
                 break;

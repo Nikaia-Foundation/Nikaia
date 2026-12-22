@@ -479,7 +479,7 @@ impl SvSmtReader {
         let x = match self.nl_arg(&match sv_lin_scale(a, &ia) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let y = match self.nl_arg(&match sv_lin_scale(b, &ib) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let real = self.is_real(a) || self.is_real(b);
-        let m = if AsRef::<str>::as_ref(&(x)) <= AsRef::<str>::as_ref(&(y)) { self.nl_term("*", x, y, String::from(""), real) } else { self.nl_term("*", y, x, String::from(""), real) };
+        let m = if ::core::convert::AsRef::<str>::as_ref(&(x)) <= ::core::convert::AsRef::<str>::as_ref(&(y)) { self.nl_term("*", x, y, String::from(""), real) } else { self.nl_term("*", y, x, String::from(""), real) };
         let k = match sv_rat_mul(&ka, &kb) { Some(__nikaia_value) => __nikaia_value, None => return None };
         sv_lin_scale(&sv_lin_var(&m), &k)
     }
@@ -666,7 +666,7 @@ impl SvSmtReader {
     pub(crate) fn apply_uf(&mut self, sexp: &LgSexp, name: String, fun: &SvUfun, args: &[SvVal]) -> SvGot {
         if (args.len() as i64) != fun.args.len() as i64 || fun.result == "Real" { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
         let mut columns: Vec<String> = vec![];
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, a) = __nikaia_item; 
             let boolean = *(&fun.args[nikaia_std::index::at(i)]) == "Bool";
             let column = match (boolean, a.clone()) {
@@ -940,7 +940,7 @@ impl SvSmtReader {
             LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(lg_show(command))); },
         };
         #[allow(unused_mut)] let mut args: Vec<String> = vec![];
-        { fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, _) = __nikaia_item; 
             if !lg_is_atom(&params, i) { return Some(SvReadWhy::Unsupported(format!("a sort with parameters: {}", lg_show(command)))); }
             let sort = lg_atom_at(&params, i);

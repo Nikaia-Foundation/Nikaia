@@ -13,13 +13,13 @@ pub enum __NikaiaThrows_FmtRefusal__io_IoError {
     FmtRefusal(nikaia_std::error::Thrown<FmtRefusal>),
     io_IoError(nikaia_std::error::Thrown<nikaia_std::io::IoError>),
 }
-impl From<nikaia_std::error::Thrown<FmtRefusal>> for __NikaiaThrows_FmtRefusal__io_IoError {
+impl ::core::convert::From<nikaia_std::error::Thrown<FmtRefusal>> for __NikaiaThrows_FmtRefusal__io_IoError {
     fn from(error: nikaia_std::error::Thrown<FmtRefusal>) -> __NikaiaThrows_FmtRefusal__io_IoError { __NikaiaThrows_FmtRefusal__io_IoError::FmtRefusal(error) }
 }
-impl From<nikaia_std::error::Thrown<nikaia_std::io::IoError>> for __NikaiaThrows_FmtRefusal__io_IoError {
+impl ::core::convert::From<nikaia_std::error::Thrown<nikaia_std::io::IoError>> for __NikaiaThrows_FmtRefusal__io_IoError {
     fn from(error: nikaia_std::error::Thrown<nikaia_std::io::IoError>) -> __NikaiaThrows_FmtRefusal__io_IoError { __NikaiaThrows_FmtRefusal__io_IoError::io_IoError(error) }
 }
-impl From<nikaia_std::io::IoError> for __NikaiaThrows_FmtRefusal__io_IoError {
+impl ::core::convert::From<nikaia_std::io::IoError> for __NikaiaThrows_FmtRefusal__io_IoError {
     fn from(error: nikaia_std::io::IoError) -> __NikaiaThrows_FmtRefusal__io_IoError { __NikaiaThrows_FmtRefusal__io_IoError::io_IoError(nikaia_std::error::Thrown::from(error)) }
 }
 impl std::fmt::Display for __NikaiaThrows_FmtRefusal__io_IoError {
@@ -986,7 +986,7 @@ pub async fn fmt_run<H: FmtHost>(host: &H, start: &std::path::Path, named: &[fs:
         };
         if formatted == source { continue; }
         if check {
-            nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(nikaia_std::fs::path::display(&(file))))), false, true)?;
+            nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(nikaia_std::fs::path::display(&(file))))), false, true)?;
             code = 1;
         } else {
             match fs::write(file, &fs::Root::Anywhere, formatted, false, true).await {

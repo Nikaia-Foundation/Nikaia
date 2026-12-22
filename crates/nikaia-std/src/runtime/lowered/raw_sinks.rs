@@ -95,12 +95,12 @@ pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
                     matched = true;
                     k += 1;
                     break;
-                } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(AsRef::<str>::as_ref(item)) && entry.ends_with('!') { return -1; } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(AsRef::<str>::as_ref(item)) && entry.ends_with('=') {
+                } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(::core::convert::AsRef::<str>::as_ref(item)) && entry.ends_with('!') { return -1; } else if (entry.as_bytes().len() as i64) == unsafe { nikaia_std::proven::add::<i64>(item.as_bytes().len() as i64, 1) } && entry.starts_with(::core::convert::AsRef::<str>::as_ref(item)) && entry.ends_with('=') {
                     if ((k + 1) as usize) >= written.len() { return -1; }
                     matched = true;
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
                     break;
-                } else if entry.ends_with('=') && item.starts_with("--") && item.starts_with(AsRef::<str>::as_ref(entry)) {
+                } else if entry.ends_with('=') && item.starts_with("--") && item.starts_with(::core::convert::AsRef::<str>::as_ref(entry)) {
                     matched = true;
                     k += 1;
                     break;

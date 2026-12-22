@@ -752,8 +752,8 @@ pub(crate) fn wait_order_owed(end: &WaitOrderEnd) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_exempt(end: &WaitOrderEnd, waited: &str) -> bool {
     match end.kind {
-        WaitOrderKind::Sender => ::core::convert::identity(match (AsRef::<str>::as_ref(&(waited)), AsRef::<str>::as_ref(&(end.site)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "space:".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("space:").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
-        WaitOrderKind::Receiver => ::core::convert::identity(match (AsRef::<str>::as_ref(&(waited)), AsRef::<str>::as_ref(&(end.site)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "data:".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("data:").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
+        WaitOrderKind::Sender => ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(waited)), ::core::convert::AsRef::<str>::as_ref(&(end.site)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "space:".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("space:").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
+        WaitOrderKind::Receiver => ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(waited)), ::core::convert::AsRef::<str>::as_ref(&(end.site)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == "data:".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix("data:").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
         _ => false,
     }
 }

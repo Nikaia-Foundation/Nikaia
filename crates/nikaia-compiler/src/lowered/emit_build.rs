@@ -84,7 +84,7 @@ impl Target {
             Some(target) => { return Ok(target.clone()); },
             None => { },
         }
-        Ok(match emit_build_rust_targets().iter().position(|known| { AsRef::<str>::as_ref(&(known)) == AsRef::<str>::as_ref(&(triple)) }).map(|at| at as i64) {
+        Ok(match emit_build_rust_targets().iter().position(|known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(triple)) }).map(|at| at as i64) {
             Some(known) => Target::Rust(known),
             None => return Err(nikaia_std::error::throwing(Refused::Because(format!("There's no target called `{}`. Use x86_64-linux, aarch64-linux, wasm32-unknown, aarch64-android, x86_64-android, armv7-android, or a triple from `rustc --print target-list`.", name)), &"parse")),
         })

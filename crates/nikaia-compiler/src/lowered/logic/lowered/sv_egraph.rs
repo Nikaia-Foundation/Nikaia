@@ -386,12 +386,12 @@ pub fn sv_egraph_demo() -> String {
     g.undo_to(m0);
     out.push_in(format!("undone: f(a) = f(b): {}", g.find(fa) == g.find(fb)), nikaia_std::block::place::Block);
     let ok2 = g.assert_eq(a, c, 8) && g.assert_eq(c, b, 10);
-    out.push_in(format!("a = c by 8, c = b by 10: {}; explain g(a, c) = g(b, c): {}", ToOwned::to_owned(&(ok2)), sv_eg_text(&g.explain(gab, gbc))), nikaia_std::block::place::Block);
+    out.push_in(format!("a = c by 8, c = b by 10: {}; explain g(a, c) = g(b, c): {}", ::std::borrow::ToOwned::to_owned(&(ok2)), sv_eg_text(&g.explain(gab, gbc))), nikaia_std::block::place::Block);
     g.undo_to(m0);
     let n1 = g.assert_neq(fa, fb, 13);
     let ok3 = g.assert_eq(a, b, 6);
     let (lit, dx, dy) = g.neq_of(g.conflict);
-    out.push_in(format!("f(a) != f(b) by 13: {}; then a = b: {}; conflict on {}, explained by {}", ToOwned::to_owned(&(n1)), ToOwned::to_owned(&(ok3)), ToOwned::to_owned(&(lit)), sv_eg_text(&g.explain(dx, dy))), nikaia_std::block::place::Block);
+    out.push_in(format!("f(a) != f(b) by 13: {}; then a = b: {}; conflict on {}, explained by {}", ::std::borrow::ToOwned::to_owned(&(n1)), ::std::borrow::ToOwned::to_owned(&(ok3)), ::std::borrow::ToOwned::to_owned(&(lit)), sv_eg_text(&g.explain(dx, dy))), nikaia_std::block::place::Block);
     g.undo_to(m0);
     out.push_in(format!("undone: {}", g.assert_eq(a, b, 6)), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(out.join("\n"))

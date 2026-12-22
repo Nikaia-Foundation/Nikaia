@@ -30,7 +30,7 @@ pub(crate) fn lg_symbol(name: &str) -> String {
         first = false;
         let letter = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9';
         let one = format!("{}", c);
-        if !letter && !"~!@$%^&*_-+=<>.?/".contains(AsRef::<str>::as_ref(&one)) { simple = false; }
+        if !letter && !"~!@$%^&*_-+=<>.?/".contains(::core::convert::AsRef::<str>::as_ref(&one)) { simple = false; }
     }
     if simple { return nikaia_std::block::Text::from(name.to_string()); }
     format!("|{}|", name)

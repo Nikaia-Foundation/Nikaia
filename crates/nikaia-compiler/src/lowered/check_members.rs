@@ -4,8 +4,8 @@
 pub(crate) fn mem_offered(head: &str) -> bool { head == "i32" || head == "i64" || head == "u8" || head == "u32" || head == "u64" || head == "f32" || head == "f64" || head == "bool" || head == "char" || head == "scalar" || head == "String" || head == "str" || head == "Vec" || head == "HashMap" || head == "HashSet" || head == "Array" || head == "Seq" || head == "Par" }
 
 pub(crate) fn mem_member_under(key: &str, prefix: &str) -> String {
-    if !key.starts_with(AsRef::<str>::as_ref(prefix)) { return String::from(""); }
-    let rest = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(AsRef::<str>::as_ref(prefix)), || "").to_string());
+    if !key.starts_with(::core::convert::AsRef::<str>::as_ref(prefix)) { return String::from(""); }
+    let rest = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(::core::convert::AsRef::<str>::as_ref(prefix)), || "").to_string());
     if rest.contains("::") { return String::from(""); }
     rest
 }

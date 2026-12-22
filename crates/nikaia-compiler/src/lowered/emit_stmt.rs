@@ -776,7 +776,7 @@ impl EmitState {
                 Some(written) => written.is_nullable,
             };
             let held = self.stream_held_type(&walk, &scope.function, &bound);
-            annotation = if optional { format!(": Option<{}>", held) } else { format!(": {}", held) };
+            annotation = if optional { format!(": {}<{}>", self.rust_option(), held) } else { format!(": {}", held) };
             let local = self.emit_stmt_local(&bound);
             match value {
                 Expr::LitStr { text, .. } => {
@@ -836,7 +836,7 @@ impl EmitState {
         let held_keeps = self.emit_stmt_held_keeps(&walk, &scope.function, at, &bound);
         if held_keeps.is_some() {
             let literal = match value {
-                Expr::LitStr { .. } => annotation == "" || ::core::convert::identity(match (AsRef::<str>::as_ref(&(annotation)), AsRef::<str>::as_ref(&(self.held_type(&walk))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == ": ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix(": ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }) || ::core::convert::identity(match (AsRef::<str>::as_ref(&(annotation)), AsRef::<str>::as_ref(&(self.stream_held_type(&walk, &scope.function, &bound))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == ": ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix(": ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
+                Expr::LitStr { .. } => annotation == "" || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(annotation)), ::core::convert::AsRef::<str>::as_ref(&(self.held_type(&walk))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == ": ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix(": ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(annotation)), ::core::convert::AsRef::<str>::as_ref(&(self.stream_held_type(&walk, &scope.function, &bound))), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.len() == ": ".len() + __nikaia_f1.len() && __nikaia_t.strip_prefix(": ").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).is_some() }),
                 _ => false,
             };
             out.push(&format!("let {}{}{} = ", mut_word, local, annotation));
@@ -1532,7 +1532,7 @@ impl EmitState {
         }
         let names = nikaia_std::index::or(handed, || vec![].into());
         let back = if names.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()) } else { format!("({})", nikaia_std::block::Text::from(names.join(", "))) };
-        let lets_opened: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("let mut {} = {};", name, name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+        let lets_opened: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("let mut {} = {};", name, name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         let opened = nikaia_std::block::Text::from(lets_opened.join(" "));
         out.insert_at(at, &format!("{} = (|| {{ {}{}{}", back, opened, apart, attribute));
         out.push(&format!("{}{} }})();", apart, back));
@@ -1690,7 +1690,7 @@ impl EmitState {
         let viewed = mutable && is_a_place(iter) && self.facts.mut_view_reads.contains_key(&node_key(iter));
         let map_view = viewed && match self.facts.mut_view_reads.get(&node_key(iter)) {
             None => false,
-            Some(marker) => AsRef::<str>::as_ref(&(marker)) == AsRef::<str>::as_ref(&("map")),
+            Some(marker) => ::core::convert::AsRef::<str>::as_ref(&(marker)) == ::core::convert::AsRef::<str>::as_ref(&("map")),
         };
         let values_only = map_view && each.len() == 2 && *unsafe { nikaia_std::proven::read(&each, (0) as usize) } == "_";
         if values_only { each.remove(0); }
@@ -2093,7 +2093,7 @@ impl EmitState {
             },
             Expr::ListLit { items, .. } => {
                 if !lends && !items.is_empty() {
-                    let all_ints = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { emit_stmt_an_int_literal(item) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+                    let all_ints = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { emit_stmt_an_int_literal(item) }) { __nikaia_found = false; break; } } __nikaia_found } } });
                     let each = if all_ints && indexed { flow.widened() } else { flow };
                     out.push("[");
                     let mut i = 0;

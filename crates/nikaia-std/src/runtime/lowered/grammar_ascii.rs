@@ -100,7 +100,7 @@ impl<'a> AsciiClass<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline]
-    pub fn run_or_wide(self, s: &str, wide: &mut impl FnMut(scalar) -> bool) -> i64 {
+    pub fn run_or_wide(self, s: &str, wide: &mut impl ::core::ops::FnMut(scalar) -> bool) -> i64 {
         let b = s.as_bytes();
         let mut n: i64 = 0;
         loop {
