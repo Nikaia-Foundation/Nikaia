@@ -1121,6 +1121,9 @@ fn drive_push(dir: String, sha: String) -> String throws {
 	drive_push_tries_reset()
 	drive_close_pushed(before, pushed)
 	let note = drive_release(dir, pushed)
+	// The release pushed onto develop: red/next follows develop's new head.
+	process::run("git", ["fetch", "-q", "origin", "+refs/heads/develop:refs/remotes/origin/develop"])
+	drive_red_next(drive_operand(process::run("git", ["rev-parse", "origin/develop"]).stdout.trim().clone()))
 	drive_wake(dir, f"PUSHED {drive_short(pushed)}, {note}")
 	if note.contains("PUSH REJECTED") { drive_escalate("the release's push was rejected") }
 	drive_proved_start(dir, pushed)
@@ -1293,7 +1296,9 @@ fn drive_queue_list() throws {
 // `queue-<lane>-<name>` for the release. Then, once for the whole batch and
 // only where it brought a generator input (drive_merge_generates), the
 // generated files are made again from HEAD's tree (drive_queue_regenerate)
-// and committed. Pushes nothing: the red session lands HEAD (`--land DIR`).
+// and committed. Then HEAD is published as `red/next` (drive_red_next), the
+// integrator's newest state the lanes rebase or merge their queue onto;
+// develop itself is pushed only by the land (`--land DIR`).
 fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: String, badges: String) throws {
 	for lane in lanes.iter() {
 		for c in lane.scalars {
@@ -1355,7 +1360,25 @@ fn drive_queue_merge(dir: String, lanes: Vec[String], lower: String, build: Stri
 		drive_queue_regenerate(base, merged, tips, lower, build, badges)
 	}
 	drive_merge_unlock()
-	println(f"QUEUE HEAD {drive_short(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())}")
+	let head = drive_operand(process::run("git", ["rev-parse", "HEAD"]).stdout.trim().clone())
+	if merged.len() > 0 { drive_red_next(head.clone()) }
+	println(f"QUEUE HEAD {drive_short(head)}")
+}
+
+// Publishes SHA as `red/next` (owner, 2026-12-22): the ref always holds the
+// integrator's newest state, the merged batch after `--queue-merge` and
+// develop after a land's push, and every lane rebases or merges its queue onto
+// `origin/red/next`, so a batch's merge regenerates from a near state.
+// Force-pushed: a batch whose queue was dropped is published again without it
+// (docs/supervisor.md, *The lanes queue*). A refused push is printed, not
+// fatal: the lanes merge develop as before.
+fn drive_red_next(sha: String) throws {
+	let pushed = process::run("git", ["push", "-q", "--force", "origin", f"{sha}:refs/heads/red/next"])
+	if pushed.ok {
+		println(f"RED-NEXT {drive_short(sha)}")
+	} else {
+		println(f"RED-NEXT {drive_short(sha)} not pushed: {pushed.stderr.trim()}")
+	}
 }
 
 // Merges TIP, LANE's queue ref, into HEAD without regenerating (drive_queue_merge):
