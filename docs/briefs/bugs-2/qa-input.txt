@@ -1,0 +1,29 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain
+Perf: basis callgrind-x86_64
+PERF check.gate 2099242950 2125378890 -1.23
+PERF check.chain 1172414644 1148576972 +2.08 over 2%
+PERF brc.nikaia 32977934 32240962 +2.29 over 1%
+Perf: red check.chain brc.nikaia
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+11c27d930 emit: a method call is lowered apart from the other forms, so a long chain fits the default stack
+7dca8bb1f ledgers: regenerate for the tree under test
+7fffe2c0f A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+a349a814d ADR-297 D7, ADR-346 D3: main's error is printed before an expired deadline; a failing call detaches a bound task (#4590, #4591)
+2c594bf5a http::serve takes a bound listener, and net_tls_round_trip binds before its clients start
+4f7398c01 supervisor.md: the second bug lane (bugs-2)
+
+Briefs and reports of this batch (docs/briefs/bugs-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4587.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4587.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4313.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4313.md.report.md
+docs/briefs/bugs-2/qa/qa-task.md
+docs/briefs/bugs-2/qa/qa-task.md.report.md

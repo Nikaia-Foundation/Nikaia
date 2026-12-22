@@ -1,0 +1,163 @@
+STARTED 11632
+BACKUP 4f7398c0 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+QUEUED-FLAG +#4587
+QUEUED-FLAG +#4313
+QUEUED-FLAG +#3836
+QUEUED-FLAG +#3835
+QUEUED-FLAG +#3846
+QUEUED-FLAG +#3845
+QUEUED-FLAG +#3837
+QUEUED-FLAG +#4163
+QUEUED-FLAG +#4034
+QUEUED-FLAG +#4035
+QUEUED-FLAG +#4324
+QUEUED-FLAG +#4576
+QUEUED-FLAG +#4236
+QUEUED-FLAG +#4237
+QUEUED-FLAG +#4126
+QUEUED-FLAG +#4125
+QUEUED-FLAG +#4201
+QUEUED-FLAG +#4066
+QUEUED-FLAG +#4072
+QUEUED-FLAG +#4268
+QUEUED-FLAG +#4196
+QUEUED-FLAG +#3849
+QUEUED-FLAG +#3790
+QUEUED-FLAG +#4218
+QUEUED-FLAG +#4429
+QUEUED-FLAG +#3876
+QUEUED-FLAG +#3873
+QUEUED-FLAG +#4583
+QUEUED-FLAG +#4067
+QUEUED-FLAG +#3964
+QUEUED-FLAG +#3968
+QUEUED-FLAG +#4070
+QUEUED-FLAG +#4430
+QUEUED-FLAG +#4242
+QUEUED-FLAG +#4241
+QUEUED-FLAG +#3877
+QUEUED-FLAG +#4353
+QUEUED-FLAG +#4354
+QUEUED-FLAG +#4207
+QUEUED-FLAG +#4363
+QUEUED-FLAG +#4410
+QUEUED-FLAG +#4238
+QUEUED-FLAG +#4352
+QUEUED-FLAG +#4315
+QUEUED-FLAG +#4030
+QUEUED-FLAG +#4444
+QUEUED-FLAG +#3917
+QUEUED-FLAG +#4265
+QUEUED-FLAG +#4266
+BINS 4f7398c01579 made
+builder done 2c594bf5 report /home/user/Nikaia/docs/briefs/bugs-2/issue-4587.md.report.md cost 1.5703441999999999 turns 27
+FOUND issue-4587: Found: An error `main` throws is never printed when a detached task still waits on a socket as the cleanup deadline expires. Probe, run with...
+FOUND issue-4587: Found: A bound task handle left untaken when a call between its binding and its `join` fails is accepted. Probe: `use std::io; use std::time...
+FILED #4590 issue-4587
+FILED #4591 issue-4587
+BACKUP 2c594bf5 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BACKUP 2c594bf5 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BINS 2c594bf5abe7 made
+WATCH the driver 11632 ended with the container (uptime 75 s, its pid file 4939 s old): started again
+STARTED 877
+RESUME 2c594bf5 from drive-backup/bugs-2: 0 commits, 0 lane files
+BACKUP 2c594bf5 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BINS a349a814d811 made
+builder done 7fffe2c0 report /home/user/Nikaia/docs/briefs/bugs-2/issue-4313.md.report.md cost 1.4784029999999997 turns 10
+FOUND issue-4313: Found: a tuple of owned text compared with a tuple literal passes the checker and is refused by rustc (NK1343), cause unknown, run on a349a8...
+FILED #4594 issue-4313
+COMMENT #4274 issue-4313
+BACKUP 7fffe2c0 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+BLOCK 2 builder runs: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1651 MB, 48082 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 787 MiB in entries, limit 2.0 GiB, 0 removed
+CLEANUP after the ledgers freed 1324 MB, 49206 MB free: target/ledger-target/fast/incremental 1476 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic/rod/nikaia.lock packages/parser-generator/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/compiler/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 7dca8bb1 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL tests of it (all but 7 heavy)
+SUITE 7dca8bb1 red in the short checks, not pushed
+BACKUP 7dca8bb1 and docs/briefs/bugs-2 pushed to drive-backup/bugs-2
+QUEUED #4590 bugs-2
+QUEUED #4591 bugs-2
+QUEUED-FLAG +#4590
+QUEUED-FLAG +#4591
+SUITE 7dca8bb1 red short-checks
+BINS 7dca8bb1fb7b made
+WATCH the driver 877 runs: watched
+no issue for qa-task
+qa done 11c27d93 report /home/user/Nikaia/docs/briefs/bugs-2/qa/qa-task.md.report.md cost 0.6505228999999999 turns 4
+CLEANUP after the ledgers freed 1185 MB, 43627 MB free: target/ledger-target/fast/incremental 1329 MB, 0 stale sandboxes
+MERGE 11c27d93 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+LOCAL page examples
+LOCAL perfgate brc.nikaia,check.gate,check.chain
+CLEANUP after the perf gate freed 1333 MB, 43184 MB free: target/release/incremental 1485 MB, 1 stale sandboxes
+SUITE 11c27d93 red in the short checks, not pushed
+SUITE 11c27d93 red short-checks
+BINS 11c27d930a14 made
+WATCH the driver 877 runs: watched
+no issue for qa-task
+qa done 61ab79c4 report /home/user/Nikaia/docs/briefs/bugs-2/qa/qa-task.md.report.md cost 0.9341877000000002 turns 5
+CLEANUP after the ledgers freed 1185 MB, 42759 MB free: target/ledger-target/fast/incremental 1329 MB, 0 stale sandboxes
+MERGE 61ab79c4 short checks
+LOCAL tests solver_ prover_ std_contracts_hand_
+LOCAL tests of it (all but 7 heavy)
+LOCAL unit tests of nikaia
+LOCAL nikaia test --std
+LOCAL tests lowered_digest_names_its_set
+LOCAL ledgers --check (the work gate's log)
+LOCAL workgate
+LOCAL unproved checks
+WATCH the driver 877 has ended: started again
+STARTED 26890
+     --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/prover_walk.nika:8493:4
+      |
+ 8493 | 			raw_sink_part(
+      |    ^
+      |
+      = note: `shown` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+      = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+      = help: If both need it, hand over a copy: `shown.clone()`.
+
+error[NK2106]: `sink.sink` is passed to `raw_sink_checked_part`, which keeps it, but `sink` is only borrowed here.
+     --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/prover_walk.nika:8601:3
+      |
+ 8601 | 		raw_sink_checked_part(
+      |   ^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `sink` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+      = note: Nikaia never makes a copy behind your back.
+      = help: Hand over a copy: `sink.sink.clone()`.
+
+error[NK2105]: `shown` is passed to `raw_sink_checked_part`, which keeps it inside a loop, but it was declared outside it.
+     --> /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/prover_walk.nika:9408:3
+      |
+ 9408 | 		raw_sink_checked_part(
+      |   ^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `shown` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+      = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+      = help: Hand over a copy each time: `shown.clone()`.
+
+12 refusals in /home/user/Nikaia/target/ledger-tree/crates/nikaia-compiler/src/prover_walk.nika
+MERGE re-lowering from theirs failed (lower-std before the build), trying ours
+CLEANUP after the ledgers freed 1354 MB, 35960 MB free: target/ledger-target/fast/incremental 1508 MB, 1 stale sandboxes
+MERGE timing build 102s, old lower-std 425s, ours, build 395s, round 1 build 1s, lower-std 613s, round 2 build 0s, lower-std 1s, badges 1s, ledgers 529s, total 2073s
+MERGE ed315d61 re-lowered from ours crates/nikaia-compiler/src/lowered.rs
+RESUME 7dca8bb1 from drive-backup/bugs-2: 4 commits, 1 lane files
+BLOCK 4 builder runs left unpushed: the suite starts
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 2969 MB, 39039 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.6 GiB in entries, limit 2.0 GiB, 234 removed
+CLEANUP after the ledgers freed 0 MB, 39041 MB free: target/ledger-target/fast/incremental 0 MB, 0 stale sandboxes
+MERGE ed315d61 short checks
+LOCAL tests commit perfgate kani solver_ prover_ bounds_ std_contracts_hand_
+LOCAL tests of it (all but 7 heavy)
+SUITE ed315d61 red in the short checks, not pushed
