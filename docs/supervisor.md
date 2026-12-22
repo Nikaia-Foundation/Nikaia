@@ -840,6 +840,13 @@ own driver run:
 * **Bug lane, `docs/briefs/bugs/`**: `ready` defects (kind 3 of `CLAUDE.md`,
   *A missing form stops the work*). A brief with a `Blocks:` line goes before
   the lane's own picks. Its own `NK` block, no version raise (`--no-bump`).
+* **Second bug lane, `docs/briefs/bugs-2/`** (owner, 2026-12-22): the `ready`
+  defects labelled `bugs-2`, beside the bug lane: the prover's walk and the
+  books, Kani, `throws`/`catch`, tasks, `comptime`, `use ... as`, `lower-std`
+  and its caches, the driver, `fmt` and the tools. Views, ownership, lending
+  and copying, and the lowering of text and lists stay the bug lane's. The
+  label says whose an issue is; the driver files each `Found:` as `bugs`, so
+  the session relabels its topics. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
