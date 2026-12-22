@@ -872,12 +872,13 @@ fn tr_readers_of(
 
 /// Whether `func` is one of the print builtins (`println`, `print`,
 /// `eprintln`, `eprint`): each only reads what it is handed, so a field
-/// handed to one is no change of its owner (ADR-369 D2, #3665). A file's
-/// own function of that name is read by `tr_readers_of` instead.
+/// handed to one is no change of its owner (ADR-369 D2, #3665); `assert`,
+/// which a rule is written out as, reads its claim alike. A file's own
+/// function of that name is read by `tr_readers_of` instead.
 fn tr_prints(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
 	return match func {
 		Expr::Variable(name, _) => match words.resolve(name) {
-			"println" | "print" | "eprintln" | "eprint" => true,
+			"println" | "print" | "eprintln" | "eprint" | "assert" => true,
 			else => false,
 		},
 		else => false,
@@ -1603,27 +1604,221 @@ fn tr_rewrite_body(
 		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
 	}
 	tr_given_elements(words, intern, renew, ruled, changed, elements, own, read, body)
-	// **Where a value of the type is read, its rule holds** (D3): each
-	// parameter of the type, and `self` in the type's methods.
+	let self_type = if has_self { type_name.clone() } else { "" }
+	tr_prepend(tr_given_at_entry(words, intern, renew, ruled, changed, args, self_type, span), body)
+}
+
+/// **What the files of a package say of its ruled types together** (D3,
+/// #4617): which types something in one of them may leave broken, each type's
+/// methods, and each struct's lists. A rule another file declares is read with
+/// these as a file reads its own.
+pub struct TrPackage {
+	pub changed: collections::BTreeSet[String],
+	methods: collections::BTreeMap[String, TrMethods],
+	elements: collections::BTreeMap[String, collections::BTreeMap[String, String]],
+}
+
+pub fn tr_package() -> TrPackage {
+	return TrPackage {
+		changed: collections::BTreeSet(),
+		methods: collections::BTreeMap(),
+		elements: collections::BTreeMap(),
+	}
+}
+
+/// What one file adds to `package`; `ruled` are the rules it declares, as it
+/// reads them itself. A type its own file changes outside the type's methods
+/// gives no fact there (`tr_expand`), and so none in another file.
+pub fn tr_package_adds(
+	words: ref winnow_grammar::InternerContext,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	items: ref Vec[Spanned[Item]],
+	mut package: TrPackage,
+) {
+	let fields: collections::BTreeMap[String, collections::BTreeSet[String]] = ruled
+		.iter()
+		.map(fn(pair) {
+			(pair.0.clone(), tr_fields_read(words, pair.1))
+		}).collect()
+	package.changed.extend(tr_changed_outside(words, fields, items))
+	package.changed.extend(tr_fails_changed(words, ruled, items))
+	for (owner, found) in tr_methods_of(words, items) {
+		let mut all = found.all.clone()
+		let mut changing = found.changing.clone()
+		let seen = package.methods.get(owner)
+		if seen != null {
+			let prev = seen ?? continue
+			all.extend(prev.all.clone())
+			changing.extend(prev.changing.clone())
+		}
+		package.methods.insert(owner.clone(), TrMethods { all: all, changing: changing })
+	}
+	package.elements.extend(tr_list_fields_of(words, items))
+}
+
+/// **A rule another file of the package declares is a fact where a value of
+/// its type is read** (D3, #4617), at the points a file's own rules are
+/// (`tr_rewrite_body`): at the entry for a parameter of the type and for
+/// `self`, for an element taken from a list, and after a binding built or
+/// written with the type. `ruled` holds the other files' types, their rules
+/// read again with this file's words. A type of `package.changed` gives none.
+pub fn tr_give_across(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	package: ref TrPackage,
+	mut items: Vec[Spanned[Item]],
+) sync {
+	for mut item in items {
+		let span = tr_span(item.span)
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				let owner = words.resolve(target.name).clone()
+				for mut method in methods {
+					let at = tr_span(method.span)
+					tr_give_in_item(
+						words,
+						intern,
+						renew,
+						ruled,
+						package,
+						method.node,
+						owner,
+						at,
+					)
+				}
+			},
+			else => tr_give_in_item(words, intern, renew, ruled, package, item.node, "", span),
+		}
+	}
+}
+
+fn tr_give_in_item(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	package: ref TrPackage,
+	mut item: Item,
+	owner: String,
+	span: ref Span,
+) sync {
+	match item {
+		Item::Fn { receiver, args, body, .. } => {
+			let self_type = if receiver != null { owner } else { "" }
+			tr_give_in_body(words, intern, renew, ruled, package, args, body, self_type, span)
+		},
+		Item::Test { body, .. } => tr_give_in_body(
+			words,
+			intern,
+			renew,
+			ruled,
+			package,
+			[],
+			body,
+			"",
+			span,
+		),
+		Item::Bench { body, .. } => tr_give_in_body(
+			words,
+			intern,
+			renew,
+			ruled,
+			package,
+			[],
+			body,
+			"",
+			span,
+		),
+		else => {},
+	}
+}
+
+/// One body's facts of `ruled`; `self_type` is the type of `self`, or empty.
+fn tr_give_in_body(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	package: ref TrPackage,
+	args: ref Vec[FnArg],
+	mut body: Block,
+	self_type: String,
+	span: ref Span,
+) sync {
+	let mut holders: collections::BTreeMap[String, String] = collections::BTreeMap()
+	if self_type != "" {
+		holders.insert("self", self_type.clone())
+	}
+	let mut read = TrElements {
+		lists: collections::BTreeMap(),
+		holders: holders,
+		values: collections::BTreeMap(),
+	}
+	for arg in args {
+		tr_typed_name(words, read, words.resolve(arg.name), arg.ty)
+	}
+	tr_given_elements(
+		words,
+		intern,
+		renew,
+		ruled,
+		package.changed,
+		package.elements,
+		package.methods,
+		read,
+		body,
+	)
+	tr_prepend(
+		tr_given_at_entry(words, intern, renew, ruled, package.changed, args, self_type, span),
+		body,
+	)
+}
+
+/// **Where a value of the type is read, its rule holds** (D3): the rules of
+/// `ruled` given at a function's entry, for `self` of `self_type` (empty for
+/// none) and for each parameter of a type.
+fn tr_given_at_entry(
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	renew: fn(ref Expr) -> Expr sync,
+	ruled: ref collections::BTreeMap[String, TrRuled],
+	changed: ref collections::BTreeSet[String],
+	args: ref Vec[FnArg],
+	self_type: String,
+	span: ref Span,
+) -> Vec[Spanned[Stmt]] {
 	let mut given: Vec[Spanned[Stmt]] = []
 	let entry = Span { start: span.start, end: span.start }
-	if kept_as_fact {
-		let base = Expr::Variable(intern("self"), node_id::NodeId::fresh())
-		given.extend(tr_asserts(words, intern, renew, rules, type_name, base, entry, true))
+	if self_type != "" && !changed.contains(self_type) {
+		match ruled.get(self_type) {
+			null => {},
+			of_self => {
+				let base = Expr::Variable(intern("self"), node_id::NodeId::fresh())
+				given.extend(tr_asserts(
+					words,
+					intern,
+					renew,
+					of_self,
+					self_type,
+					base,
+					entry,
+					true,
+				))
+			},
+		}
 	}
 	for arg in args {
 		let named = words.resolve(arg.ty.name).clone()
 		let of_arg = ruled.get(named) ?? continue
-		if changed.contains(named) || arg.ty.is_tuple {
+		if changed.contains(named) || arg.ty.is_tuple || arg.ty.is_nullable {
 			continue
 		}
 		let base = Expr::Variable(arg.name, node_id::NodeId::fresh())
 		given.extend(tr_asserts(words, intern, renew, of_arg, named, base, entry, true))
 	}
-	if given.len() > 0 {
-		given.extend(body.stmts.drain())
-		body.stmts = given
-	}
+	return given
 }
 
 /// The id of a `return` or a `throw`.

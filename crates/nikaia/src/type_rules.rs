@@ -73,7 +73,8 @@ fn renew(e: &Expr) -> Expr {
 /// and a field of it written, set by a `with` or handed on there, each as
 /// `tr_changed_outside` reads them, take the type's rule out of the facts at
 /// every entry of the package; a field of that name counts only where the
-/// type's rules read it (`TrDeclared::read`).
+/// type's rules read it (`TrDeclared::read`). Every other type's rule is a
+/// fact in the package's other files too (`tr_give_across`, #4617).
 ///
 /// **Another package cannot break it unchecked** (#714): a consumer holds a
 /// write to a `pub` field, a literal and a `with` copy of the type to the
@@ -105,6 +106,16 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
                 .map(|(name, _)| name.clone())
         })
         .collect();
+    let mut package = tr::tr_package();
+    for ((file, _), types) in files.iter().zip(&declared) {
+        tr::tr_package_adds(
+            &file.interner,
+            &rules_of(file, types.iter()),
+            &file.program.items,
+            &mut package,
+        );
+    }
+    let mut foreign_rules: Vec<BTreeMap<String, Ruled>> = Vec::new();
     for (at, (file, _)) in files.iter_mut().enumerate() {
         let foreign: BTreeMap<String, &TrDeclared> = declared
             .iter()
@@ -113,6 +124,7 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             .flat_map(|(_, types)| types.iter().map(|(name, d)| (name.clone(), d)))
             .collect();
         if foreign.is_empty() {
+            foreign_rules.push(BTreeMap::new());
             continue;
         }
         let interner = file.interner.clone();
@@ -120,10 +132,7 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             .iter()
             .map(|(name, d)| (name.clone(), d.read.clone()))
             .collect();
-        let ruled: BTreeMap<String, Ruled> = foreign
-            .iter()
-            .filter_map(|(name, d)| Some((name.clone(), read_again(file, name, d)?)))
-            .collect();
+        let ruled = rules_of(file, foreign.iter().map(|(name, d)| (name, *d)));
         changed.extend(tr::tr_changed_outside(
             &interner,
             &fields,
@@ -135,9 +144,6 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             &ruled,
             &file.program.items,
         ));
-        if ruled.is_empty() {
-            continue;
-        }
         let spans = file.expr_spans.clone();
         tr::tr_check_literals_in(
             &interner,
@@ -145,6 +151,19 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             &mut renew,
             &ruled,
             &spans,
+            &mut file.program.items,
+        );
+        foreign_rules.push(ruled);
+    }
+    package.changed.extend(changed.iter().cloned());
+    for ((file, _), ruled) in files.iter_mut().zip(&foreign_rules) {
+        let interner = file.interner.clone();
+        tr::tr_give_across(
+            &interner,
+            &mut |s| interner.intern_string(s),
+            &mut renew,
+            ruled,
+            &package,
             &mut file.program.items,
         );
     }
@@ -161,6 +180,16 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             &mut file.program.items,
         );
     }
+}
+
+/// The rules of `types` that read as rules in `file`, by type.
+fn rules_of<'a>(
+    file: &Parsed,
+    types: impl Iterator<Item = (&'a String, &'a TrDeclared)>,
+) -> BTreeMap<String, Ruled> {
+    types
+        .filter_map(|(name, d)| Some((name.clone(), read_again(file, name, d)?)))
+        .collect()
 }
 
 /// A type's rules read again in `file`, with its words: `None` where one
