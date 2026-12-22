@@ -529,6 +529,353 @@ mod sse2 {
     }
 }
 
+/// **How two bytes compare** for [`compare16`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Order {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// **Each byte of `a` against the byte of `b` beside it** (ADR-377 D5): 255
+/// where `order` holds, 0 where it does not, the bytes read as `i8` where
+/// `signed` holds and as `u8` where not. 16 bytes held in one register and
+/// compared there, SSE2 on x86-64 and NEON on aarch64; byte by byte
+/// elsewhere. A compare written over the lanes of an array leaves LLVM free
+/// to split a loop-carried vector into parts and put it back together at
+/// every turn (#4302).
+#[inline(always)]
+pub fn compare16(a: &[u8; 16], b: &[u8; 16], order: Order, signed: bool) -> [u8; 16] {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: SSE2 is x86-64's baseline.
+    return unsafe { sse2_bytes::compare(a, b, order, signed) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::compare(a, b, order, signed) };
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    core::array::from_fn(|i| {
+        let (x, y) = if signed {
+            (i16::from(a[i] as i8), i16::from(b[i] as i8))
+        } else {
+            (i16::from(a[i]), i16::from(b[i]))
+        };
+        let holds = match order {
+            Order::Eq => x == y,
+            Order::Ne => x != y,
+            Order::Lt => x < y,
+            Order::Le => x <= y,
+            Order::Gt => x > y,
+            Order::Ge => x >= y,
+        };
+        if holds { 255 } else { 0 }
+    })
+}
+
+/// **`a`'s byte where `mask`'s is 255, `b`'s where it is 0**, each mask
+/// byte one a compare wrote: 16 bytes in one register, as [`compare16`].
+#[inline(always)]
+pub fn select16(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: SSE2 is x86-64's baseline.
+    return unsafe { sse2_bytes::select(mask, a, b) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::select(mask, a, b) };
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    core::array::from_fn(|i| (a[i] & mask[i]) | (b[i] & !mask[i]))
+}
+
+/// **What [`lanes16`] does to two bytes beside each other.**
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Op {
+    /// The sum, wrapping.
+    Add,
+    /// The difference, wrapping.
+    Sub,
+    /// The sum, held at the type's least and greatest value.
+    AddSaturating,
+    /// The difference, held at the type's least and greatest value.
+    SubSaturating,
+    And,
+    Or,
+    Xor,
+    /// The smaller, as `i8` or `u8`.
+    Min,
+    /// The larger, as `i8` or `u8`.
+    Max,
+}
+
+/// **Each byte of `a` with the byte of `b` beside it** by `op`, the bytes
+/// read as `i8` where `signed` holds and as `u8` where not (only the
+/// saturating ops, `Min` and `Max` tell them apart): 16 bytes in one register, as
+/// [`compare16`]. Written over the lanes of an array, LLVM sorts a
+/// loop-carried vector's lanes into groups it computes apart and blends back
+/// together at every turn (#4418).
+#[inline(always)]
+pub fn lanes16(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
+    #[cfg(target_arch = "x86_64")]
+    // SAFETY: SSE2 is x86-64's baseline.
+    return unsafe { sse2_bytes::lanes(a, b, op, signed) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::lanes(a, b, op, signed) };
+    #[cfg(not(any(
+        target_arch = "x86_64",
+        all(target_arch = "aarch64", target_feature = "neon")
+    )))]
+    core::array::from_fn(|i| {
+        let (x, y) = (a[i], b[i]);
+        match op {
+            Op::Add => x.wrapping_add(y),
+            Op::Sub => x.wrapping_sub(y),
+            Op::AddSaturating if signed => (x as i8).saturating_add(y as i8) as u8,
+            Op::AddSaturating => x.saturating_add(y),
+            Op::SubSaturating if signed => (x as i8).saturating_sub(y as i8) as u8,
+            Op::SubSaturating => x.saturating_sub(y),
+            Op::And => x & y,
+            Op::Or => x | y,
+            Op::Xor => x ^ y,
+            Op::Min if signed => (x as i8).min(y as i8) as u8,
+            Op::Min => x.min(y),
+            Op::Max if signed => (x as i8).max(y as i8) as u8,
+            Op::Max => x.max(y),
+        }
+    })
+}
+
+/// [`compare16`], [`select16`] and [`lanes16`] in one SSE2 register,
+/// x86-64's baseline.
+#[cfg(target_arch = "x86_64")]
+mod sse2_bytes {
+    use super::{Op, Order};
+    use core::arch::x86_64::*;
+
+    // Byte by byte, not one `_mm_loadu_si128`: a `simd::splat` is a
+    // `memset`, and LLVM forwards a load of one through a multiply by
+    // `0x0101…` and a broadcast of 8 bytes; the bytes read one by one it
+    // matches to one `pbroadcastb`, and those of an array to one load.
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    fn load(b: &[u8; 16]) -> __m128i {
+        let l = |i: usize| b[i] as i8;
+        _mm_setr_epi8(
+            l(0),
+            l(1),
+            l(2),
+            l(3),
+            l(4),
+            l(5),
+            l(6),
+            l(7),
+            l(8),
+            l(9),
+            l(10),
+            l(11),
+            l(12),
+            l(13),
+            l(14),
+            l(15),
+        )
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    fn stored(v: __m128i) -> [u8; 16] {
+        let mut out = [0u8; 16];
+        // SAFETY: the store writes the 16 bytes of `out`, unaligned.
+        unsafe { _mm_storeu_si128(out.as_mut_ptr().cast::<__m128i>(), v) };
+        out
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub(super) fn compare(a: &[u8; 16], b: &[u8; 16], order: Order, signed: bool) -> [u8; 16] {
+        let (x, y) = (load(a), load(b));
+        let ones = _mm_set1_epi8(-1);
+        // `x > y` and `x == y`; every other order is one of them, swapped or
+        // negated. Unsigned, `x <= y` is `min(x, y) == x`.
+        let r = if signed {
+            match order {
+                Order::Eq => _mm_cmpeq_epi8(x, y),
+                Order::Ne => _mm_xor_si128(_mm_cmpeq_epi8(x, y), ones),
+                Order::Gt => _mm_cmpgt_epi8(x, y),
+                Order::Lt => _mm_cmpgt_epi8(y, x),
+                Order::Le => _mm_xor_si128(_mm_cmpgt_epi8(x, y), ones),
+                Order::Ge => _mm_xor_si128(_mm_cmpgt_epi8(y, x), ones),
+            }
+        } else {
+            match order {
+                Order::Eq => _mm_cmpeq_epi8(x, y),
+                Order::Ne => _mm_xor_si128(_mm_cmpeq_epi8(x, y), ones),
+                Order::Le => _mm_cmpeq_epi8(_mm_min_epu8(x, y), x),
+                Order::Ge => _mm_cmpeq_epi8(_mm_max_epu8(x, y), x),
+                Order::Gt => _mm_xor_si128(_mm_cmpeq_epi8(_mm_min_epu8(x, y), x), ones),
+                Order::Lt => _mm_xor_si128(_mm_cmpeq_epi8(_mm_max_epu8(x, y), x), ones),
+            }
+        };
+        stored(r)
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
+        let m = load(mask);
+        stored(_mm_or_si128(
+            _mm_and_si128(m, load(a)),
+            _mm_andnot_si128(m, load(b)),
+        ))
+    }
+
+    #[inline]
+    #[target_feature(enable = "sse2")]
+    pub(super) fn lanes(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
+        let (x, y) = (load(a), load(b));
+        stored(match op {
+            Op::Add => _mm_add_epi8(x, y),
+            Op::Sub => _mm_sub_epi8(x, y),
+            Op::AddSaturating if signed => _mm_adds_epi8(x, y),
+            Op::AddSaturating => _mm_adds_epu8(x, y),
+            Op::SubSaturating if signed => _mm_subs_epi8(x, y),
+            Op::SubSaturating => _mm_subs_epu8(x, y),
+            Op::And => _mm_and_si128(x, y),
+            Op::Or => _mm_or_si128(x, y),
+            Op::Xor => _mm_xor_si128(x, y),
+            // SSE2 orders bytes only unsigned (`pminsb` is SSE4.1): with the
+            // top bit flipped, `i8`'s order is `u8`'s.
+            Op::Min | Op::Max if signed => {
+                let top = _mm_set1_epi8(i8::MIN);
+                let (ux, uy) = (_mm_xor_si128(x, top), _mm_xor_si128(y, top));
+                let r = if op == Op::Min {
+                    _mm_min_epu8(ux, uy)
+                } else {
+                    _mm_max_epu8(ux, uy)
+                };
+                _mm_xor_si128(r, top)
+            }
+            Op::Min => _mm_min_epu8(x, y),
+            Op::Max => _mm_max_epu8(x, y),
+        })
+    }
+}
+
+/// [`compare16`], [`select16`], [`lanes16`] and [`nibbles16`] in one NEON
+/// register.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+mod neon_bytes {
+    use super::{Op, Order};
+    use core::arch::aarch64::*;
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    fn load(bytes: &[u8; 16]) -> uint8x16_t {
+        // SAFETY: the load reads the 16 bytes of `bytes`, unaligned.
+        unsafe { vld1q_u8(bytes.as_ptr()) }
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    fn stored(v: uint8x16_t) -> [u8; 16] {
+        let mut out = [0u8; 16];
+        // SAFETY: the store writes the 16 bytes of `out`, unaligned.
+        unsafe { vst1q_u8(out.as_mut_ptr(), v) };
+        out
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn compare(a: &[u8; 16], b: &[u8; 16], order: Order, signed: bool) -> [u8; 16] {
+        let (x, y) = (load(a), load(b));
+        let r = if signed {
+            let (x, y) = (vreinterpretq_s8_u8(x), vreinterpretq_s8_u8(y));
+            match order {
+                Order::Eq => vceqq_s8(x, y),
+                Order::Ne => vmvnq_u8(vceqq_s8(x, y)),
+                Order::Lt => vcltq_s8(x, y),
+                Order::Le => vcleq_s8(x, y),
+                Order::Gt => vcgtq_s8(x, y),
+                Order::Ge => vcgeq_s8(x, y),
+            }
+        } else {
+            match order {
+                Order::Eq => vceqq_u8(x, y),
+                Order::Ne => vmvnq_u8(vceqq_u8(x, y)),
+                Order::Lt => vcltq_u8(x, y),
+                Order::Le => vcleq_u8(x, y),
+                Order::Gt => vcgtq_u8(x, y),
+                Order::Ge => vcgeq_u8(x, y),
+            }
+        };
+        stored(r)
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn select(mask: &[u8; 16], a: &[u8; 16], b: &[u8; 16]) -> [u8; 16] {
+        stored(vbslq_u8(load(mask), load(a), load(b)))
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn lanes(a: &[u8; 16], b: &[u8; 16], op: Op, signed: bool) -> [u8; 16] {
+        let (x, y) = (load(a), load(b));
+        let (sx, sy) = (vreinterpretq_s8_u8(x), vreinterpretq_s8_u8(y));
+        stored(match op {
+            Op::Add => vaddq_u8(x, y),
+            Op::Sub => vsubq_u8(x, y),
+            Op::AddSaturating if signed => vreinterpretq_u8_s8(vqaddq_s8(sx, sy)),
+            Op::AddSaturating => vqaddq_u8(x, y),
+            Op::SubSaturating if signed => vreinterpretq_u8_s8(vqsubq_s8(sx, sy)),
+            Op::SubSaturating => vqsubq_u8(x, y),
+            Op::And => vandq_u8(x, y),
+            Op::Or => vorrq_u8(x, y),
+            Op::Xor => veorq_u8(x, y),
+            Op::Min if signed => vreinterpretq_u8_s8(vminq_s8(sx, sy)),
+            Op::Min => vminq_u8(x, y),
+            Op::Max if signed => vreinterpretq_u8_s8(vmaxq_s8(sx, sy)),
+            Op::Max => vmaxq_u8(x, y),
+        })
+    }
+
+    #[inline]
+    #[target_feature(enable = "neon")]
+    pub(super) fn nibbles(mask: &[u8; 16]) -> u64 {
+        // Each pair of bytes as one 16-bit lane, shifted right by 4 and
+        // narrowed to its low byte: the low nibble of the first byte and the
+        // high nibble of the second, so byte `i` lands in bits `4 i..4 i + 4`.
+        let narrowed = vshrn_n_u16::<4>(vreinterpretq_u16_u8(load(mask)));
+        vget_lane_u64::<0>(vreinterpret_u64_u8(narrowed))
+    }
+}
+
+/// **Four bits a byte of `mask`**, each mask byte all ones or all zeros as a
+/// compare writes it: bits `4 i..4 i + 4` set where byte `i` is. NEON's
+/// `shrn` on aarch64, where no instruction gathers one bit a byte
+/// (`high_bits` takes a loop there); byte by byte elsewhere. The first byte
+/// that holds is the trailing zeros over 4.
+#[inline(always)]
+pub fn nibbles16(mask: &[u8; 16]) -> u64 {
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    // SAFETY: the build enables NEON for every function (`cfg`).
+    return unsafe { neon_bytes::nibbles(mask) };
+    #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+    {
+        let mut bits = 0u64;
+        for (i, &b) in mask.iter().enumerate() {
+            bits |= (u64::from(b >> 7) * 0xF) << (4 * i);
+        }
+        bits
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

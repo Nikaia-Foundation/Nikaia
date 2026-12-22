@@ -11,10 +11,11 @@
 //! is the one thing a program cannot reason about under load. A program that
 //! wants *unbounded* writes a large number — and has said it.
 
+use crate::rt::sync::Mutex;
 use std::collections::VecDeque;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 /// What the two ends share.

@@ -61,7 +61,7 @@ pub trait SysrootHost {
 	/// renamed onto `path` once it is whole.
 	fn unique_beside(ref self, path: ref fs::Path) -> fs::Path sync
 	/// `rustc --print target-cpus` for `triple`, with `more` arguments.
-	fn rustc_cpus(ref self, triple: ref String, more: ref Vec[String]) -> String sync throws
+	fn rustc_cpus(ref self, triple: String, more: ref Vec[String]) -> String sync throws
 	/// **A file copied with its modification time kept**, whether it was: a
 	/// platform primitive (ADR-platform-layer-v1 D2, #3240). Cargo judges a
 	/// unit fresh by the times of its outputs, so a copy dated now rebuilds
@@ -156,7 +156,7 @@ pub fn sysroot_nika_in(src: ref fs::Path) -> Vec[fs::Path] sync throws {
 /// named levels; a target without named levels takes only its baseline, the
 /// CPU `rustc` builds for when told none. Every target takes `native`.
 pub fn sysroot_cpu_levels[H: SysrootHost](
-	triple: ref String,
+	triple: String,
 	host: ref H,
 ) -> Vec[String] sync throws {
 	let mut levels: Vec[String] = match triple.starts_with("x86_64") {
@@ -175,7 +175,7 @@ pub fn sysroot_cpu_levels[H: SysrootHost](
 /// holds it (ADR-002 D6), from what `rustc` said for `-C target-cpu=native`:
 /// the CPU it finds and the features it turns on, never the word, so a cache
 /// directory moved to another machine is not taken for that machine's.
-pub fn sysroot_native_cpu(said: ref String) -> String sync {
+pub fn sysroot_native_cpu(said: String) -> String sync {
 	let line = said.lines().find(fn(line) { line.trim_start().starts_with("native ") }) ?? ""
 	let mut cpu: String = (line.split("currently ").nth(1) ?? "").clone()
 	while cpu.ends_with(")") || cpu.ends_with(".") {
@@ -196,7 +196,7 @@ fn sysroot_length(mut read: Vec[u8], n: i64) sync {
 }
 
 /// One part of a key: the length of `text` in bytes, then its bytes.
-fn sysroot_part(mut read: Vec[u8], text: ref String) sync {
+fn sysroot_part(mut read: Vec[u8], text: String) sync {
 	sysroot_length(read, text.bytes.len())
 	for b in text.bytes() {
 		read.push(b)
@@ -204,7 +204,7 @@ fn sysroot_part(mut read: Vec[u8], text: ref String) sync {
 }
 
 /// One part of a module key: the bytes of `text`, then a `0`.
-fn sysroot_ended(mut read: Vec[u8], text: ref String) sync {
+fn sysroot_ended(mut read: Vec[u8], text: String) sync {
 	for b in text.bytes() {
 		read.push(b)
 	}
@@ -244,7 +244,7 @@ pub struct SysrootNames {
 
 /// Every word of `text` (letters, digits, `_`, not starting with a digit),
 /// each once, in the order first met.
-fn sysroot_words(text: ref String) -> Vec[String] sync {
+fn sysroot_words(text: String) -> Vec[String] sync {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut out: Vec[String] = []
 	let n = text.bytes.len()
@@ -277,7 +277,7 @@ fn sysroot_words(text: ref String) -> Vec[String] sync {
 /// D): no pass reads another file's docs (the one reader, `main_words` in
 /// `emit_entry.nika`, reads the file's own `main`).
 fn sysroot_declared_text(
-	source: ref String,
+	source: String,
 	start: i64,
 	end: i64,
 	cut: ref Vec[(i64, i64)],
@@ -311,7 +311,7 @@ fn sysroot_declared_text(
 /// or `bench` is read by no other file (what only tests reach is keyed by
 /// `only_tests`) and is left out.
 pub fn sysroot_declared(
-	source: ref String,
+	source: String,
 	unit: ref ParsedView,
 ) -> (Vec[SysrootDeclared], String) sync {
 	let mut out: Vec[SysrootDeclared] = []
@@ -383,7 +383,7 @@ fn sysroot_item_names(item: ref Spanned[Item], unit: ref ParsedView) -> Vec[Stri
 /// A row of a per-name table: reached by every word of `key` and of `more`.
 fn sysroot_row(
 	mut rows: Vec[SysrootDeclared],
-	key: ref String,
+	key: String,
 	more: ref Vec[String],
 	text: String,
 ) sync {
@@ -410,9 +410,9 @@ fn sysroot_row(
 /// trait `impl`s are; each file's whole part (`sysroot_declared`); and the
 /// files' names, so a file added or taken away lowers every file again.
 pub fn sysroot_names(
-	compiler: ref String,
-	salt: ref String,
-	setting: ref String,
+	compiler: String,
+	salt: String,
+	setting: String,
 	names: ref Vec[String],
 	declared: ref Vec[Vec[SysrootDeclared]],
 	wholes: ref Vec[String],
@@ -521,7 +521,7 @@ pub fn sysroot_names(
 /// in the order first met.
 fn sysroot_word_ids(
 	word_ids: ref collections::BTreeMap[String, i64],
-	text: ref String,
+	text: String,
 ) -> Vec[i64] sync {
 	let mut out: Vec[i64] = []
 	for word in sysroot_words(text) {
@@ -538,9 +538,9 @@ fn sysroot_word_ids(
 /// function no other file names, lowers that file alone.
 pub fn sysroot_named_key(
 	names: ref SysrootNames,
-	name: ref String,
-	text: ref String,
-	only_tests: ref String,
+	name: String,
+	text: String,
+	only_tests: String,
 ) -> String sync {
 	// The declarations reached from the file's words, and from the words
 	// of those in turn, as numbers: each word followed once.
@@ -606,12 +606,12 @@ pub fn sysroot_inlined(files: ref Vec[(String, String)]) -> String sync {
 }
 
 /// Whether any file holds `needle`.
-pub fn sysroot_contains(files: ref Vec[(String, String)], needle: ref String) -> bool sync {
+pub fn sysroot_contains(files: ref Vec[(String, String)], needle: String) -> bool sync {
 	return files.iter().any(fn(file) { file.1.contains(needle) })
 }
 
 /// Whether `path` holds exactly `text`; not where it cannot be read.
-fn sysroot_holds(path: ref fs::Path, text: ref String) -> bool {
+fn sysroot_holds(path: ref fs::Path, text: String) -> bool {
 	let now = fs::read_to_string(path, fs::Root::Anywhere) catch { return false }
 	return now == text
 }
@@ -686,7 +686,7 @@ pub fn sysroot_pack(files: ref Vec[(String, String)]) -> String sync {
 
 /// The files of a packed package; none where the text does not start with a
 /// `SYSROOT_PACKED` line or names no file.
-pub fn sysroot_unpack(packed: ref String) -> Vec[(String, String)]? sync {
+pub fn sysroot_unpack(packed: String) -> Vec[(String, String)]? sync {
 	let mut files: Vec[(String, String)] = []
 	let pieces: Vec[String] = packed.split("\n").collect()
 	for at in 0..<pieces.len() {
@@ -719,7 +719,7 @@ pub fn sysroot_unpack(packed: ref String) -> Vec[(String, String)]? sync {
 /// them cannot be read (the lowering then says why) or there is no compiler.
 pub fn sysroot_lowered_key[H: SysrootHost](
 	compiler: String?,
-	what: ref String,
+	what: String,
 	files: ref Vec[fs::Path],
 	host: ref H,
 ) -> String? {
@@ -767,7 +767,7 @@ pub fn sysroot_lowered_put[H: SysrootHost](
 	root: ref fs::Path,
 	cached: bool,
 	key: String?,
-	rust: ref String,
+	rust: String,
 	host: ref H,
 ) {
 	let at = key ?? return
@@ -781,8 +781,8 @@ pub fn sysroot_lowered_put[H: SysrootHost](
 /// all (`sysroot_lowered_put`).
 fn sysroot_lowered_write[H: SysrootHost](
 	root: ref fs::Path,
-	at: ref String,
-	rust: ref String,
+	at: String,
+	rust: String,
 	host: ref H,
 ) {
 	let entry = root.join(at)
@@ -796,7 +796,7 @@ fn sysroot_lowered_write[H: SysrootHost](
 }
 
 /// Whether `rust` went to `partial` and `partial` became `whole`.
-fn sysroot_written(partial: ref fs::Path, whole: ref fs::Path, rust: ref String) -> bool {
+fn sysroot_written(partial: ref fs::Path, whole: ref fs::Path, rust: String) -> bool {
 	fs::write(partial, fs::Root::Anywhere, rust) catch { return false }
 	fs::rename(partial, whole, fs::Root::Anywhere) catch { return false }
 	return true
@@ -836,7 +836,7 @@ comptime SYSROOT_LOWER_STD: ref String = "lower-std"
 
 /// The seed's directory `part` (`rlib` or `lower-std`); null where no seed is
 /// named, or where it is `own`, the directory the build reads anyway.
-fn sysroot_seed_dir(part: ref String, own: ref fs::Path) -> fs::Path? sync {
+fn sysroot_seed_dir(part: String, own: ref fs::Path) -> fs::Path? sync {
 	let named = env::var(sysroot_seed_var()) ?? return null
 	if named.is_empty() {
 		return null
@@ -854,7 +854,7 @@ fn sysroot_seed_dir(part: ref String, own: ref fs::Path) -> fs::Path? sync {
 /// is no seed or it holds no such entry. The seed is only read.
 fn sysroot_lowered_seeded[H: SysrootHost](
 	root: ref fs::Path,
-	key: ref String,
+	key: String,
 	host: ref H,
 ) -> String? {
 	let seed = sysroot_seed_dir(SYSROOT_LOWER_STD, root) ?? return null
@@ -873,7 +873,7 @@ fn sysroot_lowered_seeded[H: SysrootHost](
 /// `incremental` state, which only a program has, nor a file another build
 /// removed from the seed while it was copied (`sysroot_seed_copied`, #3553).
 /// The seed is never written. Failure is a cold build, never a failed one.
-pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: ref String, host: ref H) {
+pub fn sysroot_rlib_seeded[H: SysrootHost](cache: ref fs::Path, key: String, host: ref H) {
 	let own = cache.join(SYSROOT_RLIB)
 	let tree = own.join(key)
 	if fs::exists(tree, fs::Root::Anywhere) catch { true } {
@@ -1018,7 +1018,7 @@ pub fn sysroot_ledger_text(
 }
 
 /// `sysroot_ledger_text` read back; `null` for a text it did not write.
-pub fn sysroot_ledger_read(text: ref String) -> SysrootKeptLedger? {
+pub fn sysroot_ledger_read(text: String) -> SysrootKeptLedger? {
 	let (trust, rest) = text.split_once("\n") ?? return null
 	let provenance = match trust {
 		"trusted" => Provenance::Trusted,
@@ -1117,7 +1117,7 @@ impl SysrootPhases {
 	}
 
 	/// The end of `phase`: its time added to its total, and said at once.
-	pub fn lap(mut self, phase: ref String) {
+	pub fn lap(mut self, phase: String) {
 		let spent = self.take() ?? return
 		// The phase's end, as it happens (#1979): a mark to take a
 		// profiler's dump at (`callgrind_control -d`), where `report`

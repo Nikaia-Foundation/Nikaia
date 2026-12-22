@@ -1,0 +1,42 @@
+// **Kani mode moves a kept stream into the chain over it** (ADR-proof-kani-v1
+// D1 amendment 1, #4468): a chain over a kept chain of lines pulls it through
+// an async closure, `async move || __nikaia_kept.next().await`, whose future
+// borrows the closure's own state and which kani-compiler 0.68 refuses
+// (`FIXME(async_closures)`). Lowered with `--kani`, the chain holds the
+// stream by value and pulls it in its own step; without `--kani` the Rust
+// keeps the async closure.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "use std::io\n\nfn main() throws {\n\tlet s = io::lines().skip(1)\n\tlet t = s.filter(fn(l) { l.bytes.len() > 1 })\n\tfor l in t {\n\t\tprintln(l)\n\t}\n}\n"
+	fs::write("p.nika", tmp, source)
+	let plain = process::run(
+		toolchain(),
+		["lower", "p.nika", "-o", "plain.rs"]; dir: tmp.path().to_text(),
+	)
+	let kani = process::run(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "kani.rs"]; dir: tmp.path().to_text(),
+	)
+	if !plain.stdout.contains("Lowered p.nika") || !kani.stdout.contains("Lowered p.nika") {
+		println(plain.stderr)
+		println(kani.stderr)
+	}
+	let off = fs::read_to_string("plain.rs", tmp)
+	let on = fs::read_to_string("kani.rs", tmp)
+	println(f"kani mode, an async closure: {on.contains("async move ||")}")
+	println(f"kani mode, the stream pulled in the chain: {on.contains("(self.__nikaia_pull)(&mut self.__nikaia_sequence).await")}")
+	println(f"plain, an async closure: {off.contains("async move || __nikaia_kept.next().await")}")
+	println(f"plain, the stream pulled in the chain: {off.contains("__nikaia_pull")}")
+}

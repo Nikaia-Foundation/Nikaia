@@ -20,7 +20,7 @@ fn cargo_json_lines(messages: String) -> Vec[json::Value] {
 }
 
 /// The member `key` of `value`, where it is an object that has one.
-fn cargo_json_member(value: ref json::Value?, key: ref String) -> json::Value? {
+fn cargo_json_member(value: ref json::Value?, key: String) -> json::Value? {
 	let present = value ?? return null
 	return match present {
 		json::Value::Object(members) => members.iter().find(fn(member) {
@@ -51,7 +51,7 @@ fn cargo_json_bool(value: ref json::Value?) -> bool? {
 /// The whole number `value` is, where it is one that fits an `i64`.
 fn cargo_json_number(value: ref json::Value?) -> i64? {
 	let present = value ?? return null
-	return json::as_i64(present.clone()) catch { return null }
+	return json::as_i64(present) catch { return null }
 }
 
 /// The items of `value`, where it is an array; else none.
@@ -73,7 +73,7 @@ fn cargo_json_filenames(message: ref json::Value) -> Vec[fs::Path] {
 	return cargo_json_items(cargo_json_member(
 		message,
 		"filenames",
-	)).iter().filter_map(fn(file) { cargo_json_text(file.clone()) }).map(fn(file) {
+	)).iter().filter_map(fn(file) { cargo_json_text(file) }).map(fn(file) {
 		cargo_json_path(file)
 	}).collect()
 }

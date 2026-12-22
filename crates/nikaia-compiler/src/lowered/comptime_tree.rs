@@ -179,7 +179,7 @@ pub(crate) fn comptime_constants_as_lets(source: &[Spanned<Item>], words: &winno
 pub(crate) fn comptime_locals_as_lets(source: &[Spanned<Item>], words: &winnow_grammar::InternerContext, bound: &str, value: &Expr, known: &mut impl FnMut(&str) -> Option<BuildValue>, typed: &mut impl FnMut(&str) -> Option<Ty>, intern: &mut impl FnMut(&str) -> winnow_grammar::Symbol) -> Option<Vec<Spanned<Stmt>>> {
     let mut out: Vec<Spanned<Stmt>> = vec![];
     for (named, held) in comptime_locals_read(source, words, bound, value, &mut *known) {
-        let node = Stmt::Let { names: vec![intern(&named)], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: comptime_carried_type(None, &nikaia_std::block::Text::from(named.to_string()), &held, &mut *typed, &mut *intern), value: match comptime_literal_of(&held, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+        let node = Stmt::Let { names: vec![intern(&named)], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: comptime_carried_type(None, &named, &held, &mut *typed, &mut *intern), value: match comptime_literal_of(&held, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None } };
         out.push(Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] });
     }
     Some(out)
@@ -1122,7 +1122,7 @@ pub(crate) fn comptime_written_type(ty: &Ty, intern: &mut dyn FnMut(&str) -> win
     match ty {
         Ty::Named { name, args, view } => {
             let view = *view;
-            let mut out = comptime_plain(&nikaia_std::block::Text::from(name.to_string()), &mut &mut *intern);
+            let mut out = comptime_plain(name, &mut &mut *intern);
             out.is_view = view;
             out.generics = match comptime_written_types(args, &mut &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(out)
@@ -1526,7 +1526,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         None => not_here(COMPTIME_NOT_READ),
         Some(computed) => {
             host.remember(here, &keyed, value, ty, &computed);
-            *answered = nikaia_std::block::Text::from(answer.to_string());
+            *answered = answer;
             CheckComputed::Value(computed)
         },
     } };

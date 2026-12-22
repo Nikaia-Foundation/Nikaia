@@ -10,13 +10,13 @@
 //! That order is the point. An analysis nothing depends on can be held against
 //! the whole corpus and read, and being wrong costs a wrong line in a file
 //! rather than a wrong program.
-use nikaia::check::CodeOps;
+use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::contracts::tether::State;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::tether::State;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 
 fn ledger(source: &str) -> Ledger {
     Ledger::infer(&parse_to_ast(source).expect("the source parses"))
@@ -265,11 +265,11 @@ fn no_word_is_written_for_a_tether() {
     assert_eq!(codes, vec!["NK1135"], "{found:#?}");
 }
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("an `@` line parses (ADR-331)");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code != "NK1261")
@@ -289,7 +289,7 @@ fn a_view_of_a_buffer_the_body_owns_is_tethered() {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std ships a ledger");
-    let found = nikaia::contracts::tether::check(&parsed, &own, &library);
+    let found = nikaia::testing::contracts::tether::check(&parsed, &own, &library);
     assert!(found.is_empty(), "{found:?}");
     assert!(
         own.functions["first"]

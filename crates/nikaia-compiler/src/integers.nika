@@ -105,7 +105,7 @@ fn integer_order(a: ref Integer, b: ref Integer) -> i64 {
 /// **The bit operators, on the bits the value has** (ADR-285 D9): two
 /// numbers that are not negative are their `u64` bits, and two an `i64` holds
 /// are its two's complement. A mix of the two shapes has no answer here.
-fn integer_bits(a: ref Integer, b: ref Integer, op: ref String) -> Integer? {
+fn integer_bits(a: ref Integer, b: ref Integer, op: String) -> Integer? {
 	if !a.negative && !b.negative {
 		let x = a.magnitude
 		let y = b.magnitude

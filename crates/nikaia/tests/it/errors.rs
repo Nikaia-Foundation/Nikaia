@@ -11,7 +11,7 @@
 //! expectations in the headline, the position on a token that was correct -
 //! and nothing caught it.
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};

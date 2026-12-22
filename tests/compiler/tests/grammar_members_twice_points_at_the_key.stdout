@@ -1,0 +1,5 @@
+error: the field `a` is given twice at line 2, column 1
+   2 | a=2
+       ^
+in __nikaia_members_0
+in read__P

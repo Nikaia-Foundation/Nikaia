@@ -60,7 +60,7 @@ pub fn describe_into(mut ledger: Ledger, drafted: ref Drafted) {
 /// from the crate's resolved `surface`.
 pub fn drafted(
 	surface: ref Surface,
-	crate_word: ref String,
+	crate_word: String,
 	wanted: ref collections::BTreeSet[String],
 ) -> Drafted {
 	let mut functions: collections::BTreeMap[String, FnContract] = collections::BTreeMap()
@@ -125,7 +125,7 @@ pub fn drafted(
 }
 
 // Whether a name the program writes reaches a crate trait.
-fn offers_a_trait(surface: ref Surface, name: ref String) -> bool {
+fn offers_a_trait(surface: ref Surface, name: String) -> bool {
 	let at = surface.reachable[name] ?? return false
 	return surface.traits.contains_key(at)
 }
@@ -149,7 +149,7 @@ struct Traited {
 // way an entry is (ADR-rust-boundary-1 D17); what is left out is a note.
 fn traits_of(
 	surface: ref Surface,
-	crate_word: ref String,
+	crate_word: String,
 	wanted: ref collections::BTreeSet[String],
 	mut named_types: collections::BTreeSet[String],
 	mut notes: Notes,
@@ -326,7 +326,7 @@ fn traits_of(
 
 // A trait's parameters from the text between its angle brackets, each with
 // its bounds as written; a lifetime is none.
-fn trait_params_written(generics: ref String) -> Vec[(String, Vec[String])] {
+fn trait_params_written(generics: String) -> Vec[(String, Vec[String])] {
 	let mut params: Vec[(String, Vec[String])] = []
 	for written in split_top_level(generics) {
 		if written.starts_with("'") {
@@ -358,8 +358,8 @@ struct MethodDrafted {
 // translate is opaque, `?`, and a note names it (D6).
 fn method_entry(
 	method: ref RustMethod,
-	key: ref String,
-	crate_word: ref String,
+	key: String,
+	crate_word: String,
 	parameters: ref Vec[String],
 	types: ref collections::BTreeSet[String],
 	mut mentioned: collections::BTreeSet[String],
@@ -434,7 +434,7 @@ fn holds_unknown(ty: ref Ty) -> bool {
 // bound away leaves.
 fn notes_on(
 	surface: ref Surface,
-	crate_word: ref String,
+	crate_word: String,
 	wanted: ref collections::BTreeSet[String],
 ) -> Notes {
 	let mut notes = Notes::empty()
@@ -458,7 +458,7 @@ fn notes_on(
 
 // Whether a name the program writes reaches a function, through the
 // `pub use` items.
-fn answered(surface: ref Surface, name: ref String) -> bool {
+fn answered(surface: ref Surface, name: String) -> bool {
 	let at = surface.reachable[name] ?? return false
 	return surface.functions.contains_key(at)
 }
@@ -480,7 +480,7 @@ fn bound_parameters(function: ref Function) -> Vec[String] {
 // signature names go into `mentioned`.
 fn contract_of(
 	function: ref Function,
-	crate_word: ref String,
+	crate_word: String,
 	types: ref collections::BTreeSet[String],
 	mut mentioned: collections::BTreeSet[String],
 ) -> FnContract {
@@ -505,7 +505,7 @@ fn contract_of(
 pub trait DescribeHost {
 	/// The qualified names a `.nika` text writes (`foreign::qualified_names`),
 	/// `null` where the text does not parse.
-	fn qualified_names(ref self, text: ref String) -> Vec[String]? sync
+	fn qualified_names(ref self, text: String) -> Vec[String]? sync
 	/// The crate's own version, from the `Cargo.toml` in `crate_root`; `null`
 	/// where there is none to read.
 	fn cargo_version(ref self, crate_root: ref fs::Path) -> String? sync
@@ -676,7 +676,7 @@ pub struct DescribeOwn {
 /// (D23).
 pub fn describe_own[H: DescribeHost](
 	root: ref fs::Path,
-	rust_root: ref String,
+	rust_root: String,
 	contracts: String,
 	host: ref H,
 ) -> DescribeOwn throws {

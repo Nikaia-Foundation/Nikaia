@@ -637,12 +637,12 @@ fn derived_candidate(
 			derived.functions.insert(
 				text.clone(),
 				DerivedFunction {
-					name: text.clone(),
+					name: text,
 					key: key,
 					position: position,
 					params: params,
 					claims: claims,
-					sites: sites.clone(),
+					sites: sites,
 					leaves: leaves,
 					across: across,
 				},
@@ -763,7 +763,7 @@ fn derived_handed(
 /// **`side` of a callee's claim with the arguments put in** (#3199): the
 /// path its parameter was handed, with the fields after it; nothing where
 /// that argument is no parameter of the caller.
-fn derived_put(side: ref String, params: ref Vec[String], paths: ref Vec[String]) -> String? {
+fn derived_put(side: String, params: ref Vec[String], paths: ref Vec[String]) -> String? {
 	if side == "" {
 		return ""
 	}
@@ -825,7 +825,7 @@ fn derived_passed(
 /// does (#1863).
 fn derived_gate(
 	item: ref Item,
-	text: ref String,
+	text: String,
 	method: bool,
 	defined: ref collections::BTreeMap[String, i64],
 	everywhere: ref DerivedScan,
@@ -1729,7 +1729,7 @@ fn derived_leaves(
 /// Not handed to any other call, not bound anew, not shortened.
 fn derived_only_grows(
 	block: ref Block,
-	list: ref String,
+	list: String,
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
@@ -1776,7 +1776,7 @@ fn derived_only_grows(
 }
 
 /// Whether a parameter's type is a list an append grows (#3126).
-fn derived_list_type(ty: ref String) -> bool {
+fn derived_list_type(ty: String) -> bool {
 	return ty == "Vec" || ty == "List"
 }
 
@@ -1789,7 +1789,7 @@ fn most_room_claims() -> i64 {
 /// items, or a call it is handed to.
 fn derived_appends_in(
 	exprs: ref Vec[ref Expr],
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for e in exprs {
@@ -1827,7 +1827,7 @@ fn derived_appends_in(
 /// Whether `expr` is the name `list`.
 fn derived_names(
 	expr: ref Expr,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -2063,7 +2063,7 @@ fn derived_counted_of(
 fn derived_tally(
 	block: ref Block,
 	start: DerivedCount,
-	list: ref String,
+	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	words: ref winnow_grammar::InternerContext,
@@ -2162,7 +2162,7 @@ fn derived_tally(
 /// The most one turn of a loop appends, where that is a number.
 fn derived_turn(
 	body: ref Block,
-	list: ref String,
+	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	words: ref winnow_grammar::InternerContext,
@@ -2181,7 +2181,7 @@ fn derived_turn(
 fn derived_tally_expr(
 	expr: ref Expr,
 	tally: DerivedTally,
-	list: ref String,
+	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	words: ref winnow_grammar::InternerContext,
@@ -2257,7 +2257,7 @@ fn derived_tally_expr(
 fn derived_call_count(
 	func: ref Expr,
 	args: ref Vec[Expr],
-	list: ref String,
+	list: String,
 	fixed: ref collections::BTreeSet[String],
 	counts: ref collections::BTreeMap[String, Vec[DerivedCounted]],
 	words: ref winnow_grammar::InternerContext,
@@ -2325,7 +2325,7 @@ fn derived_call_count(
 /// Whether `expr` reads the name `list` anywhere.
 fn derived_mentions(
 	expr: ref Expr,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	for e in visited_in_expr(expr) {
@@ -2736,7 +2736,7 @@ fn derived_widened(
 /// `list.len() - 1`.
 fn derived_first_or_last(
 	index: ref Expr,
-	list: ref String,
+	list: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	match index {
@@ -2765,7 +2765,7 @@ fn derived_first_or_last(
 /// every caller; `p < list.len()` and `p <= list.len()` are asked already.
 fn derived_scaled(
 	mut scaled: Vec[DerivedClaim],
-	list: ref String,
+	list: String,
 	index: ref Expr,
 	ints: ref Vec[String],
 	lets: ref collections::BTreeMap[String, DerivedStep],
@@ -3378,7 +3378,7 @@ fn derived_arg_names(args: ref Vec[FnArg]) -> Vec[winnow_grammar::Symbol] {
 }
 
 /// Whether `name` is a `let` of a block the scan stands in.
-fn derived_a_local(scan: ref DerivedScan, name: ref String) -> bool {
+fn derived_a_local(scan: ref DerivedScan, name: String) -> bool {
 	for names in scan.locals {
 		if names.contains(name) {
 			return true
@@ -3869,8 +3869,8 @@ fn derived_guards_in(
 /// The claims of `guards` one call hands its callee: their reads where the
 /// call hands the index and the list.
 fn derived_guards_at(
-	callee: ref String,
-	receiver: ref String,
+	callee: String,
+	receiver: String,
 	args: ref Vec[Expr],
 	guards: ref Vec[DerivedGuard],
 	words: ref winnow_grammar::InternerContext,
@@ -3997,7 +3997,7 @@ fn derived_guard_of(
 
 /// A caller's path as the callee names it: `self.f` within the receiver,
 /// `#k.f` within the argument at `k`; nothing for any other path.
-fn derived_guard_put(path: ref String, receiver: ref String, handed: ref Vec[String]) -> String? {
+fn derived_guard_put(path: String, receiver: String, handed: ref Vec[String]) -> String? {
 	if receiver != "" {
 		let rest = path.strip_prefix(f"{receiver}.")
 		if rest != null {
@@ -4130,7 +4130,7 @@ fn derived_read_claims(
 }
 
 /// `#k`, or `#k.f`, with the parameter at `k` put in.
-fn derived_read_put(side: ref String, params: ref Vec[String]) -> String? {
+fn derived_read_put(side: String, params: ref Vec[String]) -> String? {
 	let at = side.strip_prefix("#") ?? return null
 	let split = at.split_once(".")
 	let digits = if split != null { (split ?? ("", "")).0 } else { at }

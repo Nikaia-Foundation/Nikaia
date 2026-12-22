@@ -34,7 +34,6 @@ use crate::contracts::LedgerOps;
 use crate::parser::Parsed;
 
 use super::{Ledger, Provenance};
-use crate::contracts::SignatureOps;
 
 /// What the analysis concluded, and what it concluded it from.
 #[derive(Debug, Clone)]
@@ -144,7 +143,11 @@ fn join(
         library
             .lookup(name)
             .and_then(|(_, contract)| contract.signature.as_ref())
-            .and_then(|s| s.arguments().iter().position(|(param, _)| param == "root"))
+            .and_then(|s| {
+                nikaia_compiler::contracts_core::contracts_arguments(s)
+                    .iter()
+                    .position(|(param, _)| param == "root")
+            })
             .map_or(-1, |at| at as i64)
     };
     for file in package {

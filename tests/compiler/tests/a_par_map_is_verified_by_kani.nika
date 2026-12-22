@@ -1,0 +1,27 @@
+// **A `par_iter` map is checked by Kani** (#4415): kani-compiler stopped at
+// rayon's `catch_unwind`, so the Kani mode writes the walk as the list's own
+// `iter()`, as a target without threads does (ADR-proof-kani-v1 D6
+// amendment 3, the run names "par: sequential"), and `bumped`'s harness,
+// whose precondition `step`'s test proves, is verified.
+fn bumped(n: i64) -> i64 {
+	assert(n >= 0 && n < 1000)
+	return n + 1
+}
+
+fn step(x: i64) -> i64 {
+	if x >= 0 && x < 1000 {
+		return bumped(x)
+	}
+	return 0
+}
+
+fn bumped_pair(k: i64) -> Vec[i64] {
+	assert(k >= 0 && k < 10)
+	let xs = [k, k + 1]
+	return xs.par_iter().map(fn(x) { step(x) }).collect()
+}
+
+fn main() throws {
+	let ys = bumped_pair(0)
+	println(f"{ys[0]} {ys[1]}")
+}

@@ -1,0 +1,34 @@
+// #4199: a package by path that says `crate = "…"` is already lowered into
+// that Cargo crate (ADR-toolchain-package-reach-v1 D1), its manifest beside
+// its files as a toolchain package's is. A `nikaia check` of its dependent
+// reads only its ledger, inferred as its own manifest says, as `lower-std`
+// does (D2), and its names stay flat (ADR-286 D1, D11).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn check(tmp: ref fs::Root, main: String) throws {
+    fs::write("app/src/main.nika", tmp, main)
+    let out = process::run(toolchain(), ["check", "src/main.nika"]; dir: f"{tmp.path().to_text()}/app")
+    print(out.stdout)
+    print(out.stderr.replace(tmp.path().to_text(), "TMP"))
+    println(f"exit {out.code}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::run("mkdir", ["-p", f"{tmp.path().to_text()}/compiler/src", f"{tmp.path().to_text()}/app/src"])
+    fs::write("compiler/Cargo.toml", tmp, "[package]\nname = \"my-compiler\"\nversion = \"0.1.0\"\n")
+    fs::write("compiler/src/nikaia.toml", tmp, "[package]\nname = \"compiler\"\n")
+    fs::write("compiler/src/lexer.nika", tmp, "pub fn double(n: i64) -> i64 {\n    return n * 2\n}\n")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\ncompiler = { path = \"../compiler/src\", crate = \"my_compiler\" }\n")
+    check(tmp, "use compiler\n\nfn main() throws {\n    let n: i64 = compiler::double(2)\n    println(n)\n}\n")
+    // The contract is the dependency's: an `i64` is no `String`.
+    check(tmp, "use compiler\n\nfn main() throws {\n    let n: String = compiler::double(2)\n    println(n)\n}\n")
+}

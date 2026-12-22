@@ -14,7 +14,7 @@ use std::node_id
 use std::text
 
 /// A type by its bare name.
-fn check_core_places_named(name: ref String) -> Ty {
+fn check_core_places_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
@@ -24,7 +24,7 @@ fn check_core_places_str_view() -> Ty {
 }
 
 /// The last segment of a path, `ty::base`.
-fn check_core_places_base(name: ref String) -> String {
+fn check_core_places_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	if parts.len() == 0 {
 		return name.clone()
@@ -34,7 +34,7 @@ fn check_core_places_base(name: ref String) -> String {
 }
 
 /// A list's name: `Vec`, `List` or `Array`.
-fn check_core_places_a_list(base: ref String) -> bool {
+fn check_core_places_a_list(base: String) -> bool {
 	return base == "Vec" || base == "List" || base == "Array"
 }
 
@@ -65,7 +65,7 @@ fn check_core_places_a_closure(value: ref Expr?) -> bool sync {
 }
 
 /// A tuple position, as Rust's `parse::<usize>` reads it: digits only.
-fn check_core_places_position(field: ref String) -> i64 {
+fn check_core_places_position(field: String) -> i64 {
 	if field.is_empty() {
 		return -1
 	}
@@ -78,7 +78,7 @@ fn check_core_places_position(field: ref String) -> i64 {
 }
 
 /// What a parameter is bound to, or `?`.
-fn check_core_places_bound(bound: ref collections::BTreeMap[String, Ty], p: ref String) -> Ty {
+fn check_core_places_bound(bound: ref collections::BTreeMap[String, Ty], p: String) -> Ty {
 	return bound.get(p)?.clone() ?? Ty::Unknown
 }
 
@@ -90,7 +90,7 @@ fn check_core_places_unrolled_default(unrolling: ref CheckUnrolling?) -> Ty {
 }
 
 /// The types a cast may name (`OFFERED`).
-fn check_core_places_offered(name: ref String) -> bool {
+fn check_core_places_offered(name: String) -> bool {
 	return name == "i32"
 		|| name == "i64"
 		|| name == "u8"
@@ -138,7 +138,7 @@ fn check_core_places_given[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	value: ref Expr?,
-	field: ref String,
+	field: String,
 	span: ref Span,
 ) -> Ty sync {
 	if value == null {
@@ -153,7 +153,7 @@ fn check_core_places_given[H: CheckHost](
 fn check_core_places_tuple_part(
 	mut state: CheckState,
 	parts: ref Vec[Ty],
-	field: ref String,
+	field: String,
 	span: ref Span,
 ) -> Ty sync {
 	let at = check_core_places_position(field)
@@ -192,8 +192,8 @@ fn check_core_places_a_named_field(
 	world: ref CheckWorld,
 	expr: ref Expr,
 	on: ref Ty,
-	ty: ref String,
-	field: ref String,
+	ty: String,
+	field: String,
 	span: ref Span,
 ) -> Ty sync {
 	// **`s.bytes` is a `Bytes` over the text's own buffer, borrowed**
@@ -487,7 +487,7 @@ fn check_core_field_walked[H: CheckHost](
 	match on {
 		Ty::Named { name, .. } => {
 			if state.fields_of(world, name) == null {
-				seen = state.seen_through(world, on) ?? on.clone()
+				seen = state.seen_through(world, on) ?? on
 			}
 		},
 		else => {},
@@ -539,7 +539,7 @@ fn check_core_places_stored[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	value: ref Expr?,
-	key: ref String,
+	key: String,
 ) sync {
 	let mut stored: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 	if value == null {
@@ -753,10 +753,10 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	declared: ref Vec[FieldContract],
 	value: ref Expr?,
-	field: ref String,
+	field: String,
 	given: Ty,
 	mut bound: collections::BTreeMap[String, Ty],
 	span: ref Span,
@@ -891,6 +891,17 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			&& check_core_stmt_element_view(state, world, v, found, want) == 1 {
 				found = want.clone()
 			}
+		// **A `T?` of its own read off a place into a `ref T?` field is lent
+		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
+		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
+		let opening = check_core_places_opening(found, want)
+		let placed = check_core_places_a_local_lent(state, world, v)
+			|| check_core_stmt_a_place(state, v)
+		if !opening.is_empty() && placed {
+			state.facts.lent_fields.insert(id_of(v) as i64)
+			state.facts.opened_fields.insert(id_of(v) as i64, opening)
+			found = want.clone()
+		}
 	}
 	// **A declared function that lends a parameter fits a field whose function
 	// type lends it** (ADR-views-v5 D2, D14, #1254), as a `let` and an argument do.
@@ -943,7 +954,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	declared: ref Vec[FieldContract]?,
 	init: ref FieldInit,
 	mut bound: collections::BTreeMap[String, Ty],
@@ -1026,7 +1037,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 /// A name of a local that holds a `Kept` function value (#1031).
 fn check_core_places_a_kept_fn(
 	state: ref CheckState,
-	name: ref String,
+	name: String,
 	given: ref Ty,
 ) -> bool sync {
 	return match given {
@@ -1204,10 +1215,10 @@ fn check_core_with[H: CheckHost](
 		check_core_places_a_with_field(state, world, host, expr, name, declared, init, seen, span)
 	}
 	// **The type, for the emitter** (ADR-grammar-lowering-v1 D2).
-	state.facts.with_types.insert(id_of(expr) as i64, name.clone())
+	state.facts.with_types.insert(id_of(expr) as i64, name)
 	// **And for the prover, by the base's node** as a field read gives it: a
 	// copy of another package's type keeps its rule (ADR-369 D2, #714).
-	state.facts.field_owners.insert(id_of(base) as i64, written.clone())
+	state.facts.field_owners.insert(id_of(base) as i64, written)
 	return found
 }
 
@@ -1217,7 +1228,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	expr: ref Expr,
-	name: ref String,
+	name: String,
 	declared: ref Vec[FieldContract],
 	init: ref FieldInit,
 	mut seen: collections::BTreeSet[String],
@@ -1282,7 +1293,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	let how: FactWrap? = check_widened_slot(state, world, host, given, want, init.value, span)
 	if how != null {
 		let wrap: FactWrap = how ?? return
-		state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
+		state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap)
 	}
 	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
 	if init.value != null && check_core_places_lent_field(want, given) {
@@ -1321,6 +1332,42 @@ fn check_core_places_a_local_lent(
 			&& check_core_places_a_local_lent(state, world, base),
 		else => false,
 	}
+}
+
+/// **How a `T?` of its own opens into the `ref T?` a field declares**
+/// (#4290): `.as_deref()` for text, bytes and a path, whose views are no
+/// references below, `.as_ref()` for the rest; empty where `want` is not the
+/// option of a view of what `found` holds.
+fn check_core_places_opening(found: ref Ty, want: ref Ty) -> String sync {
+	let held: ref Ty = match found {
+		Ty::Nullable(inner) => inner,
+		else => return "",
+	}
+	let wanted: ref Ty = match want {
+		Ty::Nullable(inner) => inner,
+		else => return "",
+	}
+	let name: String = match held {
+		Ty::Named { name, view, .. } => if view { return "" } else { name.clone() },
+		else => return "",
+	}
+	let text = match wanted {
+		Ty::Named { name: viewed, args, view } => view
+			&& args.len() == 0
+			&& type_last_segment(name) == "String"
+			&& (viewed == TEXT_VIEW || type_last_segment(viewed) == "String"),
+		else => false,
+	}
+	if text {
+		return ".as_deref()"
+	}
+	if !check_core_places_viewed_as(held, wanted) {
+		return ""
+	}
+	if type_last_segment(name) == "Bytes" || name == "fs::Path" {
+		return ".as_deref()"
+	}
+	return ".as_ref()"
 }
 
 /// Whether `want` is a view of exactly what `found` owns (#1152).
@@ -1827,7 +1874,7 @@ pub fn check_pos_sources(
 fn check_pos_used_with(
 	words: ref winnow_grammar::InternerContext,
 	texts: ref Vec[String],
-	position: ref String,
+	position: String,
 	expr: ref Expr,
 ) -> String? sync {
 	match expr {
@@ -1901,7 +1948,7 @@ fn check_pos_text_parameter(
 /// or `end` of it, a move of one, or one with a fallback.
 fn check_pos_of_parameter(
 	words: ref winnow_grammar::InternerContext,
-	position: ref String,
+	position: String,
 	expr: ref Expr,
 ) -> bool sync {
 	return match expr {
@@ -2019,7 +2066,7 @@ fn check_pos_result_param(signature: ref Signature) -> i64 sync {
 }
 
 /// The place of the parameter called `name`, `-1` where there is none.
-fn check_pos_param_named(params: ref Vec[(String, Ty)], name: ref String) -> i64 sync {
+fn check_pos_param_named(params: ref Vec[(String, Ty)], name: String) -> i64 sync {
 	let mut at: i64 = 0
 	for param in params {
 		if param.0 == name {
@@ -2450,7 +2497,7 @@ fn check_pos_move(
 	world: ref CheckWorld,
 	expr: ref Expr,
 	receiver: ref Expr,
-	key: ref String,
+	key: String,
 	config: ref Vec[ConfigArg],
 	span: ref Span,
 ) sync {
@@ -2536,7 +2583,7 @@ fn check_pos_in_text(
 	world: ref CheckWorld,
 	text: ref Expr,
 	position: ref Expr,
-	doing: ref String,
+	doing: String,
 	span: ref Span,
 ) -> bool sync {
 	let held: CheckPosText = check_pos_text_of(state, world, position) ?? return false
@@ -3082,8 +3129,8 @@ fn check_core_range[H: CheckHost](
 /// a view goes into it as it is, as into a mixed field of the file's own.
 fn a_mixed_field_of_the_ledger(
 	world: ref CheckWorld,
-	owner: ref String,
-	field: ref String,
+	owner: String,
+	field: String,
 ) -> bool {
 	let own = world.own.types.get(owner)
 	if own != null {

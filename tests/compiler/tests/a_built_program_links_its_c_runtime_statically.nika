@@ -1,0 +1,63 @@
+// ADR-static-link-v1 D1, D3 (#4581): `nikaia build` links a program's C
+// runtime into it on `*-linux-gnu`, so the binary is a static PIE and starts
+// without the loader; `[build] link = "dynamic"` links it against the shared
+// libc, and any other word is refused with the two it takes. Both programs run.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn linked(dir: String, name: String) -> String throws {
+	let header = process::run(
+		"sh",
+		[
+			"-c",
+			f"readelf -lW {dir}/{name}/target/nikaia/bin/{name} | grep -c 'Requesting program interpreter'",
+		],
+	)
+	if header.stdout.trim() == "0" { return "static" }
+	return "dynamic"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/plain/src", f"{dir}/shared/src", f"{dir}/odd/src"])
+	let body = "fn main() throws {\n\tprintln(\"hi\")\n}\n"
+	fs::write("plain/nikaia.toml", tmp, "[package]\nname = \"plain\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"shared/nikaia.toml",
+		tmp,
+		"[package]\nname = \"shared\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"dynamic\"\n",
+	)
+	fs::write(
+		"odd/nikaia.toml",
+		tmp,
+		"[package]\nname = \"odd\"\nversion = \"0.1.0\"\n\n[build]\nlink = \"shared\"\n",
+	)
+	for name in ["plain", "shared", "odd"] {
+		fs::write(f"{name}/src/main.nika", tmp, body)
+	}
+	for name in ["plain", "shared"] {
+		let built = process::run("sh", ["-c", f"{toolchain()} build 2>&1"]; dir: f"{dir}/{name}")
+		if built.code != 0 {
+			println(built.stdout)
+		}
+		let ran = process::run(f"{dir}/{name}/target/nikaia/bin/{name}", []; dir: f"{dir}/{name}")
+		print(f"{name}: {ran.stdout}")
+		println(f"{name} links its C runtime: {linked(dir, name)}")
+	}
+	let refused = process::run(
+		"sh",
+		[
+			"-c",
+			f"{toolchain()} build 2>&1 | grep -c 'is `static` or `dynamic`, not `shared`'",
+		]; dir: f"{dir}/odd",
+	)
+	println(f"odd refused: {refused.stdout.trim()}")
+}

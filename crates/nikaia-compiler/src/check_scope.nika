@@ -15,7 +15,7 @@ pub struct CheckResolved {
 
 impl CheckState {
 	/// The innermost binding of a name, whole.
-	pub fn binding(ref self, name: ref String) -> CheckLocal? sync {
+	pub fn binding(ref self, name: String) -> CheckLocal? sync {
 		let mut frame_at = self.scope.len()
 		while frame_at > 0 {
 			frame_at = frame_at - 1
@@ -50,7 +50,7 @@ impl CheckState {
 	}
 
 	/// The innermost frame a name is bound in, or -1.
-	fn frame_holding(ref self, name: ref String) -> i64 sync {
+	fn frame_holding(ref self, name: String) -> i64 sync {
 		let mut frame_at = self.scope.len()
 		while frame_at > 0 {
 			frame_at = frame_at - 1
@@ -66,7 +66,7 @@ impl CheckState {
 	/// **What a `let mut` holds here, where it is followed** (Part III C.4):
 	/// not inside a loop or a lambda that began after it was bound, which may
 	/// run after a later assignment.
-	fn followed_here(ref self, id: i64, name: ref String) -> Integer? sync {
+	fn followed_here(ref self, id: i64, name: String) -> Integer? sync {
 		let value = self.flow.followed[id]?.clone() ?? return null
 		let count = self.repeats.len()
 		if count > 0 && self.repeats[count - 1].frame > self.frame_holding(name) {
@@ -127,7 +127,7 @@ impl CheckState {
 	}
 
 	/// The type of the innermost binding of a name.
-	pub fn lookup(ref self, name: ref String) -> Ty? sync {
+	pub fn lookup(ref self, name: String) -> Ty? sync {
 		let found = self.binding_view(name) ?? return null
 		return found.ty.clone()
 	}
@@ -135,7 +135,7 @@ impl CheckState {
 
 /// A function by the name a call wrote: this unit's, then a constructor, then a
 /// library's - the same order the `sync` check resolves in.
-fn resolve_call(world: ref CheckWorld, name: ref String) -> CheckResolved? sync {
+fn resolve_call(world: ref CheckWorld, name: String) -> CheckResolved? sync {
 	if world.own.functions.contains_key(name) {
 		let contract = check_scope_found(world.own.functions, name) ?? return null
 		return CheckResolved { key: name.clone(), contract: contract }
@@ -169,7 +169,7 @@ fn resolve_call(world: ref CheckWorld, name: ref String) -> CheckResolved? sync 
 /// put a type in one: a value of `collections::HashMap` has its methods keyed
 /// `HashMap::len`, because the module is where the **type** lives and the method
 /// belongs to the type.
-fn resolve_method(world: ref CheckWorld, key: ref String) -> CheckResolved? sync {
+fn resolve_method(world: ref CheckWorld, key: String) -> CheckResolved? sync {
 	if world.own.functions.contains_key(key) {
 		let contract = check_scope_found(world.own.functions, key) ?? return null
 		return CheckResolved { key: key.clone(), contract: contract }

@@ -24,8 +24,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::contracts::{Ledger, LedgerOps, STD, order};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, order};
+use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -86,7 +86,7 @@ fn a_call_into_a_foreign_crate_orders_against_everything() {
         .items
         .iter()
         .filter_map(|item| match &item.node {
-            nikaia::ast::Item::Fn { body, .. } => Some(body),
+            nikaia::testing::ast::Item::Fn { body, .. } => Some(body),
             _ => None,
         })
     {

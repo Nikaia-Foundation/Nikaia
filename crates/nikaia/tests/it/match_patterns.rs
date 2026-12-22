@@ -10,17 +10,17 @@
 //! needed the spelling decided first, because a pattern's range includes both
 //! ends and `..` meant the other thing until D4 was built.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn findings(source: &str) -> Vec<nikaia::check::Finding> {
+fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
         .filter(|f| f.code != "NK1261")
@@ -169,9 +169,9 @@ fn a_match_in_a_guard_without_brackets_names_them() {
                   \x20   }\n\
                   }\n";
     let error = parse_to_ast(source).expect_err("a bare `match` in a guard");
-    let finding =
-        nikaia::diagnostics::refused_finding(&error).expect("a parse error carries its finding");
-    let shown = nikaia::diagnostics::render_finding(finding, "app.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&error)
+        .expect("a parse error carries its finding");
+    let shown = nikaia::testing::diagnostics::render_finding(finding, "app.nika", source);
     assert!(shown.contains("written in parentheses"), "{shown}");
     let bracketed = source.replace(
         "if match b { 1 => true, else => false }",
@@ -232,9 +232,9 @@ fn an_exclusive_range_is_refused_in_a_pattern() {
                   \x20   }\n\
                   }\n";
     let refused = parse_to_ast(source).expect_err("`..<` is not a pattern");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    let message = nikaia::diagnostics::render_finding(finding, "band.nika", source);
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
+    let message = nikaia::testing::diagnostics::render_finding(finding, "band.nika", source);
     assert!(message.contains("A pattern can't use `..<`."), "{message}");
     assert!(message.contains("200..299"), "{message}");
 }
@@ -356,7 +356,7 @@ fn a_rest_matches_a_whole_payload() {
 /// positional rest beside other parts is the remaining values (ADR-355 D3).
 #[test]
 fn a_rest_on_a_unit_variant_is_refused_and_beside_a_part_matches() {
-    let nk1255 = |source: &str| -> Vec<nikaia::check::Finding> {
+    let nk1255 = |source: &str| -> Vec<nikaia::testing::check::Finding> {
         findings(source)
             .into_iter()
             .filter(|f| f.code == "NK1255")

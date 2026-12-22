@@ -16,10 +16,10 @@
 //! turns), which `nikaia test` would print.
 
 use crate::common;
-use nikaia::check;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -259,7 +259,7 @@ fn the_report_prints_what_was_unrolled() {
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
-    let report = check::unrolling_report(&[&parsed], &own, &nikaia::assets::Reads::none());
+    let report = check::unrolling_report(&[&parsed], &own, &nikaia::testing::assets::Reads::none());
 
     assert!(
         report.contains("`describe` unrolled over `User` as `describe__User`")
@@ -311,7 +311,7 @@ fn a_shape_walk_is_unrolled_across_the_files_of_a_package() {
     let beside = [&declares, &calls];
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
     let own = Ledger::infer_package(&beside, &library);
-    let reads = nikaia::assets::Reads::none();
+    let reads = nikaia::testing::assets::Reads::none();
 
     // **The unit that writes the copies** knows both, although neither call
     // stands in it.

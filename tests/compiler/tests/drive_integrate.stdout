@@ -20,6 +20,7 @@ QUEUE-MERGED solver <the solver lane work>: 0 reports
 QUEUE-SKIPPED map <the map lane work>: conflicts in crates/src/a.nika
 QUEUE timing ...
 QUEUE regenerated 1 files
+RED-NEXT <queue: regenerate the generated files of bugs, solver>
 QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
 queue: regenerate the generated files of bugs, solver
 Merge queue/solver into develop

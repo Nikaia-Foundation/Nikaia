@@ -669,7 +669,7 @@ pub(crate) fn check_core_call_copied_whole(state: &mut CheckState, world: &Check
             let parts: Vec<&str> = copy.split(':').collect::<Vec<_>>();
             if parts.len() != 3 || *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } != parameter { continue; }
             let place = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
-            let element = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).to_string());
+            let element = *unsafe { nikaia_std::proven::read(&parts, (2) as usize) };
             let at_given = check_span_at(world, given, span);
             let mut help = format!("Let `{}` keep `{}` (`keep {}: …`) and hand it over itself: write `{} = {}` or `{}.push({})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, place, parameter, place, parameter);
             if element != "" { help = format!("Let `{}` keep `{}` (`keep {}: …`) and push its elements themselves: `for {} in {} {{ {}.push({}) }}`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, element, parameter, place, element); }
@@ -1154,6 +1154,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         };
         state.text_literal(world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, true);
         check_core_splat_lane_marked(state, &made, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+        check_core_splat_narrowed(state, world, &lane, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &found);
     }
     if lanes && name == "simd::load" && args.len() == 2 {
         let read = check_simd_bytes(&made);
@@ -1503,6 +1504,22 @@ pub(crate) fn check_core_tuple<H: CheckHost>(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_splat_narrowed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, lane: &Ty, arg: &Expr, found: &[Ty]) {
+    let lane_name = match lane {
+        Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
+        _ => return,
+    };
+    if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" { return; }
+    if found.len() != 1 || !state.open_numbers_in(world, arg).is_empty() { return; }
+    let given = match unsafe { nikaia_std::proven::read(&found, (0) as usize) } {
+        Ty::Named { name, .. } => name == "i64",
+        _ => false,
+    };
+    if given { state.facts.narrowing_casts.insert(id_of(arg) as i64, FactNarrowing::IntoLanes(lane_name)); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_splat_lane_marked(state: &mut CheckState, made: &Ty, arg: &Expr) {
     if check_simd_kind(made).is_empty() { return; }
     let lane_name = match made {
@@ -1518,6 +1535,7 @@ pub(crate) fn check_core_splat_lane_marked(state: &mut CheckState, made: &Ty, ar
         Expr::LitInt { negative, .. } => { let negative = *negative; !negative },
         _ => false,
     };
-    if written_out && (lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64") { state.facts.unsigned_literals.insert(id_of(arg) as i64, lane_name); }
+    let marked = lane_name == "u8" || lane_name == "u32" || lane_name == "u64" || lane_name == "i64" || lane_name == "i8" || lane_name == "u16" || lane_name == "i16";
+    if written_out && marked { state.facts.unsigned_literals.insert(id_of(arg) as i64, lane_name); }
 }
 

@@ -2,57 +2,55 @@
 #[cfg_attr(kani, kani::requires((0i128 <= (k as i128))))]
 #[cfg_attr(kani, kani::requires(((k as i128) <= (xs.len() as i128))))]
 #[cfg_attr(kani, kani::requires(((k as i128) < (xs.len() as i128))))]
-#[kani::proof_for_contract(pick)]
-#[kani::stub_verified(bounded)]
-#[kani::stub_verified(halved)]
-#[kani::stub_verified(inc)]
+#[kani::proof]
+        kani::assume((((k.clone() as i128) >= (0i128)) && ((k.clone() as i128) < (xs.len() as i128))));
+        kani::assume((0i128 <= (k as i128)));
+        kani::assume(((k as i128) <= (xs.len() as i128)));
+        kani::assume(((k as i128) < (xs.len() as i128)));
 #[cfg_attr(kani, kani::requires((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128)))))]
 #[cfg_attr(kani, kani::requires((0i128 <= (x as i128))))]
 #[cfg_attr(kani, kani::requires(((x as i128) < 1152921504606846976i128)))]
 #[cfg_attr(kani, kani::ensures(|result| ((*result as i128) >= 1i128)))]
-#[kani::proof_for_contract(bounded)]
-#[kani::stub_verified(halved)]
-#[kani::stub_verified(inc)]
-#[kani::stub_verified(pick)]
+#[kani::proof]
+        kani::assume((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128))));
+        kani::assume((0i128 <= (x as i128)));
+        kani::assume(((x as i128) < 1152921504606846976i128));
+        assert!(((*result as i128) >= 1i128));
 #[cfg_attr(kani, kani::requires((0i128 <= (x as i128))))]
 #[cfg_attr(kani, kani::requires(((x as i128) < 1152921504606846976i128)))]
 #[cfg_attr(kani, kani::ensures(|result| ((*result as i128) == (x as i128) + 1i128)))]
-#[kani::proof_for_contract(inc)]
-#[kani::stub_verified(bounded)]
-#[kani::stub_verified(halved)]
-#[kani::stub_verified(pick)]
+#[kani::proof]
+        kani::assume((0i128 <= (x as i128)));
+        kani::assume(((x as i128) < 1152921504606846976i128));
+        assert!(((*result as i128) == (x as i128) + 1i128));
 // no contract: halved: ensures result <= x / 2 + 1
 #[cfg_attr(kani, kani::requires((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128)))))]
 #[cfg_attr(kani, kani::requires((0i128 <= (x as i128))))]
-#[kani::proof_for_contract(halved)]
-#[kani::stub_verified(bounded)]
-#[kani::stub_verified(inc)]
-#[kani::stub_verified(pick)]
+#[kani::proof]
+        kani::assume((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128))));
+        kani::assume((0i128 <= (x as i128)));
 weakened:
 #[cfg_attr(kani, kani::requires(true))]
-#[kani::proof_for_contract(pick)]
-#[kani::stub_verified(bounded)]
-#[kani::stub_verified(halved)]
-#[kani::stub_verified(inc)]
+#[kani::proof]
 #[cfg_attr(kani, kani::requires((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128)))))]
 #[cfg_attr(kani, kani::requires((0i128 <= (x as i128))))]
 #[cfg_attr(kani, kani::requires(((x as i128) < 1152921504606846976i128)))]
 #[cfg_attr(kani, kani::ensures(|result| ((*result as i128) >= 1i128)))]
-#[kani::proof_for_contract(bounded)]
-#[kani::stub_verified(halved)]
-#[kani::stub_verified(inc)]
-#[kani::stub_verified(pick)]
+#[kani::proof]
+        kani::assume((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128))));
+        kani::assume((0i128 <= (x as i128)));
+        kani::assume(((x as i128) < 1152921504606846976i128));
+        assert!(((*result as i128) >= 1i128));
 #[cfg_attr(kani, kani::requires((0i128 <= (x as i128))))]
 #[cfg_attr(kani, kani::requires(((x as i128) < 1152921504606846976i128)))]
 #[cfg_attr(kani, kani::ensures(|result| ((*result as i128) == (x as i128) + 1i128)))]
-#[kani::proof_for_contract(inc)]
-#[kani::stub_verified(bounded)]
-#[kani::stub_verified(halved)]
-#[kani::stub_verified(pick)]
+#[kani::proof]
+        kani::assume((0i128 <= (x as i128)));
+        kani::assume(((x as i128) < 1152921504606846976i128));
+        assert!(((*result as i128) == (x as i128) + 1i128));
 // no contract: halved: ensures result <= x / 2 + 1
 #[cfg_attr(kani, kani::requires((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128)))))]
 #[cfg_attr(kani, kani::requires((0i128 <= (x as i128))))]
-#[kani::proof_for_contract(halved)]
-#[kani::stub_verified(bounded)]
-#[kani::stub_verified(inc)]
-#[kani::stub_verified(pick)]
+#[kani::proof]
+        kani::assume((((x.clone() as i128) >= (0i128)) && ((x.clone() as i128) < (100i128))));
+        kani::assume((0i128 <= (x as i128)));

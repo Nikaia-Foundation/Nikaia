@@ -482,7 +482,7 @@ pub(crate) fn bounds_report_operation_guard(op: &BinaryOp, words: &winnow_gramma
         BinaryOp::Div => format!("Check the divisor where it arrives, with a guard the program handles: `return if {} == 0`, or a `throw` there. After that line, the division is proved.", right),
         BinaryOp::Rem => format!("Check the divisor where it arrives, with a guard the program handles: `return if {} == 0`, or a `throw` there. After that line, the division is proved.", right),
         _ => {
-            let named = vec![nikaia_std::block::Text::from(left.to_string()), nikaia_std::block::Text::from(right.to_string())].iter().filter(|&t| { !bounds_report_number(t) }).map(|t| { nikaia_std::block::Text::from(t.to_string()) }).collect::<Vec<_>>();
+            let named = vec![nikaia_std::block::Text::from(left.to_string()), right].iter().filter(|&t| { !bounds_report_number(t) }).map(|t| { nikaia_std::block::Text::from(t.to_string()) }).collect::<Vec<_>>();
             let first = nikaia_std::index::or(match named.first() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

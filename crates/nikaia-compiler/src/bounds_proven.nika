@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "14.0"
+pub comptime WALK_VERSION: ref String = "16.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -382,7 +382,7 @@ fn bp_proven_run(
 					ask_in,
 					keep,
 				)
-				let owned = if owners[k].is_empty() { function.clone() } else {
+				let owned = if owners[k].is_empty() { function } else {
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)
@@ -1015,6 +1015,7 @@ fn bp_context(
 		std_receivers: facts.std_receivers.clone(),
 		wide_calls: facts.wide_calls.clone(),
 		simd_loads: facts.simd_loads.clone(),
+		simd_lanes: facts.simd_lanes.clone(),
 		shifts: facts.shifts.clone(),
 		divisions: facts.divisions.clone(),
 		arithmetic: facts.arithmetic.clone(),
@@ -1028,8 +1029,15 @@ fn bp_context(
 				match kind {
 					FactNarrowing::Integer => true,
 					FactNarrowing::FromFloat => false,
+					FactNarrowing::IntoLanes(_) => true,
 				}
-			}).map(fn((at, _)) { at }).collect(),
+			}).map(fn((at, kind)) {
+				let lanes = match kind {
+					FactNarrowing::IntoLanes(lane) => lane.clone(),
+					else => "",
+				}
+				(at, lanes)
+			}).collect(),
 		classes: collections::BTreeMap(),
 		text_lengths: collections::BTreeMap(),
 		text_classes: collections::BTreeMap(),
@@ -1220,7 +1228,7 @@ fn bp_rules_again(
 					ask_in,
 					keep,
 				)
-				let owned = if owners[k].is_empty() { function.clone() } else {
+				let owned = if owners[k].is_empty() { function } else {
 					f"{owners[k]}.{function}"
 				}
 				bp_work_add(work, owned, walked)

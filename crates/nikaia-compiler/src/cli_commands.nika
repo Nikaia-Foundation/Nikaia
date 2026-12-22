@@ -37,7 +37,7 @@ pub trait CliTestHost {
 	/// **Builds the package once**, as the test build (`testing`) or as the
 	/// program, under the name `variant`: the exit code and the binary it
 	/// made.
-	fn build(ref self, testing: bool, variant: ref String) -> (i32, fs::Path?) sync throws
+	fn build(ref self, testing: bool, variant: String) -> (i32, fs::Path?) sync throws
 	/// Runs every test against the test builds and the programs, each a
 	/// setting and the binary kept for it: the exit code. Under `known`, the
 	/// known defects that pass move into `tests/`

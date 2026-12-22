@@ -104,7 +104,7 @@ impl CheckState {
         let common = common_integer(&l, &r);
         if common.is_some() { into = nikaia_std::block::Text::from(nikaia_std::index::or(common.as_deref(), || "").to_string()); } else { mixed = true; }
         if l != into && l != "u64" { self.facts.wrapped.insert(number_key(lhs), FactWrap::Widen(nikaia_std::block::Text::from(into.to_string()))); }
-        if r != into && r != "u64" { self.facts.wrapped.insert(number_key(rhs), FactWrap::Widen(nikaia_std::block::Text::from(into.to_string()))); }
+        if r != into && r != "u64" { self.facts.wrapped.insert(number_key(rhs), FactWrap::Widen(into)); }
         if mixed { self.facts.mixed_comparisons.insert(at.start as i64, l == "u64"); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

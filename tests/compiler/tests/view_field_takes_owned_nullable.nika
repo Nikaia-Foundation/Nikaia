@@ -1,0 +1,46 @@
+// A `ref T?` field takes a `T?` of its own read off a place, lent inside its
+// option, as a `ref T` field takes a `T` (Part I 2.3, #4290): text, bytes and
+// a struct, off a lent parameter's field and off a local.
+
+struct P {
+	pub n: i64,
+	pub s: String,
+}
+
+struct O {
+	pub text: String?,
+	pub data: Bytes?,
+	pub part: P?,
+}
+
+struct V {
+	pub text: String?,
+	pub data: ref Bytes?,
+	pub part: ref P?,
+}
+
+struct T {
+	pub text: String?,
+}
+
+fn viewed(o: ref O) -> V sync {
+	return V { text: o.text, data: o.data, part: o.part }
+}
+
+fn shown(t: ref T) -> String sync {
+	return (t.text ?? "-").clone()
+}
+
+fn main() throws {
+	let o = O { text: "a", data: Bytes("bcd".bytes().collect()), part: P { n: 3, s: "x" } }
+	let v = viewed(o)
+	println(v.text ?? "-")
+	println(f"{v.data?.len() ?? 0}")
+	println(f"{v.part?.n ?? 0}")
+	let none = O { text: null, data: null, part: null }
+	let w = viewed(none)
+	println(w.text ?? "-")
+	let local: String? = "e".repeat(2)
+	let t = T { text: local }
+	println(shown(t))
+}

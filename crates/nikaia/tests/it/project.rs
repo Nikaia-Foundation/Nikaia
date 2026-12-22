@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::project::Project;
+use nikaia::testing::project::Project;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -196,7 +196,7 @@ fn a_program_another_compiler_lowered_is_lowered_again() {
 
     let switches = dir.join("target/nikaia/gen/switches");
     let written = std::fs::read_to_string(&switches).expect("the switches are written");
-    let identity = nikaia::compiler_identity();
+    let identity = nikaia::testing::compiler_identity();
     assert!(written.ends_with(&*format!("{identity}\n")), "{written}");
     // As another compiler left it, and as old as the build it described.
     let modified = std::fs::metadata(&switches)
@@ -411,7 +411,8 @@ fn a_cpu_level_the_target_lacks_is_refused_naming_its_levels() {
 /// with no `--target` writes `debug/` at the top.
 #[test]
 fn the_triple_of_the_target_is_handed_to_cargo() {
-    let host = nikaia::emit::host_target().expect("the suite runs on a machine that is a target");
+    let host =
+        nikaia::testing::emit::host_target().expect("the suite runs on a machine that is a target");
     let dir = a_project(
         "project-triple",
         "[package]\nname = \"triple\"\nversion = \"0.1.0\"\n",
@@ -466,7 +467,7 @@ fn the_triple_of_the_target_is_handed_to_cargo() {
 /// runs on, so that a build that names nothing needs no toolchain but its own.
 #[test]
 fn aarch64_linux_is_a_target_and_the_default_is_the_host() {
-    use nikaia::emit::Target;
+    use nikaia::testing::emit::Target;
 
     let arm = Target::parse("aarch64-linux").expect("a target that exists");
     assert_eq!(arm.triple(), "aarch64-unknown-linux-gnu");
@@ -483,7 +484,7 @@ fn aarch64_linux_is_a_target_and_the_default_is_the_host() {
     let project = Project::open(&dir, None).expect("the project opens");
     assert_eq!(
         Some(project.settings.build.target),
-        nikaia::emit::host_target()
+        nikaia::testing::emit::host_target()
     );
 
     std::fs::remove_dir_all(&dir).ok();

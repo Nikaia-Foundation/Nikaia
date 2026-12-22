@@ -20,12 +20,19 @@ pub const SV_LOG_PREFIX: &str = "sv:";
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn sv_ask_engine(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvEngineRun {
+    let none: collections::BTreeSet<String> = collections::BTreeSet::new();
+    nikaia_std::index::or(sv_smt_engine_set(arena, facts, goal, budget, String::from("both"), &none, "table=false"), || sv_engine_unknown(LgUnknown::NoContradiction, 0).into())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn sv_ask(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget) -> SvDriven {
     let fm = lg_check(arena, facts, goal, budget);
     if env::var(SV_ASK_COMPARE).is_some() { return sv_ask_compared(arena, facts, goal, budget, fm); }
     if env::var(SV_ASK_COUNT).is_some() { return sv_ask_counted(arena, facts, goal, budget, fm); }
     match fm {
-        LgAnswer::Unknown { .. } => sv_smt_engine(arena, facts, goal, budget, String::from("both")).driven,
+        LgAnswer::Unknown { .. } => sv_ask_engine(arena, facts, goal, budget).driven,
         _ => SvDriven::Answer(fm),
     }
 }
@@ -67,7 +74,7 @@ pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget
         LgAnswer::Proved { .. } => { sv_count("solver.fm proved"); },
         LgAnswer::Refuted { .. } => { sv_count("solver.fm refuted"); },
         LgAnswer::Unknown { .. } => {
-            let run = sv_smt_engine(arena, facts, goal, budget, String::from("both"));
+            let run = sv_ask_engine(arena, facts, goal, budget);
             let kind = match run.driven {
                 SvDriven::Proved(_, _) => "proved",
                 SvDriven::RealModel(_) => "real-model",
@@ -87,7 +94,7 @@ pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn sv_ask_compared(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, fm: LgAnswer) -> SvDriven {
-    let new = sv_smt_engine(arena, facts, goal, budget, String::from("both")).driven;
+    let new = sv_ask_engine(arena, facts, goal, budget).driven;
     let fm_kind = sv_ask_fm_kind(arena, facts, goal, &fm);
     let new_kind = sv_ask_new_kind(arena, facts, goal, &new);
     if fm_kind != "unknown" && new_kind != "unknown" && fm_kind != new_kind { panic(format!("sv_ask: Fourier-Motzkin says {}, the new engine {}, on {}", nikaia_std::text::escape_control(&format!("{}", fm_kind)), nikaia_std::text::escape_control(&format!("{}", new_kind)), nikaia_std::text::escape_control(&format!("{}", lg_normal_of(arena, facts, goal).text())))); }

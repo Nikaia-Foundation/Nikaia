@@ -66,7 +66,7 @@ comptime DEEPEST: i64 = 16
 pub fn dump(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -102,7 +102,7 @@ pub fn dump(
 fn dump_nullable(
 	shapes: ref Shapes,
 	inner: ref Ty,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -127,7 +127,7 @@ fn dump_nullable(
 fn dump_tuple(
 	shapes: ref Shapes,
 	parts: ref Vec[Ty],
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -148,7 +148,7 @@ fn dump_tuple(
 
 comptime NO_FORM: ref String = "a `const` holds an integer, a `bool`, text, a list of those, a tuple of those and a `struct` whose fields are those"
 
-fn text_view(expr: ref String, depth: i64, mut out: String) -> Uncrossable? {
+fn text_view(expr: String, depth: i64, mut out: String) -> Uncrossable? {
 	let pad = "    ".repeat(depth)
 	out.push_str(f"{pad}__nikaia_text(&mut out, {expr});\n")
 	return null
@@ -157,9 +157,9 @@ fn text_view(expr: ref String, depth: i64, mut out: String) -> Uncrossable? {
 fn dump_named(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	name: ref String,
+	name: String,
 	args: ref Vec[Ty],
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -180,6 +180,15 @@ fn dump_named(
 	// is the same either way (ADR-311 D1, ADR-152).
 	if (name == "Vec" || name == "List" || name == ARRAY) && args.len() > 0 {
 		return dump_run(shapes, args[0], expr, depth, out)
+	}
+	// **A `simd::Fixed[T, N]` crosses as its `N` lanes** (ADR-311 D17), as an
+	// `Array[T, N]` does: the reader's declared type turns them back into a
+	// vector.
+	if name == "simd::Fixed" && args.len() == 2 {
+		return match args[1] {
+			Ty::Count(lanes) => dump_lanes(shapes, args[0], lanes, expr, depth, out),
+			else => uncrossable(ty, NO_FORM),
+		}
 	}
 	// **`{:?}` and not `{}`**, because Rust's `Debug` for a float is the
 	// shortest text that reads back as the same bits - which is what the
@@ -217,7 +226,7 @@ fn dump_named(
 fn dump_run(
 	shapes: ref Shapes,
 	item: ref Ty,
-	expr: ref String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -235,13 +244,39 @@ fn dump_run(
 	return null
 }
 
+// A vector's lanes as `(l …)`, read one by one with `lane(i)`: the lanes
+// themselves are not a field `std` shows.
+fn dump_lanes(
+	shapes: ref Shapes,
+	lane: ref Ty,
+	lanes: i64,
+	expr: String,
+	depth: i64,
+	mut out: String,
+) -> Uncrossable? {
+	let pad = "    ".repeat(depth)
+	let at = f"__nikaia_k{depth}"
+	let held = f"__nikaia_{depth}"
+	out.push_str(f"{pad}out.push_str(\"(l\");\n")
+	out.push_str(f"{pad}for {at} in 0..{lanes} {{\n")
+	out.push_str(f"{pad}    let {held} = {expr}.lane({at} as i64);\n")
+	out.push_str(f"{pad}    out.push(' ');\n")
+	let refused = dump(shapes, lane, held, depth + 1, out)
+	if refused != null {
+		return refused
+	}
+	out.push_str(f"{pad}}}\n")
+	out.push_str(f"{pad}out.push(')');\n")
+	return null
+}
+
 // **An `enum`, by the variant the value *is*.** A declaration cannot say which
 // one that is, so the dump is a `match` with an arm per variant.
 fn dump_variants(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	name: ref String,
-	expr: ref String,
+	name: String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -289,8 +324,8 @@ fn dump_variants(
 fn dump_fields(
 	shapes: ref Shapes,
 	ty: ref Ty,
-	name: ref String,
-	expr: ref String,
+	name: String,
+	expr: String,
 	depth: i64,
 	mut out: String,
 ) -> Uncrossable? {
@@ -319,7 +354,7 @@ fn dump_fields(
 /// Whether a name is one of the whole numbers, which cross as themselves.
 /// **`f32` and `f64` are not here**, and that is not an absence: a float is a
 /// build-time value of its own, written with `{:?}`.
-fn is_whole(name: ref String) -> bool {
+fn is_whole(name: String) -> bool {
 	return name == "i8"
 		|| name == "i16"
 		|| name == "i32"
@@ -332,6 +367,6 @@ fn is_whole(name: ref String) -> bool {
 		|| name == "usize"
 }
 
-fn uncrossable(ty: ref Ty, because: ref String) -> Uncrossable? {
+fn uncrossable(ty: ref Ty, because: String) -> Uncrossable? {
 	return Uncrossable { ty: ty.text(), because: because.clone() }
 }

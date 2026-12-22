@@ -31,7 +31,7 @@ fn bare_name(ty: ref Ty) -> String sync {
 	}
 }
 
-fn an_offered_number(name: ref String) -> bool sync {
+fn an_offered_number(name: String) -> bool sync {
 	return name == "i32"
 		|| name == "i64"
 		|| name == "u8"
@@ -42,7 +42,7 @@ fn an_offered_number(name: ref String) -> bool sync {
 }
 
 /// `an i32`, `a u64`: only an `i` is said with a vowel.
-fn number_article(name: ref String) -> String sync {
+fn number_article(name: String) -> String sync {
 	if name.starts_with("i") {
 		return "an"
 	}
@@ -50,7 +50,7 @@ fn number_article(name: ref String) -> String sync {
 }
 
 /// Whether a type is exactly the named one.
-fn a_type_named(ty: ref Ty, wanted: ref String, viewed: bool) -> bool sync {
+fn a_type_named(ty: ref Ty, wanted: String, viewed: bool) -> bool sync {
 	return match ty {
 		Ty::Named { name, args, view } => name == wanted && args.len() == 0 && view == viewed,
 		else => false,
@@ -185,7 +185,7 @@ impl CheckState {
 			self.facts.wrapped.insert(number_key(lhs), FactWrap::Widen(into.clone()))
 		}
 		if r != into && r != "u64" {
-			self.facts.wrapped.insert(number_key(rhs), FactWrap::Widen(into.clone()))
+			self.facts.wrapped.insert(number_key(rhs), FactWrap::Widen(into))
 		}
 		if mixed {
 			self.facts.mixed_comparisons.insert(at.start as i64, l == "u64")
@@ -238,7 +238,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		value: ref Expr,
-		into: ref String,
+		into: String,
 		within: ref Span,
 	) -> bool sync {
 		match value {
@@ -274,7 +274,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		side: ref Expr,
-		into: ref String,
+		into: String,
 		span: ref Span,
 	) sync {
 		if self.narrow_by_width(world, side, into, span)

@@ -17,9 +17,9 @@
 //! whose last argument is the closure.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::LedgerOps;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -27,9 +27,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// and help included.
 fn rendered(source: &str) -> String {
     let refused = parse_to_ast(source).expect_err("refused");
-    let finding =
-        nikaia::diagnostics::refused_finding(&refused).expect("a parse error carries its finding");
-    nikaia::diagnostics::render_finding(finding, "app.nika", source)
+    let finding = nikaia::testing::diagnostics::refused_finding(&refused)
+        .expect("a parse error carries its finding");
+    nikaia::testing::diagnostics::render_finding(finding, "app.nika", source)
 }
 
 fn lowered(source: &str) -> String {
@@ -201,11 +201,11 @@ fn a_lambda_that_names_nothing_takes_nothing() {
 #[test]
 fn reaching_for_a_withdrawn_automatic_name_is_refused() {
     let source = "fn ids(xs: Vec[i64]) -> Vec[i64] { return xs.map fn { a.id } }";
-    let parsed = nikaia::parser::parse_to_ast(source).expect("it parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
-    let library =
-        nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std's ledger parses");
-    let all = nikaia::check::check(&parsed, &own, &library).findings;
+    let parsed = nikaia::testing::parser::parse_to_ast(source).expect("it parses");
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std's ledger parses");
+    let all = nikaia::testing::check::check(&parsed, &own, &library).findings;
     // The lambda names no argument where `map` hands it one, which is
     // `NK1101` beside this (Part I 5.3, #703).
     assert!(all.iter().any(|f| f.code == "NK1101"), "{all:#?}");
@@ -231,10 +231,10 @@ fn reaching_for_a_withdrawn_automatic_name_is_refused() {
     // `NK1245` since #497.
     let fine = "struct Row { id: i64 }\n\
                 fn ids(xs: Vec[Row]) -> Vec[i64] { return xs.map fn (a) { a.id } }";
-    let parsed = nikaia::parser::parse_to_ast(fine).expect("it parses");
-    let own = nikaia::contracts::Ledger::infer(&parsed);
+    let parsed = nikaia::testing::parser::parse_to_ast(fine).expect("it parses");
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
     assert!(
-        nikaia::check::check(&parsed, &own, &library)
+        nikaia::testing::check::check(&parsed, &own, &library)
             .findings
             .is_empty(),
         "`a` is declared here"
@@ -342,12 +342,13 @@ fn a_lambda_handed_a_value_of_no_known_type_is_refused() {
                 \x20   counts.entry(\"a\").and_modify fn (t) { t.bump() }.or_insert_with fn { Tally { n: 1 } }\n\
                 \x20   println(f\"{counts.len()}\")\n\
                 }\n";
-    let library = nikaia::contracts::Ledger::parse(nikaia::contracts::STD).expect("std");
+    let library =
+        nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD).expect("std");
     let check = |ty: &str| {
         let source = body.replace("{ty}", ty);
         let parsed = parse_to_ast(&source).expect("it parses");
-        let own = nikaia::contracts::Ledger::infer(&parsed);
-        nikaia::check::check(&parsed, &own, &library).findings
+        let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+        nikaia::testing::check::check(&parsed, &own, &library).findings
     };
     let open = check("");
     assert!(
@@ -359,7 +360,7 @@ fn a_lambda_handed_a_value_of_no_known_type_is_refused() {
     assert!(
         !typed
             .iter()
-            .any(|f| f.severity == nikaia::check::Severity::Error),
+            .any(|f| f.severity == nikaia::testing::check::Severity::Error),
         "{typed:#?}"
     );
 }

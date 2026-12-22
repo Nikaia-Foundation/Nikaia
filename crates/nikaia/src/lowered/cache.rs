@@ -6,6 +6,10 @@ pub fn cache_prune() -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoE
     if warning.is_some() { nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(warning.as_ref().unwrap()))), true, true)?; }
     let dir = orchestrator::cache::Layout::user_cache_dir();
     let pruned = orchestrator::cache::prune(&dir, limit);
+    match cache_record_put(&dir, pruned.size, 0) {
+        Ok(_) => {},
+        Err(_error) => { },
+    };
     for (entry, size) in pruned.removed.iter() {
         let size = *size;
         nikaia_std::io::println(format_args!("removed {} ({})", nikaia_std::fs::path::display(&(entry)), nikaia_std::block::Text::from(orchestrator::cache::show_size(size))))?;
@@ -15,4 +19,73 @@ pub fn cache_prune() -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoE
     nikaia_std::io::println(format_args!("{}: {} in entries, {}, {} removed", nikaia_std::fs::path::display(&(dir)), nikaia_std::block::Text::from(orchestrator::cache::show_size(pruned.size)), bound, pruned.removed.len() as i64))?;
     Ok(())
 }
+
+pub(crate) const CACHE_RECORD: &str = ".nikaia-size";
+
+pub(crate) const CACHE_WALK_EVERY: i64 = 32;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn cache_settle() {
+    let added = nikaia_std::block::List::from(orchestrator::cache::take_added());
+    if added.is_empty() { return; }
+    let (limit, warning) = { let (t0_0, t0_1) = orchestrator::cache::limit(); (t0_0, (t0_1).map(|x1| nikaia_std::block::Text::from(x1))) };
+    if warning.is_some() {
+        match nikaia_std::io::eprintln(format_args!("{}", nikaia_std::index::or(warning.as_deref(), || ""))) {
+            Ok(_) => {},
+            Err(_error) => { },
+        };
+    }
+    if limit == 0u64 { return; }
+    let dir = orchestrator::cache::Layout::user_cache_dir();
+    let mut grown: u64 = 0u64;
+    for entry in added.iter() { grown += orchestrator::cache::size_of(entry); }
+    let record = match cache_record_get(&dir) {
+        Ok(value) => value,
+        Err(_error) => { None },
+    };
+    if record.is_some() {
+        let (known, settles) = nikaia_std::index::or(record, || (0, 0));
+        if settles + 1 < CACHE_WALK_EVERY && known + grown <= limit {
+            match cache_record_put(&dir, known + grown, settles + 1) {
+                Ok(_) => {},
+                Err(_error) => { },
+            };
+            return;
+        }
+    }
+    let pruned = orchestrator::cache::prune(&dir, limit);
+    match cache_record_put(&dir, pruned.size, 0) {
+        Ok(_) => {},
+        Err(_error) => { },
+    };
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn cache_record_get(dir: &std::path::Path) -> Result<Option<(u64, i64)>, std::boxed::Box<dyn std::error::Error>> { nikaia_std::cleanup::settle_after_sync::<nikaia_std::cleanup::Sent, _, _, _>(async {
+    let mut file = fs::open(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CACHE_RECORD))), &fs::Root::Anywhere, false, false, false, false)?;
+    let mut buf: Vec<u8> = vec![];
+    buf.resize(64, 0);
+    let n = file.read(&mut buf)?;
+    file.close_sync()?;
+    buf.truncate(nikaia_std::count::of(n));
+    let line = text::from_utf8(buf)?;
+    let at = match nikaia_std::text::find_first(&line, &" ") { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+    let size = match orchestrator::cache::parse_size({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&line, 0, __nikaia_at) } }) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+    let settles = match text::parse_i64({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&line, __nikaia_at) } }.trim()) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
+    Ok(Some((size, settles)))
+}, &"cache_record_get") }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn cache_record_put(dir: &std::path::Path, size: u64, settles: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> { nikaia_std::cleanup::settle_after_sync::<nikaia_std::cleanup::Sent, _, _, _>(async {
+    let record = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CACHE_RECORD)));
+    let part: fs::Path = std::path::PathBuf::from(format!("{}.{}", nikaia_std::fs::path::display(&(record)), process::id()));
+    let mut file = fs::open(&part, &fs::Root::Anywhere, true, false, true, true)?;
+    file.line(format!("{} {}", size, settles))?;
+    file.close_sync()?;
+    fs::rename(&part, &record, &fs::Root::Anywhere)?;
+    Ok(())
+}, &"cache_record_put") }
 

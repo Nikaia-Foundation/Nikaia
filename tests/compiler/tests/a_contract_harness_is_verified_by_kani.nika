@@ -1,10 +1,11 @@
 // **A function's contract is what Kani checks it by, and what its callers
 // take it by** (#2725, ADR-proof-kani-v1 D3): `pick` and `bounded` have a
 // precondition, and `bounded` a proved result, so `nikaia test --kani`
-// writes them as `kani::requires` and `kani::ensures` and checks each with
-// `kani::proof_for_contract`; the harness of `caller`, whose test proves
-// `pick`'s precondition, takes both by `kani::stub_verified`. `cargo kani`
-// verifies the three.
+// writes them as `kani::requires` and `kani::ensures`. Neither has a frame,
+// so each harness is a plain `kani::proof` that assumes the `requires` and
+// asserts the `ensures` on the result (ADR-proof-kani-v1 D6 amendment 1,
+// #4359), and the harness of `caller`, whose test proves `pick`'s
+// precondition, runs both bodies. `cargo kani` verifies the three.
 fn pick(xs: Vec[i64], k: i64) -> i64 {
 	assert(k >= 0 && k < xs.len())
 	return xs[k]

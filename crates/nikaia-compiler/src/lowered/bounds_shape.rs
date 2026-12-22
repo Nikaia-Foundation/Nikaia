@@ -13,6 +13,7 @@ pub struct BodyShape {
     pub fields: collections::BTreeSet<String>,
     pub returning: collections::BTreeMap<String, bool>,
     pub kinds: collections::BTreeMap<String, String>,
+    pub seeds: collections::BTreeMap<String, Range>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -70,14 +71,14 @@ pub(crate) struct ShapeSeen {
 }
 
 pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, i64> {
-    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new(), binding: "parameter" };
+    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: collections::BTreeSet::new(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new(), seeds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: collections::BTreeSet::new(), binding: "parameter" };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     seen.bound
 }
 
 pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTreeSet<String>, around: &Around, words: &winnow_grammar::InternerContext) -> BodyShape {
-    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned(), binding: "parameter" };
+    let mut seen = ShapeSeen { bound: collections::BTreeMap::new(), shape: BodyShape { constants: collections::BTreeMap::new(), unsigned: collections::BTreeSet::new(), narrow: collections::BTreeMap::new(), roots: collections::BTreeSet::new(), aliases: collections::BTreeMap::new(), bound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), fields: around.fields.copy_owned(), returning: collections::BTreeMap::new(), kinds: collections::BTreeMap::new(), seeds: collections::BTreeMap::new() }, lost: collections::BTreeSet::new(), returning: around.returning.copy_owned(), binding: "parameter" };
     for arg in args.iter() { bind_name(words.resolve(arg.name), &mut seen); }
     look_block(body, &Look::Bound, false, around, words, &mut seen);
     for (name, times) in seen.bound.iter() {
@@ -103,10 +104,16 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
         let key = match seen.shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         through.push(key_root(&key));
     }
-    seen.lost.extend(through.iter().cloned());
+    seen.lost.extend(through);
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
     for root in seen.shape.roots.iter() { if !seen.lost.contains(nikaia_std::index::as_text(&root)) { kept.insert(nikaia_std::block::Text::from(root.to_string())); } }
     seen.shape.roots = kept;
+    let mut seeded: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
+    for (name, seed) in seen.shape.seeds.iter() {
+        let seed = *seed;
+        if seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { seeded.insert(nikaia_std::block::Text::from(name.to_string()), seed); }
+    }
+    seen.shape.seeds = seeded;
     seen.shape
 }
 
@@ -256,6 +263,50 @@ pub(crate) fn read_let(name: &str, mutable: bool, ty: Option<&Type>, value: &Exp
         if n.is_some() { seen.shape.constants.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(n, || 0)); }
     }
     if is_list_literal(value) || is_empty_map(value, words) || returning_call(value, words, seen) { seen.shape.roots.insert(nikaia_std::block::Text::from(name.to_string())); }
+    read_seed(name, mutable, ty, value, words, seen);
+}
+
+pub(crate) fn read_seed(name: &str, mutable: bool, ty: Option<&Type>, value: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+    if !mutable { return; }
+    let copied = seed_copied(value, words, &seen);
+    if copied.is_some() {
+        seen.shape.seeds.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(copied, || Range::open()));
+        seen.shape.roots.insert(nikaia_std::block::Text::from(name.to_string()));
+        return;
+    }
+    let declared: Type = match match ty {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    if words.resolve(declared.name) != "Array" || !seen.shape.roots.contains(nikaia_std::index::as_text(&name)) { return; }
+    let seed: Range = match value {
+        Expr::ListLit { items, .. } => match seed_of(items) { Some(__nikaia_value) => __nikaia_value, None => return },
+        Expr::ListRepeat { value: item, .. } => { let item = nikaia_std::boxed::open(item); match seed_of(&vec![item.clone()]) { Some(__nikaia_value) => __nikaia_value, None => return } },
+        _ => return,
+    };
+    seen.shape.seeds.insert(nikaia_std::block::Text::from(name.to_string()), seed);
+}
+
+pub(crate) fn seed_copied(value: &Expr, words: &winnow_grammar::InternerContext, seen: &ShapeSeen) -> Option<Range> {
+    match value {
+        Expr::Variable(n, _) => { let n = *n; match seen.shape.seeds.get(nikaia_std::index::as_text(&(words.resolve(n)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } },
+        _ => None,
+    }
+}
+
+pub(crate) fn seed_of(items: &[Expr]) -> Option<Range> {
+    let mut lo: Option<i64> = None;
+    let mut hi: Option<i64> = None;
+    for item in items.iter() {
+        let n: i64 = match literal_count(item) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if lo.is_none() || n < nikaia_std::index::or(lo, || 0) { lo = Some(n); }
+        if hi.is_none() || n > nikaia_std::index::or(hi, || 0) { hi = Some(n); }
+    }
+    if lo.is_none() { return None; }
+    Some(Range { lo: std::convert::identity(lo), hi })
 }
 
 pub(crate) fn returning_call(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) -> bool {
@@ -391,7 +442,7 @@ pub(crate) fn look_statement_here(stmt: &Stmt, look: &Look, words: &winnow_gramm
             Stmt::Assign { target, op, .. } => { if op.is_some() || !is_index(target) { lose(target, words, seen); } },
             Stmt::Let { mutable, value, .. } => {
                 let mutable = *mutable;
-                if mutable { lose(value, words, seen); }
+                if mutable && seed_copied(value, words, &seen).is_none() { lose(value, words, seen); }
             },
             _ => { },
         }; },

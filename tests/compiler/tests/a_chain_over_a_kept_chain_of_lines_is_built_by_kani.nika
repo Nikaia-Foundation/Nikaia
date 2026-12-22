@@ -1,0 +1,16 @@
+// **A chain over a kept chain of lines builds for Kani** (ADR-proof-kani-v1
+// D1 amendment 1, #4468): the chain over `s` holds it by value and pulls it
+// in its own step, so the crate `nikaia test --kani` writes has no async
+// closure, which kani-compiler 0.68 refuses (`FIXME(async_closures)`).
+use std::io
+
+fn main() throws {
+	let s = io::lines().skip(1)
+	let t = s.filter(fn(l) { l.bytes.len() > 1 })
+	let mut n = 0
+	for l in t {
+		println(l)
+		n += 1
+	}
+	println(f"{n} lines")
+}

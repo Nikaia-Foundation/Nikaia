@@ -19,9 +19,9 @@
 //! `tests/language/src/catch_handler.nika`.
 
 use crate::common;
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -29,12 +29,16 @@ fn lowered(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    let found: Vec<_> =
-        nikaia::check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
-            .findings
-            .into_iter()
-            .filter(|f| f.code != "NK1261")
-            .collect();
+    let found: Vec<_> = nikaia::testing::check::check_program(
+        &parsed,
+        &own,
+        &library,
+        &std::collections::BTreeSet::new(),
+    )
+    .findings
+    .into_iter()
+    .filter(|f| f.code != "NK1261")
+    .collect();
     assert!(
         found.is_empty(),
         "the fixture is a correct program and the checker says otherwise: {found:#?}"

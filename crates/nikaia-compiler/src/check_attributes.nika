@@ -76,7 +76,7 @@ fn check_attributes_places_text() -> String {
 	return text
 }
 
-fn check_attributes_place_or_field(place: ref String) -> String {
+fn check_attributes_place_or_field(place: String) -> String {
 	if place == "" {
 		return "field"
 	}
@@ -84,7 +84,7 @@ fn check_attributes_place_or_field(place: ref String) -> String {
 }
 
 /// ASCII case-insensitive equality of two words.
-fn check_attributes_same_word(left: ref String, right: ref String) -> bool {
+fn check_attributes_same_word(left: String, right: String) -> bool {
 	let mut a: String = ""
 	for c in left.scalars {
 		a.push(c.to_ascii_lowercase())
@@ -130,7 +130,7 @@ fn check_attributes_mark_text(unit: ref ParsedView, mark: ref Attribute) -> Stri
 }
 
 /// Read back from the ledger's `attribute` column (`field, struct; repeatable`).
-fn check_attributes_mark_read(text: ref String) -> CheckAttributesMark {
+fn check_attributes_mark_read(text: String) -> CheckAttributesMark {
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut word: String = ""
 	let mut rest: String = ""
@@ -232,7 +232,7 @@ fn check_attributes_marks(world: ref CheckWorld) -> collections::BTreeMap[String
 
 fn check_attributes_mark_for(
 	marks: ref collections::BTreeMap[String, CheckAttributesMark],
-	name: ref String,
+	name: String,
 ) -> CheckAttributesMark? {
 	let mark = marks.get(name) ?? return null
 	return mark.clone()
@@ -240,8 +240,8 @@ fn check_attributes_mark_for(
 
 fn check_attributes_allows(
 	marks: ref collections::BTreeMap[String, CheckAttributesMark],
-	name: ref String,
-	place: ref String,
+	name: String,
+	place: String,
 ) -> bool {
 	let mark = marks.get(name) ?? return false
 	return mark.places.contains(place)
@@ -249,7 +249,7 @@ fn check_attributes_allows(
 
 fn check_attributes_repeats(
 	marks: ref collections::BTreeMap[String, CheckAttributesMark],
-	name: ref String,
+	name: String,
 ) -> bool {
 	let mark = marks.get(name) ?? return false
 	return mark.repeatable
@@ -357,7 +357,7 @@ fn check_attributes_at[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	attributes: ref Vec[Attribute],
-	place: ref String,
+	place: String,
 	marks: ref collections::BTreeMap[String, CheckAttributesMark],
 ) sync {
 	let mut seen: collections::BTreeMap[String, i64] = collections::BTreeMap()
@@ -449,7 +449,7 @@ fn check_attributes_twins_out_of_place(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	attributes: ref Vec[Attribute],
-	here: ref String,
+	here: String,
 ) sync {
 	for attribute in attributes {
 		if world.here.text(attribute.name) == check_attributes_twin_name() {
@@ -466,7 +466,7 @@ fn check_attributes_twins_out_of_place(
 /// it has a receiver and its number of parameters.
 fn check_attributes_methods_of(
 	world: ref CheckWorld,
-	type_name: ref String,
+	type_name: String,
 ) -> Vec[(String, bool, i64)] {
 	let mut found: Vec[(String, bool, i64)] = []
 	for item in world.here.items {
@@ -503,7 +503,7 @@ fn check_attributes_twins(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	method: ref Spanned[Item],
-	type_name: ref String,
+	type_name: String,
 ) sync {
 	let mut count = 0
 	for attribute in method.attributes {
@@ -575,7 +575,7 @@ fn check_attributes_twins(
 fn check_attributes_the_text(
 	mut state: CheckState,
 	attribute: ref Attribute,
-	place: ref String,
+	place: String,
 	count: i64,
 ) sync {
 	if place != "grammar" {
@@ -615,7 +615,7 @@ fn check_attributes_the_text(
 fn check_attributes_the_cold(
 	mut state: CheckState,
 	attribute: ref Attribute,
-	place: ref String,
+	place: String,
 	count: i64,
 ) sync {
 	if place != "fn" {
@@ -671,7 +671,7 @@ fn check_attributes_cold_written(
 /// **Whether grammar `name` of this file is marked `@text`**
 /// (ADR-grammar-input-v1 D14): a `Bytes` entering it is checked once and
 /// parsed as text.
-pub fn check_attributes_grammar_text(world: ref CheckWorld, name: ref String) -> bool sync {
+pub fn check_attributes_grammar_text(world: ref CheckWorld, name: String) -> bool sync {
 	for item in world.here.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -717,7 +717,7 @@ fn check_attributes_the_inline(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	attribute: ref Attribute,
-	place: ref String,
+	place: String,
 	count: i64,
 ) sync {
 	if place != "fn" {
@@ -763,7 +763,7 @@ fn check_attributes_the_mark(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	attribute: ref Attribute,
-	place: ref String,
+	place: String,
 ) sync {
 	if place != "struct" {
 		let mark_name = check_attributes_mark_name()
@@ -832,7 +832,7 @@ fn check_attributes_arguments[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	name: ref String,
+	name: String,
 	fields: ref Vec[FieldContract],
 	attribute: ref Attribute,
 ) sync {
@@ -963,7 +963,7 @@ fn check_attributes_argument[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
-	owner: ref String,
+	owner: String,
 	field: ref FieldContract,
 	arg: ref Expr,
 	span: ref Span,
@@ -1140,7 +1140,7 @@ fn check_attributes_variants_of_type(
 	return null
 }
 
-fn check_attributes_nothing_declares(mut state: CheckState, name: ref String, span: ref Span) sync {
+fn check_attributes_nothing_declares(mut state: CheckState, name: String, span: ref Span) sync {
 	state.findings.push(check_refusal(
 		"NK1135",
 		span,
@@ -1154,8 +1154,8 @@ fn check_attributes_nothing_declares(mut state: CheckState, name: ref String, sp
 /// does not name.
 fn check_attributes_out_of_place(
 	mut state: CheckState,
-	name: ref String,
-	place: ref String,
+	name: String,
+	place: String,
 	mark: CheckAttributesMark?,
 	span: ref Span,
 ) sync {
@@ -1206,7 +1206,7 @@ fn check_attributes_out_of_place(
 }
 
 /// `NK1236`: the same attribute twice before one declaration.
-fn check_attributes_written_twice(mut state: CheckState, name: ref String, span: ref Span) sync {
+fn check_attributes_written_twice(mut state: CheckState, name: String, span: ref Span) sync {
 	state.findings.push(check_refusal(
 		"NK1236",
 		span,
@@ -1216,7 +1216,7 @@ fn check_attributes_written_twice(mut state: CheckState, name: ref String, span:
 	))
 }
 
-fn check_attributes_whole(name: ref String) -> bool {
+fn check_attributes_whole(name: String) -> bool {
 	return name == "i8"
 		|| name == "i16"
 		|| name == "i32"
@@ -1229,7 +1229,7 @@ fn check_attributes_whole(name: ref String) -> bool {
 		|| name == "u128"
 }
 
-fn check_attributes_misfit_named(literal: ref Expr, name: ref String, plain: bool) -> String? {
+fn check_attributes_misfit_named(literal: ref Expr, name: String, plain: bool) -> String? {
 	let float = name == "f32" || name == "f64"
 	let whole = check_attributes_whole(name)
 	let known = whole || float || name == "bool" || name == "String" || name == "str"

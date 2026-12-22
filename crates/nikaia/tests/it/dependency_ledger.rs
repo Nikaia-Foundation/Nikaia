@@ -22,8 +22,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use nikaia::contracts::{Ledger, LedgerOps, STD, Sync};
-use nikaia::modules::{Dependency, Program};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::modules::{Dependency, Program};
 
 /// A program and one package it depends on by path, as directories.
 fn a_program_and_a_package(purpose: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -44,6 +44,7 @@ fn depends_on(root: &Path) -> Vec<Dependency> {
         root: root.to_path_buf(),
         reachable: BTreeSet::new(),
         renames: BTreeMap::new(),
+        lowered: None,
     }]
 }
 
@@ -118,10 +119,10 @@ fn a_ledger_whose_hashes_match_is_believed() {
     )]);
     shipped.functions.insert(
         "hello".to_text(),
-        nikaia::contracts::FnContract {
+        nikaia::testing::contracts::FnContract {
             public: true,
             sync_claim: Sync::No,
-            ..nikaia::contracts::FnContract::empty()
+            ..nikaia::testing::contracts::FnContract::empty()
         },
     );
     std::fs::write(dir.join("lib/nikaia.contracts"), shipped.render()).expect("ship it");
@@ -164,10 +165,10 @@ fn a_ledger_whose_sources_moved_is_derived_again() {
     )]);
     shipped.functions.insert(
         "hello".to_text(),
-        nikaia::contracts::FnContract {
+        nikaia::testing::contracts::FnContract {
             public: true,
             sync_claim: Sync::No,
-            ..nikaia::contracts::FnContract::empty()
+            ..nikaia::testing::contracts::FnContract::empty()
         },
     );
     std::fs::write(dir.join("lib/nikaia.contracts"), shipped.render()).expect("ship it");
@@ -208,10 +209,10 @@ fn a_ledger_that_records_no_sources_is_not_believed() {
     let mut shipped = Ledger::empty();
     shipped.functions.insert(
         "hello".to_text(),
-        nikaia::contracts::FnContract {
+        nikaia::testing::contracts::FnContract {
             public: true,
             sync_claim: Sync::No,
-            ..nikaia::contracts::FnContract::empty()
+            ..nikaia::testing::contracts::FnContract::empty()
         },
     );
     let rendered = shipped.render();
@@ -330,18 +331,22 @@ fn a_unit_that_moved_a_unit_that_arrived_and_a_unit_that_left() {
 #[test]
 fn a_transitive_packages_entries_are_not_absorbed_with_its_parents() {
     let mut shipped = Ledger::empty();
-    shipped
-        .functions
-        .insert("show".to_text(), nikaia::contracts::FnContract::empty());
-    shipped
-        .functions
-        .insert("c::two".to_text(), nikaia::contracts::FnContract::empty());
-    shipped
-        .types
-        .insert("Row".to_text(), nikaia::contracts::TypeContract::empty());
-    shipped
-        .types
-        .insert("c::Id".to_text(), nikaia::contracts::TypeContract::empty());
+    shipped.functions.insert(
+        "show".to_text(),
+        nikaia::testing::contracts::FnContract::empty(),
+    );
+    shipped.functions.insert(
+        "c::two".to_text(),
+        nikaia::testing::contracts::FnContract::empty(),
+    );
+    shipped.types.insert(
+        "Row".to_text(),
+        nikaia::testing::contracts::TypeContract::empty(),
+    );
+    shipped.types.insert(
+        "c::Id".to_text(),
+        nikaia::testing::contracts::TypeContract::empty(),
+    );
 
     let published = shipped.published(&BTreeSet::from(["c".to_text()]));
     assert!(published.functions.contains_key("show"));
@@ -352,9 +357,10 @@ fn a_transitive_packages_entries_are_not_absorbed_with_its_parents() {
     // A `Type::method` key is not a package's, and losing it would take every
     // method of every type the package declares.
     let mut with_methods = Ledger::empty();
-    with_methods
-        .functions
-        .insert("Row::new".to_text(), nikaia::contracts::FnContract::empty());
+    with_methods.functions.insert(
+        "Row::new".to_text(),
+        nikaia::testing::contracts::FnContract::empty(),
+    );
     assert!(
         with_methods
             .published(&BTreeSet::from(["c".to_text()]))

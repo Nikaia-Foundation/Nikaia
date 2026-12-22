@@ -1,0 +1,7 @@
+// A `stack_bytes:` below 64 KiB on the `par_iter` chain stops the program,
+// naming the option (ADR-host-primitives-v1 D2, #4181), as `limit:` below one does.
+fn main() throws {
+	let xs = [1, 2, 3]
+	let ys: Vec[i64] = xs.par_iter(stack_bytes: 1024).map(fn(x) { x * 2 }).collect()
+	println(f"{ys.len()}")
+}
