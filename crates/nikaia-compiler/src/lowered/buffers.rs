@@ -1718,14 +1718,7 @@ pub(crate) fn overwrites_by_key(receiver: &Expr, method: &str, args: &[Expr], as
     container != "Vec" && container != "List" && container != "VecDeque" && container != "Deque"
 }
 
-pub(crate) fn shed(root: &str, walk: &mut BufferWalk) {
-    let mut paths: Vec<Vec<(i64, bool)>> = nikaia_std::index::or(match *nikaia_std::index::get(&walk.sheds, root) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into());
-    paths.push(walk.path.copy_owned());
-    walk.sheds.insert(nikaia_std::block::Text::from(root.to_string()), paths);
-}
+pub(crate) fn shed(root: &str, walk: &mut BufferWalk) { walk.sheds.entry(nikaia_std::block::Text::from(root.to_string())).or_insert(vec![]).push(walk.path.copy_owned()); }
 
 pub(crate) fn reads_a_file(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn FnMut(&str) -> String) -> bool {
     match value {
