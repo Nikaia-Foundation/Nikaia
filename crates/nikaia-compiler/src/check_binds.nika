@@ -460,7 +460,7 @@ fn binds_tuple_parts(found: ref Ty, count: i64) -> Vec[Ty] {
 /// Whether `name` is one of the type parameters of the receiver a signature
 /// takes (`K` of `self: ref collections::BTreeMap[K, V]`, #4321).
 fn binds_a_receiver_parameter(signature: ref Signature, name: String) -> bool sync {
-	if !signature.takes_a_receiver() {
+	if !signature.takes_a_receiver() || signature.params.len() == 0 {
 		return false
 	}
 	return match signature.params[0].1 {
