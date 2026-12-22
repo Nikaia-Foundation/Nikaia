@@ -439,7 +439,7 @@ pub enum Pattern {
     Choice(Vec<Spanned<Pattern>>),
     Bind { name: winnow_grammar::Symbol, pat: nikaia_std::block::Boxed<Spanned<Pattern>> },
     Literal(String),
-    Ref { name: winnow_grammar::Symbol, generics: Vec<Type>, args: Vec<Spanned<Pattern>> },
+    Ref { name: winnow_grammar::Symbol, generics: Vec<Type>, args: Vec<Spanned<Pattern>>, config: Vec<ConfigArg> },
     Repeat { pat: nikaia_std::block::Boxed<Spanned<Pattern>>, rep: Repeat },
     Group(nikaia_std::block::Boxed<Spanned<Pattern>>),
     Cut,

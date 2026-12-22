@@ -1,0 +1,17 @@
+// An empty `WS` is skipped nowhere (#4532): a `WS` that matches nothing
+// and does nothing generates no `skip_trivia`, not at a rule's start, not
+// between elements, before a repetition or a closing delimiter.
+grammar! {
+    grammar Empty {
+        WS = empty
+        pub pair -> usize = "a" xs:"b"* paren("c") -> { xs.len() }
+    }
+}
+
+// Its twin: a `WS` that matches nothing but does something keeps every skip.
+grammar! {
+    grammar Kept {
+        WS -> () = empty -> { let _skipped = (); }
+        pub pair -> usize = "a" xs:"b"* paren("c") -> { xs.len() }
+    }
+}

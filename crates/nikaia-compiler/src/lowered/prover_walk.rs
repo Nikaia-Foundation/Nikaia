@@ -216,7 +216,7 @@ pub(crate) fn prover_action_locals(pattern: &Pattern, scope: &mut ProverScope, w
 #[inline(always)]
 pub(crate) fn prover_bound_number(def: &GrammarDef, pattern: &Pattern, words: &winnow_grammar::InternerContext) -> Option<String> {
     let (called, generics, args) = match pattern {
-        Pattern::Ref { name, generics, args } => { let name = *name; (nikaia_std::block::Text::from(words.resolve(name).to_string()), generics.copy_owned(), args.len() as i64) },
+        Pattern::Ref { name, generics, args, .. } => { let name = *name; (nikaia_std::block::Text::from(words.resolve(name).to_string()), generics.copy_owned(), args.len() as i64) },
         Pattern::Call { name, .. } => { let name = *name; (nikaia_std::block::Text::from(words.resolve(name).to_string()), vec![], 0) },
         _ => return None,
     };
