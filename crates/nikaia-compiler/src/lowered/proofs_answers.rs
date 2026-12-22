@@ -17,7 +17,7 @@ pub const PROOFS_NORMALS: i64 = 4096;
 
 pub const PROOFS_UNRECORDED: i64 = 65536;
 
-pub const PROOFS_SOLVER: &str = "fourier-motzkin-2+sv-1";
+pub const PROOFS_SOLVER: &str = "fourier-motzkin-3+sv-1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProofsAsked {

@@ -7,9 +7,9 @@ toolchain = "nikaia 0.1.0"
 inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies"
 
 [sources]
-"logic_alethe.nika" = "53fa5de0040a7b6fc1d313b70fe56917d036d81617a3b18301d05d769395334e"
+"logic_alethe.nika" = "ac5a79ec6aa15b1574b1814815cad1de075a8754f5c275e2fa2469035b8e64f1"
 "logic_horn.nika" = "c85ac33cae70f32b319ec110bb831c539444a5687c4db7bb13ee040b4cbe2c8a"
-"logic_lia.nika" = "a3b2737d3a07bd3c9025732f7c6d96d0b20a3b6e8c8a7fbdbcf556812a61752a"
+"logic_lia.nika" = "f9742beeebf54aa0089c39bb89d8a031238419ddeb6ffec331b4427b70310ec8"
 "logic_normal.nika" = "9b52cceaea9f6d5608c354b930a81ff99cbe1efeed8b979b0147c2b48c5e14ec"
 "logic_search.nika" = "0252b1b23d48d9e51e16af8267dd4d6670e5e1855583196c1eb3beec17d10c37"
 "logic_smtlib.nika" = "3ad74014f0d29bb64d0c593056f1013a2d6b5ef699fc39299e931ec911ea4246"

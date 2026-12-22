@@ -216,6 +216,10 @@ pub(crate) fn lg_comparison_shown(arena: &TermArena, a: i64, b: i64, op: i64, ho
         lg_refuse(ex, "a comparison outside the theory");
         return None;
     } };
+    if why.weakened {
+        lg_refuse(ex, "a comparison whose constant leaves 64 bits");
+        return None;
+    }
     let a_text = lg_term(arena, a);
     let b_text = lg_term(arena, b);
     let a_flat = lg_flat(arena, a, ex);

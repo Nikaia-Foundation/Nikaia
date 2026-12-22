@@ -16,9 +16,10 @@ pub struct LgWhy {
     pub unknown: LgUnknown,
     pub quotients: Vec<i64>,
     pub reads: Vec<i64>,
+    pub weakened: bool,
 }
 
-pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![] } }
+pub(crate) fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotients: vec![], reads: vec![], weakened: false } }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LgBudget {
@@ -263,20 +264,28 @@ pub(crate) fn lg_compare(arena: &TermArena, a: i64, b: i64, op: i64, holds: bool
     if !holds { kind = lg_negated(op); }
     let x = match lg_linear(arena, a, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y = match lg_linear(arena, b, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if kind == 0 || kind == 1 {
-        let a_minus_b = match lg_overflowed(lg_sub(x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if kind == 0 { return Some(LgFormula::Le(lg_add_constant(a_minus_b, 1))); }
-        return Some(LgFormula::Le(a_minus_b));
+    if kind == 0 || kind == 1 { return lg_at_most(x, &y, kind == 0, why); }
+    if kind == 2 || kind == 3 { return lg_at_most(y, &x, kind == 2, why); }
+    let strict = kind == 5;
+    let below = match lg_at_most(x.clone(), &y, strict, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let above = match lg_at_most(y, &x, strict, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if strict { return Some(LgFormula::Or(vec![below, above])); }
+    Some(LgFormula::And(vec![below, above]))
+}
+
+pub(crate) fn lg_at_most(a: LgLin, b: &LgLin, strict: bool, why: &mut LgWhy) -> Option<LgFormula> {
+    let mut left = a;
+    let mut right = b.clone();
+    if left.constant.checked_sub(right.constant).is_none() {
+        why.weakened = true;
+        if left.constant < 0 { return Some(LgFormula::True); }
+        left.constant = 4611686018427387904i64;
+        right.constant = 0;
+        return Some(LgFormula::Le(match lg_overflowed(lg_sub(left, &right), why) { Some(__nikaia_value) => __nikaia_value, None => return None }));
     }
-    if kind == 2 || kind == 3 {
-        let b_minus_a = match lg_overflowed(lg_sub(y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if kind == 2 { return Some(LgFormula::Le(lg_add_constant(b_minus_a, 1))); }
-        return Some(LgFormula::Le(b_minus_a));
-    }
-    let a_minus_b = match lg_overflowed(lg_sub(x.clone(), &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let b_minus_a = match lg_overflowed(lg_sub(y, &x), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if kind == 4 { return Some(LgFormula::And(vec![LgFormula::Le(a_minus_b), LgFormula::Le(b_minus_a)])); }
-    Some(LgFormula::Or(vec![LgFormula::Le(lg_add_constant(a_minus_b, 1)), LgFormula::Le(lg_add_constant(b_minus_a, 1))]))
+    let difference = match lg_overflowed(lg_sub(left, &right), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if strict { return Some(LgFormula::Le(lg_add_constant(difference, 1))); }
+    Some(LgFormula::Le(difference))
 }
 
 pub(crate) fn lg_negated(op: i64) -> i64 {
@@ -897,6 +906,11 @@ pub(crate) fn lg_stopped(stop: &mut Vec<LgClosed>, why: LgUnknown) -> Vec<i64> {
     vec![]
 }
 
+pub(crate) fn lg_ceil_div(a: i64, k: i64) -> i64 {
+    let floor = a.div_euclid(k);
+    if a.rem_euclid(k) == 0 { floor } else { floor + 1 }
+}
+
 pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed {
     let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut round = names.len() as i64;
@@ -920,18 +934,14 @@ pub(crate) fn lg_consistent(names: &[String], bounds: &[Vec<LgLin>]) -> LgClosed
                     rest = nikaia_std::index::or(total, || 0);
                 }
             }
-            let negated = rest.checked_neg();
-            if negated.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
             if k > 0 {
-                let limit = nikaia_std::index::or(negated, || 0).div_euclid(k);
+                let limit = match lg_ceil_div(rest, k).checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if high.is_none() || limit < nikaia_std::index::or(high, || limit) { high = Some(limit); }
             } else {
                 let flipped = k.checked_neg();
                 if flipped.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                let quotient = nikaia_std::index::or(negated, || 0).div_euclid(nikaia_std::index::or(flipped, || 1));
-                let limit = quotient.checked_neg();
-                if limit.is_none() { return LgClosed::Consistent { found: false, values: collections::BTreeMap::new() }; }
-                if low.is_none() || nikaia_std::index::or(low, || 0) < nikaia_std::index::or(limit, || 0) { low = std::convert::identity(limit); }
+                let limit = lg_ceil_div(rest, nikaia_std::index::or(flipped, || 1));
+                if low.is_none() || nikaia_std::index::or(low, || 0) < limit { low = Some(limit); }
             }
         }
         let mut value: i64 = 0;

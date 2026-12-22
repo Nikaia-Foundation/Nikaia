@@ -310,6 +310,10 @@ fn lg_comparison_shown(arena: ref TermArena, a: i64, b: i64, op: i64, holds: boo
         lg_refuse(ex, "a comparison outside the theory")
         return null
     }
+    if why.weakened {
+        lg_refuse(ex, "a comparison whose constant leaves 64 bits")
+        return null
+    }
     let a_text = lg_term(arena, a)
     let b_text = lg_term(arena, b)
     let a_flat = lg_flat(arena, a, ex)

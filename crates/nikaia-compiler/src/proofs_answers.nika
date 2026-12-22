@@ -51,8 +51,9 @@ pub comptime PROOFS_UNRECORDED: i64 = 65536
 
 /// The solver an `unknown` was given by (D19): an entry is searched again
 /// only under a different one (D21). Fourier-Motzkin, then the new engine
-/// where it gives up (`sv_ask`, #1285); 2 retries an overflow (#3184).
-pub comptime PROOFS_SOLVER: ref String = "fourier-motzkin-2+sv-1"
+/// where it gives up (`sv_ask`, #1285); 2 retries an overflow (#3184), 3 a
+/// bound past `i64` (`lg_at_most`).
+pub comptime PROOFS_SOLVER: ref String = "fourier-motzkin-3+sv-1"
 
 /// What a question came to, in the program's names.
 pub enum ProofsAsked {

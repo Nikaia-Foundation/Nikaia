@@ -4038,6 +4038,14 @@ touches = []
 views = ["arena: borrowed", "facts: borrowed", "certificate: borrowed"]
 signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, certificate: ref LgCertificate) -> String"
 
+[fn."lg_at_most"]
+sync = "inferred"
+keeps = ["a"]
+panics = false
+touches = []
+views = ["b: borrowed"]
+signature = "(keep a: LgLin, b: ref LgLin, strict: bool, mut why: LgWhy) -> LgFormula?"
+
 [fn."lg_atom"]
 sync = "inferred"
 panics = true
@@ -4103,6 +4111,12 @@ sync = true
 panics = false
 touches = []
 signature = "() -> LgBudget"
+
+[fn."lg_ceil_div"]
+sync = "inferred"
+panics = true
+touches = []
+signature = "(a: i64, k: i64) -> i64"
 
 [fn."lg_certificate_from"]
 sync = "inferred"
@@ -10216,7 +10230,7 @@ hashes = true
 
 [type."LgWhy"]
 pub = true
-fields = ["pub unknown: LgUnknown", "pub quotients: Vec[i64]", "pub reads: Vec[i64]"]
+fields = ["pub unknown: LgUnknown", "pub quotients: Vec[i64]", "pub reads: Vec[i64]", "pub weakened: bool"]
 compares = true
 equates = true
 hashes = true
