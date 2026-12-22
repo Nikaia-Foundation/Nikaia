@@ -1013,7 +1013,8 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 	}
 	let root = state.rooted_at(world, value) ?? return false
 	let frame = state.frame_of(root)
-	let outside = frame >= 0 && frame <= state.flow.lambda_frames[inside - 1]
+	let lambda_frame = state.flow.lambda_frames.get(inside - 1) ?? return false
+	let outside = frame >= 0 && frame <= lambda_frame
 	if root == "self" || !outside || !state.lent_here(root) {
 		return false
 	}

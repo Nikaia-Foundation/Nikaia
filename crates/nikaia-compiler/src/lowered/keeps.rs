@@ -52,8 +52,8 @@ pub(crate) fn keeps_block(block: &Block, interner: &winnow_grammar::InternerCont
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn keeps_block_from(block: &Block, from: i64, hands_back: bool, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     for at in from..block.stmts.len() as i64 {
-        let stmt = (&block.stmts[nikaia_std::index::at(at)]);
-        keeps_a_taking_walk(stmt, interner, context, walk);
+        let stmt = match block.stmts.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+        keeps_a_taking_walk(&stmt, interner, context, walk);
         keeps_statement(&stmt.node, interner, &mut &mut *holes_of, context, own, library, walk);
         let hidden = match &stmt.node {
             Stmt::Let { names, .. } => keeps_hidden_of(&keeps_names_of(names, interner), context),

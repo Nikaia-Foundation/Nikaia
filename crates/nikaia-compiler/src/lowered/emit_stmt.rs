@@ -2063,15 +2063,15 @@ impl EmitState {
                         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (op, lhs, rhs) },
                         _ => continue,
                     };
-                    let step = match rhs {
+                    let step: i64 = match rhs {
                         Expr::LitInt { value: number, negative: false, .. } => { let number = *number; i64::try_from(number).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")) },
                         _ => continue,
                     };
                     let length = match self.facts.array_lengths.get(&node_key(from)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
                     let same = emit_stmt_named(world, to) != "" && emit_stmt_named(world, to) == emit_stmt_named(world, from);
                     let proved = self.emit_stmt_proved_index(node_key(to)) && self.emit_stmt_proved_index(node_key(from));
-                    if same && proved && emit_stmt_named(world, at) == counter && emit_stmt_named(world, lhs) == counter && length <= 64 && step <= length {
-                        if *op == BinaryOp::Add { return Some(length - step); }
+                    if same && proved && emit_stmt_named(world, at) == counter && emit_stmt_named(world, lhs) == counter && length <= 64 && step >= 0 && step <= length {
+                        if *op == BinaryOp::Add { return Some(unsafe { nikaia_std::proven::sub::<i64>(length, step) }); }
                         if *op == BinaryOp::Sub { return Some(length); }
                     }
                 },

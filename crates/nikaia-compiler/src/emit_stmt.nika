@@ -4231,7 +4231,7 @@ impl EmitState {
 						Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
 						else => continue,
 					}
-					let step = match rhs {
+					let step: i64 = match rhs {
 						Expr::LitInt { value: number, negative: false, .. } => number as i64,
 						else => continue,
 					}
@@ -4245,6 +4245,7 @@ impl EmitState {
 						&& emit_stmt_named(world, at) == counter
 						&& emit_stmt_named(world, lhs) == counter
 						&& length <= 64
+						&& step >= 0
 						&& step <= length
 					{
 						if op == BinaryOp::Add {

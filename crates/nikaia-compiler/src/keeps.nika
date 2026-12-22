@@ -181,7 +181,7 @@ fn keeps_block_from(
 	mut walk: KeepsWalk,
 ) {
 	for at in from..<block.stmts.len() {
-		let stmt = block.stmts[at]
+		let stmt = block.stmts.get(at) ?? break
 		keeps_a_taking_walk(stmt, interner, context, walk)
 		keeps_statement(stmt.node, interner, holes_of, context, own, library, walk)
 		let hidden = match stmt.node {
