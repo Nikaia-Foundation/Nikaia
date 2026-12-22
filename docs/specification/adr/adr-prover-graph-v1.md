@@ -213,6 +213,11 @@ amended). Only what the cheap tier leaves is looked up in the trace or the
 book, so a cheap answer that changes the walk's path does not make the walk
 search again.
 
+The cheap tier has a budget of its own, 64 branches (`lg_cheap_budget`)
+against the search's 1024: it runs on every open question of every walk, and
+a question of several remainders (a hash step) splits into thousands. On
+`packages/logic` 64 proves the same sites in every file as 1024 did.
+
 ### D7 — The prover's run is a function of its request; its state is data.
 
 A run takes a request (the package's fact programs, the published places of

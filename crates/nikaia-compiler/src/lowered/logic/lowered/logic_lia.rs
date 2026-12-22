@@ -30,6 +30,10 @@ pub struct LgBudget {
 // this was written - see `contracts::sync`.
 pub fn lg_budget() -> LgBudget { LgBudget { cases: 1024, bounds: 4096 } }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn lg_cheap_budget() -> LgBudget { LgBudget { cases: 64, bounds: 4096 } }
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LgStep {
     Hypothesis(i64),

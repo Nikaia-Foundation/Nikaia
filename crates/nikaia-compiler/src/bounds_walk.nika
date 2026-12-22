@@ -19689,7 +19689,7 @@ fn bounding_kept_names(
 /// field to a lesser one, to the field no entry names.
 fn bounding_alike_root(
 	parent: ref collections::BTreeMap[String, String],
-	field: ref String,
+	field: String,
 ) -> String {
 	let mut at = field.clone()
 	while parent.contains_key(at) {

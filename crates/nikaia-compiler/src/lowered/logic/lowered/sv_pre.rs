@@ -96,7 +96,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
         let l = *l;
         ascending.push(l);
     }
-    book.elim = Some(SvPreElim { lits: ascending, held: held.copy_owned(), solved: solved.copy_owned() });
+    book.elim = Some(SvPreElim { lits: ascending, held: held.copy_owned(), solved });
     let mut lower: collections::BTreeMap<u32, SvPreSide> = collections::BTreeMap::new();
     let mut upper: collections::BTreeMap<u32, SvPreSide> = collections::BTreeMap::new();
     let mut sides = given;
