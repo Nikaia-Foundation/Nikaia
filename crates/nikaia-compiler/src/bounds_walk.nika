@@ -18105,6 +18105,14 @@ fn changed_by_method(
 		bounding_extend(out, got)
 		return
 	}
+	// **A whole number is a value**: `r.ks[0].abs()` reads the element and
+	// changes nothing of the list, whichever of `std`'s methods it is; only
+	// one of the program's own may take its receiver `mut`.
+	let on = context.std_receivers.get(node_key(call)) ?? ""
+	if is_whole_number(on) && !context.around.changing_receivers.contains(method) {
+		changed_by_arguments(method, args, context, words, out)
+		return
+	}
 	let grown = bounding_grown_inner(receiver, method, context, words)
 	if grown != null {
 		out.elements.insert(grown ?? "")
@@ -18129,21 +18137,33 @@ fn changed_by_method(
 			out.elements.insert(f"{name}|*|")
 		}
 	}
-	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3).
-	if context.around.changing_methods.contains(method) {
-		for at in 0..<args.len() {
-			if !changes_argument(context.around, method, at) {
-				continue
-			}
-			let arg = args[at]
-			bounding_element_changed(arg, words, out)
-			let text = path_of(arg, words) ?? continue
-			out.values.insert(text.clone())
-			out.jumps.insert(text.clone())
-			out.drops.insert(text.clone())
-			changed_falls(out, text)
-			out.lengths.insert(text)
+	changed_by_arguments(method, args, context, words, out)
+}
+
+/// What a method changes of what it is handed: only a `mut` parameter
+/// changes it (ADR-views-v5 D3).
+fn changed_by_arguments(
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) {
+	if !context.around.changing_methods.contains(method) {
+		return
+	}
+	for at in 0..<args.len() {
+		if !changes_argument(context.around, method, at) {
+			continue
 		}
+		let arg = args[at]
+		bounding_element_changed(arg, words, out)
+		let text = path_of(arg, words) ?? continue
+		out.values.insert(text.clone())
+		out.jumps.insert(text.clone())
+		out.drops.insert(text.clone())
+		changed_falls(out, text)
+		out.lengths.insert(text)
 	}
 }
 

@@ -1930,6 +1930,20 @@ fn length_given(
 			return length_given(arena, words, receiver, scope, pinned)
 		},
 		Expr::Call { func, args, .. } => {
+			// `Vec(capacity: n)` has room and no items.
+			if args.is_empty() {
+				return match func {
+					Expr::Variable(callee, _) => {
+						let named = words.resolve(callee)
+						if named == "Vec" && !scope.locals.contains(named) {
+							arena.int(0)
+						} else {
+							null
+						}
+					},
+					else => null,
+				}
+			}
 			if args.len() != 1 {
 				return null
 			}
