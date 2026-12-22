@@ -500,7 +500,9 @@ fn comptime_bundle_sources_held(sources: ref fs::Path, base: ref fs::Path?) -> S
 		if !path::is_below(below) {
 			return null
 		}
-		let meta = fs::metadata(under.join(below), fs::Root::Anywhere) catch { return null }
+		// The text join is the form D14 proves; the guard above holds in it.
+		let at: fs::Path = f"{under.display()}/{below}"
+		let meta = fs::metadata(at, fs::Root::Anywhere) catch { return null }
 		if meta.is_dir() != (kind == "d") {
 			return null
 		}
@@ -543,20 +545,14 @@ fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
 		for line in manifest.lines() {
 			match comptime_bundle_path_dependency(line) {
 				null => {},
-				named => crates.push(root.join(named)),
+				named => crates.push(comptime_bundle_dependency_dir(root, named)),
 			}
 		}
 		let meta = fs::metadata(root, fs::Root::Anywhere) catch {
 			whole = false
 			continue
 		}
-		// **Named as the held list names it**: below `base`, links and `..`
-		// resolved, so `../unsafe/task-block` is `unsafe/task-block`.
-		let named = fs::canonical(root, fs::Root::Anywhere) catch {
-			whole = false
-			root
-		}
-		pending.push((named, meta.modified().in_nanos()))
+		pending.push((root, meta.modified().in_nanos()))
 	}
 	while true {
 		let (dir, time) = pending.pop() ?? break
@@ -595,7 +591,7 @@ fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
 		latest = newest
 	}
 	// An entry outside `base` is written as `..`, which the held list refuses.
-	if whole && base != null && latest + 2000000000 < started {
+	if whole && base != null && started >= 2000000000 && latest < started - 2000000000 {
 		comptime_bundle_write_if_changed(
 			sources,
 			f"{found}\n{listed}",
@@ -606,10 +602,24 @@ fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
 }
 
 /// The directory the kept list's paths are below: the one `std`'s sources
-/// are in, links resolved, which holds the crates under `crates/unsafe` too.
+/// are in, which holds the crates under `crates/unsafe` too.
 fn comptime_bundle_sources_base[H: ComptimeBundleHost](host: ref H) -> fs::Path? {
-	let std = fs::canonical(host.std_dir(), fs::Root::Anywhere) catch { return null }
-	return std.parent()?.clone()
+	return host.std_dir().parent()?.clone()
+}
+
+/// The directory `named`, a `path =` of the manifest in `root`: each leading
+/// `../` goes up by the text, as Cargo reads it, so the kept list names it
+/// below the base (`../unsafe/task-block` is `unsafe/task-block`).
+fn comptime_bundle_dependency_dir(root: ref fs::Path, named: String) -> fs::Path {
+	let mut at = root.clone()
+	let mut rest = named.clone()
+	while true {
+		let after = rest.strip_prefix("../") ?? break
+		let up = at.parent() ?? break
+		at = up.clone()
+		rest = after.clone()
+	}
+	return at.join(rest)
 }
 
 /// `path` as the kept list names it, below `base`; `..` where it is not.
