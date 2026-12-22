@@ -122,6 +122,16 @@ bounds, each reading the last one's, and a third keeps only those every write
 is proved to stay within while assuming all of them - an inductive invariant.
 A bound that holds only by assuming itself larger is dropped.
 
+**A local `Array`'s literal is its first candidate** (supervisor,
+2026-12-20, #4342). The first pass assumes a `let mut` `Array` bound to a
+literal of constants (`[0, 1, …, 15]`, `[0; 16]`) within the least and the
+most of those constants, and a `let mut` copy of it (`let mut flip = perm`,
+a root of its own, which does not change `perm`) within the same. A write
+that only moves the `Array`'s own items (`flip[i] = flip[j]`, `flip[j] =
+t` of a `t` read out of it) is then within the bound, and the third pass
+keeps it as any other: where every write is proved within it. It is the
+rule ADR-377 D10 gives a `let mut` byte vector.
+
 ### D2 — A field's or parameter's list has a found bound on its values too (owner, 2026-11-08, #798 Q1).
 
 D1's bound on every value a list holds is found, not only for a `let`, but

@@ -4826,7 +4826,8 @@ grammar! {
           | path:pattern_path "(" parts:match_part_list ")" -> {
                 MatchPattern::Tuple { path, parts }
             }
-          | path:pattern_path "{" fields:pattern_fields rest:named_rest? "}" -> {
+          // A trailing comma, as `fmt` writes a pattern broken over lines.
+          | path:pattern_path "{" fields:pattern_fields rest:named_rest? ","? "}" -> {
                 MatchPattern::Named { path, fields, rest: rest.is_some() }
             }
           // `Point { .. }` - every field, none of them named.

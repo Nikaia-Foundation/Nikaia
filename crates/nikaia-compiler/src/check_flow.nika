@@ -687,6 +687,22 @@ pub struct CheckFlow {
 	/// order: a kept lambda that changes a binding older than itself changes
 	/// only its own copy (`NK2101`, Part I 5.4 C, #2047).
 	pub changes_bound: Vec[(String, i64)],
+	/// **The changes of a `let mut` byte vector that keep its lane bound**
+	/// (ADR-377 D10, #4299), by their place in `changes_bound`: plain
+	/// assignments of a value proved within it (`lanes_assigned`).
+	pub lanes_kept: collections::BTreeSet[i64],
+	/// **What rests on a `let mut` vector's assumed lane bound** (D10,
+	/// #4299), until its block ends (`lanes_settled`).
+	pub lanes_pending: Vec[CheckLanesPending],
+	/// **The `let mut` vectors a binding's lane bound rests on** (D10,
+	/// #4299), by the binding: what a use of it rests on too.
+	pub lanes_rests: collections::BTreeMap[i64, Vec[i64]],
+	/// **A `let` of a byte vector's `x.wrapping_sub(y)`** (D10, #4462), by
+	/// the binding: the most of its lanes that did not wrap, and the least
+	/// of those that did (`lanes_bound`).
+	pub lanes_split: collections::BTreeMap[i64, (i64, i64)],
+	/// **A `let` of a `simd::splat(c)`** (D10, #4462), by the binding: `c`.
+	pub lanes_splat: collections::BTreeMap[i64, i64],
 	/// **The first binding from outside a lambda that its body changed**,
 	/// by the lambda's node, until a use keeps the lambda (#2047).
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
@@ -704,6 +720,16 @@ pub struct CheckFlow {
 	/// `changes_bound` its walk added. An outer statement replaces one nested
 	/// in it that starts at the same byte.
 	pub statement_changes: collections::BTreeMap[i64, (i64, i64, i64)],
+}
+
+/// **A lookup's proof or a lane read's bound that rests on `let mut`
+/// vectors** (ADR-377 D10, #4299): where a change of one of `bindings` does
+/// not keep its bound, `refusal` is said and the lane read at the node
+/// `lane_read` (`-1` for none) loses its bound.
+pub struct CheckLanesPending {
+	pub bindings: Vec[i64],
+	pub refusal: CheckFinding?,
+	pub lane_read: i64,
 }
 
 /// **A `let` bound to a clone of a field or an element** (`NK1350`, #1988):
@@ -928,6 +954,11 @@ impl CheckFlow {
 			place_clones: [],
 			changes_seen: [],
 			changes_bound: [],
+			lanes_kept: collections::BTreeSet(),
+			lanes_pending: [],
+			lanes_rests: collections::BTreeMap(),
+			lanes_split: collections::BTreeMap(),
+			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],

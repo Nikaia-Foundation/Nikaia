@@ -1660,7 +1660,12 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if !texts.is_empty() { state.flow.listed_texts.insert(local.id, texts); }
     }
     local.open_number = open;
-    if !mutable && names.len() == 1 && shape.is_empty() && (check_simd_kind(&local.ty) == "Fixed" || check_simd_element(Some(&local.ty)).is_some()) { local.lanes_at_most = state.lanes_at_most(world, value); }
+    if names.len() == 1 && shape.is_empty() && (check_simd_kind(&local.ty) == "Fixed" || check_simd_element(Some(&local.ty)).is_some()) {
+        let mut resting: Vec<i64> = vec![];
+        local.lanes_at_most = state.lanes_at_most_resting(world, value, &mut resting);
+        if !resting.is_empty() { state.flow.lanes_rests.insert(local.id, resting); }
+        if !mutable { state.lanes_bound(world, value, local.id, &local.ty); }
+    }
     local.literal = literal;
     local.without_mut = without_mut;
     local.written_mut = mutable;
@@ -3063,7 +3068,12 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             typed
         },
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
-        Stmt::Assign { target, op, value, .. } => check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span),
+        Stmt::Assign { target, op, value, .. } => {
+            let changes_from = state.flow.changes_bound.len() as i64;
+            let assigned = check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span);
+            state.lanes_assigned(world, target, (op).as_ref(), value, changes_from);
+            assigned
+        },
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
         Stmt::For { bindings, shape, mutable, mut_names, iter, body, handler, caught, armed } => { let armed = *armed; let caught = *caught; let mutable = *mutable; check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), armed, span) },
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),
@@ -3483,6 +3493,10 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
             state.flow.async_group_frame = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
         }
         let ty = check_core_stmt(state, world, host, &stmt.node, &stmt.span);
+        match &stmt.node {
+            Stmt::Let { names, shape, mutable, .. } => { let mutable = *mutable; if mutable && names.len() == 1 && shape.is_empty() { state.lanes_of_a_mut(world, block, at, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }; },
+            _ => { },
+        }
         if joins {
             state.flow.async_group = group;
             state.flow.async_group_frame = group_frame;
@@ -3528,6 +3542,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
     state.a_text_without_room(world, block);
     state.copies_of_a_run(world, block);
     state.a_collect_only_reread(world, block);
+    state.lanes_settled();
     state.scope.pop();
     tail
 }

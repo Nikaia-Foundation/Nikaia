@@ -993,6 +993,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.a_lane_method_not_offered(&lanes, &name, span);
     state.a_shuffle_out_of_lanes(world, &lanes, &name, args, span);
     state.a_lookup_out_of_lanes(world, &lanes, &name, args, span);
+    state.a_lane_read(world, &lanes, &name, expr, receiver);
     let widened: Option<Ty> = state.wide_method(world, expr, &on, &name, span);
     if widened.is_some() { return check_core_method_restamped(nikaia_std::index::or(widened, || Ty::Unknown), restamp); }
     let changed: Option<Ty> = check_simd_method_result(&lanes, &name);

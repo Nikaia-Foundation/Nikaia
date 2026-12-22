@@ -1,0 +1,14 @@
+wrapping_add: same
+wrapping_sub: same
+saturating_add: same
+saturating_sub: same
+and: same
+or: same
+xor: same
+not: same
+lt 1 2 7 8 9 11 13
+gt 3 5 10 12 15
+lt or gt 1 2 3 5 7 8 9 10 11 12 13 15
+lt and not gt 1 2 7 8 9 11 13
+not lt or gt 0 4 6 14
+carried: same

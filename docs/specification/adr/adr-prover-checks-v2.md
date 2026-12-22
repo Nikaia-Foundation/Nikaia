@@ -248,6 +248,37 @@ itself (D14).
 removed in both; a debug build differs only in asserting it (D10), so one
 default for both keeps the two builds proving the same thing.
 
+**A check that is its loop's only exit with a constant count stays**
+(supervisor, 2026-12-20, #4355). In `while a < b` (or `<=`) whose body steps
+`a` up and `b` down by constants, the condition gives the loop no constant
+count. The first read `xs[a]` of an `Array` of a written length, among the
+statements every turn runs, is then the one exit that has one, and the code
+generator fully unrolls the loop on it: proved away, it does not. The walk
+does not hand that read out as proved (`loop_exit_checks`), and the report
+names it as kept for that. Measured on fannkuch_bytes at x86-64 (n 10): the
+read kept and the others of the loop proved, 170.2 instructions a
+permutation; all proved, 218.7; HEAD before #4342, 181.5.
+`assert_unchecked` of the bound at the read, or an exit `if a >= N { break
+}` in its place, gives no constant count and measured as all proved (#4349).
+
+**A short copy loop runs over its list's whole width** (supervisor,
+2026-12-20, #4386). A proof that drops a check may not make the program
+slower. In `for i in a..<b` (or `a..b`) whose body writes `xs[i] = xs[i ±
+c]` within one `Array` of `N` items, `N` at most 64, the write and the read
+proved, the loop has no exit but its count once the checks are gone, and the
+code generator turns it into a call of the C library's `memmove`, which
+costs more than the copy of so few items. The loop is written `for i in
+a..N - c` (`a..N` for `i - c`), its end `b` taken once before it and the
+turns from `b` on skipped at the top of the body: the proofs bound `b` by
+`N - c` wherever a turn runs, so the same turns run, and a skipped store is
+no copy the code generator can make a call of. Keeping the read's check
+does not help: the code generator proves it away itself and makes the call
+anyway. Measured on fannkuch_bytes at x86-64 (n 10) with the block's exit
+`r >= n - 1`, which proves the rotation's reads: written `0..r`, 204.7
+instructions a permutation, 104.4 million of them in `memmove`; the read
+kept, 204.8; the whole width, 171.9 with no `memmove`, as much as the exit
+`r == n - 1`, which leaves the reads checked.
+
 ### D12 — `std` and the toolchain are lowered with the D11 default.
 
 The toolchain's own lowering does not follow an option of the program it

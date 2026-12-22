@@ -1,0 +1,42 @@
+// A `select` by a `wrapping_sub`'s top proves its index only where the mask
+// parts the wrapped lanes off (ADR-377 D10, #4462): `back` is `0..=15` or
+// `241..=255`, so `ge(splat(242))` keeps a 241 (`NK1298`); a mask on another
+// vector and a `let mut` difference prove nothing either.
+use std::cli
+use std::simd
+
+fn main() throws {
+	let ramp: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		1,
+		2,
+		3,
+		4,
+		5,
+		6,
+		7,
+		8,
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+	])
+	let low: simd::Fixed[u8, 16] = simd::splat(15)
+	let k = (cli::args().len() as u8 + 2) & 15
+	let spread: simd::Fixed[u8, 16] = simd::splat(k)
+	let first = spread & low
+	let back = first.wrapping_sub(ramp)
+	let other = ramp.wrapping_sub(first)
+	let mut moved = first.wrapping_sub(ramp)
+	moved = moved.wrapping_add(ramp)
+	let at_242 = simd::select(back.ge(simd::splat(242)), ramp, back)
+	let one = ramp.lookup(at_242)
+	let at_other = simd::select(other.ge(simd::splat(128)), ramp, back)
+	let two = ramp.lookup(at_other)
+	let at_moved = simd::select(moved.ge(simd::splat(128)), ramp, moved)
+	let three = ramp.lookup(at_moved)
+	println(f"{one.lane(0)} {two.lane(0)} {three.lane(0)}")
+}

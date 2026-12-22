@@ -181,6 +181,15 @@ fn dump_named(
 	if (name == "Vec" || name == "List" || name == ARRAY) && args.len() > 0 {
 		return dump_run(shapes, args[0], expr, depth, out)
 	}
+	// **A `simd::Fixed[T, N]` crosses as its `N` lanes** (ADR-311 D17), as an
+	// `Array[T, N]` does: the reader's declared type turns them back into a
+	// vector.
+	if name == "simd::Fixed" && args.len() == 2 {
+		return match args[1] {
+			Ty::Count(lanes) => dump_lanes(shapes, args[0], lanes, expr, depth, out),
+			else => uncrossable(ty, NO_FORM),
+		}
+	}
 	// **`{:?}` and not `{}`**, because Rust's `Debug` for a float is the
 	// shortest text that reads back as the same bits - which is what the
 	// decoder then parses, and what a `const` is written from.
@@ -227,6 +236,32 @@ fn dump_run(
 	out.push_str(f"{pad}for {held} in {expr}.iter() {{\n")
 	out.push_str(f"{pad}    out.push(' ');\n")
 	let refused = dump(shapes, item, held, depth + 1, out)
+	if refused != null {
+		return refused
+	}
+	out.push_str(f"{pad}}}\n")
+	out.push_str(f"{pad}out.push(')');\n")
+	return null
+}
+
+// A vector's lanes as `(l …)`, read one by one with `lane(i)`: the lanes
+// themselves are not a field `std` shows.
+fn dump_lanes(
+	shapes: ref Shapes,
+	lane: ref Ty,
+	lanes: i64,
+	expr: String,
+	depth: i64,
+	mut out: String,
+) -> Uncrossable? {
+	let pad = "    ".repeat(depth)
+	let at = f"__nikaia_k{depth}"
+	let held = f"__nikaia_{depth}"
+	out.push_str(f"{pad}out.push_str(\"(l\");\n")
+	out.push_str(f"{pad}for {at} in 0..{lanes} {{\n")
+	out.push_str(f"{pad}    let {held} = {expr}.lane({at} as i64);\n")
+	out.push_str(f"{pad}    out.push(' ');\n")
+	let refused = dump(shapes, lane, held, depth + 1, out)
 	if refused != null {
 		return refused
 	}

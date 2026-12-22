@@ -322,12 +322,15 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
                 held = nikaia_std::index::or(slice.as_ref(), || &Ty::Unknown).clone();
                 borrow = "&";
             }
+            let vector = check_simd_kind(&wanted) == "Fixed";
+            if vector { held = list_element(&wanted); }
             let some_held: Option<Ty> = Some(held.clone());
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
                 let text = match written_below(state, world, item, (some_held).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
+            if vector { return Some(format!("simd::Fixed::from([{}])", nikaia_std::block::Text::from(written.join(", ")))); }
             return Some(format!("{}[{}]", borrow, nikaia_std::block::Text::from(written.join(", "))));
         },
         BuildValue::Struct { name, fields } => {

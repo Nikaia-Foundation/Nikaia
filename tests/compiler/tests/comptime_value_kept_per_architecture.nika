@@ -1,0 +1,58 @@
+// A `comptime` that asks `target::has` is kept per architecture as well as
+// per CPU level (ADR-371 D6, ADR-321 D4): every architecture's baseline is
+// the empty level, so a check for the other architecture once kept its
+// answer under the key a build for this machine then read, and an x86-64
+// program answered aarch64's byte lookup (`tbl`). The program is written
+// with its scratch directory in it, so no earlier run's value is in the
+// cache.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::run("mkdir", ["-p", f"{dir}/src"])
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"arches\"\nversion = \"0.1.0\"\n")
+	let mut source = String()
+	source.push_str("use std::target\n\ncomptime LOOKUP: bool = target::has(target::Instruction::ByteLookup)\ncomptime PLACE: String = \"")
+	source.push_str(dir)
+	source.push_str("\"\n\nfn main() throws {\n\tif PLACE.is_empty() {\n\t\tprintln(\"nowhere\")\n\t}\n\tprintln(f\"byte lookup {LOOKUP}\")\n}\n")
+	fs::write("src/main.nika", tmp, source)
+	let arch = process::run("uname", ["-m"]).stdout.trim().clone()
+	let host = arch == "aarch64" || arch == "arm64"
+	let other = match host {
+		true => "x86_64-linux",
+		false => "aarch64-linux",
+	}
+	let expected = match host {
+		true => "byte lookup true",
+		false => "byte lookup false",
+	}
+	let checked = process::run(
+		nikaia,
+		["check", "--target", other, "src/main.nika"]; dir: dir,
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	if checked.code != 0 {
+		println(f"check for the other architecture: exit {checked.code}: {checked.stderr}")
+		return
+	}
+	let out = process::run(nikaia, ["run"]; dir: dir, env: [("RUST_BACKTRACE", "0")])
+	if out.code != 0 {
+		println(f"exit {out.code}: {out.stderr}")
+	} else if out.stdout.trim() == expected {
+		println("this machine's build answers for its own architecture")
+	} else {
+		println(f"{arch}: {out.stdout.trim()}, expected {expected}")
+	}
+}

@@ -3748,6 +3748,57 @@ impl EmitState {
 				})
 			}
 		}
+		// **A short copy loop runs over its list's whole width** (ADR-prover-checks-v2
+		// D11, #4386): `for i in a..<b { xs[i] = xs[i + c] }` over an `Array` of at
+		// most 64 items, its write and read proved, is written `for i in a..N - c`
+		// with the turns from `b` on skipped. Its end written as the loop's,
+		// the code generator turns the loop into a `memmove` call, dearer
+		// than the few items it copies. The proofs bound `b` by `N - c`
+		// wherever a turn runs, so the same turns run.
+		let width = if taken_apart || bindings.len() != 1 {
+			null
+		} else {
+			self.emit_stmt_short_copy_width(world, bindings[0], iter, body)
+		}
+		let mut skipped: String? = null
+		if width != null {
+			match iter {
+				Expr::Range { start, end, inclusive, .. } => {
+					out.push(f"{{ let __nikaia_end_{at} = ")
+					self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+					out.push(f"; {allowed}for {bound} in ")
+					self.emit_expr(world, walk, out, host, start, depth, flow, scope)
+					out.push(f"..{width ?? 0} ")
+					let below = if inclusive { "<=" } else { "<" }
+					let copies = self.emit_stmt_loop_copies(
+						world,
+						walk,
+						scope.function,
+						iter,
+						bindings,
+						key,
+					)
+					skipped = f"if !({bound} {below} __nikaia_end_{at}) {{ continue; }}{copies}"
+				},
+				else => {},
+			}
+		}
+		if skipped != null {
+			self.emit_stmt_block_opening_with(
+				world,
+				walk,
+				out,
+				host,
+				body,
+				depth,
+				flow.inside_a_loop(),
+				scope,
+				EmitTail::Statement,
+				emit_counted_turn(host.counts_steps(), self.turn_opened(at, skipped)),
+			)
+			out.push(" }")
+			return
+		}
 		out.push(f"{allowed}for {if taken_apart { held.clone() } else { bound.clone() }} in ")
 		// **A `for` over a walk with `within:` lists it first** (ADR-async-v7
 		// D27), and throws `task::TimedOut` there where its deadline ran out.
@@ -4141,6 +4192,68 @@ impl EmitState {
 			}
 		}
 		return ""
+	}
+
+	/// **The width a short copy loop runs over** (#4386): `N - c` for a
+	/// `for i in a..<b` (or `a..b`) whose body holds `xs[i] = xs[i + c]`
+	/// (`N` for `xs[i - c]`), `xs` an `Array` of `N` items, at most 64, the
+	/// write and the read proved; null for another loop.
+	fn emit_stmt_short_copy_width(
+		ref self,
+		world: ref EmitWorld,
+		binding: ref winnow_grammar::Symbol,
+		iter: ref Expr,
+		body: ref Block,
+	) -> i64? {
+		if !is_a_range(iter) {
+			return null
+		}
+		let counter = emit_text(world, binding)
+		for stmt in body.stmts {
+			match stmt.node {
+				Stmt::Assign { target: Expr::Index { base: to, index: at, .. }, op: null, value } => {
+					let (from, read) = match value {
+						Expr::Index { base, index, .. } => (base, index),
+						else => continue,
+					}
+					let (op, lhs, rhs) = match read {
+						Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
+						else => continue,
+					}
+					let step = match rhs {
+						Expr::LitInt { value: number, negative: false, .. } => number as i64,
+						else => continue,
+					}
+					let length = self.facts.array_lengths.get(node_key(from)) ?? continue
+					let same = emit_stmt_named(world, to) != ""
+						&& emit_stmt_named(world, to) == emit_stmt_named(world, from)
+					let proved = self.emit_stmt_proved_index(node_key(to))
+						&& self.emit_stmt_proved_index(node_key(from))
+					if same
+						&& proved
+						&& emit_stmt_named(world, at) == counter
+						&& emit_stmt_named(world, lhs) == counter
+						&& length <= 64
+						&& step <= length
+					{
+						if op == BinaryOp::Add {
+							return length - step
+						}
+						if op == BinaryOp::Sub {
+							return length
+						}
+					}
+				},
+				else => {},
+			}
+		}
+		return null
+	}
+
+	/// Whether the read or write of the list at `node` is proved, whether
+	/// or not the build writes it without its check (ADR-prover-checks-v2 D9).
+	fn emit_stmt_proved_index(ref self, node: i64) -> bool {
+		return self.proven_indices.contains(node) || self.tested_indices.contains(node)
 	}
 
 	/// Whether the `for` body indexes a list by its binding.
@@ -4582,4 +4695,20 @@ fn emit_kani_closable(loop_text: ref String) -> bool {
 		}
 	}
 	return closed
+}
+
+/// The name `expr` is, or "" for another expression.
+fn emit_stmt_named(world: ref EmitWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Variable(name, _) => emit_text(world, name),
+		else => "",
+	}
+}
+
+/// Whether `expr` is a range written in place.
+fn is_a_range(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Range { .. } => true,
+		else => false,
+	}
 }
