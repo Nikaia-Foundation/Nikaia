@@ -599,31 +599,6 @@ impl SvAssumes {
 		return self.gather(steps, sources, multipliers, [], false, true)
 	}
 
-	/// The least literal the combination of `sources` with `multipliers`
-	/// assumes whose negation `clause` leaves out, `-1` where `clause` holds
-	/// every negation, `-2` where an entry was made by no bound step: the
-	/// walk of [`assumed`], each literal tested as it is found (#4357).
-	fn covers(
-		ref mut self,
-		steps: ref SvSteps,
-		sources: ref Vec[SvSrc],
-		multipliers: ref Vec[i64],
-		clause: ref Vec[u32],
-	) -> i64 {
-		// Its memos kept in the walk's order: only `covers` reads them.
-		if !self.memoize(steps, sources, multipliers, false) {
-			return -2
-		}
-		let out = self.gather(steps, sources, multipliers, clause, true, false) ?? return -2
-		let mut least: i64 = -1
-		for l in out {
-			if least < 0 || (l as i64) < least {
-				least = l as i64
-			}
-		}
-		return least
-	}
-
 	/// Keeps what the one bound source of a lemma assumes (`memo`), where
 	/// it has one and that is not kept yet, ascending where `order`;
 	/// `false` where its walk fails.
@@ -866,19 +841,6 @@ impl SvLog {
 	fn define(ref mut self, atom: u32, flat: Vec[u32], hints: Vec[u32], made: u32) -> u32 {
 		self.atoms = atom + 1
 		return self.add(SvStep::Define(atom, flat, hints), made)
-	}
-
-	/// A polynomial step (ADR-solver-proof-rules-v1 D4) that makes one
-	/// entry and no atom: its id.
-	fn poly(ref mut self, step: SvStep) -> u32 {
-		return self.add(step, 1)
-	}
-
-	/// The extension `v - q = 0` of the fresh atom `v`, the next one: its id.
-	fn poly_extend(ref mut self, q: SvPoly) -> u32 {
-		let v = self.atoms
-		self.atoms += 1
-		return self.add(SvStep::PolyExtend(v, q), 1)
 	}
 
 	pub fn delete(ref mut self, id: u32) sync {
