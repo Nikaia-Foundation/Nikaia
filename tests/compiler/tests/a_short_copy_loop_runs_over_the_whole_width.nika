@@ -48,7 +48,7 @@ fn included(r: i64) -> Array[u8, 16] {
 	if r < 0 || r > 13 {
 		return perm
 	}
-	for i in 0..r {
+	for i in 0..r { // the end included
 		perm[i] = perm[i + 2]
 	}
 	return perm
