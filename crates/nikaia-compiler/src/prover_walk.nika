@@ -226,10 +226,42 @@ fn prover_bodies(
 			},
 			else => {},
 		}
+		raw_sink_publish(walk)
 	}
 	if !walk.state.collecting {
 		raw_sink_carried_checks(walk)
 	}
+}
+
+/// **The sinks found so far are known to the items walked next**, in a
+/// collecting pass: a chain of calls written callee first is then followed
+/// in one pass, not in one pass per call level. The passes stop where a
+/// walk finds what the walk before it found.
+fn raw_sink_publish(mut walk: ProverWalk) sync {
+	if !walk.state.collecting {
+		return
+	}
+	for (function, found) in walk.state.sinks {
+		if walk.state.sinks_read.contains(function)
+			&& !same_found(walk.state.known_sinks.get(function), found) {
+			walk.state.sinks_stale = true
+		}
+		walk.state.known_sinks.insert(function.clone(), found.clone())
+	}
+}
+
+/// Whether a function's published sinks are the ones found.
+fn same_found(known: ref Vec[ParamSink]?, found: ref Vec[ParamSink]) -> bool sync {
+	let earlier = known ?? return false
+	if earlier.len() != found.len() {
+		return false
+	}
+	for (one, other) in found.iter().zip(earlier.iter()) {
+		if !one.same(other) {
+			return false
+		}
+	}
+	return true
 }
 
 /// **A part from outside that reaches a value sink through a parameter is
@@ -8148,6 +8180,7 @@ fn raw_sink_through(
 	if scope.locals.contains(callee) {
 		return
 	}
+	walk.state.sinks_read.insert(callee.clone())
 	let sinks = walk.state.known_sinks[callee]?.clone() ?? return
 	let function = free_function(program, words, callee) ?? return
 	let all = arguments_in_order(function, args, config, words)
