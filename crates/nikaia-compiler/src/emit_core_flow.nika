@@ -2408,6 +2408,18 @@ impl EmitState {
 			}
 			return
 		}
+		// **A lambda a `std` step fails through names its channel** (#2736):
+		// a `throw` in its body goes into that one, a type's envelope or a sum
+		// that takes it, as in a function that fails so (ADR-280 D16). Its
+		// scope names no function, so the answers above are not its own.
+		if scope.function == ""
+			&& scope.channel != ""
+			&& scope.channel != "std::boxed::Box<dyn std::error::Error>" {
+			out.push("return Err(nikaia_std::error::throwing(")
+			self.emit_expr(world, walk, out, host, inner, depth, flow, scope)
+			out.push(f", &{rust_string(scope.origin)}).into())")
+			return
+		}
 		// **A `throw` has a site whoever declared the error** (ADR-280 D14): a
 		// library's error thrown by this program was raised here.
 		// **Into the box where the signature is the box**
