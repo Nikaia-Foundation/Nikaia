@@ -223,7 +223,7 @@ fn sv_lin_add(a: ref SvLin, b: ref SvLin) -> SvLin? {
 	let mut terms = a.terms.clone()
 	for (name, k) in b.terms {
 		let sum = match terms.get(name) {
-			null => k.clone(),
+			null => k,
 			old => sv_rat_add(old, k) ?? return null,
 		}
 		if sum.num == 0 {
@@ -386,7 +386,7 @@ fn sv_ratio(a: String) -> SvGot? {
 fn sv_lin_unit(a: ref SvLin) -> SvRat {
 	if a.terms.len() == 1 && a.c.num == 0 {
 		for (_, k) in a.terms {
-			return k.clone()
+			return k
 		}
 	}
 	return sv_int(1)
@@ -814,7 +814,7 @@ impl SvSmtReader {
 			self.ints.insert(name.clone())
 		}
 		self.nl_names.insert(key, name.clone())
-		let d = sv_lin_sub(sv_lin_var(name.clone()), a) ?? return null
+		let d = sv_lin_sub(sv_lin_var(name), a) ?? return null
 		let fact = sv_lin_atom(self.arena, "=", d) ?? return null
 		self.side.push(fact)
 		return name

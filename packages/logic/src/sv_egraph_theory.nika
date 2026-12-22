@@ -488,7 +488,7 @@ fn sv_euf_engine(
 		let mut scratch = arena.clone()
 		let ar = sv_array_facts(scratch, facts, lemmas, apps, arrays, unames) ?? return null
 		let all = sv_euf_facts(scratch, ar.facts, pairs) ?? return null
-		let run = sv_smt_engine_euf(scratch, all, goal, budget, theory.clone(), reals, settings.clone(), ar.apps, ar.unames)
+		let run = sv_smt_engine_euf(scratch, all, goal, budget, theory.clone(), reals, settings, ar.apps, ar.unames)
 			?? return null
 		work += run.work
 		let model = match run.driven {
@@ -533,7 +533,7 @@ fn sv_uf_test_lines(files: Vec[(String, String)]) -> String {
 	let mut out: String = ""
 	for (name, text) in files {
 		for engine in ["new", "new-fm", "new-simplex"] {
-			out = out + f"{name} {engine}: {sv_line(text.clone(), engine)}\n"
+			out = out + f"{name} {engine}: {sv_line(text, engine)}\n"
 		}
 	}
 	return out

@@ -341,14 +341,14 @@ impl SvReplay {
                 let l = *l;
                 let at = (l / 2u32) as i64;
                 if at >= self.atoms.len() as i64 { return SvSum { bound: None, why: format!("literal {} names no atom", l) }; }
-                let atom = (*unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) }).clone();
+                let atom = unsafe { nikaia_std::proven::read(&self.atoms, (at) as usize) };
                 let negated = match atom.rel {
                     SvRel::Eq => l % 2u32 == 1u32,
                     _ => false,
                 };
                 if negated { return SvSum { bound: None, why: format!("literal {} negates an equality, which is no bound", l) }; }
                 let real = sv_row_real(&atom.row, &self.reals);
-                let b = match sv_lit_bound(&atom, l, real) { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
+                let b = match sv_lit_bound(atom, l, real) { Some(__nikaia_value) => __nikaia_value, None => return SvSum { bound: None, why: String::from("overflow") } };
                 SvSum { bound: Some(b), why: String::from("") }
             },
             SvSrc::Fact(id) => {

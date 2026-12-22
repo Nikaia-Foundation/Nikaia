@@ -738,7 +738,7 @@ fn sv_strategy_pipeline(p: ref SvParams) -> SvPipeline {
 		match sv_pipeline_read(p.stages) {
 			null => {},
 			read => {
-				return read ?? SvPipeline { stages: [] }
+				return read
 			},
 		}
 	}
@@ -1406,7 +1406,7 @@ fn sv_strategy_run(
 						work: spent + used,
 						path: sv_strategy_path(path, "walk"),
 						carried: [],
-						stats: run.stats.clone(),
+						stats: run.stats,
 						hints: "",
 					}
 				},
@@ -1495,7 +1495,7 @@ fn sv_strategy_run(
 // the runner's line.
 fn sv_strategy_test_each(name: String, source: String) -> String {
 	let mut reals: collections::BTreeSet[String] = collections::BTreeSet()
-	let script = match sv_smtlib_script(source.clone()) {
+	let script = match sv_smtlib_script(source) {
 		SvSmtRead::Script(s, sorts) => {
 			reals = sorts.reals.clone()
 			s.clone()
@@ -1639,7 +1639,7 @@ test "the pick's pipeline as a value answers as the pick does, and stages run in
 	let mut out: String = ""
 	// Under a step budget, the one the table was searched under, `choice`'s
 	// class takes its row (`sv_strategy_table`), whose pipeline walks first.
-	out = out + f"choice under steps: {sv_line(choice.clone(), "new:steps=300000")}\n"
+	out = out + f"choice under steps: {sv_line(choice, "new:steps=300000")}\n"
 	for (name, text) in [("dense", dense.clone()), ("choice", choice), ("unsat", unsat.clone())] {
 		let picked = sv_line(text, "new")
 		let staged = sv_line(text, "new:stages=walk@250>lineality>search>walk")
@@ -1701,8 +1701,8 @@ test "a walk first walks no further under a budget above the build-time one" {
 		["x", "y"],
 		"(assert (< (+ x y) 0))\n(assert (> (+ x y) 0))\n",
 	)
-	let at = sv_line(text.clone(), "new:pipeline=walk-first,table=false")
-	let above = sv_line(text.clone(), "new:pipeline=walk-first,cases=1048576,table=false")
+	let at = sv_line(text, "new:pipeline=walk-first,table=false")
+	let above = sv_line(text, "new:pipeline=walk-first,cases=1048576,table=false")
 	let below = sv_line(text, "new:pipeline=walk-first,cases=512,table=false")
 	assert(at == "proved 256/walk+pre")
 	assert(above == at)
@@ -1720,7 +1720,7 @@ test "a run replays from its hint log without sampling, to the same search" {
 		"(assert (or (< x 0) (> x 5)))\n(assert (or (< y 0) (> y 5)))\n(assert (= (+ x y) 2))\n(assert (<= (- x y) 4))\n(assert (<= (- y x) 4))\n",
 	)
 	let sampled = sv_line_stats(
-		text.clone(),
+		text,
 		"new:stages=walk@100>search,table=false,log=true",
 		true,
 	)

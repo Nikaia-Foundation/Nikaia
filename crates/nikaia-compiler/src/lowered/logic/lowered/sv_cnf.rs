@@ -479,7 +479,7 @@ pub(crate) fn sv_cnf_test_row(r: &SvRow, names: &[String]) -> String {
     let mut i: i64 = 0;
     while ((i) as usize) < r.cols.len() {
         let k = *(&r.ks[(i) as usize]);
-        let name = nikaia_std::block::Text::from((*(&names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64)])).to_string());
+        let name = (&names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64)]);
         let size = if k < 0 { -k } else { k };
         let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else if i == 0 { "" } else { " + " };
         let factor = if size == 1 { String::from("") } else { format!("{}·", size) };

@@ -153,7 +153,7 @@ fn lg_constant(c: i64) -> LgLin {
     return LgLin { terms: collections::BTreeMap(), constant: c }
 }
 
-fn lg_variable(name: ref String) -> LgLin {
+fn lg_variable(name: String) -> LgLin {
     let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
     terms.insert(name.clone(), 1)
     return LgLin { terms: terms, constant: 0 }
@@ -657,13 +657,13 @@ fn lg_congruence(arena: ref TermArena, a: i64, b: i64, mut why: LgWhy) -> Vec[Lg
     let x = lg_linear(arena, ia, why) ?? return null
     let y = lg_linear(arena, ib, why) ?? return null
     let x_minus_y = lg_overflowed(lg_sub(x, y), why) ?? return null
-    let y_minus_x = lg_overflowed(lg_scale(x_minus_y.clone(), -1), why) ?? return null
+    let y_minus_x = lg_overflowed(lg_scale(x_minus_y, -1), why) ?? return null
     let below = lg_overflowed(lg_add_constant_checked(x_minus_y, 1), why) ?? return null
     let above = lg_overflowed(lg_add_constant_checked(y_minus_x, 1), why) ?? return null
     let ra = lg_variable(f"read#{a}")
     let rb = lg_variable(f"read#{b}")
     let ra_minus_rb = lg_overflowed(lg_sub(ra, rb), why) ?? return null
-    let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb.clone(), -1), why) ?? return null
+    let rb_minus_ra = lg_overflowed(lg_scale(ra_minus_rb, -1), why) ?? return null
     let equal = LgFormula::And([LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)])
     return [LgFormula::Or([LgFormula::Le(below), LgFormula::Le(above), equal])]
 }

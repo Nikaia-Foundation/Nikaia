@@ -517,7 +517,7 @@ impl SvReplay {
 				if at >= self.atoms.len() {
 					return SvSum { bound: null, why: f"literal {l} names no atom" }
 				}
-				let atom = self.atoms[at].clone()
+				let atom = self.atoms[at]
 				// Over the integers: not `row <= 0` is `-row + 1 <= 0`, not
 				// `row < 0` is `-row <= 0`; over a real row not `row <= 0`
 				// is `-row < 0` (ADR-270 D27).

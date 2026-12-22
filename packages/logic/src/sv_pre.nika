@@ -65,7 +65,7 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 	let mut held: Vec[SvHeld] = []
 	let mut c = 0
 	while c < cnf.query.clauses.len() {
-		let clause = cnf.query.clauses[c].clone()
+		let clause = cnf.query.clauses[c]
 		if clause.len() == 1 && sv_pre_theory_atom(cnf, (clause[0] / 2) as i64) {
 			match book.lit_bound(clause[0]) {
 				null => {},

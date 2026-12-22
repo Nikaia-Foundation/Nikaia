@@ -817,7 +817,7 @@ fn sv_smt_engine_euf(
 	let mut why = lg_why()
 	let read = sv_cnf_euf(arena, facts, goal, reals, apps, unames, why)
 	if read == null {
-		return sv_engine_unknown(why.unknown.clone(), 0)
+		return sv_engine_unknown(why.unknown, 0)
 	}
 	let cnf = read ?? return null
 	let mut p = sv_strategy_pick(sv_features(cnf), base)
@@ -1214,8 +1214,8 @@ fn sv_smt_run[T: SvTh](
 			work: s.spent,
 			path: "",
 			carried: [],
-			stats: stats.clone(),
-			hints: log.clone(),
+			stats: stats,
+			hints: log,
 		},
 		SvSmtEnd::Sat => {
 			// The bits the SAT core decided alone (ADR-solver-bv-v1 D2).
@@ -1236,7 +1236,7 @@ fn sv_smt_run[T: SvTh](
 					work: s.spent,
 					path: "",
 					carried: [],
-					stats: stats.clone(),
+					stats: stats,
 					hints: log.clone(),
 				}
 			}
@@ -1246,7 +1246,7 @@ fn sv_smt_run[T: SvTh](
 			}
 			if !sv_real_model_holds(arena, facts, goal, values) {
 				let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent)
-				none.stats = stats.clone()
+				none.stats = stats
 				none.hints = log.clone()
 				return none
 			}
@@ -1255,16 +1255,16 @@ fn sv_smt_run[T: SvTh](
 				work: s.spent,
 				path: "",
 				carried: [],
-				stats: stats.clone(),
-				hints: log.clone(),
+				stats: stats,
+				hints: log,
 			}
 		},
 		SvSmtEnd::Unknown(why) => {
 			// What crosses a switch (ADR-270 D14): the learned clauses and the
 			// level-zero units over the query's own atoms.
-			let mut run = sv_engine_unknown(why.clone(), s.spent)
-			run.stats = stats.clone()
-			run.hints = log.clone()
+			let mut run = sv_engine_unknown(why, s.spent)
+			run.stats = stats
+			run.hints = log
 			let atoms = cnf.query.atoms.len()
 			for c in s.sat.carried() {
 				let mut inside = true
@@ -1455,9 +1455,9 @@ fn sv_smt_test_family(n: i64, k: i64, total: i64, status: String, extra: String)
 fn sv_smt_test_lines(files: Vec[(String, String)]) -> String {
 	let mut out: String = ""
 	for (name, source) in files {
-		let simplex = sv_line(source.clone(), "new-simplex:table=false")
-		let fm = sv_line(source.clone(), "new-fm:table=false")
-		let both = sv_line(source.clone(), "new:table=false")
+		let simplex = sv_line(source, "new-simplex:table=false")
+		let fm = sv_line(source, "new-fm:table=false")
+		let both = sv_line(source, "new:table=false")
 		out = out + f"{name}.smt2: simplex {simplex}; fm {fm}; both {both}\n"
 		for line in sv_line_stats(source, "new:table=false", true).lines() {
 			if line.starts_with("stats:") {

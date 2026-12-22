@@ -304,7 +304,7 @@ pub(crate) fn sv_euf_engine(arena: &TermArena, facts: &[i64], goal: i64, budget:
         let mut scratch = arena.clone();
         let ar = match sv_array_facts(&mut scratch, facts, &lemmas, apps, arrays, unames) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let all = match sv_euf_facts(&mut scratch, &ar.facts, &pairs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let run = match sv_smt_engine_euf(&scratch, &all, goal, budget, nikaia_std::block::Text::from(theory.to_string()), reals, &nikaia_std::block::Text::from(settings.to_string()), &ar.apps, &ar.unames) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let run = match sv_smt_engine_euf(&scratch, &all, goal, budget, nikaia_std::block::Text::from(theory.to_string()), reals, settings, &ar.apps, &ar.unames) { Some(__nikaia_value) => __nikaia_value, None => return None };
         work += run.work;
         let model = match run.driven {
             SvDriven::Answer(LgAnswer::Refuted { ref model }) => model.clone(),
@@ -336,7 +336,7 @@ pub(crate) fn sv_euf_engine(arena: &TermArena, facts: &[i64], goal: i64, budget:
 
 pub(crate) fn sv_uf_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
-    for (name, text) in files.iter() { for engine in ["new", "new-fm", "new-simplex"] { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{} {}: {}\n", name, engine, sv_line(&nikaia_std::block::Text::from(text.to_string()), engine)))); } }
+    for (name, text) in files.iter() { for engine in ["new", "new-fm", "new-simplex"] { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{} {}: {}\n", name, engine, sv_line(text, engine)))); } }
     out
 }
 

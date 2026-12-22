@@ -46,14 +46,14 @@ struct LgProof {
 }
 
 impl LgProof {
-    fn assume(ref mut self, term: ref String) -> String {
+    fn assume(ref mut self, term: String) -> String {
         let name = f"h{self.count}"
         self.count += 1
         self.text.push_str(f"(assume {name} {term})\n")
         return name
     }
 
-    fn step(ref mut self, body: ref String) -> String {
+    fn step(ref mut self, body: String) -> String {
         let name = f"t{self.count}"
         self.count += 1
         self.text.push_str(f"(step {name} {body})\n")
@@ -86,7 +86,7 @@ fn lg_literal(arena: ref TermArena, part: ref LgPart) -> String {
 }
 
 /// The literal's negation as a clause writes it.
-fn lg_negation(literal: ref String) -> String {
+fn lg_negation(literal: String) -> String {
     if literal.starts_with("(not ") && literal.ends_with(")") {
         let opened: String = (literal.strip_prefix("(not ") ?? "").clone()
         return (opened.strip_suffix(")") ?? "").clone()
@@ -102,7 +102,7 @@ fn lg_spaced(lits: ref Vec[String]) -> String {
     return out
 }
 
-fn lg_has(list: ref Vec[String], text: ref String) -> bool {
+fn lg_has(list: ref Vec[String], text: String) -> bool {
     for one in list {
         if one == text {
             return true
@@ -113,7 +113,7 @@ fn lg_has(list: ref Vec[String], text: ref String) -> bool {
 
 /// Resolve the clause with a tautology on the part taken out, leaving `rest`
 /// and `instead`.
-fn lg_resolved(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: ref String, instead: ref Vec[LgPart]) -> LgClause {
+fn lg_resolved(arena: ref TermArena, mut proof: LgProof, clause: ref LgClause, rest: ref Vec[LgPart], tautology: String, instead: ref Vec[LgPart]) -> LgClause {
     let mut parts: Vec[LgPart] = []
     for part in rest {
         parts.push(LgPart { id: part.id, positive: part.positive })
@@ -416,8 +416,8 @@ fn lg_choice(mut arena: TermArena, mut proof: LgProof, chosen: ref Vec[LgPart]) 
     if made_lin.len() == 0 {
         return null
     }
-    let last = made_lin[made_lin.len() - 1].clone()
-    let last_atom = made_atom[made_atom.len() - 1].clone()
+    let last = made_lin[made_lin.len() - 1]
+    let last_atom = made_atom[made_atom.len() - 1]
     if last.terms.len() > 0 || last.constant <= 0 {
         return null
     }
@@ -451,8 +451,8 @@ fn lg_lemma_of(step: ref LgStep, bounds: ref Vec[LgLin], source_text: ref Vec[St
             if from < 0 || from >= made_lin.len() {
                 return null
             }
-            let before = made_lin[from].clone()
-            let before_atom = made_atom[from].clone()
+            let before = made_lin[from]
+            let before_atom = made_atom[from]
             let mut factor = 0
             for (_, k) in before.terms {
                 factor = lg_gcd(factor, k.abs())
@@ -464,10 +464,10 @@ fn lg_lemma_of(step: ref LgStep, bounds: ref Vec[LgLin], source_text: ref Vec[St
             if left < 0 || left >= made_lin.len() || right < 0 || right >= made_lin.len() {
                 return null
             }
-            let l = made_lin[left].clone()
-            let l_atom = made_atom[left].clone()
-            let r = made_lin[right].clone()
-            let r_atom = made_atom[right].clone()
+            let l = made_lin[left]
+            let l_atom = made_atom[left]
+            let r = made_lin[right]
+            let r_atom = made_atom[right]
             let scaled_left = lg_scale(l, by_left) ?? return null
             let scaled_right = lg_scale(r, by_right) ?? return null
             let bound = lg_add(scaled_left, scaled_right) ?? return null

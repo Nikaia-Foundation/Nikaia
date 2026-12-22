@@ -468,13 +468,13 @@ pub(crate) fn lg_congruence(arena: &TermArena, a: i64, b: i64, why: &mut LgWhy) 
     let x = match lg_linear(arena, ia, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let y = match lg_linear(arena, ib, why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let x_minus_y = match lg_overflowed(lg_sub(x, &y), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let y_minus_x = match lg_overflowed(lg_scale(&x_minus_y.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let y_minus_x = match lg_overflowed(lg_scale(&x_minus_y, -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let below = match lg_overflowed(lg_add_constant_checked(&x_minus_y, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let above = match lg_overflowed(lg_add_constant_checked(&y_minus_x, 1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ra = lg_variable(&format!("read#{}", a));
     let rb = lg_variable(&format!("read#{}", b));
     let ra_minus_rb = match lg_overflowed(lg_sub(ra, &rb), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let rb_minus_ra = match lg_overflowed(lg_scale(&ra_minus_rb.clone(), -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let rb_minus_ra = match lg_overflowed(lg_scale(&ra_minus_rb, -1), why) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let equal = LgFormula::And(vec![LgFormula::Le(ra_minus_rb), LgFormula::Le(rb_minus_ra)]);
     Some(vec![LgFormula::Or(vec![LgFormula::Le(below), LgFormula::Le(above), equal])])
 }

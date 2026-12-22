@@ -471,7 +471,7 @@ pub(crate) fn sv_smt_engine_euf(arena: &TermArena, facts: &[i64], goal: i64, bud
     if !sv_params_set_all(&mut base, &nikaia_std::block::Text::from(settings.to_string())) { return None; }
     let mut why = lg_why();
     let read = sv_cnf_euf(arena, facts, goal, reals, apps, unames, &mut why);
-    if read.is_none() { return Some(sv_engine_unknown(why.unknown.clone(), 0)); }
+    if read.is_none() { return Some(sv_engine_unknown(why.unknown, 0)); }
     let cnf = match read { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut p = sv_strategy_pick(&sv_features(&cnf), &base);
     sv_params_set_all(&mut p, settings);
@@ -623,7 +623,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hin
     let log = sv_hints_text(&s.hints);
     let stats = SvSmtStats { conflicts: s.sat.stats.conflicts, theory_conflicts: s.conflicts, lemmas: s.lemmas, repeated: s.repeated, decisions: s.sat.stats.decisions, restarts: s.sat.stats.restarts, overflows: s.th.overflows(), resumed: s.th.resumed(), xors: s.sat.gauss.stats.gathered, xor_propagations: s.sat.gauss.stats.propagations, xor_conflicts: s.sat.gauss.stats.conflicts, pb: s.sat.pb.stats.constraints, pb_conflicts: s.sat.pb.stats.conflicts, cuts: s.sat.pb.stats.cuts, cuts_deleted: s.sat.pb.stats.deleted, pb_visits: s.sat.pb.stats.visits, fallbacks: s.sat.pb.stats.fallbacks, clause_reasons: s.sat.pb.stats.clause_reasons, too_large: s.sat.pb.stats.too_large, hints: s.hinted };
     match end {
-        SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) },
+        SvSmtEnd::Unsat => SvEngineRun { driven: SvDriven::Proved(cnf.query.clone(), s.sat.book.log.steps.clone()), work: s.spent, path: String::from(""), carried: vec![], stats, hints: log },
         SvSmtEnd::Sat => {
             let bits = sv_smt_bits(cnf, &s.sat);
             if cnf.query.reals.is_empty() {
@@ -632,7 +632,7 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hin
                     let v = *v;
                     model.insert(nikaia_std::block::Text::from(name.to_string()), v);
                 }
-                return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &model)), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) };
+                return SvEngineRun { driven: SvDriven::Answer(lg_consistent_answer(arena, facts, goal, true, &model)), work: s.spent, path: String::from(""), carried: vec![], stats, hints: nikaia_std::block::Text::from(log.to_string()) };
             }
             let mut values = s.th.real_values();
             for (name, v) in bits.iter() {
@@ -641,16 +641,16 @@ pub(crate) fn sv_smt_run<T: SvTh>(th: T, sat: SvSat, theory_atom: Vec<bool>, hin
             }
             if !sv_real_model_holds(arena, facts, goal, &values) {
                 let mut none = sv_engine_unknown(LgUnknown::NoContradiction, s.spent);
-                none.stats = stats.clone();
+                none.stats = stats;
                 none.hints = nikaia_std::block::Text::from(log.to_string());
                 return none;
             }
-            SvEngineRun { driven: SvDriven::RealModel(values), work: s.spent, path: String::from(""), carried: vec![], stats: stats.clone(), hints: nikaia_std::block::Text::from(log.to_string()) }
+            SvEngineRun { driven: SvDriven::RealModel(values), work: s.spent, path: String::from(""), carried: vec![], stats, hints: log }
         },
         SvSmtEnd::Unknown(why) => {
-            let mut run = sv_engine_unknown(why.clone(), s.spent);
-            run.stats = stats.clone();
-            run.hints = nikaia_std::block::Text::from(log.to_string());
+            let mut run = sv_engine_unknown(why, s.spent);
+            run.stats = stats;
+            run.hints = log;
             let atoms = cnf.query.atoms.len() as i64;
             for c in s.sat.carried() {
                 let mut inside = true;
@@ -780,9 +780,9 @@ pub(crate) fn sv_smt_test_family(n: i64, k: i64, total: i64, status: &str, extra
 pub(crate) fn sv_smt_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
     for (name, source) in files.iter() {
-        let simplex = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-simplex:table=false");
-        let fm = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new-fm:table=false");
-        let both = sv_line(&nikaia_std::block::Text::from(source.to_string()), "new:table=false");
+        let simplex = sv_line(source, "new-simplex:table=false");
+        let fm = sv_line(source, "new-fm:table=false");
+        let both = sv_line(source, "new:table=false");
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: simplex {}; fm {}; both {}\n", name, simplex, fm, both)));
         for line in nikaia_std::text::text_lines(&sv_line_stats(source, "new:table=false", true)) { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}\n", line))); } }
     }

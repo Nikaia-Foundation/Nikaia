@@ -40,7 +40,7 @@ exit 0"
 
 fn main() throws {
 	let repo = root()
-	let nikaia = toolchain(repo.clone())
+	let nikaia = toolchain(repo)
 	let cache = f"{repo}/target/nikaia-project-tests/yaml-facade"
 	process::run(
 		nikaia.clone(),

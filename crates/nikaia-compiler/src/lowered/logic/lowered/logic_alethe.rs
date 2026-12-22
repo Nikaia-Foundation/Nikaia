@@ -328,8 +328,8 @@ pub(crate) fn lg_choice(arena: &mut TermArena, proof: &mut LgProof, chosen: &[Lg
         made_lin.push(made.bound.clone());
     }
     if made_lin.is_empty() { return None; }
-    let last = (*unsafe { nikaia_std::proven::read(&made_lin, (nikaia_std::proven::sub::<i64>(made_lin.len() as i64, 1)) as usize) }).clone();
-    let last_atom = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&made_atom, (nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1)) as usize) }).to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
+    let last = unsafe { nikaia_std::proven::read(&made_lin, (nikaia_std::proven::sub::<i64>(made_lin.len() as i64, 1)) as usize) };
+    let last_atom = unsafe { nikaia_std::proven::read(&made_atom, (nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1)) as usize) }; #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
     if !last.terms.is_empty() || last.constant <= 0 { return None; }
     lemmas.push_in(proof.step(&format!("(cl (not {})) :rule la_generic :args (1)", last_atom)), nikaia_std::block::place::Block);
     let step = proof.step(&format!("(cl{}) :rule resolution :premises ({})", lg_spaced(&used), nikaia_std::block::Text::from(lemmas.join(" "))));
@@ -355,24 +355,24 @@ pub(crate) fn lg_lemma_of(step: &LgStep, bounds: &[LgLin], source_text: &[String
         },
         LgStep::Tighten(from) => {
             if from < 0 || from >= made_lin.len() as i64 { return None; }
-            let before = (*unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) }).clone();
-            let before_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(from)])).to_string());
+            let before = unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) };
+            let before_atom = (&made_atom[nikaia_std::index::at(from)]);
             let mut factor: i64 = 0;
             for (_, k) in before.terms.iter() {
                 let k = *k;
                 factor = lg_gcd(factor, k.abs());
             }
-            let bound = lg_tightened(&before);
+            let bound = lg_tightened(before);
             LgMade { bound: bound.clone(), lemma: format!("(cl (not {}) {}) :rule la_generic :args (1 {})", before_atom, lg_atom(&bound), factor) }
         },
         LgStep::Combine { left, by_left, right, by_right } => {
             if left < 0 || left >= made_lin.len() as i64 || right < 0 || right >= made_lin.len() as i64 { return None; }
-            let l = (*unsafe { nikaia_std::proven::read(&made_lin, (left) as usize) }).clone();
-            let l_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(left)])).to_string());
-            let r = (*unsafe { nikaia_std::proven::read(&made_lin, (right) as usize) }).clone();
-            let r_atom = nikaia_std::block::Text::from((*(&made_atom[nikaia_std::index::at(right)])).to_string());
-            let scaled_left = match lg_scale(&l, by_left) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let scaled_right = match lg_scale(&r, by_right) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let l = unsafe { nikaia_std::proven::read(&made_lin, (left) as usize) };
+            let l_atom = (&made_atom[nikaia_std::index::at(left)]);
+            let r = unsafe { nikaia_std::proven::read(&made_lin, (right) as usize) };
+            let r_atom = (&made_atom[nikaia_std::index::at(right)]);
+            let scaled_left = match lg_scale(l, by_left) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let scaled_right = match lg_scale(r, by_right) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let bound = match lg_add(scaled_left, &scaled_right) { Some(__nikaia_value) => __nikaia_value, None => return None };
             LgMade { bound: bound.clone(), lemma: format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} {} 1)", l_atom, r_atom, lg_atom(&bound), by_left, by_right) }
         },

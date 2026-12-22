@@ -39,7 +39,7 @@ fn pigeons(n: i64) -> String {
 
 fn main() throws {
 	let file = pigeons(10)
-	println(f"through: {logic::sv_line_stats(file.clone(), "new:pb=through", false)}")
-	println(f"cuts: {logic::sv_line_stats(file.clone(), "new", false)}")
+	println(f"through: {logic::sv_line_stats(file, "new:pb=through", false)}")
+	println(f"cuts: {logic::sv_line_stats(file, "new", false)}")
 	println(f"clauses: {logic::sv_line_stats(file, "new:pb=clauses", false)}")
 }

@@ -63,7 +63,7 @@ fn sv_row_keys(r: ref SvRow) -> (i64, i64) {
 /// changes the bound.
 fn sv_tidy(h: SvHeld, mut book: SvBook) -> SvHeld? {
 	let mut row = h.row.clone()
-	let mut src = h.src.clone()
+	let mut src = h.src
 	if !sv_row_same(sv_row_reduced(row.clone()), row) {
 		let id = book.combine([src], [1]) ?? return null
 		row = (book.bounds.get(id) ?? return null).row.clone()
@@ -594,7 +594,7 @@ fn sv_eliminate(
 					// `x_k` by `S` at once: another unit column of `S`
 					// substituted would grow `R` instead.
 					extended = true
-					let x = xk ?? break
+					let x = xk
 					let s_row = held[at].row.clone()
 					let unit = sv_row_coef(s_row, x)
 					if !sv_substitute(held, at, at + 1, x, unit, book) {
@@ -967,7 +967,7 @@ test "an equality whose gcd does not divide is refuted by the GCD test alone" {
 test "the elimination's log broken twice is rejected each time" {
 	let names: Vec[String] = ["a", "b", "c", "d", "e"]
 	let mut out: String = "broken: the first extension's divisor one too large, the first rounding by 1 (none)\n"
-	out = out + sv_omega_test_run("exact", names.clone(), sv_omega_test_big(), "divisor")
+	out = out + sv_omega_test_run("exact", names, sv_omega_test_big(), "divisor")
 	out = out + sv_omega_test_run("exact", names, sv_omega_test_big(), "round")
 	let expected = [
 		"broken: the first extension's divisor one too large, the first rounding by 1 (none)",

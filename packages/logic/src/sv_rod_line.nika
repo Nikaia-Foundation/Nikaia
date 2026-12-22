@@ -29,7 +29,7 @@ fn sv_fm_check(
 	let mut why = lg_why()
 	let read = lg_indexed(arena, facts, goal, why)
 	if read == null {
-		return SvRun { answer: LgAnswer::Unknown { why: why.unknown.clone() }, work: 0 }
+		return SvRun { answer: LgAnswer::Unknown { why: why.unknown }, work: 0 }
 	}
 	let indexed = read
 		?? return SvRun { answer: LgAnswer::Unknown { why: LgUnknown::NoContradiction }, work: 0 }
@@ -49,7 +49,7 @@ fn sv_fm_check(
 			found,
 			values,
 		),
-		LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not.clone() },
+		LgSearched::Unknown(why_not) => LgAnswer::Unknown { why: why_not },
 	}
 	return SvRun { answer: answer, work: work.n }
 }
@@ -321,7 +321,7 @@ fn sv_euf_line(
 	unames: ref collections::BTreeSet[String],
 	arrays: ref collections::BTreeMap[String, SvArraySort],
 ) -> String {
-	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings.clone(), apps, unames, arrays)
+	let done = sv_euf_engine(arena, facts, goal, budget, theory, reals, settings, apps, unames, arrays)
 		?? return f"unknown (settings {settings}) 0"
 	let run = done.run
 	if done.why == "budget" {
