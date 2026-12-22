@@ -841,11 +841,11 @@ pub fn bounds_tools(
     Ok(in_parallel(&order, None, report_one).into_iter().collect())
 }
 
-/// **`nikaia lower-std --terminates`** (ADR-termination-v1,
-/// #1577): the report over each toolchain package and each `std` module,
+/// **`nikaia lower-std --terminates` and `--stack`** (ADR-termination-v1,
+/// #1577): the reports over each toolchain package and each `std` module,
 /// every one a package of its own, as `lower-std` lowers them; each under a
 /// line `== <path>`. Nothing is written.
-pub fn recursion_toolchain(sysroot: &Sysroot) -> Result<String> {
+pub fn recursion_toolchain(sysroot: &Sysroot, asked: [bool; 2]) -> Result<String> {
     let mut out = String::new();
     for module in sysroot.std_modules()? {
         let library = crate::contracts::std_library();
@@ -859,6 +859,7 @@ pub fn recursion_toolchain(sysroot: &Sysroot) -> Result<String> {
             library,
             &crate::contracts::Ledger::blank(),
             &[],
+            asked,
         )?);
     }
     for package in sysroot.toolchain_packages() {
@@ -882,6 +883,7 @@ pub fn recursion_toolchain(sysroot: &Sysroot) -> Result<String> {
             library,
             &described,
             &theirs,
+            asked,
         )?);
     }
     Ok(out)
@@ -897,6 +899,7 @@ fn recursion_package(
     mut library: crate::contracts::Ledger,
     described: &crate::contracts::Ledger,
     theirs: &[(String, crate::contracts::Ledger)],
+    asked: [bool; 2],
 ) -> Result<String> {
     let (sizes, texts, parsed, _) = read_tools_package(paths)?;
     for (name, ledger) in theirs {
@@ -957,8 +960,9 @@ fn recursion_package(
         &checked,
         &own,
         &library,
+        asked,
     );
-    for text in &reports {
+    for text in reports.iter().flatten() {
         out.push_str(text);
     }
     Ok(out)

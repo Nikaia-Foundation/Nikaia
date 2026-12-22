@@ -1,0 +1,122 @@
+// crates/nikaia-compiler/src/recursion_stack.nika
+//
+// **How deep a recursion stands on the stack** (ADR-termination-v1, its
+// addition of 2026-12-22, #1577): the report `--stack`, over the groups and
+// measures `recursion.nika` finds.
+
+use std::collections
+
+/// **`--stack`** (ADR-termination-v1, its addition of 2026-12-22): one row
+/// for each function, by file and line, with its class A to E and why, one
+/// text for each file; the counts at the end of the last.
+pub fn recursion_stack_report(
+	graph: ref RecGraph,
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+	own: ref Ledger,
+) -> Vec[String] {
+	let answers = rec_answers(graph, levels, own)
+	let mut out: Vec[String] = []
+	for _ in graph.paths {
+		out.push("")
+	}
+	let mut counts: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut otherwise: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut measureless = 0
+	let mut kept = 0
+	let mut unknown = 0
+	let mut values = 0
+	let mut heap = 0
+	for k in 0..<graph.functions.len() {
+		let function = graph.functions[k]
+		let mut class: String = "A"
+		let mut reason: String = "not recursive"
+		let answer = answers.get(graph.known[k])
+		if answer != null {
+			let found = answer ?? continue
+			class = found.class.clone()
+			reason = f"{found.reason}{rec_with(graph, found.members, k)}"
+		}
+		if rec_through_unknown(graph, k) {
+			let (said, value) = rec_unknown(graph, k)
+			otherwise.insert(class.clone(), (otherwise.get(class) ?? 0) + 1)
+			reason = f"unknown call: {said}; without it {class}, {reason}"
+			class = "E"
+			unknown += 1
+			if value {
+				values += 1
+			}
+		} else if class == "E" {
+			measureless += 1
+			if reason.contains("through the function value") {
+				kept += 1
+			}
+		}
+		if class != "A" && function.pauses {
+			reason = f"{reason}; pauses, so its frames are on the heap"
+			heap += 1
+		}
+		counts.insert(class.clone(), (counts.get(class) ?? 0) + 1)
+		let line = rec_line(graph.starts[function.unit], function.at)
+		out[function.unit].push_str(f"{graph.paths[function.unit]}:{line}: {class} `{function.key}`: {reason}\n")
+	}
+	if !out.is_empty() {
+		let last = out.len() - 1
+		let mut total: String = "stack:"
+		for class in ["A", "B", "C", "D", "E"] {
+			total.push_str(f" {class} {counts.get(class) ?? 0}")
+		}
+		total.push_str(f" of {graph.functions.len()} functions\n")
+		total.push_str(f"stack: of E, {measureless} with no measure found ({kept} through a function value whose targets are known), {unknown} through an unknown call ({values} of a function value)\n")
+		if unknown > 0 {
+			let mut without: String = "stack: without the unknown calls these are"
+			for class in ["A", "B", "C", "D", "E"] {
+				without.push_str(f" {class} {otherwise.get(class) ?? 0}")
+			}
+			total.push_str(f"{without}\n")
+		}
+		if heap > 0 {
+			total.push_str(f"stack: {heap} of the recursive ones pause, their frames on the heap\n")
+		}
+		out[last].push_str(total)
+	}
+	return out
+}
+
+/// **Why a cycle may run through a call whose targets are not known**: the
+/// first such call of a function of the group of `k`, its own first. The
+/// `bool` says whether it is a call through a function value.
+fn rec_unknown(graph: ref RecGraph, k: i64) -> (String, bool) {
+	let group = graph.group[k]
+	for call in graph.functions[k].opaque {
+		return (f"{call.said}", call.value)
+	}
+	for site in graph.functions[k].sites {
+		let why = graph.open.get(site.callee)
+		if why != null {
+			return (f"the function value `{site.callee}`: {why ?? ""}", true)
+		}
+	}
+	for other in 0..<graph.functions.len() {
+		if graph.group[other] != group || other == k {
+			continue
+		}
+		for call in graph.functions[other].opaque {
+			return (f"{call.said} (in `{graph.functions[other].key}`)", call.value)
+		}
+	}
+	for p in 0..<graph.places.len() {
+		if graph.group[graph.functions.len() + p] == group {
+			let why = graph.open.get(graph.places[p])
+			if why != null {
+				return (f"the function value `{graph.places[p]}`: {why ?? ""}", true)
+			}
+		}
+	}
+	return ("a call", false)
+}
+
+/// Whether the cycle `k` lies on runs, or may run, through `?`.
+fn rec_through_unknown(graph: ref RecGraph, k: i64) -> bool {
+	let unknown = graph.group.len() - 1
+	return graph.group[k] == graph.group[unknown]
+}

@@ -3215,6 +3215,8 @@ pub struct Explain {
     /// ADR-termination-v1 D4's report: every loop and recursion, and whether
     /// a measure shows it ends.
     pub terminates: bool,
+    /// Its addition of 2026-12-22: every function's recursion depth, by class.
+    pub stack: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the
@@ -3248,6 +3250,7 @@ impl Explain {
             self.order_free,
             self.constructs,
             self.terminates,
+            self.stack,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3311,8 +3314,8 @@ pub fn explain_keeping(
     };
     // **Whole-program reports, made once** (ADR-termination-v1, #1577): over
     // the program's own files; another package's functions are a library's.
-    let recursion = match want.terminates {
-        true => recursion_reports(program, reads, &newly),
+    let recursion = match want.terminates || want.stack {
+        true => recursion_reports(program, reads, &newly, [want.terminates, want.stack]),
         false => Default::default(),
     };
     let host = ExplainHost {
@@ -3345,8 +3348,8 @@ struct ExplainHost<'a> {
     kept: RefCell<BTreeMap<usize, check::Checked>>,
     /// Each unit's `--tethers` report, made ahead in parallel (#3112).
     tethers: Vec<String>,
-    /// Each unit's `--terminates` report, made ahead.
-    recursion: Vec<String>,
+    /// Each unit's `--terminates` and `--stack` reports, made ahead.
+    recursion: [Vec<String>; 2],
 }
 
 /// The check's walk of unit `at`, the other units beside it.
@@ -3372,13 +3375,14 @@ fn propagation_of(
     )
 }
 
-/// `--terminates` of the program's own units, the text of each
+/// `--terminates` and `--stack` of the program's own units, the text of each
 /// by its place; a dependency's is empty.
 fn recursion_reports(
     program: &modules::Program,
     reads: &assets::Reads,
     newly: &check::Newly,
-) -> Vec<String> {
+    asked: [bool; 2],
+) -> [Vec<String>; 2] {
     let own: Vec<usize> = (0..program.units.len())
         .filter(|at| program.units[*at].package.is_none())
         .collect();
@@ -3407,12 +3411,15 @@ fn recursion_reports(
         &checked,
         &program.contracts,
         crate::contracts::std_ledger(),
+        asked,
     );
-    let mut all = vec![String::new(); program.units.len()];
-    for (at, text) in own.iter().zip(said) {
-        all[*at] = text;
-    }
-    all
+    said.map(|texts| {
+        let mut all = vec![String::new(); program.units.len()];
+        for (at, text) in own.iter().zip(texts) {
+            all[*at] = text;
+        }
+        all
+    })
 }
 
 /// `--tethers` of unit `at`: what the analysis solved, then each give and
@@ -3502,7 +3509,8 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
-            "terminates" => self.recursion[at as usize].clone(),
+            "terminates" => self.recursion[0][at as usize].clone(),
+            "stack" => self.recursion[1][at as usize].clone(),
             // What the check's walk recorded, handed through as it is
             // (ADR-races-v1 D8, ADR-platform-layer-v1).
             "order-free" => self.propagation(at as usize).order_free_report(),
