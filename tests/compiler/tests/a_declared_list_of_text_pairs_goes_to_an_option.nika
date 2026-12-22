@@ -1,0 +1,11 @@
+use std::process
+fn main() throws {
+	let env: Vec[(String, String)] = [("A", "1")]
+	let r = process::run("true", []; env: env.clone())
+	println(r.ok)
+	let again = process::run("true", []; env: env)
+	println(again.ok)
+	let x = "v"
+	let late = [("A", x.clone())]
+	println(process::run("true", []; env: late).code)
+}

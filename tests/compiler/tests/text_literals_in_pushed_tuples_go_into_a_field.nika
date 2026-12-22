@@ -1,0 +1,18 @@
+struct LoopFound { parts: Vec[(i64, String)] }
+
+fn text_of(found: LoopFound) -> String {
+	let mut out: String = ""
+	for (n, s) in found.parts {
+		out.push_str(f"{n} {s};")
+	}
+	return out
+}
+
+fn main() throws {
+	let guesses = [1, 2]
+	let mut parts: Vec[(i64, String)] = []
+	for guess in guesses {
+		parts.push((guess, "guess and check"))
+	}
+	println(text_of(LoopFound { parts: parts }))
+}
