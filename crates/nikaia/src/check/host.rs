@@ -384,8 +384,6 @@ impl CheckWalkedPasses for Host<'_> {
             false,
         )
         .nonnegative
-        .into_iter()
-        .collect()
     }
 
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved {

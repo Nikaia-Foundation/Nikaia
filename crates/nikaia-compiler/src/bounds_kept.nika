@@ -1,0 +1,133 @@
+// crates/nikaia-compiler/src/bounds_kept.nika
+//
+// **A file's walk as the user cache keeps it** (ADR-prover-loops-v1 D19): the
+// text of what `bounds_proven.nika` proved, one line per fact, and that text
+// read back. `bounds_found_text` writes the walks over fields and returns the
+// same way.
+
+use std::collections
+use std::text
+
+/// **A walk as the user cache keeps it**: a line per fact, the questions
+/// it asked of the book (`proofs::recorded`) after the line `recorded`.
+pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> String {
+	let mut out = "walk 2\n"
+	bf_numbers(out, "i", proven.indices)
+	bf_numbers(out, "a", proven.arithmetic)
+	bf_numbers(out, "n", proven.nonnegative)
+	bf_numbers(out, "g", proven.negations)
+	bf_numbers(out, "c", proven.conversions)
+	bf_numbers(out, "o", proven.appends_open)
+	for ((start, end, count), names) in proven.nonnegative_locals {
+		bf_set(out, f"l {start} {end} {count}", names)
+	}
+	for (at, key) in proven.calls {
+		out.push_str(f"k {at} {bf_word(key)}\n")
+	}
+	for derived in proven.derived {
+		out.push_str(f"d {bf_word(derived)}\n")
+	}
+	for (function, gate) in proven.gates {
+		out.push_str(f"f {bf_word(function)} {bf_word(gate)}\n")
+	}
+	for (callee, proved) in proven.across {
+		bf_list(out, f"x {bf_word(callee)}", proved)
+	}
+	out.push_str(f"recorded\n{recorded}")
+	return out
+}
+
+/// A walk [`bounds_proven_text`] wrote, before its line `recorded`; `null`
+/// where the text is not one.
+pub fn bounds_proven_of_text(facts: String) -> BoundsAllProven? {
+	let kept = facts.strip_prefix("walk 2\n") ?? return null
+	let mut out = BoundsAllProven::none()
+	for line in kept.lines() {
+		let (tag, rest) = line.split_once(" ") ?? (line, "")
+		let read = match tag {
+			"i" => bk_numbers(rest, out.indices),
+			"a" => bk_numbers(rest, out.arithmetic),
+			"n" => bk_numbers(rest, out.nonnegative),
+			"g" => bk_numbers(rest, out.negations),
+			"c" => bk_numbers(rest, out.conversions),
+			"o" => bk_numbers(rest, out.appends_open),
+			"l" => bk_locals(rest, out),
+			"k" => bk_call(rest, out),
+			"d" => bk_derived(rest, out),
+			"f" => bk_gate(rest, out),
+			"x" => bk_across(rest, out),
+			else => false,
+		}
+		if !read {
+			return null
+		}
+	}
+	return out
+}
+
+/// The numbers of `rest` put into `set`; `false` where a word is not one.
+fn bk_numbers(rest: String, mut set: collections::BTreeSet[i64]) -> bool {
+	if rest.is_empty() {
+		return true
+	}
+	for word in rest.split(" ") {
+		set.insert(text::parse_i64(word) ?? return false)
+	}
+	return true
+}
+
+/// The words of `rest` from the first, each as it was before `bf_word`:
+/// none where there is no `rest`.
+fn bk_words(rest: String?) -> Vec[String] {
+	let words = rest ?? return []
+	return words.split(" ").map(fn(word) { bf_unword(word) }).collect()
+}
+
+/// `rest` cut after its first word, and what follows it, if anything does.
+fn bk_first(rest: String) -> (String, String?) {
+	let (first, after) = rest.split_once(" ") ?? return (rest.clone(), null)
+	return (first.clone(), after.clone())
+}
+
+/// The counters of one body, by its key.
+fn bk_locals(rest: String, mut out: BoundsAllProven) -> bool {
+	let (start, after) = rest.split_once(" ") ?? return false
+	let (end, counted) = after.split_once(" ") ?? return false
+	let (count, names) = bk_first(counted)
+	let mut known: collections::BTreeSet[String] = collections::BTreeSet()
+	known.extend(bk_words(names))
+	let key = (
+		text::parse_u32(start) ?? return false,
+		text::parse_u32(end) ?? return false,
+		text::parse_i64(count) ?? return false,
+	)
+	out.nonnegative_locals.insert(key, known)
+	return true
+}
+
+/// A call whose callee's precondition holds.
+fn bk_call(rest: String, mut out: BoundsAllProven) -> bool {
+	let (at, key) = rest.split_once(" ") ?? return false
+	out.calls.insert(text::parse_i64(at) ?? return false, bf_unword(key))
+	return true
+}
+
+/// A derived precondition's row.
+fn bk_derived(rest: String, mut out: BoundsAllProven) -> bool {
+	out.derived.push(bf_unword(rest))
+	return true
+}
+
+/// What keeps a function from its callers' bounds.
+fn bk_gate(rest: String, mut out: BoundsAllProven) -> bool {
+	let (function, gate) = rest.split_once(" ") ?? return false
+	out.gates.insert(bf_unword(function), bf_unword(gate))
+	return true
+}
+
+/// What the calls proved of another file's function.
+fn bk_across(rest: String, mut out: BoundsAllProven) -> bool {
+	let (callee, proved) = bk_first(rest)
+	out.across.insert(bf_unword(callee), bk_words(proved))
+	return true
+}

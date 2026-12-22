@@ -71,16 +71,16 @@ pub fn infer(
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
         let checked = proven.is_some();
-        let proven = proven.unwrap_or_default();
+        let proven = proven.unwrap_or_else(crate::bounds::Proven::none);
         PanicFacts {
             checked,
             arithmetic: facts.arithmetic.clone(),
             negations: facts.negations.clone(),
             shifts: facts.shifts.clone(),
             map_keys: facts.map_keys.keys().map(|(key, _)| *key).collect(),
-            proven_indices: proven.indices.iter().copied().collect(),
-            proven_arithmetic: proven.arithmetic.iter().copied().collect(),
-            proven_negations: proven.negations.iter().copied().collect(),
+            proven_indices: proven.indices,
+            proven_arithmetic: proven.arithmetic,
+            proven_negations: proven.negations,
             placed: facts.placed_in_block.clone(),
         }
     };
@@ -332,7 +332,9 @@ pub fn infer(
         }
     }
     for at in 0..units.len() {
-        let proven = proofs.remove(&at).unwrap_or_default();
+        let proven = proofs
+            .remove(&at)
+            .unwrap_or_else(crate::bounds::Proven::none);
         walk(&mut graph, at, &facts_of(at, Some(proven)), ledger);
     }
     // **Whether it builds a list in its task's block** (ADR-327 D13) and

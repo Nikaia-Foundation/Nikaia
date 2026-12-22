@@ -144,6 +144,17 @@ mod bounds_interval_lowered {
 pub use bounds_interval_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{{CopyOwned, String, Vec, format, vec}};
+    include!("lowered/bounds_kept.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_matched_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3307,13 +3318,17 @@ pub mod bounds_interval {
     #[allow(unused_imports)]
     pub use super::{Range, candidate};
 }
+pub mod bounds_kept {
+    #[allow(unused_imports)]
+    pub use super::{bounds_proven_text, bounds_proven_of_text};
+}
 pub mod bounds_matched {
     #[allow(unused_imports)]
     pub use super::{BmMatched, bm_text_twins_agree, bm_names_text};
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bp_comptimes_read};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, BoundsAllProven, bounds_body_key, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, WORK_LOG, bp_comptimes_read};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -4262,4 +4277,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4a0c958c2a876b2e27bf05dc8c2897a16a865e94f50dea992803c6b143bebf38";
+pub const LOWERED_DIGEST: &str = "7b6e41e22921cfc81c2e03f12cd7f03e5aef1f6fb27dae5647eb3105b4e10629";

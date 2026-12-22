@@ -30,72 +30,22 @@
 
 //! The walks and what they read are Nikaia (`tools/bounds_proven.nika`,
 //! #1431); here is only the call, with what only the compiler can do handed
-//! in as code: the solver, the book of `nikaia.proofs`, the emitter's
-//! counters and the fold's proof.
+//! in as code: the solver, the book of `nikaia.proofs`
+//! and the fold's proof.
 
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::parser::Parsed;
+use nikaia_compiler::bounds_kept::{bounds_proven_of_text, bounds_proven_text};
 
 /// What happens to an index or overflow check the walk proved (ADR-prover-checks-v2
 /// D9): `tools/emit_build.nika`. The default of both is `Kept`.
 pub use nikaia_compiler::emit_build::{BoundsChecks, OverflowChecks};
 
-/// What the walk proved: index nodes ([`crate::check::value_node`] of the
-/// indexed `base`) and arithmetic operators (by the byte their operator
-/// starts at).
-#[derive(Debug, Default, Clone)]
-pub struct Proven {
-    pub indices: HashSet<i64>,
-    pub arithmetic: HashSet<i64>,
-    /// Of the `nonnegative` asked, the values proved `>= 0` where they stand
-    /// (ADR-285 D32), by node.
-    pub nonnegative: HashSet<i64>,
-    /// Of the negations asked, those proved to stay inside their type
-    /// (ADR-prover-stated-facts-v1 D5), by node.
-    pub negations: HashSet<i64>,
-    /// Of the narrowing conversions, those proved to fit (ADR-285 D12), by
-    /// the operand's node.
-    pub conversions: HashSet<i64>,
-    /// **The appends the walk left checked where the list had room it
-    /// knew** (ADR-prover-checks-v2 D13, #3177), by the receiver's node: the
-    /// report lists them.
-    pub appends_open: HashSet<i64>,
-    /// **Each walked body's counters that are never negative**
-    /// (`tools/emit_locals.nika`), by where the body stands in the source
-    /// ([`body_key`]): the emitter reads them back rather than walking the
-    /// body a second time, from the parse proved or from the same file
-    /// parsed again with its tests as functions (#3756).
-    pub nonnegative_locals: HashMap<BodyKey, HashSet<String>>,
-    /// **The method calls whose callee's precondition holds where they
-    /// stand** ([ADR-269](../../docs/specification/adr/adr-269.md) D20, #776),
-    /// by the receiver's node, with the callee's ledger key.
-    pub calls: BTreeMap<i64, String>,
-    /// The derived preconditions, for `--bounds` (ADR-prover-found-facts-v1 D14).
-    pub derived: Vec<String>,
-    /// What keeps each function from its callers' bounds (#1863).
-    pub gates: BTreeMap<String, String>,
-    /// What the unit's calls proved of the other files' candidates
-    /// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name.
-    pub across: BTreeMap<String, Vec<String>>,
-    /// What `--bounds-trace` shows (#1495): each goal of the line asked.
-    pub trace: Vec<String>,
-    /// Each type's rules, found or not, with why, where `--asserts` asked
-    /// ([ADR-369](../../docs/specification/adr/adr-369.md) D5).
-    pub rules: Vec<String>,
-    /// Of a walk with the `pub` fields of `pub` types opened ([`proven_opened`],
-    /// #4009), each index it proved by a rule over one, with those fields.
-    pub opened: BTreeMap<i64, String>,
-    /// Each loop's invariant for Kani, by the loop's node, where `--kani`
-    /// asked (`BoundsProven::kani_loops`, #3869).
-    pub kani_loops: BTreeMap<i64, String>,
-    /// What each recursive call makes of each measure, and the measure each
-    /// `while` ends by (ADR-termination-v1 D2), where a report asked.
-    pub measures: BTreeMap<String, i64>,
-    pub ended: BTreeMap<i64, String>,
-}
+/// What the walk proved, and where a body stands (`bounds_proven.nika`).
+pub use nikaia_compiler::bounds_proven::{BoundsAllProven as Proven, bounds_body_key as body_key};
 
 /// **Every index and every operation the walks prove**
 /// (`tools/bounds_proven.nika`): `facts` are the checker's, what may be read
@@ -168,7 +118,7 @@ pub fn proven_for_lowering(
         None => {
             let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
             if let Some(key) = key.as_deref() {
-                let text = walk_text(&out, &walk_recorded());
+                let text = bounds_proven_text(&out, &walk_recorded());
                 crate::sysroot::kept_put(&walks_root(), key, &text);
             }
             out
@@ -263,7 +213,7 @@ fn walk_key_asked(parsed: &Parsed, asked: &Asked) -> Option<String> {
 
 /// **The walk the user cache kept under `key`** ([`kept_text`]).
 fn walk_kept(key: &str, book_written: bool) -> Option<Proven> {
-    walk_of_text(&kept_text(key, book_written)?)
+    bounds_proven_of_text(&kept_text(key, book_written)?)
 }
 
 /// **What the user cache kept under `key`**, before its line `recorded`,
@@ -292,145 +242,6 @@ fn kept_text(key: &str, book_written: bool) -> Option<String> {
 /// (`bounds_walk_recorded`): a kept walk's record.
 fn walk_recorded() -> String {
     nikaia_compiler::bounds_proven::bounds_walk_recorded(&crate::proofs::recorded())
-}
-
-/// A word of a kept walk: `\`, a space and a line break escaped.
-fn walk_word(text: &str) -> String {
-    let mut out = String::new();
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            ' ' => out.push_str("\\s"),
-            '\n' => out.push_str("\\n"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
-/// A word [`walk_word`] wrote, read back.
-fn walk_unword(word: &str) -> String {
-    let mut out = String::new();
-    let mut chars = word.chars();
-    while let Some(c) = chars.next() {
-        match (c, c == '\\') {
-            (_, true) => match chars.next() {
-                Some('s') => out.push(' '),
-                Some('n') => out.push('\n'),
-                Some(other) => out.push(other),
-                None => {}
-            },
-            (c, false) => out.push(c),
-        }
-    }
-    out
-}
-
-/// **A walk as the user cache keeps it**: a line per fact, the questions
-/// it asked of the book (`proofs::recorded`) after the line `recorded`.
-fn walk_text(proven: &Proven, recorded: &str) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::from("walk 2\n");
-    let sets = [
-        ("i", &proven.indices),
-        ("a", &proven.arithmetic),
-        ("n", &proven.nonnegative),
-        ("g", &proven.negations),
-        ("c", &proven.conversions),
-        ("o", &proven.appends_open),
-    ];
-    for (tag, set) in sets {
-        let mut sorted: Vec<&i64> = set.iter().collect();
-        sorted.sort();
-        let _ = write!(out, "{tag}");
-        for at in sorted {
-            let _ = write!(out, " {at}");
-        }
-        out.push('\n');
-    }
-    let mut bodies: Vec<_> = proven.nonnegative_locals.iter().collect();
-    bodies.sort_by_key(|(key, _)| **key);
-    for ((start, end, count), names) in bodies {
-        let mut names: Vec<&String> = names.iter().collect();
-        names.sort();
-        let _ = write!(out, "l {start} {end} {count}");
-        for name in names {
-            let _ = write!(out, " {}", walk_word(name));
-        }
-        out.push('\n');
-    }
-    for (at, key) in &proven.calls {
-        let _ = writeln!(out, "k {at} {}", walk_word(key));
-    }
-    for derived in &proven.derived {
-        let _ = writeln!(out, "d {}", walk_word(derived));
-    }
-    for (function, gate) in &proven.gates {
-        let _ = writeln!(out, "f {} {}", walk_word(function), walk_word(gate));
-    }
-    for (callee, proved) in &proven.across {
-        let _ = write!(out, "x {}", walk_word(callee));
-        for each in proved {
-            let _ = write!(out, " {}", walk_word(each));
-        }
-        out.push('\n');
-    }
-    out.push_str("recorded\n");
-    out.push_str(recorded);
-    out
-}
-
-/// A walk [`walk_text`] wrote, before its line `recorded`; `None` where the
-/// text is not one.
-fn walk_of_text(facts: &str) -> Option<Proven> {
-    let mut lines = facts.lines();
-    if lines.next()? != "walk 2" {
-        return None;
-    }
-    let mut out = Proven::default();
-    for line in lines {
-        let mut words = line.split(' ');
-        let tag = words.next()?;
-        let set = match tag {
-            "i" => Some(&mut out.indices),
-            "a" => Some(&mut out.arithmetic),
-            "n" => Some(&mut out.nonnegative),
-            "g" => Some(&mut out.negations),
-            "c" => Some(&mut out.conversions),
-            "o" => Some(&mut out.appends_open),
-            _ => None,
-        };
-        if let Some(set) = set {
-            for word in words {
-                set.insert(word.parse().ok()?);
-            }
-            continue;
-        }
-        match tag {
-            "l" => {
-                let start = words.next()?.parse().ok()?;
-                let end = words.next()?.parse().ok()?;
-                let count = words.next()?.parse().ok()?;
-                out.nonnegative_locals
-                    .insert((start, end, count), words.map(walk_unword).collect());
-            }
-            "k" => {
-                let at = words.next()?.parse().ok()?;
-                out.calls.insert(at, walk_unword(words.next()?));
-            }
-            "d" => out.derived.push(walk_unword(words.next()?)),
-            "f" => {
-                let function = walk_unword(words.next()?);
-                out.gates.insert(function, walk_unword(words.next()?));
-            }
-            "x" => {
-                let callee = walk_unword(words.next()?);
-                out.across.insert(callee, words.map(walk_unword).collect());
-            }
-            _ => return None,
-        }
-    }
-    Some(out)
 }
 
 /// [`proven`] through loops, or the ledger's answer to the same question.
@@ -492,17 +303,6 @@ pub fn proven_kept_or_walked(
             .insert(unit_of(parsed), (question, out.clone()));
     }
     out
-}
-
-/// **Where a body stands in its file**: its first statement's bytes and its
-/// length. The same file parsed again gives the same key, where an address
-/// would differ (#3756). An empty body counts nothing and has none.
-pub type BodyKey = (u32, u32, usize);
-
-/// The [`BodyKey`] of `body`.
-pub fn body_key(body: &crate::ast::Block) -> Option<BodyKey> {
-    let first = body.stmts.first()?;
-    Some((first.span.start, first.span.end, body.stmts.len()))
 }
 
 /// **A file's proof handed to its lowering with its tests as functions**
@@ -1084,14 +884,13 @@ fn proven_run(
     opened: bool,
     measures: &nikaia_compiler::measures_walk::MeasuresAsked,
 ) -> Proven {
-    let counters = std::cell::RefCell::new(HashMap::new());
     let across = across_of(parsed);
     let none = Found {
         field_bounds: BTreeMap::new(),
         returning: BTreeSet::new(),
         returns: BTreeMap::new(),
     };
-    let all = nikaia_compiler::bounds_proven::bounds_proven(
+    nikaia_compiler::bounds_proven::bounds_proven(
         &parsed.program,
         &parsed.interner,
         // **Only the other files** (ADR-prover-found-facts-v1 D11): a caller that hands the
@@ -1131,50 +930,6 @@ fn proven_run(
         &mut |function, at, texts, how| {
             crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
         },
-        &mut |body, symbols| {
-            let Some(key) = body_key(body) else { return };
-            let known: HashSet<String> =
-                symbols.iter().map(|s| parsed.text(*s).to_text()).collect();
-            let at = std::ptr::from_ref(body) as usize;
-            // The same body told again (its parameters found floored after
-            // the first walk, a walk over again) says what holds now; two
-            // bodies that start with the same statement keep only what both
-            // know (`{ { … } }`).
-            counters
-                .borrow_mut()
-                .entry(key)
-                .and_modify(|(held_at, held): &mut (usize, HashSet<String>)| {
-                    if *held_at == at {
-                        held.clone_from(&known);
-                    } else {
-                        held.retain(|n| known.contains(n));
-                    }
-                })
-                .or_insert((at, known));
-        },
         &mut || crate::fold_bound::proven_counters(parsed, &facts.arithmetic),
-    );
-    Proven {
-        indices: all.indices.into_iter().collect(),
-        arithmetic: all.arithmetic.into_iter().collect(),
-        nonnegative: all.nonnegative.into_iter().collect(),
-        negations: all.negations.into_iter().collect(),
-        conversions: all.conversions.into_iter().collect(),
-        appends_open: all.appends_open.into_iter().collect(),
-        nonnegative_locals: counters
-            .into_inner()
-            .into_iter()
-            .map(|(key, (_, known))| (key, known))
-            .collect(),
-        calls: all.calls,
-        derived: all.derived,
-        gates: all.gates,
-        across: all.across,
-        trace: all.trace,
-        rules: all.rules,
-        opened: all.opened,
-        measures: all.measures,
-        ended: all.ended,
-        kani_loops: all.kani_loops,
-    }
+    )
 }
