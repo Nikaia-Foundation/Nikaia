@@ -1,0 +1,31 @@
+// #3835, ADR-351 D4: the `throws` of a published method that runs the code
+// it is given says `from(body)`, as a function's does, with and without a
+// receiver, called and caught in a handler that throws it on, and where the
+// method answers a trait.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"o.nika",
+		tmp,
+		"use std::io\n\npub trait Runs {\n\tfn answer(ref self, body: fn() sync throws) sync throws\n}\n\npub struct O {}\n\nimpl O {\n\tpub fn pass(ref self, body: fn() sync throws) sync throws {\n\t\tbody() catch {\n\t\t\tio::stdout().flush() catch { }\n\t\t\tthrow error\n\t\t}\n\t\tio::stdout().flush()\n\t}\n\n\tpub fn make(body: fn() sync throws) sync throws {\n\t\tbody()\n\t\tio::stdout().flush()\n\t}\n\n\tpub fn on(ref self, code: fn() sync throws) sync throws {\n\t\tself.pass(code)\n\t}\n}\n\nimpl Runs for O {\n\tfn answer(ref self, body: fn() sync throws) sync throws {\n\t\tbody()\n\t\tio::stdout().flush()\n\t}\n}\n\npub fn pass(body: fn() sync throws) sync throws {\n\tbody()\n\tio::stdout().flush()\n}\n\nfn main() {}\n",
+	)
+	let lowered = process::run(toolchain(), ["lower", "o.nika"]; dir: tmp.path().to_text())
+	println(f"exit {lowered.code}")
+	for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+		if line.starts_with("[fn") || line.starts_with("throws") {
+			println(line)
+		}
+	}
+}

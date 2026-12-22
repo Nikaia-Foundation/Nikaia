@@ -1332,6 +1332,11 @@ fn check_core_expr_path(
 		let as_value: Ty? = state.function_as_a_value(world, f"{ty}::{member}")
 		if as_value != null {
 			let key = f"{ty}::{member}"
+			// **Its callers are no longer all in sight** (ADR-351 D4).
+			let mut entry: CheckStoredCode = state.stored_code.remove(AS_VALUE)
+				?? CheckStoredCode::empty()
+			entry.free.insert(key.clone())
+			state.stored_code.insert(AS_VALUE.clone(), entry)
 			if !state.facts.functions_as_values.contains_key(key) {
 				state.facts.functions_as_values.insert(key, span.clone())
 			}
