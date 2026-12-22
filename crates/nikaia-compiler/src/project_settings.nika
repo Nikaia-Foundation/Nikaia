@@ -297,6 +297,17 @@ pub fn artifact(word: String) -> String throws {
 	}
 }
 
+/// `[build] symbol-prefix` (ADR-284 D13): a C identifier, or the build refuses
+/// it, naming the character.
+pub fn symbol_prefix(word: ref String) throws {
+	let first = word.scalars.next() ?? ' '
+	let bad = word.scalars.find(fn(c) { !(c.is_ascii_alphanumeric() || c == '_') }) ?? first
+	if bad == first && (first.is_ascii_alphabetic() || first == '_') {
+		return
+	}
+	throw ProjectSettingsRefusal::Refused(f"`symbol-prefix` `{word}` is not a C identifier: `{bad}` cannot stand there. Write letters, digits and `_`, not beginning with a digit.")
+}
+
 /// What Cargo is told for the CPU level: `-C target-cpu` for every crate
 /// built for the target, the program's and `std`'s, through Cargo's own
 /// configuration rather than the user's `RUSTFLAGS` (ADR-002 D6, ADR-325).
