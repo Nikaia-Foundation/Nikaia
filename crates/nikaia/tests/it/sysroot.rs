@@ -14,7 +14,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use nikaia::sysroot::{self, Sysroot};
+use nikaia::testing::sysroot::{self, Sysroot};
 
 /// What `cargo fmt`'s equivalent is for a generated file: the committed bytes
 /// are the compiler's output, or the build is red.
@@ -115,7 +115,7 @@ fn the_ledger_the_compiler_answers_from_is_its_own() {
         .expect("the sysroot carries std's ledger as the source of truth");
     assert_eq!(
         shipped,
-        nikaia::contracts::STD,
+        nikaia::testing::contracts::STD,
         "the compiler answers from its own baked-in copy; the file in the sysroot \
          is the source it was built from and may not be able to differ from it"
     );

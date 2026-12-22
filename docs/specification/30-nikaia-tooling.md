@@ -351,6 +351,11 @@ fields = ["text: String", "at: i64"]
 tethered = ["text"]
 ```
 
+**A `pub comptime` is in the ledger too** (Part I, 9.2): a
+`[const."NAME"]` table holds its `type`, the one it declares or, for a
+literal nothing types, the one the literal takes (Part I, 2.4), so another
+package reads `pkg::NAME` as that type.
+
 **What a contract was derived from is a file of its own**
 ([ADR-251](adr/adr-251.md) D1): `nikaia.derived`, beside it, generated and
 committed with it.

@@ -9,14 +9,14 @@
 
 use std::collections
 
-fn emit_place_text_reach(place: ref String, flattens: bool) -> String {
+fn emit_place_text_reach(place: String, flattens: bool) -> String {
 	if flattens {
 		return f"{place}.as_deref()"
 	}
 	return f"{place}.as_str()"
 }
 
-fn emit_place_plain_reach(place: ref String, flattens: bool) -> String {
+fn emit_place_plain_reach(place: String, flattens: bool) -> String {
 	if flattens {
 		return f"{place}.as_ref()"
 	}
@@ -85,7 +85,7 @@ fn emit_place_already_lent(world: ref EmitWorld, node: ref Expr) -> bool {
 impl EmitState {
 	/// The field a `?.` reads, off the name the `match` around it bound: its
 	/// place, and how the view of it is taken (ADR-278 D19).
-	fn emit_place_reach(ref self, base: ref Expr, place: ref String, flattens: bool) -> String {
+	fn emit_place_reach(ref self, base: ref Expr, place: String, flattens: bool) -> String {
 		let view = self.facts.viewed_reaches.get(node_key(base)) ?? return place.clone()
 		return match view {
 			FactViewed::Text => emit_place_text_reach(place, flattens),
@@ -97,7 +97,7 @@ impl EmitState {
 	/// written as an option's is, or `None`.
 	/// **A documentation as a literal** (ADR-329 D2): the `///` lines kept
 	/// under `key`, empty where there are none.
-	fn doc_text(ref self, key: ref String) -> String {
+	fn doc_text(ref self, key: String) -> String {
 		let found: String = self.facts.docs.get(key)?.clone() ?? ""
 		return found.quoted()
 	}
@@ -105,8 +105,8 @@ impl EmitState {
 	fn emit_place_default(
 		ref self,
 		world: ref EmitWorld,
-		owner: ref String,
-		field: ref String,
+		owner: String,
+		field: String,
 	) -> String {
 		let found = self.field_contract(world, owner, field)
 		let contract = found ?? return "None"
@@ -161,7 +161,7 @@ impl EmitState {
 	fn emit_place_around(
 		ref self,
 		node: ref Expr,
-		field: ref String,
+		field: String,
 	) -> (String, String) sync throws {
 		let held = self.facts.nullable_fields.get((node_key(node), field.clone()))
 			?? return ("", "")
@@ -187,7 +187,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		receiver: ref Expr,
-		lend: ref String,
+		lend: String,
 		depth: i64,
 		flow: EmitFlow,
 		scope: ref EmitScope,
@@ -288,7 +288,15 @@ impl EmitState {
 		let inner = "    ".repeat(depth + 1)
 		let outer = "    ".repeat(depth)
 		out.push(f" {{\n{inner}")
-		out.push("Some(__nikaia_it) => ")
+		// **A walk searched for a position is stepped** (#4183): Rust's
+		// `position` takes the iterator `&mut`, so the bound walk is `mut`.
+		let stepped = self.facts.counted.contains(node_key(receiver))
+			&& world.words.resolve(method) == "position"
+		if stepped {
+			out.push("Some(mut __nikaia_it) => ")
+		} else {
+			out.push("Some(__nikaia_it) => ")
+		}
 		if !flattens {
 			out.push("Some(")
 		}
@@ -1351,11 +1359,18 @@ impl EmitState {
 				}
 				out.push(": ")
 				out.push(before)
-				// **A value lent into a `ref` field** (D37).
-				if self.facts.lent_fields.contains(node_key(value)) {
+				// **A value lent into a `ref` field** (D37); a `T?` of its own
+				// lent inside its option is opened instead (#4290).
+				let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
+				if opened != "" {
+					out.push("(")
+				} else if self.facts.lent_fields.contains(node_key(value)) {
 					out.push("&")
 				}
 				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				if opened != "" {
+					out.push(f"){opened}")
+				}
 				// **A call another package's ledger lists with a `mixed`
 				// result, into text of the file's own** (ADR-text-representation-v2
 				// D15, D22): made the field's, as a call of both kinds handed
@@ -1430,9 +1445,9 @@ impl EmitState {
 	/// field is.
 	fn emit_place_field_default(
 		ref self,
-		owner: ref String,
-		field: ref String,
-		default: ref String,
+		owner: String,
+		field: String,
+		default: String,
 		ty: ref Ty,
 	) -> String {
 		let mut value = held_literal(default, ty)
@@ -1445,7 +1460,7 @@ impl EmitState {
 	/// **`V()` for a struct every field of which has a default** (ADR-collections-v4
 	/// D10): what `or_default` puts in where the language below has no
 	/// `Default` for `V`.
-	fn emit_place_all_defaults(ref self, world: ref EmitWorld, name: ref String) -> String {
+	fn emit_place_all_defaults(ref self, world: ref EmitWorld, name: String) -> String {
 		let owner = unaliased_in(world.aliases, name)
 		let mut parts: Vec[String] = []
 		for (field, default, ty) in self.field_defaults(world, owner) {
@@ -1543,7 +1558,7 @@ impl EmitState {
 }
 
 /// Whether the struct `owner` of this file has exactly `count` fields.
-fn emit_core_with_names_every_field(world: ref EmitWorld, owner: ref String, count: i64) -> bool {
+fn emit_core_with_names_every_field(world: ref EmitWorld, owner: String, count: i64) -> bool {
 	let own = emit_base(owner)
 	for item in world.items {
 		match item.node {

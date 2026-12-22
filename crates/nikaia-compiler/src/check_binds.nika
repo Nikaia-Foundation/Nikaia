@@ -175,7 +175,7 @@ impl CheckState {
 		ref mut self,
 		found: ref Ty,
 		width: i64,
-		site: ref String,
+		site: String,
 		span: ref Span,
 	) -> bool sync {
 		let what: String = self.binds_no_tuple_of(found, width) ?? return false
@@ -220,7 +220,7 @@ impl CheckState {
 		top: Vec[Ty],
 		shape: ref Vec[i64],
 		count: i64,
-		site: ref String,
+		site: String,
 		span: ref Span,
 	) -> Vec[Ty] sync {
 		let mut out: Vec[Ty] = []
@@ -274,7 +274,7 @@ impl CheckState {
 		ref self,
 		world: ref CheckWorld,
 		contract: ref FnContract,
-		entry: ref String,
+		entry: String,
 		receiver: ref Expr,
 		args: ref Vec[Expr],
 	) -> collections::BTreeSet[String] sync {
@@ -306,6 +306,12 @@ impl CheckState {
 		let result: Ty = signature.result?.clone() ?? return false
 		let made: Ty = open_walk_made(result) ?? return false
 		let name = open_walk_named(made) ?? return false
+		// **A map's walk of views of its keys or values lends them** (#4321):
+		// a receiver of two type parameters names no one item, so `keys()`'s
+		// `Seq[ref K]` is a view of one of them.
+		if open_walk_variable(signature) == null {
+			return open_walk_a_view(made) && binds_a_receiver_parameter(signature, name)
+		}
 		let held = open_walk_variable(signature) ?? return false
 		if name != held {
 			return false
@@ -333,7 +339,7 @@ impl CheckState {
 	fn a_tuple_part_is_lent(
 		ref mut self,
 		lent: bool,
-		bound: ref String,
+		bound: String,
 		part: ref Ty,
 		at: i64,
 		frame: i64,
@@ -378,7 +384,7 @@ impl CheckState {
 	/// for what stands in the way is carried for the message. What a lambda was
 	/// seen to do stops here too (ADR-277 D7), and so does the enclosing `sync`
 	/// (ADR-277 D2).
-	fn enter_boundary(ref mut self, what: ref String) -> CheckBoundary sync {
+	fn enter_boundary(ref mut self, what: String) -> CheckBoundary sync {
 		let saved = CheckBoundary {
 			loops: self.flow.loops,
 			ended_at: self.flow.ended_at,
@@ -417,7 +423,7 @@ impl CheckState {
 
 /// A type whose values are certainly not tuples: a number, a `bool`, a `char`,
 /// a `String`.
-fn binds_a_scalar(name: ref String) -> bool {
+fn binds_a_scalar(name: String) -> bool {
 	return name == "i8"
 		|| name == "i16"
 		|| name == "i32"
@@ -451,10 +457,27 @@ fn binds_tuple_parts(found: ref Ty, count: i64) -> Vec[Ty] {
 	return unknown
 }
 
+/// Whether `name` is one of the type parameters of the receiver a signature
+/// takes (`K` of `self: ref collections::BTreeMap[K, V]`, #4321).
+fn binds_a_receiver_parameter(signature: ref Signature, name: String) -> bool sync {
+	if !signature.takes_a_receiver() {
+		return false
+	}
+	return match signature.params[0].1 {
+		Ty::Named { args, .. } => args.iter().any(fn(arg) {
+			match arg {
+				Ty::Var { name: held, .. } => held == name,
+				else => false,
+			}
+		}),
+		else => false,
+	}
+}
+
 /// **`filter` is handed a reference to the item** (ADR-231 D2), and so are
 /// `find`'s, `take_while`'s, `skip_while`'s, `min_by_key`'s and
 /// `max_by_key`'s.
-fn binds_hands_a_view(method: ref String) -> bool {
+fn binds_hands_a_view(method: String) -> bool {
 	return method == "filter"
 		|| method == "find"
 		|| method == "take_while"
@@ -469,7 +492,7 @@ fn binds_item_params(
 	world: ref CheckWorld,
 	arg: ref Expr,
 	ty: ref Ty,
-	held: ref String,
+	held: String,
 ) -> Vec[(String, bool)] sync {
 	let mut out: Vec[(String, bool)] = []
 	let types: Vec[Ty] = match ty {

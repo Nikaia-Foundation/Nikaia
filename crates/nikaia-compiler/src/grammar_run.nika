@@ -19,7 +19,7 @@ pub trait GrammarRunHost {
 	/// the dump. A refusal is kept by the host and handed back after the run.
 	fn driver(ref self) -> String sync throws
 	/// The sub-project's `Cargo.toml`, for the crate `p<key>`.
-	fn manifest(ref self, key: ref String, program: ref String) -> String sync
+	fn manifest(ref self, key: String, program: String) -> String sync
 	/// Where every grammar run's parser is compiled: the one tree every
 	/// build-time sub-build compiles `std` in (#1705).
 	fn shared_target(ref self) -> fs::Path sync
@@ -307,7 +307,7 @@ pub fn grammar_run_shapes_add(
 /// too): each declaration under `package::Name`, and each of its own types a
 /// field or variant names written the same way (`qualify`), so that
 /// `yaml::Limits` is walked field by field. A name already there stays.
-pub fn grammar_run_shapes_qualified(shapes: ref Shapes, package: ref String, mut into: Shapes) {
+pub fn grammar_run_shapes_qualified(shapes: ref Shapes, package: String, mut into: Shapes) {
 	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, _) in shapes.enums {
 		declared.insert(name.clone())

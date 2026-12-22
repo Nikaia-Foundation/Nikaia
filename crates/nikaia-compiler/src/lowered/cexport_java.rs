@@ -274,17 +274,17 @@ impl CxJava {
         while ((position) as usize) < entry.arg_names.len() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let name = cx_java_camel(unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) });
-            let param = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) }).to_string());
-            let ty = (*(&entry.arg_types[(position) as usize])).clone();
+            let param = unsafe { nikaia_std::proven::read(&entry.arg_names, (position) as usize) };
+            let ty = (&entry.arg_types[(position) as usize]);
             position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
-            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, &ty);
+            let taken = cx_taken(words, &ctx.plains, &ctx.handles, &ctx.records, ty);
             if taken.is_none() { continue; }
             let kind_taken = match taken { Some(__nikaia_value) => __nikaia_value, None => continue };
             match kind_taken {
                 CxIn::Value(ref shape) => {
                     params.push_in(format!("{} {}", cx_java_scalar(shape), name), nikaia_std::block::place::Block);
                     layouts.push(cx_java_layout(shape));
-                    args.push(nikaia_std::block::Text::from(name.to_string()));
+                    args.push(name);
                 },
                 CxIn::Run { ref rust, as_text, .. } => {
                     arena = true;
@@ -327,7 +327,7 @@ impl CxJava {
                 },
                 CxIn::Records { record, .. } => {
                     arena = true;
-                    let record_name = nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(record)]).name.to_string());
+                    let record_name = &(&ctx.records[nikaia_std::index::at(record)]).name;
                     params.push_in(format!("List<{}> {}", record_name, name), nikaia_std::block::place::Block);
                     layouts.push(String::from("ADDRESS"));
                     layouts.push(String::from("JAVA_LONG"));
@@ -358,7 +358,7 @@ impl CxJava {
                 },
                 CxIn::Callback { ref lent, result } => {
                     arena = true;
-                    let mut stem = format!("{}{}", cx_java_pascal(&entry.name), cx_java_pascal(&param));
+                    let mut stem = format!("{}{}", cx_java_pascal(&entry.name), cx_java_pascal(param));
                     if owner_name.is_some() { stem = format!("{}{}", owner_text, stem); }
                     #[allow(unused_mut)] let mut java_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                     #[allow(unused_mut)] let mut c_params: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut java_params = java_params;
@@ -427,7 +427,7 @@ impl CxJava {
                         layouts.push(String::from("ADDRESS"));
                         layouts.push(String::from("JAVA_LONG"));
                         layouts.push(String::from("ADDRESS"));
-                        let mut asked = args.copy_owned();
+                        let mut asked = args;
                         asked.push(String::from("out"));
                         asked.push(String::from("cap"));
                         asked.push(String::from("written"));
@@ -442,11 +442,11 @@ impl CxJava {
                     },
                     CxOut::Records(at) => {
                         arena = true;
-                        let record = nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string());
+                        let record = &(&ctx.records[(at) as usize]).name;
                         layouts.push(String::from("ADDRESS"));
                         layouts.push(String::from("JAVA_LONG"));
                         layouts.push(String::from("ADDRESS"));
-                        let mut asked = args.copy_owned();
+                        let mut asked = args;
                         asked.push(String::from("out"));
                         asked.push(String::from("cap"));
                         asked.push(String::from("written"));
@@ -457,7 +457,7 @@ impl CxJava {
                     _ => {
                         arena = true;
                         layouts.push(String::from("ADDRESS"));
-                        let mut asked = args.copy_owned();
+                        let mut asked = args;
                         asked.push(String::from("out"));
                         let (java, layout, back) = cx_java_back(out, ctx);
                         returns = java;
@@ -478,7 +478,7 @@ impl CxJava {
             _ => { },
         }
         self.handles.push(format!("    private static final MethodHandle {} = nkHandle(\"{}\", FunctionDescriptor.of(JAVA_INT{}));", symbol, symbol, cx_java_after_comma(&layouts)));
-        #[allow(unused_mut)] let mut lines: Vec<String> = before.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
+        #[allow(unused_mut)] let mut lines: Vec<String> = before; #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
         if raising.is_empty() { lines.push(call); } else {
             lines.push(String::from("try {"));
             lines.push(format!("    {}", call));
@@ -572,9 +572,9 @@ impl CxJava {
         let mut at: i64 = 0;
         while ((at) as usize) < ctx.handles.len() {
             if *(&held[(at) as usize]) {
-                let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name.to_string());
-                out.push_str(&nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_handle().replace("@T@", &ty)), &"@prefix@", &prefix));
-                let own = *nikaia_std::index::get(&self.classes, &ty);
+                let ty = &unsafe { nikaia_std::proven::read(&ctx.handles, (at) as usize) }.name;
+                out.push_str(&nikaia_std::search::replaced(nikaia_std::block::Text::from(cx_java_handle().replace("@T@", ty)), &"@prefix@", &prefix));
+                let own = *nikaia_std::index::get(&self.classes, ty);
                 if own.is_some() {
                     let members = match own { Some(__nikaia_value) => __nikaia_value, None => return out };
                     for member in members.iter() {

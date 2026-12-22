@@ -53,17 +53,17 @@ fn cx_node_scalar(shape: ref CxByValue) -> String {
 }
 
 /// The function an entry point is in C: `nk_<symbol>`.
-fn cx_node_function(symbol: ref String) -> String {
+fn cx_node_function(symbol: String) -> String {
 	return f"nk_{symbol}"
 }
 
 /// The `if (!nk_length(…)) … for (…)` that reads a run of items, one by one.
-fn cx_node_run(value: ref String, name: ref String, at: i64, element: ref String) -> String {
+fn cx_node_run(value: String, name: String, at: i64, element: String) -> String {
 	return f"if (!nk_length(env, {value}, \"{name}\", &p{at}_len)) goto done;\n    p{at} = nk_keep(env, &kept, sizeof *p{at} * p{at}_len);\n    if (!p{at}) goto done;\n    for (uint32_t i = 0; i < p{at}_len; i++) {{\n        napi_value one;\n        napi_get_element(env, {value}, i, &one);\n        {element}\n    }}"
 }
 
 impl CxNode {
-	fn add_member(ref mut self, owner: ref String, text: String) {
+	fn add_member(ref mut self, owner: String, text: String) {
 		let mut list: Vec[String] = []
 		let before = self.members[owner]
 		if before != null {
@@ -76,7 +76,7 @@ impl CxNode {
 		self.members.insert(owner.clone(), list)
 	}
 
-	fn add_method(ref mut self, owner: ref String, name: String, function: String) {
+	fn add_method(ref mut self, owner: String, name: String, function: String) {
 		let mut list: Vec[(String, String)] = []
 		let before = self.methods[owner]
 		if before != null {
@@ -108,7 +108,7 @@ impl CxNode {
 		words: ref winnow_grammar::InternerContext,
 		ctx: ref CxCtx,
 		entry: ref CxEntry,
-		symbol: ref String,
+		symbol: String,
 		text_out: bool,
 		pauses: bool,
 	) {
@@ -147,8 +147,8 @@ impl CxNode {
 		}
 		let mut place = 0
 		while place < entry.arg_names.len() {
-			let name = entry.arg_names[place].clone()
-			let ty = entry.arg_types[place].clone()
+			let name = entry.arg_names[place]
+			let ty = entry.arg_types[place]
 			place += 1
 			let at = position
 			position += 1
@@ -201,13 +201,13 @@ impl CxNode {
 					args.push(f"({prefix}_{ctx.plains[which].name})p{at}")
 				},
 				CxIn::Handle(which) => {
-					let ty = ctx.handles[which].name.clone()
+					let ty = ctx.handles[which].name
 					locals.push(f"{prefix}_{ty} *p{at} = NULL;")
 					steps.push(f"if (!nk_held_{ty}(env, {value}, \"{name}\", &p{at})) goto done;")
 					args.push(f"p{at}")
 				},
 				CxIn::AbsentHandle(which) => {
-					let ty = ctx.handles[which].name.clone()
+					let ty = ctx.handles[which].name
 					locals.push(f"{prefix}_{ty} *p{at} = NULL;")
 					steps.push(f"if (!nk_absent(env, {value}) && !nk_held_{ty}(env, {value}, \"{name}\", &p{at})) goto done;")
 					args.push(f"p{at}")
@@ -220,13 +220,13 @@ impl CxNode {
 					args.push(f"p{at}_len")
 				},
 				CxIn::Record(which) => {
-					let ty = ctx.records[which].name.clone()
+					let ty = ctx.records[which].name
 					locals.push(f"{prefix}_{ty} p{at};")
 					steps.push(f"if (!nk_in_{ty}(env, {value}, \"{name}\", &p{at})) goto done;")
 					args.push(f"p{at}")
 				},
 				CxIn::Records { record, .. } => {
-					let ty = ctx.records[record].name.clone()
+					let ty = ctx.records[record].name
 					locals.push(f"{prefix}_{ty} *p{at} = NULL;")
 					locals.push(f"uint32_t p{at}_len = 0;")
 					steps.push(cx_node_run(
@@ -326,7 +326,7 @@ impl CxNode {
 						// fits.
 						body.push(f"status = {symbol}({asked.join(", ")});")
 						body.push(f"if (status == -2) {{\n        room = nk_keep(env, &kept, written);\n        if (!room) goto done;\n        status = {symbol}({again.join(", ")});\n    }}")
-						body.push(check.clone())
+						body.push(check)
 						if text_out {
 							body.push("napi_create_string_utf8(env, (const char *)room, written, &result);")
 						} else {
@@ -334,7 +334,7 @@ impl CxNode {
 						}
 					},
 					CxOut::Records(_) => {
-						let ty = ctx.records[cx_out_index(out)].name.clone()
+						let ty = ctx.records[cx_out_index(out)].name
 						locals.push(f"{prefix}_{ty} small[16];")
 						locals.push(f"{prefix}_{ty} *room = small;")
 						locals.push("size_t written = 0;")
@@ -348,7 +348,7 @@ impl CxNode {
 						again.push("&written")
 						body.push(f"status = {symbol}({asked.join(", ")});")
 						body.push(f"if (status == -2) {{\n        room = nk_keep(env, &kept, sizeof *room * written);\n        if (!room) goto done;\n        status = {symbol}({again.join(", ")});\n    }}")
-						body.push(check.clone())
+						body.push(check)
 						body.push(f"napi_create_array_with_length(env, written, &result);\n    for (size_t i = 0; i < written; i++) {{\n        napi_set_element(env, result, (uint32_t)i, nk_out_{ty}(env, &room[i]));\n    }}")
 					},
 					else => {
@@ -367,7 +367,7 @@ impl CxNode {
 							asked.push("&present")
 						}
 						body.push(f"status = {symbol}({asked.join(", ")});")
-						body.push(check.clone())
+						body.push(check)
 						if !constructor {
 							has_finish = true
 							finish_c = c.clone()
@@ -380,7 +380,7 @@ impl CxNode {
 			},
 			else => {
 				body.push(f"status = {call_text};")
-				body.push(check.clone())
+				body.push(check)
 				body.push("napi_get_undefined(env, &result);")
 				has_finish = true
 				finish_back = "napi_get_undefined(env, &result);"
@@ -455,7 +455,7 @@ impl CxNode {
 			if out_arg.len() > 0 {
 				async_text.push_str("    out = nk_keep(env, &kept, sizeof *out);\n    if (!out) goto done;\n    memset(out, 0, sizeof *out);\n")
 			}
-			let mut handed_args = args.clone()
+			let mut handed_args = args
 			handed_args.extend(out_arg)
 			handed_args.push("nk_landed")
 			handed_args.push("job")
@@ -515,8 +515,8 @@ impl CxNode {
 	/// The module: `<package>.c`.
 	pub fn module(
 		ref self,
-		package: ref String,
-		prefix: ref String,
+		package: String,
+		prefix: String,
 		ctx: ref CxCtx,
 		held: ref Vec[bool],
 	) -> String {
@@ -595,7 +595,7 @@ impl CxNode {
 		// Each class's constructor: around a handle the module made, or the
 		// library's `_new`.
 		for place in exported {
-			let ty = ctx.handles[place].name.clone()
+			let ty = ctx.handles[place].name
 			let made_by = self.constructors[ty]
 			let mut made = f"napi_throw_type_error(env, NULL, \"{ty} has no constructor: the library makes it\");\n    return NULL;"
 			if made_by != null {
@@ -614,7 +614,7 @@ impl CxNode {
 		}
 		out.push_str(f"    {{\n        napi_property_descriptor functions[] = {{\n            {functions.join(",\n            ")}\n        }};\n        napi_define_properties(env, exports, sizeof functions / sizeof *functions, functions);\n    }}\n")
 		for place in exported {
-			let ty = ctx.handles[place].name.clone()
+			let ty = ctx.handles[place].name
 			let mut members: Vec[String] = [f"{{ \"close\", NULL, nk_close_{ty}, NULL, NULL, NULL, napi_default_method, NULL }}"]
 			let own = self.members[ty]
 			if own != null {
@@ -652,7 +652,7 @@ fn cx_node_back(
 	out: ref CxOut,
 	ctx: ref CxCtx,
 	constructor: bool,
-	owner: ref String,
+	owner: String,
 ) -> (String, String) {
 	let prefix = ctx.prefix.clone()
 	// `null` where `present` is false (D30).
@@ -666,7 +666,7 @@ fn cx_node_back(
 			cx_node_absent(f"result = nk_from_{cx_node_scalar(shape)}(env, out);"),
 		),
 		CxOut::AbsentRecord(which) => {
-			let ty = ctx.records[which].name.clone()
+			let ty = ctx.records[which].name
 			(f"{prefix}_{ty}", cx_node_absent(f"result = nk_out_{ty}(env, &out);"))
 		},
 		CxOut::Choice(which) => (
@@ -674,11 +674,11 @@ fn cx_node_back(
 			f"result = nk_from_i32(env, (int32_t)out);",
 		),
 		CxOut::Record(which) => {
-			let ty = ctx.records[which].name.clone()
+			let ty = ctx.records[which].name
 			(f"{prefix}_{ty}", f"result = nk_out_{ty}(env, &out);")
 		},
 		CxOut::Handle(which) => {
-			let ty = ctx.handles[which].name.clone()
+			let ty = ctx.handles[which].name
 			let mut back = f"result = nk_made_{ty}(env, out);"
 			if constructor && owner == ty {
 				back = f"result = nk_adopt_{ty}(env, self, out);"
@@ -686,7 +686,7 @@ fn cx_node_back(
 			(f"{prefix}_{ty} *", back)
 		},
 		CxOut::AbsentHandle(which) => {
-			let ty = ctx.handles[which].name.clone()
+			let ty = ctx.handles[which].name
 			(
 				f"{prefix}_{ty} *",
 				f"if (out) {{\n        result = nk_made_{ty}(env, out);\n    }} else {{\n        napi_get_null(env, &result);\n    }}",
@@ -696,7 +696,7 @@ fn cx_node_back(
 	}
 }
 
-fn cx_node_absent(back: ref String) -> String {
+fn cx_node_absent(back: String) -> String {
 	return f"if (present) {{\n        {back}\n    }} else {{\n        napi_get_null(env, &result);\n    }}"
 }
 
@@ -705,8 +705,8 @@ fn cx_node_absent(back: ref String) -> String {
 fn cx_node_pair(
 	part: ref CxPart,
 	ctx: ref CxCtx,
-	what: ref String,
-	place: ref String,
+	what: String,
+	place: String,
 ) -> (String, String) {
 	return match part {
 		CxPart::Value(shape) => (
@@ -726,10 +726,10 @@ fn cx_node_pair(
 }
 
 fn cx_node_field_code(
-	field: ref String,
+	field: String,
 	part: ref CxPart,
-	owner: ref String,
-	at: ref String,
+	owner: String,
+	at: String,
 	ctx: ref CxCtx,
 	mut reads: String,
 	mut writes: String,
@@ -793,6 +793,6 @@ fn cx_node_record_text(record: ref CxRecord, ctx: ref CxCtx) -> String {
 }
 
 /// `binding.gyp`, which builds the module against the library beside it.
-pub fn cx_node_gyp(package: ref String) -> String {
+pub fn cx_node_gyp(package: String) -> String {
 	return f"# GENERATED by `nikaia bind node`. Do not edit.\n{{\n  \"targets\": [\n    {{\n      \"target_name\": \"{package}\",\n      \"sources\": [\"{package}.c\"],\n      \"include_dirs\": [\"..\"],\n      \"libraries\": [\"-L<(module_root_dir)/..\", \"-l{package}\", \"-Wl,-rpath,<(module_root_dir)/..\"]\n    }}\n  ]\n}}\n"
 }

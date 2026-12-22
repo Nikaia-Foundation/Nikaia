@@ -105,7 +105,7 @@ binary-trees, depth 14, all the same output:
 | Rust, `Box` per node, mimalloc | 432,135,390 |
 | Nikaia today: each box in the task's block (ADR-327 D12, D16, D17) | 446,768,894 |
 | Rust, a bump arena per tree, reset after it (scratch control) | 208,483,915 |
-| Rust entry `rust-5.rs`, bumpalo per tree (`benches/perf.baseline`) | 275,393,182 |
+| Rust entry `rust-5.rs`, bumpalo per tree (`benches/perf.baseline`, 2026-12-21 at f17fee56; the 275,393,182 first quoted here counted every run twice, #2904) | 141,858,267 |
 
 The Nikaia row did not record its build setting. The run of "The program
 allocator takes small blocks from size classes of its own" (#3298) counts

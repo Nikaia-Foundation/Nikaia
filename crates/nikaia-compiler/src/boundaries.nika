@@ -43,8 +43,8 @@ pub struct Reported {
 /// anywhere.
 pub fn restated(
 	reported: ref Reported,
-	on_the_line: ref String?,
-	source: ref String,
+	on_the_line: String?,
+	source: String,
 	boundaries: ref Vec[Boundary],
 ) -> Reported? {
 	if reported.level != "error" {
@@ -64,7 +64,7 @@ pub fn restated(
 	if at < 0 {
 		return null
 	}
-	let boundary = boundaries[at].clone()
+	let boundary = boundaries[at]
 	let word = boundary.word.clone()
 	let below = if !label.is_empty() { f"{reported.message} - {label}" } else {
 		reported.message.clone()
@@ -96,7 +96,7 @@ pub fn restated(
 }
 
 // The text, or nothing.
-fn written_or_nothing(text: ref String?) -> String {
+fn written_or_nothing(text: String?) -> String {
 	let written = text ?? return ""
 	return written.clone()
 }
@@ -105,8 +105,8 @@ fn written_or_nothing(text: ref String?) -> String {
 // calls, else one whose sources moved that the file calls, else the only one
 // the file calls at all.
 fn the_boundary(
-	on_the_line: ref String?,
-	source: ref String,
+	on_the_line: String?,
+	source: String,
 	boundaries: ref Vec[Boundary],
 ) -> i64 {
 	let line = written_or_nothing(on_the_line)

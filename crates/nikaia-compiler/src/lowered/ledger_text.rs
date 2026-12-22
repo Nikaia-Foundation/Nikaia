@@ -142,6 +142,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[type.\"{}\"]\n", name)); };
         out.push_str(&type_text(contract));
     }
+    for (name, ty) in ledger.constants.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[const.\"{}\"]\ntype = \"{}\"\n", name, ledger_escaped(&ty.text()))); }; }
     out
 }
 

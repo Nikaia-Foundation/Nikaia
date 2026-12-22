@@ -133,13 +133,9 @@ pub struct EmitSeedsDeclared {
     pub words: Vec<String>,
 }
 
-pub trait EmitSeedsHost {
-    fn analysed(&self, tables: &EmitSeedsTables) -> Vec<(String, bool, i64, i64)>;
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn emit_seeds_read<H: EmitSeedsHost>(host: &H, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], described: &[String]) -> EmitSeedsTables {
+pub fn emit_seeds_read(analysed: &mut impl FnMut(&EmitSeedsTables) -> Vec<(String, bool, i64, i64)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], described: &[String]) -> EmitSeedsTables {
     let mut tables = emit_seeds_tables();
     tables.barriers.extend(described.iter().cloned());
     tables.reached = emit_seeds_reached(units);
@@ -149,7 +145,7 @@ pub fn emit_seeds_read<H: EmitSeedsHost>(host: &H, units: &[ParsedView<'_, '_, '
     let impls = emit_seeds_impls_of(units);
     for _ in 0..4 {
         let mut bad = tables.self_handers(&impls);
-        for (key, conflict, _, _) in host.analysed(&tables) {
+        for (key, conflict, _, _) in analysed(&tables) {
             if !conflict { continue; }
             let at = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
             let target = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());

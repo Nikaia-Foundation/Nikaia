@@ -9,25 +9,29 @@
 //! message names the command that turns the second into the first.
 
 use crate::common;
-use nikaia::contracts::LedgerOps;
+use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::parser::parse_to_ast;
 
 fn named(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|n| n.to_text()).collect()
 }
 
-fn refusals(source: &str, declared: &[&str], described: &[&str]) -> Vec<nikaia::check::Finding> {
+fn refusals(
+    source: &str,
+    declared: &[&str],
+    described: &[&str],
+) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     // **Nothing has moved**, which is what these tests are not about: the hash
     // rule is `described_entries.rs`'s, and a set handed in empty here keeps
     // each file measuring one thing ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md)
     // D1 and D5 are two rules).
-    nikaia::foreign::check(
+    nikaia::testing::foreign::check(
         &parsed,
         &named(declared),
         &named(described),
@@ -116,7 +120,7 @@ fn a_type_from_the_crate_is_a_reach_across() {
 /// so every reader sees the name a call writes.
 #[test]
 fn the_manifest_key_and_the_written_name_are_the_same_crate() {
-    let manifest = nikaia::manifest::Manifest::parse(
+    let manifest = nikaia::testing::manifest::Manifest::parse(
         "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n\
          [dependencies]\n\
          hyper-shim = { type = \"rust\", path = \"../shim\" }\n\
@@ -138,11 +142,11 @@ fn the_experiments_description_parses_as_a_ledger() {
             .join("contracts/hyper_shim.contracts");
         let text =
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-        nikaia::contracts::Ledger::parse(&text)
+        nikaia::testing::contracts::Ledger::parse(&text)
             .unwrap_or_else(|e| panic!("{}: {e:#}", path.display()));
         // Read as a build reads it: the description and the record of what it
         // was written from beside it (ADR-251 D1).
-        let ledger = nikaia::contracts::Ledger::read_beside(&path)
+        let ledger = nikaia::testing::contracts::Ledger::read_beside(&path)
             .unwrap_or_else(|| panic!("{} reads", path.display()));
         assert!(
             ledger.functions.contains_key("hyper_shim::serve_once"),

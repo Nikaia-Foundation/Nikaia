@@ -1,6 +1,11 @@
+use std::fs
+use std::process
+use std::text
+
 /// **`nikaia cache prune`**: the pass a build runs after it adds an entry,
 /// by hand, with what it removed said. The pass itself is the build's
-/// (`orchestrator::cache::prune`), so this only reports it.
+/// (`orchestrator::cache::prune`), so this only reports it, and writes the
+/// size it found into the cache's size record.
 pub fn cache_prune() throws {
 	let (limit, warning) = orchestrator::cache::limit()
 	if warning != null {
@@ -8,6 +13,7 @@ pub fn cache_prune() throws {
 	}
 	let dir = orchestrator::cache::Layout::user_cache_dir()
 	let pruned = orchestrator::cache::prune(dir, limit)
+	cache_record_put(dir, pruned.size, 0) catch {}
 	for (entry, size) in pruned.removed {
 		println(f"removed {entry.display()} ({orchestrator::cache::show_size(size)})")
 	}
@@ -16,4 +22,83 @@ pub fn cache_prune() throws {
 		bound = f"limit {orchestrator::cache::show_size(limit)}"
 	}
 	println(f"{dir.display()}: {orchestrator::cache::show_size(pruned.size)} in entries, {bound}, {pruned.removed.len()} removed")
+}
+
+/// **The user cache's size record** (#4298): one line in the cache's root,
+/// `<bytes> <settles>`, what the entries came to at the last walk plus what
+/// each settle since added, and how many settles that was. A file, so the
+/// walk, which reads only directories, never takes it for an entry.
+comptime CACHE_RECORD: ref String = ".nikaia-size"
+
+/// **How many settles in a row may skip the walk** (#4298). The record counts
+/// only the entries a process started; an entry that grows after its first use
+/// (a Cargo target directory built again) and an update lost to a settle at
+/// the same moment are found by the walk, at the latest this many settles on.
+comptime CACHE_WALK_EVERY: i64 = 32
+
+/// **Hold the user cache to its limit once this process added an entry**:
+/// what a build calls when Cargo is done, and the compiler once more before
+/// it exits. Nothing happens when this process started no entry, so a build
+/// that only reused the cache neither walks it nor writes the record.
+///
+/// The walk over every entry (`orchestrator::cache::prune`) costs with the
+/// size of the whole cache, not of the program (#4298), so it runs only where
+/// the cache may be over its limit: where the record is missing or unreadable,
+/// where it and the entries added now pass the limit, or every
+/// `CACHE_WALK_EVERY`th settle. Otherwise the record grows by what this
+/// process added. A failure here is never a failed build (ADR-021 D12).
+pub fn cache_settle() sync {
+	let added = orchestrator::cache::take_added()
+	if added.is_empty() {
+		return
+	}
+	let (limit, warning) = orchestrator::cache::limit()
+	if warning != null {
+		eprintln(warning ?? "") catch {}
+	}
+	if limit == 0 {
+		return
+	}
+	let dir = orchestrator::cache::Layout::user_cache_dir()
+	let mut grown: u64 = 0
+	for entry in added {
+		grown += orchestrator::cache::size_of(entry)
+	}
+	let record = cache_record_get(dir) catch { null }
+	if record != null {
+		let (known, settles) = record ?? (0, 0)
+		if settles + 1 < CACHE_WALK_EVERY && known + grown <= limit {
+			cache_record_put(dir, known + grown, settles + 1) catch {}
+			return
+		}
+	}
+	let pruned = orchestrator::cache::prune(dir, limit)
+	cache_record_put(dir, pruned.size, 0) catch {}
+}
+
+/// The size record of the cache in `dir`: its bytes and settles, `null`
+/// where it is missing or is no record.
+fn cache_record_get(dir: ref fs::Path) -> (u64, i64)? sync throws {
+	let mut file = fs::open(dir.join(CACHE_RECORD), fs::Root::Anywhere)
+	let mut buf: Vec[u8] = []
+	buf.resize(64, 0)
+	let n = file.read(buf)
+	file.close()
+	buf.truncate(n)
+	let line = text::from_utf8(buf)
+	let at = line.find(" ") ?? return null
+	let size = orchestrator::cache::parse_size(line.before(at.start)) ?? return null
+	let settles = text::parse_i64(line.after(at.end).trim()) ?? return null
+	return (size, settles)
+}
+
+/// Writes the size record of the cache in `dir` whole or not at all: a
+/// settle beside this one may read it.
+fn cache_record_put(dir: ref fs::Path, size: u64, settles: i64) sync throws {
+	let record = dir.join(CACHE_RECORD)
+	let part: fs::Path = f"{record.display()}.{process::id()}"
+	let mut file = fs::open(part, fs::Root::Anywhere; write: true, create: true, truncate: true)
+	file.line(f"{size} {settles}")
+	file.close()
+	fs::rename(part, record, fs::Root::Anywhere)
 }

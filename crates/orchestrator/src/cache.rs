@@ -889,8 +889,9 @@ pub fn show_size(bytes: u64) -> String {
 /// is in use.
 static HELD: std::sync::Mutex<Vec<std::fs::File>> = std::sync::Mutex::new(Vec::new());
 
-/// Whether this process started an entry, and so whether [`settle`] has work.
-static ADDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The entries this process started, which the next settle (`cache_settle`
+/// in `crates/nikaia/src/cache.nika`) counts and drains.
+static ADDED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 /// **Mark an entry used**: what every user of a user-cache entry calls before it
 /// reads or writes the entry.
@@ -898,10 +899,12 @@ static ADDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 /// The stamp's time is the entry's last use - written by this compiler, not the
 /// file system's access time, which most mounts do not keep. The entry's lock is
 /// taken shared and held until the process ends, so no [`prune`] removes it under
-/// this build. An entry that did not exist yet makes the next [`settle`] prune.
+/// this build. An entry that did not exist yet is kept for [`take_added`].
 pub fn use_entry(entry: &Path) {
-    if !entry.join(USED).exists() {
-        ADDED.store(true, std::sync::atomic::Ordering::Relaxed);
+    if !entry.join(USED).exists()
+        && let Ok(mut added) = ADDED.lock()
+    {
+        added.push(entry.to_path_buf());
     }
     touch(entry);
     hold(entry);
@@ -959,19 +962,14 @@ fn open_lock(entry: &Path) -> std::io::Result<std::fs::File> {
         .open(entry.join(LOCK))
 }
 
-/// **Prune once a build has added an entry**: what a build calls when Cargo is
-/// done, and the compiler once more before it exits. Nothing happens when this
-/// process started no entry, so a build that only reused the cache does not
-/// walk it.
-pub fn settle() {
-    if !ADDED.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        return;
-    }
-    let (limit, warning) = limit();
-    if let Some(warning) = warning {
-        eprintln!("{warning}");
-    }
-    prune(&Layout::user_cache_dir(), limit);
+/// **The entries this process started since the last call**, each once: what
+/// a settle counts against the cache's size record before it decides whether
+/// to walk the cache (#4298).
+pub fn take_added() -> Vec<PathBuf> {
+    ADDED
+        .lock()
+        .map(|mut added| std::mem::take(&mut *added))
+        .unwrap_or_default()
 }
 
 /// What one [`prune`] pass did.
@@ -1059,7 +1057,7 @@ fn entries(root: &Path) -> Vec<Entry> {
 
 /// What the files under a directory come to. Links are not followed, and a
 /// file Cargo hard-linked into a second place (`deps/x` and `x`) is counted once.
-fn size_of(dir: &Path) -> u64 {
+pub fn size_of(dir: &Path) -> u64 {
     let mut seen = BTreeSet::new();
     let mut total = 0;
     let mut stack = vec![dir.to_path_buf()];

@@ -3,23 +3,23 @@
 //! with it reached `rustc` - a pattern inside a pattern, and a lambda whose
 //! type the place it stands in declares.
 
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-fn errors(source: &str) -> Vec<nikaia::check::Finding> {
+fn errors(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = Ledger::infer(&parsed);
     let library = Ledger::parse(STD).expect("std's ledger");
-    nikaia::check::check(&parsed, &own, &library)
+    nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
-        .filter(|f| f.severity == nikaia::check::Severity::Error)
+        .filter(|f| f.severity == nikaia::testing::check::Severity::Error)
         .collect()
 }
 
-fn refused_as(found: &[nikaia::check::Finding], ty: &str) -> usize {
+fn refused_as(found: &[nikaia::testing::check::Finding], ty: &str) -> usize {
     let message = format!("This value is {ty}, but the `let` declares `String`.");
     found
         .iter()
@@ -96,7 +96,7 @@ fn a_field_through_shared_is_typed() {
     assert_eq!(refused_as_i64(&found), 1, "{found:#?}");
 }
 
-fn refused_as_i64(found: &[nikaia::check::Finding]) -> usize {
+fn refused_as_i64(found: &[nikaia::testing::check::Finding]) -> usize {
     found
         .iter()
         .filter(|f| {

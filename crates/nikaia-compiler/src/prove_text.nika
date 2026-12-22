@@ -43,9 +43,9 @@ fn rust_of(
 }
 
 fn rust_joined(
-	op: ref String,
+	op: String,
 	parts: ref Vec[i64],
-	empty: ref String,
+	empty: String,
 	term_of: fn(i64) -> logic::SolverTerm sync,
 	escape: fn(ref String) -> String sync,
 ) -> String {
@@ -60,7 +60,7 @@ fn rust_joined(
 }
 
 /// A name of the proof as the language below reads it, in `i128`.
-fn rust_of_name(name: ref String, escape: fn(ref String) -> String sync) -> String {
+fn rust_of_name(name: String, escape: fn(ref String) -> String sync) -> String {
 	if name.ends_with(".len()") {
 		let c: Vec[scalar] = name.scalars.collect()
 		let mut base: String = ""
@@ -94,7 +94,7 @@ pub fn shown(values: ref collections::BTreeMap[String, i64]) -> String {
 }
 
 /// `"A method can't …"` as the rest of a sentence.
-fn lowered_first(text: ref String) -> String {
+fn lowered_first(text: String) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
 	if c.is_empty() {
 		return ""
@@ -109,7 +109,7 @@ fn lowered_first(text: ref String) -> String {
 }
 
 /// A type whose `len()` the prover reads: a list, text, an array.
-fn has_a_length(ty: ref String) -> bool {
+fn has_a_length(ty: String) -> bool {
 	return match ty {
 		"Vec" => true, "String" => true, "str" => true, "Array" => true, "Bytes" => true,
 		else => false,

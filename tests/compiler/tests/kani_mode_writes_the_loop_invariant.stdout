@@ -1,15 +1,15 @@
 #[cfg_attr(kani, kani::loop_invariant(((n as i128) >= (on_entry(n) as i128)) && ((kani::index as i128) >= 0i128) && (((n as i128) - (on_entry(n) as i128)) >= (0i128 * (kani::index as i128))) && (((n as i128) - (on_entry(n) as i128)) <= (1i128 * (kani::index as i128)))))]
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_positives() {
 #[cfg_attr(kani, kani::loop_invariant(((n as i128) >= (on_entry(n) as i128)) && ((kani::index as i128) >= 0i128) && (((n as i128) - (on_entry(n) as i128)) >= (0i128 * (kani::index as i128))) && (((n as i128) - (on_entry(n) as i128)) <= (1i128 * (kani::index as i128)))))]
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_walked() {
 #[cfg_attr(kani, kani::loop_invariant(((i as i128) >= (on_entry(i) as i128)) && ((n as i128) >= (on_entry(n) as i128)) && ((i as i128) <= (xs.len() as i128)) && (((i as i128) - (on_entry(i) as i128)) >= 0i128) && (((i as i128) - (on_entry(i) as i128)) >= (1i128 * ((i as i128) - (on_entry(i) as i128)))) && (((i as i128) - (on_entry(i) as i128)) <= (1i128 * ((i as i128) - (on_entry(i) as i128)))) && (((n as i128) - (on_entry(n) as i128)) >= (0i128 * ((i as i128) - (on_entry(i) as i128)))) && (((n as i128) - (on_entry(n) as i128)) <= (1i128 * ((i as i128) - (on_entry(i) as i128))))))]
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_counted() {
 #[cfg_attr(kani, kani::loop_invariant(((n as i128) >= (on_entry(n) as i128)) && ((kani::index as i128) >= 0i128) && (((n as i128) - (on_entry(n) as i128)) >= (0i128 * (kani::index as i128))) && (((n as i128) - (on_entry(n) as i128)) <= (1i128 * (kani::index as i128)))))]
 // unwound: mapped: loop at p.nika:39: a walk Kani's loop contracts do not take
-#[kani::unwind(9)]
+#[kani::unwind(17)]
 fn __nikaia_kani_mapped() {
 weakened:
 #[cfg_attr(kani, kani::loop_invariant(((n as i128) >= (on_entry(n) as i128)) && ((kani::index as i128) >= 0i128) && (((n as i128) - (on_entry(n) as i128)) >= (0i128 * (kani::index as i128)))))]

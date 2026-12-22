@@ -126,18 +126,18 @@ fn loop_paths_most() -> i64 {
 }
 
 /// The name of a state name's value when the loop is reached.
-fn loop_before_name(name: ref String, start: i64) -> String {
+fn loop_before_name(name: String, start: i64) -> String {
 	return f"{name}@{start}"
 }
 
 /// The name of a state name's value at the head of the turn the loop is left in.
-fn loop_head_name(name: ref String, start: i64) -> String {
+fn loop_head_name(name: String, start: i64) -> String {
 	return f"{name}#{start}"
 }
 
 /// The name of a `for` binding's value when the loop is left: out of scope
 /// past it, so not the name of anything the program reads there.
-fn loop_after_name(name: ref String, start: i64) -> String {
+fn loop_after_name(name: String, start: i64) -> String {
 	return f"{name}${start}"
 }
 
@@ -281,7 +281,7 @@ fn loop_record_range(
 	facts: ref Vec[i64],
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
-	counter: ref String,
+	counter: String,
 	low: i64,
 	high: i64,
 	inclusive: bool,
@@ -374,7 +374,7 @@ fn loop_record_of(
 	pinned: fn(ref String) -> i64? sync,
 	condition: i64?,
 	way_out: i64?,
-	counter: ref String,
+	counter: String,
 	low: i64,
 	body: ref Block,
 	words: ref winnow_grammar::InternerContext,
@@ -643,7 +643,7 @@ fn loop_record_of(
 /// the paths go both ways. Only a guess's direction - the walk checks the
 /// guess with what it knows of each amount, so `i += x - 1` offers `i >=
 /// i@` and drops it where `x` may be `0`.
-fn loop_one_way(mut arena: logic::TermArena, name: ref String, turns: ref Vec[LoopTurn]) -> bool? {
+fn loop_one_way(mut arena: logic::TermArena, name: String, turns: ref Vec[LoopTurn]) -> bool? {
 	let here = arena.var(name)
 	let mut up = false
 	let mut down = false
@@ -686,7 +686,7 @@ fn loop_one_way(mut arena: logic::TermArena, name: ref String, turns: ref Vec[Lo
 
 /// Whether what a turn adds to `name` reads the result of a `min` or `max`
 /// (`loop_value`, #3085), or of a mask or a shift (#3105).
-fn loop_steps_by_a_pick(mut arena: logic::TermArena, name: ref String, value: i64) -> bool {
+fn loop_steps_by_a_pick(mut arena: logic::TermArena, name: String, value: i64) -> bool {
 	let here = arena.var(name)
 	let difference = arena.sub(value, here)
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
@@ -716,7 +716,7 @@ fn loop_steps_to_a_made_up(
 /// What a turn adds to `name` where `value` is it plus a constant: the same
 /// difference under two choices of every name it reads. A guess only - what
 /// it proposes is proved or dropped (D4).
-fn loop_constant_step(mut arena: logic::TermArena, name: ref String, value: i64) -> i64? {
+fn loop_constant_step(mut arena: logic::TermArena, name: String, value: i64) -> i64? {
 	let here = arena.var(name)
 	let difference = arena.sub(value, here)
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
@@ -897,7 +897,7 @@ fn loop_bits(
 fn loop_cap_top(
 	mut arena: logic::TermArena,
 	value: ref Expr,
-	name: ref String,
+	name: String,
 	path: ref LoopPath,
 	ints: ref collections::BTreeSet[String],
 	pinned: fn(ref String) -> i64? sync,
@@ -933,7 +933,7 @@ fn loop_cap_top(
 /// whether it is strict, or nothing.
 fn loop_capped(
 	arena: ref logic::TermArena,
-	name: ref String,
+	name: String,
 	ends: ref Vec[LoopEnd],
 ) -> (i64, bool)? {
 	let mut top = -1
@@ -1037,7 +1037,7 @@ fn loop_no_array(added: ref Expr) -> i64? sync {
 }
 
 /// `name` gets a value nothing follows on `path`.
-fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: ref String) {
+fn loop_forget(mut arena: logic::TermArena, mut path: LoopPath, name: String) {
 	let fresh = arena.var(f"{name}~{arena.nodes.len()}")
 	path.values.insert(name.clone(), fresh)
 	path.caps.remove(name)
@@ -1653,7 +1653,7 @@ fn loop_inner_facts(
 /// **What `value` adds to the variable `name`**, read off its shape:
 /// `name`, or a sum or difference of such a term and a constant. Not the
 /// guess [`loop_constant_step`] makes: what this gives is used unproved.
-fn loop_exact_step(arena: ref logic::TermArena, name: ref String, value: i64) -> i64? {
+fn loop_exact_step(arena: ref logic::TermArena, name: String, value: i64) -> i64? {
 	return match arena.at(value) {
 		logic::SolverTerm::Var(v) => if v == name { 0 } else { null },
 		logic::SolverTerm::Add(a, b) => {
@@ -1680,7 +1680,7 @@ fn loop_exact_step(arena: ref logic::TermArena, name: ref String, value: i64) ->
 /// no new binding, the inner loop's state follows it.
 fn loop_binds_again(
 	block: ref Block,
-	name: ref String,
+	name: String,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let mut one: collections::BTreeSet[String] = collections::BTreeSet()
@@ -2438,7 +2438,7 @@ fn loop_alike(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, 
 fn loop_start_of(
 	mut arena: logic::TermArena,
 	record: ref LoopRecord,
-	name: ref String,
+	name: String,
 ) -> i64 sync {
 	let ghost = loop_before_name(name, record.start)
 	return loop_start_term(arena, record.problem.fixed, ghost) ?? arena.var(ghost)
@@ -2631,7 +2631,7 @@ fn loop_atoms(mut arena: logic::TermArena, c: i64, negated: bool, mut out: Vec[i
 fn loop_whole_let(
 	ty: ref Type?,
 	value: ref Expr,
-	inferred: ref String?,
+	inferred: String?,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool sync {
 	let declared = ty ?? return loop_whole_value(value, words)
@@ -2645,7 +2645,7 @@ fn loop_whole_let(
 fn loop_unsigned_let(
 	ty: ref Type?,
 	value: ref Expr,
-	inferred: ref String?,
+	inferred: String?,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool sync {
 	let declared = ty ?? return match value {
@@ -2672,7 +2672,7 @@ fn loop_whole_value(value: ref Expr, words: ref winnow_grammar::InternerContext)
 fn loop_scaled_offset(
 	mut arena: logic::TermArena,
 	record: ref LoopRecord,
-	name: ref String,
+	name: String,
 	k: i64,
 ) -> i64 {
 	let ghost = loop_before_name(name, record.start)
@@ -2699,7 +2699,7 @@ fn loop_scaled_offset(
 fn loop_bound_of(
 	arena: ref logic::TermArena,
 	c: i64,
-	name: ref String,
+	name: String,
 	state: ref Vec[String],
 ) -> LoopBound? {
 	let (op, left, right) = match arena.at(c) {
@@ -2739,7 +2739,7 @@ fn loop_bound_of(
 fn loop_offset_bound(
 	mut arena: logic::TermArena,
 	c: i64,
-	name: ref String,
+	name: String,
 	state: ref Vec[String],
 ) -> LoopBound? {
 	let plain = loop_bound_of(arena, c, name, state)
@@ -2780,7 +2780,7 @@ fn loop_offset_bound(
 
 /// `term` as `name + offset` (`true`) or `name - offset` (`false`): the
 /// offset's place, where it is one.
-fn loop_offset_of(arena: ref logic::TermArena, term: i64, name: ref String) -> (i64, bool)? {
+fn loop_offset_of(arena: ref logic::TermArena, term: i64, name: String) -> (i64, bool)? {
 	return match arena.at(term) {
 		logic::SolverTerm::Add(a, b) => {
 			if arena.is_the_variable(a, name) && !arena.mentions(b, name) {
@@ -2880,7 +2880,7 @@ struct LoopBound {
 }
 
 /// The condition as `name op constant`, where it is one.
-fn loop_constant_limit(arena: ref logic::TermArena, c: i64, name: ref String) -> LoopBound? {
+fn loop_constant_limit(arena: ref logic::TermArena, c: i64, name: String) -> LoopBound? {
 	if c < 0 {
 		return null
 	}
@@ -2892,7 +2892,7 @@ fn loop_constant_limit(arena: ref logic::TermArena, c: i64, name: ref String) ->
 
 /// **What a state name was when the loop was reached**, as a term over the
 /// names the loop does not change: the other side of a fact `name == t`.
-fn loop_start_term(arena: ref logic::TermArena, facts: ref Vec[i64], name: ref String) -> i64? {
+fn loop_start_term(arena: ref logic::TermArena, facts: ref Vec[i64], name: String) -> i64? {
 	for fact in facts {
 		match arena.at(fact) {
 			logic::SolverTerm::Eq(a, b) => {
@@ -2910,7 +2910,7 @@ fn loop_start_term(arena: ref logic::TermArena, facts: ref Vec[i64], name: ref S
 }
 
 /// The value a fact `name == constant` among `facts` pins `name` to.
-fn loop_known_value(arena: ref logic::TermArena, facts: ref Vec[i64], name: ref String) -> i64? {
+fn loop_known_value(arena: ref logic::TermArena, facts: ref Vec[i64], name: String) -> i64? {
 	for fact in facts {
 		match arena.at(fact) {
 			logic::SolverTerm::Eq(a, b) => {
@@ -3071,7 +3071,7 @@ fn loop_facts(
 
 /// The name of a state name's value at the head of the turn a point in the
 /// loop's body stands in: tied to the name itself there (ADR-prover-loops-v1 D2, D3).
-fn loop_turn_name(name: ref String, start: i64) -> String {
+fn loop_turn_name(name: String, start: i64) -> String {
 	return f"{name}^{start}"
 }
 
@@ -3123,7 +3123,7 @@ fn loop_said(
 	mut arena: logic::TermArena,
 	record: ref LoopRecord,
 	found: ref LoopFound,
-	place: ref String,
+	place: String,
 ) -> String {
 	let mut known: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for name in record.problem.state {
@@ -3176,7 +3176,7 @@ fn loop_open_text(records: ref Vec[LoopRecord]) -> String {
 /// **What a turn's path does to a flag** (ADR-prover-loops-v1 D15): 1 where it raises
 /// it - sets it to a constant, or adds a positive constant to it - 0 where
 /// it leaves it, -1 where it may lower it.
-fn loop_raise(arena: ref logic::TermArena, value: i64, flag: ref String) -> i64 {
+fn loop_raise(arena: ref logic::TermArena, value: i64, flag: String) -> i64 {
 	let read = linear_form(value, fn(at) { arena.at(at) })
 	if read == null {
 		return -1
@@ -3193,7 +3193,7 @@ fn loop_raise(arena: ref logic::TermArena, value: i64, flag: ref String) -> i64 
 
 /// **Whether a state name is a flag** (ADR-prover-loops-v1 D15): some path of a turn
 /// raises it and none lowers it.
-fn loop_is_flag(arena: ref logic::TermArena, record: ref LoopRecord, flag: ref String) -> bool {
+fn loop_is_flag(arena: ref logic::TermArena, record: ref LoopRecord, flag: String) -> bool {
 	let mut rises = false
 	for turn in record.turns {
 		let value = turn.values[flag] ?? continue
@@ -3330,7 +3330,7 @@ fn loop_term_word(arena: ref logic::TermArena, id: i64) -> String {
 	}
 }
 
-fn loop_pair_word(arena: ref logic::TermArena, op: ref String, a: i64, b: i64) -> String {
+fn loop_pair_word(arena: ref logic::TermArena, op: String, a: i64, b: i64) -> String {
 	return f"{op}({loop_term_word(arena, a)},{loop_term_word(arena, b)})"
 }
 
@@ -3343,7 +3343,7 @@ fn loop_list_word(arena: ref logic::TermArena, parts: ref Vec[i64]) -> String {
 }
 
 /// A name with the characters the term's text uses escaped as `%XX`.
-fn loop_name_word(name: ref String) -> String {
+fn loop_name_word(name: String) -> String {
 	return name.replace("%", "%25").replace("(", "%28").replace(")", "%29").replace(
 		",",
 		"%2C",
@@ -3362,7 +3362,7 @@ fn loop_name_word(name: ref String) -> String {
 	)
 }
 
-fn loop_name_of(word: ref String) -> String? {
+fn loop_name_of(word: String) -> String? {
 	if word.is_empty() || word.contains("?") {
 		return null
 	}
@@ -3392,7 +3392,7 @@ struct LoopParsed {
 
 /// **`loop_term_word` read back**, its nodes appended to the arena; nothing
 /// for text it did not write.
-fn loop_term_of(mut arena: logic::TermArena, word: ref String) -> LoopParsed? {
+fn loop_term_of(mut arena: logic::TermArena, word: String) -> LoopParsed? {
 	let open = word.find("(")?.start ?? word.end()
 	let comma = word.find(",")?.start ?? word.end()
 	let close = word.find(")")?.start ?? word.end()
@@ -3442,7 +3442,7 @@ fn loop_term_of(mut arena: logic::TermArena, word: ref String) -> LoopParsed? {
 	return LoopParsed { term: term, rest: after }
 }
 
-fn loop_built(mut arena: logic::TermArena, op: ref String, args: Vec[i64]) -> i64? {
+fn loop_built(mut arena: logic::TermArena, op: String, args: Vec[i64]) -> i64? {
 	if op == "and" {
 		return arena.and(args)
 	}
@@ -3501,7 +3501,7 @@ fn loop_built(mut arena: logic::TermArena, op: ref String, args: Vec[i64]) -> i6
 fn loop_recorded(
 	mut arena: logic::TermArena,
 	record: ref LoopRecord,
-	recorded: ref String,
+	recorded: String,
 	proved: fn(ref logic::TermArena, ref Vec[i64], i64) -> bool sync,
 	mut asked: Vec[i64],
 ) -> LoopFound? {

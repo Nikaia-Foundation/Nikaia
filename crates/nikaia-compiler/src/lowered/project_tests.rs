@@ -275,7 +275,8 @@ pub fn project_tests_tests_of(root: &std::path::Path, input: &std::path::Path) -
 pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFile) -> ProjectMembersManifest {
     #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
     #[allow(unused_mut)] let mut paths: Vec<(String, fs::Path)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    let mut versions: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut paths = paths;
+    #[allow(unused_mut)] let mut versions: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut paths = paths;
+    let mut lowered: Vec<(String, String)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys; #[allow(unused_mut, clippy::redundant_locals)] let mut paths = paths; #[allow(unused_mut, clippy::redundant_locals)] let mut versions = versions;
     match &file.name {
         None => { },
         Some(name) => {
@@ -298,10 +299,14 @@ pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFil
             None => { },
             Some(cargo) => { versions.push((nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(cargo.to_string()))); },
         }
+        match &declared.lowered {
+            None => { },
+            Some(named) => { lowered.push((nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(named.to_string()))); },
+        }
     }
     keys.sort();
     paths.sort();
-    ProjectMembersManifest { name: Some(String::from("program_test")), keys, paths, versions, foreign: manifest_foreign_crates(file).iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>(), has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None }
+    ProjectMembersManifest { name: Some(String::from("program_test")), keys, paths, versions, foreign: manifest_foreign_crates(file).iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>(), has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None, lowered }
 }
 
 pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &ManifestFile) -> String {

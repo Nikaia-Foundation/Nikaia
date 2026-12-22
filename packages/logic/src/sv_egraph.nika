@@ -64,7 +64,7 @@ pub struct SvEgraph {
 	neq_lit: Vec[i64],
 	neq_x: Vec[i64],
 	neq_y: Vec[i64],
-	sig: collections::BTreeMap[String, i64],
+	sig: collections::BTreeMap[Vec[i64], i64],
 	/// The trail: per entry its kind (`0` merge, `1` signature set, `2`
 	/// disequality added), and its operands: for a merge the moved and the
 	/// kept representative, the edge's child and the lengths of the kept
@@ -79,7 +79,7 @@ pub struct SvEgraph {
 	tr_e: Vec[i64],
 	tr_f: Vec[i64],
 	tr_g: Vec[i64],
-	tr_key: Vec[String],
+	tr_key: Vec[Vec[i64]],
 	/// Merges waiting: the two nodes and the edge's literal.
 	pend_a: Vec[i64],
 	pend_b: Vec[i64],
@@ -195,7 +195,7 @@ impl SvEgraph {
 	}
 
 	/// Records a trail entry.
-	fn trail(ref mut self, kind: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, key: String) {
+	fn trail(ref mut self, kind: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, key: Vec[i64]) {
 		self.tr_kind.push(kind)
 		self.tr_a.push(a)
 		self.tr_b.push(b)
@@ -219,11 +219,11 @@ impl SvEgraph {
 
 	/// The signature of application `p`: its function and its arguments'
 	/// representatives.
-	fn signature(ref self, p: i64) -> String {
-		let mut key = f"{self.func[p]}"
+	fn signature(ref self, p: i64) -> Vec[i64] {
+		let mut key: Vec[i64] = [self.func[p]]
 		let at = self.arg_at[p]
 		for i in 0..<self.arg_len[p] {
-			key = key + f",{self.rep[self.args[at + i]]}"
+			key.push(self.rep[self.args[at + i]])
 		}
 		return key
 	}
@@ -266,7 +266,7 @@ impl SvEgraph {
 		self.neq_x.push(x)
 		self.neq_y.push(y)
 		if self.rep[x] == self.rep[y] {
-			self.trail(2, -1, -1, d, 0, 0, 0, 0, "")
+			self.trail(2, -1, -1, d, 0, 0, 0, 0, [])
 			self.conflict = d
 			return false
 		}
@@ -274,7 +274,7 @@ impl SvEgraph {
 		let ry = self.rep[y]
 		self.neqs[rx].push(d)
 		self.neqs[ry].push(d)
-		self.trail(2, rx, ry, d, 0, 0, 0, 0, "")
+		self.trail(2, rx, ry, d, 0, 0, 0, 0, [])
 		return true
 	}
 
@@ -354,7 +354,7 @@ impl SvEgraph {
 		self.next[ra] = self.next[rb]
 		self.next[rb] = t
 		self.size[rb] += self.size[ra]
-		self.trail(0, ra, rb, a0, uses_len, eqs_len, neqs_len, b0, "")
+		self.trail(0, ra, rb, a0, uses_len, eqs_len, neqs_len, b0, [])
 		if conflict >= 0 {
 			self.conflict = conflict
 			return false

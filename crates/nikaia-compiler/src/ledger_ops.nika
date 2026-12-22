@@ -46,10 +46,16 @@ pub fn published_entries(ledger: ref Ledger, foreign: ref collections::BTreeSet[
 			out.trait_types.insert(key.clone(), types.clone())
 		}
 	}
+	out.constants.clear()
+	for (key, ty) in ledger.constants {
+		if !of_another(key, foreign) {
+			out.constants.insert(key.clone(), ty.clone())
+		}
+	}
 	return out
 }
 
-fn of_another(key: ref String, foreign: ref collections::BTreeSet[String]) -> bool {
+fn of_another(key: String, foreign: ref collections::BTreeSet[String]) -> bool {
 	let parts: Vec[ref String] = key.splitn(2, "::").collect()
 	return parts.len() == 2 && foreign.contains(parts[0])
 }
@@ -94,7 +100,7 @@ pub fn stale_units(
 /// itself is its own and is never renamed.
 pub fn absorb_into(
 	mut ledger: Ledger,
-	module: ref String?,
+	module: String?,
 	renames: ref collections::BTreeMap[String, String],
 	other: ref Ledger,
 ) {
@@ -310,6 +316,14 @@ pub fn absorb_into(
 	for (name, bounds) in other.trait_rust_types {
 		ledger.trait_rust_types.insert(key_under(name, prefix, qualified), bounds.clone())
 	}
+	// **Each `pub comptime`, its type named as a caller writes it** (Part I
+	// 9.2, #4366): `lib::LIMIT`.
+	for (name, ty) in other.constants {
+		ledger.constants.insert(
+			key_under(name, prefix, qualified),
+			qualified_ty(ty, prefix, qualified, declared, kept),
+		)
+	}
 }
 
 /// **The crate descriptions put into the library a program is checked
@@ -381,8 +395,8 @@ fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[Stri
 /// `geo::Point`. A word the package declares as a type, outside a string and
 /// not already after a `::`, is the one that changes.
 fn qualified_default(
-	text: ref String,
-	prefix: ref String,
+	text: String,
+	prefix: String,
 	declared: ref collections::BTreeSet[String],
 ) -> String {
 	let c: Vec[scalar] = text.scalars.collect()
@@ -431,7 +445,7 @@ fn qualified_default(
 	return out
 }
 
-fn key_under(name: ref String, prefix: ref String, qualified: bool) -> String {
+fn key_under(name: String, prefix: String, qualified: bool) -> String {
 	if qualified {
 		return f"{prefix}::{name}"
 	}
@@ -440,7 +454,7 @@ fn key_under(name: ref String, prefix: ref String, qualified: bool) -> String {
 
 fn qualified_ty(
 	ty: ref Ty,
-	prefix: ref String,
+	prefix: String,
 	qualified: bool,
 	declared: ref collections::BTreeSet[String],
 	renames: ref collections::BTreeMap[String, String],

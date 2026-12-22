@@ -156,7 +156,8 @@ impl EmitState {
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let outer = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         out.push(&format!(" {{\n{}", inner));
-        out.push("Some(__nikaia_it) => ");
+        let stepped = self.facts.counted.contains(&node_key(receiver)) && world.words.resolve(method) == "position";
+        if stepped { out.push("Some(mut __nikaia_it) => "); } else { out.push("Some(__nikaia_it) => "); }
         if !flattens { out.push("Some("); }
         let copy = self.facts.owned_copies.contains(&node_key(receiver));
         let held_copy = walk.reached_copy;
@@ -520,7 +521,7 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        if self.map_key(index, true).is_none() { self.check_index(out, base, if self.slices(index) { "cut" } else { "index" }); }
+        if self.map_key(index, true).is_none() { self.check_index(out, base, &if self.slices(index) { String::from("cut") } else { String::from("index") }); }
         self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)?;
         match index {
             Expr::Range { start, end, inclusive, .. } => {
@@ -677,8 +678,13 @@ impl EmitState {
                 }
                 out.push(": ");
                 out.push(&before);
-                if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if opened != "" { out.push("("); } else if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
                 self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                if opened != "" { out.push(&format!("){}", opened)); }
                 if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);

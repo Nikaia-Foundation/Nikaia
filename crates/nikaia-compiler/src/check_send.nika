@@ -42,7 +42,7 @@ impl CheckState {
 		}
 	}
 
-	fn a_name_crosses(ref mut self, world: ref CheckWorld, name: ref String, span: ref Span) sync {
+	fn a_name_crosses(ref mut self, world: ref CheckWorld, name: String, span: ref Span) sync {
 		let ty = self.lookup(name) ?? return
 		let verdict = crossing(
 			ty,
@@ -72,13 +72,13 @@ impl CheckState {
 	pub fn crosses_into_an_unseen_call(
 		ref mut self,
 		world: ref CheckWorld,
-		callee: ref String,
+		callee: String,
 		args: ref Vec[Expr],
 		found: ref Vec[Ty],
 		config: ref Vec[ConfigArg],
 		passed: ref Vec[(String, Ty)],
 		span: ref Span,
-		why: ref String,
+		why: String,
 	) sync {
 		let mut at = 0
 		while at < args.len() && at < found.len() {
@@ -99,12 +99,12 @@ impl CheckState {
 	fn a_value_crosses(
 		ref mut self,
 		world: ref CheckWorld,
-		callee: ref String,
+		callee: String,
 		what: String,
 		path: String?,
 		ty: ref Ty,
 		span: ref Span,
-		why: ref String,
+		why: String,
 	) sync {
 		let verdict = crossing(
 			ty,
@@ -132,9 +132,9 @@ impl CheckState {
 	/// call, not about the value.
 	fn reaches_a_lock(
 		ref mut self,
-		callee: ref String,
-		what: ref String,
-		path: ref String?,
+		callee: String,
+		what: String,
+		path: String?,
 		verdict: ref Crossing,
 		span: ref Span,
 	) sync {
@@ -164,7 +164,7 @@ impl CheckState {
 
 /// The path the note and the way out print: the argument's own name with the
 /// field that decided it behind it, where both are there to be had.
-fn reached_path(path: ref String?, at: String?) -> String? {
+fn reached_path(path: String?, at: String?) -> String? {
 	let held = path ?? return null
 	let field = at ?? return held.clone()
 	return f"{held}.{field}"

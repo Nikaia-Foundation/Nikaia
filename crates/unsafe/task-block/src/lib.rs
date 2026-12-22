@@ -514,6 +514,28 @@ fn quick() -> (usize, u64) {
     QUICK.with(|quick| (quick.turn_from.get(), quick.filter.get()))
 }
 
+/// **A thread's start, set under `cfg(kani)`** (ADR-proof-kani-v1 D4
+/// amendment 2, ADR-platform-layer-v1): Kani's contract mode starts every
+/// static at an arbitrary value, these thread-locals included, and a free
+/// then reads a block in place that no thread has. Each contract harness
+/// the emitter writes calls this first: it puts the runtime's thread-locals
+/// back to the values a thread starts with (no block in place, no turn
+/// space, no spares, nothing tallied, no heap). An assignment, not an
+/// assumption.
+#[cfg(kani)]
+pub fn kani_thread_start() {
+    CURRENT.with(|current| current.set(std::ptr::null()));
+    quick_of(std::ptr::null());
+    SPARE.with(|spare| spare.0.set([std::ptr::null_mut(); SPARES]));
+    TALLY.with(|tally| {
+        tally.allocations.set(0);
+        tally.usage.set(0);
+        tally.counted.set(0);
+        tally.mark.set(0);
+    });
+    classes::thread_start();
+}
+
 /// A thread's two counts of [`TALLY`], and what of them [`Counting`] met.
 struct Tally {
     allocations: Cell<i64>,
@@ -908,9 +930,12 @@ impl Block {
                 *filter = u64::MAX;
                 return;
             }
-            for n in first..=last {
-                *filter |= filter_bit(n);
-            }
+            // `filter_bit(n)` for each `n` of `first..=last`: the run of
+            // `last - first + 1` bits from bit `first % 64`, wrapping. One
+            // rotate, not a loop whose turns hang on an address, which Kani
+            // cannot bound (#2732).
+            let run = u64::MAX >> (63 - (last - first));
+            *filter |= run.rotate_left(filter_bit(first).trailing_zeros());
         }
         let mut filter = 0;
         admit(&mut filter, self.start.get(), BLOCK);
@@ -1338,6 +1363,11 @@ impl Block {
     #[cold]
     #[inline(never)]
     fn take_space(&self) {
+        // Under `cfg(kani)` no region space (ADR-proof-kani-v1 D4 amendment
+        // 3): a turn's cuts are objects of their own, as every allocation.
+        if cfg!(kani) {
+            return;
+        }
         self.settle();
         // SAFETY: as in `next`; only read.
         let chain = unsafe { &*self.chain.get() };
@@ -2031,6 +2061,15 @@ pub struct Address;
 unsafe impl Allocator for Where {
     #[inline]
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        // **Under `cfg(kani)`, one object per allocation** (ADR-proof-kani-v1
+        // D4 amendment 3, ADR-platform-layer-v1): the platform allocator's,
+        // with the exact layout, which Kani models as an object of its own,
+        // so CBMC tracks its bytes and sees an access past its end. The
+        // block takes no segment, so its filter stays empty and every free
+        // and growth goes to the platform allocator on the path it has.
+        #[cfg(kani)]
+        return Global.allocate(layout);
+        #[cfg(not(kani))]
         match self.block() {
             Some(block) if layout.size() != 0 && layout.align() <= PAGE => {
                 let taken = if *self == Where::Turn {

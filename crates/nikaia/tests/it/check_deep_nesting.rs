@@ -1,7 +1,9 @@
 //! **A deeply nested expression checks on the default stack** (ADR-294, #125,
 //! #558, C-6): the checker's core crosses from Nikaia code into Rust and back
-//! at every `expr`, and each crossing is a frame. The binary runs on the main
-//! thread's 8 MB stack, so this test runs it there and asks for no more.
+//! at every `expr`, and each crossing is a frame. The binary starts on the
+//! main thread's 8 MB stack and asks for no more; its lowering runs on one
+//! worker thread even where it is the only one (`in_parallel_deep`),
+//! since the emitter's frames alone take 8 KB a level of a method chain.
 //!
 //! The shapes are the ones the parser takes: nested calls, nested lists, a
 //! chain of `??` and a chain of method calls. **Parentheses, `if`s and blocks

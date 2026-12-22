@@ -19,13 +19,13 @@ pub struct CheckCleanup {
 }
 
 /// What stands after the last `::` of a name.
-fn check_base(name: ref String) -> String {
+fn check_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
 	return parts[parts.len() - 1].clone()
 }
 
 /// Whether a ledger has an `impl <teardown>` for a type whose base is `base`.
-fn check_implements_in(ledger: ref Ledger, teardown: ref String, base: ref String) -> bool {
+fn check_implements_in(ledger: ref Ledger, teardown: String, base: String) -> bool {
 	let types = ledger.implementations[teardown] ?? return false
 	for one in types {
 		if check_base(one) == base {
@@ -39,8 +39,8 @@ fn check_implements_in(ledger: ref Ledger, teardown: ref String, base: ref Strin
 /// a qualified name by its whole, any other by its last segment.
 fn check_cleanup_in(
 	ledger: ref Ledger,
-	name: ref String,
-	base: ref String,
+	name: String,
+	base: String,
 	qualified: bool,
 ) -> String? {
 	let types = ledger.implementations["Cleanup"] ?? return null
@@ -60,7 +60,7 @@ fn check_cleanup_in(
 }
 
 /// Whether the cleanup of `owner`, in a ledger, can fail.
-fn check_cleanup_fails(ledger: ref Ledger, owner: ref String) -> bool {
+fn check_cleanup_fails(ledger: ref Ledger, owner: String) -> bool {
 	let key = f"{owner}::cleanup"
 	let contract = ledger.functions[key] ?? return false
 	return contract.fails_with.len() > 0
@@ -69,7 +69,7 @@ fn check_cleanup_fails(ledger: ref Ledger, owner: ref String) -> bool {
 /// Whether the cleanup of `owner`, in a ledger, **says** `sync` (#1317): a
 /// cleanup only found not to pause is still the trait's, which may (ADR-288
 /// D25, ADR-297 D3).
-fn check_cleanup_is_sync(ledger: ref Ledger, owner: ref String) -> bool {
+fn check_cleanup_is_sync(ledger: ref Ledger, owner: String) -> bool {
 	let key = f"{owner}::cleanup"
 	let contract = ledger.functions[key] ?? return false
 	return contract.sync_claim == Sync::Asserted
@@ -361,7 +361,7 @@ impl CheckState {
 	}
 
 	/// The fields of every type called `base` in either ledger.
-	fn fields_of_base(ref self, world: ref CheckWorld, base: ref String) -> Vec[Ty] sync {
+	fn fields_of_base(ref self, world: ref CheckWorld, base: String) -> Vec[Ty] sync {
 		return world.fields_by_base[base]?.clone() ?? []
 	}
 

@@ -189,7 +189,7 @@ impl CheckState {
                 position = at + 1;
             }
             if position < signature.params.len() as i64 {
-                let name = nikaia_std::block::Text::from((&signature.params[nikaia_std::index::at(position)]).0.to_string());
+                let name = &(&signature.params[nikaia_std::index::at(position)]).0;
                 changes = nikaia_std::list::contains(&signature.mutable, &name);
             }
         }

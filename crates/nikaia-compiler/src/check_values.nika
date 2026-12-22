@@ -99,7 +99,7 @@ impl CheckState {
 	/// first argument the signature writes `?`, named as it names it.
 	fn a_pattern_of_owned_text(
 		ref mut self,
-		key: ref String,
+		key: String,
 		contract: ref FnContract,
 		given: ref Vec[Expr],
 		found: ref Vec[Ty],
@@ -195,7 +195,7 @@ impl CheckState {
 	fn is_a_view_of(
 		ref self,
 		world: ref CheckWorld,
-		viewed: ref String,
+		viewed: String,
 		viewed_args: ref Vec[Ty],
 		want: ref Ty,
 	) -> bool sync {
@@ -214,8 +214,8 @@ impl CheckState {
 	/// The refusal [`Checker::a_view_of_what_does_not_copy`] answers with.
 	fn a_view_kept_whole(
 		ref mut self,
-		key: ref String,
-		name: ref String,
+		key: String,
+		name: String,
 		found: ref Ty,
 		want: ref Ty,
 		span: ref Span,
@@ -593,10 +593,10 @@ impl CheckState {
 	/// `p.name` which is behind a shared reference*, about a file nobody wrote.
 	fn a_part_of_a_loan_handed_over(
 		ref mut self,
-		path: ref String,
-		root: ref String,
+		path: String,
+		root: String,
 		ty: ref Ty,
-		to: ref String,
+		to: String,
 		span: ref Span,
 	) sync {
 		// An optional part is copied as `p.b?.clone()`: `.clone()` on a `T?`
@@ -638,7 +638,7 @@ impl CheckState {
 fn ledger_candidates(
 	ledger: ref Ledger,
 	methods: ref MethodIndex,
-	method: ref String,
+	method: String,
 ) -> Vec[String] sync {
 	let mut out: Vec[String] = []
 	for entry_name in method_keys(methods, method) {
@@ -656,7 +656,7 @@ fn a_call_dropped(
 	world: ref CheckWorld,
 	call: ref Expr,
 	receiver: ref Expr,
-	written: ref String,
+	written: String,
 ) -> CheckEdit? sync {
 	let whole = world.here.spans.get(id_of(call)) ?? return null
 	let of = world.here.spans.get(id_of(receiver)) ?? return null
@@ -707,7 +707,7 @@ fn text_length_renamed(
 	call: ref Expr,
 	receiver: ref Expr,
 	safe: bool,
-	written: ref String,
+	written: String,
 ) -> CheckEdit? sync {
 	let whole = world.here.spans.get(id_of(call)) ?? return null
 	let of = world.here.spans.get(id_of(receiver)) ?? return null

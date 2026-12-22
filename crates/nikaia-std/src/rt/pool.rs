@@ -24,11 +24,12 @@
 //!   kernel and by nothing else. That thread is the **pilot**; every other
 //!   worker waits on this pool's own bell.
 
+use crate::rt::sync::{Condvar, Mutex};
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
 use std::task::{Context, Waker};
 
 /// A task the pool owns. `Send`, which is the whole of what `yes` asks of a

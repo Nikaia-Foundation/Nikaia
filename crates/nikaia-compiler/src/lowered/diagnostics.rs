@@ -32,25 +32,25 @@ pub fn diagnostics_read_json(json: &str) -> Vec<DiagnosticsRead> {
             None => line.clone(),
             Some(ref said) => if said == "compiler-message" { nikaia_std::index::or(cargo_json_member(Some(&line), "message"), || json::Value::Null.into()) } else { continue; },
         };
-        let primary = match cargo_json_items((cargo_json_member(Some(&value), "spans")).as_ref()).iter().find(|&span| { nikaia_std::index::or(cargo_json_bool((cargo_json_member(Some(&span.clone()), "is_primary")).as_ref()), || false) }) {
+        let primary = match cargo_json_items((cargo_json_member(Some(&value), "spans")).as_ref()).iter().find(|&span| { nikaia_std::index::or(cargo_json_bool((cargo_json_member(Some(span), "is_primary")).as_ref()), || false) }) {
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         };
-        read.push(DiagnosticsRead { level: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "level")).as_ref()), || "".into()), message: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "message")).as_ref()), || "".into()), code: cargo_json_text((cargo_json_member((cargo_json_member(Some(&value), "code")).as_ref(), "code")).as_ref()), generated_line: cargo_json_number((cargo_json_member((primary).as_ref(), "line_start")).as_ref()), label: cargo_json_text((cargo_json_member((primary).as_ref(), "label")).as_ref()), byte_start: cargo_json_number((cargo_json_member((primary).as_ref(), "byte_start")).as_ref()), located: false, unit: 0, span: Span { start: 0, end: 0 }, children: cargo_json_items((cargo_json_member(Some(&value), "children")).as_ref()).iter().map(|child| { DiagnosticsChild { level: cargo_json_text((cargo_json_member(Some(&child.clone()), "level")).as_ref()), message: cargo_json_text((cargo_json_member(Some(&child.clone()), "message")).as_ref()) } }).collect::<Vec<_>>() });
+        read.push(DiagnosticsRead { level: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "level")).as_ref()), || "".into()), message: nikaia_std::index::or(cargo_json_text((cargo_json_member(Some(&value), "message")).as_ref()), || "".into()), code: cargo_json_text((cargo_json_member((cargo_json_member(Some(&value), "code")).as_ref(), "code")).as_ref()), generated_line: cargo_json_number((cargo_json_member((primary).as_ref(), "line_start")).as_ref()), label: cargo_json_text((cargo_json_member((primary).as_ref(), "label")).as_ref()), byte_start: cargo_json_number((cargo_json_member((primary).as_ref(), "byte_start")).as_ref()), located: false, unit: 0, span: Span { start: 0, end: 0 }, children: cargo_json_items((cargo_json_member(Some(&value), "children")).as_ref()).iter().map(|child| { DiagnosticsChild { level: cargo_json_text((cargo_json_member(Some(child), "level")).as_ref()), message: cargo_json_text((cargo_json_member(Some(child), "message")).as_ref()) } }).collect::<Vec<_>>() });
     }
     read
 }
 
 pub(crate) fn diagnostics_libraries_in(messages: &str) -> Vec<fs::Path> {
     cargo_json_lines(messages).iter().filter(|&value| { cargo_json_an_artifact(value) }).filter(|&value| {
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match cargo_json_items((cargo_json_member((cargo_json_member(Some(&value.clone()), "target")).as_ref(), "kind")).as_ref()).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |kind| {
-            let named = nikaia_std::index::or(cargo_json_text(Some(&kind.clone())), || "".into());
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match cargo_json_items((cargo_json_member((cargo_json_member(Some(value), "target")).as_ref(), "kind")).as_ref()).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |kind| {
+            let named = nikaia_std::index::or(cargo_json_text(Some(kind)), || "".into());
             named == "cdylib" || named == "staticlib"
         }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }).flat_map(|value| { cargo_json_filenames(value) }).collect::<Vec<_>>()
 }
 
-pub(crate) fn diagnostics_executable_in(messages: &str) -> Option<fs::Path> { cargo_json_lines(messages).iter().filter(|&value| { cargo_json_an_artifact(value) }).filter_map(|value| { cargo_json_text((cargo_json_member(Some(&value.clone()), "executable")).as_ref()) }).map(|file| { cargo_json_path(file) }).last() }
+pub(crate) fn diagnostics_executable_in(messages: &str) -> Option<fs::Path> { cargo_json_lines(messages).iter().filter(|&value| { cargo_json_an_artifact(value) }).filter_map(|value| { cargo_json_text((cargo_json_member(Some(value), "executable")).as_ref()) }).map(|file| { cargo_json_path(file) }).last() }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DiagnosticsPlaced {

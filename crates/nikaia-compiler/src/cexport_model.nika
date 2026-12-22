@@ -287,14 +287,14 @@ pub struct CxCode {
 
 impl CxCode {
 	/// The pattern of the error's type that is this code, in the wrapper.
-	pub fn pattern(ref self, error: ref String) -> String {
+	pub fn pattern(ref self, error: String) -> String {
 		let variant = self.variant ?? return "_"
 		return f"{error}::{variant} {{ .. }}"
 	}
 }
 
 /// A source name, written so the language below can read it (ADR-grammar-lowering-v1 D2).
-fn cx_escaped(name: ref String) -> String {
+fn cx_escaped(name: String) -> String {
 	let reserved: Array[ref String, 28] = [
 		"abstract",
 		"async",
@@ -334,7 +334,7 @@ fn cx_escaped(name: ref String) -> String {
 }
 
 /// The refusal for an entry point whose `what` is not exported yet.
-fn cx_not_yet(written: ref String, what: ref String) -> String {
+fn cx_not_yet(written: String, what: String) -> String {
 	return f"`{written}` is an entry point whose {what} this compiler does not export yet: what is built is numbers, `bool`, `scalar` and an `enum` without payload in and out, text and bytes in and out, a run of numbers in, and a `pub struct` as a handle, of a function in `src/main.nika` (ADR-284 D5)."
 }
 
@@ -445,7 +445,7 @@ fn cx_part(
 	plains: ref Vec[CxPlain],
 	declared: ref Vec[String],
 	ty: ref Type,
-	written: ref String,
+	written: String,
 ) -> CxPart throws {
 	let mut found: CxPart? = null
 	if words.resolve(ty.name) == "Array" && ty.generics.len() == 2 {
@@ -1062,7 +1062,7 @@ fn cx_variant_codes(
 	items: ref Vec[Spanned[Item]],
 	entries: ref Vec[CxEntry],
 	contracts: ref Ledger,
-	target: ref String,
+	target: String,
 ) -> Vec[CxRaising] {
 	let mut thrown: collections::BTreeSet[String] = collections::BTreeSet()
 	for entry in entries {
@@ -1103,15 +1103,15 @@ fn cx_variant_codes(
 	return out
 }
 
-fn cx_one_code(variant: String?, number: i64, constant: ref String, errno: String?) -> CxCode {
+fn cx_one_code(variant: String?, number: i64, constant: String, errno: String?) -> CxCode {
 	return CxCode { variant: variant, number: number, constant: constant.clone(), errno: errno }
 }
 
 fn cx_numbered(
-	target: ref String,
-	variant: ref String,
-	constant: ref String,
-	errno: ref String,
+	target: String,
+	variant: String,
+	constant: String,
+	errno: String,
 ) -> CxCode {
 	return CxCode {
 		variant: variant.clone(),
@@ -1125,7 +1125,7 @@ fn cx_numbered(
 /// number of the target the library is built for; the rest are fixed, a block of
 /// a hundred per type, appended and never moved. None for an error `std` has no
 /// block for.
-pub fn cx_std_codes(error: ref String, target: ref String) -> Vec[CxCode] {
+pub fn cx_std_codes(error: String, target: String) -> Vec[CxCode] {
 	if error == "io::IoError" {
 		return [
 			cx_numbered(target, "NotFound", "IO_NOT_FOUND", "ENOENT"),
@@ -1158,7 +1158,7 @@ pub fn cx_std_codes(error: ref String, target: ref String) -> Vec[CxCode] {
 
 /// An `errno`'s number on the target: Linux's on both Linux targets, WASI's
 /// under WebAssembly (D33).
-fn cx_errno(target: ref String, name: ref String) -> i64 {
+fn cx_errno(target: String, name: String) -> i64 {
 	let wasi = target.starts_with("wasm32")
 	if name == "ENOENT" {
 		return if wasi { 44 } else { 2 }

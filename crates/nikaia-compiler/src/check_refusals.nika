@@ -125,7 +125,7 @@ impl CheckState {
 	fn a_fatal_type_that_is_no_error(
 		ref mut self,
 		world: ref CheckWorld,
-		target: ref String,
+		target: String,
 		span: ref Span,
 	) sync {
 		let own = world.own.implementations.get("Error")
@@ -149,7 +149,7 @@ impl CheckState {
 	/// (ADR-331 D5, Part I 4.1).
 	fn fields_left_out(
 		ref mut self,
-		owner: ref String,
+		owner: String,
 		missing: ref Vec[String],
 		span: ref Span,
 	) sync {
@@ -194,8 +194,8 @@ impl CheckState {
 	fn reaches_into_a_nullable(
 		ref mut self,
 		on: ref Ty,
-		kind: ref String,
-		name: ref String,
+		kind: String,
+		name: String,
 		span: ref Span,
 	) sync {
 		let mut safe: String = f"?.{name}"
@@ -254,7 +254,7 @@ impl CheckState {
 		ref mut self,
 		value: ref Expr,
 		span: ref Span,
-		because: ref String,
+		because: String,
 	) sync {
 		let written = match value {
 			Expr::Unary { op, .. } => match op {
@@ -321,7 +321,7 @@ impl CheckState {
 	/// `NK1190` for a struct of the program's own: it declares no anonymous
 	/// constructor (`impl T { pub fn(…) … }`, ADR-140 D2), so a call has
 	/// nothing to be lowered to, and the literal is the way it is built.
-	fn a_struct_called_without_a_constructor(ref mut self, name: ref String, span: ref Span) sync {
+	fn a_struct_called_without_a_constructor(ref mut self, name: String, span: ref Span) sync {
 		let mut fields: Vec[String] = []
 		let declared = self.structs[name]?.clone() ?? []
 		for field in declared {
@@ -340,7 +340,7 @@ impl CheckState {
 	fn a_constructor_nothing_describes(
 		ref mut self,
 		world: ref CheckWorld,
-		name: ref String,
+		name: String,
 		args: ref Vec[Expr],
 		span: ref Span,
 	) sync {
@@ -437,7 +437,7 @@ impl CheckState {
 	fn a_drop_that_throws(
 		ref mut self,
 		world: ref CheckWorld,
-		target: ref String,
+		target: String,
 		methods: ref Vec[Spanned[Item]],
 	) sync {
 		if world.own.traits.contains_key("Drop") {
@@ -471,7 +471,7 @@ impl CheckState {
 	fn a_cleanup_shaped(
 		ref mut self,
 		world: ref CheckWorld,
-		target: ref String,
+		target: String,
 		methods: ref Vec[Spanned[Item]],
 		span: ref Span,
 	) sync {
@@ -532,7 +532,7 @@ impl CheckState {
 
 /// What a `drop` that would fail is told (Part I 6.4): catch it there, or
 /// make the teardown a `Cleanup`, which may fail.
-fn drop_help(target: ref String) -> String sync {
+fn drop_help(target: String) -> String sync {
 	return f"Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {target} {{ fn cleanup(mut self) throws {{ … }} }}`."
 }
 

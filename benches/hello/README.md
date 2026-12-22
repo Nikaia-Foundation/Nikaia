@@ -89,6 +89,15 @@ budget, since D14 decides it before `main` runs, not at the block's first
 allocation; 5 % of the start, a decision of its own and no step here.
 `dev` costs 0.07 M more than release.
 
+The loader looks up each symbol the binary imports, at every start, about
+400 to 1,400 instructions a symbol; its relative relocations cost about half
+an instruction each. Two imports Rust's own binaries do not have are gone
+(#4515, 2026-12-21, the release binary of row 1 counted before and after, in
+one environment): `task-block` maps its pages through `mmap64`, which `std`
+imports already, and `std` asks whether standard output is a terminal with
+`rustix`'s `ioctl` instead of libc's `isatty`. Release binary 431,857
+instructions before, 428,254 after; C's `puts` 253,787 in the same run.
+
 ## Where the warm run goes (scenario 2)
 
 No `rustc` child runs: the version comes from the answer held in a stamp

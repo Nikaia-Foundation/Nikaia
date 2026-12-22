@@ -1,0 +1,61 @@
+// Known defect: A dependency's `pub comptime` draws NK1245 instead of reading as its type (#4366)
+// Part I 9.2: a `comptime` binding marked `pub` is another package's to
+// use. Its package's ledger publishes its type (`[const."NAME"]`), so
+// `lib::RESULT` in a consumer is a `ref String` and `lib::LIMIT` an `i64`,
+// written or, for a literal, inferred.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::run(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	)
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub comptime RESULT: ref String = \"<result>\"\npub comptime LIMIT: i64 = 4 * 1024\npub comptime SMALL = 3\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet s: String = lib::RESULT.clone()\n\tprintln(s)\n\tprintln(lib::LIMIT + 3)\n\tprintln(lib::SMALL + 1)\n\tif s == lib::RESULT {\n\t\tprintln(\"same\")\n\t}\n}\n",
+	)
+	let out = process::run(
+		nikaia,
+		["run"]; dir: tmp.join("app").path().to_text(),
+		env: [("RUST_BACKTRACE", "0")],
+	)
+	println(out.stdout.trim())
+	for line in out.stderr.lines() {
+		if line.starts_with("error") {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+	let written = fs::read("lib/nikaia.contracts", tmp)
+	let contracts = written.text() catch { "" }
+	for line in contracts.lines() {
+		if line.starts_with("[const.") || line.starts_with("type = ") {
+			println(line)
+		}
+	}
+}

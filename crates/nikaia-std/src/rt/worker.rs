@@ -21,10 +21,11 @@
 //! called from a worker would be a `std` bug, and it says so rather than
 //! deadlocking.
 
+use crate::rt::sync::Mutex;
 use std::io;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
 
 /// What a worker may be asked to do.
 ///
@@ -149,6 +150,10 @@ struct Threads {
     /// drain, so a send after shutdown fails as it always did.
     outbox: Option<Arc<Mutex<Receiver<Op>>>>,
     count: usize,
+    /// **No handle under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 5):
+    /// Kani starts no OS thread, and the drop glue of a `JoinHandle` reaches
+    /// std's own `catch_unwind`, which kani-compiler 0.68 cannot compile.
+    #[cfg(not(kani))]
     running: Vec<std::thread::JoinHandle<()>>,
 }
 
@@ -163,13 +168,16 @@ impl Workers {
             threads: Mutex::new(Threads {
                 outbox: Some(Arc::new(Mutex::new(outbox))),
                 count: count.max(1),
+                #[cfg(not(kani))]
                 running: Vec::new(),
             }),
             started: AtomicBool::new(false),
         }
     }
 
-    /// Start the threads if nobody has.
+    /// Start the threads if nobody has. Not under `cfg(kani)`, where
+    /// [`install`] installs nothing (ADR-proof-kani-v1 D4 amendment 5).
+    #[cfg(not(kani))]
     fn start_threads(&self) {
         if self.started.load(Ordering::Acquire) {
             return;
@@ -228,6 +236,7 @@ impl Workers {
     /// channel, **both bells** ring, and the operation counts in `pending` from
     /// before the thread starts until after the bell, so a caller never sees an
     /// answered operation as one nobody is working on.
+    #[cfg(not(kani))]
     pub(super) fn beside<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
@@ -250,6 +259,20 @@ impl Workers {
                 None
             }
         }
+    }
+
+    /// **[`Workers::beside`] on the harness's thread under `cfg(kani)`**
+    /// (ADR-proof-kani-v1 D4 amendment 5): no OS thread starts, so the work
+    /// runs here and its reply is in the channel before the caller reads it.
+    #[cfg(kani)]
+    pub(super) fn beside<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<Receiver<T>> {
+        let (reply, answer) = channel();
+        let _ = reply.send(work());
+        super::ring_the_bell();
+        Some(answer)
     }
 
     pub(super) fn pending(&self) -> usize {
@@ -277,6 +300,7 @@ impl Workers {
 
     /// [`Workers::drain`] where something may have left this thread: wait for
     /// it within `deadline`, then stop the threads.
+    #[cfg(not(kani))]
     fn drain_threads(&self, deadline: std::time::Duration) -> usize {
         let until = std::time::Instant::now() + deadline;
         while self.pending() > 0 && std::time::Instant::now() < until {
@@ -323,10 +347,17 @@ static WAITING: std::sync::OnceLock<fn(&Workers, std::time::Duration) -> usize> 
     std::sync::OnceLock::new();
 
 /// Install the I/O threads (ADR-threads-v3 D9).
+#[cfg(not(kani))]
 pub(super) fn install() {
     let _ = THREADS.set(Workers::start_threads);
     let _ = WAITING.set(Workers::drain_threads);
 }
+
+/// **No I/O thread under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 5,
+/// the platform layer's `cfg(kani)` arm): every operation runs on the
+/// harness's thread, the path of a program that installs none (D9).
+#[cfg(kani)]
+pub(super) fn install() {}
 
 /// One worker's whole life.
 fn run(outbox: &Mutex<Receiver<Op>>, pending: &AtomicUsize) {

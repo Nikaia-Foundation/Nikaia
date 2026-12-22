@@ -10,7 +10,7 @@ use std::collections
 
 /// Whether a ledger entry takes a count in `usize` as its first argument
 /// (ADR-chain-loop-v2 D8): the entry and not the method's name.
-fn check_counts_first(key: ref String) -> bool {
+fn check_counts_first(key: String) -> bool {
 	return key == "Seq::take"
 		|| key == "Seq::skip"
 		|| key == "Seq::step_by"
@@ -33,12 +33,12 @@ fn check_counts_first(key: ref String) -> bool {
 
 /// Whether a ledger entry takes a second count in `usize` as well: `swap`'s
 /// two positions.
-fn check_counts_second(key: ref String) -> bool {
+fn check_counts_second(key: String) -> bool {
 	return key == "Vec::swap" || key == "Array::swap"
 }
 
 /// The integer and floating-point types a cast goes between.
-fn check_numeric(name: ref String) -> bool {
+fn check_numeric(name: String) -> bool {
 	return name == "i32"
 		|| name == "i64"
 		|| name == "f32"
@@ -112,7 +112,7 @@ impl CheckState {
 	/// **A count the language below takes in `usize`** (ADR-chain-loop-v2 D8), recorded
 	/// for the emitter by the entry the call resolved to - so a method of the
 	/// program's own that happens to be called `take` is not converted.
-	fn counts_in_usize(ref mut self, key: ref String, args: ref Vec[Expr]) sync {
+	fn counts_in_usize(ref mut self, key: String, args: ref Vec[Expr]) sync {
 		if check_counts_first(key) && args.len() > 0 {
 			let added = self.facts.count_args.insert(id_of(args[0]) as i64)
 		}
@@ -333,7 +333,7 @@ impl CheckState {
 				if local.lent || copies_as_a_view(local.ty) {
 					let added = self.facts.viewed_numbers.insert((
 						span.start as i64,
-						written.clone(),
+						written,
 					))
 				}
 			}
@@ -531,7 +531,7 @@ impl CheckState {
 	fn a_lookup_key_lent(
 		ref mut self,
 		world: ref CheckWorld,
-		key: ref String,
+		key: String,
 		on: ref Ty,
 		args: ref Vec[Expr],
 		found: ref Vec[Ty],
@@ -619,7 +619,7 @@ impl CheckState {
 	}
 
 	/// A read of a name, recorded once per expression and statement.
-	fn a_read(ref mut self, expr: ref Expr, path: ref String, span: ref Span) sync {
+	fn a_read(ref mut self, expr: ref Expr, path: String, span: ref Span) sync {
 		let key = (id_of(expr) as i64, span.start as i64)
 		if self.flow.read_index.contains_key(key) {
 			return
@@ -647,7 +647,7 @@ impl CheckState {
 	fn parts_taken_out_of_a_mut_parameter(
 		ref mut self,
 		world: ref CheckWorld,
-		path: ref String,
+		path: String,
 		body: ref Expr,
 		subject: ref Ty,
 		parts: ref collections::BTreeMap[String, Ty],

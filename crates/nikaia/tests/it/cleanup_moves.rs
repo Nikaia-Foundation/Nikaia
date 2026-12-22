@@ -12,11 +12,11 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 use std::process::Command;
 
-use nikaia::assets::Reads;
-use nikaia::check::{self, Finding, Kept, Newly};
-use nikaia::contracts::{Ledger, LedgerOps, STD};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::assets::Reads;
+use nikaia::testing::check::{self, Finding, Kept, Newly};
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str, moved: &[(&str, &str, bool)]) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");

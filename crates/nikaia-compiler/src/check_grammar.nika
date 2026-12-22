@@ -10,7 +10,7 @@
 use std::collections
 
 /// A named type with no arguments.
-fn pattern_named(name: ref String, view: bool) -> Ty sync {
+fn pattern_named(name: String, view: bool) -> Ty sync {
 	return Ty::Named { name: name.clone(), args: [], view: view }
 }
 
@@ -87,7 +87,7 @@ fn grammar_a_stream_entry(
 
 /// **Whether `key`, `G::rule`, names a `@stream` entry of this file or one
 /// beside it** (#2853): the entries an `io::Stream` is handed to.
-fn grammar_a_stream_entry_named(world: ref CheckWorld, key: ref String) -> bool sync {
+fn grammar_a_stream_entry_named(world: ref CheckWorld, key: String) -> bool sync {
 	let parts: Vec[String] = key.split("::").map(fn(p) { p.clone() }).collect()
 	if parts.len() != 2 {
 		return false
@@ -105,8 +105,8 @@ fn grammar_a_stream_entry_named(world: ref CheckWorld, key: ref String) -> bool 
 
 fn grammar_a_stream_entry_in(
 	view: ref ParsedView,
-	book: ref String,
-	rule: ref String,
+	book: String,
+	rule: String,
 ) -> bool sync {
 	for item in view.items {
 		match item.node {
@@ -222,7 +222,7 @@ fn grammar_built_ins() -> Vec[String] sync {
 }
 
 /// Whether `called` is a built-in of Part II 10.8.
-fn a_grammar_built_in(called: ref String) -> bool sync {
+fn a_grammar_built_in(called: String) -> bool sync {
 	return grammar_built_ins().contains(called)
 }
 
@@ -302,7 +302,7 @@ fn grammar_stream_refused(
 }
 
 fn grammar_stream_refusal(
-	entry: ref String,
+	entry: String,
 	span: ref Span,
 	why: String,
 	help: String,
@@ -669,7 +669,7 @@ fn grammar_position_in_any(
 
 /// The first `span(p)` or `here` the grammar `named` writes in this file or
 /// beside it, or an empty text.
-fn grammar_position_of(world: ref CheckWorld, named: ref String) -> String sync {
+fn grammar_position_of(world: ref CheckWorld, named: String) -> String sync {
 	let found = grammar_position_in_view(world, world.here, named)
 	if found != "" {
 		return found
@@ -686,7 +686,7 @@ fn grammar_position_of(world: ref CheckWorld, named: ref String) -> String sync 
 fn grammar_position_in_view(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	named: ref String,
+	named: String,
 ) -> String sync {
 	for item in view.items {
 		match item.node {
@@ -720,8 +720,8 @@ fn grammar_position_in_view(
 /// grammar `named` is handed the second kind.
 fn grammar_positions_over_both(
 	world: ref CheckWorld,
-	key: ref String,
-	named: ref String,
+	key: String,
+	named: String,
 	span: ref Span,
 ) -> CheckFinding? {
 	let written = grammar_position_of(world, named)
@@ -944,7 +944,7 @@ impl CheckState {
 							"Give one of them another name, or name one `null` so it is not read.",
 						))
 					} else {
-						seen.insert(wire.clone(), field.clone())
+						seen.insert(wire.clone(), field)
 					}
 				},
 				null => {
@@ -1367,7 +1367,7 @@ impl CheckState {
 		want: Ty,
 		scope: ref Vec[CheckLocal],
 		span: ref Span,
-		what: ref String,
+		what: String,
 		help: String,
 	) sync {
 		self.scope.push(scope.clone())
@@ -1431,7 +1431,7 @@ impl CheckState {
 		lent: bool,
 		scope: ref Vec[CheckLocal],
 		span: ref Span,
-		what: ref String,
+		what: String,
 	) sync {
 		self.scope.push(scope.clone())
 		let mut found = check_core_expr(self, world, host, value, span)
@@ -1541,7 +1541,7 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		host: ref H,
-		key: ref String,
+		key: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
 		let parts: Vec[String] = key.split("::").map(fn(p) { p.clone() }).collect()
@@ -1573,8 +1573,8 @@ impl CheckState {
 		world: ref CheckWorld,
 		host: ref H,
 		gram: ref GrammarDef,
-		book: ref String,
-		entry: ref String,
+		book: String,
+		entry: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
 		let mut results: collections::BTreeMap[String, Ty] = collections::BTreeMap()
@@ -1687,11 +1687,11 @@ fn grammar_ty_views(ty: ref Ty, borrowing: ref collections::BTreeSet[String]) ->
 }
 
 fn grammar_viewing_label_refusal(
-	label: ref String,
+	label: String,
 	ty: ref Ty,
-	book: ref String,
-	entry: ref String,
-	called: ref String,
+	book: String,
+	entry: String,
+	called: String,
 	span: ref Span,
 ) -> CheckFinding sync {
 	let notes: Vec[String] = [
@@ -1795,7 +1795,7 @@ fn grammar_streamed_rules(
 fn grammar_reached_from(
 	world: ref CheckWorld,
 	gram: ref GrammarDef,
-	start: ref String,
+	start: String,
 	rules: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] sync {
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1855,7 +1855,7 @@ fn grammar_rule_emits(rule: ref GrammarRule) -> bool sync {
 fn grammar_entry_emits(
 	world: ref CheckWorld,
 	gram: ref GrammarDef,
-	entry: ref String,
+	entry: String,
 	rules: ref collections::BTreeSet[String],
 ) -> bool sync {
 	let reached = grammar_reached_from(world, gram, entry, rules)
@@ -1897,7 +1897,7 @@ fn grammar_can_fail(world: ref CheckWorld, pattern: ref Pattern) -> bool sync {
 }
 
 /// The text a pattern is written as, for a message: its first characters.
-fn grammar_undo_said(world: ref CheckWorld, rule: ref String, what: ref String) -> String sync {
+fn grammar_undo_said(world: ref CheckWorld, rule: String, what: String) -> String sync {
 	return f"{what} in rule `{rule}`"
 }
 
@@ -1910,9 +1910,9 @@ fn grammar_undo_said(world: ref CheckWorld, rule: ref String, what: ref String) 
 fn grammar_undo_in(
 	world: ref CheckWorld,
 	pattern: ref Pattern,
-	target: ref String,
+	target: String,
 	failing: bool,
-	rule: ref String,
+	rule: String,
 ) -> GrammarUndo sync {
 	match pattern {
 		Pattern::Seq(parts) => {
@@ -2089,7 +2089,7 @@ fn grammar_undo_in(
 fn grammar_undo_repeated(
 	world: ref CheckWorld,
 	inner: GrammarUndo,
-	rule: ref String,
+	rule: String,
 ) -> GrammarUndo sync {
 	return match inner {
 		GrammarUndo::Passed(out) => if out {
@@ -2110,7 +2110,7 @@ fn grammar_undo_repeated(
 fn grammar_undone_from(
 	world: ref CheckWorld,
 	gram: ref GrammarDef,
-	target: ref String,
+	target: String,
 	failing: bool,
 	streamed: ref collections::BTreeMap[String, Ty],
 	mut seen: collections::BTreeSet[String],
@@ -2294,7 +2294,7 @@ fn grammar_alike(world: ref CheckWorld, first: ref Pattern, second: ref Pattern)
 	}
 }
 
-fn grammar_literal_alike(text: ref String, other: ref Pattern) -> bool sync {
+fn grammar_literal_alike(text: String, other: ref Pattern) -> bool sync {
 	return match other {
 		Pattern::Literal(written) => text == written,
 		else => false,
@@ -2303,7 +2303,7 @@ fn grammar_literal_alike(text: ref String, other: ref Pattern) -> bool sync {
 
 fn grammar_ref_alike(
 	world: ref CheckWorld,
-	called: ref String,
+	called: String,
 	args: ref Vec[Spanned[Pattern]],
 	other: ref Pattern,
 ) -> bool sync {
@@ -2445,7 +2445,7 @@ fn grammar_written_atom(world: ref CheckWorld, pattern: ref Pattern) -> String s
 fn grammar_written_list(
 	world: ref CheckWorld,
 	parts: ref Vec[Spanned[Pattern]],
-	between: ref String,
+	between: String,
 ) -> String sync {
 	let mut said: Vec[String] = []
 	for part in parts {
@@ -2456,7 +2456,7 @@ fn grammar_written_list(
 
 fn grammar_written_ref(
 	world: ref CheckWorld,
-	called: ref String,
+	called: String,
 	typed: bool,
 	args: ref Vec[Spanned[Pattern]],
 ) -> String sync {
@@ -2482,7 +2482,7 @@ fn grammar_repeat_written(rep: ref Repeat) -> String sync {
 }
 
 /// A literal in quotes, its quote, backslash and control characters escaped.
-fn grammar_quoted(text: ref String) -> String sync {
+fn grammar_quoted(text: String) -> String sync {
 	let escaped = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace(
 		"\t",
 		"\\t",
@@ -2500,7 +2500,7 @@ fn grammar_quoted(text: ref String) -> String sync {
 fn grammar_never_tried_in(
 	world: ref CheckWorld,
 	rules: ref collections::BTreeSet[String],
-	place: ref String,
+	place: String,
 	alts: ref Vec[Spanned[Pattern]],
 	fails: ref Vec[bool],
 	mut out: Vec[CheckFinding],
@@ -2551,7 +2551,7 @@ fn grammar_never_tried_in(
 fn grammar_never_tried_inside(
 	world: ref CheckWorld,
 	rules: ref collections::BTreeSet[String],
-	rule: ref String,
+	rule: String,
 	pattern: ref Pattern,
 	mut out: Vec[CheckFinding],
 ) sync {

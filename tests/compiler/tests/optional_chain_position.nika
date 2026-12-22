@@ -1,0 +1,17 @@
+// A sequence's position and enumeration are `i64`s through `?.` as well
+// (Part I 2.2): the checker marks the walk counted as it does for `count`.
+
+fn find(xs: Vec[i64]?, wanted: i64) -> i64? {
+	return xs?.iter()?.position(fn(x) { return x == wanted })
+}
+
+fn last_at(xs: Vec[i64]?) -> i64? {
+	return xs?.iter()?.enumerate()?.map(fn((at, _)) { return at })?.last()
+}
+
+fn main() throws {
+	println(f"{find([1, 2, 3], 2) ?? -1}")
+	println(f"{find([1, 2, 3], 7) ?? -1}")
+	println(f"{find(null, 2) ?? -1}")
+	println(f"{last_at([4, 5]) ?? -1}")
+}

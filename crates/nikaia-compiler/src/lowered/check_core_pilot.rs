@@ -349,7 +349,7 @@ pub(crate) fn check_core_instantiate(state: &mut CheckState, world: &CheckWorld<
     state.facts.type_kinds.insert(nikaia_std::block::Text::from(on.to_string()), kind);
     check_reflect_record(state, world, &check_reflect_plain(given));
     if call >= 0 { state.facts.unrolled_calls.insert(call, check_specialised(name, &on)); }
-    state.facts.unrolled.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), fields);
+    state.facts.unrolled.insert((nikaia_std::block::Text::from(name.to_string()), on), fields);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -573,7 +573,7 @@ pub(crate) fn check_reflect_kind_of(state: &mut CheckState, world: &CheckWorld<'
     }
     if state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return Some(String::from("?")); }
     let kind = check_reflect_named_kind(&state, &ty, &vec![]);
-    state.facts.type_kinds.insert(nikaia_std::block::Text::from(ty.to_string()), nikaia_std::block::Text::from(kind.to_string()));
+    state.facts.type_kinds.insert(ty, nikaia_std::block::Text::from(kind.to_string()));
     Some(kind)
 }
 
@@ -757,7 +757,7 @@ pub(crate) fn check_reflect_record(state: &mut CheckState, world: &CheckWorld<'_
     if kind == "Struct" {
         let fields: Vec<FieldContract> = nikaia_std::index::or(state.shape_of(&world.here, world, &written), || vec![].into());
         for field in fields.iter() { check_reflect_record(state, world, &check_reflect_plain(&field.ty)); }
-        state.facts.type_fields.insert(nikaia_std::block::Text::from(written.to_string()), fields);
+        state.facts.type_fields.insert(written, fields);
     }
     for part in parts.iter() { check_reflect_record(state, world, part); }
 }
@@ -836,7 +836,7 @@ pub(crate) fn check_reflect_kind_subject(state: &mut CheckState, world: &CheckWo
     if state.is_variant(&ty, "kind") || !check_reflect_a_type(&state, &ty) { return false; }
     if !state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) {
         let kind = check_reflect_named_kind(&state, &ty, &vec![]);
-        state.facts.type_kinds.insert(nikaia_std::block::Text::from(ty.to_string()), kind);
+        state.facts.type_kinds.insert(ty, kind);
     }
     true
 }

@@ -20,7 +20,7 @@
 use std::collections
 
 /// The key the follow answers by: a function's key and a name in it.
-fn check_handed_key(function: ref String, name: ref String) -> String sync {
+fn check_handed_key(function: String, name: String) -> String sync {
 	return f"{function}\u{1}{name}"
 }
 
@@ -307,9 +307,9 @@ fn check_handed_round(
 /// that holds. Whether a holding was newly written.
 fn check_handed_insert(
 	mut held: collections::BTreeMap[String, String],
-	function: ref String,
-	name: ref String,
-	origin: ref String,
+	function: String,
+	name: String,
+	origin: String,
 ) -> bool sync {
 	let at = check_handed_key(function, name)
 	let prior = held.get(at)?.clone()
@@ -328,7 +328,7 @@ fn check_handed_insert(
 /// falls back to what the name held anywhere in the function (`*name`).
 fn check_handed_holds(
 	view: ref ParsedView,
-	key: ref String,
+	key: String,
 	name: winnow_grammar::Symbol,
 	number: u32,
 	held: ref collections::BTreeMap[String, String],
@@ -344,7 +344,7 @@ fn check_handed_holds(
 /// Records each name a statement reads with what it holds there.
 fn check_handed_mark(
 	view: ref ParsedView,
-	key: ref String,
+	key: String,
 	exprs: ref Vec[ref Expr],
 	state: ref collections::BTreeMap[String, String],
 	mut held: collections::BTreeMap[String, String],
@@ -367,8 +367,8 @@ fn check_handed_mark(
 /// Binds `name` in the walk's state to `origin`, or to nothing.
 fn check_handed_bind(
 	mut state: collections::BTreeMap[String, String],
-	name: ref String,
-	origin: ref String?,
+	name: String,
+	origin: String?,
 ) sync {
 	if origin != null {
 		state.insert(name.clone(), origin?.clone() ?? "")
@@ -384,7 +384,7 @@ fn check_handed_bind(
 fn check_handed_block(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	key: ref String,
+	key: String,
 	block: ref Block,
 	closed: ref collections::BTreeSet[String],
 	mut held: collections::BTreeMap[String, String],
@@ -517,7 +517,7 @@ fn check_handed_block(
 		}
 	}
 	// Leaving the block: what it declared goes, what held before stays.
-	let mut left: collections::BTreeMap[String, String] = outer.clone()
+	let mut left: collections::BTreeMap[String, String] = outer
 	for (name, origin) in state {
 		if !declared.contains(name) && !left.contains_key(name) {
 			left.insert(name.clone(), origin.clone())
@@ -549,7 +549,7 @@ fn check_handed_block(
 fn check_handed_expr(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	key: ref String,
+	key: String,
 	expr: ref Expr,
 	closed: ref collections::BTreeSet[String],
 	mut held: collections::BTreeMap[String, String],
@@ -619,7 +619,7 @@ fn check_handed_expr(
 /// (#1700): `self` in a method of `B`, a literal `B { … }`, or a name every
 /// binding of which in the function names `B` (a parameter `b: B`, a `let b =
 /// B { … }` or `let b: B`). Null where the syntax does not say.
-fn check_handed_owner(view: ref ParsedView, key: ref String, receiver: ref Expr) -> String? sync {
+fn check_handed_owner(view: ref ParsedView, key: String, receiver: ref Expr) -> String? sync {
 	match receiver {
 		Expr::StructLit { name, .. } => return view.text(name),
 		Expr::Variable(name, _) => {
@@ -639,7 +639,7 @@ fn check_handed_owner(view: ref ParsedView, key: ref String, receiver: ref Expr)
 fn check_handed_defines(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	named: ref String,
+	named: String,
 ) -> bool sync {
 	if check_handed_params_in(view, named) != null {
 		return true
@@ -653,7 +653,7 @@ fn check_handed_defines(
 }
 
 /// The type every binding of `name` in the function `key` of a file names.
-fn check_handed_typed_in(view: ref ParsedView, key: ref String, name: ref String) -> String? sync {
+fn check_handed_typed_in(view: ref ParsedView, key: String, name: String) -> String? sync {
 	for item in view.items {
 		match item.node {
 			Item::Fn { name: own, .. } => {
@@ -679,7 +679,7 @@ fn check_handed_typed_in(view: ref ParsedView, key: ref String, name: ref String
 	return null
 }
 
-fn check_handed_typed(view: ref ParsedView, item: ref Item, name: ref String) -> String? sync {
+fn check_handed_typed(view: ref ParsedView, item: ref Item, name: String) -> String? sync {
 	let mut found: Vec[String] = []
 	match item {
 		Item::Fn { args, body, .. } => {
@@ -719,7 +719,7 @@ fn check_handed_type_name(view: ref ParsedView, ty: ref Type) -> String? sync {
 fn check_handed_typed_block(
 	view: ref ParsedView,
 	block: ref Block,
-	name: ref String,
+	name: String,
 	mut found: Vec[String],
 ) -> bool sync {
 	for stmt in block.stmts {
@@ -818,7 +818,7 @@ fn check_handed_callee(view: ref ParsedView, func: ref Expr) -> String? sync {
 fn check_handed_params_of(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	callee: ref String,
+	callee: String,
 ) -> Vec[String] sync {
 	let mine = check_handed_params_in(view, callee)
 	if mine != null {
@@ -833,7 +833,7 @@ fn check_handed_params_of(
 	return []
 }
 
-fn check_handed_params_in(unit: ref ParsedView, callee: ref String) -> Vec[String]? sync {
+fn check_handed_params_in(unit: ref ParsedView, callee: String) -> Vec[String]? sync {
 	for item in unit.items {
 		match item.node {
 			Item::Fn { name, .. } => {
@@ -876,7 +876,7 @@ fn check_handed_root(view: ref ParsedView, place: ref Expr) -> String? sync {
 fn check_handed_carries(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	key: ref String,
+	key: String,
 	expr: ref Expr,
 	held: ref collections::BTreeMap[String, String],
 ) -> String? sync {
@@ -969,7 +969,7 @@ fn check_handed_carries(
 fn check_handed_carries_block(
 	world: ref CheckWorld,
 	view: ref ParsedView,
-	key: ref String,
+	key: String,
 	block: ref Block,
 	held: ref collections::BTreeMap[String, String],
 ) -> String? sync {
@@ -988,7 +988,7 @@ fn check_handed_carries_block(
 /// stands in it.
 fn check_handed_written(
 	world: ref CheckWorld,
-	key: ref String,
+	key: String,
 	expr: ref Expr,
 	held: ref collections::BTreeMap[String, String],
 ) -> String? sync {

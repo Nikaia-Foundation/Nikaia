@@ -16,10 +16,11 @@
 //! `filter` too. That is the special case paying: a `map` or a `filter` over
 //! the list allocates nothing it would not have.
 
+use crate::rt::sync::Mutex;
 use rayon::prelude::*;
 use std::cell::Cell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering as Atomic};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::task::gate::Admitting;
@@ -42,6 +43,21 @@ fn at_least_one(option: &str, value: i64) -> usize {
     if value < 1 {
         crate::abort::panic(format!(
             "`{option}:` is {value}, and it has to be at least 1"
+        ));
+    }
+    usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+/// The least `stack_bytes:` a walk's workers may be given
+/// (ADR-host-primitives-v1 D2): 64 KiB.
+const LEAST_STACK: i64 = 64 * 1024;
+
+/// A `stack_bytes:` as written: below 64 KiB a panic, naming it.
+#[track_caller]
+fn stack_of(value: i64) -> usize {
+    if value < LEAST_STACK {
+        crate::abort::panic(format!(
+            "`stack_bytes:` is {value}, and it has to be at least {LEAST_STACK}"
         ));
     }
     usize::try_from(value).unwrap_or(usize::MAX)
@@ -102,23 +118,29 @@ pub fn pieced<I>(walk: I, piece: i64) -> I {
 }
 
 /// **The pools a fold with fewer or more workers than the global pool runs
-/// on**, one per size and kept: a pool's threads are made once.
-fn pool_of(workers: usize) -> Arc<rayon::ThreadPool> {
-    static POOLS: Mutex<Vec<(usize, Arc<rayon::ThreadPool>)>> = Mutex::new(Vec::new());
+/// on**, one per size and worker stack (`stack_bytes:`, the pool's own where
+/// it is `None`) and kept: a pool's threads are made once.
+fn pool_of(workers: usize, stack: Option<usize>) -> Arc<rayon::ThreadPool> {
+    type Pools = Vec<((usize, Option<usize>), Arc<rayon::ThreadPool>)>;
+    static POOLS: Mutex<Pools> = Mutex::new(Vec::new());
     let mut pools = POOLS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some((_, pool)) = pools.iter().find(|(size, _)| *size == workers) {
+    if let Some((_, pool)) = pools.iter().find(|(key, _)| *key == (workers, stack)) {
         return pool.clone();
     }
+    let mut builder = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers)
+        .thread_name(|n| format!("nikaia-fold-{n}"));
+    if let Some(bytes) = stack {
+        builder = builder.stack_size(bytes);
+    }
     let pool = Arc::new(
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(workers)
-            .thread_name(|n| format!("nikaia-fold-{n}"))
+        builder
             .build()
             .unwrap_or_else(|why| crate::abort::panic(format!("no threads for a fold: {why}"))),
     );
-    pools.push((workers, pool.clone()));
+    pools.push(((workers, stack), pool.clone()));
     pool
 }
 
@@ -132,7 +154,15 @@ pub(crate) fn on_workers<R: Send>(workers: usize, body: impl FnOnce() -> R + Sen
     if workers == here {
         return body();
     }
-    pool_of(workers).install(body)
+    pool_of(workers, None).install(body)
+}
+
+/// `body` on a pool of `workers` threads (every core where `None`), each with
+/// a stack of `stack` bytes (ADR-host-primitives-v1 D2).
+fn on_stacked<R: Send>(workers: Option<usize>, stack: usize, body: impl FnOnce() -> R + Send) -> R {
+    let most = rayon::current_num_threads().max(usize::try_from(crate::task::cores()).unwrap_or(1));
+    let workers = workers.unwrap_or(most).min(most);
+    pool_of(workers, Some(stack)).install(body)
 }
 
 /// **A step or merge that changes its accumulator in place** (ADR-372 D9):
@@ -178,6 +208,8 @@ pub struct Par<I>(I, Run);
 #[derive(Clone, Default)]
 pub struct Run {
     limit: Option<usize>,
+    /// `stack_bytes:`, the workers' stack; the pool's own where `None`.
+    stack: Option<usize>,
     deadline: Option<Instant>,
     admission: Arc<Mutex<Option<Box<dyn Admission + Send>>>>,
     /// Set by the first element that finds the deadline passed.
@@ -206,6 +238,7 @@ impl Run {
         }
         Run {
             limit: cap,
+            stack: None,
             deadline: within.map(|span| Instant::now() + span),
             admission: Arc::new(Mutex::new(admission)),
             expired: Arc::new(AtomicBool::new(false)),
@@ -232,9 +265,10 @@ impl Run {
     /// ADR-output-buffering-v1).
     fn limited<R: Send>(&self, body: impl FnOnce() -> R + Send) -> R {
         crate::io::out_point();
-        match self.limit {
-            Some(workers) => on_workers(workers, body),
-            None => body(),
+        match (self.limit, self.stack) {
+            (workers, Some(stack)) => on_stacked(workers, stack, body),
+            (Some(workers), None) => on_workers(workers, body),
+            (None, None) => body(),
         }
     }
 
@@ -419,7 +453,7 @@ struct WokenSlots {
     parent: Mutex<Option<std::task::Waker>>,
 }
 
-fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn held<T>(mutex: &Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -816,6 +850,15 @@ pub async fn race_first_ok<W: Fanned, U, E: std::fmt::Display>(
 }
 
 impl<I> InOrder<I> {
+    /// **`par_iter(stack_bytes: n)`** at `user-pool = 1`: the walk runs in
+    /// order on this thread, so `n` is checked (below 64 KiB a panic) and
+    /// does nothing else, as `limit:` there (ADR-host-primitives-v1 D2).
+    #[track_caller]
+    pub fn stacked(self, bytes: i64) -> InOrder<I> {
+        stack_of(bytes);
+        self
+    }
+
     /// Whether an element may still start; the first that may not says so
     /// for [`ended`].
     fn live(&mut self) -> bool {
@@ -1037,7 +1080,7 @@ pub fn in_block<A, U, E: From<crate::error::Thrown<crate::task::OverBudget>>>(
         PIECE.with(|piece| {
             let block = piece.get_or_init(crate::block::for_a_piece);
             let _entered = crate::block::enter(block);
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(item))) {
+            match crate::rt::caught(|| f(item)) {
                 Ok(done) => done,
                 Err(payload) if payload.is::<task_block::OverBudget>() => {
                     Err(E::from(crate::error::Thrown::from(crate::task::OverBudget)))
@@ -1133,6 +1176,17 @@ fn emptied<A, R>(f: impl Fn(A) -> R + Sync + Send) -> impl Fn(A) -> R + Sync + S
         let out = f(item);
         crate::io::out_point();
         out
+    }
+}
+
+impl<I> Par<I> {
+    /// **`par_iter(stack_bytes: n)`** (ADR-host-primitives-v1 D2): the step
+    /// that ends the walk runs on workers with stacks of `n` bytes; below
+    /// 64 KiB a panic, naming it.
+    #[track_caller]
+    pub fn stacked(mut self, bytes: i64) -> Par<I> {
+        self.1.stack = Some(stack_of(bytes));
+        self
     }
 }
 

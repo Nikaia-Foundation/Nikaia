@@ -42,19 +42,19 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span, empty_name: i64) -> Ty {
         if written { self.findings.push(check_refusal("NK1136", span, String::from("A `let` that binds several names can't have a type."), vec![String::from("The names are taken apart by position, and one type can't say which name it belongs to.")], Some(String::from("Remove the type, or bind one name and read the parts from it.")))); }
-        let what = match value {
-            Expr::Variable(name, _) => { let name = *name; if world.words.resolve(name).starts_with("__nikaia_tuple") { "A lambda's parameter" } else { "A `let`" } },
-            _ => "A `let`",
+        let what: String = match value {
+            Expr::Variable(name, _) => { let name = *name; if world.words.resolve(name).starts_with("__nikaia_tuple") { String::from("A lambda's parameter") } else { String::from("A `let`") } },
+            _ => String::from("A `let`"),
         };
         let mut parts = binds_tuple_parts(found, names.len() as i64);
-        if shape.is_empty() { let refused = self.a_tuple_pattern_that_does_not_fit(found, names.len() as i64, what, span); }
+        if shape.is_empty() { let refused = self.a_tuple_pattern_that_does_not_fit(found, names.len() as i64, &what, span); }
         if !shape.is_empty() {
             let mut width: i64 = 1;
             if *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } > 0 {
                 width = *unsafe { nikaia_std::proven::read(&shape, (0) as usize) };
-                let refused = self.a_tuple_pattern_that_does_not_fit(found, width, what, span);
+                let refused = self.a_tuple_pattern_that_does_not_fit(found, width, &what, span);
             }
-            parts = self.nested_pattern_parts(world, &binds_tuple_parts(found, width), shape, names.len() as i64, what, span);
+            parts = self.nested_pattern_parts(world, &binds_tuple_parts(found, width), shape, names.len() as i64, &what, span);
         }
         let at = span.start as i64;
         let lent = self.facts.lent_lets.contains(&at) || self.a_tuple_over_a_lent_name(world, value) || self.a_tuple_got_past_a_jump(world, value);
@@ -156,6 +156,7 @@ impl CheckState {
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
         let made: Ty = match open_walk_made(&result) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let name = match open_walk_named(&made) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if open_walk_variable(signature).is_none() { return open_walk_a_view(&made) && binds_a_receiver_parameter(signature, &name); }
         let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if name != held { return false; }
         open_walk_a_view(&made) || self.flow.lent_walks.contains(&(id_of(receiver) as i64))
@@ -253,6 +254,21 @@ pub(crate) fn binds_tuple_parts(found: &Ty, count: i64) -> Vec<Ty> {
     let mut unknown: Vec<Ty> = vec![];
     for index in 0..count { unknown.push(Ty::Unknown); }
     unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn binds_a_receiver_parameter(signature: &Signature, name: &str) -> bool {
+    if !signature.takes_a_receiver() { return false; }
+    match &(&signature.params[0]).1 {
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| {
+            match arg {
+                Ty::Var { name: held, .. } => held == name,
+                _ => false,
+            }
+        }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
 }
 
 pub(crate) fn binds_hands_a_view(method: &str) -> bool { method == "filter" || method == "find" || method == "take_while" || method == "skip_while" || method == "min_by_key" || method == "max_by_key" }

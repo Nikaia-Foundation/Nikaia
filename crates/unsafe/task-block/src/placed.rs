@@ -126,6 +126,42 @@ impl<T> PlacedVec<T> {
         self.len = len;
     }
 
+    /// **The work of `std`'s `Vec` on these parts**, for what only it does
+    /// on stable Rust: its `extend` of an iterator of trusted length
+    /// (`TrustedLen`) writes the elements as one loop, where a `push` each
+    /// checks the room each time (#4514). The `Vec` is rebuilt from the parts,
+    /// never dropped, and its parts are written back when `work` returns or
+    /// unwinds, as [`PlacedVec::with_api`] does.
+    ///
+    /// # Safety
+    ///
+    /// The memory is the global allocator's ([`PlacedVec::is_outside`]), so
+    /// `std`'s `Vec` may grow and free it.
+    #[inline(always)]
+    pub(crate) unsafe fn with_std<R>(&mut self, work: impl FnOnce(&mut Vec<T>) -> R) -> R {
+        struct Back<'v, T> {
+            to: &'v mut PlacedVec<T>,
+            vec: ManuallyDrop<Vec<T>>,
+        }
+        impl<T> Drop for Back<'_, T> {
+            #[inline(always)]
+            fn drop(&mut self) {
+                self.to.len = self.vec.len();
+                // SAFETY: a `Vec`'s pointer is never null.
+                self.to.ptr = unsafe { NonNull::new_unchecked(self.vec.as_mut_ptr()) };
+                self.to.cap = self.vec.capacity();
+            }
+        }
+        // SAFETY: the parts of this live buffer, whose memory is the global
+        // allocator's (the caller's), laid out as an array of `cap` as a
+        // `Vec`'s.
+        let vec = ManuallyDrop::new(unsafe {
+            Vec::from_raw_parts(self.ptr.as_ptr(), self.len, self.cap)
+        });
+        let mut back = Back { to: self, vec };
+        work(&mut back.vec)
+    }
+
     /// **The work of `allocator-api2`'s `Vec` on these parts**: the `Vec` is
     /// rebuilt from them, never dropped, and its parts are written back when
     /// `work` returns or unwinds, so this buffer stays their one owner.

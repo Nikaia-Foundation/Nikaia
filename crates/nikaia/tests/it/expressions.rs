@@ -1,9 +1,9 @@
 //! How an expression is written, and what the lowering owes it. All of these
 //! came out of `examples/n-body/src/main.nika`, which is arithmetic and nothing else.
 
-use nikaia::ast::{Expr, Item, Stmt};
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::ast::{Expr, Item, Stmt};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
@@ -48,7 +48,7 @@ fn a_range_is_an_expression() {
         refused.to_text().contains("Nikaia has no `..=`"),
         "{refused}"
     );
-    let help = nikaia::diagnostics::refused_finding(&refused)
+    let help = nikaia::testing::diagnostics::refused_finding(&refused)
         .and_then(|f| f.help.clone())
         .unwrap_or_default();
     assert!(help.contains("`0..n` already includes `n`"), "{help}");
@@ -278,7 +278,7 @@ fn the_expression_lambda_says_it_was_removed() {
         message.contains("`fn: …` is no longer supported"),
         "{message}"
     );
-    let help = nikaia::diagnostics::refused_finding(&refused)
+    let help = nikaia::testing::diagnostics::refused_finding(&refused)
         .and_then(|f| f.help.clone())
         .unwrap_or_default();
     assert!(help.contains("`fn { … }`"), "{help}");

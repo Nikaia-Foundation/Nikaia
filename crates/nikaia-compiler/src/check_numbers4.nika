@@ -305,7 +305,7 @@ impl CheckState {
 			return null
 		}
 		let found = elements[at.value.magnitude as i64].clone()
-		return CheckConstant { value: found.value.clone(), beyond: false, pinned: null }
+		return CheckConstant { value: found.value, beyond: false, pinned: null }
 	}
 
 	/// **The open numbers a value is made of**: a name bound to one, through the
@@ -691,7 +691,7 @@ fn is_a_hull_type(ty: ref Ty) -> bool sync {
 	}
 }
 
-fn number_position_code(what: ref String) -> String? sync {
+fn number_position_code(what: String) -> String? sync {
 	if what == "let" {
 		return "NK1103"
 	}
@@ -913,7 +913,7 @@ impl CheckState {
 		want: ref Ty,
 		value: ref Expr,
 		span: ref Span,
-		what: ref String,
+		what: String,
 		message: fn(ref String, ref String) -> String sync,
 	) -> bool sync {
 		// **A read of a hull of an open number is the number** (#2690):
@@ -952,7 +952,7 @@ impl CheckState {
 	/// where** - through the operations, a choice and the value a branch hands
 	/// back (issue #171), the emitter writes the suffix from it. A shift's count
 	/// is its own type, not the shifted one's.
-	fn literals_are(ref mut self, value: ref Expr, ty: ref String) sync {
+	fn literals_are(ref mut self, value: ref Expr, ty: String) sync {
 		match value {
 			Expr::LitInt { .. } => {
 				self.facts.unsigned_literals.insert(id_of(value) as i64, ty.clone())
@@ -981,7 +981,7 @@ impl CheckState {
 		}
 	}
 
-	fn literals_in_the_tail(ref mut self, block: ref Block, ty: ref String) sync {
+	fn literals_in_the_tail(ref mut self, block: ref Block, ty: String) sync {
 		for tail in block_tail(block) {
 			self.literals_are(tail, ty)
 		}
@@ -1029,7 +1029,7 @@ fn open_walk_a_view(ty: ref Ty) -> bool sync {
 
 /// Whether a type is the item itself, not a view of it: what a lambda's
 /// parameter is bound from.
-fn open_walk_the_item(ty: ref Ty, held: ref String) -> bool sync {
+fn open_walk_the_item(ty: ref Ty, held: String) -> bool sync {
 	return match ty {
 		Ty::Var { name, view } => !view && name == held,
 		else => false,
@@ -1039,7 +1039,7 @@ fn open_walk_the_item(ty: ref Ty, held: ref String) -> bool sync {
 /// Whether a lambda's parameter type is the item or a view of it (`ref T`,
 /// what `retain`, `sort_by` and `sort_by_key` hand, #1748): a view of an open
 /// number is read out of it, so it is that number too.
-fn open_walk_an_item(ty: ref Ty, held: ref String) -> bool sync {
+fn open_walk_an_item(ty: ref Ty, held: String) -> bool sync {
 	return match ty {
 		Ty::Var { name, .. } => name == held,
 		else => false,
@@ -1048,7 +1048,7 @@ fn open_walk_an_item(ty: ref Ty, held: ref String) -> bool sync {
 
 /// Whether a type is a slice of the item (`windows`, `chunks`): a view of
 /// several of the walk's items at once.
-fn open_walk_a_slice(ty: ref Ty, held: ref String) -> bool sync {
+fn open_walk_a_slice(ty: ref Ty, held: String) -> bool sync {
 	return match ty {
 		Ty::Pointed { item, slice, .. } => slice && (open_walk_named(item) ?? "") == held,
 		else => false,
@@ -1080,7 +1080,7 @@ fn open_walk_made(ty: ref Ty) -> Ty? sync {
 	}
 }
 
-fn open_walk_hands_back(ty: ref Ty, name: ref String) -> bool sync {
+fn open_walk_hands_back(ty: ref Ty, name: String) -> bool sync {
 	let result: Ty = match ty {
 		Ty::Fn { result, .. } => result?.clone() ?? Ty::Unknown,
 		else => Ty::Unknown,
@@ -1095,7 +1095,7 @@ fn open_walk_item_params(
 	world: ref CheckWorld,
 	arg: ref Expr,
 	ty: ref Ty,
-	held: ref String,
+	held: String,
 ) -> Vec[String] sync {
 	let mut out: Vec[String] = []
 	let types: Vec[Ty] = match ty {

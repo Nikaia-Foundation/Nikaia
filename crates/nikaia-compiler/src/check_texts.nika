@@ -15,7 +15,7 @@ fn text_key(expr: ref Expr) -> i64 sync {
 
 /// Whether a `'…'` written as `written` can be a byte: one ASCII character, or
 /// a `'\xNN'` above `\x7F`, which is only one.
-fn literal_is_a_byte(written: ref String) -> bool sync {
+fn literal_is_a_byte(written: String) -> bool sync {
 	if a_high_byte(written) != null {
 		return true
 	}
@@ -27,7 +27,7 @@ fn literal_is_a_byte(written: ref String) -> bool sync {
 
 /// A `'…'` that is a byte, as the language below writes it: `b'x'`, with `\`
 /// and `'` escaped and anything not printable as `\xNN`.
-fn check_byte_literal(written: ref String) -> String sync {
+fn check_byte_literal(written: String) -> String sync {
 	let text = decoded(written) ?? ""
 	let mut byte: i64 = a_high_byte(written) ?? -1
 	for b in text.bytes() {
@@ -790,7 +790,7 @@ fn refs_of(items: ref Vec[Expr]) -> Vec[ref Expr] sync {
 /// the scalar of that number is written `\u{…}`. `name` is the `let` that
 /// binds it, where one does.
 fn check_texts_a_byte_as_a_scalar(
-	written: ref String,
+	written: String,
 	name: String?,
 	span: ref Span,
 ) -> CheckFinding sync {
@@ -822,10 +822,10 @@ impl CheckState {
 			for (read, at) in open.reads {
 				if open.bytes.contains(read) {
 					if first_byte == null || (first_byte?.start ?? 0) > at.start {
-						first_byte = at.clone()
+						first_byte = at
 					}
 				} else if first_scalar == null || (first_scalar?.start ?? 0) > at.start {
-					first_scalar = at.clone()
+					first_scalar = at
 				}
 			}
 			if first_byte != null && first_scalar != null {
@@ -833,11 +833,11 @@ impl CheckState {
 				let scalar_at = first_scalar ?? open.at.clone()
 				let mut first = "scalar"
 				let mut second = "u8"
-				let mut later = byte_at.clone()
+				let mut later = byte_at
 				if byte_at.start < scalar_at.start {
 					first = "u8"
 					second = "scalar"
-					later = scalar_at.clone()
+					later = scalar_at
 				}
 				let note = "A `'…'` takes its type from how it's used, `u8` or `scalar`, and these uses want both."
 				self.findings.push(check_refusal(

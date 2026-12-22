@@ -12,10 +12,11 @@
 //!   `nikaia-tasks-PID.txt` in the temporary directory, and one line on
 //!   standard error naming it (D5). The program keeps running.
 
+use crate::rt::sync::Mutex;
 use std::cell::RefCell;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use quit_signal::Slot;
@@ -299,7 +300,9 @@ fn dump(view: &View) -> String {
 }
 
 /// **The thread `SIGQUIT` wakes** (D4, D5): it writes the dump to the file
-/// and names the file on standard error; the program runs on.
+/// and names the file on standard error; the program runs on. Not under
+/// `cfg(kani)`, which starts no OS thread (ADR-proof-kani-v1 D4 amendment 5).
+#[cfg(not(kani))]
 fn listen() {
     let Ok(quit) = quit_signal::Quit::install() else {
         return;
@@ -327,3 +330,7 @@ fn listen() {
             }
         });
 }
+
+/// **No `SIGQUIT` thread under `cfg(kani)`** (ADR-proof-kani-v1 D4 amendment 5).
+#[cfg(kani)]
+fn listen() {}

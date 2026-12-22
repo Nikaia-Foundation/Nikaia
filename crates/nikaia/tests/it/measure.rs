@@ -27,8 +27,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 use std::process::Command;
 
-use nikaia::emit::{Build, emit_program};
-use nikaia::parser::parse_to_ast;
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -457,8 +457,8 @@ fn the_solver_kernels_lowered_against_rust_by_hand() {
     let proved = lower_with(
         "solver-kernels.nika",
         Build {
-            bounds: nikaia::bounds::BoundsChecks::Removed,
-            overflow: nikaia::bounds::OverflowChecks::Removed,
+            bounds: nikaia::testing::bounds::BoundsChecks::Removed,
+            overflow: nikaia::testing::bounds::OverflowChecks::Removed,
             ..Build::default()
         },
     );
