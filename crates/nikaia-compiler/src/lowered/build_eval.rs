@@ -424,14 +424,14 @@ pub(crate) fn bt_comptime_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, 
     None
 }
 
-pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant((&units[nikaia_std::index::at(at)]), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn bt_variant_of(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], unit: i64, ty: &str, variant: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bt_reach(units, unit).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { bt_declares_variant((&units[nikaia_std::index::at(at)]), ty, variant) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn bt_declares_variant(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> bool {
     for item in file.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
                 let name = *name;
-                if file.text(name) == ty && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { file.text(held.name) == variant }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+                if file.text(name) == ty && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { file.text(held.name) == variant }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
             },
             _ => { },
         }
@@ -497,7 +497,7 @@ pub(crate) fn bt_asset<H: BtHost>(args: &[Expr], host: &H) -> Result<BuildValue,
 pub fn bt_may_not_run(contract: &FnContract) -> Option<String> {
     if !contract.sync_claim.is_sync() { return Some(String::from("It can pause, and nothing run at build time may pause.")); }
     if !contract.touches_known { return Some(String::from("Nothing says what it touches outside the program.")); }
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |__nikaia_arg0| { bt_is_the_builds_own(__nikaia_arg0) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return Some(String::from("It touches the world outside the program.")); }
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |__nikaia_arg0| { bt_is_the_builds_own(__nikaia_arg0) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return Some(String::from("It touches the world outside the program.")); }
     None
 }
 

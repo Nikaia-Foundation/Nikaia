@@ -663,7 +663,7 @@ impl EmitState {
 		for part in parts {
 			match part {
 				FPart::Hole { expr, at, .. } => {
-					out.push("AsRef::<str>::as_ref(&(")
+					out.push("::core::convert::AsRef::<str>::as_ref(&(")
 					self.emit_core_hole(world, walk, out, host, at as i64, expr, depth, flow, scope)
 					out.push(")), ")
 				},
@@ -701,7 +701,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
-		out.push("AsRef::<str>::as_ref(&(")
+		out.push("::core::convert::AsRef::<str>::as_ref(&(")
 		if as_receiver {
 			self.emit_core_postfix_base(world, walk, out, host, text, depth, flow, scope)
 		} else {
@@ -1851,7 +1851,7 @@ impl EmitState {
 				out.push(".await")
 			}
 			if fails {
-				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(Into::into(__nikaia_error)) }")
+				out.push(" { Ok(__nikaia_never) => __nikaia_never.absurd(), Err(__nikaia_error) => Err(::core::convert::Into::into(__nikaia_error)) }")
 			} else {
 				out.push(".absurd()")
 			}
@@ -1901,7 +1901,7 @@ impl EmitState {
 			if pauses {
 				out.push(".await")
 			}
-			out.push(".map_err(Into::into)")
+			out.push(".map_err(::core::convert::Into::into)")
 			return
 		}
 		if arity < 0 && lent.len() > 0 {
@@ -4948,7 +4948,7 @@ impl EmitState {
 					let written = emit_text(world, segments[0])
 					let module: String = (world.aliases[written] ?? written).clone()
 					let name = emit_text(world, segments[1]).clone()
-					f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
+					f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				},
 				else => "",
 			}
@@ -5612,7 +5612,7 @@ impl EmitState {
 				&& !self.escaped_wholes.contains(key) {
 				let to_err = text.starts_with("e")
 				let newline = text.ends_with("ln")
-				out.push("nikaia_std::io::print_bytes(str::as_bytes(AsRef::<str>::as_ref(&(")
+				out.push("nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(")
 				self.emit_expr(world, walk, out, host, given, depth, flow, scope)
 				out.push(f"))), {to_err}, {newline})")
 				return
@@ -5708,7 +5708,7 @@ impl EmitState {
 			let module: String = (world.aliases[written] ?? written).clone()
 			let key = f"{module}::{name}::new"
 			if world.library.functions.contains_key(key) {
-				let made = f"{module}::{self.path(world, walk.trusting, walk.unpinned, [name, "new"])}"
+				let made = f"{module}::{self.module_constructor(world, walk.trusting, walk.unpinned, name)}"
 				if self.emit_call_room(world, walk, out, host, made, config, depth, flow, scope) {
 					return true
 				}

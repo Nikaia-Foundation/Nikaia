@@ -607,7 +607,7 @@ impl EmitState {
                 let mut written = EmitOut::empty();
                 self.emit_core_nested(world, walk, &mut written, host, operand, 0, depth, flow, scope)?;
                 let open = format!(" as {}", into);
-                let already = written.buf.ends_with(AsRef::<str>::as_ref(&open));
+                let already = written.buf.ends_with(::core::convert::AsRef::<str>::as_ref(&open));
                 out.append(&written);
                 if already { return Ok(()); }
             } else if !lent && self.emit_flow_leads_with_a_match(world, operand, &flow) {

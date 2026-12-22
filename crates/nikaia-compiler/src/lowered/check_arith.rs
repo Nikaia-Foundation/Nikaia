@@ -187,7 +187,7 @@ pub(crate) fn arith_library_number_asked(world: &CheckWorld<'_, '_, '_, '_, '_, 
         let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
         if parts.len() < 2 || parts.len() != 2 && !library_operator_resulting(&parts) { continue; }
         let (said, want) = if first { (*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }) } else { (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) };
-        if AsRef::<str>::as_ref(&(said)) == AsRef::<str>::as_ref(&(symbol)) && a_number_name(want) { return Some(Ty::Named { name: nikaia_std::block::Text::from(want.to_string()), args: vec![], view: false }); }
+        if ::core::convert::AsRef::<str>::as_ref(&(said)) == ::core::convert::AsRef::<str>::as_ref(&(symbol)) && a_number_name(want) { return Some(Ty::Named { name: nikaia_std::block::Text::from(want.to_string()), args: vec![], view: false }); }
     }
     None
 }
@@ -506,7 +506,7 @@ impl CheckState {
         };
         let first = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
         let calls = match *nikaia_std::index::get(&self.flow.open_calls, &(id_of(&first) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match calls.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, (&args[nikaia_std::index::at(at)])) || self.a_member_of_an_open_argument(world, (&args[nikaia_std::index::at(at)])) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match calls.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |at| { self.number_shaped(world, (&args[nikaia_std::index::at(at)])) || self.a_member_of_an_open_argument(world, (&args[nikaia_std::index::at(at)])) }) { __nikaia_found = false; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

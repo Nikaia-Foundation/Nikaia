@@ -153,7 +153,7 @@ impl TermArena {
         while ((i) as usize) < numbers.len() {
             let n = *unsafe { nikaia_std::proven::read(&numbers, (i) as usize) };
             let mut at: i64 = i;
-            while at > 0 && AsRef::<str>::as_ref(&(self.variable_name(n))) < AsRef::<str>::as_ref(&(self.variable_name(*unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }))) {
+            while at > 0 && ::core::convert::AsRef::<str>::as_ref(&(self.variable_name(n))) < ::core::convert::AsRef::<str>::as_ref(&(self.variable_name(*unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }))) {
                 { let __nikaia_stored = *unsafe { nikaia_std::proven::read(&numbers, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }; unsafe { nikaia_std::proven::write(&mut *numbers, (at) as usize, __nikaia_stored) }; }
                 at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             }

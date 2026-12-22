@@ -671,9 +671,9 @@ impl EmitState {
 					if !same.is_empty() {
 						compared = same.join(" && ")
 					}
-					out.push(f"impl{declares} PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
+					out.push(f"impl{declares} ::core::cmp::PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
 					if self.facts.compares_totally.contains(text) {
-						out.push(f"impl{declares} Eq for {me}{applied} {{}}\n")
+						out.push(f"impl{declares} ::core::cmp::Eq for {me}{applied} {{}}\n")
 					}
 				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
@@ -977,7 +977,7 @@ impl EmitState {
 			let mut send = ""
 			if host.overlaps_user_code() {
 				bridge = "CleanupSend"
-				send = " + Send"
+				send = " + ::core::marker::Send"
 			}
 			out.push(f"impl{declares} nikaia_std::cleanup::{bridge} for {target_name}{applied} {{\n    fn cleanup(&mut self) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {self.rust_result()}<(), ::std::string::String>>{send} + '_>> {{\n        std::boxed::Box::pin(async move {{ nikaia_std::cleanup::Outcome::reported({target_name}::cleanup(self){awaited}) }})\n    }}\n}}\n")
 			return
@@ -1009,11 +1009,11 @@ impl EmitState {
 			out.push("}\n")
 			let me = f"{target_name}{applied}"
 			if trait_text == "Eq" {
-				out.push(f"impl{declares} PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} Eq for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::cmp::PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} ::core::cmp::Eq for {me} {{}}\n")
 			} else if trait_text == "Hash" {
 				out.push(f"impl{declares} std::hash::Hash for {me} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {target_name}::hash(self, state) }}\n}}\n")
 			} else {
-				out.push(f"impl{declares} PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
+				out.push(f"impl{declares} ::core::cmp::PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} ::core::cmp::Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
 			}
 			return
 		}
@@ -1087,12 +1087,12 @@ impl EmitState {
 				item = f"{self.rust_result()}<{item}, {channel}>"
 				stepped = ".transpose()"
 			}
-			out.push(f"impl{declares} Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
+			out.push(f"impl{declares} ::core::iter::Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
 			if words.contains("ends") {
-				out.push(f"impl{declares} DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
+				out.push(f"impl{declares} ::core::iter::DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
 			}
 			if sized {
-				out.push(f"impl{declares} ExactSizeIterator for {me} {{}}\n")
+				out.push(f"impl{declares} ::core::iter::ExactSizeIterator for {me} {{}}\n")
 			}
 			return
 		}
@@ -1771,7 +1771,11 @@ fn emit_item_copied_field(
 	if ty == either {
 		return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
 	}
-	let inner = emit_item_copied_inner(ty, "Option<") ?? emit_item_copied_inner(ty, "Vec<") ?? ""
+	// `rust_option` writes the path where the program has an `Option` of its own.
+	let inner = emit_item_copied_inner(ty, "Option<")
+		?? emit_item_copied_inner(ty, "::core::option::Option<")
+		?? emit_item_copied_inner(ty, "Vec<")
+		?? ""
 	if !inner.is_empty() {
 		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
 		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }

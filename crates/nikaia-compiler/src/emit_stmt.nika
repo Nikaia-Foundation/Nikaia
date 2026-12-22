@@ -1546,7 +1546,7 @@ impl EmitState {
 				written => written.is_nullable,
 			}
 			let held = self.stream_held_type(walk, scope.function, bound)
-			annotation = if optional { f": Option<{held}>" } else { f": {held}" }
+			annotation = if optional { f": {self.rust_option()}<{held}>" } else { f": {held}" }
 			let local = self.emit_stmt_local(bound)
 			match value {
 				Expr::LitStr { text, .. } => {

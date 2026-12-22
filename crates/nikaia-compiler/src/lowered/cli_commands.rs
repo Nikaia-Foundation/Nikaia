@@ -42,7 +42,7 @@ pub fn cli_commands_test<H: CliTestHost>(host: &H, root: &std::path::Path, block
     }
     if !blocks && !outputs && !own && !filters.is_empty() {
         nikaia_std::io::println(format_args!("no tests: no test's name holds any of the `--filter` texts {}", nikaia_std::block::Text::from(filters.join(", "))))?;
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match filters.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |text| { text.contains('|') || text.contains('*') || text.contains('^') || text.contains('$') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { nikaia_std::io::println(format_args!("`--filter` matches plain text, not a pattern: give one `--filter` per name"))?; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match filters.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |text| { text.contains('|') || text.contains('*') || text.contains('^') || text.contains('$') }) { __nikaia_found = true; break; } } __nikaia_found } } }) { nikaia_std::io::println(format_args!("`--filter` matches plain text, not a pattern: give one `--filter` per name"))?; }
         return Ok(1);
     }
     if !blocks && !outputs && !own {

@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub(crate) fn rust_of(id: i64, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm, escape: &mut dyn FnMut(&str) -> String) -> String {
+pub(crate) fn rust_of(id: i64, term_of: &mut dyn ::core::ops::FnMut(i64) -> logic::SolverTerm, escape: &mut dyn ::core::ops::FnMut(&str) -> String) -> String {
     match term_of(id) {
         logic::SolverTerm::Bool(b) => if b { String::from("true") } else { String::from("false") },
         logic::SolverTerm::Int(n) => format!("({}i128)", n),
@@ -28,7 +28,7 @@ pub(crate) fn rust_of(id: i64, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm
     }
 }
 
-pub(crate) fn rust_joined(op: &str, parts: &[i64], empty: &str, term_of: &mut dyn FnMut(i64) -> logic::SolverTerm, escape: &mut dyn FnMut(&str) -> String) -> String {
+pub(crate) fn rust_joined(op: &str, parts: &[i64], empty: &str, term_of: &mut dyn ::core::ops::FnMut(i64) -> logic::SolverTerm, escape: &mut dyn ::core::ops::FnMut(&str) -> String) -> String {
     if parts.is_empty() { return nikaia_std::block::Text::from(empty.to_string()); }
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     written.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() {
@@ -39,7 +39,7 @@ pub(crate) fn rust_joined(op: &str, parts: &[i64], empty: &str, term_of: &mut dy
 }
 
 #[inline(always)]
-pub(crate) fn rust_of_name(name: &str, escape: &mut impl FnMut(&str) -> String) -> String {
+pub(crate) fn rust_of_name(name: &str, escape: &mut impl ::core::ops::FnMut(&str) -> String) -> String {
     if name.ends_with(".len()") {
         let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
         let mut base: String = String::from("");
