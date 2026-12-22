@@ -119,16 +119,17 @@ fn build_rust(repo: String, work: String, v3: bool) throws {
 }
 
 // `cargo build --release` of the Rust programs at `u` units, at `x86-64-v3`
-// where `v3`.
+// where `v3`, glibc linked statically as a Nikaia program links it
+// (ADR-static-link-v1); `human/build.sh` does the same for the human ones.
 fn cargo_brc(repo: String, work: String, u: String, v3: bool) throws {
 	if v3 {
 		must(
-			f"RUSTFLAGS='-C target-cpu=x86-64-v3' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+			f"RUSTFLAGS='-C target-cpu=x86-64-v3 -C target-feature=+crt-static' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-v3-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
 			f"cargo build of brc-bench at x86-64-v3 ({u} units)",
 		)
 	} else {
 		must(
-			f"CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
+			f"RUSTFLAGS='-C target-feature=+crt-static' CARGO_PROFILE_RELEASE_CODEGEN_UNITS={u} CARGO_TARGET_DIR={work}/target-cu{u} cargo build --manifest-path {repo}/Cargo.toml --release --quiet -p brc-bench",
 			f"cargo build of brc-bench ({u} units)",
 		)
 	}

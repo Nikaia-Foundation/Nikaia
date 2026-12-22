@@ -64,7 +64,12 @@ quotes a figure.
   wrote to lose. Each Rust program is a binary of its own: two programs in one
   binary change what LLVM inlines (it cost `tuned` 40 instructions a row).
 * **Release builds on both sides, the same settings**: `opt-level = 3`, link-time
-  optimisation on both or on neither, and say which. Nikaia keeps its overflow
+  optimisation on both or on neither, and say which. Each side is built as its
+  users build it, and linked alike: a Nikaia program links glibc statically
+  (ADR-static-link-v1), so the Rust one is built with
+  `RUSTFLAGS="-C target-feature=+crt-static"` (with `--target host-tuple`
+  where a dependency has a proc macro), or it pays about 200,000 instructions
+  for the dynamic loader. Nikaia keeps its overflow
   checks; measure them off as a second row (`RUSTFLAGS="-C overflow-checks=off"`)
   rather than leaving them out.
 * **The same output first**, byte for byte, or the counts mean nothing.
