@@ -18,6 +18,12 @@ quotes a figure.
   partition, accepted by the owner 2026-12-02), and CI's ARM build counts it
   with `perf stat` after building; `--bless` writes new counts after a change that moves them on
   purpose.
+* **A counted `nikaia` gets an empty user cache** (#4593): the run that adds an
+  entry to a filled cache may walk all of it (`cache_settle`), the next run of
+  the same commit finds the entry and does not. On a cache of 35,000 files that
+  was 35 M instructions in `check.gate` and `check.chain` alike (2026-12-22,
+  3098605994, callgrind-x86_64). The gate gives each row `{work}/cache`; a
+  count by hand sets `NIKAIA_CACHE_DIR` to a new empty directory.
 * **A compile row measures the checker, never the growth of its input** (owner,
   2026-12-22, #4588). A program that gains a function must not fail the gate:
   * *A frozen input.* A compile row checks a file that changes only on purpose:
