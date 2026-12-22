@@ -2080,6 +2080,7 @@ fn check_core_call_named_call[H: CheckHost](
 		state.text_literal(world, lane, args[0], true)
 		check_core_splat_lane_marked(state, made, args[0])
 		check_core_splat_narrowed(state, world, lane, args[0], found)
+		check_core_splat_asked(state, world, lane, args[0], span)
 	}
 	// **A load is read as the cut it reads** (ADR-377 D3): a candidate for a
 	// proof, as a word read is (ADR-320 D12).
@@ -2649,7 +2650,9 @@ fn check_core_tuple[H: CheckHost](
 /// **An `i64` splatted into lanes of a type only lanes have** (ADR-377 D7,
 /// #4372): `simd::splat(i)` into `i8`, `u16` or `i16` lanes converts `i` as
 /// a narrowing cast does, without its check where the prover keeps it in the
-/// lane type's range. An open number takes the lane's type instead.
+/// lane type's range. **An open number is no number of the lane type**
+/// (#4601): its other uses decide it, `i32` where none does (ADR-285 D3), and
+/// it is converted as a cast out of it is.
 fn check_core_splat_narrowed(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2664,7 +2667,7 @@ fn check_core_splat_narrowed(
 	if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" {
 		return
 	}
-	if found.len() != 1 || state.open_numbers_in(world, arg).len() > 0 {
+	if state.open_number_cast(world, arg, lane) || found.len() != 1 {
 		return
 	}
 	let given = match found[0] {
@@ -2673,6 +2676,38 @@ fn check_core_splat_narrowed(
 	}
 	if given {
 		state.facts.narrowing_casts.insert(id_of(arg) as i64, FactNarrowing::IntoLanes(lane_name))
+	}
+}
+
+/// **A splat is a use of the numbers in it** (ADR-285 D24, #4601): into lanes
+/// of a type a program writes, an open number is asked for that type, as
+/// `let x: u8 = n` asks it, and a sum of literals is measured against it. Into
+/// `i8`, `u16` or `i16` lanes a sum of literals is measured the same; an open
+/// number is converted there ([`check_core_splat_narrowed`]). A literal alone
+/// is measured as it is marked ([`check_core_splat_lane_marked`]).
+fn check_core_splat_asked(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	lane: ref Ty,
+	arg: ref Expr,
+	span: ref Span,
+) sync {
+	if a_lit_int(arg) {
+		return
+	}
+	let at = check_span_at(world, arg, span)
+	let lane_name = match lane {
+		Ty::Named { name, .. } => name.clone(),
+		else => return,
+	}
+	if lane_name != "i8" && lane_name != "u16" && lane_name != "i16" {
+		let want: Ty? = lane.clone()
+		state.constant_fits(world, arg, want, at)
+		return
+	}
+	if written_in_literals(arg) {
+		let folded = state.constant_of(world, arg) ?? return
+		state.a_number_not_fitting(folded, false, lane_name, at, null)
 	}
 }
 
