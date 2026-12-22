@@ -79,6 +79,8 @@ fn gate(
 	)
 	println(f"== {name}")
 	println(out.stdout.trim().replace(f"{work}/w", "WORK"))
+	// A gate that printed nothing died before judging a row: say why.
+	if out.stdout.trim().is_empty() { println(out.stderr) }
 	println(f"exit {out.code}")
 }
 
