@@ -1,0 +1,243 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+program "prove_derived_precondition_methods" (tests/prove_derived_precondition_methods.nika) ... ok
+program "prove_derived_precondition_methods_none" (tests/prove_derived_precondition_methods_none.nika) ... ok
+program "prove_derived_precondition_one_caller_over" (tests/prove_derived_precondition_one_caller_over.nika) ... ok
+program "prove_element_bound_end" (tests/prove_element_bound_end.nika) ... ok
+program "prove_element_bound_field" (tests/prove_element_bound_field.nika) ... ok
+program "prove_element_bound_field_over" (tests/prove_element_bound_field_over.nika) ... ok
+program "prove_element_bound_grows" (tests/prove_element_bound_grows.nika) ... ok
+program "prove_element_bound_one_caller_over" (tests/prove_element_bound_one_caller_over.nika) ... ok
+program "prove_element_bound_parameter" (tests/prove_element_bound_parameter.nika) ... ok
+program "prove_element_bound_popped" (tests/prove_element_bound_popped.nika) ... ok
+program "prove_element_bound_pub_field" (tests/prove_element_bound_pub_field.nika) ... ok
+program "prove_element_bound_pub_field_library" (tests/prove_element_bound_pub_field_library.nika) ... ok
+program "prove_for_counts_its_turns" (tests/prove_for_counts_its_turns.nika) ... ok
+program "prove_in_loop_assert_bounds" (tests/prove_in_loop_assert_bounds.nika) ... ok
+program "prove_loop_counter_bounds" (tests/prove_loop_counter_bounds.nika) ... ok
+program "prove_no_index_from_an_element_fact_of_an_empty_list" (tests/prove_no_index_from_an_element_fact_of_an_empty_list.nika) ... ok
+program "prove_outer_counter_over_inner_loop" (tests/prove_outer_counter_over_inner_loop.nika) ... ok
+program "prove_own_length_broken_by_a_write" (tests/prove_own_length_broken_by_a_write.nika) ... ok
+program "prove_own_length_union_find" (tests/prove_own_length_union_find.nika) ... ok
+program "prove_struct_rule_candidates" (tests/prove_struct_rule_candidates.nika) ... ok
+program "prove_struct_rule_parallel_and_arena" (tests/prove_struct_rule_parallel_and_arena.nika) ... ok
+program "prove_the_values_a_call_returns_bound_a_read" (tests/prove_the_values_a_call_returns_bound_a_read.nika) ... ok
+program "prove_while_counter_relative" (tests/prove_while_counter_relative.nika) ... ok
+program "prove_while_name_only_falls" (tests/prove_while_name_only_falls.nika) ... ok
+program "reads_at_indexes_proved_equal_are_one_value" (tests/reads_at_indexes_proved_equal_are_one_value.nika) ... ok
+program "room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path" (tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika) ... ok
+program "room_through_two_ifs_on_opposite_conditions" (tests/room_through_two_ifs_on_opposite_conditions.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "self_in_an_impl_parameter_is_the_impl_type" (tests/self_in_an_impl_parameter_is_the_impl_type.nika) ... ok
+program "simd_float_lanes" (tests/simd_float_lanes.nika) ... ok
+program "simd_float_lanes_refused" (tests/simd_float_lanes_refused.nika) ... ok
+program "simd_made_in_a_method_argument" (tests/simd_made_in_a_method_argument.nika) ... ok
+program "simd_made_where_it_stands" (tests/simd_made_where_it_stands.nika) ... ok
+program "simd_store" (tests/simd_store.nika) ... ok
+program "simd_store_past_the_end_stops" (tests/simd_store_past_the_end_stops.nika) ... ok
+program "simd_store_refused" (tests/simd_store_refused.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_proof_key_is_the_hash_of_the_normal_text" (tests/the_proof_key_is_the_hash_of_the_normal_text.nika) ... ok
+program "the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller" (tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller.nika) ... ok
+program "two_lists_every_caller_hands_equally_long_bound_each_other" (tests/two_lists_every_caller_hands_equally_long_bound_each_other.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length.nika) ... ok
+program "two_lists_that_hold_each_others_positions_are_a_found_rule" (tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika) ... FAILED
+program "type_rules_asserts_broken" (tests/type_rules_asserts_broken.nika) ... ok
+program "type_rules_asserts_found" (tests/type_rules_asserts_found.nika) ... ok
+program "type_rules_found_field_handed" (tests/type_rules_found_field_handed.nika) ... ok
+program "what_is_known_outside_a_match_holds_in_its_arms" (tests/what_is_known_outside_a_match_holds_in_its_arms.nika) ... ok
+program "wide_add_narrowed_keeps_the_range_of_its_sum" (tests/wide_add_narrowed_keeps_the_range_of_its_sum.nika) ... ok
+program "wide_narrow_gives_a_bounded_value" (tests/wide_narrow_gives_a_bounded_value.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_of_narrowed_keeps_the_range_of_its_value" (tests/wide_of_narrowed_keeps_the_range_of_its_value.nika) ... ok
+program "wide_product_narrowed_keeps_its_interval" (tests/wide_product_narrowed_keeps_its_interval.nika) ... ok
+
+failures:
+
+--- program "a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition" (tests/a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition.nika)
+5
+tests/a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition.bounds (- expected, + reported):
+  …
+      30  args[0]                                   proved
+      46  depth - 1                                 proved
++   derived  block: 0 <= depth, 0 < names.len(), proved at the calls on lines 53
+-   derived  block: 0 <= depth, proved at the calls on lines 53
+    derived  division: 0 < names.len(), 0 < args.len(), proved at the calls on lines 23
+    derived  halves: 0 < names.len(), proved at the calls on lines 40
++   derived  outer: 0 < names.len(), proved at the calls on lines 51
++   derived  stmt: 0 < names.len(), proved at the calls on lines 46, 60
+warning: Variant `Other` is never constructed.
+  --> tests/a_callee_of_a_function_in_a_recursion_cycle_keeps_its_derived_precondition.nika:7:1
+   |
+ 7 | enum E {
+   | ^^^^^^^^
+   |
+   = note: `E` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis.
+
+--- program "a_caller_walked_before_its_types_rule_is_walked_again" (tests/a_caller_walked_before_its_types_rule_is_walked_again.nika)
+1
+tests/a_caller_walked_before_its_types_rule_is_walked_again.bounds (- expected, + reported):
++ bounds in tests/a_caller_walked_before_its_types_rule_is_walked_again.nika: 4 indexes, 2 proved; 0 operations, 0 proved
+- bounds in tests/a_caller_walked_before_its_types_rule_is_walked_again.nika: 4 indexes, 3 proved; 0 operations, 0 proved
+      23  self.items[i]  proved
+      36  self.marks[v]  proved
++     41  self.marks[m]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+-     41  self.marks[m]  proved
+      51  s.marks[1]     checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+-   derived  mark: 0 <= m, m <= self.marks.len(), m < self.marks.len(), proved at the calls on lines 23
+    derived  put: 0 <= v, v <= self.marks.len(), v < self.marks.len(), proved at the calls on lines 29
+
+--- program "a_conversion_to_a_whole_number_names_the_element_it_reads" (tests/a_conversion_to_a_whole_number_names_the_element_it_reads.nika)
+1
+tests/a_conversion_to_a_whole_number_names_the_element_it_reads.bounds (- expected, + reported):
++ bounds in tests/a_conversion_to_a_whole_number_names_the_element_it_reads.nika: 29 indexes, 28 proved; 11 operations, 10 proved
+- bounds in tests/a_conversion_to_a_whole_number_names_the_element_it_reads.nika: 29 indexes, 29 proved; 11 operations, 10 proved
+      21  v += 1                         proved
+      30  self.place[v]                  proved
+  …
+      86  self.place[…]                  proved
+      88  self.place[…]                  proved
++     97  self.heap[i]                   checked: a name the loop on line 98 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+-     97  self.heap[i]                   proved
+      99  i - 1                          proved
+     100  self.heap[parent]              proved
+  …
+    derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 31
+    derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 45
++   derived  heap_up: 0 <= start, proved at the calls on lines 56, 78
+-   derived  heap_up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 56, 78
+warning: Type `Sat` is more private than the item `sat_book`.
+   --> tests/a_conversion_to_a_whole_number_names_the_element_it_reads.nika:15:1
+    |
+ 15 | pub fn sat_book(vars: i64) -> Sat {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: But type `Sat` is only usable at visibility `pub(crate)`.
+
+--- program "a_derived_claim_on_an_element_is_taken_among_many_facts" (tests/a_derived_claim_on_an_element_is_taken_among_many_facts.nika)
+0, 1, 2, 3, 4
+tests/a_derived_claim_on_an_element_is_taken_among_many_facts.bounds (- expected, + reported):
++ bounds in tests/a_derived_claim_on_an_element_is_taken_among_many_facts.nika: 27 indexes, 26 proved; 7 operations, 7 proved
+- bounds in tests/a_derived_claim_on_an_element_is_taken_among_many_facts.nika: 27 indexes, 27 proved; 7 operations, 7 proved
+     103  v += 1               proved
+     111  self.value[v]        proved
+  …
+     147  self.place[…]        proved
+     149  self.place[…]        proved
++    158  self.heap[i]         checked: a name the loop on line 159 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+-    158  self.heap[i]         proved
+     160  i - 1                proved
+     161  self.heap[parent]    proved
+  …
+    derived  insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 102, 115
+    derived  pop: 0 < self.heap.len(), proved at the calls on lines 128
++   derived  up: 0 <= start, proved at the calls on lines 122, 139
+-   derived  up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 122, 139
+warning: Type `Heap` is more private than the item `heap_of`.
+   --> tests/a_derived_claim_on_an_element_is_taken_among_many_facts.nika:42:1
+    |
+ 42 | pub fn heap_of(vars: u32) -> Heap {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: But type `Heap` is only usable at visibility `pub(crate)`.
+
+--- program "a_fact_held_again_takes_one_place_of_a_question" (tests/a_fact_held_again_takes_one_place_of_a_question.nika)
+2
+tests/a_fact_held_again_takes_one_place_of_a_question.bounds (- expected, + reported):
++ bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes, 29 proved; 10 operations, 9 proved
+- bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes, 30 proved; 10 operations, 9 proved
+      61  v += 1                         proved
+      70  self.value[…]                  proved
+  …
+     151  self.heap[i]                   proved
+     152  self.place[…]                  proved
++    157  self.heap[i]                   checked: a name the loop on line 158 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+-    157  self.heap[i]                   proved
+     159  i - 1                          proved
+     160  self.heap[parent]              proved
+  …
+    derived  heap_insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 85
+    derived  heap_pop: 0 < self.heap.len(), proved at the calls on lines 69
++   derived  heap_up: 0 <= start, proved at the calls on lines 95, 111
+-   derived  heap_up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 95, 111
+
+--- program "two_lists_that_hold_each_others_positions_are_a_found_rule" (tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika)
+0 1 2 -1
+0
+tests/two_lists_that_hold_each_others_positions_are_a_found_rule.bounds (- expected, + reported):
++ bounds in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika: 35 indexes, 33 proved; 7 operations, 7 proved
+- bounds in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika: 35 indexes, 34 proved; 7 operations, 7 proved
+      21  self.place[v]        proved
+      27  self.place[v]        proved
+  …
+      61  self.place[v]        proved
+      63  self.heap.len() - 1  proved
++     68  self.heap[i]         checked: a name the loop on line 69 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+-     68  self.heap[i]         proved
+      70  i - 1                proved
+      71  self.heap[parent]    proved
+  …
+     147  self.place[v]        proved
+    derived  above: 0 <= a, 0 <= b, proved at the calls on lines 72, 93, 99
++   derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), proved at the calls on lines 51
+-   derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 51
+    derived  insert: 0 <= v, v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 22
+    derived  rise: 0 <= start, proved at the calls on lines 129
++   derived  up: 0 <= start, proved at the calls on lines 28, 35, 63
+-   derived  up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 28, 35, 63
+tests/two_lists_that_hold_each_others_positions_are_a_found_rule.asserts (- expected, + reported):
+  asserts in tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika: 0 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 0 (proved 0, preconditions proved at every call 0); derived from the callers 5; type rules 19 (written 0, found 5, not found 14)
+    tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  above: 0 <= a, 0 <= b, proved at the calls on lines 72, 93, 99
++   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), proved at the calls on lines 51
+-   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 51
+    tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  insert: 0 <= v, v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 22
+    tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  rise: 0 <= start, proved at the calls on lines 129
++   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  up: 0 <= start, proved at the calls on lines 28, 35, 63
+-   tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  derived  up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 28, 35, 63
+    tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  not found  `Heap`: heap ascends: heap[i] <= heap[i + 1] - `pop` does not keep it, so what it would prove is checked
+    tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika  not found  `Heap`: every element of heap is in 0..<heap.len() - `pop` does not keep it, so what it would prove is checked
+
+test result: FAILED. 312 passed; 6 failed
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+5a3fa4d19 unproved: guard the new checks in fold_bound and package_plan, drop the uncalled bounding_returns_count
+a3d4c5c46 emit_expr_written: a method call is dispatched from a small frame, so a long method chain fits the default stack
+69004c461 ledgers: regenerate for the tree under test
+b2c14a17f The body first in the derived order is entered before the first walk (ADR-prover-graph-v1 D4), walk version 12.0
+812a14e42 ledgers: regenerate for the tree under test
+7c4130d27 nikaia.proofs: the books as lower-std writes them after the settle by removal
+93fd0ca2e The bounds walk's rounds settle by removal, without a cap (ADR-prover-graph-v1 D4)
+a22ca39a4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+39f8bfba3 Merge origin/develop into the prover queue: both sides' guards in package_graph, walk version 10.10
+b76857f2b A walk's book misses are searched once, not by walking the body again (ADR-prover-graph-v1 D5a)
+a62cc7f33 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d5114845f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+030976a43 checker: a let over a lent view's and a made value's arms lends the made one
+8ba125dba tests: a let over a lent param's and a made value's arms, as a known defect
+c90be1de3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+79c56776f package_plan: find the derived preconditions largest file first, as the proofs
+7918761d2 package_graph: prove the graph's 11 index reads where their values arrive
+1d40b2b96 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7b2d859b6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6e95b0f6d A fold counter's field is keyed by its struct, not its name alone
+d92473716 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a26acdd00 A fold counter grows by the folded rule's proved range (ADR-367 D3 widening)
+e16b8521f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+3c56e97b0 A fold counter that fits only below an input length L is proved below L, and check --bounds names L (ADR-367 D4)
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-4044.md
+/home/user/Nikaia/docs/briefs/prover/issue-4044.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
+docs/briefs/prover/qa/qa-task.md
+docs/briefs/prover/qa/qa-task.md.report.md
