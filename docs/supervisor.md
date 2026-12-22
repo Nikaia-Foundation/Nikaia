@@ -881,6 +881,11 @@ own driver run:
   and copying, and the lowering of text and lists stay the bug lane's. The
   label says whose an issue is; the driver files each `Found:` as `bugs`, so
   the session relabels its topics. No version raise (`--no-bump`).
+* **Third bug lane, `docs/briefs/bugs-3/`** (owner, 2026-12-22): the `ready`
+  defects labelled `bugs-3`, beside the other two: the old checker and
+  lowering issues no lane had queued (a program the checker passes and rustc
+  refuses, a false refusal, a missing refusal). It works on `red/next`. Its
+  `NK` block is NK1420 to NK1429. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
