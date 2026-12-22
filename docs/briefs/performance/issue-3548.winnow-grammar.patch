@@ -1,0 +1,164 @@
+From bdf958f6e00bbc8b8327af1d0ed52f325aeb608e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 14 Dec 2026 07:49:57 +0000
+Subject: [PATCH] dec<T>(digit{a,b}), b <= 4: count the optional digits without
+ a branch
+
+In a fixed run's indexed match, where b bytes are left, each optional
+digit is taken into the value with a select while the digits before it
+were digits; the per-digit tests stay for a field at the input's end.
+Nikaia's examples/1brc.nika (cu1, 1M rows): -6.7 Ir and -0.264
+mispredicts a row (Nikaia #3548).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+---
+ CHANGELOG.md                               | 10 ++++
+ tests/fixed_run_test.rs                    | 27 ++++++++++
+ winnow-grammar-macros/src/codegen/fixed.rs | 57 ++++++++++++++++++++++
+ 3 files changed, 94 insertions(+)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3214d2c..de11e6a 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,6 +5,16 @@
+ 
+ ### Changed
+ 
++- **`dec<T>(digit{a,b})` with `b` at most 4 counts its optional digits
++  without a branch (Nikaia #3548).** In a fixed run's indexed match, where
++  `b` bytes are left, the required digits are tested as before and each
++  optional one is taken in with a select (`cmov`/`adc`), only while the ones
++  before it were digits; the per-digit tests stay for a field at the
++  input's end. 1BRC's temperature `dec[i32](digit{1,2})` branched on its
++  second digit, a mispredict a row in four. Callgrind `--branch-sim=yes`,
++  Nikaia's `examples/1brc.nika` at 1 codegen unit, one thread, 1,000,000
++  rows, output identical: 149.48 to 142.78 million instructions, 1,018,976
++  to 755,026 conditional mispredicts (-6.7 Ir, -0.264 mispredicts a row).
+ - **A capture begins where its pattern does (Nikaia #3192).** The fast
+   pass's first-byte guard (`first_bytes`) gave no set to `text(p)`,
+   `bytes(p)`, `intern(p)` and `dec<T>(p)`, since a builtin called with
+diff --git a/tests/fixed_run_test.rs b/tests/fixed_run_test.rs
+index 61b3c18..7e5b12c 100644
+--- a/tests/fixed_run_test.rs
++++ b/tests/fixed_run_test.rs
+@@ -60,6 +60,14 @@ grammar! {
+         pub DEC_U8 -> (u8, u8) = a:dec<u8>(digit{2}) "-" b:dec<u8>(digit{1,3}) -> { (a, b) }
+         pub DEC_U8_REF -> (u8, u8) = a:dec<u8>(digit{2}) "" "-" "" b:dec<u8>(digit{1,3}) -> { (a, b) }
+ 
++        // `dec<T>` of fewer digits than its most, at most four: where that
++        // many bytes are left, the optional digits are counted, not
++        // branched on. Two digits and three, then two more directly after.
++        pub DEC_SHORT -> (u16, i32, i8) =
++            a:dec<u16>(digit{1,4}) "." b:dec<i32>(digit{2,3}) c:dec<i8>(digit{1,2}) -> { (a, b, c) }
++        pub DEC_SHORT_REF -> (u16, i32, i8) =
++            a:dec<u16>(digit{1,4}) "" "." "" b:dec<i32>(digit{2,3}) "" c:dec<i8>(digit{1,2}) -> { (a, b, c) }
++
+         // The 1BRC line's tail as one run - separator, sign, `dec` of a
+         // bounded field, point, digit, terminator - after a scan that may
+         // stop just after a two-byte character, and behind a commit point.
+@@ -257,6 +265,25 @@ fn dec_of_digits_that_fit_agrees() {
+     agree!(parse_DEC, parse_DEC_REF);
+ }
+ 
++#[test]
++fn dec_of_fewer_digits_than_its_most_agrees() {
++    agree!(parse_DEC_SHORT, parse_DEC_SHORT_REF);
++}
++
++#[test]
++fn dec_of_fewer_digits_than_its_most_yields_the_number() {
++    let p = Fixed::parse_DEC_SHORT;
++    assert_eq!(run(p(), "1234.56789"), (Ok((1234, 567, 89)), 10));
++    assert_eq!(run(p(), "7.0512"), (Ok((7, 51, 2)), 6));
++    assert_eq!(run(p(), "07.0012"), (Ok((7, 1, 2)), 7));
++    // The field at the input's end: fewer bytes left than its most.
++    assert_eq!(run(p(), "99.9999"), (Ok((99, 999, 9)), 7));
++    assert_eq!(run(p(), "0.1234"), (Ok((0, 123, 4)), 6));
++    assert!(run(p(), "0.123").0.is_err());
++    assert!(run(p(), ".1234").0.is_err());
++    assert!(run(p(), "1.2x34").0.is_err());
++}
++
+ #[test]
+ fn dec_of_digits_that_may_not_fit_agrees() {
+     agree!(parse_DEC_U8, parse_DEC_U8_REF);
+diff --git a/winnow-grammar-macros/src/codegen/fixed.rs b/winnow-grammar-macros/src/codegen/fixed.rs
+index d8463f5..0c7b969 100644
+--- a/winnow-grammar-macros/src/codegen/fixed.rs
++++ b/winnow-grammar-macros/src/codegen/fixed.rs
+@@ -647,6 +647,11 @@ impl<'a> Codegen<'a> {
+                 }
+             });
+         }
++        let digits = if min < max && max <= 4 {
++            Self::dec_word(min, max, &digits, ty, fail)
++        } else {
++            digits
++        };
+         quote_spanned! {span=>
+             let mut value: #ty = 0;
+             #[allow(unused_labels)]
+@@ -657,6 +662,58 @@ impl<'a> Codegen<'a> {
+         }
+     }
+ 
++    /// `dec<ty>` of `min` to `max` digits, `max` at most 4, where `max`
++    /// bytes are left: how many of the optional digits there are is
++    /// counted, not branched on. A required digit is tested as before; each
++    /// optional one is taken into the value with a select, and only while
++    /// the digits before it were digits. `digits` is the test per digit,
++    /// for a field at the input's end.
++    fn dec_word(
++        min: usize,
++        max: usize,
++        digits: &TokenStream,
++        ty: &syn::Type,
++        fail: &TokenStream,
++    ) -> TokenStream {
++        let span = Span::mixed_site();
++        let b = format_ident!("__fixed_b", span = span);
++        let at = format_ident!("__fixed_at", span = span);
++        let mut body = TokenStream::new();
++        for k in 0..min {
++            let step = if k == 0 {
++                quote_spanned! {span=> value = d as #ty; }
++            } else {
++                quote_spanned! {span=> value = value.wrapping_mul(10).wrapping_add(d as #ty); }
++            };
++            body.extend(quote_spanned! {span=>
++                let d = (w[#k] as u32).wrapping_sub(b'0' as u32);
++                if d > 9 {
++                    break 'fixed #fail;
++                }
++                #step
++            });
++        }
++        body.extend(quote_spanned! {span=> let mut more = true; });
++        for k in min..max {
++            body.extend(quote_spanned! {span=>
++                let d = (w[#k] as u32).wrapping_sub(b'0' as u32);
++                more &= d <= 9;
++                let next = value.wrapping_mul(10).wrapping_add(d as #ty);
++                value = if more { next } else { value };
++                #at += more as usize;
++            });
++        }
++        quote_spanned! {span=>
++            match #b.get(#at..).and_then(<[u8]>::first_chunk::<#max>) {
++                ::core::option::Option::Some(w) => {
++                    #body
++                    #at += #min;
++                }
++                ::core::option::Option::None => { #digits }
++            }
++        }
++    }
++
+     /// Does the run yield anything from its indexed match - a bound element,
+     /// or one a called rule's action reads?
+     fn yields_values(f: &Fixed) -> bool {
+-- 
+2.43.0
+
