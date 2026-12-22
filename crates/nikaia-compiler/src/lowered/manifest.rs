@@ -556,8 +556,8 @@ pub(crate) fn manifest_git_subdir(key: &str, written: &str) -> Result<String, ni
     if written.starts_with('/') || written.starts_with("\\") || written.contains(':') { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `subdir = \"{}\"`, which isn't relative: `subdir` names the package's directory inside the repository, such as `subdir = \"nikaia\"`.", key, written)), &"manifest_git_subdir")); }
     let mut out: String = String::from("");
     for part in written.split('/') {
-        if AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&("..")) || part.contains("\\") { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `subdir = \"{}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.", key, written)), &"manifest_git_subdir")); }
-        if part.is_empty() || AsRef::<str>::as_ref(&(part)) == AsRef::<str>::as_ref(&(".")) { continue; }
+        if ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&("..")) || part.contains("\\") { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` has `subdir = \"{}\"`, which leaves the repository: `subdir` names a directory inside it, without `..`.", key, written)), &"manifest_git_subdir")); }
+        if part.is_empty() || ::core::convert::AsRef::<str>::as_ref(&(part)) == ::core::convert::AsRef::<str>::as_ref(&(".")) { continue; }
         if !out.is_empty() { out.push('/'); }
         out.push_str(part);
     }

@@ -298,7 +298,7 @@ impl ProverScope {
         let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for name in read.iter() {
             if name == returned { values.insert(nikaia_std::block::Text::from(name.to_string()), result); } else if nikaia_std::index::or(property_base(name), || "".into()) == returned {
-                let rest = nikaia_std::index::or(name.strip_prefix(AsRef::<str>::as_ref(returned)), || std::convert::AsRef::<str>::as_ref(name));
+                let rest = nikaia_std::index::or(name.strip_prefix(::core::convert::AsRef::<str>::as_ref(returned)), || std::convert::AsRef::<str>::as_ref(name));
                 values.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&format!("{}{}", result_name(), rest)));
             } else {
                 let value = match *nikaia_std::index::get(&self.entry, name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };

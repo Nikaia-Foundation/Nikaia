@@ -246,7 +246,7 @@ impl EmitState {
                     out.push(", ");
                     let copied = n < changing;
                     n += 1;
-                    if copied { out.push("ToOwned::to_owned(&("); }
+                    if copied { out.push("::std::borrow::ToOwned::to_owned(&("); }
                     let escaped = self.escaped_holes.contains(&node_key(expr));
                     if escaped { out.push(&format!("nikaia_std::text::escape_control(&format!(\"{}\", ", a_hole_format((spec).as_deref()))); }
                     self.emit_core_hole(world, walk, out, host, at as i64, expr, depth, flow, scope)?;

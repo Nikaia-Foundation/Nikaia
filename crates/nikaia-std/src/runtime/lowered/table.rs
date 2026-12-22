@@ -34,7 +34,7 @@ pub(crate) fn buckets_for(cap: i64, size: i64) -> i64 {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn hash_with<T>(hasher: &mut impl FnMut(&T) -> u64, element: &T) -> u64 { hasher(element) }
+pub(crate) fn hash_with<T>(hasher: &mut impl ::core::ops::FnMut(&T) -> u64, element: &T) -> u64 { hasher(element) }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapTable<T> {
@@ -220,7 +220,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn find(&self, hash: u64, eq: &mut impl FnMut(&T) -> bool) -> Option<raw::PointerMut<T>> {
+    pub fn find(&self, hash: u64, eq: &mut impl ::core::ops::FnMut(&T) -> bool) -> Option<raw::PointerMut<T>> {
         ();
         ();
         let tag = tag_of(hash);
@@ -246,7 +246,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn find_or_insert<P: raw::Place>(&mut self, hash: u64, eq: &mut impl FnMut(&T) -> bool, hasher: &mut impl FnMut(&T) -> u64) -> (Option<raw::PointerMut<T>>, i64) {
+    pub fn find_or_insert<P: raw::Place>(&mut self, hash: u64, eq: &mut impl ::core::ops::FnMut(&T) -> bool, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) -> (Option<raw::PointerMut<T>>, i64) {
         ();
         ();
         {
@@ -335,7 +335,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub fn insert<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
+    pub fn insert<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();
         ();
@@ -349,7 +349,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn insert_here<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl FnMut(&T) -> u64) -> raw::PointerMut<T> {
+    pub fn insert_here<P: raw::Place>(&mut self, hash: u64, value: T, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) -> raw::PointerMut<T> {
         ();
         ();
         let slots = self.end;
@@ -391,7 +391,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub(crate) fn insert_grown<P: raw::Place>(&mut self, hash: u64, hasher: &mut impl FnMut(&T) -> u64) -> i64 {
+    pub(crate) fn insert_grown<P: raw::Place>(&mut self, hash: u64, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) -> i64 {
         ();
         ();
         {
@@ -489,7 +489,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub fn reserve<P: raw::Place>(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub fn reserve<P: raw::Place>(&mut self, additional: i64, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) {
         ();
         ();
         if additional > self.growth_left {
@@ -507,7 +507,7 @@ impl<T> MapTable<T> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(never)]
-    pub(crate) fn reserve_rehash<P: raw::Place>(&mut self, additional: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub(crate) fn reserve_rehash<P: raw::Place>(&mut self, additional: i64, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) {
         ();
         ();
         let wanted = self.items + additional;
@@ -536,7 +536,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn resize<P: raw::Place>(&mut self, cap: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub(crate) fn resize<P: raw::Place>(&mut self, cap: i64, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) {
         ();
         ();
         let grown: MapTable<T> = map_table_with_capacity::<T, P>(cap);
@@ -596,7 +596,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn rehash_in_place(&mut self, hasher: &mut impl FnMut(&T) -> u64) {
+    pub(crate) fn rehash_in_place(&mut self, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) {
         ();
         ();
         let slots = self.end;
@@ -700,7 +700,7 @@ impl<T> MapTable<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn shrink_to<P: raw::Place>(&mut self, min_size: i64, hasher: &mut impl FnMut(&T) -> u64) {
+    pub fn shrink_to<P: raw::Place>(&mut self, min_size: i64, hasher: &mut impl ::core::ops::FnMut(&T) -> u64) {
         ();
         ();
         let least = if self.items > min_size { self.items } else { min_size };
