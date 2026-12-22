@@ -971,6 +971,12 @@ pub struct CheckFacts {
 	/// that element alone with `task::OverBudget`, kept among the call's
 	/// failures (`par::in_block`).
 	pub blocked_lambdas: collections::BTreeSet[i64],
+	/// **The `par_iter` lambdas whose element can fail over its budget where
+	/// the call stands** (ADR-async-v7 D28, ADR-327 D13), by node, whether
+	/// they place an allocation or not: the throw set asks that of each once
+	/// the ledger says which functions place (`throws_infer`), with the
+	/// question `blocked_lambdas` was answered by.
+	pub budgeted_lambdas: collections::BTreeSet[i64],
 	/// A lambda where the function type hands back nothing (#1321): its
 	/// body's last value is dropped, as a named function's is that declares
 	/// no result.
@@ -1845,6 +1851,7 @@ impl CheckFacts {
 			lent_walks: collections::BTreeSet(),
 			kept_failure_ends: collections::BTreeSet(),
 			blocked_lambdas: collections::BTreeSet(),
+			budgeted_lambdas: collections::BTreeSet(),
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),
