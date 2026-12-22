@@ -1572,14 +1572,14 @@ impl FbWalk {
 			Expr::Call { func, args, .. } => {
 				self.called.insert(node_key(func))
 				let callees = ix.callees(func)
-				let mut given: Vec[collections::BTreeMap[String, Range]] = []
+				let mut given: Vec[(i64, collections::BTreeMap[String, Range])] = []
 				for at in callees {
-					given.push(self.given_for(ix, at, args))
+					given.push((at, self.given_for(ix, at, args)))
 				}
 				self.arguments(ix, args, callees)
 				self.handed(ix, args, callees)
-				for i in 0..<callees.len() {
-					self.function_given(host, ix, callees[i], looped, given[i])
+				for (at, held) in given {
+					self.function_given(host, ix, at, looped, held)
 				}
 			},
 			Expr::Variable(name, _) => {
@@ -1700,14 +1700,14 @@ impl FbWalk {
 			}
 		}
 		let callees = ix.methods_of(self.type_of(ix, receiver, env), name)
-		let mut given: Vec[collections::BTreeMap[String, Range]] = []
+		let mut given: Vec[(i64, collections::BTreeMap[String, Range])] = []
 		for at in callees {
-			given.push(self.given_for(ix, at, args))
+			given.push((at, self.given_for(ix, at, args)))
 		}
 		self.arguments(ix, args, callees)
 		self.handed(ix, args, callees)
-		for i in 0..<callees.len() {
-			self.function_given(host, ix, callees[i], looped, given[i])
+		for (at, held) in given {
+			self.function_given(host, ix, at, looped, held)
 		}
 	}
 }

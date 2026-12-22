@@ -1051,14 +1051,17 @@ impl FbWalk {
                 let func = nikaia_std::boxed::open(func);
                 self.called.insert(node_key(func));
                 let callees = ix.callees(func);
-                let mut given: Vec<collections::BTreeMap<String, Range>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                let mut given: Vec<(i64, collections::BTreeMap<String, Range>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 given.reserve_in(callees.iter().size_hint().0, nikaia_std::block::place::Block); for at in callees.iter() {
                     let at = *at;
-                    given.push_in(self.given_for(ix, at, args), nikaia_std::block::place::Block);
+                    given.push_in((at, self.given_for(ix, at, args)), nikaia_std::block::place::Block);
                 }
                 self.arguments(ix, args, &callees);
                 self.handed(ix, args, &callees);
-                for i in 0..callees.len() as i64 { self.function_given(host, ix, *unsafe { nikaia_std::proven::read(&callees, (i) as usize) }, looped, unsafe { nikaia_std::proven::read(&given, (i) as usize) }); }
+                for (at, held) in given.iter() {
+                    let at = *at;
+                    self.function_given(host, ix, at, looped, held);
+                }
             },
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -1141,14 +1144,17 @@ impl FbWalk {
             }
         }
         let callees = ix.methods_of((self.type_of(ix, receiver, env)).as_ref(), &name);
-        let mut given: Vec<collections::BTreeMap<String, Range>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        let mut given: Vec<(i64, collections::BTreeMap<String, Range>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         given.reserve_in(callees.iter().size_hint().0, nikaia_std::block::place::Block); for at in callees.iter() {
             let at = *at;
-            given.push_in(self.given_for(ix, at, args), nikaia_std::block::place::Block);
+            given.push_in((at, self.given_for(ix, at, args)), nikaia_std::block::place::Block);
         }
         self.arguments(ix, args, &callees);
         self.handed(ix, args, &callees);
-        for i in 0..callees.len() as i64 { self.function_given(host, ix, *unsafe { nikaia_std::proven::read(&callees, (i) as usize) }, looped, unsafe { nikaia_std::proven::read(&given, (i) as usize) }); }
+        for (at, held) in given.iter() {
+            let at = *at;
+            self.function_given(host, ix, at, looped, held);
+        }
     }
 }
 
