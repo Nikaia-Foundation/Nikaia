@@ -6091,6 +6091,25 @@ sync = true
 touches = []
 signature = "(self) -> bool"
 
+# Whether the character is one of the ASCII letters: `a` to `z` and `A` to `Z`.
+# A letter outside ASCII is none; `is_alphabetic` counts those too.
+[fn."scalar::is_ascii_alphabetic"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
+# Whether the character is an ASCII letter or an ASCII digit: `a` to `z`, `A`
+# to `Z` and `0` to `9`. A letter or a digit outside ASCII is none;
+# `is_alphanumeric` counts those too.
+[fn."scalar::is_ascii_alphanumeric"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> bool"
+
 # Whether the character is one of the ASCII hexadecimal digits: `0` to `9`,
 # `a` to `f` and `A` to `F`.
 [fn."scalar::is_ascii_hexdigit"]
