@@ -147,3 +147,86 @@ newlines, and an error names the byte offset and the column instead. The line
 count's 165 instructions a record go, the same nine counts come out, and the
 grammar is within 4 % of the hand-written loop. 2026-12-20, the compiler built
 from commit `96d83623f` with #4412 and the pin at `43ff9cd`.
+
+**Broken lines, as nikaia-vcf counts them.** The grammar above stops on a
+line nikaia-vcf passes over. [`grammar.nika`](grammar.nika) counts exactly
+what nikaia-vcf counts: a record of fewer than four columns is skipped, one
+of exactly four counts with an empty ALT, empty lines pass, the last line
+may lack its `\n`, and with CRLF the `\r` is not part of REF or ALT. Its
+items are an `enum`, and `main` matches on them:
+
+```nika
+grammar Vcf {
+    rule WS = "" -> { }
+    @stream entry rule lines -> Line = L*
+    rule L = not(eof) B -> { }
+    rule B = "#C" n:count(F "\t") REST -> { emit Line::Samples(if n >= 9 { n - 8 } else { 0 }) }
+           | "#" REST -> { }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof))
+             "\t" a:bytes(until("\t" | line_ending | eof)) REST
+             -> { let (k, n) = classify(r, a); emit Line::Record { kinds: k, n_alt: n } }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof)) "\r"? NL
+             -> { let (k, n) = classify(r, r[0..<0]); emit Line::Record { kinds: k, n_alt: n } }
+           | REST -> { }
+    rule F = until("\t" | "\n" | eof) -> { }
+    rule REST = until("\n" | eof) NL -> { }
+    rule NL = ("\n" | eof) -> { }
+}
+```
+
+`nikaia run --release grammar.nika < file.vcf` prints the same lines as
+nikaia-vcf, on the 200,000 records above and on a file of every broken case.
+On the same records it counts 176301815 instructions, 881 a record, and
+474 k mispredicted branches, 2.37 a record; the loop, built the same day,
+133872940 (669 a record) and 1,763 k (8.82): the grammar takes 1.32 times
+its instructions and mispredicts 0.27 times as often. REF and ALT stop at
+`line_ending`, which jumps with `memchr` to `"\n"` and steps back over a
+`"\r"`; written as the literal `"\r\n"` in the set the search took `memmem`
+and the grammar 235428949 instructions, and the columns nobody reads cost
+more taken as `bytes`. With a rule `EOL = "\r"? ("\n" | eof)` inside `until`
+the grammar tries the rule at every byte, 12.7 billion instructions. Of the
+rest, a third is the generated item rule and a quarter the `memchr` scans.
+Unlike `io::byte_lines`, the stream caps no line: one longer than the
+reader's 16 MiB frame stops the parse.
+2026-12-21, the compiler built from commit `4365ab17a`, the pin at `43ff9cd`.
+With the pin at `0263007` (winnow-grammar#89: an item reads its columns
+through `rt::fields`, one pass over the line's separators) the same
+records count 158015710 instructions, 790 a record, 1.18 times the loop;
+the output is unchanged. 2026-12-21, the compiler built from commit
+`6f6b5a731` (#4532).
+With the pin at `e3ae08f` (winnow-grammar#90: a stream step longer than one
+block reads on until its window has doubled before it is parsed again) the
+same records count 158212621 instructions, the same output; a `#CHROM` line
+of 57 MiB read through `cat file |` takes 0.16 s against 0.12 s from the
+file (25.8 s through the pipe before), one of 300 MiB 1.1 s against 0.97 s,
+both with `item_cap: 512 * 1048576`. 2026-12-21 (#4538).
+
+**Lines capped as nikaia-vcf caps them** (#4528,
+[ADR-grammar-until-bound-v1](../../docs/specification/adr/adr-grammar-until-bound-v1.md)).
+nikaia-vcf counts the first 256 MiB of a longer `#CHROM` line and takes no
+record whose REF or ALT is longer. [`grammar.nika`](grammar.nika) says the same
+with two bounds on `until`:
+
+```nika
+    rule B = "#C" h:bytes(until("\n" | eof; keep: CAP - 2)) => NL -> { emit Line::Samples(samples(h)) }
+           | "#" REST -> { }
+           | F "\t" F "\t" F "\t" r:bytes(until("\t" | line_ending | eof; max: CAP))
+             "\t" a:bytes(until("\t" | line_ending | eof; max: CAP)) REST -> { ... }
+```
+
+`keep:` yields the first bytes of the field and drops the rest up to the
+`"\n"` unread, so the stream holds no more than the head. `max:` makes a
+longer field no match, and the line falls to the next alternative. A
+`#CHROM` line of 300 MiB through `cat file |` counts 134217706 samples, the
+same as nikaia-vcf, then reads the 100 records after it, at 527 MB peak RSS
+(nikaia-vcf 515 MB). From the file itself, without the pipe, a line over
+600 MiB reaches about 1 GB: still bounded, one window doubling higher. On the
+200,000 records above the output is unchanged, at 151208864 instructions
+against 149994821 without the bounds (+0.8 %, six instructions a record).
+`keep:` costs nothing there. The cost is `max:`, a compare per field; at the
+pin `40f67e9` LLVM kept the sink's `push` out of line beside it and the
+bounds cost 3.8 %, until winnow-grammar #94 inlined it. Written as
+`peek("#C") h:bytes(until(..; keep: CAP))`, the first alternative gave the
+rule's byte dispatch no first byte and was tried on every record, about
+39 instructions more each. With `"#C"` consumed, the head is `CAP - 2` bytes
+after it. 2026-12-21, the pin at `f148143`.

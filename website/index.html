@@ -44,7 +44,7 @@ description: >-
 <section class="home-thanks" aria-label="Thanks">
   <div class="home-inner">
     <p>
-      <strong>Thank you</strong>{% for t in site.data.thanks %} to <a href="{{ t.url }}">{{ t.name }}</a> for {{ t.for }};{% endfor %}
+      <strong>Thank you</strong>{% for t in site.data.thanks %} to <a href="{{ t.url }}">{{ t.name }}</a>{% if t.site %} (<a href="{{ t.site }}">{{ t.site_label }}</a>){% endif %} for {{ t.for }};{% endfor %}
       to everyone who supports this project financially; and to everyone who is
       patient with me and there for me. Nikaia would not exist without you.
       <span class="home-thanks-sign">Keywan</span>

@@ -4,6 +4,6 @@ error[NK1410]: The rule `marks` declares an option `positions`, which is the nam
  7 |     entry rule marks(positions: bool = false) -> i64 = n:count("!") eof -> { n }
    |                                        ^^^^^
    |
-   = note: `positions:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10), so a call could not say which of the two it sets.
+   = note: `positions:` at a call is the compiler's (ADR-grammar-variants-v1 D5, ADR-grammar-input-v1 D10, ADR-grammar-typed-read-v2 D15), so a call could not say which of the two it sets.
    = help: Give the option another name.
 1 type error

@@ -908,7 +908,7 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
         Pattern::Choice(parts) => { for part in parts.iter() { comptime_reach_rule_pattern(words, &part.node, out); } },
         Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_reach_rule_pattern(words, &pat.node, out); },
         Pattern::Literal(_) => { },
-        Pattern::Ref { name, generics, args } => {
+        Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
             comptime_reach_symbol(words, name, out);
             for ty in generics.iter() { comptime_reach_type(words, ty, out); }

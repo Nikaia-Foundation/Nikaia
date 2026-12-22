@@ -1,0 +1,15 @@
+// A run of fields (#4532): each run of two or more `F "\t"` is one
+// `rt::fields` scan; what the scan did not find is parsed as written.
+grammar! {
+    grammar Fields {
+        pub RECORD -> usize = F "\t" F "\t" F "\t" r:until("\n" | eof) -> { r.len() }
+
+        // Written differently, stopping at the same bytes: one run.
+        pub MIXED -> usize = F "\t" until("\n" | "\t") "\t" r:until("\n" | eof) -> { r.len() }
+
+        // In a group nobody reads: the sequence parser.
+        pub OPT -> usize = ("@" F "\t" F "\t")? r:until("\n" | eof) -> { r.len() }
+
+        rule F = until("\t" | "\n" | eof) -> { }
+    }
+}

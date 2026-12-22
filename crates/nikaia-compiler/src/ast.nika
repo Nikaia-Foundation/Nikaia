@@ -1569,10 +1569,15 @@ pub enum Pattern {
 	/// the arguments. Nikaia spells a type argument with brackets everywhere
 	/// (Kap 4.3), and the backend spells it with angles; the emitter is where
 	/// the two meet.
+	///
+	/// `config` is what `until(t; max: n)` and `until(t; keep: n)` write after
+	/// the `;` (ADR-grammar-until-bound-v1): a field's bound where the field is.
+	/// Empty for every other built-in and every rule.
 	Ref {
 		name: winnow_grammar::Symbol,
 		generics: Vec[Type],
 		args: Vec[Spanned[Pattern]],
+		config: Vec[ConfigArg],
 	},
 	/// `p*`, `p+`, `p?`, `p{1,2}`
 	Repeat {

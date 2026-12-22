@@ -526,7 +526,7 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
             let members = grammar_types_members(&built, value, &pattern.span, generic, owner, words, &mut &mut *intern, work);
             copy.node = Pattern::Members { ty: built, key: nikaia_std::block::Boxed::new(key2), value, sep: nikaia_std::block::Boxed::new(sep2), on_null, on_unknown, on_name, fields: members };
         },
-        Pattern::Ref { name, generics, args } => {
+        Pattern::Ref { name, generics, args, config } => {
             let name = *name;
             let mut types: Vec<Type> = vec![];
             types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
@@ -537,8 +537,8 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
                 let mut path = work.path.copy_owned();
                 path.push(grammar_types_called(words, called, &types));
                 work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner, rule: name, types }, from: work.from, path });
-                copy.node = Pattern::Ref { name: intern(copied), generics: vec![], args: parts };
-            } else { copy.node = Pattern::Ref { name, generics: types, args: parts }; }
+                copy.node = Pattern::Ref { name: intern(copied), generics: vec![], args: parts, config: config.copy_owned() };
+            } else { copy.node = Pattern::Ref { name, generics: types, args: parts, config: config.copy_owned() }; }
         },
         _ => { },
     }
