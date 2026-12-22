@@ -20,7 +20,10 @@ fn toolchain() -> String throws {
 // The entries `nikaia.proofs` holds (its lines that are not comments or
 // traces).
 fn entries(tmp: ref fs::Root) -> String throws {
-	return process::run("sh", ["-c", "grep -vcE '^#|^trace ' nikaia.proofs"]; dir: tmp.path().to_text()).stdout.trim().clone()
+	return process::run(
+		"sh",
+		["-c", "grep -vcE '^#|^trace ' nikaia.proofs"]; dir: tmp.path().to_text(),
+	).stdout.trim().clone()
 }
 
 fn main() throws {
@@ -30,17 +33,43 @@ fn main() throws {
 	process::run("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"])
 	let p = tmp.join("p")
 	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
-	fs::write("src/main.nika", p, "fn step(a: i64) -> i64 sync {\n\tif a > 0 && a < 100 {\n\t\tassert(a + 1 > 1)\n\t\treturn a + 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(step(4))\n}\n")
-	let first = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
+	// A question the cheap tier leaves open (a parity argument), so its answer
+	// is searched and written to the book (ADR-prover-graph-v1 D6).
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn odd(a: i64, b: i64) -> i64 sync {\n\tif (a == 1 || a == -1) && (b == 1 || b == -1) {\n\t\tassert(a + b != 1)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(odd(1, -1))\n}\n",
+	)
+	let first = process::run(
+		nikaia,
+		["build"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())],
+	)
 	println(f"built: {first.code}, entries: {entries(p)}")
 	// One entry dropped: the file holds no answer for its question.
 	process::run("sed", ["-i", "$d", "nikaia.proofs"]; dir: p.path().to_text())
-	let locked = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
+	let locked = process::run(
+		nikaia,
+		["build", "--locked"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())],
+	)
 	println(f"--locked without one entry: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
-	let again = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
+	let again = process::run(
+		nikaia,
+		["build", "--locked"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())],
+	)
 	println(f"--locked again, warm cache: {again.code}, refused: {again.stderr.contains("have no entry that checks")}")
-	let plain = process::run(nikaia, ["build"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
+	let plain = process::run(
+		nikaia,
+		["build"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())],
+	)
 	println(f"build, warm cache: {plain.code}, entries: {entries(p)}")
-	let settled = process::run(nikaia, ["build", "--locked"]; dir: p.path().to_text(), env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())])
+	let settled = process::run(
+		nikaia,
+		["build", "--locked"]; dir: p.path().to_text(),
+		env: [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())],
+	)
 	println(f"--locked with the entry: {settled.code}")
 }
