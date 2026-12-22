@@ -563,7 +563,7 @@ impl SvReplay {
 				if at >= self.atoms.len() {
 					return SvSum { bound: null, why: f"literal {l} names no atom" }
 				}
-				let atom = self.atoms[at].clone()
+				let atom = self.atoms[at]
 				// Over the integers: not `row <= 0` is `-row + 1 <= 0`, not
 				// `row < 0` is `-row <= 0`; over a real row not `row <= 0`
 				// is `-row < 0` (ADR-270 D27).
@@ -841,7 +841,7 @@ pub fn sv_rule_big_farkas(
 	let mut strict = false
 	let mut i = 0
 	while i < got.len() {
-		let b = got[i].bound ?? return sv_refused(got[i].why.clone())
+		let b = got[i].bound ?? return sv_refused(got[i].why)
 		let sign = multipliers[i].sign()
 		let is_eq = match b.rel {
 			SvRel::Eq => true,
@@ -891,7 +891,7 @@ pub fn sv_rule_round(got: ref SvSum, reals: ref Vec[u32], d: i64) -> SvRuled syn
 	if d < 0 {
 		return sv_refused(f"a rounding by {d}, not positive")
 	}
-	let b = got.bound ?? return sv_refused(got.why.clone())
+	let b = got.bound ?? return sv_refused(got.why)
 	let real = sv_real_in(reals, b.row)
 	if real != "" {
 		return sv_refused(real)
@@ -968,10 +968,10 @@ pub fn sv_rule_clause_bound(
 	let mut row = sv_row_constant(1 - n)
 	let mut i = 0
 	while i < n {
-		let b = lit_got[i].bound ?? return sv_refused(lit_got[i].why.clone())
+		let b = lit_got[i].bound ?? return sv_refused(lit_got[i].why)
 		let need = sv_row_sum(1, b.row, 1, sv_row_constant(-1)) ?? return sv_refused("overflow")
 		let guard = sv_combination([guard_got[i].clone()], [ks[i]])
-		let g = guard.bound ?? return sv_refused(guard.why.clone())
+		let g = guard.bound ?? return sv_refused(guard.why)
 		if !sv_row_same(g.row, sv_row_reduced(need)) {
 			return sv_refused(f"guard {i} is not the bound that literal {lits[i]} is at most 1")
 		}
@@ -1532,13 +1532,6 @@ fn sv_assign(mut value: Vec[i64], l: u32) {
 fn sv_value(value: ref Vec[i64], l: u32) -> i64 {
 	let v = value[(l / 2) as i64]
 	return if l % 2 == 0 { v } else { -v }
-}
-
-fn sv_rel_eq(rel: SvRel) -> bool {
-	return match rel {
-		SvRel::Eq => true,
-		else => false,
-	}
 }
 
 fn sv_rel_text(rel: SvRel) -> String {

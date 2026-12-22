@@ -130,7 +130,7 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 	let mut held: Vec[SvHeld] = []
 	let mut c = 0
 	while c < cnf.query.clauses.len() {
-		let clause = cnf.query.clauses[c].clone()
+		let clause = cnf.query.clauses[c]
 		if clause.len() == 1 && sv_pre_theory_atom(cnf, (clause[0] / 2) as i64) {
 			match book.lit_bound(clause[0]) {
 				null => {},
@@ -166,7 +166,7 @@ fn sv_pre(mut book: SvBook, cnf: ref SvCnf, ids: ref Vec[u32]) -> SvPre {
 	for l in lits {
 		ascending.push(l)
 	}
-	book.elim = SvPreElim { lits: ascending, held: held.clone(), solved: solved.clone() }
+	book.elim = SvPreElim { lits: ascending, held: held.clone(), solved: solved }
 	// The columns' bounds at level zero, given and left by the elimination.
 	let mut lower: collections::BTreeMap[u32, SvPreSide] = collections::BTreeMap()
 	let mut upper: collections::BTreeMap[u32, SvPreSide] = collections::BTreeMap()

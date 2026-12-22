@@ -1965,13 +1965,12 @@ pub fn proofs_book_read(root: ref fs::Path) -> ProofsBook {
 	return book
 }
 
-/// **The book `root`'s file holds, read for a consumer's build** (D23,
-/// #4231): a program built over the package lowers it with the program's
-/// settings and asks only some of its questions; the file it writes keeps
-/// what it held besides ([`ProofsBook::held`]), so that only the package's
-/// own build drops an entry.
-pub fn proofs_book_read_held(root: ref fs::Path) -> ProofsBook {
-	let mut book = proofs_book_read(root)
+/// **Marks `book`, read from a package's file, as held for a consumer's
+/// build** (D23, #4231): a program built over the package lowers it with the
+/// program's settings and asks only some of its questions; the file it writes
+/// keeps what it held besides ([`ProofsBook::held`]), so that only the
+/// package's own build drops an entry.
+pub fn proofs_book_hold(mut book: ProofsBook) {
 	let mut held: collections::BTreeSet[String] = collections::BTreeSet()
 	for key in book.entries.keys() {
 		held.insert(key.clone())
@@ -1983,7 +1982,6 @@ pub fn proofs_book_read_held(root: ref fs::Path) -> ProofsBook {
 		held.insert(trace.clone())
 	}
 	book.held = held
-	return book
 }
 
 /// Whether a line of the book `text` points to a side file (`proved @`)

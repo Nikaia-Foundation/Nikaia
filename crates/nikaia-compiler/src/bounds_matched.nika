@@ -579,7 +579,7 @@ fn bm_free_functions(ledgers: ref Vec[ref Ledger]) -> collections::BTreeMap[Stri
 /// walk the same, however their functions are split into ledgers (a unit's
 /// published contracts before the package's ledger, or the package's
 /// ledger with them in it).
-pub fn bm_key_reads(key: ref String, entries: ref Vec[ref FnContract]) -> String {
+pub fn bm_key_reads(key: String, entries: ref Vec[ref FnContract]) -> String {
 	let mut out = String()
 	let mut required = false
 	let mut free = String()
@@ -687,7 +687,7 @@ fn bm_params_said(mut out: String, contract: ref FnContract) {
 }
 
 /// `text` onto `out`, its length first, so no two texts run together.
-fn bm_said(mut out: String, text: ref String) {
+fn bm_said(mut out: String, text: String) {
 	out.push_str(f"{text.bytes.len()}:{text}")
 }
 

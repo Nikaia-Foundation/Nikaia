@@ -19100,7 +19100,7 @@ fn bounding_returns_round(
 							looked: measuring.found_read.clone(),
 							entries_asked: measuring.found_asked.clone(),
 							returning: measuring.shape.returning.clone(),
-							rules: rules.clone(),
+							rules: rules,
 							lengths: collections::BTreeMap(),
 							reaches: collections::BTreeMap(),
 							alike: collections::BTreeSet(),
