@@ -1,0 +1,13 @@
+main.nika:6: `while`: ends, `n - i` gets smaller, from the condition
+main.nika:15: `for`: ends, it walks what has an end
+main.nika:21: recursion `down`: ends, `n` gets smaller, from the parameters
+main.nika:28: `while true`: meant to run forever
+main.nika:38: `while`: unknown, no measure found; it changes `at`, `seen`
+main.nika:47: `while`: unknown, no measure found; it changes `i`
+main.nika:55: `while`: unknown, no measure found; it changes `i`
+main.nika:65: `while`: ends, `high - low` gets smaller, from the condition
+main.nika:72: recursion `back`: unknown, no measure found; it hands on `n`
+main.nika:80: `while`: ends, `k` gets smaller, from the condition
+terminates: 5 end, 1 meant to run forever, 4 unknown
+Checked main.nika
+same lowering: true

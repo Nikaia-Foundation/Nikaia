@@ -845,7 +845,7 @@ pub trait ProjectCheckExplainHost {
 	/// What each `T::fields` loop was unrolled to (ADR-304 D9).
 	fn unrolling_report(ref self) -> String sync
 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
-	/// `bounds`, `trust`, `order-free`, `constructs`, `races`) of unit `at`; `races` is
+	/// `bounds`, `trust`, `order-free`, `constructs`, `terminates`, `races`) of unit `at`; `races` is
 	/// the rows of `CheckFacts::races_rows`.
 	fn explain_report(ref self, kind: ref String, at: i64) -> String sync
 }
@@ -981,7 +981,8 @@ fn project_check_json(text: ref String) -> String {
 
 /// **The per-unit reports a run asked for** (`Explain`'s switches), in the
 /// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
-/// trust, order-free, constructs (#3666), and the races last (`races`:
+/// trust, order-free, constructs (#3666), terminates
+/// (ADR-termination-v1), and the races last (`races`:
 /// what `--races` keeps, `null` where it is not asked).
 pub fn project_check_explain_kinds(
 	overlaps: bool,
@@ -992,6 +993,7 @@ pub fn project_check_explain_kinds(
 	trust: bool,
 	order_free: bool,
 	constructs: bool,
+	terminates: bool,
 	races: String?,
 ) -> Vec[String] {
 	let mut kinds: Vec[String] = [
@@ -1003,6 +1005,7 @@ pub fn project_check_explain_kinds(
 		("trust", trust),
 		("order-free", order_free),
 		("constructs", constructs),
+		("terminates", terminates),
 	]
 		.iter()
 		.filter(fn((_, asked)) {

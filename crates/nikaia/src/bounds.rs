@@ -91,6 +91,10 @@ pub struct Proven {
     /// Each loop's invariant for Kani, by the loop's node, where `--kani`
     /// asked (`BoundsProven::kani_loops`, #3869).
     pub kani_loops: BTreeMap<i64, String>,
+    /// What each recursive call makes of each measure, and the measure each
+    /// `while` ends by (ADR-termination-v1 D2), where a report asked.
+    pub measures: BTreeMap<String, i64>,
+    pub ended: BTreeMap<i64, String>,
 }
 
 /// **Every index and every operation the walks prove**
@@ -982,7 +986,35 @@ pub fn proven_asked(
         trace,
         rules,
         false,
+        &nikaia_compiler::measures_walk::MeasuresAsked::none(),
     )
+}
+
+/// **The walk that also asks for measures** (ADR-termination-v1 D2, #1577),
+/// for `--terminates` and `--stack`: of each recursive call its answers, of
+/// each `while` the measure it ends by. Apart from every book: the build
+/// proves and writes the same with the reports as without them (D4).
+pub fn proven_measured(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    facts: &crate::check::CheckFacts,
+    ledgers: &[&crate::contracts::Ledger],
+    measures: &nikaia_compiler::measures_walk::MeasuresAsked,
+) -> Proven {
+    crate::proofs::apart(|| {
+        proven_run(
+            parsed,
+            beside,
+            facts,
+            ledgers,
+            &BTreeSet::new(),
+            true,
+            &[],
+            false,
+            false,
+            measures,
+        )
+    })
 }
 
 /// **The indices a proof would rest on what another package may write**
@@ -1023,6 +1055,7 @@ pub fn proven_opened(
         &[],
         false,
         true,
+        &nikaia_compiler::measures_walk::MeasuresAsked::none(),
     )
     .opened;
     if let Ok(mut all) = OPENED.lock() {
@@ -1049,6 +1082,7 @@ fn proven_run(
     trace: &[i64],
     rules: bool,
     opened: bool,
+    measures: &nikaia_compiler::measures_walk::MeasuresAsked,
 ) -> Proven {
     let counters = std::cell::RefCell::new(HashMap::new());
     let across = across_of(parsed);
@@ -1079,6 +1113,7 @@ fn proven_run(
         nonnegative,
         through_loops,
         crate::project::kani_asked(),
+        measures,
         trace,
         rules,
         opened,
@@ -1138,6 +1173,8 @@ fn proven_run(
         trace: all.trace,
         rules: all.rules,
         opened: all.opened,
+        measures: all.measures,
+        ended: all.ended,
         kani_loops: all.kani_loops,
     }
 }

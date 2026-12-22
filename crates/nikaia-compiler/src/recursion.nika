@@ -1,0 +1,2520 @@
+// crates/nikaia-compiler/src/recursion.nika
+//
+// **Which functions call themselves, and how deep** (ADR-termination-v1 D1,
+// D4 and its addition of 2026-12-22, #1577): the package's graph of calls,
+// its recursive groups, and of each what its calls make of a measure. The
+// graph is the syntax's, its calls resolved by the checker (ADR-288) and its
+// function values followed to the places they are kept in (ADR-351, the
+// checker's `stored_code`). **An edge is never left out**: a call nobody can
+// resolve goes to `?`, which stands for every function code outside may
+// reach, so a function is said to be on no cycle only where the graph shows
+// it. `measures_walk.nika` asks the whole-number measures; the size of a
+// value taken apart is read here from the shape of the calls.
+
+use std::collections
+
+/// One call of a body, or one an expression may bring about: `callee` a
+/// function's key or a place's, `node` the call (`-1` where the walk has no
+/// call to ask), `inside` what each argument is of the caller's parameters
+/// (its place, and whether it lies strictly inside).
+pub struct RecSite {
+	pub callee: String,
+	pub node: i64,
+	pub at: i64,
+	pub tail: bool,
+	pub inside: Vec[Vec[(i64, bool)]],
+}
+
+/// A call whose targets are not known: how it is written, why, and where.
+pub struct RecOpaque {
+	pub said: String,
+	pub at: i64,
+	/// Whether it is a call through a function value.
+	pub value: bool,
+}
+
+/// A function of the graph. `types` are its parameters' as written, a
+/// method's `self` first; `fixed` those the body neither changes nor binds
+/// again. `drops` says why a call at its end is not the last thing it does.
+pub struct RecFunction {
+	pub key: String,
+	pub unit: i64,
+	pub at: i64,
+	pub public: bool,
+	pub params: Vec[String],
+	pub types: Vec[String],
+	pub fixed: Vec[bool],
+	pub pauses: bool,
+	pub drops: String,
+	pub sites: Vec[RecSite],
+	pub opaque: Vec[RecOpaque],
+	pub loops: Vec[RecLoop],
+}
+
+/// A loop: `for`, `while` or `while true`; `ends` where a `for` ends by
+/// construction, else `why` it is not known to; the names it changes.
+pub struct RecLoop {
+	pub at: i64,
+	pub kind: String,
+	pub ends: bool,
+	pub why: String,
+	pub changes: Vec[String],
+}
+
+/// The graph: its functions and places by number, `edges` between them, the
+/// last node `?`. `group` and `known` number each node's strongly connected
+/// component, with `?` and without it; `cycle` and `known_cycle` say whether
+/// that component is one.
+pub struct RecGraph {
+	pub functions: Vec[RecFunction],
+	pub index: collections::BTreeMap[String, i64],
+	pub places: Vec[String],
+	pub edges: Vec[Vec[i64]],
+	pub group: Vec[i64],
+	pub known: Vec[i64],
+	pub cycle: Vec[bool],
+	pub known_cycle: Vec[bool],
+	pub starts: Vec[Vec[i64]],
+	pub paths: Vec[String],
+	/// Of each place whose code is not all seen, why.
+	pub open: collections::BTreeMap[String, String],
+}
+
+/// What the walk of one body carries.
+struct RecWalk {
+	key: String,
+	owner: String,
+	sites: Vec[RecSite],
+	opaque: Vec[RecOpaque],
+	loops: Vec[RecLoop],
+	/// Names the body assigns to: nothing is known of them.
+	moved: collections::BTreeSet[String],
+	/// Names it binds anywhere, parameters among them.
+	locals: collections::BTreeSet[String],
+	/// How deep in lambdas, and in loops whose walk is dropped past a return.
+	lambdas: i64,
+	pending: i64,
+	at: i64,
+	/// The functions called inside a lambda.
+	inner: collections::BTreeSet[String],
+	/// How many method calls were read by their name alone (`rec_by_name`).
+	by_name: i64,
+}
+
+/// What a report asks about, the same for every body.
+struct RecAround {
+	/// Every function of the package with a body.
+	bodies: collections::BTreeSet[String],
+	/// Whether code outside the package may call what is `pub`.
+	outside: bool,
+	public_traits: collections::BTreeSet[String],
+	private_traits: collections::BTreeSet[String],
+	/// Each method name written here, with the keys it may stand for: those
+	/// of the bodies, and the traits that ask for it.
+	named: collections::BTreeMap[String, Vec[String]],
+	asked: collections::BTreeMap[String, Vec[String]],
+	/// The function fields of the package's types, by the field's name.
+	fields: collections::BTreeMap[String, Vec[String]],
+	/// The names `std` and the other packages have methods of.
+	elsewhere: collections::BTreeSet[String],
+}
+
+/// **The graph of a package's calls**: `programs` its files, `facts` what the
+/// check of each found, `methods` and `stored` what it found of each function
+/// (ADR-288) and of each place of code (ADR-351).
+pub fn recursion_graph(
+	programs: ref Vec[ref Program],
+	words: ref Vec[ref winnow_grammar::InternerContext],
+	sources: ref Vec[ref String],
+	paths: ref Vec[String],
+	facts: ref Vec[ref CheckFacts],
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
+) -> RecGraph {
+	let mut around = RecAround {
+		bodies: collections::BTreeSet(),
+		outside: true,
+		public_traits: collections::BTreeSet(),
+		private_traits: collections::BTreeSet(),
+		named: collections::BTreeMap(),
+		asked: collections::BTreeMap(),
+		fields: collections::BTreeMap(),
+		elsewhere: collections::BTreeSet(),
+	}
+	for file in 0..<programs.len() {
+		for item in programs[file].items {
+			match item.node {
+				Item::Fn { name, .. } => {
+					let key = key_of_function(name, "", words[file])
+					if key == "main" {
+						around.outside = false
+					}
+					around.bodies.insert(key)
+				},
+				Item::Impl { target, methods, .. } => {
+					let owner = words[file].resolve(target.name).clone()
+					for method in methods {
+						match method.node {
+							Item::Fn { name, .. } => {
+								around.bodies.insert(key_of_function(name, owner, words[file]))
+							},
+							else => {},
+						}
+					}
+				},
+				Item::Trait { name, is_public, methods: wanted, .. } => {
+					let named = words[file].resolve(name).clone()
+					for method in wanted {
+						let called = words[file].resolve(method.node.name).clone()
+						rec_listed(around.asked, called, named.clone())
+					}
+					if is_public {
+						around.public_traits.insert(named)
+					} else {
+						around.private_traits.insert(named)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for key in around.bodies.clone() {
+		let owner = rec_owner(key)
+		if !owner.is_empty() {
+			let method: String = (key.strip_prefix(f"{owner}::") ?? "").clone()
+			rec_listed(around.named, method, key.clone())
+		}
+	}
+	for (owner, contract) in own.types {
+		for field in contract.fields {
+			if check_core_stmt_holds_code(field.ty) {
+				rec_listed(around.fields, field.name.clone(), f"{owner}.{field.name}")
+			}
+		}
+	}
+	for ledger in [library, own] {
+		for (key, _) in ledger.functions {
+			if !around.bodies.contains(key) {
+				let at = key.rfind("::") ?? continue
+				around.elsewhere.insert(key.after(at.end).clone())
+			}
+		}
+	}
+	let mut functions: Vec[RecFunction] = []
+	let mut inner: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut starts: Vec[Vec[i64]] = []
+	for file in 0..<programs.len() {
+		starts.push(rec_starts(sources[file]))
+		for item in programs[file].items {
+			match item.node {
+				Item::Fn { .. } => functions.push(rec_function(
+					item,
+					"",
+					"",
+					file,
+					programs[file],
+					words[file],
+					facts[file],
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					fn(e) { holes_of(file, e) },
+					inner,
+				)),
+				Item::Impl { target, trait_name, methods: written, .. } => {
+					let owner = words[file].resolve(target.name).clone()
+					let mut answers: String = ""
+					if trait_name != null {
+						answers = words[file].resolve(trait_name ?? continue).clone()
+					}
+					for method in written {
+						functions.push(rec_function(
+							method,
+							owner,
+							answers,
+							file,
+							programs[file],
+							words[file],
+							facts[file],
+							methods,
+							stored,
+							own,
+							library,
+							around,
+							fn(e) { holes_of(file, e) },
+							inner,
+						))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return rec_joined(functions, inner, starts, paths, stored, own, library, around)
+}
+
+fn rec_listed(mut under: collections::BTreeMap[String, Vec[String]], name: String, key: String) {
+	let mut keys: Vec[String] = under.remove(name) ?? []
+	keys.push(key)
+	under.insert(name, keys)
+}
+
+/// Where each line of a text begins.
+fn rec_starts(source: String) -> Vec[i64] {
+	let mut starts: Vec[i64] = [0]
+	let mut at = 0
+	for b in source.bytes() {
+		at += 1
+		if b == 10 {
+			starts.push(at)
+		}
+	}
+	return starts
+}
+
+/// The line byte `at` stands on, from 1.
+fn rec_line(starts: ref Vec[i64], at: i64) -> i64 {
+	let mut low = 0
+	let mut high = starts.len()
+	while low < high {
+		let middle = low + (high - low) / 2
+		if starts[middle] <= at {
+			low = middle + 1
+		} else {
+			high = middle
+		}
+	}
+	return low
+}
+
+/// Whether a type as written holds nothing to clean up and nothing inside:
+/// a number, a `bool`, a `char`.
+fn rec_plain_type(ty: String) -> bool {
+	return is_whole_number(ty) || ty == "f64" || ty == "f32" || ty == "bool" || ty == "char"
+		|| ty == "()"
+}
+
+/// One function or method, its body walked.
+fn rec_function(
+	item: ref Spanned[Item],
+	owner: String,
+	answers: String,
+	unit: i64,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut inner: collections::BTreeSet[String],
+) -> RecFunction {
+	let mut out = RecFunction {
+		key: "",
+		unit: unit,
+		at: item.span.start as i64,
+		public: false,
+		params: [],
+		types: [],
+		fixed: [],
+		pauses: false,
+		drops: "",
+		sites: [],
+		opaque: [],
+		loops: [],
+	}
+	match item.node {
+		Item::Fn { name, receiver, args, config, body, is_public, .. } => {
+			let key = key_of_function(name, owner, words)
+			let mut walk = RecWalk {
+				key: key.clone(),
+				owner: owner.clone(),
+				sites: [],
+				opaque: [],
+				loops: [],
+				moved: collections::BTreeSet(),
+				locals: collections::BTreeSet(),
+				lambdas: 0,
+				pending: 0,
+				at: item.span.start as i64,
+				inner: collections::BTreeSet(),
+				by_name: 0,
+			}
+			let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+			rec_names(body, words, bound, walk.moved)
+			walk.locals.extend(bound.clone())
+			let mut env: collections::BTreeMap[String, Vec[(i64, bool)]] = collections::BTreeMap()
+			if receiver != null {
+				let on = receiver ?? return out
+				out.params.push("self")
+				out.types.push(owner.clone())
+				out.fixed.push(!on.is_mut)
+				if !on.is_mut {
+					env.insert("self", [(0, false)])
+				}
+				if on.is_keep {
+					out.drops = "`self` is dropped after it"
+				}
+			}
+			for arg in args {
+				let named = words.resolve(arg.name).clone()
+				let ty = words.resolve(arg.ty.name).clone()
+				let steady = !arg.mutable && !walk.moved.contains(named)
+				if steady {
+					env.insert(named.clone(), [(out.params.len() as i64, false)])
+				}
+				out.fixed.push(steady && !bound.contains(named))
+				walk.locals.insert(named.clone())
+				out.params.push(named)
+				out.types.push(ty)
+			}
+			for option in config {
+				walk.locals.insert(words.resolve(option.name).clone())
+			}
+			rec_block(
+				walk,
+				body,
+				env,
+				true,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+			let contract = own.functions.get(key)
+			if contract != null {
+				let said = contract ?? return out
+				out.pauses = !said.sync_claim.is_sync()
+				for k in 0..<out.params.len() {
+					if out.drops.is_empty()
+						&& !rec_plain_type(out.types[k])
+						&& (said.keeps.contains(out.params[k]) || said.by_value.contains(out.params[k])) {
+						out.drops = f"`{out.params[k]}` is dropped after it"
+					}
+				}
+			}
+			if out.drops.is_empty() {
+				out.drops = rec_drops(body, facts)
+			}
+			if out.pauses && out.drops.is_empty() {
+				out.drops = "its frame on the heap is freed after it"
+			}
+			// **What the checker resolved and the walk met no call of**
+			// (ADR-288): an edge all the same.
+			let called = methods.get(key)
+			if called != null {
+				let calls = called ?? return out
+				let mut met: collections::BTreeSet[String] = collections::BTreeSet()
+				for site in walk.sites {
+					met.insert(site.callee.clone())
+				}
+				for callee in calls.resolved {
+					if around.bodies.contains(callee) && !met.contains(callee) {
+						rec_edge(walk, callee.clone())
+					}
+				}
+				for callee in calls.in_a_task.resolved {
+					if around.bodies.contains(callee) && !met.contains(callee) {
+						rec_edge(walk, callee.clone())
+					}
+				}
+				for field in calls.fields_called {
+					if !met.contains(field) {
+						rec_edge(walk, field.clone())
+					}
+				}
+				if calls.unanswered > walk.by_name && walk.opaque.is_empty() {
+					walk.opaque.push(RecOpaque {
+						said: "a call the checker did not resolve",
+						at: out.at,
+						value: false,
+					})
+				}
+			}
+			// **A method of another package's trait** is called by that
+			// package: it is on a cycle where a value of its own type can lie
+			// inside the value it is called on, or it hands `self` on whole.
+			if !answers.is_empty()
+				&& !around.public_traits.contains(answers)
+				&& !around.private_traits.contains(answers)
+				&& rec_holds_itself(owner, own) {
+				walk.opaque.push(RecOpaque {
+					said: f"a library that calls `{answers}` on a `{owner}` inside a `{owner}`",
+					at: out.at,
+					value: false,
+				})
+			}
+			inner.extend(walk.inner.clone())
+			out.key = key
+			out.public = is_public || !answers.is_empty()
+			out.sites = walk.sites.clone()
+			out.opaque = walk.opaque.clone()
+			out.loops = walk.loops.clone()
+		},
+		else => {},
+	}
+	return out
+}
+
+/// An edge the walk has no call to ask about.
+fn rec_edge(mut walk: RecWalk, callee: String) {
+	let at = walk.at
+	walk.sites.push(RecSite { callee: callee, node: -1, at: at, tail: false, inside: [] })
+}
+
+/// **Whether a value of type `name` can hold another**: through its fields
+/// and its variants, by the names their types spell.
+fn rec_holds_itself(name: String, own: ref Ledger) -> bool {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut todo: Vec[String] = [name.clone()]
+	while !todo.is_empty() {
+		let next = todo.pop() ?? return false
+		let contract = own.types.get(next) ?? continue
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for field in contract.fields {
+			rec_type_names(field.ty.text(), held)
+		}
+		for variant in contract.variants {
+			for field in variant.holds {
+				rec_type_names(field.ty.text(), held)
+			}
+		}
+		for inside in held {
+			if inside == name {
+				return true
+			}
+			if !seen.contains(inside) {
+				seen.insert(inside.clone())
+				todo.push(inside.clone())
+			}
+		}
+	}
+	return false
+}
+
+/// Every name a type's text spells.
+fn rec_type_names(text: String, mut out: collections::BTreeSet[String]) {
+	let mut word: String = ""
+	for c in text.scalars {
+		if c.is_alphanumeric() || c == '_' || c == ':' {
+			word.push(c)
+		} else if !word.is_empty() {
+			out.insert(word.clone())
+			word = ""
+		}
+	}
+	if !word.is_empty() {
+		out.insert(word)
+	}
+}
+
+/// **Why a call at the end of `body` is not the last thing it does**: a local
+/// that is no number, `bool`, `char` or view is dropped after it. Empty where
+/// there is none.
+fn rec_drops(body: ref Block, facts: ref CheckFacts) -> String {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { value, .. } => {
+				let ty: Ty = facts.let_types.get(id_of(value) as i64)?.clone() ?? Ty::Unknown
+				let plain = match ty {
+					Ty::Named { name, view, .. } => view || rec_plain_type(name),
+					Ty::OpenInteger => true,
+					else => false,
+				}
+				if !plain {
+					return "a local is dropped after it"
+				}
+			},
+			else => {},
+		}
+		for block in check_visit_stmt_blocks(stmt.node) {
+			let inside = rec_drops(block, facts)
+			if !inside.is_empty() {
+				return inside
+			}
+		}
+	}
+	return ""
+}
+
+/// The names a body binds, and those it assigns to.
+fn rec_names(
+	block: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut bound: collections::BTreeSet[String],
+	mut moved: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for name in names {
+					bound.insert(words.resolve(name).clone())
+				}
+			},
+			Stmt::Comptime { name, .. } => {
+				bound.insert(words.resolve(name).clone())
+			},
+			Stmt::For { bindings, .. } => {
+				for name in bindings {
+					bound.insert(words.resolve(name).clone())
+				}
+			},
+			Stmt::Assign { target, .. } => {
+				let root = rec_root(target, words)
+				if !root.is_empty() {
+					moved.insert(root)
+				}
+			},
+			else => {},
+		}
+		for expr in check_visit_stmt(stmt.node) {
+			match expr {
+				Expr::Closure { params, .. } => {
+					for name in params {
+						bound.insert(words.resolve(name).clone())
+					}
+				},
+				Expr::Match { arms, .. } => {
+					for arm in arms {
+						let mut names: Vec[String] = []
+						frame_pattern_names(arm.pattern, words, names)
+						bound.extend(names)
+					}
+				},
+				else => {},
+			}
+		}
+		for inside in check_visit_stmt_blocks(stmt.node) {
+			rec_names(inside, words, bound, moved)
+		}
+	}
+}
+
+/// The name a place starts at, `a` of `a.b[i].c`; empty where it is none.
+fn rec_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Field { base, .. } => rec_root(base, words),
+		Expr::SafeField { base, .. } => rec_root(base, words),
+		Expr::Index { base, .. } => rec_root(base, words),
+		else => "",
+	}
+}
+
+/// **What a value is of the parameters**: each it lies in, and whether
+/// strictly inside. Values are trees (Part I 4: a type holds its parts), so
+/// what is strictly inside is smaller. A part is named by a field, an index,
+/// a binding of a pattern or of a `for`, or a method of `std` that hands
+/// parts out; anything else is of none.
+fn rec_inside(
+	expr: ref Expr,
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[(i64, bool)] {
+	return match expr {
+		Expr::Variable(name, _) => env.get(words.resolve(name))?.clone() ?? [],
+		Expr::Field { base, .. } => rec_strictly(rec_inside(base, env, words)),
+		Expr::SafeField { base, .. } => rec_strictly(rec_inside(base, env, words)),
+		Expr::Index { base, index, .. } => match index {
+			Expr::Range { .. } => rec_inside(base, env, words),
+			else => rec_strictly(rec_inside(base, env, words)),
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			if rec_leaves(fallback) { rec_inside(value, env, words) } else { [] }
+		},
+		Expr::MethodCall { receiver, method, .. } => {
+			rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
+		},
+		Expr::SafeMethod { receiver, method, .. } => {
+			rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
+		},
+		else => [],
+	}
+}
+
+/// What a method of `std` hands out of a value: a copy of it, or its parts.
+fn rec_inside_method(method: String, on: Vec[(i64, bool)]) -> Vec[(i64, bool)] {
+	return match method {
+		"clone" => on,
+		"iter" => on,
+		"rev" => on,
+		"skip" => on,
+		"take" => on,
+		"enumerate" => on,
+		"values" => rec_strictly(on),
+		"keys" => rec_strictly(on),
+		"first" => rec_strictly(on),
+		"last" => rec_strictly(on),
+		"get" => rec_strictly(on),
+		else => [],
+	}
+}
+
+/// Whether a method of `std` hands the parts of its receiver to its lambda. A
+/// `SharedMut`'s does not: what it holds may hold it again.
+fn rec_hands_parts(method: String) -> bool {
+	return match method {
+		"map" => true,
+		"filter" => true,
+		"filter_map" => true,
+		"flat_map" => true,
+		"for_each" => true,
+		"any" => true,
+		"all" => true,
+		"find" => true,
+		"position" => true,
+		else => false,
+	}
+}
+
+/// What stands before the last `::` of a key, `T` of `T::m`; empty for a free
+/// function.
+fn rec_owner(key: String) -> String {
+	let at = key.rfind("::") ?? return ""
+	return key.before(at.start).clone()
+}
+
+fn rec_strictly(on: Vec[(i64, bool)]) -> Vec[(i64, bool)] {
+	let mut out: Vec[(i64, bool)] = []
+	for (k, _) in on {
+		out.push((k, true))
+	}
+	return out
+}
+
+/// Whether an expression gives no value: it leaves the function or the turn.
+fn rec_leaves(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Return(_, _) => true,
+		Expr::Throw(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		else => false,
+	}
+}
+
+fn rec_block(
+	mut walk: RecWalk,
+	block: ref Block,
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	tail: bool,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	let mut here = env.clone()
+	let mut left = block.stmts.len()
+	for stmt in block.stmts {
+		left -= 1
+		let last = tail && left == 0
+		walk.at = stmt.span.start as i64
+		let start = walk.at
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				rec_expr(
+					walk,
+					value,
+					here,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				let given = rec_inside(value, here, words)
+				let given = if names.len() == 1 { given } else { rec_strictly(given) }
+				for name in names {
+					rec_bind(walk, here, words.resolve(name).clone(), given)
+				}
+			},
+			Stmt::Comptime { name, .. } => {
+				here.remove(words.resolve(name))
+			},
+			Stmt::Assign { target, value, .. } => {
+				rec_expr(
+					walk,
+					target,
+					here,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				rec_expr(
+					walk,
+					value,
+					here,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+			},
+			Stmt::For { bindings, iter, body, handler, .. } => {
+				walk.loops.push(rec_for(iter, body, start, facts, library, words))
+				rec_expr(
+					walk,
+					iter,
+					here,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				let given = rec_strictly(rec_inside(iter, here, words))
+				let mut inside = here.clone()
+				for name in bindings {
+					rec_bind(walk, inside, words.resolve(name).clone(), given)
+				}
+				walk.pending += 1
+				rec_block(
+					walk,
+					body,
+					inside,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				if handler != null {
+					let caught: ref Block = handler ?? return
+					rec_block(
+						walk,
+						caught,
+						here,
+						false,
+						program,
+						words,
+						facts,
+						methods,
+						stored,
+						own,
+						library,
+						around,
+						holes_of,
+					)
+				}
+				walk.pending -= 1
+			},
+			Stmt::While { cond, body } => {
+				let forever = match cond {
+					Expr::LitBool(always, _) => always,
+					else => false,
+				}
+				walk.loops.push(RecLoop {
+					at: start,
+					kind: if forever { "while true" } else { "while" },
+					ends: false,
+					why: "",
+					changes: rec_changes(body, words),
+				})
+				rec_expr(
+					walk,
+					cond,
+					here,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				rec_block(
+					walk,
+					body,
+					here,
+					false,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+			},
+			Stmt::Return(value) => {
+				if value != null {
+					let given: ref Expr = value ?? return
+					let ends = walk.lambdas == 0 && walk.pending == 0
+					rec_expr(
+						walk,
+						given,
+						here,
+						ends,
+						program,
+						words,
+						facts,
+						methods,
+						stored,
+						own,
+						library,
+						around,
+						holes_of,
+					)
+				}
+			},
+			Stmt::Break => {},
+			Stmt::Continue => {},
+			Stmt::Expr(expr) => rec_expr(
+				walk,
+				expr,
+				here,
+				last,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			),
+			Stmt::Emit(expr) => rec_expr(
+				walk,
+				expr,
+				here,
+				false,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			),
+		}
+	}
+}
+
+/// A name bound to a value that is `given` of the parameters.
+fn rec_bind(
+	walk: ref RecWalk,
+	mut env: collections::BTreeMap[String, Vec[(i64, bool)]],
+	name: String,
+	given: ref Vec[(i64, bool)],
+) {
+	if given.is_empty() || walk.moved.contains(name) {
+		env.remove(name)
+	} else {
+		env.insert(name, given.clone())
+	}
+}
+
+/// The names a loop's body changes: those it assigns to, and those it calls a
+/// method on that `std` lists grow, shrink and step by.
+fn rec_changes(body: ref Block, words: ref winnow_grammar::InternerContext) -> Vec[String] {
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+	rec_names(body, words, bound, moved)
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::MethodCall { receiver, method, .. } => {
+				let steps = match words.resolve(method) {
+					"push" => true,
+					"pop" => true,
+					"insert" => true,
+					"remove" => true,
+					"clear" => true,
+					"extend" => true,
+					"next" => true,
+					"truncate" => true,
+					"take" => true,
+					else => false,
+				}
+				if steps {
+					let root = rec_root(receiver, words)
+					if !root.is_empty() {
+						moved.insert(root)
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	let mut out: Vec[String] = []
+	for name in moved {
+		if !bound.contains(name) {
+			out.push(name.clone())
+		}
+	}
+	return out
+}
+
+/// **Whether a `for` ends by construction** (D1): over a range, or over what
+/// has a length, which its body cannot change (`NK2305`), or a chain of
+/// `std`'s steps over one. A sequence of the world's (a channel, a stream) or
+/// of a step the program writes is not known to.
+fn rec_for(
+	iter: ref Expr,
+	body: ref Block,
+	at: i64,
+	facts: ref CheckFacts,
+	library: ref Ledger,
+	words: ref winnow_grammar::InternerContext,
+) -> RecLoop {
+	let mut why: String = ""
+	if facts.receiver_loops.contains(at) {
+		why = "a channel, which ends once its senders are gone"
+	} else if facts.stream_read_loops.contains(at)
+		|| facts.lent_stream_loops.contains(at)
+		|| facts.stream_let_loops.contains_key(at)
+		|| facts.pausing_loops.contains(at) {
+			why = "a stream, which ends when its source does"
+		} else {
+			why = rec_walked(iter, facts, library, words)
+		}
+	return RecLoop {
+		at: at,
+		kind: "for",
+		ends: why.is_empty(),
+		why: why,
+		changes: rec_changes(body, words),
+	}
+}
+
+/// Why what a `for` walks is not known to end; empty where it is.
+fn rec_walked(
+	iter: ref Expr,
+	facts: ref CheckFacts,
+	library: ref Ledger,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	if facts.std_lengths.contains(id_of(iter) as i64) {
+		return ""
+	}
+	match iter {
+		Expr::Range { .. } => return "",
+		Expr::ListLit { .. } => return "",
+		Expr::ListRepeat { .. } => return "",
+		// A step of `std` over what ends ends; a place read through it is
+		// asked as itself.
+		Expr::MethodCall { receiver, method, .. } => {
+			let key = facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+			let contract = library.functions.get(key)
+			if contract == null {
+				return f"what `.{words.resolve(method)}()` hands back is not known to end"
+			}
+			if !(contract?.sync_claim?.is_sync() ?? true) && key.starts_with("io::") {
+				return "a stream, which ends when its source does"
+			}
+			return rec_walked(receiver, facts, library, words)
+		},
+		Expr::Variable(_, _) => return "",
+		Expr::Field { .. } => return "",
+		Expr::SafeField { .. } => return "",
+		Expr::Index { .. } => return "",
+		Expr::Coalesce { value, .. } => return rec_walked(value, facts, library, words),
+		Expr::Call { func, .. } => {
+			let named = called_name(words, func) ?? ""
+			// A call's value with a length is in `std_lengths`; what is
+			// left is a sequence.
+			return f"the sequence `{named}` hands back is not known to end"
+		},
+		else => return "",
+	}
+}
+
+/// Whether handing `expr` leaves nothing to drop after the call.
+fn rec_plain_argument(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::Index { base, .. } => rec_plain_argument(base),
+		Expr::Unary { expr: inner, .. } => rec_plain_argument(inner),
+		Expr::Cast { expr: inner, .. } => rec_plain_argument(inner),
+		Expr::Binary { lhs, rhs, .. } => rec_plain_argument(lhs) && rec_plain_argument(rhs),
+		else => false,
+	}
+}
+
+/// **A call of `callee`** with `args`, the receiver first where there is one.
+fn rec_site(
+	mut walk: RecWalk,
+	expr: ref Expr,
+	callee: String,
+	receiver: ref Expr?,
+	args: ref Vec[Expr],
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	tail: bool,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let mut inside: Vec[Vec[(i64, bool)]] = []
+	let mut last = tail && walk.lambdas == 0
+	if receiver != null {
+		let on: ref Expr = receiver ?? return
+		inside.push(rec_inside(on, env, words))
+		last = last && rec_plain_argument(on)
+	}
+	for arg in args {
+		inside.push(rec_inside(arg, env, words))
+		last = last && rec_plain_argument(arg)
+	}
+	if walk.lambdas > 0 {
+		walk.inner.insert(callee.clone())
+	}
+	walk.sites.push(RecSite {
+		callee: callee,
+		node: node_key(expr),
+		at: walk.at,
+		tail: last,
+		inside: inside,
+	})
+}
+
+/// **Code handed to a callee this graph does not follow it into** (`std`, a
+/// method): it may be run there, so it counts as called here. A lambda's body
+/// is walked where it stands.
+fn rec_handed(
+	mut walk: RecWalk,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	around: ref RecAround,
+) {
+	for arg in args {
+		match arg {
+			Expr::Variable(name, _) => {
+				let named = words.resolve(name).clone()
+				let place = f"{walk.key}::{named}"
+				if walk.locals.contains(named) {
+					if stored.contains_key(place) {
+						rec_edge(walk, place)
+					}
+				} else if around.bodies.contains(named) {
+					rec_edge(walk, named)
+				}
+			},
+			Expr::Path(segments, _) => {
+				let named = written_path(words, segments)
+				if around.bodies.contains(named) {
+					rec_edge(walk, named)
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **A call of a trait's method** (ADR-generic-traits-v1): a bound's call
+/// runs one of the impls, so it goes to each the package writes; a `pub`
+/// trait of a package others use may have more.
+fn rec_dispatched(
+	mut walk: RecWalk,
+	expr: ref Expr,
+	key: String,
+	receiver: ref Expr?,
+	args: ref Vec[Expr],
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	around: ref RecAround,
+) {
+	let at = key.rfind("::") ?? return
+	let named: String = key.before(at.start).clone()
+	let method: String = key.after(at.end).clone()
+	for target in own.implementations.get(named)?.clone() ?? collections::BTreeSet() {
+		let answer = f"{target}::{method}"
+		if around.bodies.contains(answer) {
+			rec_site(walk, expr, answer, receiver, args, env, false, words)
+		}
+	}
+	if around.outside && around.public_traits.contains(named) {
+		walk.opaque.push(RecOpaque {
+			said: f"`{key}`, a method of a trait another package may implement",
+			at: walk.at,
+			value: false,
+		})
+	}
+}
+
+/// A call by name, `f(…)` or `T::m(…)`.
+fn rec_call(
+	mut walk: RecWalk,
+	expr: ref Expr,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	tail: bool,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+) {
+	let none: Expr? = null
+	match func {
+		Expr::Variable(symbol, _) => {
+			let named = words.resolve(symbol).clone()
+			if walk.locals.contains(named) {
+				// **A call through a function value**: the place it was
+				// kept in (ADR-351 D1, D4).
+				let place = f"{walk.key}::{named}"
+				rec_site(walk, expr, place, none, args, env, false, words)
+				rec_handed(walk, args, words, stored, around)
+				return
+			}
+			if !around.bodies.contains(named)
+				&& (named == "panic" || named == "assert" || named == "assume") {
+				return
+			}
+		},
+		else => {},
+	}
+	let callee = callee_of(words, expr, own, library, program.items) ?? return
+	match callee {
+		Callee::Own(name) => {
+			let owner = rec_owner(name)
+			if own.traits.contains_key(owner) {
+				rec_dispatched(walk, expr, name, none, args, env, words, own, around)
+			} else if around.bodies.contains(name) {
+				rec_site(walk, expr, name.clone(), none, args, env, tail, words)
+				// The code a free function is handed is followed into it.
+				if name.contains("::") {
+					rec_handed(walk, args, words, stored, around)
+				}
+			} else {
+				rec_handed(walk, args, words, stored, around)
+			}
+		},
+		Callee::Library { .. } => rec_handed(walk, args, words, stored, around),
+		Callee::Opaque(name) => {
+			let said = name?.clone() ?? "what an expression gives"
+			walk.opaque.push(RecOpaque {
+				said: f"`{said}`, which nothing describes",
+				at: walk.at,
+				value: name == null,
+			})
+			rec_handed(walk, args, words, stored, around)
+		},
+		Callee::Method => {},
+	}
+}
+
+/// A call of a method, `x.m(…)`, or through a function field, `x.f(…)`.
+fn rec_method(
+	mut walk: RecWalk,
+	expr: ref Expr,
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	tail: bool,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	around: ref RecAround,
+) {
+	let on: Expr? = receiver.clone()
+	let key = facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+	if !key.is_empty() {
+		let owner = rec_owner(key)
+		if own.traits.contains_key(owner) {
+			rec_dispatched(walk, expr, key, on, args, env, words, own, around)
+		} else if around.bodies.contains(key) {
+			rec_site(walk, expr, key, on, args, env, tail, words)
+		}
+		rec_handed(walk, args, words, stored, around)
+		return
+	}
+	let calls = methods.get(walk.key)
+	let mut fields = 0
+	if calls != null {
+		for field in calls?.fields_called?.clone() ?? collections::BTreeSet() {
+			if field.ends_with(f".{method}") {
+				fields += 1
+				rec_site(walk, expr, field.clone(), on, args, env, false, words)
+			}
+		}
+	}
+	if fields == 0 {
+		rec_by_name(walk, expr, method, on, args, env, words, own, around)
+	}
+	rec_handed(walk, args, words, stored, around)
+}
+
+/// **A method call the checker recorded no callee of**: by its name, every
+/// method of the package, every impl of a trait that asks for it and every
+/// function field may be meant. A method of `std` or of another package calls
+/// nothing here but what it is handed, and a copy the compiler derives calls
+/// no function; a name nobody has is not known.
+fn rec_by_name(
+	mut walk: RecWalk,
+	expr: ref Expr,
+	method: String,
+	receiver: ref Expr?,
+	args: ref Vec[Expr],
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	around: ref RecAround,
+) {
+	walk.by_name += 1
+	let mut met = around.elsewhere.contains(method) || method == "clone"
+	for key in around.named.get(method)?.clone() ?? [] {
+		met = true
+		rec_site(walk, expr, key, receiver, args, env, false, words)
+	}
+	for place in around.fields.get(method)?.clone() ?? [] {
+		met = true
+		rec_site(walk, expr, place, receiver, args, env, false, words)
+	}
+	for named in around.asked.get(method)?.clone() ?? [] {
+		met = true
+		rec_dispatched(walk, expr, f"{named}::{method}", receiver, args, env, words, own, around)
+	}
+	if !met {
+		walk.opaque.push(RecOpaque {
+			said: f"`.{method}()`, which nothing describes",
+			at: walk.at,
+			value: false,
+		})
+	}
+}
+
+fn rec_expr(
+	mut walk: RecWalk,
+	expr: ref Expr,
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	tail: bool,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	// What a lambda handed here is called with: parts of the receiver.
+	let mut parts: Vec[(i64, bool)] = []
+	match expr {
+		Expr::Call { func, args, .. } => {
+			rec_call(
+				walk,
+				expr,
+				func,
+				args,
+				env,
+				tail,
+				program,
+				words,
+				stored,
+				own,
+				library,
+				around,
+			)
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			rec_method(
+				walk,
+				expr,
+				receiver,
+				words.resolve(method),
+				args,
+				env,
+				tail,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				around,
+			)
+			if rec_hands_parts(words.resolve(method)) {
+				parts = rec_strictly(rec_inside(receiver, env, words))
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, .. } => {
+			rec_method(
+				walk,
+				expr,
+				receiver,
+				words.resolve(method),
+				args,
+				env,
+				false,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				around,
+			)
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			rec_expr(
+				walk,
+				cond,
+				env,
+				false,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+			rec_block(
+				walk,
+				then_branch,
+				env,
+				tail,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+			if else_branch != null {
+				let other: ref Block = else_branch ?? return
+				rec_block(
+					walk,
+					other,
+					env,
+					tail,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+			}
+			return
+		},
+		Expr::Match { value, arms, .. } => {
+			rec_expr(
+				walk,
+				value,
+				env,
+				false,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+			let matched = rec_inside(value, env, words)
+			for arm in arms {
+				let mut inside = env.clone()
+				let mut names: Vec[String] = []
+				frame_pattern_names(arm.pattern, words, names)
+				// A bare name is the value itself; a name in a pattern a part.
+				let whole = match arm.pattern {
+					MatchPattern::Path(segments) => segments.len() == 1,
+					else => false,
+				}
+				let given = if whole { matched.clone() } else { rec_strictly(matched) }
+				for name in names {
+					rec_bind(walk, inside, name.clone(), given)
+				}
+				if arm.guard != null {
+					let guard: ref Expr = arm.guard ?? return
+					rec_expr(
+						walk,
+						guard,
+						inside,
+						false,
+						program,
+						words,
+						facts,
+						methods,
+						stored,
+						own,
+						library,
+						around,
+						holes_of,
+					)
+				}
+				rec_expr(
+					walk,
+					arm.body,
+					inside,
+					tail && rec_plain_argument(value),
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+			}
+			return
+		},
+		Expr::Block(block, _) => {
+			rec_block(
+				walk,
+				block,
+				env,
+				tail,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+			return
+		},
+		Expr::Return(value, _) => {
+			if value != null {
+				let given: ref Expr = value ?? return
+				let ends = walk.lambdas == 0 && walk.pending == 0
+				rec_expr(
+					walk,
+					given,
+					env,
+					ends,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+			}
+			return
+		},
+		Expr::Closure { params, body, .. } => {
+			rec_lambda(
+				walk,
+				params,
+				body,
+				[],
+				env,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+			return
+		},
+		Expr::Dsl { .. } => walk.opaque.push(RecOpaque {
+			said: "a `dsl` block",
+			at: walk.at,
+			value: false,
+		}),
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in holes_of(expr) {
+			rec_expr(
+				walk,
+				hole,
+				env,
+				false,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			)
+		}
+	}
+	for child in check_visit_children(expr) {
+		match child {
+			Expr::Closure { params, body, .. } => {
+				rec_lambda(
+					walk,
+					params,
+					body,
+					parts,
+					env,
+					program,
+					words,
+					facts,
+					methods,
+					stored,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+			},
+			else => rec_expr(
+				walk,
+				child,
+				env,
+				false,
+				program,
+				words,
+				facts,
+				methods,
+				stored,
+				own,
+				library,
+				around,
+				holes_of,
+			),
+		}
+	}
+	for block in panics_blocks(expr) {
+		rec_block(
+			walk,
+			block,
+			env,
+			false,
+			program,
+			words,
+			facts,
+			methods,
+			stored,
+			own,
+			library,
+			around,
+			holes_of,
+		)
+	}
+}
+
+/// A lambda's body, walked where it stands: what runs it, this function
+/// handed it to. Its parameters are `given` of this function's.
+fn rec_lambda(
+	mut walk: RecWalk,
+	params: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+	given: Vec[(i64, bool)],
+	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) {
+	let mut inside = env.clone()
+	for name in params {
+		rec_bind(walk, inside, words.resolve(name).clone(), given)
+	}
+	walk.lambdas += 1
+	rec_block(
+		walk,
+		body,
+		inside,
+		false,
+		program,
+		words,
+		facts,
+		methods,
+		stored,
+		own,
+		library,
+		around,
+		holes_of,
+	)
+	walk.lambdas -= 1
+}
+
+/// **The graph's edges, and its strongly connected components**, with the
+/// node `?` of the unknown and without it.
+fn rec_joined(
+	functions: Vec[RecFunction],
+	inner: collections::BTreeSet[String],
+	starts: Vec[Vec[i64]],
+	paths: ref Vec[String],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+) -> RecGraph {
+	let count = functions.len()
+	let mut index: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	// Two impls may give one type a method of the same name: a call goes to
+	// either.
+	let mut twins: Vec[(i64, i64)] = []
+	for k in 0..<count {
+		let before = index.get(functions[k].key)
+		if before != null {
+			twins.push((before ?? 0, k))
+		} else {
+			index.insert(functions[k].key.clone(), k)
+		}
+	}
+	let mut places: Vec[String] = []
+	for (name, _) in stored {
+		if !index.contains_key(name) {
+			index.insert(name.clone(), count + places.len())
+			places.push(name.clone())
+		}
+	}
+	for function in functions {
+		for site in function.sites {
+			if !index.contains_key(site.callee) {
+				index.insert(site.callee.clone(), count + places.len())
+				places.push(site.callee.clone())
+			}
+		}
+	}
+	let unknown = count + places.len()
+	let mut edges: Vec[Vec[i64]] = []
+	for function in functions {
+		let mut to: collections::BTreeSet[i64] = collections::BTreeSet()
+		for site in function.sites {
+			to.insert(index.get(site.callee) ?? unknown)
+		}
+		if !function.opaque.is_empty() {
+			to.insert(unknown)
+		}
+		edges.push(to.iter().collect())
+	}
+	for (first, again) in twins {
+		let more = edges[again].clone()
+		for from in 0..<edges.len() {
+			if edges[from].contains(first) && !edges[from].contains(again) {
+				edges[from].push(again)
+			}
+		}
+		if more.contains(first) && !more.contains(again) {
+			edges[again].push(again)
+		}
+	}
+	let mut open: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut valued: collections::BTreeSet[String] = inner
+	for (_, code) in stored {
+		valued.extend(code.free.clone())
+		valued.extend(code.resolved.clone())
+	}
+	for place in places {
+		let mut to: collections::BTreeSet[i64] = collections::BTreeSet()
+		let why = rec_place(place, index, functions, stored, valued, own, library, around, to)
+		if !why.is_empty() {
+			open.insert(place.clone(), why)
+			to.insert(unknown)
+		}
+		edges.push(to.iter().collect())
+	}
+	// **What unknown code may call**: what is published, where another
+	// package can stand around this one, and what is used as a value.
+	let mut anything: collections::BTreeSet[i64] = collections::BTreeSet()
+	for k in 0..<count {
+		if (around.outside && functions[k].public) || valued.contains(functions[k].key) {
+			anything.insert(k)
+		}
+	}
+	edges.push(anything.iter().collect())
+	let group = rec_components(edges, -1)
+	let known = rec_components(edges, unknown)
+	return RecGraph {
+		cycle: rec_cycles(edges, group),
+		known_cycle: rec_cycles(edges, known),
+		functions: functions,
+		index: index,
+		places: places,
+		edges: edges,
+		group: group,
+		known: known,
+		starts: starts,
+		paths: paths.clone(),
+		open: open,
+	}
+}
+
+/// **What a place of code may run** (ADR-351 D1-D4), into `to`; why it is not
+/// all known, empty where it is.
+fn rec_place(
+	place: String,
+	index: ref collections::BTreeMap[String, i64],
+	functions: ref Vec[RecFunction],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	valued: ref collections::BTreeSet[String],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref RecAround,
+	mut to: collections::BTreeSet[i64],
+) -> String {
+	let nothing = CheckStoredCode::empty()
+	let mut why: String = ""
+	if !stored.contains_key(place) {
+		why = "nothing says what it holds"
+	}
+	let code: ref CheckStoredCode = stored.get(place) ?? nothing
+	if code.unresolved {
+		why = "what is kept in it is not all known"
+	}
+	let mut names: collections::BTreeSet[String] = code.free.clone()
+	names.extend(code.resolved.clone())
+	for name in names {
+		let bare: String = (name.strip_prefix("@") ?? name).clone()
+		let at = index.get(bare)
+		if at != null {
+			to.insert(at ?? 0)
+			continue
+		}
+		if name.starts_with("@") {
+			why = f"it hands on `{bare}`, a parameter whose callers are not followed"
+			continue
+		}
+		let owner = rec_owner(bare)
+		if own.traits.contains_key(owner) {
+			why = f"it calls `{bare}`, a method of a trait"
+		} else if !own.functions.contains_key(bare) && !library.functions.contains_key(bare)
+			&& !library.functions.contains_key(f"prelude::{bare}")
+			&& bare != "panic" && bare != "assert" && bare != "assume" {
+				why = f"it calls `{bare}`, which nothing describes"
+			}
+	}
+	// Who may keep more in it than this package shows.
+	let owner = rec_owner(place)
+	if !owner.is_empty() {
+		let param: String = (place.strip_prefix(f"{owner}::") ?? "").clone()
+		let at = index.get(owner) ?? return why
+		if at < functions.len() && functions[at].params.contains(param) {
+			if functions[at].public && around.outside {
+				why = "a caller outside the package hands it"
+			} else if valued.contains(owner) {
+				why = f"`{owner}` is used as a value, so its callers are not all seen"
+			} else if owner.contains("::") {
+				why = "a method's callers are not followed"
+			}
+		}
+		return why
+	}
+	let dot = place.rfind(".") ?? return why
+	let holder: String = place.before(dot.start).clone()
+	let field: String = place.after(dot.end).clone()
+	let contract = own.types.get(holder) ?? return "its type is another package's"
+	if contract.public && around.outside {
+		for given in contract.fields {
+			if given.name == field && given.public {
+				why = "a field another package may store into"
+			}
+		}
+	}
+	return why
+}
+
+/// **The strongly connected components** (Tarjan's walk, its stack a list),
+/// each node's number; the node `without` left out with its edges.
+fn rec_components(edges: ref Vec[Vec[i64]], without: i64) -> Vec[i64] {
+	let count = edges.len()
+	let mut number: Vec[i64] = [-1; count]
+	let mut low: Vec[i64] = [0; count]
+	let mut component: Vec[i64] = [-1; count]
+	let mut open: Vec[i64] = []
+	let mut next = 0
+	let mut found = 0
+	for root in 0..<count {
+		if number[root] >= 0 || root == without {
+			continue
+		}
+		// Each node being walked, with how many of its edges are done.
+		let mut walk: Vec[(i64, i64)] = [(root, 0)]
+		while !walk.is_empty() {
+			let (node, done) = walk.pop() ?? break
+			if done == 0 {
+				number[node] = next
+				low[node] = next
+				next += 1
+				open.push(node)
+			} else {
+				let child = edges[node][done - 1]
+				if child != without && component[child] < 0 {
+					low[node] = low[node].min(low[child])
+				}
+			}
+			if done < edges[node].len() {
+				walk.push((node, done + 1))
+				let child = edges[node][done]
+				if child != without && number[child] < 0 {
+					walk.push((child, 0))
+				}
+				continue
+			}
+			if low[node] == number[node] {
+				while true {
+					let member = open.pop() ?? break
+					component[member] = found
+					if member == node {
+						break
+					}
+				}
+				found += 1
+			}
+		}
+	}
+	return component
+}
+
+/// Of each component, whether it is a cycle: two nodes, or one that calls
+/// itself.
+fn rec_cycles(edges: ref Vec[Vec[i64]], component: ref Vec[i64]) -> Vec[bool] {
+	let mut out: Vec[bool] = [false; edges.len()]
+	for from in 0..<edges.len() {
+		if component[from] < 0 {
+			continue
+		}
+		for to in edges[from] {
+			if component[to] == component[from] {
+				out[component[from]] = true
+			}
+		}
+	}
+	return out
+}
+
+/// How many measures the walk is asked of one function at most.
+comptime REC_FORMS_MOST: i64 = 12
+
+/// **The measures offered of a function**: of its parameters the body does
+/// not change, the whole numbers, the lengths, their distances, and the size
+/// of a value it may take apart.
+fn rec_forms(function: ref RecFunction, own: ref Ledger) -> Vec[MeasureForm] {
+	let mut numbers: Vec[i64] = []
+	let mut lists: Vec[i64] = []
+	let mut out: Vec[MeasureForm] = []
+	for k in 0..<function.params.len() {
+		if !function.fixed[k] {
+			continue
+		}
+		let ty = function.types[k]
+		let name = function.params[k].clone()
+		if is_whole_number(ty) {
+			numbers.push(k)
+			out.push(rec_form("value", k, k, name.clone(), name.clone(), name))
+		} else if !rec_plain_type(ty) {
+			if ty == "Vec" || ty == "String" || ty == "str" {
+				lists.push(k)
+				out.push(rec_form("length", k, k, name.clone(), name.clone(), f"{name}.len()"))
+			}
+			if !rec_shared(ty, own) {
+				out.push(rec_form("inside", k, k, name.clone(), name.clone(), name))
+			}
+		}
+	}
+	for low in numbers {
+		for high in numbers {
+			if low != high && out.len() < REC_FORMS_MOST {
+				let first = function.params[low].clone()
+				let second = function.params[high].clone()
+				out.push(rec_form(
+					"gap",
+					low,
+					high,
+					first.clone(),
+					second.clone(),
+					f"{second} - {first}",
+				))
+			}
+		}
+		for list in lists {
+			if out.len() < REC_FORMS_MOST {
+				let first = function.params[low].clone()
+				let second = function.params[list].clone()
+				out.push(rec_form(
+					"rest",
+					low,
+					list,
+					first.clone(),
+					second.clone(),
+					f"{second}.len() - {first}",
+				))
+			}
+		}
+	}
+	return out
+}
+
+fn rec_form(
+	kind: String,
+	a: i64,
+	b: i64,
+	first: String,
+	second: String,
+	shown: String,
+) -> MeasureForm {
+	return MeasureForm { kind: kind, a: a, b: b, first: first, second: second, shown: shown }
+}
+
+/// Whether a value of type `name` may hold a place others write, whose
+/// value may hold it again: it is no tree.
+fn rec_shared(name: String, own: ref Ledger) -> bool {
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut todo: Vec[String] = [name.clone()]
+	while !todo.is_empty() {
+		let next = todo.pop() ?? return false
+		if next == "SharedMut"
+			|| next == "Locked"
+			|| next == "Weak"
+			|| next == "raw"
+			|| next == "RawPtr" {
+			return true
+		}
+		if seen.contains(next) {
+			continue
+		}
+		seen.insert(next.clone())
+		let contract = own.types.get(next) ?? continue
+		let mut held: collections::BTreeSet[String] = collections::BTreeSet()
+		for field in contract.fields {
+			rec_type_names(field.ty.text(), held)
+		}
+		for variant in contract.variants {
+			for field in variant.holds {
+				rec_type_names(field.ty.text(), held)
+			}
+		}
+		todo.extend(held)
+	}
+	return false
+}
+
+/// **What the measure walk of the file `unit` is asked** (`MeasuresAsked`):
+/// of every call there inside a recursive group, the measures of both its
+/// ends. A node's number is its file's alone, so each file is asked apart.
+pub fn recursion_asked(
+	graph: ref RecGraph,
+	own: ref Ledger,
+	unit: i64,
+	loops: bool,
+) -> MeasuresAsked {
+	let mut asked = MeasuresAsked::none()
+	asked.on = true
+	asked.loops = loops
+	let mut several: collections::BTreeSet[i64] = collections::BTreeSet()
+	for k in 0..<graph.functions.len() {
+		if !graph.known_cycle[graph.known[k]] {
+			continue
+		}
+		let function = graph.functions[k]
+		asked.forms.insert(function.key.clone(), rec_forms(function, own))
+		asked.counts.insert(function.key.clone(), function.params.len())
+		if function.unit != unit {
+			continue
+		}
+		asked.functions.insert(function.at, function.key.clone())
+		for site in function.sites {
+			if site.node < 0 || graph.known[graph.index.get(site.callee) ?? k] != graph.known[k] {
+				continue
+			}
+			let before = asked.calls.get(site.node)
+			if before != null && (before ?? "") != site.callee {
+				several.insert(site.node)
+			}
+			asked.calls.insert(site.node, site.callee.clone())
+		}
+	}
+	// A call of a trait's method reaches more than one: none is asked.
+	for node in several {
+		asked.calls.remove(node)
+	}
+	return asked
+}
+
+/// One call inside a recursive group: its ends, and the site it stands for,
+/// `-1` one the walk has no call of.
+struct RecStep {
+	from: i64,
+	to: i64,
+	site: i64,
+}
+
+/// What a group was found to be. `class` is `B`, `C`, `D` or `E`; `ends`
+/// whether a whole-number measure shows it ends, `shown` the measure.
+struct RecAnswer {
+	class: String,
+	reason: String,
+	ends: bool,
+	shown: String,
+	members: Vec[i64],
+}
+
+/// How many choices of measures a group is tried with at most.
+comptime REC_CHOICES_MOST: i64 = 4000
+
+/// **What one call makes of the caller's measure `mine` and the callee's
+/// `theirs`**: the walk's answer, and of the size of a value the shape's.
+fn rec_level(
+	graph: ref RecGraph,
+	step: ref RecStep,
+	mine: ref MeasureForm,
+	theirs: ref MeasureForm,
+	i: i64,
+	j: i64,
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+) -> i64 {
+	if step.site < 0 {
+		return MEASURE_OPEN
+	}
+	let site = graph.functions[step.from].sites[step.site]
+	if mine.kind != "inside" && theirs.kind != "inside" {
+		return levels[graph.functions[step.from].unit].get(measures_key(site.node, i, j))
+			?? MEASURE_OPEN
+	}
+	if mine.kind != theirs.kind || site.inside.len() != graph.functions[step.to].params.len() {
+		return MEASURE_OPEN
+	}
+	let mut level = MEASURE_OPEN
+	for (of, strictly) in site.inside[theirs.a] {
+		if of == mine.a {
+			level = level.max(if strictly { MEASURE_SMALLER } else { MEASURE_KEPT })
+		}
+	}
+	return level
+}
+
+/// **A choice of one measure for each member of a group** that no call makes
+/// larger, and that every way round makes at least `level`: once the calls
+/// that do are taken away no cycle is left. `null` where none was found. With
+/// `partly`, a choice some call makes `level` is enough.
+fn rec_choice(
+	graph: ref RecGraph,
+	members: ref Vec[i64],
+	steps: ref Vec[RecStep],
+	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+	level: i64,
+	inside: bool,
+	partly: bool,
+) -> collections::BTreeMap[i64, i64]? {
+	let mut chosen: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	// Each member's choice under trial, by its place in `members`.
+	let mut tried: Vec[i64] = [0]
+	let mut choices = 0
+	while !tried.is_empty() && choices < REC_CHOICES_MOST {
+		choices += 1
+		let at = tried.len() - 1
+		let member = members[at]
+		let mine: ref Vec[MeasureForm] = forms.get(member) ?? return null
+		let k = tried.pop() ?? return null
+		chosen.remove(member)
+		if k >= mine.len() {
+			continue
+		}
+		tried.push(k + 1)
+		if (mine[k].kind == "inside") != inside {
+			continue
+		}
+		chosen.insert(member, k)
+		let mut fits = true
+		for step in steps {
+			if step.from != member && step.to != member {
+				continue
+			}
+			let from = chosen.get(step.from) ?? continue
+			let to = chosen.get(step.to) ?? continue
+			if rec_step_level(graph, step, from, to, forms, levels) < MEASURE_KEPT {
+				fits = false
+				break
+			}
+		}
+		if !fits {
+			continue
+		}
+		if tried.len() < members.len() {
+			tried.push(0)
+			continue
+		}
+		let left = rec_left(graph, steps, chosen, forms, levels, level)
+		if partly {
+			if left.len() < steps.len() {
+				return chosen
+			}
+		} else if rec_acyclic(left) {
+			return chosen
+		}
+	}
+	return null
+}
+
+fn rec_step_level(
+	graph: ref RecGraph,
+	step: ref RecStep,
+	i: i64,
+	j: i64,
+	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+) -> i64 {
+	let mine: ref Vec[MeasureForm] = forms.get(step.from) ?? return MEASURE_OPEN
+	let theirs: ref Vec[MeasureForm] = forms.get(step.to) ?? return MEASURE_OPEN
+	return rec_level(graph, step, mine[i], theirs[j], i, j, levels)
+}
+
+/// The calls a choice does not make `level`.
+fn rec_left(
+	graph: ref RecGraph,
+	steps: ref Vec[RecStep],
+	chosen: ref collections::BTreeMap[i64, i64],
+	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+	level: i64,
+) -> Vec[RecStep] {
+	let mut left: Vec[RecStep] = []
+	for step in steps {
+		let i = chosen.get(step.from) ?? 0
+		let j = chosen.get(step.to) ?? 0
+		if rec_step_level(graph, step, i, j, forms, levels) < level {
+			left.push(step)
+		}
+	}
+	return left
+}
+
+/// Whether calls close no cycle: each function left without one going out
+/// is taken away until none is.
+fn rec_acyclic(steps: ref Vec[RecStep]) -> bool {
+	let mut left: Vec[RecStep] = steps.clone()
+	while !left.is_empty() {
+		let mut calling: collections::BTreeSet[i64] = collections::BTreeSet()
+		for step in left {
+			calling.insert(step.from)
+		}
+		let mut rest: Vec[RecStep] = []
+		for step in left {
+			if calling.contains(step.to) {
+				rest.push(step)
+			}
+		}
+		if rest.len() == left.len() {
+			return false
+		}
+		left = rest
+	}
+	return true
+}
+
+/// How a choice is written: the measure of the group's first function.
+fn rec_choice_shown(
+	first: i64,
+	chosen: ref collections::BTreeMap[i64, i64],
+	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
+) -> String {
+	let mine: ref Vec[MeasureForm] = forms.get(first) ?? return ""
+	return mine[chosen.get(first) ?? 0].shown.clone()
+}
+
+/// **A measure of two parts** (D2's tuple): what every call keeps or makes
+/// smaller, and among the calls that keep it a second one. Whole numbers.
+fn rec_tuple(
+	graph: ref RecGraph,
+	members: ref Vec[i64],
+	steps: ref Vec[RecStep],
+	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+) -> String {
+	let first = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, false, true)
+		?? return ""
+	let left = rec_left(graph, steps, first, forms, levels, MEASURE_SMALLER)
+	let second = rec_choice(graph, members, left, forms, levels, MEASURE_SMALLER, false, false)
+		?? return ""
+	return f"({rec_choice_shown(members[0], first, forms)}, {rec_choice_shown(members[0], second, forms)})"
+}
+
+/// **What the group `component` of the known graph is**, the first class that
+/// holds, in the order B, C, D, E.
+fn rec_answer(
+	graph: ref RecGraph,
+	component: i64,
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+	own: ref Ledger,
+) -> RecAnswer {
+	let mut members: Vec[i64] = []
+	let mut through: String = ""
+	for k in 0..<graph.known.len() {
+		if graph.known[k] == component {
+			if k < graph.functions.len() {
+				members.push(k)
+			} else if through.is_empty() {
+				through = graph.places[k - graph.functions.len()].clone()
+			}
+		}
+	}
+	let mut steps: Vec[RecStep] = []
+	let mut forms: collections::BTreeMap[i64, Vec[MeasureForm]] = collections::BTreeMap()
+	let mut tail = through.is_empty()
+	for member in members {
+		let function = graph.functions[member]
+		forms.insert(member, rec_forms(function, own))
+		tail = tail && function.drops.is_empty()
+		for s in 0..<function.sites.len() {
+			let to = graph.index.get(function.sites[s].callee) ?? continue
+			if graph.known[to] == component && to < graph.functions.len() {
+				tail = tail && function.sites[s].tail
+				steps.push(RecStep { from: member, to: to, site: s })
+			}
+		}
+	}
+	let mut out = RecAnswer {
+		class: "E",
+		reason: "",
+		ends: false,
+		shown: "",
+		members: members.clone(),
+	}
+	if !through.is_empty() {
+		out.reason = f"no measure found: the cycle runs through the function value `{through}`"
+		return out
+	}
+	let halved = rec_choice(graph, members, steps, forms, levels, MEASURE_HALVED, false, false)
+	if halved != null {
+		out.shown = rec_choice_shown(members[0], halved ?? return out, forms)
+		out.ends = true
+		out.class = "B"
+		out.reason = f"dividing: each way round at least halves `{out.shown}`"
+		return out
+	}
+	let smaller = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, false, false)
+	if smaller != null {
+		out.shown = rec_choice_shown(members[0], smaller ?? return out, forms)
+		out.ends = true
+	}
+	if tail {
+		out.class = "C"
+		out.reason = "tail recursion: each call is the last thing done"
+		return out
+	}
+	if out.ends {
+		out.class = "D"
+		out.reason = f"linear: each way round makes `{out.shown}` smaller"
+		return out
+	}
+	let parts = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, true, false)
+	if parts != null {
+		let chosen = parts ?? return out
+		let mine: ref Vec[MeasureForm] = forms.get(members[0]) ?? return out
+		let form = mine[chosen.get(members[0]) ?? 0].clone()
+		out.class = "D"
+		out.reason = f"linear: each way round goes into a part of `{form.shown}`, a `{graph.functions[members[0]].types[form.a]}`"
+		return out
+	}
+	let tuple = rec_tuple(graph, members, steps, forms, levels)
+	if !tuple.is_empty() {
+		out.shown = tuple
+		out.ends = true
+		out.reason = f"no measure of its depth found: it ends by `{out.shown}`"
+		return out
+	}
+	out.reason = "no measure found"
+	return out
+}
+
+/// The answers of every recursive group, by its number in `known`.
+fn rec_answers(
+	graph: ref RecGraph,
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+	own: ref Ledger,
+) -> collections::BTreeMap[i64, RecAnswer] {
+	let mut out: collections::BTreeMap[i64, RecAnswer] = collections::BTreeMap()
+	for k in 0..<graph.functions.len() {
+		let component = graph.known[k]
+		if graph.known_cycle[component] && !out.contains_key(component) {
+			out.insert(component, rec_answer(graph, component, levels, own))
+		}
+	}
+	return out
+}
+
+/// `, with ...`: the other functions of a group, three at most.
+fn rec_with(graph: ref RecGraph, members: ref Vec[i64], k: i64) -> String {
+	let mut names: Vec[String] = []
+	for member in members {
+		if member != k {
+			names.push(f"`{graph.functions[member].key}`")
+		}
+	}
+	if names.is_empty() {
+		return ""
+	}
+	let more = names.len() - 3
+	names.truncate(3)
+	let shown = names.join(", ")
+	return if more > 0 { f", with {shown} and {more} more" } else { f", with {shown}" }
+}
+
+/// **`--terminates`** (D1-D4): one row for each loop and each recursion, by
+/// file and line: *ends* with the measure and where it came from, *meant to
+/// run forever* for a `while true`, *unknown* with the names it changes. A
+/// recursion comes back through functions whose bodies the compiler reads: a
+/// call into other code is taken to return (D1), so none is followed. One
+/// text for each file, the counts at the end of the last.
+pub fn recursion_terminates_report(
+	graph: ref RecGraph,
+	levels: ref Vec[collections::BTreeMap[String, i64]],
+	ended: ref Vec[collections::BTreeMap[i64, String]],
+	own: ref Ledger,
+) -> Vec[String] {
+	let answers = rec_answers(graph, levels, own)
+	let mut rows: Vec[Vec[(i64, String)]] = []
+	for _ in graph.paths {
+		rows.push([])
+	}
+	let mut ends = 0
+	let mut forever = 0
+	let mut open = 0
+	let mut told: collections::BTreeSet[i64] = collections::BTreeSet()
+	for k in 0..<graph.functions.len() {
+		let function = graph.functions[k]
+		let unit = function.unit
+		for loop in function.loops {
+			let line = rec_line(graph.starts[unit], loop.at)
+			let mut said: String = ""
+			let found = ended[unit].get(loop.at)
+			if loop.kind == "while true" {
+				said = "`while true`: meant to run forever"
+				forever += 1
+			} else if loop.ends {
+				said = "`for`: ends, it walks what has an end"
+				ends += 1
+			} else if found != null {
+				let text: String = (found ?? "").clone()
+				let at = text.rfind("|") ?? continue
+				said = f"`while`: ends, `{text.before(at.start)}` gets smaller, from {text.after(at.end)}"
+				ends += 1
+			} else {
+				let why = if loop.why.is_empty() { "no measure found" } else { loop.why.clone() }
+				let names = loop.changes.join("`, `")
+				let changes = if names.is_empty() { "it changes no name" } else {
+					f"it changes `{names}`"
+				}
+				said = f"`{loop.kind}`: unknown, {why}; {changes}"
+				open += 1
+			}
+			rows[unit].push((line, said))
+		}
+		let line = rec_line(graph.starts[unit], function.at)
+		let answer = answers.get(graph.known[k])
+		if answer == null {
+			continue
+		}
+		if told.contains(graph.known[k]) {
+			continue
+		}
+		told.insert(graph.known[k])
+		let found = answer ?? continue
+		let cycle = f"recursion `{function.key}`{rec_with(graph, found.members, k)}"
+		if found.ends {
+			rows[unit].push((
+				line,
+				f"{cycle}: ends, `{found.shown}` gets smaller, from the parameters",
+			))
+			ends += 1
+		} else {
+			let names = function.params.join("`, `")
+			let changes = if names.is_empty() { "it takes nothing" } else {
+				f"it hands on `{names}`"
+			}
+			let why = if found.class == "D" { f"no whole-number measure ({found.reason})" } else {
+				"no measure found"
+			}
+			rows[unit].push((line, f"{cycle}: unknown, {why}; {changes}"))
+			open += 1
+		}
+	}
+	let mut out: Vec[String] = []
+	for unit in 0..<rows.len() {
+		let mut ordered = rows[unit].clone()
+		ordered.sort_by_key(fn(row) {
+			row.0
+		})
+		let mut text: String = ""
+		for (line, said) in ordered {
+			text.push_str(f"{graph.paths[unit]}:{line}: {said}\n")
+		}
+		out.push(text)
+	}
+	if !out.is_empty() {
+		let last = out.len() - 1
+		out[last].push_str(f"terminates: {ends} end, {forever} meant to run forever, {open} unknown\n")
+	}
+	return out
+}
