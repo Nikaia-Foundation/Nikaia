@@ -898,6 +898,18 @@ impl EmitState {
 	/// opened into the channel before the `?`. Nothing where the channel is
 	/// the box itself.
 	fn box_into_channel(ref self, world: ref EmitWorld, scope: ref EmitScope) -> String {
+		let opening = self.box_opening(world, scope)
+		if opening == "" {
+			return ""
+		}
+		return f".map_err({opening})"
+	}
+
+	/// **The closure that opens a function value's box into the channel**
+	/// (ADR-351 D1-D4): what a call's `?` maps its failure through, and what a
+	/// handler's `throw error` hands the box it holds to (#3836). Empty where
+	/// the channel is the box itself.
+	fn box_opening(ref self, world: ref EmitWorld, scope: ref EmitScope) -> String {
 		if scope.channel == "std::boxed::Box<dyn std::error::Error>" || scope.function == "" {
 			return ""
 		}
@@ -945,7 +957,7 @@ impl EmitState {
 			}
 		}
 		let channel = scope.channel.clone()
-		return f".map_err(|error: std::boxed::Box<dyn std::error::Error>| -> {channel} {{ {sums}{arms}unreachable!(\"a function value failed outside its set\") }})"
+		return f"|error: std::boxed::Box<dyn std::error::Error>| -> {channel} {{ {sums}{arms}unreachable!(\"a function value failed outside its set\") }}"
 	}
 
 	/// The failure channel of the function `key`.
