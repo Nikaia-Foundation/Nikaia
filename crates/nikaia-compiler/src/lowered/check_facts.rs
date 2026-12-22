@@ -20,6 +20,9 @@ pub enum FactKeyForm {
     Lent,
     AsIs,
     Viewed,
+    PathView,
+    PathLent,
+    PathKept,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
