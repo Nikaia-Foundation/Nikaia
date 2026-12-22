@@ -7976,75 +7976,82 @@ fn check_core_place_boxes(mut state: CheckState, world: ref CheckWorld, block: r
 	let mut at = 0
 	while at < count {
 		match block.stmts[at].node {
-			Stmt::Let { names, value, .. } => {
-				if names.len() == 1 && !check_core_box_site(state, world, value).is_empty() {
-					let name = f"{world.words.resolve(names[0])}"
-					let mut reason: String = if check_core_view_list_bound_once(
-						world,
-						block,
-						name,
-					) { "" } else {
-						"its name is bound again in this block"
-					}
-					let mut later = at + 1
-					while later < count && reason.is_empty() {
-						reason = check_core_tree_stays_in_stmt(
+			Stmt::Let { names, value, mutable, .. } => {
+				if names.len() == 1 && (!check_core_box_site(state, world, value).is_empty()
+						|| (mutable && check_core_tree_rebuilt_after(
 							state,
 							world,
-							block.stmts[later].node,
-							name,
-						)
-						later += 1
-					}
-					let mut sites: Vec[(i64, String)] = []
-					let mut loops: Vec[i64] = []
-					let mut replaced = false
-					check_core_box_sites_built(state, world, value, sites)
-					let mut rest = at + 1
-					while rest < count {
-						replaced = check_core_tree_rebuilt_sites(
-							state,
-							world,
-							block.stmts[rest].node,
-							block.stmts[rest].span.start as i64,
-							name,
-							sites,
-							loops,
-						) || replaced
-						rest += 1
-					}
-					if reason.is_empty() && loops.len() > 0 {
-						state.facts.turn_trees.push(CheckTurnTree {
-							function: function.clone(),
-							name: name.clone(),
-							sites: sites.clone(),
-							loops: loops,
-							replaced: replaced,
-						})
-					}
-					for (key, site) in sites {
-						if reason.is_empty() {
-							state.facts.placed_in_block.insert(key)
-							check_core_place_in_turn(state, key)
-							if state.facts.placed_in_turn.contains(key) {
-								state.facts.box_sites.insert(
-									key,
-									f"{function}: `{site}` in the turn: `{name}` ends with its loop turn (ADR-327 D18)",
-								)
-							} else {
-								state.facts.box_sites.insert(
-									key,
-									f"{function}: `{site}` in the block: `{name}` stays in this function",
-								)
+							block,
+							at,
+							names[0],
+						))) {
+							let name = f"{world.words.resolve(names[0])}"
+							let mut reason: String = if check_core_view_list_bound_once(
+								world,
+								block,
+								name,
+							) { "" } else {
+								"its name is bound again in this block"
 							}
-						} else if !state.facts.box_sites.contains_key(key) {
-							state.facts.box_sites.insert(
-								key,
-								f"{function}: `{site}` outside: `{name}` {reason}",
-							)
+							let mut later = at + 1
+							while later < count && reason.is_empty() {
+								reason = check_core_tree_stays_in_stmt(
+									state,
+									world,
+									block.stmts[later].node,
+									name,
+								)
+								later += 1
+							}
+							let mut sites: Vec[(i64, String)] = []
+							let mut loops: Vec[i64] = []
+							let mut replaced = false
+							check_core_box_sites_built(state, world, value, sites)
+							let mut rest = at + 1
+							while rest < count {
+								replaced = check_core_tree_rebuilt_sites(
+									state,
+									world,
+									block.stmts[rest].node,
+									block.stmts[rest].span.start as i64,
+									name,
+									sites,
+									loops,
+								) || replaced
+								rest += 1
+							}
+							if reason.is_empty() && loops.len() > 0 {
+								state.facts.turn_trees.push(CheckTurnTree {
+									function: function.clone(),
+									name: name.clone(),
+									sites: sites.clone(),
+									loops: loops,
+									replaced: replaced,
+								})
+							}
+							for (key, site) in sites {
+								if reason.is_empty() {
+									state.facts.placed_in_block.insert(key)
+									check_core_place_in_turn(state, key)
+									if state.facts.placed_in_turn.contains(key) {
+										state.facts.box_sites.insert(
+											key,
+											f"{function}: `{site}` in the turn: `{name}` ends with its loop turn (ADR-327 D18)",
+										)
+									} else {
+										state.facts.box_sites.insert(
+											key,
+											f"{function}: `{site}` in the block: `{name}` stays in this function",
+										)
+									}
+								} else if !state.facts.box_sites.contains_key(key) {
+									state.facts.box_sites.insert(
+										key,
+										f"{function}: `{site}` outside: `{name}` {reason}",
+									)
+								}
+							}
 						}
-					}
-				}
 			},
 			else => {},
 		}
@@ -8200,27 +8207,45 @@ fn check_core_tree_rebuilt_sites(
 	mut sites: Vec[(i64, String)],
 	mut loops: Vec[i64],
 ) -> bool sync {
-	let body = match stmt {
-		Stmt::For { body, .. } => body,
-		Stmt::While { body, .. } => body,
+	let before = sites.len()
+	let mut looped = true
+	let mut replaced = false
+	let mut bodies: Vec[ref Block] = []
+	match stmt {
+		Stmt::For { body, .. } => bodies.push(body),
+		Stmt::While { body, .. } => bodies.push(body),
+		Stmt::Expr(value) => {
+			looped = false
+			match value {
+				Expr::If { then_branch, else_branch, .. } => {
+					bodies.push(then_branch)
+					match else_branch {
+						null => {},
+						other => bodies.push(other),
+					}
+				},
+				Expr::Block(inner, _) => bodies.push(inner),
+				else => {},
+			}
+		},
 		else => return check_core_tree_rebuilt_here(state, world, stmt, name, sites),
 	}
-	let before = sites.len()
-	let mut replaced = false
-	for inner in body.stmts {
-		if check_core_tree_rebuilt_sites(
-			state,
-			world,
-			inner.node,
-			inner.span.start as i64,
-			name,
-			sites,
-			loops,
-		) {
-			replaced = true
+	for body in bodies {
+		for inner in body.stmts {
+			if check_core_tree_rebuilt_sites(
+				state,
+				world,
+				inner.node,
+				inner.span.start as i64,
+				name,
+				sites,
+				loops,
+			) {
+				replaced = true
+			}
 		}
 	}
-	if sites.len() > before {
+	if looped && sites.len() > before {
 		loops.push(opened)
 	}
 	return replaced
@@ -8245,6 +8270,32 @@ fn check_core_tree_rebuilt_here(
 		},
 		else => false,
 	}
+}
+
+/// Whether a statement after `at` rebuilds the name its `let` binds by a box
+/// site: a list or a tree grown from a leaf, `null` or a call's result.
+fn check_core_tree_rebuilt_after(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	name: winnow_grammar::Symbol,
+) -> bool sync {
+	let named = f"{world.words.resolve(name)}"
+	let mut sites: Vec[(i64, String)] = []
+	let mut loops: Vec[i64] = []
+	for later in at + 1..<block.stmts.len() as i64 {
+		check_core_tree_rebuilt_sites(
+			state,
+			world,
+			block.stmts[later].node,
+			block.stmts[later].span.start as i64,
+			named,
+			sites,
+			loops,
+		)
+	}
+	return sites.len() > 0
 }
 
 /// Whether the box site `value` takes the tree `name` in as one of its
@@ -8448,7 +8499,11 @@ fn check_core_tree_rebuilt(
 		Expr::StructLit { fields, .. } => {
 			for field in fields {
 				match field.value {
-					null => return "it is moved into a field written without its value",
+					null => {
+						if world.words.resolve(field.name) == name {
+							return "it is moved into a field written without its value"
+						}
+					},
 					given => parts.push(given.clone()),
 				}
 			}
@@ -8492,6 +8547,12 @@ fn check_core_tree_stays_in(
 	let mut parts: Vec[Expr] = []
 	match expr {
 		Expr::Variable(_, _) => return "is moved or handed on as a value",
+		// A number read off it is copied out.
+		Expr::Field { base, name: field, .. } if check_core_is_the_name(world, base, name) => {
+			return if check_tree_copied_field(world, field) { "" } else {
+				"is used where the compiler cannot follow it"
+			}
+		},
 		Expr::Call { func, args, config, .. } => {
 			for arg in args {
 				if check_core_is_the_name(world, arg, name) {
@@ -8590,6 +8651,13 @@ fn check_core_tree_stays_in(
 		},
 		Expr::Throw(thrown, _) => parts.push(thrown.clone()),
 		Expr::Block(inner, _) => return check_core_tree_stays_in_block(state, world, inner, name),
+		Expr::TryCatch { expr, handler, .. } => {
+			let tried = check_core_tree_stays_in(state, world, expr, name)
+			if !tried.is_empty() {
+				return tried
+			}
+			return check_core_tree_stays_in_block(state, world, handler, name)
+		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			let asked = check_core_tree_stays_in(state, world, cond, name)
 			if !asked.is_empty() {
@@ -9462,10 +9530,6 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 			else => {},
 		}
 	}
-	if candidates.len() == 0 {
-		check_core_trees_out_of_the_turn(state)
-		return
-	}
 	let mut walk = CheckReturned {
 		owner: "",
 		candidates: candidates.clone(),
@@ -9473,7 +9537,12 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 		sites: [],
 		bars: [],
 		trees: collections::BTreeMap(),
+		types: check_tree_types(state, world),
+		at_top: false,
+		ends_with_main: false,
+		kept: [],
 	}
+	let main_ends = check_core_main_runs_once(world)
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name, body, config, .. } => {
@@ -9482,6 +9551,8 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 				for option in config {
 					walk.names(world, option.default)
 				}
+				walk.at_top = true
+				walk.ends_with_main = main_ends && walk.owner == "main"
 				let goes = walk.result(-1)
 				check_core_returned_block(state, world, body, walk, goes, -1)
 			},
@@ -9679,34 +9750,48 @@ fn check_core_place_returned(mut state: CheckState, world: ref CheckWorld) sync 
 		}
 	}
 	// **No drop for a value built whole in the turn that holds nothing but
-	// memory** (ADR-327 D18): the result of such a call, lent in a turn,
-	// is given back by the turn's end, so its tree is not walked.
-	let whole = check_core_built_whole(state, turned, calls, sites)
-	if whole.len() == 0 {
-		return
-	}
-	let bare = check_core_bare_types(world)
-	let mut results: collections::BTreeMap[String, String] = collections::BTreeMap()
+	// memory** (ADR-327 D18): the result of such a call, lent in a turn, is
+	// given back by the turn's end, so its tree is not walked; and so is a
+	// tree a `let` binds in the turn, or in `main`.
+	let mut in_turn = check_core_built_whole(state, turned, calls, sites, true)
+	let mut in_block = check_core_built_whole(state, local, calls, sites, false)
+	// Only a result of a type with a box in it has a drop to leave out.
 	for item in world.here.items {
 		match item.node {
 			Item::Fn { name, ret_type, .. } => {
-				let sym = name ?? continue
-				let named = f"{world.words.resolve(sym)}"
-				let ty = ret_type ?? continue
-				if whole.contains(named) && check_core_bare_part(world, ty, bare) {
-					results.insert(named, world.here.text(ty.name))
+				let boxed = match ret_type {
+					null => false,
+					ty => !ty.is_view
+						&& state.facts.boxed_members.contains_key(world.here.text(ty.name)),
+				}
+				if !boxed {
+					let named = f"{world.words.resolve(name ?? continue)}"
+					in_turn.remove(named)
+					in_block.remove(named)
 				}
 			},
 			else => {},
 		}
 	}
+	check_core_trees_unwalked(state, walk.kept, in_turn, in_block)
 	for (callee, dest) in calls {
 		let key = text::parse_i64(dest.strip_prefix("~") ?? continue) ?? continue
-		let made = results.get(callee) ?? continue
-		if bare.contains(made) {
+		if in_turn.contains(callee) {
 			state.facts.unwalked_in_turn.insert(key)
 		}
 	}
+}
+
+/// **Whether `main`'s end is the end of its memory block**: nothing of the
+/// package calls `main`, so its body runs once, in the block it is given.
+fn check_core_main_runs_once(world: ref CheckWorld) -> bool {
+	let read = check_core_names_read_in(world.here) ?? return false
+	if read.contains("main") {
+		return false
+	}
+	let mut main: collections::BTreeSet[String] = collections::BTreeSet()
+	main.insert("main")
+	return check_core_returned_beside(world, main).is_empty()
 }
 
 /// **Whether the loop that starts at `opened` can take a mark of the turn
@@ -9806,81 +9891,30 @@ fn check_core_returned_callee(world: ref CheckWorld, func: ref Expr) -> String? 
 	}
 }
 
-/// **A part of `owner`'s result that is not built whole in the turn**
-/// (ADR-327 D18, *Built whole in the turn*) is written down as a site
-/// `(-1, "", "*owner")`. Whole are a box site of the function's own, a
-/// call of a function of this file (whose own result the fixed point
-/// asks), a literal, a variant without parts and what an operator makes
-/// (a number, a truth or text, never a box: Nikaia has no operator of its
-/// own types); a choice hands the question on to its arms. Anything else
-/// (a parameter, a capture, a field, an element, a method's result, the
-/// result of any other call) may hold a part from outside the turn.
-fn check_core_returned_part(
-	state: ref CheckState,
-	world: ref CheckWorld,
-	expr: ref Expr,
-	owner: ref String,
-	candidates: ref collections::BTreeSet[String],
-	mut sites: Vec[(i64, String, String)],
-) sync {
-	let whole = match expr {
-		Expr::Call { func, .. } => {
-			if !check_core_box_site(state, world, expr).is_empty() {
-				!state.facts.placed_in_block.contains(check_core_box_site_key(expr))
-			} else {
-				match check_core_returned_callee(world, func) {
-					null => false,
-					named => candidates.contains(named),
-				}
-			}
-		},
-		Expr::StructLit { .. } => !check_core_box_site(state, world, expr).is_empty()
-			&& !state.facts.placed_in_block.contains(check_core_box_site_key(expr)),
-		Expr::LitInt { .. } => true,
-		Expr::LitStr { .. } => true,
-		Expr::LitChar(_, _) => true,
-		Expr::LitBool(_, _) => true,
-		Expr::LitFloat(_, _) => true,
-		Expr::LitNull(_) => true,
-		Expr::LitInterpolated { .. } => true,
-		Expr::Path(_, _) => true,
-		Expr::Binary { .. } => true,
-		Expr::Unary { op, .. } => match op {
-			UnaryOp::Ref => false,
-			else => true,
-		},
-		Expr::Match { .. } => true,
-		Expr::If { .. } => true,
-		Expr::Block(_, _) => true,
-		Expr::Coalesce { .. } => true,
-		Expr::Try(_, _) => true,
-		Expr::Return(_, _) => true,
-		else => false,
-	}
-	if !whole {
-		sites.push((-1, String(), f"*{owner}"))
-	}
-}
-
-/// **The functions that build their result whole in the turn** (ADR-327
-/// D18, *Built whole in the turn*): D17's fixed point over the turn level,
-/// from the functions placed in the turn. A function leaves at a part of
-/// its result written down as not whole (`*f`), at a box site of its result
-/// not placed in the turn, and with every function whose result holds the
-/// result of one that left.
+/// **The functions that build their result whole where it is taken**
+/// (ADR-327 D18, *Built whole in the turn*): D17's fixed point, from the
+/// functions `built` there: in the turn (`turn`), or anywhere in the block. A
+/// function leaves at a result written down as not whole (`*f`), at a box site
+/// of its result placed elsewhere, and with every function whose result holds
+/// the result of one that left.
 fn check_core_built_whole(
 	state: ref CheckState,
-	turned: ref collections::BTreeSet[String],
+	built: ref collections::BTreeSet[String],
 	calls: ref Vec[(String, String)],
 	sites: ref Vec[(i64, String, String)],
+	turn: bool,
 ) -> collections::BTreeSet[String] sync {
-	let mut whole = turned.clone()
+	let mut whole = built.clone()
 	for (key, _, made) in sites {
 		match made.strip_prefix("*") {
 			null => {
-				let owner = check_core_returned_by(made) ?? continue
-				if !made.starts_with("<") || !state.facts.placed_in_turn.contains(key) {
-					whole.remove(owner)
+				let placed = if turn {
+					made.starts_with("<") && state.facts.placed_in_turn.contains(key)
+				} else {
+					state.facts.placed_in_block.contains(key)
+				}
+				if !placed {
+					whole.remove(check_core_returned_by(made) ?? continue)
 				}
 			},
 			owner => {
@@ -9902,117 +9936,38 @@ fn check_core_built_whole(
 	return whole
 }
 
-/// **The types that hold nothing but memory** (ADR-327 D18): a struct or
-/// enum of this file without type parameters, `Drop` or `Cleanup`, whose
-/// every part is a number, a truth, a character or such a type again (a
-/// box of one included). Text, lists, maps and any type from elsewhere
-/// are left out: a list or text may have grown into the pages, which only
-/// its drop gives back.
-fn check_core_bare_types(world: ref CheckWorld) -> collections::BTreeSet[String] sync {
-	let mut bare: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
-	for item in world.here.items {
-		match item.node {
-			Item::Impl { trait_name, target, .. } => {
-				let named = trait_name ?? continue
-				let word = world.here.text(named)
-				if word == "Drop" || word == "Cleanup" {
-					dropped.insert(world.here.text(target.name))
-				}
-			},
-			else => {},
+/// **The trees whose drop the emitter leaves out** (ADR-327 D18): every box
+/// site is placed in the turn the tree ends with, or in `main`'s block, and
+/// every function it takes a part from builds it whole there.
+fn check_core_trees_unwalked(
+	mut state: CheckState,
+	kept: ref Vec[(CheckTree, i64)],
+	in_turn: ref collections::BTreeSet[String],
+	in_block: ref collections::BTreeSet[String],
+) sync {
+	for (tree, turn) in kept {
+		if tree.keys.is_empty() && tree.calls.is_empty() {
+			continue
 		}
-	}
-	for item in world.here.items {
-		match item.node {
-			Item::Enum { name, is_extern, .. } => {
-				let named = f"{world.words.resolve(name)}"
-				if !is_extern && !dropped.contains(named) {
-					bare.insert(named)
-				}
-			},
-			Item::Struct { name, generics, is_extern, .. } => {
-				let named = f"{world.words.resolve(name)}"
-				if !is_extern && generics.len() == 0 && !dropped.contains(named) {
-					bare.insert(named)
-				}
-			},
-			else => {},
-		}
-	}
-	let mut changed = true
-	while changed {
-		changed = false
-		for item in world.here.items {
-			match item.node {
-				Item::Enum { name, variants, .. } => {
-					let named = f"{world.words.resolve(name)}"
-					if !bare.contains(named) {
-						continue
-					}
-					let mut holds = true
-					for variant in variants {
-						match variant.fields {
-							VariantFields::Unit => {},
-							VariantFields::Tuple(types) => {
-								for ty in types {
-									holds = holds && check_core_bare_part(world, ty, bare)
-								}
-							},
-							VariantFields::Named(fields) => {
-								for field in fields {
-									holds = holds && check_core_bare_part(world, field.ty, bare)
-								}
-							},
-						}
-					}
-					if !holds {
-						bare.remove(named)
-						changed = true
-					}
-				},
-				Item::Struct { name, fields, .. } => {
-					let named = f"{world.words.resolve(name)}"
-					if !bare.contains(named) {
-						continue
-					}
-					let mut holds = true
-					for field in fields {
-						holds = holds && check_core_bare_part(world, field.ty, bare)
-					}
-					if !holds {
-						bare.remove(named)
-						changed = true
-					}
-				},
-				else => {},
+		let mut ends = true
+		for key in tree.keys {
+			ends = ends && if turn >= 0 { state.facts.placed_in_turn.contains(key) } else {
+				state.facts.placed_in_block.contains(key)
 			}
 		}
+		for called in tree.calls {
+			ends = ends
+				&& if turn >= 0 { in_turn.contains(called) } else { in_block.contains(called) }
+		}
+		if !ends {
+			continue
+		}
+		if turn >= 0 {
+			state.facts.unwalked_trees.take_in(tree.written)
+		} else {
+			state.facts.unwalked_in_main.take_in(tree.written)
+		}
 	}
-	return bare
-}
-
-/// Whether a part of type `ty` holds nothing but memory, given the types
-/// `bare` still holds so (`check_core_bare_types`).
-fn check_core_bare_part(
-	world: ref CheckWorld,
-	ty: ref Type,
-	bare: ref collections::BTreeSet[String],
-) -> bool sync {
-	if ty.is_view || ty.is_tuple || ty.code != null || ty.generics.len() > 0 {
-		return false
-	}
-	let named = world.here.text(ty.name)
-	return named == "i64"
-		|| named == "i32"
-		|| named == "int"
-		|| named == "u8"
-		|| named == "u32"
-		|| named == "u64"
-		|| named == "f64"
-		|| named == "bool"
-		|| named == "char"
-		|| bare.contains(named)
 }
 
 /// Every function of `candidates` that `expr` names, written down as a
@@ -10181,6 +10136,15 @@ struct CheckReturned {
 	/// The names in scope a `let` keeps in its function, each with where a
 	/// value assigned to it goes.
 	trees: collections::BTreeMap[String, CheckDest],
+	types: CheckTreeTypes,
+	/// Whether the block walked next is the function's body, and whether the
+	/// function is a `main` whose body ends with its memory block.
+	at_top: bool,
+	ends_with_main: bool,
+	/// The trees built whole and only read, each with the turn it ends with
+	/// (-1 for `main`'s end), where every function they take a part from
+	/// builds it whole too.
+	kept: Vec[(CheckTree, i64)],
 }
 
 impl CheckReturned {
@@ -10197,6 +10161,32 @@ impl CheckReturned {
 	/// The value is the function's result.
 	fn result(ref self, turn: i64) -> CheckDest sync {
 		return CheckDest { to: f"<{self.owner}", turn: turn, loops: [] }
+	}
+
+	/// The names in scope whose tree the function hands back.
+	fn handed_back(ref self) -> collections::BTreeSet[String] sync {
+		let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+		for (name, goes) in self.trees {
+			if goes.to.starts_with("<") {
+				out.insert(name.clone())
+			}
+		}
+		return out
+	}
+
+	/// **A result that is not built whole** (ADR-327 D18, *Built whole in
+	/// the turn*) is written down as a site `(-1, "", "*owner")`.
+	fn asks_whole(
+		ref mut self,
+		state: ref CheckState,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) sync {
+		let given = self.handed_back()
+		let mut tree = CheckTree::named("", given)
+		if !check_tree_whole(state, world, self.types, self.candidates, value, tree) {
+			self.sites.push((-1, String(), f"*{self.owner}"))
+		}
 	}
 
 	/// Every function of the file `expr` names lets its result leave.
@@ -10228,6 +10218,10 @@ fn check_core_returned_block(
 ) sync {
 	let count = block.stmts.len() as i64
 	let around = walk.trees.clone()
+	// `main`'s memory block ends with the names of its body.
+	let top = walk.at_top
+	let ends_with_main = top && walk.ends_with_main
+	walk.at_top = false
 	let mut at = 0
 	while at < count {
 		match block.stmts[at].node {
@@ -10247,17 +10241,60 @@ fn check_core_returned_block(
 						later += 1
 					}
 				}
-				let goes = if kept { walk.here(turn) } else { walk.leaves(turn) }
+				// **A tree the function hands back** (ADR-327 D17): its
+				// result goes where the function's does.
+				let given = !kept && names.len() == 1 && check_core_tree_handed_back(
+					state,
+					world,
+					block,
+					at,
+					f"{world.words.resolve(names[0])}",
+					dest.to.starts_with("<"),
+				)
+				let goes = if kept { walk.here(turn) } else if given { walk.result(turn) } else {
+					walk.leaves(turn)
+				}
 				check_core_returned_expr(state, world, value, walk, goes, turn)
 				for each in names {
 					walk.trees.remove(world.words.resolve(each))
 				}
-				if kept {
-					walk.trees.insert(f"{world.words.resolve(names[0])}", goes)
+				if kept || given {
+					let name = f"{world.words.resolve(names[0])}"
+					walk.trees.insert(name.clone(), goes)
+					if given || turn >= 0 || ends_with_main {
+						let mut tree = CheckTree::named(name, walk.handed_back())
+						let mut whole = check_tree_whole(
+							state,
+							world,
+							walk.types,
+							walk.candidates,
+							value,
+							tree,
+						)
+						tree.written.bound.insert(block.stmts[at].span.start as i64)
+						for later in at + 1..<count {
+							whole = whole && (given && later == count - 1 || check_tree_grown(
+								state,
+								world,
+								walk.types,
+								walk.candidates,
+								block.stmts[later],
+								tree,
+							))
+						}
+						if given && !whole {
+							walk.sites.push((-1, String(), f"*{walk.owner}"))
+						} else if kept && whole {
+							walk.kept.push((tree, turn))
+						}
+					}
 				}
 			},
 			Stmt::Expr(value) => {
 				if at == count - 1 {
+					if top && dest.to.starts_with("<") {
+						walk.asks_whole(state, world, value)
+					}
 					check_core_returned_expr(state, world, value, walk, dest, turn)
 				} else {
 					let goes = walk.here(turn)
@@ -10267,10 +10304,7 @@ fn check_core_returned_block(
 			Stmt::Return(value) => {
 				match value {
 					null => {},
-					given => {
-						let goes = walk.result(turn)
-						check_core_returned_expr(state, world, given, walk, goes, turn)
-					},
+					given => check_core_returned_result(state, world, given, walk, turn),
 				}
 			},
 			Stmt::For { bindings, iter, body, handler, .. } => {
@@ -10329,6 +10363,57 @@ fn check_core_returned_block(
 		at += 1
 	}
 	walk.trees = around
+}
+
+/// A value the function hands back, and whether it is built whole where the
+/// function's result is.
+fn check_core_returned_result(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	mut walk: CheckReturned,
+	turn: i64,
+) sync {
+	walk.asks_whole(state, world, value)
+	let goes = walk.result(turn)
+	check_core_returned_expr(state, world, value, walk, goes, turn)
+}
+
+/// **Whether the function hands back the tree `name`** that the `let` at `at`
+/// binds: every statement after it keeps it in the function, and the last
+/// returns it, or a site that takes it in. `tail` says whether the block's
+/// value is the function's.
+fn check_core_tree_handed_back(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	name: ref String,
+	tail: bool,
+) -> bool sync {
+	let last = block.stmts.len() as i64 - 1
+	if at >= last || !check_core_view_list_bound_once(world, block, name) {
+		return false
+	}
+	let value = match block.stmts[last].node {
+		Stmt::Return(value) => value ?? return false,
+		Stmt::Expr(value) if tail => value,
+		else => return false,
+	}
+	if !check_core_is_the_name(world, value, name) && (!check_core_tree_taken_in(
+		state,
+		world,
+		value,
+		name,
+	) || !check_core_tree_rebuilt(state, world, value, name).is_empty()) {
+		return false
+	}
+	for later in at + 1..<last {
+		if !check_core_tree_stays_in_stmt(state, world, block.stmts[later].node, name).is_empty() {
+			return false
+		}
+	}
+	return true
 }
 
 /// **The body of the loop that starts at `opened`**: each name kept outside
@@ -10424,11 +10509,6 @@ fn check_core_returned_expr(
 ) sync {
 	let leaves = walk.leaves(turn)
 	let here = walk.here(turn)
-	if dest.to.starts_with("<") {
-		let owner = walk.owner.clone()
-		let candidates = walk.candidates.clone()
-		check_core_returned_part(state, world, expr, owner, candidates, walk.sites)
-	}
 	match expr {
 		Expr::Call { func, args, config, .. } => {
 			let site = check_core_box_site(state, world, expr)
@@ -10445,7 +10525,10 @@ fn check_core_returned_expr(
 					},
 				}
 			}
-			for arg in args {
+			let (owner, variant) = check_tree_constructor(world, expr)
+			let members = check_tree_members(world, walk.types, owner, variant) ?? []
+			for at in 0..<args.len() {
+				let arg = args[at]
 				let lent = site.is_empty() && state.facts.lent_args.contains(node_key(arg))
 				// **A call's result lent in a turn** (ADR-327 D18): its value
 				// ends with the statement, inside the turn; written down by
@@ -10466,7 +10549,11 @@ fn check_core_returned_expr(
 						else => {},
 					}
 				}
-				let goes = if lent { here.clone() } else { parts.clone() }
+				let goes = if lent { here.clone() } else if at < members.len() && members[at].1 {
+					leaves.clone()
+				} else {
+					parts.clone()
+				}
 				check_core_returned_expr(state, world, arg, walk, goes, turn)
 			}
 			for option in config {
@@ -10563,10 +10650,7 @@ fn check_core_returned_expr(
 		Expr::Return(value, _) => {
 			match value {
 				null => {},
-				given => {
-					let goes = walk.result(turn)
-					check_core_returned_expr(state, world, given, walk, goes, turn)
-				},
+				given => check_core_returned_result(state, world, given, walk, turn),
 			}
 		},
 		else => walk.names(world, expr),

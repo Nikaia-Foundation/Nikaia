@@ -1,0 +1,116 @@
+// ADR-327 D18, *Built whole in the turn*: a list or a tree a `let` binds, built
+// whole from boxes cut where its place ends, is given back with that place and
+// not dropped node by node: with a loop's turn, or with `main`'s memory block.
+// Each has a million nodes, which a drop that walks them cannot go through
+// without overflowing the stack.
+struct Node {
+	value: i64,
+	next: Node?,
+}
+
+enum Expr {
+	Num(i64),
+	Add(Expr, Expr),
+	Many(Vec[Expr]),
+}
+
+fn million_chain(n: i64) -> Node {
+	let mut head = Node { value: 0, next: null }
+	for i in 1..<n {
+		head = Node { value: i, next: head }
+	}
+	return head
+}
+
+fn million_longer(n: i64) -> Node {
+	let list = million_chain(n)
+	return Node { value: n, next: list }
+}
+
+fn million_through(n: i64) -> Node {
+	million_longer(n)
+}
+
+fn value(node: Node) -> i64 sync { return node.value }
+
+/// The first two values.
+fn first(list: Node) -> i64 sync {
+	let after = match list.next {
+		null => 0,
+		next => value(next),
+	}
+	return list.value + after
+}
+
+/// Grown by a loop inside the turn it ends with.
+fn grown_in_a_turn() -> i64 {
+	let mut total = 0
+	for round in 0..<3 {
+		let mut head = Node { value: round, next: null }
+		for i in 1..<1000000 {
+			head = Node { value: i, next: head }
+		}
+		total += head.value + first(head)
+	}
+	return total
+}
+
+/// Grown in a `while`, under an `if`, from `null`, and left by `continue`.
+fn grown_from_null() -> i64 {
+	let mut total = 0
+	for round in 0..<3 {
+		let mut head: Node? = null
+		let mut i = 0
+		while i < 1000000 {
+			if i % 2 == 0 {
+				head = Node { value: i, next: head }
+			} else {
+				head = Node { value: 1, next: head }
+			}
+			i += 1
+		}
+		if round == 1 { continue }
+		if head != null { total += 1 }
+	}
+	return total
+}
+
+/// Built by functions that hand their result on.
+fn built_by_a_call() -> i64 {
+	let mut total = 0
+	for _ in 0..<3 {
+		let list = million_through(1000000)
+		total += list.value + first(list)
+	}
+	return total
+}
+
+/// An enum grown to the left, with a variant that holds a list it never uses.
+fn sums() -> i64 {
+	let mut total = 0
+	for round in 0..<2 {
+		let mut sum = Expr::Num(round)
+		for i in 1..<1000000 {
+			sum = Expr::Add(sum, Expr::Num(i))
+		}
+		total += match Expr::Num(round) {
+			Expr::Num(n) => n,
+			else => 0,
+		}
+	}
+	return total
+}
+
+fn main() throws {
+	println(grown_in_a_turn())
+	println(grown_from_null())
+	println(built_by_a_call())
+	println(sums())
+	let list = million_chain(1000000)
+	println(f"{list.value} {first(list)}")
+	let mut own = Node { value: 1, next: null }
+	for i in 0..<1000000 {
+		own = Node { value: i, next: own }
+	}
+	println(own.value)
+}

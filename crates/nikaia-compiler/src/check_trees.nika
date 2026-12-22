@@ -1,0 +1,719 @@
+// crates/nikaia-compiler/src/check_trees.nika
+//
+// **Which trees go without their drop** (ADR-327 D18, *Built whole in the
+// turn*). A value of a recursive type a `let` binds is not walked at its end
+// where the end of its place gives its memory back whole anyway: the loop turn
+// whose region holds it, or `main`'s block. Two things are asked of it. Every
+// part it holds is cut there: it is built, and grown by `name = …`, from
+// constructors of this package's types, from the results of functions that
+// build theirs so, and from values that hold no memory. And it is only read:
+// lent, a number read off it, compared, formatted. What is not shown so keeps
+// its drop.
+
+use std::collections
+
+/// A tree a `let` keeps in its function, as `check_core_returned_block` meets
+/// it.
+struct CheckTree {
+	name: String,
+	/// The trees the function hands back, taken in as parts: their own `let`
+	/// answers for them.
+	given: collections::BTreeSet[String],
+	/// The box sites it is built by (`check_core_box_site_key`), and the
+	/// functions whose results it takes in.
+	keys: Vec[i64],
+	calls: Vec[String],
+	/// How the emitter writes it: its `let` and its growths by their start,
+	/// the reads of its name and the places it is taken in by their node.
+	written: CheckUnwalked,
+}
+
+impl CheckTree {
+	fn named(name: String, given: ref collections::BTreeSet[String]) -> CheckTree sync {
+		return CheckTree {
+			name: name.clone(),
+			given: given.clone(),
+			keys: [],
+			calls: [],
+			written: CheckUnwalked::none(),
+		}
+	}
+}
+
+/// **What the package's types are made of**, as far as a tree's parts ask,
+/// read once for a file.
+struct CheckTreeTypes {
+	/// The types whose every part is a number, a truth, a character or such a
+	/// type again, with no box: a value of one holds no memory.
+	plain: collections::BTreeSet[String],
+	/// The types with a `Drop` or a `Cleanup` of their own.
+	dropped: collections::BTreeSet[String],
+}
+
+fn check_tree_types(state: ref CheckState, world: ref CheckWorld) -> CheckTreeTypes sync {
+	let mut types = CheckTreeTypes {
+		plain: collections::BTreeSet(),
+		dropped: collections::BTreeSet(),
+	}
+	check_tree_dropped_in(world.here, types.dropped)
+	for file in world.beside {
+		check_tree_dropped_in(file, types.dropped)
+	}
+	// From every type without a box, each leaves that holds something else.
+	for item in world.here.items {
+		let named = match item.node {
+			Item::Enum { name, is_extern, .. } if !is_extern => world.here.text(name),
+			Item::Struct { name, generics, is_extern, .. } if !is_extern && generics.len() == 0 => {
+				world.here.text(name)
+			},
+			else => continue,
+		}
+		if !types.dropped.contains(named) && !state.facts.boxed_members.contains_key(named) {
+			types.plain.insert(named)
+		}
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for item in world.here.items {
+			let named = match item.node {
+				Item::Enum { name, .. } => world.here.text(name),
+				Item::Struct { name, .. } => world.here.text(name),
+				else => continue,
+			}
+			if !types.plain.contains(named) {
+				continue
+			}
+			let mut holds = true
+			for ty in check_tree_types_in(item.node) {
+				holds = holds && check_tree_plain(world, ty, types)
+			}
+			if !holds {
+				types.plain.remove(named)
+				changed = true
+			}
+		}
+	}
+	return types
+}
+
+fn check_tree_dropped_in(file: ref ParsedView, mut dropped: collections::BTreeSet[String]) sync {
+	for item in file.items {
+		match item.node {
+			Item::Impl { trait_name, target, .. } => {
+				let word = file.text(trait_name ?? continue)
+				if word == "Drop" || word == "Cleanup" {
+					dropped.insert(file.text(target.name))
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// The types of an enum's or a struct's parts.
+fn check_tree_types_in(item: ref Item) -> Vec[ref Type] sync {
+	let mut out: Vec[ref Type] = []
+	match item {
+		Item::Enum { variants, .. } => {
+			for variant in variants {
+				match variant.fields {
+					VariantFields::Unit => {},
+					VariantFields::Tuple(types) => {
+						for ty in types {
+							out.push(ty)
+						}
+					},
+					VariantFields::Named(fields) => {
+						for field in fields {
+							out.push(field.ty)
+						}
+					},
+				}
+			}
+		},
+		Item::Struct { fields, .. } => {
+			for field in fields {
+				out.push(field.ty)
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// Whether a type is a number, a truth or a character: a read copies it.
+fn check_tree_copies(world: ref CheckWorld, ty: ref Type) -> bool sync {
+	if ty.is_view || ty.is_tuple || ty.code != null || ty.generics.len() > 0 {
+		return false
+	}
+	return match world.here.text(ty.name) {
+		"i8" => true,
+		"i16" => true,
+		"i32" => true,
+		"i64" => true,
+		"int" => true,
+		"u8" => true,
+		"u16" => true,
+		"u32" => true,
+		"u64" => true,
+		"f32" => true,
+		"f64" => true,
+		"bool" => true,
+		"char" => true,
+		else => false,
+	}
+}
+
+/// Whether a value of the type holds no memory.
+fn check_tree_plain(world: ref CheckWorld, ty: ref Type, types: ref CheckTreeTypes) -> bool sync {
+	if check_tree_copies(world, ty) {
+		return true
+	}
+	return !ty.is_view && !ty.is_tuple && ty.code == null && ty.generics.len() == 0
+		&& types.plain.contains(world.here.text(ty.name))
+}
+
+/// **Whether `field` is a number, a truth or a character in every struct of
+/// this file that has one of that name**: reading it off a tree copies it and
+/// leaves the tree whole.
+fn check_tree_copied_field(world: ref CheckWorld, field: winnow_grammar::Symbol) -> bool sync {
+	let mut found = false
+	for item in world.here.items {
+		match item.node {
+			Item::Struct { fields, .. } => {
+				for one in fields {
+					if one.name == field {
+						if !check_tree_copies(world, one.ty) {
+							return false
+						}
+						found = true
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// **The parts of the constructor `owner::variant`** (`variant` empty for a
+/// struct) of a type of this file without a `Drop` of its own: each with its
+/// name (a position for an unnamed one) and whether it can hold no memory.
+/// `null` for any other.
+fn check_tree_members(
+	world: ref CheckWorld,
+	types: ref CheckTreeTypes,
+	owner: String,
+	variant: String,
+) -> Vec[(String, bool)]? sync {
+	if types.dropped.contains(owner) {
+		return null
+	}
+	let mut out: Vec[(String, bool)] = []
+	for item in world.here.items {
+		match item.node {
+			Item::Struct { name, fields, is_extern, .. } => {
+				if variant.is_empty() && !is_extern && world.here.text(name) == owner {
+					for field in fields {
+						out.push((
+							world.here.text(field.name),
+							check_tree_plain(world, field.ty, types),
+						))
+					}
+					return out
+				}
+			},
+			Item::Enum { name, variants, is_extern, .. } => {
+				if is_extern || variant.is_empty() || world.here.text(name) != owner {
+					continue
+				}
+				for one in variants {
+					if world.here.text(one.name) != variant {
+						continue
+					}
+					match one.fields {
+						VariantFields::Unit => {},
+						VariantFields::Tuple(parts) => {
+							let mut at = 0
+							for ty in parts {
+								out.push((f"{at}", check_tree_plain(world, ty, types)))
+								at += 1
+							}
+						},
+						VariantFields::Named(fields) => {
+							for field in fields {
+								out.push((
+									world.here.text(field.name),
+									check_tree_plain(world, field.ty, types),
+								))
+							}
+						},
+					}
+					return out
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// The type and the variant a constructor names: `Tree::Node`, `Node`.
+fn check_tree_constructor(world: ref CheckWorld, expr: ref Expr) -> (String, String) sync {
+	let written = match expr {
+		Expr::Call { func: Expr::Path(segments, _), .. } => {
+			if segments.len() != 2 {
+				return ("", "")
+			}
+			return (
+				world.words.resolve(segments[0]).clone(),
+				world.words.resolve(segments[1]).clone(),
+			)
+		},
+		Expr::StructLit { name, .. } => f"{world.words.resolve(name)}",
+		else => return ("", ""),
+	}
+	let parts: Vec[String] = written.split("::").collect()
+	return match parts.len() {
+		1 => (parts[0].clone(), String()),
+		2 => (parts[0].clone(), parts[1].clone()),
+		else => ("", ""),
+	}
+}
+
+/// **Whether every part `expr`'s value holds is cut where the tree lives**:
+/// a constructor of a type of this file whose parts are so in turn, the tree
+/// itself, a tree the function hands back, the result of a function of this
+/// file (its own proof is asked for, `calls`), `null` or a number. A choice
+/// asks each of its arms. Anything else - a parameter, a capture, an element,
+/// a method's result, text or a list - may hold a part from elsewhere.
+fn check_tree_whole(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	types: ref CheckTreeTypes,
+	candidates: ref collections::BTreeSet[String],
+	expr: ref Expr,
+	mut tree: CheckTree,
+) -> bool sync {
+	return match expr {
+		Expr::LitNull(_) => true,
+		Expr::LitInt { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::Throw(_, _) => true,
+		Expr::Return(_, _) => true,
+		Expr::Variable(found, _) => {
+			let name = f"{world.words.resolve(found)}"
+			if name == tree.name {
+				tree.written.taken.insert(node_key(expr))
+				return !state.facts.narrowed_reads.contains_key(node_key(expr))
+			}
+			tree.given.contains(name)
+		},
+		// A variant without parts.
+		Expr::Path(segments, _) => {
+			if segments.len() != 2 {
+				return false
+			}
+			let members = check_tree_members(
+				world,
+				types,
+				world.words.resolve(segments[0]),
+				world.words.resolve(segments[1]),
+			) ?? return false
+			members.is_empty()
+		},
+		Expr::Call { func, args, .. } => {
+			let called = check_core_returned_callee(world, func)
+			if called != null {
+				let named = called ?? return false
+				if !candidates.contains(named) {
+					return false
+				}
+				tree.calls.push(named)
+				for arg in args {
+					if !check_tree_read(state, world, arg, tree) {
+						return false
+					}
+				}
+				return true
+			}
+			let (owner, variant) = check_tree_constructor(world, expr)
+			let members = check_tree_members(world, types, owner, variant) ?? return false
+			if members.len() != args.len() {
+				return false
+			}
+			if !check_core_box_site(state, world, expr).is_empty() {
+				tree.keys.push(check_core_box_site_key(expr))
+			}
+			for at in 0..<args.len() {
+				if !check_tree_part(
+					state,
+					world,
+					types,
+					candidates,
+					args[at],
+					members[at].1,
+					tree,
+				) {
+					return false
+				}
+			}
+			true
+		},
+		Expr::StructLit { fields, .. } => {
+			let (owner, variant) = check_tree_constructor(world, expr)
+			let members = check_tree_members(world, types, owner, variant) ?? return false
+			if !check_core_box_site(state, world, expr).is_empty() {
+				tree.keys.push(check_core_box_site_key(expr))
+			}
+			for (member, plain) in members {
+				let mut written = false
+				for field in fields {
+					if world.words.resolve(field.name) != member {
+						continue
+					}
+					written = true
+					match field.value {
+						null => {
+							if !plain {
+								return false
+							}
+						},
+						value => {
+							if !check_tree_part(
+								state,
+								world,
+								types,
+								candidates,
+								value,
+								plain,
+								tree,
+							) {
+								return false
+							}
+						},
+					}
+				}
+				if !written && !plain {
+					return false
+				}
+			}
+			true
+		},
+		Expr::If { then_branch, else_branch, .. } if tree.name.is_empty() => {
+			let other = else_branch ?? return false
+			check_tree_whole_block(state, world, types, candidates, then_branch, tree)
+				&& check_tree_whole_block(state, world, types, candidates, other, tree)
+		},
+		Expr::Block(inner, _) if tree.name.is_empty() => check_tree_whole_block(
+			state,
+			world,
+			types,
+			candidates,
+			inner,
+			tree,
+		),
+		Expr::Match { arms, .. } if tree.name.is_empty() => {
+			for arm in arms {
+				for bound in pattern_names(world, arm.pattern) {
+					if tree.given.contains(bound) {
+						return false
+					}
+				}
+				if !check_tree_whole(state, world, types, candidates, arm.body, tree) {
+					return false
+				}
+			}
+			true
+		},
+		else => false,
+	}
+}
+
+/// The value a block ends with, or the `return` that leaves by it.
+fn check_tree_whole_block(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	types: ref CheckTreeTypes,
+	candidates: ref collections::BTreeSet[String],
+	block: ref Block,
+	mut tree: CheckTree,
+) -> bool sync {
+	let count = block.stmts.len()
+	if count == 0 {
+		return false
+	}
+	return match block.stmts[count - 1].node {
+		Stmt::Expr(value) => check_tree_whole(state, world, types, candidates, value, tree),
+		Stmt::Return(_) => true,
+		else => false,
+	}
+}
+
+/// A part of a constructor: one whose type holds no memory is only read.
+fn check_tree_part(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	types: ref CheckTreeTypes,
+	candidates: ref collections::BTreeSet[String],
+	part: ref Expr,
+	plain: bool,
+	mut tree: CheckTree,
+) -> bool sync {
+	if plain {
+		return check_tree_read(state, world, part, tree)
+	}
+	return check_tree_whole(state, world, types, candidates, part, tree)
+}
+
+/// **Whether `expr` only reads the tree**: it lends it to a parameter of a
+/// function of this file that does not change it, compares it, or reads a
+/// number off it. Each read of its name is written down for the emitter.
+fn check_tree_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	mut tree: CheckTree,
+) -> bool sync {
+	if tree.name.is_empty() {
+		return true
+	}
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, world.words, read)
+	if !read.contains(tree.name) {
+		return true
+	}
+	return match expr {
+		Expr::Field { base, name, .. } => {
+			if check_core_is_the_name(world, base, tree.name) {
+				return check_tree_copied_field(world, name)
+					&& check_tree_read_here(state, base, tree)
+			}
+			check_tree_read(state, world, base, tree)
+		},
+		Expr::Call { func, args, config, .. } => {
+			for at in 0..<args.len() {
+				let arg = args[at]
+				if check_core_is_the_name(world, arg, tree.name) {
+					if !state.facts.lent_args.contains(node_key(arg))
+						|| !check_tree_lent_to_read(world, func, at as i64)
+						|| !check_tree_read_here(state, arg, tree) {
+						return false
+					}
+				} else if !check_tree_read(state, world, arg, tree) {
+					return false
+				}
+			}
+			for option in config {
+				if !check_tree_read(state, world, option.value, tree) {
+					return false
+				}
+			}
+			check_tree_read(state, world, func, tree)
+		},
+		Expr::MethodCall { receiver, args, config, .. } => {
+			for arg in args {
+				if !check_tree_read(state, world, arg, tree) {
+					return false
+				}
+			}
+			for option in config {
+				if !check_tree_read(state, world, option.value, tree) {
+					return false
+				}
+			}
+			check_tree_read(state, world, receiver, tree)
+		},
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let compared = match op {
+				BinaryOp::Eq => true,
+				BinaryOp::Ne => true,
+				else => false,
+			}
+			for side in [lhs, rhs] {
+				if compared && check_core_is_the_name(world, side, tree.name) {
+					if !check_tree_read_here(state, side, tree) {
+						return false
+					}
+				} else if !check_tree_read(state, world, side, tree) {
+					return false
+				}
+			}
+			true
+		},
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr: hole, .. } => {
+						if !check_tree_read(state, world, hole, tree) {
+							return false
+						}
+					},
+					FPart::Text(_) => {},
+				}
+			}
+			true
+		},
+		Expr::Unary { expr, .. } => check_tree_read(state, world, expr, tree),
+		Expr::Cast { expr, .. } => check_tree_read(state, world, expr, tree),
+		Expr::Try(inner, _) => check_tree_read(state, world, inner, tree),
+		Expr::Throw(inner, _) => check_tree_read(state, world, inner, tree),
+		Expr::Coalesce { value, fallback, .. } => check_tree_read(state, world, value, tree)
+			&& check_tree_read(state, world, fallback, tree),
+		Expr::Tuple(items, _) => check_tree_read_all(state, world, items, tree),
+		Expr::ListLit { items, .. } => check_tree_read_all(state, world, items, tree),
+		else => false,
+	}
+}
+
+fn check_tree_read_all(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	items: ref Vec[Expr],
+	mut tree: CheckTree,
+) -> bool sync {
+	for item in items {
+		if !check_tree_read(state, world, item, tree) {
+			return false
+		}
+	}
+	return true
+}
+
+/// One read of the tree's name, by its node. One the emitter unwraps out of
+/// a `T?` is not written through its place.
+fn check_tree_read_here(state: ref CheckState, name: ref Expr, mut tree: CheckTree) -> bool sync {
+	let key = node_key(name)
+	if state.facts.narrowed_reads.contains_key(key) {
+		return false
+	}
+	tree.written.reads.insert(key)
+	return true
+}
+
+/// Whether the parameter at `at` of the function of this file `func` names
+/// leaves what it is lent as it is.
+fn check_tree_lent_to_read(world: ref CheckWorld, func: ref Expr, at: i64) -> bool sync {
+	let called = check_core_returned_callee(world, func) ?? return false
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name, args, .. } => {
+				let sym = name ?? continue
+				if world.here.text(sym) == called {
+					return at < args.len() && !args[at].mutable
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **Whether `stmt`, after the tree's `let`, grows it or only reads it**: a
+/// growth is `name = …` with a constructor that takes the tree in, so nothing
+/// it held is left behind. A statement that binds its name again is not
+/// followed.
+fn check_tree_grown(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	types: ref CheckTreeTypes,
+	candidates: ref collections::BTreeSet[String],
+	stmt: ref Spanned[Stmt],
+	mut tree: CheckTree,
+) -> bool sync {
+	return match stmt.node {
+		Stmt::Let { names, value, .. } => {
+			!check_tree_binds(world, names, tree.name) && check_tree_read(state, world, value, tree)
+		},
+		Stmt::Assign { target, op, value } => {
+			if !check_core_is_the_name(world, target, tree.name) {
+				return check_tree_read(state, world, target, tree)
+					&& check_tree_read(state, world, value, tree)
+			}
+			let grows = op == null
+				&& check_core_tree_taken_in(state, world, value, tree.name)
+				&& check_tree_whole(state, world, types, candidates, value, tree)
+			tree.written.bound.insert(stmt.span.start as i64)
+			grows
+		},
+		Stmt::Expr(value) => match value {
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				if !check_tree_read(state, world, cond, tree)
+					|| !check_tree_grown_in(state, world, types, candidates, then_branch, tree) {
+					return false
+				}
+				check_tree_grown_in(
+					state,
+					world,
+					types,
+					candidates,
+					else_branch ?? return true,
+					tree,
+				)
+			},
+			Expr::Block(inner, _) => check_tree_grown_in(
+				state,
+				world,
+				types,
+				candidates,
+				inner,
+				tree,
+			),
+			Expr::TryCatch { expr, handler, .. } => check_tree_read(state, world, expr, tree)
+				&& check_tree_grown_in(state, world, types, candidates, handler, tree),
+			else => check_tree_read(state, world, value, tree),
+		},
+		Stmt::Return(value) => check_tree_read(state, world, value ?? return true, tree),
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			!check_tree_binds(world, bindings, tree.name)
+				&& check_tree_read(state, world, iter, tree)
+				&& check_tree_grown_in(state, world, types, candidates, body, tree)
+				&& check_tree_grown_in(
+					state,
+					world,
+					types,
+					candidates,
+					handler ?? return true,
+					tree,
+				)
+		},
+		Stmt::While { cond, body } => check_tree_read(state, world, cond, tree)
+			&& check_tree_grown_in(state, world, types, candidates, body, tree),
+		Stmt::Break => true,
+		Stmt::Continue => true,
+		Stmt::Comptime { .. } => false,
+		Stmt::Emit(_) => false,
+	}
+}
+
+fn check_tree_grown_in(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	types: ref CheckTreeTypes,
+	candidates: ref collections::BTreeSet[String],
+	block: ref Block,
+	mut tree: CheckTree,
+) -> bool sync {
+	for stmt in block.stmts {
+		if !check_tree_grown(state, world, types, candidates, stmt, tree) {
+			return false
+		}
+	}
+	return true
+}
+
+fn check_tree_binds(
+	world: ref CheckWorld,
+	names: ref Vec[winnow_grammar::Symbol],
+	name: String,
+) -> bool sync {
+	for one in names {
+		if world.words.resolve(one) == name {
+			return true
+		}
+	}
+	return false
+}
