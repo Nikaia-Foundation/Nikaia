@@ -17,7 +17,7 @@ exit 0
 # a stand-in baseline
 build touch {work}/built
 on nobasis build false
-row a compile 1010/100 2 2c8b08da5ce60398 echo one
+row a compile 1010/100 2 2c8b08da5ce60398 echo one$PERFGATE_STRAY
 reads a {work}/a.nika {work}/std.contracts
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two
 on callgrind-x86_64 row b.rust run 400 1.5 f6936912184481f5 echo three
@@ -70,7 +70,7 @@ exit 0
 # a stand-in baseline
 build touch {work}/built
 on nobasis build false
-row a compile 1010/100 2 2c8b08da5ce60398 echo one
+row a compile 1010/100 2 2c8b08da5ce60398 echo one$PERFGATE_STRAY
 count perf-aarch64 a 1010/100
 reads a {work}/a.nika {work}/std.contracts
 row b.nikaia run 500 1 27dd8ed44a83ff94 echo two

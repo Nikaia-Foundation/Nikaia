@@ -27,7 +27,9 @@
 // and a compile row without a `reads` line is an error. The stand-in valgrind
 // leaves an entry in the user cache and counts 1000 more where it is not given
 // an empty one, as a `check` that walks a filled cache does (#4593): every
-// row's count is that of an empty cache, however often the gate ran.
+// row's count is that of an empty cache, however often the gate ran. A counted command does not
+// see the environment the gate was started in (`PERFGATE_STRAY`): its size
+// would be counted with the program.
 use std::env
 use std::fs
 use std::process
@@ -80,6 +82,7 @@ fn gate(
 			("PERFGATE_VALGRIND", f"{work}/valgrind"),
 			("PERFGATE_PERF", perf),
 			("PERFGATE_MACHINE", f"{machine}"),
+			("PERFGATE_STRAY", "stray"),
 		],
 	)
 	println(f"== {name}")
@@ -135,7 +138,7 @@ exec \"$@\"
 	fs::write(
 		f"{work}/perf.baseline",
 		fs::Root::Anywhere,
-		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one\nreads a {{work}}/a.nika {{work}}/std.contracts\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
+		f"# a stand-in baseline\nbuild touch {{work}}/built\non nobasis build false\nrow a compile 1000 2 - echo one$PERFGATE_STRAY\nreads a {{work}}/a.nika {{work}}/std.contracts\nrow b.nikaia run 0 1 - echo two\non callgrind-x86_64 row b.rust run 0 1.5 - echo three\n",
 	)
 	// 100 tokens: 60 of the program, 40 of the ledger, its comment none.
 	sh(f"cd {work}/w; yes x | head -60 > a.nika; yes y | head -40 > std.contracts; echo '# not a token' >> std.contracts")
