@@ -3650,7 +3650,7 @@ pub mod emit_exprs {}
 pub mod emit_fold {}
 pub mod emit_function {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, EMIT_KANI_STUBS};
+    pub use super::{EmitSeedsBegin, EmitSeedsEnd, EmitSplit, EmitSig, EMIT_KANI_STUBS, EMIT_KANI_UNWIND};
 }
 pub mod emit_function_body {}
 pub mod emit_grammar {}
@@ -4182,7 +4182,7 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
     }
     let (mut passed, mut failed) = (0usize, 0usize);
     for (name, run) in &wanted {
-        match std::panic::catch_unwind(*run) {
+        match nikaia_std::rt::caught(*run) {
             Ok(Ok(())) => {
                 passed += 1;
                 println!("test {name} ... ok");

@@ -20,12 +20,13 @@
 //! that setting *nothing the user wrote ever runs concurrently* — interleaved is
 //! not concurrent. The `yes` executor is the next step and is not here.
 
+use crate::rt::sync::Mutex;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
 /// A task the executor owns: a future that has been started and whose result
@@ -280,7 +281,7 @@ impl Drop for DoorOpen {
 /// The queues lent right now, which the stand-in looks at.
 static LENT: Mutex<Vec<Arc<stand_in::Relay<Queue>>>> = Mutex::new(Vec::new());
 /// Rung when a queue is lent.
-static LENT_BELL: std::sync::Condvar = std::sync::Condvar::new();
+static LENT_BELL: crate::rt::sync::Condvar = crate::rt::sync::Condvar::new();
 /// The stand-in thread, started at the first lend.
 static STAND_IN: std::sync::Once = std::sync::Once::new();
 

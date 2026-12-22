@@ -16,10 +16,11 @@
 //! `filter` too. That is the special case paying: a `map` or a `filter` over
 //! the list allocates nothing it would not have.
 
+use crate::rt::sync::Mutex;
 use rayon::prelude::*;
 use std::cell::Cell;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering as Atomic};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::task::gate::Admitting;
@@ -419,7 +420,7 @@ struct WokenSlots {
     parent: Mutex<Option<std::task::Waker>>,
 }
 
-fn held<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+fn held<T>(mutex: &Mutex<T>) -> crate::rt::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -1037,7 +1038,7 @@ pub fn in_block<A, U, E: From<crate::error::Thrown<crate::task::OverBudget>>>(
         PIECE.with(|piece| {
             let block = piece.get_or_init(crate::block::for_a_piece);
             let _entered = crate::block::enter(block);
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(item))) {
+            match crate::rt::caught(|| f(item)) {
                 Ok(done) => done,
                 Err(payload) if payload.is::<task_block::OverBudget>() => {
                     Err(E::from(crate::error::Thrown::from(crate::task::OverBudget)))

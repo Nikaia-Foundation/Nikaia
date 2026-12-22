@@ -1455,6 +1455,20 @@ fn project_drive_cargo_messages[H: ProjectDriveHost](
 	return (project_drive_exit_code(ran.code), ran.stdout.clone())
 }
 
+/// **How many elements of a heap object CBMC tracks one by one**
+/// (ADR-proof-kani-v1 D4 amendment 4): Kani makes each allocation one object
+/// of its size in bytes, and CBMC's default of 64 left the fields of larger
+/// ones unknown, so a loop over them never closed. A crossing lock is one
+/// such object: `lock::Crossing<(i64, i64)>` is 512 bytes, its block 376 of
+/// them, and `lock::Crossing<String>` 520 (#4284); a map table for one entry
+/// is 96 (#4328). 1024 is the smallest power of two over both locks. The
+/// limit changes the cost, not what is checked: the map probe took 27 s at
+/// 128 and 35 s at 1024 (Kani 0.68.0, 2026-12-20). A larger object is still
+/// verified, at the cost of a harness that may not end in the run's time.
+fn project_drive_kani_field_limit() -> String sync {
+	return "1024"
+}
+
 /// **Whether this build is to be verified by Kani** (#3671): `nikaia test
 /// --kani` sets `NIKAIA_KANI_VERIFY` on the build of each test program, and
 /// the crate was lowered for Kani (the wrapper's `NIKAIA_KANI`).
@@ -1474,7 +1488,9 @@ fn project_drive_kani_verify_asked(cargo: ref ProjectDriveCargo) -> bool sync {
 /// `kani/` holds one `program_test` for every test program, which two
 /// places checked at once overwrite. Its exit code, and on a failure what it
 /// said, on stderr. Each harness the lowering wrote is checked; a crate with
-/// none passes, as `cargo kani` says.
+/// none passes, as `cargo kani` says. CBMC tracks the bytes of a heap object
+/// up to `project_drive_kani_field_limit` elements; the arguments CBMC gets
+/// are written to `kani-crate/cbmc-args`, one a line.
 fn project_drive_cargo_kani[H: ProjectDriveHost](
 	host: ref H,
 	cargo: ref ProjectDriveCargo,
@@ -1486,7 +1502,15 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 	let build = manifest.parent() ?? here
 	let target = build.join("kani-target")
 	let crate_manifest = project_drive_kani_crate(host, build, members, rust)
-	let args: Vec[String] = [
+	let cbmc: Vec[String] = ["--max-field-sensitivity-array-size", project_drive_kani_field_limit()]
+	// What CBMC is handed, one argument a line, beside the crate: the Kani
+	// run (`tools/kani.nika`) names the limit from it (#4339).
+	let mut said = ""
+	for arg in cbmc {
+		said.push_str(f"{arg}\n")
+	}
+	host.write_if_changed(build.join("kani-crate").join("cbmc-args"), said)
+	let mut args: Vec[String] = [
 		"kani",
 		"--manifest-path",
 		crate_manifest.to_text(),
@@ -1500,7 +1524,12 @@ fn project_drive_cargo_kani[H: ProjectDriveHost](
 		"loop-contracts",
 		"-Z",
 		"stubbing",
+		"-Z",
+		"unstable-options",
+		// Last: `--cbmc-args` takes every argument after it.
+		"--cbmc-args",
 	]
+	args.extend(cbmc)
 	// No wrapper and none of its variables: the crate is Rust already.
 	let mut unset = cargo.unset.clone()
 	for name in ["RUSTC_WORKSPACE_WRAPPER", "RUSTC_WRAPPER", "NIKAIA_RUSTC_WRAPPER"] {

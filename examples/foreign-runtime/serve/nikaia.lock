@@ -5,7 +5,7 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.97.0 (2d8144b78 2026-07-07)"
+toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
 source = "41aab8ff35fbb1b4e2465a1ce88c8ce5fe1b2d8843bd9a7f4fc8399a20db37a4"
@@ -555,6 +555,7 @@ dependencies = [
  "rustls-native-certs",
  "sha256-ni",
  "shared-bytes",
+ "single-lock",
  "sockets",
  "stand-in",
  "task-block",
@@ -898,6 +899,10 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[dependencies]]
+name = "single-lock"
+version = "0.1.0"
 
 [[dependencies]]
 name = "smallvec"

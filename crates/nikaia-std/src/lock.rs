@@ -792,9 +792,7 @@ impl<T> Crossing<T> {
     /// value's block is not in place, as in [`Local`]'s (D9, #1554).
     #[track_caller]
     fn unmarked<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
-        let ended = self.hold_in(false, |slot| {
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(slot)))
-        });
+        let ended = self.hold_in(false, |slot| crate::rt::caught(|| f(slot)));
         match ended {
             Ok(result) => result,
             Err(panic) => std::panic::resume_unwind(panic),
@@ -827,13 +825,24 @@ impl Drop for Released<'_> {
 /// there is no suspension point between the two lines above for a task to be
 /// moved at ([ADR-005](../../../docs/specification/adr/adr-005.md) D6). When a
 /// task identity exists this is the one line that changes.
+#[cfg(not(kani))]
 fn current_task() -> u64 {
     WHO.with(|who| *who)
+}
+
+/// **One thread under `cfg(kani)`, never [`NOBODY`]** (ADR-proof-kani-v1 D4
+/// amendment, #4167): a harness runs on one thread, and
+/// `std::thread::current()` registers std's thread-end clean-up, which
+/// reaches `catch_unwind` (Kani 0.68.0 does not compile it).
+#[cfg(kani)]
+fn current_task() -> u64 {
+    1
 }
 
 /// Nobody holds it. `WHO` never answers this, so the two can never be confused.
 const NOBODY: u64 = 0;
 
+#[cfg(not(kani))]
 thread_local! {
     /// **Computed once per thread**, because it used to be a SipHash of the
     /// thread id on every single door - measured at a large share of what a door
