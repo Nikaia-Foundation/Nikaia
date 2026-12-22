@@ -1,0 +1,50 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 10, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 64, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 1007 (ledger 1006)
+  comptime_bundle.nika overflow 1 (ledger 0)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (origin/develop..HEAD; briefs and reports are never among them):
+47774afd8 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+f0118d455 A warm `nikaia run` proves std unchanged by a stat of each entry its last walk listed, not by listing std again
+0977961f4 A `??` whose fallback pauses lowers to a match, not a closure rustc refuses the `.await` in
+3d56fdc5c project_drive_static_libc finds --target with a for over 1..<len, so its index arithmetic is proved and the unproved-overflow ratchet holds
+fce0f65ec badges: regenerate for the tree under test
+019e17e63 Merge origin/develop: perf.baseline in instructions
+7af09952b perfgate: sum callgrind's summary line only; the x86 baselines halved to instructions
+2ebe8188c badges: regenerate for the tree under test
+84d0b773a check --bounds runs its one-file work on the calling thread again; only a lowering's single worker takes the 256 MB thread (385382f46 cost check.chain 3.8 %, check.gate 5.9 % in instructions)
+8db98c9bd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+641349b2b Static link: a built program links its C runtime statically; `[build] link = "dynamic"` forces the shared libc
+7550baab4 perf.baseline: brc.nikaia re-recorded 46,687,694 to 32,664,892 instructions after task-block's extend, 30 % under its old line
+385382f46 A lowering with one worker runs it on a thread of the same 256 MB stack as many, since the emitter takes 8 KB a level of a method chain and the main thread's 8 MB ends at about 950 links
+ebed2321c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b7d849e93 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0cd2ee71e game.nika --time: the estimates compare against the program --reference names, and a dry run's start offsets are made up, so the test's samples are the same every run
+b24e43479 game.nika --time keeps every run (--samples), prints three estimates with their spread, times the reference and each program at once on halves of the cores (--together, --pinned), and sizes a problem with --n
+537b40b81 k-nucleotide finds section THREE with one search and writes its codes a line at a time with extend: input path about 9.8M instructions against Rust #3's 13.4M, 263.4 instructions a letter, 0.90 of Rust #3
+aaa92735b task-block: a list's extend of an iterator of exact length goes through std's Vec::extend where its memory is the global allocator's, so a mapped byte loop is one vector loop: k-nucleotide's input loop 16.6M to 5.4M instructions
+c8ec46536 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+68c050166 benches: hello and json-small counted again after the two imports fewer: hello release 431,857 to 428,254, json-small's loader 151,088 to 149,250 against serde_json's 145,812
+2e23581df std asks whether standard output is a terminal with rustix's ioctl on Linux, not libc's isatty: one symbol fewer for the loader, json-small's loader 149,663 to 149,250 instructions
+4c719ae64 task-block maps its pages through glibc's mmap64, the name std already imports: one symbol fewer for the loader, json-small's loader 151,088 to 149,663 instructions
+0a64d8879 k-nucleotide sizes each map ahead for every key it can meet: 271.5 instructions a letter, 0.93 of Rust #3
+5a48607da Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ff3582496 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d6ba84fe3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ac93a1b2e ledgers: regenerate for the tree under test
+9fd5bb6ce bounds_returns: the walked memo keys on the walk's goals, not on everything asked
+79eb07207 A build walks the user cache only when its size record may pass the limit (cache_settle in Nikaia)
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-4581.md
+docs/briefs/performance/issue-4582.md
+docs/briefs/performance/issue-4582.md.report.md
