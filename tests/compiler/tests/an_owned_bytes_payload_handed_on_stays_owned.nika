@@ -1,0 +1,17 @@
+// A variant of `Bytes` built from bytes of its own keeps them: only a payload
+// every call fills with a piece of something views it (#4526)
+enum Blob { B(Bytes) }
+enum Part { P(Bytes) }
+
+fn wrap(v: Vec[u8]) -> Part {
+    return Part::P(Bytes(v))
+}
+
+fn main() throws {
+    let mut raw: Vec[Bytes] = [Bytes([1, 2, 3]), Bytes([4])]
+    let blobs: Vec[Blob] = raw.drain().map(fn(b) { Blob::B(b) }).collect()
+    for b in blobs {
+        match b { Blob::B(x) => println(f"blob {x.len()}") }
+    }
+    match wrap([7, 8]) { Part::P(x) => println(f"part {x.len()}") }
+}

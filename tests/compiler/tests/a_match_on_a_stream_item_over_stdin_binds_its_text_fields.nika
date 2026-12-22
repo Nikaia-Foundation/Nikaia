@@ -1,0 +1,26 @@
+// A `@stream` entry over an `io::Stream` hands its items to the loop's
+// `each` by reference, so a `match` on one binds the text of its variants,
+// a tuple's and a named field's alike, by reference already: no name is
+// bound `ref` again (#4412).
+use std::io
+
+enum Col {
+    Ref(String),
+    Pair { r: String, n: i64 },
+}
+
+grammar C {
+    rule WS = "" -> { }
+    @stream entry rule cols -> Col = col*
+    rule col -> Col = "=" r:text(until("\n")) "\n" -> { Col::Pair { r: r, n: 2 } }
+                    | b:text(until("\n")) "\n" -> { Col::Ref(b) }
+}
+
+fn main() throws {
+    for c in C::cols(io::Stream::stdin()) {
+        match c {
+            Col::Ref(b) => println(f"ref {b}: {b.bytes.len()} bytes")
+            Col::Pair { r, n } => println(f"pair {r} times {n}")
+        }
+    }
+}

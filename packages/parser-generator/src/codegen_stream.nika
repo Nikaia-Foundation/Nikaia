@@ -16,6 +16,15 @@
 // and an expression `expr_toks`, spaced as `syn` writes them.
 
 impl Codegen {
+	// The body of a stream's end step: the trivia after the last item, or
+	// nothing where the grammar's `WS` is empty (`ws_empty`).
+	fn end_skip(ref self, ws: ref Vec[Tok]) -> Vec[Tok] {
+		if self.ws_empty {
+			return q("let _ = input; ::core::result::Result::Ok(())", [])
+		}
+		return q("::winnow_grammar::rt::skip_trivia(#ws, input)", [("ws", ws.clone())])
+	}
+
 	pub fn generate_stream_fns(mut self, rule: ref Rule) -> String {
 		let ws = self.ws()
 		let path: StreamPath = self.streams.paths[rule.name]?.clone() ?? return ""
@@ -40,7 +49,7 @@ impl Codegen {
 		let rt_error = self.rt_error()
 		let emits_bound = self.path_emits_bound(path)
 		let end_fn = self.step_name(f"__stream_{rule.name}_end")
-		let mut helpers = end_def(end_fn, ws, state_bound, emits_bound, rt_error, input_ty)
+		let mut helpers = end_def(end_fn, self.end_skip(ws), state_bound, emits_bound, rt_error, input_ty)
 		// The reader's body: a prefix, a suffix and the end call their plain
 		// copy under `Pass::last`, the fold's item does not (`plain_items`).
 		let body = self.with_plain_calls(false, fn(mut c) {
@@ -62,7 +71,7 @@ impl Codegen {
 			self.plain_steps = true
 			self.streaming = false
 			let plain_end = self.step_name(f"__stream_{rule.name}_end")
-			append(helpers, end_def(plain_end, self.ws(), state_bound, emits_bound, rt_error, input_ty))
+			append(helpers, end_def(plain_end, self.end_skip(self.ws()), state_bound, emits_bound, rt_error, input_ty))
 			self.stream_level(path, 0, view, helpers, false)
 			self.streaming = true
 			self.plain_steps = false
@@ -596,7 +605,7 @@ impl Codegen {
 		let at = level.at
 		let lexical = rule.is_lexical
 		let input = ident(self.input_ident)
-		let skip = q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())])
+		let skip: Vec[Tok] = if self.ws_empty { [] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())]) }
 		let params = value_params(rule)
 		let prefix_fn = self.step_name(f"__stream_{path.levels[0].rule}_{j}_prefix")
 		let mut steps: Vec[Tok] = []
@@ -760,7 +769,7 @@ impl Codegen {
 			a_cloned.push(q("::core::clone::Clone::clone(&#a)", [("a", a)]))
 			i += 1
 		}
-		let skip: Vec[Tok] = if lexical { [] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())]) }
+		let skip: Vec[Tok] = if lexical || self.ws_empty { [] } else { q("::winnow_grammar::rt::skip_trivia(#ws, #input)?;", [("ws", ws), ("input", input.clone())]) }
 		// A separator comes before every item but the first, and is taken
 		// only with the item after it, as in memory.
 		let sep_param: Vec[Tok] = if sep != null { q("__sep: bool,", []) } else { [] }
@@ -1002,16 +1011,17 @@ impl Codegen {
 }
 
 // The helper every reader's steps end with: the skip of the trivia after the
-// last element (the closure `end_def` of `generate_stream_fns`).
-fn end_def(end_fn: ref Vec[Tok], ws: ref Vec[Tok], state_bound: ref Vec[Tok], emits_bound: ref Vec[Tok], rt_error: ref Vec[Tok], input_ty: ref Vec[Tok]) -> Vec[Tok] {
+// last element (the closure `end_def` of `generate_stream_fns`), whose body
+// is `Codegen::end_skip`.
+fn end_def(end_fn: ref Vec[Tok], end_body: ref Vec[Tok], state_bound: ref Vec[Tok], emits_bound: ref Vec[Tok], rt_error: ref Vec[Tok], input_ty: ref Vec[Tok]) -> Vec[Tok] {
 	return q("
 		#[allow(dead_code, non_snake_case)]
 		fn #end_fn<'a, __WgC: ::winnow_grammar::Ctx<State: ::std::fmt::Debug + Clone #state_bound> #emits_bound, __WgEr: #rt_error>(
 			input: &mut #input_ty,
 		) -> ::winnow::Result<(), ::winnow::error::ErrMode<__WgEr>> {
-			::winnow_grammar::rt::skip_trivia(#ws, input)
+			#end_body
 		}
-	", [("end_fn", end_fn.clone()), ("state_bound", state_bound.clone()), ("emits_bound", emits_bound.clone()), ("rt_error", rt_error.clone()), ("input_ty", input_ty.clone()), ("ws", ws.clone())])
+	", [("end_fn", end_fn.clone()), ("state_bound", state_bound.clone()), ("emits_bound", emits_bound.clone()), ("rt_error", rt_error.clone()), ("input_ty", input_ty.clone()), ("end_body", end_body.clone())])
 }
 
 // What `Stream::finish` runs: the end step's call and its replay (the
