@@ -1,0 +1,36 @@
+// A map's or a list's read kept as a `T?` of its own is copied out where the
+// element copies (ADR-collections-v4 D26, #4586): in a struct's field, in the
+// field a `with` names, in a variant's field, and beside another `T?` in `??`.
+use std::collections
+
+struct Num {
+	n: i64?
+}
+
+enum Found {
+	At { n: i64? },
+	Nowhere
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m.insert("k", 5)
+	let ms: Vec[i64?] = [null, 9]
+	let a = Num { n: m.get("k") }
+	let b = Num { n: m["k"] }
+	let c = Num { n: ms.get(1) }
+	let d = Num { n: ms.last() ?? null }
+	println(f"{a.n ?? -1} {b.n ?? -1} {c.n ?? -1} {d.n ?? -1}")
+	let e = a with { n: ms.get(1) }
+	let f = a with { n: m["z"] ?? null }
+	println(f"{e.n ?? -1} {f.n ?? -1}")
+	let at = Found::At { n: m.get("k") }
+	match at {
+		Found::At { n } => println(n ?? -1),
+		Found::Nowhere => println("nowhere"),
+	}
+	let other: i64? = 8
+	let g = m.get("z") ?? other
+	let h = ms.first() ?? other
+	println(f"{g ?? -1} {h ?? -1}")
+}

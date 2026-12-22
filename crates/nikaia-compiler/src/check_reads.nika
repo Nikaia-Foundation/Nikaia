@@ -163,6 +163,17 @@ impl CheckState {
 				}
 				return
 			}
+			// **So does a read with `null` behind its `??`** (#4586): `m[k] ??
+			// null` is the read itself, a view of what the map keeps. Its type
+			// beside `null` stays the left side's view (#1340), so the read is
+			// judged as the `T?` it is kept as.
+			Expr::Coalesce { value: read, fallback, .. } => {
+				match fallback {
+					Expr::LitNull(_) => self.a_map_read_kept(world, want, want, read, span),
+					else => {},
+				}
+				return
+			}
 			else => {}
 		}
 		let node = id_of(value) as i64
