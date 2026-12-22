@@ -1,0 +1,32 @@
+// A list whose every element from outside is checked
+// `process::is_operand` where it is pushed keeps that proof when it is bound
+// to another name or extended by another such list (ADR-raw-sinks-1 D18):
+// neither draws NK1308 at `process::run`.
+use std::io
+use std::process
+
+fn show(words: Vec[String]) throws {
+	let mut args: Vec[String] = ["--"]
+	for word in words {
+		args.push(word.clone())
+	}
+	print(process::run("echo", args).stdout)
+}
+
+fn main() throws {
+	while true {
+		let line = io::read_line() ?? break
+		let mut first: Vec[String] = []
+		let mut second: Vec[String] = []
+		for word in line.split(" ") {
+			if !process::is_operand(word) {
+				process::exit(2)
+			}
+			first.push(word.clone())
+			second.push(word.clone())
+		}
+		let mut listed = first
+		listed.extend(second)
+		show(listed)
+	}
+}
