@@ -1056,8 +1056,21 @@ impl Fd {
     }
 }
 
+/// Whether standard output is a terminal, for `Auto` (D1). On Linux the
+/// `ioctl` itself, through `rustix` (ADR-platform-layer-v1): `std`'s answer
+/// calls libc's `isatty`, a symbol the dynamic loader looks up at every start
+/// of every program, about 530 instructions (#4515).
+#[cfg(all(target_os = "linux", not(kani)))]
+fn stdout_is_terminal() -> bool {
+    rustix::termios::isatty(std::io::stdout())
+}
+
 /// Whether standard output is a terminal, for `Auto` (D1).
-#[cfg(not(any(kani, all(target_arch = "wasm32", target_os = "unknown"))))]
+#[cfg(not(any(
+    kani,
+    target_os = "linux",
+    all(target_arch = "wasm32", target_os = "unknown")
+)))]
 fn stdout_is_terminal() -> bool {
     use std::io::IsTerminal;
     std::io::stdout().is_terminal()

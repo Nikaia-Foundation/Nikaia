@@ -194,7 +194,10 @@ file-ring = { path = "../unsafe/file-ring", optional = true }
 # `openat2` with `RESOLVE_BENEATH`, safe. Already in every build through
 # `polling`, with the same features.
 # Its `poll` waits on a FIFO's descriptor kept open from the `stat` (#3398).
-rustix = { version = "1", default-features = false, features = ["event", "fs", "std"] }
+# `termios` answers whether standard output is a terminal with the `ioctl`
+# itself, so the binary imports no `isatty` from libc, one symbol fewer for
+# the dynamic loader to look up at every start (#4515).
+rustix = { version = "1", default-features = false, features = ["event", "fs", "std", "termios"] }
 
 # **Random bytes on `wasm32-unknown` come from the host** (#276, ADR-284 D22):
 # getrandom's custom backend over the import `env.nikaia_random`, which the

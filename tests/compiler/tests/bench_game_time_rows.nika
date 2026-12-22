@@ -8,7 +8,10 @@
 // and the two fastest other languages of the last full run of the case (a
 // tie goes by name, one entry per language), and every program of a case
 // that run has no rows of. `--full-due` says whether today's run is a full
-// one, and why.
+// one, and why. `--samples` keeps every run and prints the estimates of
+// #4549 beside the rows, `--together` adds the pairs with `--reference`,
+// `--pinned` puts every run on a half of the cores, `--estimate` reads the
+// samples again, and `--n` sizes a problem whose size is a number.
 use std::env
 use std::fs
 use std::process
@@ -44,7 +47,7 @@ fn main() throws {
 	fs::write(
 		"timings.tsv",
 		tmp,
-		"n-body\tspeed\t500 520 480 510 530\nn-body\tspeed-unsafe\t400 900 410 405 420\nn-body\tc\t400 400 400 400 400\nn-body\tcpp\t800 810 790 805 795\nn-body\trust\t450 440 460 455 445\nn-body\trust-safe\t600 610 590 605 595\n",
+		"n-body\tspeed\t500 520 480 510 530\nn-body\tspeed-unsafe\t400 900 410 405 420\nn-body\tc\t400 400 400 400 400\nn-body\tcpp\t800 810 790 805 795\nn-body\trust\t450 440 460 455 445\nn-body\trust-safe\t600 610 590 605 595\nn-body\tpair:c\t400 420 400 410 405\nn-body\tpair:speed\t520 900 500 515 525\nn-body\tpair:cpp\t800 800 820 790 810\n",
 	)
 	println("a full run of n-body, five rounds:")
 	game(
@@ -94,6 +97,41 @@ fn main() throws {
 			"full.tsv",
 			"spectral-norm",
 		],
+	)
+	println("the samples of the nightly run of n-body, pinned, paired with c:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		[
+			"--time",
+			"--dry-run",
+			"--seed",
+			"7",
+			"--runs",
+			"3",
+			"--scope",
+			"full.tsv",
+			"--timings",
+			"timings.tsv",
+			"--samples",
+			"samples.tsv",
+			"--together",
+			"--reference",
+			"c",
+			"--pinned",
+			"n-body",
+		],
+	)
+	print(fs::read_to_string("samples.tsv", tmp))
+	println("the estimates, read again from the samples:")
+	game(nikaia, repo, dir, ["--estimate", "samples.tsv"])
+	println("--n on json-small, whose size is no number:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		["--time", "--dry-run", "--seed", "7", "--runs", "1", "--n", "5", "json-small"],
 	)
 	println("is today's run a full one:")
 	for (date, now, asked) in [

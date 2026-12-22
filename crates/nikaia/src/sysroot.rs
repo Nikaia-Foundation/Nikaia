@@ -1278,7 +1278,7 @@ fn lower_package_in_book(
     let mut order: Vec<usize> = (0..paths.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sizes[*at]));
     // On the book's copies, merged after (ADR-270 D4).
-    let results = crate::proofs::in_parallel(&order, threads, lower_one);
+    let results = crate::proofs::in_parallel_deep(&order, threads, true, lower_one);
     timer.lap("files");
 
     // **Every refused file is said, in file order** (#1508): each was checked
@@ -1484,6 +1484,21 @@ pub(crate) fn in_parallel<T: Send>(
     threads: Option<usize>,
     work: impl Fn(usize) -> T + Sync,
 ) -> Vec<T> {
+    in_parallel_deep(order, threads, false, work)
+}
+
+/// **[`in_parallel`], where one worker may run on a thread of the big stack
+/// too** (`deep`): the emitter takes 8 KB a level of a method chain, and the
+/// main thread's 8 MB ends at about 950 links (`check_deep_nesting`), so a
+/// lowering asks for it. A check does not: its work on a thread of its own
+/// allocates on one thread and frees on another, 4 to 6 % more instructions
+/// on `check --bounds` (`check.gate`, `check.chain` of `perf.baseline`).
+pub(crate) fn in_parallel_deep<T: Send>(
+    order: &[usize],
+    threads: Option<usize>,
+    deep: bool,
+    work: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
     // The checker and the emitter recurse as deep as the code they walk.
     const STACK: usize = 256 << 20;
     let threads = threads
@@ -1495,7 +1510,17 @@ pub(crate) fn in_parallel<T: Send>(
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
         .clamp(1, order.len().max(1));
     let mut done: Vec<(usize, T)> = match threads {
-        1 => order.iter().map(|at| (*at, work(*at))).collect(),
+        1 if !deep => order.iter().map(|at| (*at, work(*at))).collect(),
+        // One worker of a lowering still runs on a thread of its own, the
+        // same depth the other workers get.
+        1 => std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn_scoped(scope, || order.iter().map(|at| (*at, work(*at))).collect())
+                .expect("a thread to lower on")
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        }),
         _ => {
             let next = std::sync::atomic::AtomicUsize::new(0);
             let take = || {

@@ -5493,7 +5493,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
     }
 
     fn settle(&self) {
-        orchestrator::cache::settle();
+        crate::cache_settle();
     }
 
     fn report(&self, messages: &str) -> HostResult<()> {

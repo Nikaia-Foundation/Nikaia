@@ -16,6 +16,12 @@
 # the owner accepts (2026-12-02) over a second build. The Nikaia projects and
 # the game's references are built with one codegen unit.
 #
+# The x86 counts are instructions since 2026-12-21: the gate had summed
+# callgrind's `summary:` and `totals:` line of each file, twice the count,
+# and every row it blessed was halved. check.gate, recorded by plain
+# callgrind, was re-recorded 24 % under its line; check.chain's x86 row
+# follows the raise of its ARM row (owner, 2026-12-19, 7d647f766).
+#
 # The compiler, the measured one.
 build CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia --manifest-path {repo}/Cargo.toml
 # The Rust references: brc's in the workspace, the

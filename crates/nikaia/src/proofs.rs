@@ -278,6 +278,17 @@ pub fn in_parallel<T: Send>(
     threads: Option<usize>,
     work: impl Fn(usize) -> T + Sync,
 ) -> Vec<T> {
+    in_parallel_deep(order, threads, false, work)
+}
+
+/// [`in_parallel`], where one worker of a lowering runs on a thread of the
+/// big stack (`deep`, [`crate::sysroot::in_parallel_deep`]).
+pub fn in_parallel_deep<T: Send>(
+    order: &[usize],
+    threads: Option<usize>,
+    deep: bool,
+    work: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
     let shared = THREAD.with(|t| {
         t.borrow()
             .book
@@ -288,7 +299,7 @@ pub fn in_parallel<T: Send>(
     let carried = crate::comptime_run::carried();
     // At one thread the work runs here, and counts here already.
     let here = std::thread::current().id();
-    let done = crate::sysroot::in_parallel(order, threads, |at| {
+    let done = crate::sysroot::in_parallel_deep(order, threads, deep, |at| {
         let before = crate::prove::thread_counts();
         let (result, part) = carried.within(|| {
             with_held_units(units.clone(), || match &shared {
