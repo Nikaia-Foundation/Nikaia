@@ -857,6 +857,10 @@ own driver run:
   and copying, and the lowering of text and lists stay the bug lane's. The
   label says whose an issue is; the driver files each `Found:` as `bugs`, so
   the session relabels its topics. No version raise (`--no-bump`).
+* **Turn lane, `docs/briefs/turn-drop/`** (owner, 2026-12-22): the issues
+  labelled `turn-drop`: when the memory of a loop's turn is given back and used
+  again (ADR-327 D18, D20, D21), and the defects found on the way there. It
+  queues on `queue/turn-drop`. No version raise (`--no-bump`).
 * **Improvement lane, `docs/briefs/improve/`** (owner, 2026-11-15): the
   issues labelled `improve`, which the supervisor files by hand from the
   reports' `Issue:`, `Needs:` and `Friction:` when a point recurs or is worth
