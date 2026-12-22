@@ -98,6 +98,8 @@ pub(crate) struct EmitStmtKept {
 
 pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false } }
 
+pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
+
 pub(crate) fn emit_stmt_op_text(op: Option<&BinaryOp>) -> String {
     let given = match op { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     format!("{}=", binary_op(given))
@@ -227,6 +229,7 @@ impl EmitState {
         let keeps = walk.async_keeps;
         let rests = walk.async_rests.len() as i64;
         let order = emit_async_moved_order(&walk, block, host.order_of(block));
+        let given_back = self.emit_stmt_given_back(block, &order);
         let mut pos: i64 = 0;
         while ((pos) as usize) < order.len() {
             let i = *unsafe { nikaia_std::proven::read(&order, (pos) as usize) };
@@ -290,6 +293,10 @@ impl EmitState {
             out.push(&self.emit_stmt_late_puts(walk, &scope.function, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64));
             self.emit_view_list_drops(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
             self.emit_view_list_rebinds(out, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span.start as i64);
+            for (ends, mark) in given_back.iter() {
+                let ends = *ends;
+                if ends == i { out.push(&format!(" nikaia_std::block::turn_reset({});", mark)); }
+            }
             out.push("\n");
             pos = unsafe { nikaia_std::proven::add::<i64>(pos, 1) };
         }
@@ -302,6 +309,24 @@ impl EmitState {
         out.push(&pad);
         out.push("}");
         Ok(())
+    }
+    pub(crate) fn emit_stmt_given_back(&self, block: &Block, order: &[i64]) -> Vec<(i64, String)> {
+        let mut marks: Vec<(i64, String)> = vec![];
+        if self.facts.given_back_early.is_empty() { return marks; }
+        let count = order.len() as i64;
+        for begun in 0..count {
+            let at = *unsafe { nikaia_std::proven::read(&order, (begun) as usize) };
+            match &(&block.stmts[nikaia_std::index::at(at)]).node {
+                Stmt::Let { value, .. } => {
+                    let ends = match self.facts.given_back_early.get(&node_key(value)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+                    let mut pos = begun;
+                    while pos < count && *unsafe { nikaia_std::proven::read(&order, (pos) as usize) } == unsafe { nikaia_std::proven::sub::<i64>(at + pos, begun) } && ((&block.stmts[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (pos) as usize) })]).span.start as i64) != ends { pos = unsafe { nikaia_std::proven::add::<i64>(pos, 1) }; }
+                    if pos < count && *unsafe { nikaia_std::proven::read(&order, (pos) as usize) } == unsafe { nikaia_std::proven::sub::<i64>(at + pos, begun) } { marks.insert(0, (*unsafe { nikaia_std::proven::read(&order, (pos) as usize) }, emit_stmt_turn_mark(value))); }
+                },
+                _ => { },
+            }
+        }
+        marks
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -852,6 +877,7 @@ impl EmitState {
             return Ok(());
         }
         if self.facts.unwalked_in_turn.contains(&node_key(value)) {
+            if self.facts.given_back_early.contains_key(&node_key(value)) { out.push(&format!("let {} = nikaia_std::block::turn_mark(); ", emit_stmt_turn_mark(value))); }
             out.push(&format!("let {} = &*::core::mem::ManuallyDrop::new(", local));
             self.emit_expr(world, walk, out, host, value, depth, flow, &inner)?;
             out.push(");");

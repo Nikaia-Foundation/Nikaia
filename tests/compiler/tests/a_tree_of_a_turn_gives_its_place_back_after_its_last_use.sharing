@@ -1,0 +1,21 @@
+no `Shared` value here, so there is nothing to choose.
+
+Boxes of recursive types (ADR-327 D16):
+    build: `Tree::Node` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    given_back: `early` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)
+    given_back: `inner` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)
+    given_back: `after` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `viewed_after` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `beside_the_view` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `list_grows` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `text_lives_on` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `list_lives_on` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `handed_beside_a_mut` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `crossed` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `ends_later` is not dropped box by box: it is only lent, and its place is given back after its last use (ADR-327 D21)
+    kept: `beside_a_changed_tree` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `Tree::Node` outside: it is stored into a place
+    kept: `may_pause` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `beside_a_lambda` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    kept: `ends_the_block` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    beside_a_statement_task: `beside_a_task` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)

@@ -154,6 +154,12 @@ fn emit_stmt_kept_none() -> EmitStmtKept {
 	return EmitStmtKept { put: null, packed: false, holding: null, placed: false, replaced: false }
 }
 
+/// The name of the mark taken before the `let` of `value` (ADR-327 D21): a
+/// name in the language below, and none in this one, which refuses the `·`.
+fn emit_stmt_turn_mark(value: ref Expr) -> String {
+	return f"__nikaia_mark·{node_key(value)}"
+}
+
 /// The operator of an assignment: `+` for `+=`, nothing for `=`.
 fn emit_stmt_op_text(op: ref BinaryOp?) -> String {
 	let given = op ?? return ""
@@ -412,6 +418,7 @@ impl EmitState {
 		// that neither touch what it touches nor can stop the program
 		// (ADR-379), so the optimiser sees its read and its write in one block.
 		let order = emit_async_moved_order(walk, block, host.order_of(block))
+		let given_back = self.emit_stmt_given_back(block, order)
 		let mut pos = 0
 		while pos < order.len() {
 			let i = order[pos]
@@ -582,6 +589,12 @@ impl EmitState {
 			))
 			self.emit_view_list_drops(out, block.stmts[i].span.start as i64)
 			self.emit_view_list_rebinds(out, block.stmts[i].span.start as i64)
+			// The mark taken last is gone back to first.
+			for (ends, mark) in given_back {
+				if ends == i {
+					out.push(f" nikaia_std::block::turn_reset({mark});")
+				}
+			}
 			out.push("\n")
 			pos += 1
 		}
@@ -595,6 +608,42 @@ impl EmitState {
 		}
 		out.push(pad)
 		out.push("}")
+	}
+
+	/// **The marks `block` goes back to, each with the statement it does so
+	/// after** (ADR-327 D21, `given_back_early`), the one taken last first.
+	/// Only where the statements of the life are written as they stand: one
+	/// moved in between (ADR-379) was not asked about, and the turn's end
+	/// gives the place back.
+	fn emit_stmt_given_back(
+		ref self,
+		block: ref Block,
+		order: ref Vec[i64],
+	) -> Vec[(i64, String)] {
+		let mut marks: Vec[(i64, String)] = []
+		if self.facts.given_back_early.len() == 0 {
+			return marks
+		}
+		let count = order.len()
+		for begun in 0..<count {
+			let at = order[begun]
+			match block.stmts[at].node {
+				Stmt::Let { value, .. } => {
+					let ends = self.facts.given_back_early.get(node_key(value)) ?? continue
+					let mut pos = begun
+					while pos < count
+						&& order[pos] == at + pos - begun
+						&& block.stmts[order[pos]].span.start as i64 != ends {
+						pos += 1
+					}
+					if pos < count && order[pos] == at + pos - begun {
+						marks.insert(0, (order[pos], emit_stmt_turn_mark(value)))
+					}
+				},
+				else => {},
+			}
+		}
+		return marks
 	}
 
 	/// A statement; a `let` of a task whose body cannot fail is remembered,
@@ -1700,6 +1749,12 @@ impl EmitState {
 		// name is a view of the value, which the turn's region frees at the
 		// turn's end, so no drop walks it.
 		if self.facts.unwalked_in_turn.contains(node_key(value)) {
+			// **Its place is given back after its last use** (ADR-327 D21):
+			// the region goes back to this mark there
+			// (`emit_stmt_given_back`).
+			if self.facts.given_back_early.contains_key(node_key(value)) {
+				out.push(f"let {emit_stmt_turn_mark(value)} = nikaia_std::block::turn_mark(); ")
+			}
 			out.push(f"let {local} = &*::core::mem::ManuallyDrop::new(")
 			self.emit_expr(world, walk, out, host, value, depth, flow, inner)
 			out.push(");")
