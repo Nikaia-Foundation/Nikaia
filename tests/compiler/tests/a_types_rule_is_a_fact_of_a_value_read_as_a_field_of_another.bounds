@@ -1,7 +1,5 @@
-bounds in tests/a_types_rule_is_a_fact_of_a_value_read_as_a_field_of_another.nika: 4 indexes, 3 proved; 2 operations, 2 proved
-    30  self.row.ks[i]       proved
-    40  s.row.ks[i]          proved
-    41  i += 1               proved
-    49  o.held.row.ks[i]     proved
-    67  k.pair.xs.len() - 1  proved
-    68  k.pair.ys[i]         checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+bounds in tests/a_types_rule_is_a_fact_of_a_value_read_as_a_field_of_another.nika: 3 indexes, 3 proved; 1 operations, 1 proved
+    30  self.row.ks[i]    proved
+    40  s.row.ks[i]       proved
+    41  i += 1            proved
+    49  o.held.row.ks[i]  proved

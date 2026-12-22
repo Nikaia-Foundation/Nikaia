@@ -2,9 +2,11 @@
 // read in any file of its package. `src/main.nika` reads `ks` as far as
 // `cols` counts, for a parameter, an element of a list another file's struct
 // holds, `self`, and a binding after a call that changes it: each read is
-// proved. Once a file changes `cols` outside the type's methods, whether the
-// type's own (`narrow`) or a third one (`widen`), the rule is no fact and the
-// reads keep their checks; a file that only counts `cols` takes nothing away.
+// proved. A push from outside the type's methods leaves the rule a fact, since
+// the rule is claimed there (#4620, refused here). Once a file changes `cols`
+// where no claim follows, inside a larger expression, whether the type's own
+// (`narrow`) or a third one (`widen`), the rule is no fact and the reads keep
+// their checks; a file that only counts `cols` takes nothing away.
 use std::env
 use std::fs
 use std::process
@@ -47,8 +49,10 @@ fn reads(row: String, third: String) throws {
 fn main() throws {
 	println("no file changes it:")
 	reads("", "fn width(r: ref Row) -> i64 {\n\treturn r.cols.len()\n}\n")
-	println("a third file pushes to `cols` alone:")
+	println("a third file pushes to `cols` alone, which is refused:")
 	reads("", "fn widen(mut r: Row) {\n\tr.cols.push(0)\n}\n")
+	println("a third file changes `cols` in what it hands back:")
+	reads("", "fn widen(mut r: Row) -> i64? {\n\treturn r.cols.pop()\n}\n")
 	println("the type's own file does:")
-	reads("\nfn narrow(mut r: Row) {\n\tr.cols.push(0)\n}\n", "")
+	reads("\nfn narrow(mut r: Row) -> i64? {\n\treturn r.cols.pop()\n}\n", "")
 }

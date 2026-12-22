@@ -1008,7 +1008,7 @@ fn prover_block(
 		if !scope.mutables.is_empty() {
 			prover_paths_changed(walk, stmt.node, scope, true, program, words)
 		}
-		if prover_stmt(
+		let leaves = prover_stmt(
 			walk,
 			stmt,
 			scope,
@@ -1024,7 +1024,35 @@ fn prover_block(
 			unaliased,
 			written_of,
 			condition,
-		) {
+		)
+		// A change in what a statement decides on or hands back has no place
+		// after it where the rule could be checked.
+		let after = !leaves && match stmt.node {
+			Stmt::Let { .. } => true,
+			Stmt::Expr(_) => true,
+			Stmt::Assign { .. } => true,
+			else => false,
+		}
+		if !after {
+			prover_rule_changed_lists(
+				walk,
+				stmt.node,
+				false,
+				stmt.span,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				ask,
+				model,
+				escape,
+				unaliased,
+				condition,
+			)
+		}
+		if leaves {
 			return true
 		}
 		let changes = match stmt.node {
@@ -1065,6 +1093,25 @@ fn prover_block(
 		}
 		prover_follow_mutables(walk, stmt.node, stmt.span, scope, untracked, pinned, program, words)
 		prover_mutable_literal(walk, scope, block, index, words)
+		if after {
+			prover_rule_changed_lists(
+				walk,
+				stmt.node,
+				true,
+				stmt.span,
+				scope,
+				at,
+				program,
+				words,
+				own,
+				library,
+				ask,
+				model,
+				escape,
+				unaliased,
+				condition,
+			)
+		}
 		// A statement that may leave for some states and not for others
 		// narrows what goes on past it, and only an `if` or a `match` the
 		// prover reads says how (`prover_expr_stmt`).
@@ -1118,18 +1165,6 @@ fn prover_stmt(
 ) -> bool {
 	let span = stmt.span
 	let nested = at.inside(false)
-	prover_rule_changed_lists(
-		walk,
-		stmt.node,
-		span,
-		program,
-		words,
-		own,
-		library,
-		escape,
-		unaliased,
-		condition,
-	)
 	return match stmt.node {
 		Stmt::Let { names, mutable, ty, value, .. } => {
 			prover_let(
@@ -2007,7 +2042,22 @@ fn prover_parameter_path(
 		// or a task may change it, which no statement shows; nor a
 		// precondition's name, since its value moves.
 		let body = stays ?? return
-		if !plain || !is_whole_number(field_ty) || pinned_in(body, words).contains(name) {
+		if pinned_in(body, words).contains(name) {
+			return
+		}
+		// **So is a list's length** (#4620), which `prover_follow_lengths`
+		// sees to from here.
+		if has_a_length(field_ty) {
+			scope.has_length(walk.arena, path, null)
+			let length = length_of(path)
+			scope.mutables.insert(length.clone())
+			if entered {
+				let at_entry = walk.arena.var(length)
+				scope.entry.insert(length, at_entry)
+			}
+			return
+		}
+		if !plain || !is_whole_number(field_ty) {
 			return
 		}
 		scope.ints.insert(path.clone())
@@ -2082,7 +2132,7 @@ fn prover_mutable_literal(
 		let path = f"{name}.{words.resolve(field.name)}"
 		// **A field the walk follows starts at what is written** (#3428):
 		// `prover_paths_changed` and the writes see to it from here.
-		if scope.mutables.contains(path) {
+		if scope.mutables.contains(path) || scope.mutables.contains(length_of(path)) {
 			staying.push(field.clone())
 			continue
 		}
@@ -13027,8 +13077,8 @@ fn prover_record_call(
 	}
 }
 
-/// **Another package's type with a rule**, as its ledger entry publishes it
-/// (ADR-369 D1, ADR-269 D18): `null` for a type this program declares, whose
+/// **Another package's type with a rule, or another file's of this one**, as
+/// its ledger entry holds it (ADR-369 D1, ADR-269 D18): `null` for a type this program declares, whose
 /// own rule's rewrite checks it (`type_rules`), and for one with no rule.
 fn prover_ruled_type(
 	owner: String,
@@ -13057,8 +13107,9 @@ fn prover_ruled_type(
 /// **A type this program declares with a rule**, read from its `struct` as
 /// the ledger publishes a `pub` one (ADR-369 D1): the rules as written and
 /// the fields. `null` for one with no rule, and for a type declared elsewhere.
-/// Only a `with` copy asks it (#4054): the program's own literals are checked
-/// by the rewrite of `type_rules`, which cannot see a copy's type.
+/// A `with` copy (#4054) and a write from outside the type's methods (#4620)
+/// ask it: the program's own literals and methods are checked by the rewrite
+/// of `type_rules`, which cannot see a copy's type or a written value's.
 fn prover_own_ruled_type(
 	owner: String,
 	program: ref Program,
@@ -13089,6 +13140,24 @@ fn prover_own_ruled_type(
 		}
 	}
 	return null
+}
+
+/// **The type a write to a field of `base` has to keep the rule of** (ADR-369
+/// D2): another package's, or the program's own, unless the write is through
+/// `self` - inside a method the rule may be broken until the method leaves.
+fn prover_kept_type(
+	owner: String,
+	base: ref Expr,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> TypeContract? {
+	let declared = prover_ruled_type(owner, program, words, own, library)
+	if declared != null || tr_is_self(base, words) {
+		return declared
+	}
+	return prover_own_ruled_type(owner, program, words)
 }
 
 /// The claim and the `message:` of a published rule,
@@ -13398,8 +13467,8 @@ fn prover_reads_path(
 	return false
 }
 
-/// **A write to a `pub` field of another package's type keeps the type's
-/// rule** (ADR-369 D2, #2766): `x.f = v` (and `x.f op= v`) asks each rule
+/// **A write to a field from outside the type's methods keeps the type's
+/// rule** (ADR-369 D2, #2766, #4620): `x.f = v` (and `x.f op= v`) asks each rule
 /// with `f` as `v` and every other field as `x`'s own.
 fn prover_field_write(
 	mut walk: ProverWalk,
@@ -13421,7 +13490,7 @@ fn prover_field_write(
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
 	let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? return
-	let contract = prover_ruled_type(owner, program, words, own, library) ?? return
+	let contract = prover_kept_type(owner, base, program, words, own, library) ?? return
 	let field = words.resolve(name).clone()
 	let mut written = value.clone()
 	if op != null {
@@ -13724,38 +13793,47 @@ fn prover_rule_kept(
 	}
 }
 
-/// **A `pub` field of another package's type a statement changes past what
-/// the prover follows is checked after the statement** (ADR-369 D2, #714,
-/// #2816): `r.slots.pop()` writes the field as `r.slots = …` does, but with
+/// **A field a statement changes other than by writing it, from outside the
+/// type's methods, is asked about after the statement** (ADR-369 D2, #714,
+/// #2816, #4620): `r.slots.pop()` writes the field as `r.slots = …` does, but with
 /// a length the prover does not follow, and `bump(s.at)` to `bump(mut x:
 /// i64)` hands the field to a `mut` parameter, which may write anything
 /// into it (Part I 4.1: the rule holds once the call returns). Each rule
-/// that reads what changed is a claim held when the program runs - refused
+/// that reads what changed is proved from what is known after the statement,
+/// shown false (`NK1207`), or held when the program runs - refused
 /// (`NK1300`) unless the build checks it, and then checked over the value's
-/// path after the statement.
+/// path after the statement. `after`: whether control reaches a place past
+/// the statement where that can stand.
 fn prover_rule_changed_lists(
 	mut walk: ProverWalk,
 	stmt: ref Stmt,
+	after: bool,
 	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
 	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 ) {
-	let simple = match stmt {
-		Stmt::Let { .. } => true,
-		Stmt::Expr(_) => true,
-		Stmt::Assign { .. } => true,
-		else => false,
-	}
-	if !simple || walk.state.in_test {
-		return
+	// What stands in a block of the statement is asked about there, at its own
+	// statement, with what is known after that one.
+	let mut nested: collections::BTreeSet[u32] = collections::BTreeSet()
+	for block in check_visit_stmt_blocks(stmt) {
+		for expr in tr_in_block(block, false) {
+			nested.insert(id_of(expr))
+		}
 	}
 	let mut checks: Vec[PreconditionCheck] = []
 	for expr in tr_in_stmt(stmt, false) {
+		if nested.contains(id_of(expr)) {
+			continue
+		}
 		match expr {
 			Expr::MethodCall { receiver, method, args, .. } => {
 				prover_rule_changed_by_method(
@@ -13763,25 +13841,36 @@ fn prover_rule_changed_lists(
 					expr,
 					receiver,
 					method,
+					after,
 					span,
+					scope,
+					at,
 					program,
 					words,
 					own,
 					library,
+					ask,
+					model,
 					escape,
 					condition,
 					checks,
 				)
-				// Only a field of another package's type is asked about.
-				let handed = args.iter().any(fn(arg) {
+				// Only a field of a type with a rule is asked about.
+				let mut handed = false
+				for arg in args {
 					match arg {
-						Expr::Field { base, .. } => walk.state.field_owners
-							.get(id_of(base) as i64)
-							?.contains("::")
-							?? false,
-						else => false,
+						Expr::Field { base, .. } => {
+							let owner: String = walk.state.field_owners
+								.get(id_of(base) as i64)
+								?.clone()
+								?? continue
+							if prover_kept_type(owner, base, program, words, own, library) != null {
+								handed = true
+							}
+						},
+						else => {},
 					}
-				})
+				}
 				if !handed {
 					continue
 				}
@@ -13791,11 +13880,16 @@ fn prover_rule_changed_lists(
 					walk,
 					callee,
 					args,
+					after,
 					span,
+					scope,
+					at,
 					program,
 					words,
 					own,
 					library,
+					ask,
+					model,
 					escape,
 					unaliased,
 					condition,
@@ -13807,11 +13901,16 @@ fn prover_rule_changed_lists(
 				expr,
 				receiver,
 				method,
+				after,
 				span,
+				scope,
+				at,
 				program,
 				words,
 				own,
 				library,
+				ask,
+				model,
 				escape,
 				condition,
 				checks,
@@ -13822,11 +13921,16 @@ fn prover_rule_changed_lists(
 					walk,
 					callee,
 					args,
+					after,
 					span,
+					scope,
+					at,
 					program,
 					words,
 					own,
 					library,
+					ask,
+					model,
 					escape,
 					unaliased,
 					condition,
@@ -13848,11 +13952,16 @@ fn prover_rule_changed_by_method(
 	call: ref Expr,
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
+	after: bool,
 	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	mut checks: Vec[PreconditionCheck],
@@ -13872,11 +13981,16 @@ fn prover_rule_changed_by_method(
 		field.clone(),
 		f"`{words.resolve(method)}` may change the length of `{field}`",
 		true,
+		after,
 		span,
+		scope,
+		at,
 		program,
 		words,
 		own,
 		library,
+		ask,
+		model,
 		escape,
 		condition,
 		checks,
@@ -13889,11 +14003,16 @@ fn prover_rule_changed_args(
 	mut walk: ProverWalk,
 	callee: String,
 	args: ref Vec[Expr],
+	after: bool,
 	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
 	unaliased: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
@@ -13916,11 +14035,16 @@ fn prover_rule_changed_args(
 			field.clone(),
 			f"`{callee}` takes `{field}` as `mut` and may change it",
 			false,
+			after,
 			span,
+			scope,
+			at,
 			program,
 			words,
 			own,
 			library,
+			ask,
+			model,
 			escape,
 			condition,
 			checks,
@@ -14010,17 +14134,22 @@ fn prover_rule_changed_field(
 	field: String,
 	why: String,
 	by_length: bool,
+	after: bool,
 	span: Span,
+	scope: ref ProverScope,
+	at: ref ProverWhere,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> SolverAnswer sync,
+	model: fn(ref logic::TermArena, ref Vec[i64], i64) -> collections::BTreeMap[String, i64]? sync,
 	escape: fn(ref String) -> String sync,
 	condition: fn(ref String, ref collections::BTreeSet[String]) -> Vec[logic::SolverTerm] sync,
 	mut checks: Vec[PreconditionCheck],
 ) {
 	let owner: String = walk.state.field_owners.get(id_of(base) as i64)?.clone() ?? return
-	let contract = prover_ruled_type(owner, program, words, own, library) ?? return
+	let contract = prover_kept_type(owner, base, program, words, own, library) ?? return
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut on_path: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	let path: String? = path_of(base, words)
@@ -14042,6 +14171,7 @@ fn prover_rule_changed_field(
 			else => {},
 		}
 	}
+	let first = checks.len()
 	let mut conditions: Vec[String] = []
 	let mut unread = false
 	for rule in contract.rules {
@@ -14058,7 +14188,7 @@ fn prover_rule_changed_field(
 			continue
 		}
 		conditions.push(claim.clone())
-		if path != null {
+		if path != null && after {
 			let mut check = prover_rule_check(walk, owner, claim, message, term, on_path, escape)
 			let mut operands: Vec[(String, String)] = []
 			for (shown, value) in check.operands {
@@ -14075,12 +14205,64 @@ fn prover_rule_changed_field(
 		return
 	}
 	let at_key = (span.start as i64, key)
+	// **What the walk knows after the statement may prove the rule, or show
+	// it false** (`r.cols.push(5)` beside a `ks` as long as `cols` was).
+	if after && path != null && !unread {
+		let mut renamed: collections::BTreeMap[String, String] = collections::BTreeMap()
+		for one in contract.fields {
+			renamed.insert(one.name.clone(), f"self.{one.name}")
+		}
+		let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
+		changed.insert(field.clone())
+		changed.insert(length_of(field))
+		let params: Vec[String] = ["self"]
+		let args: Vec[Expr] = [base.clone()]
+		prover_rule_kept(
+			walk,
+			owner,
+			contract,
+			"change",
+			params,
+			args,
+			renamed,
+			changed,
+			key,
+			span,
+			scope,
+			at,
+			words,
+			ask,
+			model,
+			escape,
+			condition,
+		)
+		walk.reaches.remove(prover_rule_reach_key(key))
+		let open = match walk.held.get(at_key) {
+			null => false,
+			how => match how {
+				ClaimHeld::AtRunTime(_) => true,
+				ClaimHeld::ByTheTest => true,
+				else => false,
+			},
+		}
+		if !open {
+			for _ in first..<checks.len() {
+				checks.pop()
+			}
+			return
+		}
+	}
 	walk.std_claims.insert(at_key, f"{owner}'s rule {conditions.join(" && ")}")
 	let mut said = why
-	if path == null || unread {
+	if path != null && !after {
+		said = f"{said}, and nothing after it can check it"
+	} else if path == null || unread {
 		said = f"{said}, and the value cannot be read again to check it"
 	}
-	walk.held.insert(at_key, ClaimHeld::AtRunTime(said))
+	// A `test` stops at the check: it is refused nothing.
+	if !walk.state.in_test {
+		walk.held.insert(at_key, ClaimHeld::AtRunTime(said))
+	}
 }
 
 /// Where the lowering finds the checks of the types' rules after the
@@ -17204,7 +17386,8 @@ fn prover_own_rules(
 
 /// **A `let mut` of a call's result of a struct of the program is read
 /// through its fields** (ADR-prover-walk-v1 D3, D15; ADR-369 D3, #3651), as
-/// a `mut self`'s are: each whole-number field a name of the walk, known
+/// a `mut self`'s are: each whole-number field, and each list field's length,
+/// a name of the walk, known
 /// from the type's rule given after the `let` and after each call that
 /// changes the value, the written value after a write, unknown again where
 /// anything else may change it (`prover_paths_changed`). A generic struct's
@@ -17246,10 +17429,17 @@ fn prover_mutable_fields(
 				}
 				for field in fields {
 					let field_ty = words.resolve(field.ty.name)
+					let path = f"{name}.{words.resolve(field.name)}"
+					// **A list field's length too** (#4620), as a `let mut`
+					// list's: `prover_follow_lengths` sees to it from here.
+					if has_a_length(field_ty) && !field.ty.is_nullable && !field.ty.is_tuple {
+						prover_forget_length(walk, path, scope)
+						scope.mutables.insert(length_of(path))
+						continue
+					}
 					if !field.ty.generics.is_empty() || !is_whole_number(field_ty) {
 						continue
 					}
-					let path = f"{name}.{words.resolve(field.name)}"
 					scope.rebind(walk.arena, path)
 					scope.ints.insert(path.clone())
 					scope.loose.insert(path.clone())

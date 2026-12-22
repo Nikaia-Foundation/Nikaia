@@ -44,6 +44,7 @@ pub struct TrDeclared {
     pub read: collections::BTreeSet<String>,
     pub rules: Vec<String>,
     pub open: bool,
+    pub followed: bool,
 }
 
 pub(crate) fn tr_span(s: &Span) -> Span { Span { start: s.start, end: s.end } }
@@ -520,9 +521,84 @@ pub(crate) fn tr_names_into(words: &winnow_grammar::InternerContext, claim: &Exp
 
 pub(crate) fn tr_reader(name: &str) -> bool { matches!(name, "len" | "is_empty" | "get" | "contains" | "contains_key" | "iter" | "clone" | "first" | "last" | "keys" | "values" | "text") }
 
-pub(crate) fn tr_mark(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, field: winnow_grammar::Symbol, changed: &mut collections::BTreeSet<String>) {
+pub(crate) fn tr_mark(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, followed: &collections::BTreeSet<String>, field: winnow_grammar::Symbol, asked: bool, changed: &mut collections::BTreeSet<String>) {
     let text = words.resolve(field);
-    for (name, fields) in ruled.iter() { if fields.contains(nikaia_std::index::as_text(&text)) { changed.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, fields) in ruled.iter() { if fields.contains(nikaia_std::index::as_text(&text)) && !(asked && followed.contains(nikaia_std::index::as_text(&name))) { changed.insert(nikaia_std::block::Text::from(name.to_string())); } }
+}
+
+pub(crate) fn tr_whole_values(block: &Block) -> collections::BTreeSet<u32> {
+    let mut out: collections::BTreeSet<u32> = collections::BTreeSet::new();
+    for inner in check_visit_blocks_within(block) {
+        for stmt in inner.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { value, .. } => { out.insert(id_of(value)); },
+                Stmt::Expr(value) => { out.insert(id_of(value)); },
+                _ => { },
+            }
+        }
+    }
+    out
+}
+
+pub(crate) fn tr_named_path(e: &Expr) -> bool {
+    match e {
+        Expr::Variable(..) => true,
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_named_path(base) },
+        _ => false,
+    }
+}
+
+#[inline(always)]
+pub(crate) fn tr_followed(words: &winnow_grammar::InternerContext, item: &Item) -> bool {
+    match item {
+        Item::Struct { fields, rules, .. } => {
+            let mut numbers: collections::BTreeSet<String> = collections::BTreeSet::new();
+            let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
+            for f in fields.iter() {
+                let ty = words.resolve(f.ty.name);
+                if f.ty.is_nullable || f.ty.is_tuple { continue; }
+                if f.ty.generics.is_empty() && is_whole_number(ty) { numbers.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); } else if has_a_length(ty) { lists.insert(nikaia_std::block::Text::from(words.resolve(f.name).to_string())); }
+            }
+            ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |rule| {
+                match &rule.node {
+                    Expr::Call { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |claim| { tr_claim_followed(words, claim, &numbers, &lists) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+                    _ => false,
+                }
+            }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn tr_claim_followed(words: &winnow_grammar::InternerContext, claim: &Expr, numbers: &collections::BTreeSet<String>, lists: &collections::BTreeSet<String>) -> bool {
+    match claim {
+        Expr::Variable(name, _) => { let name = *name; numbers.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
+        Expr::LitInt { .. } => true,
+        Expr::Binary { op, lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            let read = matches!(op, BinaryOp::Add | BinaryOp::Sub | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::Eq | BinaryOp::Ne | BinaryOp::And | BinaryOp::Or);
+            read && tr_claim_followed(words, lhs, numbers, lists) && tr_claim_followed(words, rhs, numbers, lists)
+        },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; match receiver {
+            Expr::Variable(name, _) => { let name = *name; words.resolve(method) == "len" && args.is_empty() && lists.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
+            _ => false,
+        } },
+        _ => false,
+    }
+}
+
+pub(crate) fn tr_followed_types(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for item in items.iter() {
+        match &item.node {
+            Item::Struct { name, .. } => {
+                let name = *name;
+                if tr_followed(words, &item.node) { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
+            },
+            _ => { },
+        }
+    }
+    out
 }
 
 #[inline(always)]
@@ -550,46 +626,47 @@ pub(crate) fn tr_prints(words: &winnow_grammar::InternerContext, func: &Expr) ->
     }
 }
 
-pub(crate) fn tr_mark_arg(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, in_impl: bool, arg: &Expr, changed: &mut collections::BTreeSet<String>) {
+pub(crate) fn tr_mark_arg(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, followed: &collections::BTreeSet<String>, in_impl: bool, arg: &Expr, changed: &mut collections::BTreeSet<String>) {
     match arg {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            if !(tr_is_self(base, words) && in_impl) { tr_mark(words, ruled, name, changed); }
+            if !(tr_is_self(base, words) && in_impl) { tr_mark(words, ruled, followed, name, false, changed); }
         },
         _ => { },
     }
 }
 
-pub(crate) fn tr_mark_place(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, in_impl: bool, place: &Expr, changed: &mut collections::BTreeSet<String>) {
+pub(crate) fn tr_mark_place(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, followed: &collections::BTreeSet<String>, in_impl: bool, place: &Expr, changed: &mut collections::BTreeSet<String>) {
     match place {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            if !(tr_is_self(base, words) && in_impl) { tr_mark(words, ruled, name, changed); }
-            tr_mark_place(words, ruled, in_impl, base, changed);
+            if !(tr_is_self(base, words) && in_impl) { tr_mark(words, ruled, followed, name, tr_named_path(base), changed); }
+            tr_mark_place(words, ruled, followed, in_impl, base, changed);
         },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); tr_mark_place(words, ruled, in_impl, base, changed); },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); tr_mark_place(words, ruled, followed, in_impl, base, changed); },
         _ => { },
     }
 }
 
-pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, collections::BTreeSet<String>>, followed: &collections::BTreeSet<String>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
     let mut changed: collections::BTreeSet<String> = collections::BTreeSet::new();
     for item in items.iter() {
         let in_impl = matches!(item.node, Item::Impl { .. });
         for block in tr_item_blocks(&item.node) {
+            let asked = tr_whole_values(block);
             for expr in tr_in_block(block, false) {
                 match expr {
-                    Expr::With { fields, .. } => { for field in fields.iter() { tr_mark(words, ruled, field.name, &mut changed); } },
+                    Expr::With { fields, .. } => { for field in fields.iter() { tr_mark(words, ruled, followed, field.name, true, &mut changed); } },
                     Expr::MethodCall { receiver, method, args, .. } => {
                         let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                         match receiver {
                             Expr::Field { base, name, .. } => {
                                 let base = nikaia_std::boxed::open(base); let name = *name;
-                                if !(tr_is_self(base, words) && in_impl) && !tr_reader(words.resolve(method)) { tr_mark(words, ruled, name, &mut changed); }
+                                if !(tr_is_self(base, words) && in_impl) && !tr_reader(words.resolve(method)) { tr_mark(words, ruled, followed, name, asked.contains(&id_of(expr)) && tr_named_path(base), &mut changed); }
                             },
                             _ => { },
                         }
-                        for arg in args.iter() { tr_mark_arg(words, ruled, in_impl, arg, &mut changed); }
+                        for arg in args.iter() { tr_mark_arg(words, ruled, followed, in_impl, arg, &mut changed); }
                     },
                     Expr::Call { func, args, .. } => {
                         let func = nikaia_std::boxed::open(func);
@@ -597,13 +674,13 @@ pub fn tr_changed_outside(words: &winnow_grammar::InternerContext, ruled: &colle
                         let prints = readers.is_empty() && tr_prints(words, func);
                         for at in 0..args.len() as i64 {
                             if prints || ((at) as usize) < readers.len() && *unsafe { nikaia_std::proven::read(&readers, (at) as usize) } { continue; }
-                            tr_mark_arg(words, ruled, in_impl, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &mut changed);
+                            tr_mark_arg(words, ruled, followed, in_impl, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, &mut changed);
                         }
                     },
                     _ => { },
                 }
             }
-            for target in tr_in_block(block, true) { tr_mark_place(words, ruled, in_impl, target, &mut changed); }
+            for target in tr_in_block(block, true) { tr_mark_place(words, ruled, followed, in_impl, target, &mut changed); }
         }
     }
     changed
@@ -803,7 +880,7 @@ pub fn tr_declared_rules(words: &winnow_grammar::InternerContext, items: &[Spann
                 }
                 let open = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match read.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { handed.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match full.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { measured.contains(nikaia_std::index::as_text(&field)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                 let named = tr_names_read(words, rules, &all); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
-                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, read: named, rules: written, open });
+                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), TrDeclared { fields: all, read: named, rules: written, open, followed: tr_followed(words, &item.node) });
             },
             _ => { },
         }
@@ -835,7 +912,7 @@ pub fn tr_expand(words: &winnow_grammar::InternerContext, intern: &mut impl FnMu
     let ruled = &found.ruled;
     if ruled.is_empty() { return None; }
     let fields: collections::BTreeMap<String, collections::BTreeSet<String>> = ruled.iter().map(move |pair| { (nikaia_std::block::Text::from(pair.0.to_string()), tr_fields_read(words, pair.1)) }).collect();
-    let mut changed = tr_changed_outside(words, &fields, &items);
+    let mut changed = tr_changed_outside(words, &fields, &tr_followed_types(words, &items), &items);
     changed.extend(tr_fails_changed(words, ruled, &items));
     let own = tr_methods_of(words, &items);
     let elements = tr_list_fields_of(words, &items);
@@ -955,7 +1032,7 @@ pub fn tr_package() -> TrPackage { TrPackage { changed: collections::BTreeSet::n
 
 pub fn tr_package_adds(words: &winnow_grammar::InternerContext, ruled: &collections::BTreeMap<String, TrRuled>, items: &[Spanned<Item>], package: &mut TrPackage) {
     let fields: collections::BTreeMap<String, collections::BTreeSet<String>> = ruled.iter().map(move |pair| { (nikaia_std::block::Text::from(pair.0.to_string()), tr_fields_read(words, pair.1)) }).collect();
-    package.changed.extend(tr_changed_outside(words, &fields, items));
+    package.changed.extend(tr_changed_outside(words, &fields, &tr_followed_types(words, items), items));
     package.changed.extend(tr_fails_changed(words, ruled, items));
     for (owner, found) in tr_methods_of(words, items) {
         let mut all = found.all.copy_owned();

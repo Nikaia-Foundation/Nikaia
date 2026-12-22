@@ -93,6 +93,9 @@ pub struct TrDeclared {
 	/// change it where no check of its follows (#714, #2816), so the rule is
 	/// no fact.
 	pub open: bool,
+	/// The prover asks its rules again after each write from outside its
+	/// methods (`tr_followed`): such a write leaves the rule a fact.
+	pub followed: bool,
 }
 
 fn tr_span(s: ref Span) -> Span {
@@ -829,19 +832,133 @@ fn tr_reader(name: String) -> bool {
 	}
 }
 
-/// The types that have a field of this name.
+/// The types that have a field of this name; `asked` says that a type of
+/// `followed` is not one, as the prover asks its rule after this change.
 fn tr_mark(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	followed: ref collections::BTreeSet[String],
 	field: winnow_grammar::Symbol,
+	asked: bool,
 	mut changed: collections::BTreeSet[String],
 ) {
 	let text = words.resolve(field)
 	for (name, fields) in ruled {
-		if fields.contains(text) {
+		if fields.contains(text) && !(asked && followed.contains(name)) {
 			changed.insert(name.clone())
 		}
 	}
+}
+
+/// The expressions that are the whole value of a statement of `block` or of a
+/// block in it: what follows one is the next statement.
+fn tr_whole_values(block: ref Block) -> collections::BTreeSet[u32] {
+	let mut out: collections::BTreeSet[u32] = collections::BTreeSet()
+	for inner in check_visit_blocks_within(block) {
+		for stmt in inner.stmts {
+			match stmt.node {
+				Stmt::Let { value, .. } => {
+					out.insert(id_of(value))
+				},
+				Stmt::Expr(value) => {
+					out.insert(id_of(value))
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// Whether `e` is a name or a field of one, which a check after a statement
+/// can read again.
+fn tr_named_path(e: ref Expr) -> bool {
+	return match e {
+		Expr::Variable(..) => true,
+		Expr::Field { base, .. } => tr_named_path(base),
+		else => false,
+	}
+}
+
+/// **Whether the prover can ask the rules of a struct again after a write
+/// from outside its methods** (ADR-369 D2, #4620): each reads whole numbers
+/// and the lengths of lists alone, with literals and operators, which is
+/// what the prover reads back of a claim. A rule over a list's items or a
+/// call is not followed.
+fn tr_followed(words: ref winnow_grammar::InternerContext, item: ref Item) -> bool {
+	return match item {
+		Item::Struct { fields, rules, .. } => {
+			let mut numbers: collections::BTreeSet[String] = collections::BTreeSet()
+			let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+			for f in fields {
+				let ty = words.resolve(f.ty.name)
+				if f.ty.is_nullable || f.ty.is_tuple {
+					continue
+				}
+				if f.ty.generics.is_empty() && is_whole_number(ty) {
+					numbers.insert(words.resolve(f.name).clone())
+				} else if has_a_length(ty) {
+					lists.insert(words.resolve(f.name).clone())
+				}
+			}
+			rules.iter().all(fn(rule) {
+				match rule.node {
+					Expr::Call { args, .. } => args.iter().all(fn(claim) {
+						tr_claim_followed(words, claim, numbers, lists)
+					}),
+					else => false,
+				}
+			})
+		},
+		else => false,
+	}
+}
+
+fn tr_claim_followed(
+	words: ref winnow_grammar::InternerContext,
+	claim: ref Expr,
+	numbers: ref collections::BTreeSet[String],
+	lists: ref collections::BTreeSet[String],
+) -> bool {
+	return match claim {
+		Expr::Variable(name, _) => numbers.contains(words.resolve(name)),
+		Expr::LitInt { .. } => true,
+		Expr::Binary { op, lhs, rhs, .. } => {
+			let read = match op {
+				BinaryOp::Add | BinaryOp::Sub | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::Eq | BinaryOp::Ne | BinaryOp::And | BinaryOp::Or => true,
+				else => false,
+			}
+			read
+				&& tr_claim_followed(words, lhs, numbers, lists)
+				&& tr_claim_followed(words, rhs, numbers, lists)
+		},
+		Expr::MethodCall { receiver, method, args, .. } => match receiver {
+			Expr::Variable(name, _) => words.resolve(method) == "len"
+				&& args.is_empty()
+				&& lists.contains(words.resolve(name)),
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The structs of a file whose rules the prover follows (`tr_followed`).
+fn tr_followed_types(
+	words: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Struct { name, .. } => {
+				if tr_followed(words, item.node) {
+					out.insert(words.resolve(name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return out
 }
 
 /// For each parameter of the file's free function `func` names, whether it
@@ -885,10 +1002,12 @@ fn tr_prints(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool
 	}
 }
 
-/// A field read off something other than `self` in a type's own method.
+/// A field read off something other than `self` in a type's own method, handed
+/// to a call: a callee the prover does not know may change it unasked.
 fn tr_mark_arg(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	followed: ref collections::BTreeSet[String],
 	in_impl: bool,
 	arg: ref Expr,
 	mut changed: collections::BTreeSet[String],
@@ -896,7 +1015,7 @@ fn tr_mark_arg(
 	match arg {
 		Expr::Field { base, name, .. } => {
 			if !(tr_is_self(base, words) && in_impl) {
-				tr_mark(words, ruled, name, changed)
+				tr_mark(words, ruled, followed, name, false, changed)
 			}
 		},
 		else => {},
@@ -907,6 +1026,7 @@ fn tr_mark_arg(
 fn tr_mark_place(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	followed: ref collections::BTreeSet[String],
 	in_impl: bool,
 	place: ref Expr,
 	mut changed: collections::BTreeSet[String],
@@ -914,11 +1034,11 @@ fn tr_mark_place(
 	match place {
 		Expr::Field { base, name, .. } => {
 			if !(tr_is_self(base, words) && in_impl) {
-				tr_mark(words, ruled, name, changed)
+				tr_mark(words, ruled, followed, name, tr_named_path(base), changed)
 			}
-			tr_mark_place(words, ruled, in_impl, base, changed)
+			tr_mark_place(words, ruled, followed, in_impl, base, changed)
 		},
-		Expr::Index { base, .. } => tr_mark_place(words, ruled, in_impl, base, changed),
+		Expr::Index { base, .. } => tr_mark_place(words, ruled, followed, in_impl, base, changed),
 		else => {},
 	}
 }
@@ -931,10 +1051,16 @@ fn tr_mark_place(
 /// field of that name (`ruled`, `tr_fields_read`) is left out even where the
 /// change is another type's: the rule is then not a fact at an entry (D3),
 /// and what is lost is a proof, never a check. A field no rule reads is no
-/// reason: changing it cannot break the rule.
+/// reason: changing it cannot break the rule. Nor is a change to a type of
+/// `followed` through a path of names by a write or a call that is a
+/// statement's whole value (`r.cols.push(x)`): the prover asks the rule after
+/// it (`prover_rule_changed_lists`, `prover_field_write`, #4620), so it is
+/// proved, refused or checked there. After a call inside a larger expression
+/// the rest of it may leave before the check.
 pub fn tr_changed_outside(
 	words: ref winnow_grammar::InternerContext,
 	ruled: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	followed: ref collections::BTreeSet[String],
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
 	let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
@@ -944,11 +1070,12 @@ pub fn tr_changed_outside(
 			else => false,
 		}
 		for block in tr_item_blocks(item.node) {
+			let asked = tr_whole_values(block)
 			for expr in tr_in_block(block, false) {
 				match expr {
 					Expr::With { fields, .. } => {
 						for field in fields {
-							tr_mark(words, ruled, field.name, changed)
+							tr_mark(words, ruled, followed, field.name, true, changed)
 						}
 					},
 					Expr::MethodCall { receiver, method, args, .. } => {
@@ -956,13 +1083,20 @@ pub fn tr_changed_outside(
 							Expr::Field { base, name, .. } => {
 								if !(tr_is_self(base, words) && in_impl)
 									&& !tr_reader(words.resolve(method)) {
-									tr_mark(words, ruled, name, changed)
+									tr_mark(
+										words,
+										ruled,
+										followed,
+										name,
+										asked.contains(id_of(expr)) && tr_named_path(base),
+										changed,
+									)
 								}
 							},
 							else => {},
 						}
 						for arg in args {
-							tr_mark_arg(words, ruled, in_impl, arg, changed)
+							tr_mark_arg(words, ruled, followed, in_impl, arg, changed)
 						}
 					},
 					Expr::Call { func, args, .. } => {
@@ -972,14 +1106,14 @@ pub fn tr_changed_outside(
 							if prints || (at < readers.len() && readers[at]) {
 								continue
 							}
-							tr_mark_arg(words, ruled, in_impl, args[at], changed)
+							tr_mark_arg(words, ruled, followed, in_impl, args[at], changed)
 						}
 					},
 					else => {},
 				}
 			}
 			for target in tr_in_block(block, true) {
-				tr_mark_place(words, ruled, in_impl, target, changed)
+				tr_mark_place(words, ruled, followed, in_impl, target, changed)
 			}
 		}
 	}
@@ -1273,7 +1407,13 @@ pub fn tr_declared_rules(
 				let named = tr_names_read(words, rules, all)
 				out.insert(
 					words.resolve(name).clone(),
-					TrDeclared { fields: all, read: named, rules: written, open: open },
+					TrDeclared {
+						fields: all,
+						read: named,
+						rules: written,
+						open: open,
+						followed: tr_followed(words, item.node),
+					},
 				)
 			},
 			else => {},
@@ -1346,7 +1486,7 @@ pub fn tr_expand(
 		.map(fn(pair) {
 			(pair.0.clone(), tr_fields_read(words, pair.1))
 		}).collect()
-	let mut changed = tr_changed_outside(words, fields, items)
+	let mut changed = tr_changed_outside(words, fields, tr_followed_types(words, items), items)
 	changed.extend(tr_fails_changed(words, ruled, items))
 	// Each type's methods in this file, and of them those that change `self`.
 	let own = tr_methods_of(words, items)
@@ -1662,7 +1802,12 @@ pub fn tr_package_adds(
 		.map(fn(pair) {
 			(pair.0.clone(), tr_fields_read(words, pair.1))
 		}).collect()
-	package.changed.extend(tr_changed_outside(words, fields, items))
+	package.changed.extend(tr_changed_outside(
+		words,
+		fields,
+		tr_followed_types(words, items),
+		items,
+	))
 	package.changed.extend(tr_fails_changed(words, ruled, items))
 	for (owner, found) in tr_methods_of(words, items) {
 		let mut all = found.all.clone()

@@ -133,9 +133,15 @@ pub(crate) fn across_files(files: &mut [(&mut Parsed, &str)]) {
             .map(|(name, d)| (name.clone(), d.read.clone()))
             .collect();
         let ruled = rules_of(file, foreign.iter().map(|(name, d)| (name, *d)));
+        let followed: BTreeSet<String> = foreign
+            .iter()
+            .filter(|(_, d)| d.followed)
+            .map(|(name, _)| name.clone())
+            .collect();
         changed.extend(tr::tr_changed_outside(
             &interner,
             &fields,
+            &followed,
             &file.program.items,
         ));
         changed.extend(tr::tr_built_elsewhere(

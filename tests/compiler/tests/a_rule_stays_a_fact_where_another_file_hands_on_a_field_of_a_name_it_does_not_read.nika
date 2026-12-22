@@ -4,8 +4,8 @@
 // reads `mask`; `other.nika` hands a found match's `end` to a method, and
 // `Table` has an `end` too, so `Table::bucket`'s claim is still proved from
 // the rule (std's `MapTable` beside `text_lines.nika`'s `rest.after(m.end)`).
-// `spoil` changes a `width`, which `Wide`'s rule reads, so `Wide::bucket`'s
-// claim is not proved there.
+// `spoil` changes a `width`, which `Wide`'s rule reads, in what it hands back,
+// where no claim can follow (#4620), so `Wide::bucket`'s claim is not proved.
 use std::env
 use std::fs
 use std::process
@@ -23,7 +23,7 @@ fn main() throws {
 	fs::write("nikaia.toml", tmp, "[package]\nname = \"tables\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
 	let lib = "pub struct Table {\n\tend: i64,\n\tmask: i64,\n\tassert(mask >= 0 && mask < 1024; message: \"the mask\"),\n}\n\nimpl Table {\n\tpub fn bucket(ref self, h: i64) -> i64 sync {\n\t\tassert(self.mask < 1024)\n\t\treturn h & self.mask\n\t}\n}\n\npub struct Wide {\n\twidth: i64,\n\tassert(width >= 0 && width < 1024; message: \"the width\"),\n}\n\nimpl Wide {\n\tpub fn bucket(ref self, h: i64) -> i64 sync {\n\t\tassert(self.width < 1024)\n\t\treturn h & self.width\n\t}\n}\n"
 	fs::write("src/lib.nika", tmp, lib)
-	fs::write("src/other.nika", tmp, "pub fn after(text: String) -> String {\n\tlet m = text.find('|') ?? return text\n\treturn text.after(m.end)\n}\n\npub struct Bits {\n\tpub width: Vec[i64],\n}\n\npub fn spoil(mut bits: Bits) {\n\tbits.width.push(1)\n}\n")
+	fs::write("src/other.nika", tmp, "pub fn after(text: String) -> String {\n\tlet m = text.find('|') ?? return text\n\treturn text.after(m.end)\n}\n\npub struct Bits {\n\tpub width: Vec[i64],\n}\n\npub fn spoil(mut bits: Bits) -> i64? {\n\treturn bits.width.pop()\n}\n")
 	let out = process::run(nikaia, ["check", "src/lib.nika"]; dir: tmp.path().to_text())
 	for line in f"{out.stdout}{out.stderr}".lines() {
 		if line.starts_with("error") || line.contains("-->") {
