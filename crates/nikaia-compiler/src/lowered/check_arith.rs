@@ -490,7 +490,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_coalesce_of_numbers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
-            Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); self.number_shaped(world, fallback) || self.jumps(world, fallback) },
+            Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); self.number_shaped(world, fallback) || self.leaves(world, fallback) },
             _ => false,
         }
     }
