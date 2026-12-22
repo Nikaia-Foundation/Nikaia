@@ -1095,26 +1095,40 @@ pub(crate) fn check_core_call_on_names_fit(name: &str, args: &[Ty], wanted: &str
     let lists = (name == "Vec" || name == "Array") && (wanted == "Vec" || wanted == "Array");
     if lists {
         if args.is_empty() || wanted_args.is_empty() { return true; }
-        return check_core_call_on_may_fit(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&wanted_args, (0) as usize) });
+        return check_core_call_on_part_fits(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&wanted_args, (0) as usize) });
     }
+    if name == "fs::Path" && wanted == "String" { return false; }
     if name != wanted && !(check_core_call_on_built_in(name) && check_core_call_on_built_in(wanted)) { return true; }
     if name == wanted && a_handle_name(name) && (args.len() as i64) != wanted_args.len() as i64 {
         let made = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false };
         return made.fits(&Ty::Named { name: nikaia_std::block::Text::from(wanted.to_string()), args: wanted_args.copy_owned(), view: false });
     }
     if name != wanted || (args.len() as i64) != wanted_args.len() as i64 { return false; }
-    for (one, other) in args.iter().zip(wanted_args.iter()) { if !check_core_call_on_may_fit(one, other) { return false; } }
+    for (one, other) in args.iter().zip(wanted_args.iter()) { if !check_core_call_on_part_fits(one, other) { return false; } }
     true
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
+pub(crate) fn check_core_call_on_part_fits(have: &Ty, want: &Ty) -> bool {
+    let given: &Ty = match have {
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held },
+        _ => have,
+    };
+    let asked: &Ty = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => want,
+    };
+    text_as_a_path(given, asked) < 0 && check_core_call_on_may_fit(have, want)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_tuple_fits(parts: &[Ty], want: &Ty) -> bool {
     match want {
         Ty::Tuple(wanted) => {
             if (parts.len() as i64) != wanted.len() as i64 { return false; }
-            for (one, other) in parts.iter().zip(wanted.iter()) { if !check_core_call_on_may_fit(one, other) { return false; } }
+            for (one, other) in parts.iter().zip(wanted.iter()) { if !check_core_call_on_part_fits(one, other) { return false; } }
             true
         },
         Ty::Named { .. } => false,
