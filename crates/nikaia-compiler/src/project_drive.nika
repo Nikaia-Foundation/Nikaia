@@ -2780,12 +2780,10 @@ fn project_drive_static_libc(
 	if names_a_library {
 		return false
 	}
-	let mut k = 0
-	while k + 1 < args.len() {
-		if args[k] == "--target" {
-			return args[k + 1].ends_with("-linux-gnu")
+	for k in 1..<args.len() {
+		if args[k - 1] == "--target" {
+			return args[k].ends_with("-linux-gnu")
 		}
-		k += 1
 	}
 	return false
 }

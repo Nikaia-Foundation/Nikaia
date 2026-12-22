@@ -1713,11 +1713,7 @@ pub(crate) fn project_drive_static_libc(a_program: bool, args: &[String], link_f
         Some(said) => said.split("\x1f").any(|f| { f != "" }),
     };
     if names_a_library { return false; }
-    let mut k: i64 = 0;
-    while ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < args.len() {
-        if *unsafe { nikaia_std::proven::read(&args, (k) as usize) } == "--target" { return (*unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }).ends_with("-linux-gnu"); }
-        k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-    }
+    for k in 1..args.len() as i64 { if *unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) } == "--target" { return (*unsafe { nikaia_std::proven::read(&args, (k) as usize) }).ends_with("-linux-gnu"); } }
     false
 }
 
@@ -1939,8 +1935,8 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
         if word.is_empty() || nikaia_std::fs::path::same(&(path), &(store.generated)) { continue; }
-        let __keep_124554 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below((&__keep_124554).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let __keep_124529 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below((&__keep_124529).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bytes = match fs::read(std::path::Path::new(&(below)), &store.sources).await {
             Ok(value) => value,
             Err(_error) => { return None; },
