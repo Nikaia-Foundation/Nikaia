@@ -112,6 +112,12 @@ impl CheckState {
 				options.push((option.name.clone(), "nikaia_std::text::Pos::START"))
 				continue
 			}
+			// **A nullable option left out is `None`**, as a function's is
+			// (#4552): `limit: i64? = null` of `Par::fold`.
+			if option.default == "null" {
+				options.push((option.name.clone(), "None"))
+				continue
+			}
 			options.push((option.name.clone(), option.default.clone()))
 		}
 		if options.len() == 0 {

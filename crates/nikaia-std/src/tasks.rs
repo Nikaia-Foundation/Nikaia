@@ -2822,6 +2822,7 @@ pub fn on_pool<T: Send + 'static>(body: impl FnOnce() -> T + Send + 'static) -> 
     let budget = task_block::budget_of_running();
     let theirs = landing.clone();
     let flight = InFlight::started();
+    crate::par::sized();
     rayon::spawn(move || {
         let value = pooled(budget, body);
         let waker = {
@@ -2946,6 +2947,7 @@ pub fn on_pool_lent<T: Send + 'static>(body: crate::joined::Sent<T>) -> OnPoolLe
     let budget = task_block::budget_of_running();
     let theirs = lent.clone();
     let flight = InFlight::started();
+    crate::par::sized();
     rayon::spawn(move || {
         let value = pooled(budget, body);
         let waker = {

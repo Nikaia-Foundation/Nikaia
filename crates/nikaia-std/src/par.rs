@@ -47,6 +47,14 @@ fn at_least_one(option: &str, value: i64) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
+/// A `limit:` where one is written, checked. No `map` with a closure: that
+/// would name its own line, not the call's, for one below 1.
+#[track_caller]
+fn written_limit(limit: Option<i64>) -> Option<usize> {
+    let limit = limit?;
+    Some(at_least_one("limit", limit))
+}
+
 /// The elements of `items` on every core at once, cut into pieces of about
 /// `piece` elements (`par_iter(piece: n)`, ADR-372 D6).
 #[track_caller]
@@ -69,21 +77,19 @@ pub fn iter_in_pieces<T: Sync>(
 pub struct FoldOptions {
     /// D5: whether the pieces' results are merged in input order.
     pub order: Order,
-    /// At most this many accumulators are folded at once.
-    pub limit: usize,
+    /// At most this many accumulators are folded at once; as many as the
+    /// pool has threads where `limit:` is not written.
+    pub limit: Option<usize>,
     /// The bytes a piece is cut near.
     pub piece: usize,
 }
 
 impl FoldOptions {
-    /// The options as written: `limit` is `task::cores()` and `piece` the
-    /// runtime's where they are left out.
+    /// The options as written: `limit` is left to the pool, whose size is
+    /// `task::cores()`, and `piece` is the runtime's where they are left out.
     #[track_caller]
     pub fn new(order: Order, limit: Option<i64>, piece: Option<i64>) -> FoldOptions {
-        let limit = match limit {
-            Some(n) => at_least_one("limit", n),
-            None => usize::try_from(crate::task::cores()).unwrap_or(1),
-        };
+        let limit = written_limit(limit);
         let piece = piece.map_or(PIECE_BYTES, |n| at_least_one("piece", n));
         FoldOptions {
             order,
@@ -101,7 +107,34 @@ pub fn pieced<I>(walk: I, piece: i64) -> I {
     walk
 }
 
-/// **The pools a fold with fewer or more workers than the global pool runs
+/// **Rayon's own pool, at the size `user-pool` names** (ADR-372 D1,
+/// ADR-threads-v3 D2, #4552), started before the first walk, fold or task of
+/// `tasks::on_pool` runs on it; left to itself rayon starts a thread per core
+/// whatever `user-pool` says. Where `user-pool` is `0` that is the size meant,
+/// and rayon starts itself: `build_global` waits until every thread is up,
+/// which its own start does not. `RAYON_NUM_THREADS`, where it is set, stays
+/// rayon's to read; so does a WebAssembly module, where rayon runs on the
+/// calling thread.
+pub(crate) fn sized() {
+    static SIZED: std::sync::Once = std::sync::Once::new();
+    SIZED.call_once(|| {
+        if cfg!(target_family = "wasm") {
+            return;
+        }
+        let Some(threads) = crate::rt::walk_threads() else {
+            return;
+        };
+        if std::env::var_os("RAYON_NUM_THREADS").is_none() {
+            // An error is a pool already started, which is then the one used,
+            // or no threads, which rayon says at the walk.
+            let _ = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build_global();
+        }
+    });
+}
+
+/// **The pools a walk or fold with fewer workers than rayon's own pool runs
 /// on**, one per size and kept: a pool's threads are made once.
 fn pool_of(workers: usize) -> Arc<rayon::ThreadPool> {
     static POOLS: Mutex<Vec<(usize, Arc<rayon::ThreadPool>)>> = Mutex::new(Vec::new());
@@ -123,16 +156,14 @@ fn pool_of(workers: usize) -> Arc<rayon::ThreadPool> {
 }
 
 /// `body` on a pool of `workers` threads: the one it runs on where that is its
-/// size. More workers than the machine runs at once is capped there, which
-/// changes no answer (ADR-372 D6).
-pub(crate) fn on_workers<R: Send>(workers: usize, body: impl FnOnce() -> R + Send) -> R {
-    let here = rayon::current_num_threads();
-    let most = here.max(usize::try_from(crate::task::cores()).unwrap_or(1));
-    let workers = workers.min(most);
-    if workers == here {
-        return body();
+/// size, or where none is named. More workers than that one has is capped
+/// there, which changes no answer (ADR-372 D6).
+pub(crate) fn on_workers<R: Send>(workers: Option<usize>, body: impl FnOnce() -> R + Send) -> R {
+    sized();
+    match workers {
+        Some(workers) if workers < rayon::current_num_threads() => pool_of(workers).install(body),
+        _ => body(),
     }
-    pool_of(workers).install(body)
 }
 
 /// **A step or merge that changes its accumulator in place** (ADR-372 D9):
@@ -156,9 +187,9 @@ pub trait SeqFold: Iterator + Sized {
         step: S,
         merge: G,
         order: Order,
-        limit: i64,
+        limit: Option<i64>,
     ) -> A {
-        at_least_one("limit", limit);
+        written_limit(limit);
         let _ = (merge, order);
         self.fold(init(), step)
     }
@@ -232,10 +263,7 @@ impl Run {
     /// ADR-output-buffering-v1).
     fn limited<R: Send>(&self, body: impl FnOnce() -> R + Send) -> R {
         crate::io::out_point();
-        match self.limit {
-            Some(workers) => on_workers(workers, body),
-            None => body(),
-        }
+        on_workers(self.limit, body)
     }
 
     /// Says on this thread that the walk ran out of its deadline, for the
@@ -1210,7 +1238,14 @@ impl<I: ParallelIterator> Par<I> {
     /// * `Any`: one accumulator per worker thread, kept across every piece it
     ///   claims, merged in the order the slots are read.
     #[track_caller]
-    pub fn fold_merged<A, M, S, G>(self, init: M, step: S, merge: G, order: Order, limit: i64) -> A
+    pub fn fold_merged<A, M, S, G>(
+        self,
+        init: M,
+        step: S,
+        merge: G,
+        order: Order,
+        limit: Option<i64>,
+    ) -> A
     where
         I: Send,
         A: Send,
@@ -1220,9 +1255,9 @@ impl<I: ParallelIterator> Par<I> {
     {
         // **A walk's own `limit:` caps its fold's** (ADR-async-v7 D15: a task
         // is under every limit around it).
-        let limit = at_least_one("limit", limit);
+        let limit = written_limit(limit);
         let Par(walk, run) = self;
-        let limit = run.limit.map_or(limit, |gate| gate.min(limit));
+        let limit = run.limit.into_iter().chain(limit).min();
         // **Each step and merge empties its thread's text** (D3.6 of
         // ADR-output-buffering-v1: a piece's text goes out before the fold
         // hands back its result).

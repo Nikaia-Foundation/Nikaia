@@ -264,8 +264,7 @@ pub fn start(user_code: UserCode) -> Started {
     if user_code == UserCode::Concurrent {
         install_pool();
     }
-    let _ =
-        RUNTIME.get_or_init(|| Runtime::build(user_code, config::load().unwrap_or_else(report)));
+    let _ = RUNTIME.get_or_init(|| Runtime::build(user_code, settings()));
     Started::new()
 }
 
@@ -287,7 +286,7 @@ pub fn handle() -> &'static Runtime {
     }
     RUNTIME.get_or_init(|| {
         let user_code = ON_DEMAND.get().copied().unwrap_or_default();
-        Runtime::build(user_code, config::load().unwrap_or_else(report))
+        Runtime::build(user_code, settings())
     })
 }
 
@@ -321,9 +320,11 @@ pub fn install_pool() {
 }
 
 /// The threads the process may run on (`available_parallelism` counts its
-/// CPU affinity and quota), asked only where the pool is installed.
+/// CPU affinity and quota), asked only where the pool is installed, and once:
+/// the quota is read from three files (#4552).
 fn may_run_on() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| n.get())
+    static ASKED: OnceLock<usize> = OnceLock::new();
+    *ASKED.get_or_init(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
 }
 
 /// What [`install_pool`] installs: how the pool starts and how it asks the
@@ -388,9 +389,21 @@ pub fn user_cores() -> usize {
         let user_code = ON_DEMAND.get().copied().unwrap_or_default();
         match user_code {
             UserCode::Sequential => 1,
-            UserCode::Concurrent => pool_size(user_code, &config::load().unwrap_or_else(report)),
+            UserCode::Concurrent => pool_size(user_code, &settings()),
         }
     })
+}
+
+/// The size `user-pool` names for the pool a walk over a list runs on
+/// (`par::sized`): `None` where it is `0`, the threads the process may run
+/// on, which rayon asks for itself, and where the program installed no pool
+/// (`std`'s own tests).
+pub(crate) fn walk_threads() -> Option<usize> {
+    POOL.get()?;
+    if settings().user_pool == 0 {
+        return None;
+    }
+    Some(user_cores())
 }
 
 /// Whether this target runs threads at all: a bare-metal target and
@@ -425,6 +438,13 @@ fn pool_size(user_code: UserCode, config: &Config) -> usize {
         i64::try_from(may_run_on).unwrap_or(i64::MAX),
     );
     usize::try_from(size).unwrap_or(1).max(1)
+}
+
+/// The runtime configuration, read once: the runtime's start, [`user_cores`]
+/// and [`walk_threads`] each need it, in any order.
+fn settings() -> Config {
+    static READ: OnceLock<Config> = OnceLock::new();
+    *READ.get_or_init(|| config::load().unwrap_or_else(report))
 }
 
 /// A configuration file that does not parse is the operator's to fix, and a
