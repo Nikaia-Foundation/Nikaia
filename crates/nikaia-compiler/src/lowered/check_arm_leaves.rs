@@ -481,6 +481,14 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_text_bytes_choice(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let chosen = matches!(value, Expr::If { .. } | Expr::Match { .. });
+        if !chosen { return false; }
+        let leaves = self.value_leaves(world, value);
+        !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { self.a_text_bytes_view(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_text_bytes_name(&self, name: &str) -> bool {
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
         self.text_bytes_lets.contains(&local.id)
@@ -610,7 +618,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_key_read_as_it_is(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, index: &Expr) -> bool {
-        if found.is_a_view() || self.a_lent_let(world, index) || self.facts.bytes_cuts.contains(&node_key(index)) { return true; }
+        if found.is_a_view() || self.a_lent_let(world, index) || self.a_text_bytes_view(world, index) || self.a_text_bytes_choice(world, index) || self.facts.bytes_cuts.contains(&node_key(index)) { return true; }
         if moves(found) && !a_ledger_copies(&unviewed_type(found), &vec![world.library]) && check_reads_got_past_a_jump(self, world, index) { return true; }
         match index {
             Expr::LitStr { .. } => { return true; },
