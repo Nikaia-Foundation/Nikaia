@@ -10632,11 +10632,24 @@ fn raw_sink_option_list(
 ) {
 	match stmt {
 		Stmt::Let { names, value, .. } => {
+			// A followed list bound to another name (`let b = a`,
+			// `a.clone()`) takes what `a` holds with it.
+			let source = raw_sink_name(value, words) ?? ""
+			let source_proved = (walk.state.option_lists[source] ?? 2) == 0
+			let source_carried = walk.state.option_carried[source]?.clone()
 			for name in names {
 				walk.state.option_lists.remove(words.resolve(name))
 				walk.state.option_carried.remove(words.resolve(name))
 			}
 			if names.len() != 1 {
+				return
+			}
+			if source_proved {
+				let name = words.resolve(names[0])
+				walk.state.option_lists.insert(name.clone(), 0)
+				if source_carried != null {
+					walk.state.option_carried.insert(name.clone(), source_carried ?? [])
+				}
 				return
 			}
 			// A list literal, or an `if` whose branches each give one
@@ -10729,14 +10742,24 @@ fn raw_sink_option_list(
 							written_of,
 						)
 						walk.state.option_lists.insert(name, pushed)
-					} else if any_from_outside(args,
-						scope.tainted,
-						words,
-						library,
-						walk.state,
-						holes_of) {
-							walk.state.option_lists.insert(name, 2)
-						}
+					} else if words.resolve(method) == "extend" && args.len() == 1
+						&& raw_sink_proved_list(walk, args[0], words) {
+							// Another followed list whose values all start
+							// proved adds none that does not.
+							let from = raw_sink_name(args[0], words) ?? ""
+							let mut kept = walk.state.option_carried.remove(name) ?? []
+							kept.extend(walk.state.option_carried[from]?.clone() ?? [])
+							if !kept.is_empty() {
+								walk.state.option_carried.insert(name, kept)
+							}
+						} else if any_from_outside(args,
+							scope.tainted,
+							words,
+							library,
+							walk.state,
+							holes_of) {
+								walk.state.option_lists.insert(name, 2)
+							}
 				},
 				else => {},
 			}
