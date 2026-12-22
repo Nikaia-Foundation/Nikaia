@@ -1,0 +1,62 @@
+Gate: red short-checks
+cargo test --test it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions stdout ----
+
+thread 'proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions' (12383) panicked at crates/nikaia/tests/it/proofs_file.rs:175:5:
+    Finished `dev` profile [unoptimized] target(s) in 0.05s
+
+
+---- type_rules::a_failure_passed_on_is_claimed_before_the_call stdout ----
+
+thread 'type_rules::a_failure_passed_on_is_claimed_before_the_call' (23469) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+fails did not lower:
+warning[NK1300]: `assert(self.slots.len() == CAP; message: "the rule of `Ring`: a ring has CAP slots")` is not proved: nothing before it shows it.
+   --> rules.nika:32:9
+    |
+ 32 |         let m = checked(n)
+    |         ^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = note: `unproved-claims = "warn"` lets this build through: the claim is checked when the program runs, and a false one stops it there.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1207]: `self.slots.len() == CAP` is false every time it is reached.
+   --> rules.nika:34:5
+    |
+ 34 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 5.
+    = note: The claim says: the rule of `Ring`: a ring has CAP slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+---- type_rules::the_rule_holds_again_after_a_call_of_an_own_method stdout ----
+
+thread 'type_rules::the_rule_holds_again_after_a_call_of_an_own_method' (23806) panicked at crates/nikaia/tests/it/type_rules.rs:107:5:
+own-call did not lower:
+error[NK1207]: `self.slots.len() == 16` is false every time it is reached.
+   --> rules.nika:29:5
+    |
+ 29 |     }
+    |     ^
+    |
+    = note: What is known before it rules the claim out: `self.slots.len()` is 17.
+    = note: The claim says: the rule of `Table`: sixteen slots.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false
+
+
+
+failures:
+    proofs_file::an_edited_proof_file_is_a_new_build
+    proofs_file::locked_fails_on_a_file_that_does_not_answer_the_questions
+    type_rules::a_failure_passed_on_is_claimed_before_the_call
+    type_rules::the_rule_holds_again_after_a_call_of_an_own_method
+
+test result: FAILED. 2779 passed; 4 failed; 12 ignored; 0 measured; 7 filtered out; finished in 347.11s
+
+error: test failed, to rerun pass `-p nikaia --test it`
