@@ -1177,6 +1177,9 @@ panics = false
 sync = true
 provenance = "untrusted"
 step_throws = ["io::IoError", "task::TimedOut"]
+# The sum its Nikaia (`runtime/bytes.nika`) fails in, as that file spells the
+# members (#4313): a program's own sum takes it apart by them.
+throws_sum = ["io::IoError", "task::TimedOut"]
 resumes = ["task::TimedOut"]
 touches = ["stdin write"]
 signature = "(within: time::Duration) -> Seq[Bytes] throws"
