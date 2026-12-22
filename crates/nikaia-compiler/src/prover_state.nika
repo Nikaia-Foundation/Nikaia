@@ -39,6 +39,11 @@ pub struct ProverState {
 	/// the caller's parameters and pass 2 asks at each call: the pass
 	/// repeats until they stop changing.
 	pub known_sinks: collections::BTreeMap[String, Vec[ParamSink]],
+	/// **The functions whose sinks a call asked for in this pass**, and
+	/// whether one of them was published with others after that: the pass
+	/// read what no longer holds, and is walked again.
+	pub sinks_read: collections::BTreeSet[String],
+	pub sinks_stale: bool,
 	/// Which function calls which, by name: a call inside a cycle is not
 	/// carried back, so that recursion cannot grow a precondition forever.
 	pub edges: collections::BTreeSet[(String, String)],
@@ -244,6 +249,8 @@ impl ProverState {
 			unstated: collections::BTreeMap(),
 			sinks: collections::BTreeMap(),
 			known_sinks: collections::BTreeMap(),
+			sinks_read: collections::BTreeSet(),
+			sinks_stale: false,
 			edges: collections::BTreeSet(),
 			candidates: collections::BTreeMap(),
 			postconditions: collections::BTreeMap(),
